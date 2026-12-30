@@ -24,7 +24,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { readDocument, replaceText } from "@context/collaboration";
 import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
-import { queueFileLinks, queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
+import { expandFolder, queueFileLinks, queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
 import { repairLinks } from "../../functions/lib/nodes/linkRepair";
 import { QUEUED_PATHS, REPAIR_ATTEMPTS, REPAIR_LEASE_MS, REPAIR_PAIRS } from "../../functions/linkRepairs";
 import { OWNER, fixture, start, type Fixture } from "./moveFixture.helpers";
@@ -65,6 +65,20 @@ describe("a move's links follow behind it", () => {
     // The note bodies are what they were: the move rewrote no link.
     const notes = (snapshot: Record<string, string>) => Object.entries(snapshot).filter(([key]) => key.startsWith("notes/"));
     expect(notes(f.store.snapshot())).toEqual(notes(before));
+  });
+
+  test("a folder entry's files inherit when its folder move was queued", async () => {
+    const f = await fixture();
+    const root = (await f.t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.workspaceId === f.ws && row.kind === "folder" && row.path === "1-projects/launch")))!;
+    expect(root).toBeDefined();
+    const expanded = await f.t.run(async (ctx) => {
+      await queueFolderLinks(ctx, f.ws, root._id, "old/launch", 123_456);
+      const entry = (await ctx.db.query("linkRepairs").collect()).find((row) => row.folder !== undefined)!;
+      return await expandFolder(ctx, entry, 999_999);
+    });
+    expect(expanded).not.toBeNull();
+    expect(expanded!.createdAt).toBe(123_456);
+    expect(expanded!.pairs).toContainEqual({ from: "old/launch/plan.md", to: "1-projects/launch/plan.md" });
   });
 
   test("a big move is queued a page to an entry", async () => {

@@ -91,7 +91,7 @@ export async function expandFolder(
     const left = await ctx.db.get(entry._id);
     return left === null || pages <= 1 ? null : await expandFolder(ctx, left, now, pages - 1);
   }
-  const id = await ctx.db.insert("linkRepairs", { workspaceId: entry.workspaceId, pairs, attempts: 0, createdAt: now });
+  const id = await ctx.db.insert("linkRepairs", { workspaceId: entry.workspaceId, pairs, attempts: 0, createdAt: entry.createdAt });
   return await ctx.db.get(id);
 }
 
