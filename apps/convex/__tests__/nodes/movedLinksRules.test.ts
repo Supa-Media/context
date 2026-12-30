@@ -15,7 +15,7 @@ type Fields = { skip?: string[]; since?: number; of?: string[]; [name: string]: 
 type Note = { key: string; path: string; etag: string; rev: number; record: { saved: number; flag: number; links: [string, unknown][] }; text: string };
 
 const RULES: PrivacyState = { rules: ["a", "b", "c", "d", "e", "p"].map((prefix) => ({ prefix, vis: "team" as const })), overrides: new Map(), text: null, etag: null, invalid: false };
-const row = (seq: number, from: string, to: string | null): MoveRow => ({ seq, from, to, lost: false });
+const row = (seq: number, from: string, to: string | null, vis?: string, rv?: number): MoveRow => ({ seq, from, to, lost: false, vis: vis ?? null, rv: rv ?? null });
 const note = (path: string, text: string, more: Partial<Note> = {}): Note => ({ key: `notes/${path.replace(/\W/g, "-")}.md`, path, etag: "e1", rev: 0, record: { saved: 0, flag: 0, links: [] }, text, ...more });
 /** `x.md` went from `a` to `b`, and its link means the note it left behind. */
 const MOVED = [row(1, "a/x.md", "b/x.md")];
@@ -200,6 +200,14 @@ describe("a sealed note the log reached", () => {
   test("a pinned target behind a private path is left alone, not followed", async () => {
     const held = note("a/n.md", sealed, { record: { saved: 0, flag: 0, links: [["i./k.md", { since: 0, pin: ".context/trash/k.md" }]] } });
     const { links, calls } = object([held], { rows: [row(1, ".context/trash/k.md", "z/k.md")] });
+    await repair(links);
+    expect(calls.settled).toHaveLength(1);
+    expect(calls.settled[0]!.record).toEqual({ saved: 1, flag: 0, links: [["i./k.md", { mark: true }]] });
+  });
+
+  test("a pinned target private at its move stays left alone after the rules open it before the repair runs", async () => {
+    const held = note("b/n.md", sealed, { record: { saved: 0, flag: 0, links: [["i./k.md", { since: 0, pin: ".context/trash/k.md" }]] } });
+    const { links, calls } = object([held], { rows: [row(1, ".context/trash/k.md", "a/k.md", "private", 1)] });
     await repair(links);
     expect(calls.settled).toHaveLength(1);
     expect(calls.settled[0]!.record).toEqual({ saved: 1, flag: 0, links: [["i./k.md", { mark: true }]] });

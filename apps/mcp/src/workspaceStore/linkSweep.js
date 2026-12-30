@@ -15,10 +15,10 @@
  * every other one counts as written now.
  */
 
-import { recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
+import { readerReaches, recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
 import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { LIVE_NOTES_AT, ROW_KEY, rowsPast, setState, stateOf } from "./moveLog.js";
-import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
 
@@ -221,20 +221,21 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       }
       const found = scan(SLICE_NOTES);
       const tip = stateOf(sql, "seq");
+      const heldRules = rules();
+      const parsed = heldRules === null ? null : parsedRules(heldRules);
       for (const { key, path, record } of found.notes) {
         const raw = textOf(key);
-        const heldRules = rules();
-        const reach = (target) => {
-          if (heldRules === null) return false;
-          const { rules: parsed, overrides } = parsedRules(heldRules);
-          const reader = effectiveVisibility(path, parsed, overrides);
-          return narrowerVisibility(reader, effectiveVisibility(target, parsed, overrides)) === reader;
+        const reach = (target, seen) => {
+          if (parsed === null) return false;
+          if (!canSee(target, "private", parsed.rules, parsed.overrides, null)) return false;
+          const reader = effectiveVisibility(path, parsed.rules, parsed.overrides);
+          return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
         };
         const next = isEncryptedNote(raw)
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forward(pin, since), reach)
-          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false }).record;
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since), reach)
+          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach }).record;
         writeRecord(sql, key, next);
       }
       if (found.done) empty(true);

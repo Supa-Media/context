@@ -61,7 +61,7 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { loggedPush, loggedRows, loggedSnapshot, watchPush } from "./moveLog.js";
+import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
@@ -525,6 +525,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           // Inside this call's own transaction, so the log lands with the rows (`moveLog.js`).
+          const beforeSeq = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
           const { kept, removed, before } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
@@ -534,6 +535,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
           const access = accessOfPush(store, fields, rules, before);
+          updateMoveVis(store.sql, beforeSeq + 1);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });

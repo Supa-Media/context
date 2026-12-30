@@ -12,6 +12,7 @@
  */
 
 import { expressLink, linkTargetOf, parseLinks, relativePath, dirOf, styleOf } from "../links.js";
+import { narrowerVisibility } from "../privacy/engine.js";
 
 /** What a replay answers when the log cannot settle it. Never a path. */
 export const UNSURE = Symbol("unsure");
@@ -107,9 +108,16 @@ export function moveReplay(rows) {
         before = last.seq;
       }
     },
-    /** Where the note at `path` just after row `since` is now; `null` when it was erased. */
-    forward(path, since) {
+    /**
+     * Where the note at `path` just after row `since` is now, and the visibility its destination had at the last move
+     * it passed through (`vis`, a privacy visibility string; `null` where none was kept): a target that was private
+     * when it moved stays unreachable from a wider note after its owner opens it later (rule 8), while a move made
+     * after the owner opened it is judged by that move.
+     */
+    forwardVisited(path, since) {
       let at = path;
+      let vis = null;
+      let rv = null;
       for (let seen = since; ; ) {
         let next = null;
         for (const folder of selfAndAbove(at)) {
@@ -117,14 +125,53 @@ export function moveReplay(rows) {
           const row = list?.[after(list, seen)];
           if (row !== undefined && (next === null || row.seq < next.seq)) next = row;
         }
-        if (next === null) return at;
-        if (next.lost) return UNSURE;
-        if (next.to === null) return null;
+        if (next === null) return { at, vis, rv };
+        if (next.lost) return { at: UNSURE, vis, rv };
+        if (next.to === null) return { at: null, vis, rv };
+        // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on.
+        if (typeof next.vis === "string" && next.vis !== "" && !under(next.to, TRASH)) {
+          vis = next.vis;
+          rv = next.rv ?? null;
+        }
         at = next.to + at.slice(next.from.length);
         seen = next.seq;
       }
     },
+    /** The last row that carried the note at `path` since `since`, as `{seq, rv}` (its rules version), or `null`. */
+    lastMove(path, since) {
+      let at = path;
+      for (let before = Infinity; ; ) {
+        let last = null;
+        for (const folder of selfAndAbove(at)) {
+          const list = to.get(folder);
+          const row = list?.[after(list, before - 1) - 1];
+          if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
+        }
+        if (last === null) return null;
+        if (last.lost) return null;
+        if (last.seq !== undefined) return { seq: last.seq, rv: last.rv ?? null };
+        at = last.from + at.slice(last.to.length);
+        before = last.seq;
+      }
+    },
+    /** Where the note at `path` just after row `since` is now; `null` when it was erased. */
+    forward(path, since) {
+      return this.forwardVisited(path, since).at;
+    },
   };
+}
+
+
+/**
+ * Whether a note read at `reader` may reach a target whose visibility is `target`, where `seen` is the visibility
+ * its destination had at the last move it passed through (`null` unknown). A sealed or row-token destination is
+ * never reached by a broader reader, even if its owner opened the path later (rule 8).
+ */
+/** @param {string} reader @param {string} target @param {string | null} [seen] */
+export function readerReaches(reader, target, seen = null) {
+  if (typeof seen === "string" && seen !== "" && seen.startsWith("@#") && seen !== reader) return false;
+  const vis = typeof seen === "string" && seen !== "" ? narrowerVisibility(target, seen) : target;
+  return narrowerVisibility(reader, vis) === reader;
 }
 
 /**
@@ -143,12 +190,28 @@ export function linkState(note, key) {
 
 /** The path a link means now: a path, `null` (erased, or it never named one), or `UNSURE`. */
 export function meaningOf(replay, place, key, state) {
-  if (state.mark) return UNSURE;
-  if (typeof state.pin === "string") return replay.forward(state.pin, state.since);
+  return meaningWithVis(replay, place, key, state).means;
+}
+
+/** `meaningOf`, with the destination visibility the target had at the last move it passed through (`null` unknown). */
+function meaningWithVis(replay, place, key, state) {
+  if (state.mark) return { means: UNSURE, vis: null, rv: null };
+  if (typeof state.pin === "string") {
+    if (typeof replay.forwardVisited === "function") {
+      const moved = replay.forwardVisited(state.pin, state.since);
+      return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
+    }
+    return { means: replay.forward(state.pin, state.since), vis: null, rv: null };
+  }
   const then = replay.back(place, state.since);
-  if (then === UNSURE) return UNSURE;
+  if (then === UNSURE) return { means: UNSURE, vis: null, rv: null };
   const named = readFrom(key, then);
-  return named === null ? null : replay.forward(named, state.since);
+  if (named === null) return { means: null, vis: null, rv: null };
+  if (typeof replay.forwardVisited === "function") {
+    const moved = replay.forwardVisited(named, state.since);
+    return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
+  }
+  return { means: replay.forward(named, state.since), vis: null, rv: null };
 }
 
 /**
@@ -173,8 +236,9 @@ export function rootedTarget(link, place, path) {
 /**
  * What becomes of every link in one note, read at log number `tip`.
  *
- * `live(path)`: whether a file stands at `path` then. `reaches(path)`: whether everyone who reads this note may read
- * that one. `rewrite: false` changes no text, and marks what a rewrite would have changed (the object's own sweep).
+ * `live(path)`: whether a file stands at `path` then. `reaches(path, vis)`: whether everyone who reads this note may
+ * read that one, where `vis` is the visibility its destination had at the last move it passed through (`null`
+ * unknown). `rewrite: false` changes no text, and marks what a rewrite would have changed (the object's own sweep).
  *
  * Answers `{text, changed, record, targets}`: the new text or `null`, how many links it changed, the note's record from
  * now on, and the paths it now names. A mark wins over everything else said of the same text.
@@ -193,14 +257,22 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     const state = linkState(note, key);
     if (state.mark) return { mark: true };
     const now = readFrom(key, place);
-    const means = meaningOf(replay, place, key, state);
+    const carried = meaningWithVis(replay, place, key, state);
+    const means = carried.means;
+    let vis = carried.vis;
     if (means === null && now === null && typeof state.pin !== "string") return { since: tip };
     if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
     // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
     if (trashed || under(means, TRASH)) return { since: tip, pin: means };
     if (means === now) return { since: tip };
-    if (!live(means) || !rewrite || !reaches(means)) return { mark: true };
-    return { since: tip, to: means };
+    // A move of this note itself under newer rules than the target's last move is judged by those rules: its owner
+    // had opened the target before moving the note (rule 8).
+    if (vis !== null && carried.rv !== null && typeof replay.lastMove === "function") {
+      const own = replay.lastMove(place, state.since);
+      if (own !== null && own.rv !== null && own.rv > carried.rv) vis = null;
+    }
+    if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
+    return { since: tip, to: means, ...(vis === null ? {} : { vis }) };
   };
   const links = parseLinks(text);
   const targets = new Set();
@@ -211,7 +283,7 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     const key = linkKey(link);
     if (key === null) continue;
     if (!decided.has(key)) decided.set(key, decide(key));
-    const { to, ...outcome } = decided.get(key);
+    const { to, vis: _vis, ...outcome } = decided.get(key);
     const target = to === undefined ? null : rootedTarget(link, place, to);
     if (to !== undefined && target === null) say(key, { mark: true });
     if (target === null) {
@@ -252,15 +324,19 @@ export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() })
  * ordinary link numbers are let go (the ciphertext cannot be read now; they are numbered again at decryption), and the
  * note no longer waits on the row.
  */
-export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches = (_path) => true) => {
+export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches = (_path, _vis) => false) => {
   const links = new Map();
   for (const [key, state] of note.links) {
     if (state.mark === true) links.set(key, state);
     else if (typeof state.pin === "string") {
-      const now = follow(state.pin, state.since);
+      const moved = follow(state.pin, state.since);
+      const now = typeof moved === "string" ? moved : moved?.at;
+      const vis = typeof moved === "object" && moved !== null ? moved.vis ?? null : null;
       // Never point a link where its note's readers may not go (`reachableRenames`/rule 8): a target private at the
-      // move stays unreachable even if its owner opens it to the team later; the link is left alone for good.
-      links.set(key, typeof now === "string" && now !== "" && reaches(now) ? { since: tip, pin: now } : { mark: true });
+      // move stays unreachable even if its owner opens it to the team later; the link is left alone for good. A
+      // target in the trash is still carried (rule 7).
+      const kept = typeof now === "string" && now !== "" && (under(now, TRASH) || reaches(now, vis));
+      links.set(key, kept ? { since: tip, pin: now } : { mark: true });
     }
   }
   return { saved: tip, flag: note.flag, links };

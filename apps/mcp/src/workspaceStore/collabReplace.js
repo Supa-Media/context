@@ -256,7 +256,13 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       const text = typeof value === "string" ? value : decoder.decode(value);
       const written = await objects.put(target, text, onlyIf ? { onlyIf } : {});
       if (written === null) return null;
-      writes.push({ key: target, body: text, etag: written.etag, size: written.size });
+      // A `beforePut` rewrite (links settled as a note is decrypted) is what landed; hand those bytes back too.
+      let body = text;
+      if (written.replaced === true) {
+        const landed = objects.get(target);
+        if (landed?.body !== undefined) body = decoder.decode(landed.body);
+      }
+      writes.push({ key: target, body, etag: written.etag, size: written.size });
       return { etag: written.etag };
     },
     async delete(keys) {

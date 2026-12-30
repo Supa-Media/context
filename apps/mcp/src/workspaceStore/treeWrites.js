@@ -13,6 +13,7 @@
 import { canSee, withoutOwnFolder } from "../privacy/engine.js";
 import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
+import { updateMoveVis } from "./moveLog.js";
 import { noteErasedBots } from "./botStores.js";
 import { coverAbove, trashCovers } from "./trashCovers.js";
 import { rulesOfTrashed } from "./trashList.js";
@@ -142,6 +143,8 @@ function restore(ctx, body) {
   const set = judgingSet(ctx);
   const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
   const pinned = pinRestored(ctx, { path: to, as, lost }, set);
+  // The rules a restored thing is read by settle after its row moved: keep what they say on its log row.
+  updateMoveVis(ctx.sql, result.logSeq ?? 0);
   if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);
   // Thrown, so the move and its rules roll back together.
   const now = judgeOf(ctx, body);

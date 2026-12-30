@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { moveReplay, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../src/moves/linkReplay.js";
+import { moveReplay, readerReaches, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../src/moves/linkReplay.js";
+import { canSee, effectiveVisibility } from "../src/privacy/engine.js";
+import { parsedRules } from "../src/workspaceStore/parsedRules.js";
 import { isEncryptedNote } from "../src/encryption/format.js";
 import { linkTargetOf, parseLinks } from "../src/links.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
@@ -132,15 +134,25 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
         if (read.served !== true || read.behind) return read;
         if (read.notes.length === 0 && !read.more) return { done: true };
         const replay = moveReplay(read.rows);
+        const heldRules = raw.rows.rules("member");
+        const parsed = heldRules === null ? null : parsedRules(heldRules);
         for (const note of read.notes) {
           const asked = [];
           const wire = recordFromWire(note.record);
           const movedOwn =
             replay.back(note.path, wire.saved) !== note.path ||
             read.rows.some((row) => row.seq > wire.saved && (under(note.path, row.from) || (row.to !== null && under(note.path, row.to))));
+          // The same reach the repair and the sweep judge: could this note's readers open the target, by its rules now
+          // and the narrowest visibility it had on the way here?
+          const reach = (target, seen) => {
+            if (parsed === null) return false;
+            if (!canSee(target, "private", parsed.rules, parsed.overrides, null)) return false;
+            const reader = effectiveVisibility(note.path, parsed.rules, parsed.overrides);
+            return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
+          };
           const plan = (live) => isEncryptedNote(note.text)
-            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forward(pin, since)), targets: [] }
-            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live });
+            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since), reach), targets: [] }
+            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });
           await between(note);

@@ -213,6 +213,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     const uploaded = now();
     let body = bytes;
     let tag = etag;
+    let replaced = false;
     together(() => {
       if (typeof beforePut === "function" && existing?.etag !== etag) {
         try {
@@ -220,6 +221,7 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
           if (mayReplace && next instanceof Uint8Array && next.byteLength <= MAX_OBJECT_BYTES && next !== bytes) {
             body = next;
             tag = etagOf(next);
+            replaced = true;
           }
         } catch {
           // What a listener keeps never fails a write.
@@ -236,7 +238,8 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
         // Counting never fails a write.
       }
     }
-    return metaOf({ key, etag: tag, size: body.byteLength, uploaded, content_type: contentType, custom });
+    // `replaced` lets the layer above copy the bytes actually stored to the backup (`workspaceRouting`, `collabReplace`).
+    return { ...metaOf({ key, etag: tag, size: body.byteLength, uploaded, content_type: contentType, custom }), ...(replaced ? { replaced: true } : {}) };
   }
 
   return {

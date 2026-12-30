@@ -231,7 +231,7 @@ describe("links follow a move by the log", () => {
   test("a sealed linking note does not follow a pinned target that was private when it was restored or moved", async () => {
     const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
     const TEXT = "[k](./k.md)\n";
-    const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/b/about.md": "B\n" });
+    const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n" });
     const { workspaceId } = w;
     const k = w.idAt(K);
     const as = asUser(w.t, w.owner);
@@ -241,17 +241,27 @@ describe("links follow a move by the log", () => {
       const key = row.storageKey ?? `notes/${row.noteId}.md`;
       return w.raw.objects.put(key, text);
     };
-    // K trashed through the control plane pins X's link; X is then sealed while K is restored private and moved.
+    const pinOf = (path: string): string | null => {
+      const row = w.raw.rows.byPath(path);
+      const held = w.raw.sql.exec("SELECT pin FROM ws_link_state WHERE key = ? AND pin IS NOT NULL", row.storageKey ?? `notes/${row.noteId}.md`).toArray()[0] as { pin?: string } | undefined;
+      return held?.pin ?? null;
+    };
+    // K trashed through the control plane, and a repair of another move pins X's link to K in the trash.
     const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
+    await w.push();
+    await w.move("projects/a/z.md", "projects/a/z2.md");
     await settle(w);
+    expect(pinOf(X)).not.toBeNull();
     await saveRaw(X, sealed);
+    // K returns private and moves while X is sealed; its owner opens it to the team before any repair judges the move.
     await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
     await settle(w);
     await w.move(K, "projects/b/k.md");
-    await settle(w);
-    // Its owner opens K to the team afterwards; the link stays as it was.
-    expect(await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: K, base: "team", kind: "file", actor: { userId: w.owner, role: "owner" } })).toMatchObject({ ok: true });
+    expect(await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: "projects/b/k.md", base: "team", kind: "file", actor: { userId: w.owner, role: "owner" } })).toMatchObject({ ok: true });
     await w.push();
+    await settle(w);
+    expect(w.marks(X)).toEqual(["./k.md"]);
+    // Decrypted afterwards and moved again: the link stays as it was.
     await saveRaw(X, TEXT);
     await w.move("projects/b/k.md", "projects/d/k.md");
     await settle(w);

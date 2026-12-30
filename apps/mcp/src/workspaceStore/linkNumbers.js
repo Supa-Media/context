@@ -11,12 +11,12 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
+import { linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
 import { aboveIn, editBetween, editOfBytes, HEAD_BYTES } from "./noteEdit.js";
-import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -257,10 +257,9 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
     if (held !== null) {
       const { rules, overrides } = parsedRules(held);
       const reader = effectiveVisibility(place, rules, overrides);
-      const replay = replayNow();
-      reach = (path) => {
-        const here = replay.forward(path, tip);
-        return typeof here === "string" && narrowerVisibility(reader, effectiveVisibility(here, rules, overrides)) === reader;
+      reach = (path, seen) => {
+        if (!canSee(path, "private", rules, overrides, null)) return false;
+        return readerReaches(reader, effectiveVisibility(path, rules, overrides), seen);
       };
     }
     const live = (path) => all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", path)).length > 0;

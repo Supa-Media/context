@@ -11,15 +11,15 @@
  * Nothing here is stored or logged but counts: link texts and paths stay in the object.
  */
 
-import { canSee, effectiveVisibility, narrowerVisibility } from "../privacy";
+import { canSee, effectiveVisibility } from "../privacy";
 import type { Clearance } from "../clearance";
 import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
-import { moveReplay, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { moveReplay, readerReaches, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 
-export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean };
+export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean; vis?: string | null; rv?: number | null };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
 type WaitingNote = { key: string; path: string; etag: string; rev: number; record: Wire; text: string };
 type Waiting =
@@ -104,8 +104,8 @@ export async function repairMovedLinks(
     const movedOwn = (place: string, saved: number) =>
       replay.back(place, saved) !== place ||
       (page.rows as MoveRow[]).some((row) => row.seq > saved && (under(place, row.from) || (row.to !== null && under(place, row.to))));
-    const canReach = (place: string, path: string) =>
-      sees(path) && narrowerVisibility(visibility(place), visibility(path)) === visibility(place);
+    const canReach = (place: string, path: string, seen: unknown) =>
+      sees(path) && readerReaches(visibility(place), visibility(path), typeof seen === "string" ? seen : null);
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
       const wire = recordFromWire(note.record as never);
       // The links of an encrypted note are inside its ciphertext: it has none to follow. A move of the note itself
@@ -118,7 +118,7 @@ export async function repairMovedLinks(
           changed: 0,
           record: movedOwn(note.path, wire.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(wire, tip, (pin, since) => replay.forward(pin, since), (path) => canReach(note.path, path)),
+            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since), (path, seen) => canReach(note.path, path, seen)),
           targets: [],
         };
       }
@@ -131,7 +131,7 @@ export async function repairMovedLinks(
         live,
         rewrite: sees(note.path),
         // Never to a name some of the note's own readers could not open (`reachableRenames`).
-        reaches: (path: string) => !blocked.has(path) && canReach(note.path, path),
+        reaches: (path: string, seen?: unknown) => !blocked.has(path) && canReach(note.path, path, seen),
       });
     };
 

@@ -267,9 +267,16 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
       const written = await routed.primary.put(key, bytes, putOptions);
       if (written !== null) {
-        await mirror("put", key, () => routed.secondary.put(key, bytes, plainOptions(options)));
+        // A save's `beforePut` may rewrite what is stored (a note's links as it is decrypted): mirror and prune the
+        // bytes that actually landed, not the caller's original text.
+        let stored = bytes;
+        if (written.replaced === true) {
+          const landed = await routed.primary.get(key).catch(() => null);
+          if (landed !== null && landed !== undefined) stored = new Uint8Array(await landed.arrayBuffer());
+        }
+        await mirror("put", key, () => routed.secondary.put(key, stored, plainOptions(options)));
         const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
-        if (documentId !== null) await pruneAndSweep(key, documentId, bytes);
+        if (documentId !== null) await pruneAndSweep(key, documentId, stored);
       }
       return written;
     };

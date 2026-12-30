@@ -15,13 +15,15 @@
  * which hold nothing a person wrote.
  */
 
-import { OLD_COPIES, under } from "../moves/linkReplay.js";
+import { OLD_COPIES, TRASH, under } from "../moves/linkReplay.js";
+import { effectiveVisibility } from "../privacy/engine.js";
 import { hasTable } from "./hasTable.js";
+import { parsedRules } from "./parsedRules.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 const TABLES = [
-  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
   // Asked by the place a link's note stands at now, so a move since its number is a lookup and not a read of the log.
@@ -60,12 +62,12 @@ export const bumpState = (sql, name) => {
 export function rowsPast(sql, since, limit = -1) {
   const found = all(
     sql.exec(
-      `SELECT seq, src, dst, lost FROM ws_move_log WHERE seq > ?
-       UNION ALL SELECT seq, src, dst, 1 AS lost FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
+      `SELECT seq, src, dst, lost, vis, rv FROM ws_move_log WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
       since, since, limit,
     ),
   );
-  return found.map((row) => ({ seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1 }));
+  return found.map((row) => ({ seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv) }));
 }
 
 /** Leave every link now in the live notes at or under `path` alone: the relative ones (1), or all of them (2). */
@@ -95,6 +97,9 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   }
   const started = moveLogKept(sql);
   for (const statement of TABLES) sql.exec(statement);
+  // An object that kept the log before `vis` was added gets the column here; SQLite refuses a second one.
+  try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN rv INTEGER"); } catch { /* already there */ }
   if (started) return true;
   setState(sql, "startedAt", now);
   if (ledger === null) {
@@ -109,12 +114,51 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   return true;
 }
 
+/** The member rules as held, or `null`: read straight from `ws_meta`, as `rows.rules` caches the same text. */
+function memberRules(sql) {
+  const raw = all(sql.exec("SELECT value FROM ws_meta WHERE name = 'rules:member'"))[0]?.value;
+  if (typeof raw !== "string") return null;
+  try {
+    const held = JSON.parse(raw);
+    if (!held || !Array.isArray(held.folders) || !Array.isArray(held.notes)) return null;
+    return { ...parsedRules(held), accessVersion: Number.isFinite(Number(held.accessVersion)) ? Number(held.accessVersion) : 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** What `to` is read by now and which rules version said it, or `null` where unknown (the trash and old copies). */
+function destinationInfo(sql, to, held = memberRules(sql)) {
+  if (typeof to !== "string" || to === "" || held === null || under(to, TRASH) || under(to, OLD_COPIES)) return { vis: null, rv: null };
+  try {
+    return { vis: effectiveVisibility(to, held.rules, held.overrides), rv: held.accessVersion };
+  } catch {
+    return { vis: null, rv: null };
+  }
+}
+
+/**
+ * Keep `vis` on the log rows written in this transaction, once the rules that judge them are in place: a move's
+ * destination is read by the rules the move left, so a restore that comes back private says so here. Called by the
+ * callers of `logMove` whose rules settle after the rows moved (`treeWrites.restore`, `moveWrites.moveTo`, `serve`
+ * `ws.apply`). Rows from `fromSeq` on are refreshed.
+ */
+export function updateMoveVis(sql, fromSeq = 0) {
+  if (!moveLogKept(sql)) return;
+  const held = memberRules(sql);
+  if (held === null) return;
+  for (const row of all(sql.exec("SELECT seq, dst FROM ws_move_log WHERE seq >= ? AND dst IS NOT NULL", fromSeq))) {
+    const { vis, rv } = destinationInfo(sql, row.dst, held);
+    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ? WHERE seq = ?", vis, rv, Number(row.seq));
+  }
+}
+
 /** Write one row, or, where the log will not take it, a lost one beside it. Never fails the change it describes. */
-function write(sql, { from, to, lost = false, at }) {
+function write(sql, { from, to, lost = false, at, vis = null, rv = null }) {
   let seq = 0;
   try {
     seq = bumpState(sql, "seq");
-    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at) VALUES (?, ?, ?, ?, ?)", seq, from, to, lost ? 1 : 0, at);
+    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv) VALUES (?, ?, ?, ?, ?, ?, ?)", seq, from, to, lost ? 1 : 0, at, vis, rv);
     if (lost) bumpState(sql, "losses");
   } catch (error) {
     try {
@@ -129,19 +173,22 @@ function write(sql, { from, to, lost = false, at }) {
     say("move_log_row_failed", { reason: String(error?.name ?? "Error") });
   }
   if (lost) say("move_log_row_lost", {});
+  return seq;
 }
 
-/** A file or folder is at `to` now, and was at `from`; `to: null` for one erased. */
+/** A file or folder is at `to` now, and was at `from`; `to: null` for one erased. Answers its log number, or 0. */
 export function logMove(sql, { from, to, at }) {
-  if (!moveLogKept(sql) || from === to) return;
+  if (!moveLogKept(sql) || from === to) return 0;
   // An old copy is as good as gone: nothing should ever be pointed at one.
   const gone = to === null || under(to, OLD_COPIES);
   if (under(from, OLD_COPIES)) {
     // Out of the old copies, or erased there. No link followed it in, and what its own meant is not known any more.
     if (!gone) flagNotesAt(sql, to, 2);
-    return;
+    return 0;
   }
-  write(sql, { from, to: gone ? null : to, at });
+  const dest = gone ? null : to;
+  const { vis, rv } = destinationInfo(sql, dest);
+  return write(sql, { from, to: dest, at, vis, rv });
 }
 
 /** A change between two places that could not be put in order. */
