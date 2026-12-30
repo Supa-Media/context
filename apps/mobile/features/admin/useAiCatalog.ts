@@ -1,6 +1,6 @@
 /**
  * The AI tab's data: `@context-lc`'s `ai/` folder, read from the tree's front
- * matter with `folderNotes`, every page of it.
+ * matter through the SDK directory, including nested setups and skills.
  *
  * Gated twice, and neither gate is the staff list: the page draws only for
  * somebody who can edit `@context-lc` (owner or editor there, the people who
@@ -14,10 +14,11 @@ import { useAction, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
-import { AI_FOLDER, buildCatalog, type AiCatalog, type FolderNote } from "./aiCatalog";
-
-/** Enough for hundreds of skills, and a stop if a cursor never ends. */
-const MAX_PAGES = 40;
+import { readFolderDirectory } from "@context/sdk/noteDirectory";
+import { useConsoleGrant } from "../agent/useConsoleGrant";
+import { MCP_ENDPOINT } from "../console/placeholderData";
+import { folderNotesUrl, postWithGrant } from "../offline/folderTransport";
+import { AI_FOLDER, buildCatalog, type AiCatalog } from "./aiCatalog";
 
 export type AiCatalogState =
   | { kind: "loading" }
@@ -33,6 +34,7 @@ export function canEditAi(role: string | undefined): boolean {
 export function useAiCatalog(): { state: AiCatalogState; reload: () => void } {
   const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces, {});
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
+  const grant = useConsoleGrant();
   const [state, setState] = useState<AiCatalogState>({ kind: "loading" });
   const [round, setRound] = useState(0);
   const target = workspaces?.find((workspace) => workspace.slug === PINNED_CONTEXT_SLUG);
@@ -52,28 +54,39 @@ export function useAiCatalog(): { state: AiCatalogState; reload: () => void } {
     setState((was) => (was.kind === "ready" ? was : { kind: "loading" }));
     void (async () => {
       try {
-        const notes: FolderNote[] = [];
-        let missing = 0;
-        let cursor: string | undefined;
-        let truncated = false;
-        for (let page = 0; page < MAX_PAGES; page += 1) {
-          const answer = await folderNotes({
-            workspaceId: workspaceId as Id<"workspaces">,
-            folder: AI_FOLDER,
-            subfolders: true,
-            ...(cursor === undefined ? {} : { cursor }),
-          });
-          if (!answer.available) {
-            if (live) setState({ kind: "unavailable" });
-            return;
+        const url = folderNotesUrl(MCP_ENDPOINT);
+        let legacy = url === null;
+        const result = await readFolderDirectory(AI_FOLDER, async (request) => {
+          if (!live) throw new Error("cancelled");
+          if (!legacy && url !== null) {
+            let noGrant = false;
+            const answer = await postWithGrant({
+              url, body: JSON.stringify(request), retainDenial: true,
+              token: async (refresh) => {
+                try {
+                  return (await grant({ workspaceId }, refresh)).accessToken;
+                } catch (error) {
+                  if (!refresh) noGrant = true;
+                  throw error;
+                }
+              },
+            });
+            if (answer?.status === 200) return answer.body;
+            // Only a first-page handoff can choose the old reader. Never pass
+            // an object cursor to Convex or retry a denial through another store.
+            const handoff = answer?.status === 409 && (answer.body as { error?: string } | null)?.error === "not_object";
+            if (request.cursor !== undefined || (!noGrant && !handoff)) throw new Error("Folder notes unavailable");
+            legacy = true;
           }
-          notes.push(...answer.notes);
-          missing += answer.missing.length;
-          if (answer.cursor === null) break;
-          cursor = answer.cursor;
-          truncated = page === MAX_PAGES - 1;
+          return folderNotes({ workspaceId, ...request });
+        });
+        if (!live) return;
+        if (!result) {
+          setState({ kind: "unavailable" });
+          return;
         }
-        if (live) setState({ kind: "ready", workspaceId: workspaceId as Id<"workspaces">, catalog: buildCatalog(notes), missing, truncated, me });
+        const { notes, missing, truncated } = result;
+        setState({ kind: "ready", workspaceId, catalog: buildCatalog(notes), missing, truncated, me });
       } catch (error: unknown) {
         if (live) setState({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
       }
@@ -81,7 +94,7 @@ export function useAiCatalog(): { state: AiCatalogState; reload: () => void } {
     return () => {
       live = false;
     };
-  }, [listed, workspaceId, folderNotes, round, me]);
+  }, [listed, workspaceId, folderNotes, grant, round, me]);
 
   return { state, reload: () => setRound((was) => was + 1) };
 }

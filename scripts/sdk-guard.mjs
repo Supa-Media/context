@@ -14,6 +14,8 @@ import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
 import * as data from "../packages/sdk/data.js";
 import * as operations from "../packages/sdk/operations.js";
+import { NOTE_READ_PATH } from "../apps/mcp/src/live/noteReadRoute.js";
+import { NOTE_READ_MANY_PATH } from "../apps/mcp/src/live/noteReadManyRoute.js";
 import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
@@ -26,13 +28,14 @@ const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
+  ...["readNote", "readNotes"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "files/gatewayNoteRead.ts", symbol, "call"] })),
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.
 const existingHandoff = "route:/machines/app/answer";
 const tools = baseToolDefinitions();
-const routes = [FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
+const routes = [NOTE_READ_PATH, NOTE_READ_MANY_PATH, FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
 const human = new Map();
 for (const capability of capabilities.CAPABILITIES) {
   for (const item of capability.cant) {
@@ -46,6 +49,9 @@ for (const capability of capabilities.CAPABILITIES) {
 export function inventory(definitions = tools) {
   const ids = routes.map(path => "route:" + path);
   if (FETCH_ACTIONS.some(row => row.action === "list" && row.args.includes("query"))) ids.push("fetch.list");
+  for (const name of ["note", "notes"]) {
+    if (FETCH_ACTIONS.some(row => row.action === name)) ids.push("fetch." + name);
+  }
   for (const [family, actions] of Object.entries(ACTIONS)) {
     for (const action of Object.keys(actions)) ids.push(family + "." + action);
   }
@@ -111,8 +117,20 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     if (!id || !agent || typeof binding.mcp !== "function") throw Error("missing MCP binding for " + id);
     const family = agent.family + "." + agent.name;
     const tool = "tool:" + agent.tool;
-    const operation = tool + "." + (action ?? field);
-    if (agent.family === "fetch") {
+    const exact = id === "notes.read" || id === "notes.readMany";
+    const operation = exact ? tool : tool + "." + (action ?? field);
+    if (exact) {
+      const many = id === "notes.readMany";
+      const sample = many ? { paths: ["team/a.md", "team/b.md"] } : { path: "team/a.md" };
+      const request = binding.mcp(sample);
+      const routed = translateFetch(request.arguments);
+      if (request.name !== "fetch" || agent.family !== "fetch" || routed.name !== agent.tool || routed.action !== agent.name ||
+          JSON.stringify(routed.arguments) !== JSON.stringify(sample)) throw Error("missing MCP mapping for " + id);
+      if (path !== (many ? NOTE_READ_MANY_PATH : NOTE_READ_PATH) || typeof binding.call !== "function" ||
+          binding.call((route, body) => route === path && JSON.stringify(body) === JSON.stringify(sample), sample) !== true) {
+        throw Error("missing implementation for " + id);
+      }
+    } else if (agent.family === "fetch") {
       const sample = { folder: "products", limit: 3, app: "store_list" };
       const request = binding.mcp(sample);
       const routed = translateFetch(request.arguments);

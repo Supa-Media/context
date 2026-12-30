@@ -39,3 +39,4 @@ export function createDataClient(send, options) {
 }
 
 export { createReadBudget, readNoteRows } from "./readNoteRows.js";
+export { readFolderDirectory } from "./noteDirectory.js";
