@@ -79,6 +79,7 @@ fn preload(shell: &Shell) -> String {
         "origins": [shell.live.origin().ascii_serialization(), origin::MIRROR_ORIGIN],
         "failurePath": origin::MIRROR_FAILURE_PATH,
         "offlineStore": shell.services().offline.is_some(),
+        "localWorkspaces": shell.app.config().build.frontend_dist.is_some(),
         "shell": {
             "app": "context-desktop",
             "version": shell.app.package_info().version.to_string(),
