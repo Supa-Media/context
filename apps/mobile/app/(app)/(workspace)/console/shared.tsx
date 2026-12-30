@@ -6,7 +6,7 @@ import { useConsoleData } from "../../../../features/console/ConsoleDataContext"
 import { CONSOLE_ROOT } from "../../../../features/console/nav";
 import { ownWorkspace } from "../../../../features/console/rail";
 import { SharedPane, meLabel } from "../../../../features/console/shared/SharedPane";
-import { DeviceNotes } from "../../../../features/console/shared/DeviceNotes";
+import { DeviceNotes } from "../../../../features/console/shared/DeviceNotesEntry";
 import { parseGrant } from "../../../../features/console/shared/sharedGrant";
 import { SHARED_HREF } from "../../../../features/console/shared/sharedInbox";
 
