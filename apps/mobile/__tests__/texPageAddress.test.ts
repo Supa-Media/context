@@ -60,6 +60,7 @@ const mockAuth: { signedIn: boolean; binding: unknown } = { signedIn: true, bind
 
 import { fixtureSource } from "../features/tex/page/texPageFixture";
 import type { TexPageSource } from "../features/tex/page/texPageSource";
+import { markResumeAsked, resetResumeAsked } from "../features/onboarding/resume";
 import { TexPageScreen } from "../features/tex/page/TexPageScreen";
 
 const asked: string[] = [];
@@ -93,6 +94,7 @@ beforeEach(() => {
   asked.length = 0;
   mockAuth.signedIn = true;
   mockAuth.binding = { status: "connected" };
+  resetResumeAsked();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -154,11 +156,25 @@ describe("/tex/group/<words>", () => {
   SABOTAGE: treat a loading or failed answer as "none" and the second test fails.
 */
 describe("a workspace with nowhere to keep notes yet", () => {
-  test("finishes setup first, and comes back here", async () => {
+  test("a sign-in's landing goes to the console's front door, which finishes setup", async () => {
     mockAuth.binding = null;
     await open({ handle: "@nora" });
-    expect(mockRedirected).toContain("/welcome?resume=storage&next=%2Ftex%2F%40nora");
+    expect(mockRedirected).toContain("/console");
     expect(byTestId("tex-page-screen")).toBeNull();
+  });
+
+  test("not somebody already asked, so Later and the Tex row never go round in circles", async () => {
+    mockAuth.binding = null;
+    markResumeAsked();
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toEqual([]);
+  });
+
+  test("a deeper link keeps its address", async () => {
+    mockAuth.binding = null;
+    await open({ handle: "@nora", view: "machines", code: "KQ7-4MP" });
+    await open({ words: "team-night-lamp" });
+    expect(mockRedirected).toEqual([]);
   });
 
   test("an answer that is loading, failed or a troubled bucket moves nobody", async () => {

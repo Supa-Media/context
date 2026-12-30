@@ -1,4 +1,5 @@
 import { CONSOLE_ROUTE, isInvitePath, type RouteDecision } from "../auth/redirect";
+import { TEX_ROUTE } from "../tex/texComputer";
 import { WELCOME_ROUTE, isWelcomePath, welcomeNextFrom } from "./route";
 
 /**
@@ -33,23 +34,18 @@ import { WELCOME_ROUTE, isWelcomePath, welcomeNextFrom } from "./route";
  */
 export const RESUME_STORAGE_HREF = `${WELCOME_ROUTE}?resume=storage`;
 
-/** The same step for somebody whose link needs storage: `next` is where they go once it is ready. */
-export function resumeStorageHref(next: string): string {
-  return withNext(RESUME_STORAGE_HREF, next);
-}
-
 /**
  * Where a name picked on the one sign-in goes (`auth/oneSignIn/useAfterSignIn.ts`): on to the storage step of the
- * first run, then to `next`. Picking a name makes a workspace with nowhere to keep notes, and `/welcome` is the only
- * place that starts its storage. It is not `resume=storage`: nobody left anything half done, so no "Later" row.
+ * first run. Picking a name makes a workspace with nowhere to keep notes, and `/welcome` is the only place that starts
+ * its storage. It is not `resume=storage`: nobody left anything half done, so no "Later" row.
+ *
+ * A link they came for is `next`. The bare Tex page is not one: it is only where a sign-in with nowhere to go lands,
+ * and the gateway refuses it until the new storage has been checked, so the run ends where a first run ends.
  */
 export function afterNamePickedHref(next: string): string {
-  return withNext(`${WELCOME_ROUTE}?resume=new`, next);
-}
-
-function withNext(href: string, next: string): string {
+  const href = `${WELCOME_ROUTE}?resume=new`;
   const back = welcomeNextFrom(next);
-  return back === null ? href : `${href}&next=${encodeURIComponent(back)}`;
+  return back === null || back === TEX_ROUTE ? href : `${href}&next=${encodeURIComponent(back)}`;
 }
 
 export interface ResumeWorkspaceRow {

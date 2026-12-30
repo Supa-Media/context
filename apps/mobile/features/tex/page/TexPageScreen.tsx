@@ -22,7 +22,7 @@ import { useTexPage } from "./useTexPage";
 import { keepGroupKey, keptGroupKey } from "./texPageMemory";
 import { T } from "./TexPageParts";
 import { CONSOLE_ROOT } from "../../console/nav";
-import { resumeStorageHref } from "../../onboarding/resume";
+import { resumeAsked } from "../../onboarding/resume";
 import { useStorageMissing } from "../../onboarding/useStorageMissing";
 
 /** A pairing code as the runner prints it: letters and digits, maybe one dash. */
@@ -61,8 +61,10 @@ export function TexPageScreen() {
   minting.current = mint;
   const workspaceId = ready?.workspaceId ?? null;
   const handle = ready?.handle ?? null;
-  // Setup left before storage: the gateway refuses this page until there is some, so finish that first, then come back.
-  const storageMissing = useStorageMissing(workspaceId);
+  // A sign-in lands on the bare page. With no storage at all the gateway refuses it, so hand over to the console's
+  // front door, which finishes the setup (`onboarding/resume.ts`). A link to anything deeper keeps its address, and
+  // somebody already asked, or who said Later, is not moved again.
+  const storageMissing = useStorageMissing(words === undefined && routePlace.view === undefined && routePlace.job === undefined ? workspaceId : null);
 
   // A pairing code from the runner's link (`?view=machines&code=KQ7-4MP`). Every address is its own
   // screen, so `go` carries it to the connect screen's address (`placeHref`).
@@ -133,7 +135,7 @@ export function TexPageScreen() {
   if (view.kind === "notFound" || view.kind === "notYours") {
     return <NotYours own={view.kind === "notYours" ? view.own : null} />;
   }
-  if (handle !== null && storageMissing) return <Redirect href={resumeStorageHref(texHref(handle))} />;
+  if (storageMissing && !resumeAsked()) return <Redirect href={CONSOLE_ROOT} />;
   if (group.state === "none") return <Message testID="tex-group-not-yours" title="This group isn’t one of yours" line="A group’s Tex page opens only for the people in that chat." />;
   if (group.state === "failed") return <Message testID="tex-group-failed" title="Tex’s page can’t be reached right now" line="Try again in a moment." />;
   if (ready === null || source === null || group.state === "wait") return <Ground />;

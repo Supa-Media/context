@@ -191,6 +191,16 @@ export function useManagedOffer(options: {
     return () => clearTimeout(handle);
   }, [mode, slowAfter]);
 
+  /*
+    Reloaded, or come back, while the free bucket was being made or after that failed: the start has been used, so the
+    fork would have nothing to offer but a bucket of their own. Back to the wait, which has the failure's Try again.
+  */
+  const making = status?.managedProvisioning;
+  const midway = origin === "onboarding" && status?.freeManaged === true && (making === "running" || making === "failed" || status.storageIsManaged === true);
+  useEffect(() => {
+    if (midway) setMode((was) => (was === "choose" ? "settling" : was));
+  }, [midway]);
+
   const choose = useCallback(() => {
     if (Platform.OS !== "web") return;
     setFailure(undefined);

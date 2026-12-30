@@ -421,7 +421,7 @@ describe("where it lands", () => {
     mockAnswers.set(WORKSPACES, HAS_HANDLE);
     await act(async () => view.rerender());
     expect((landAfterSignIn as jest.Mock).mock.calls).toHaveLength(1);
-    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new&next=%2Ftex");
+    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new");
   });
 });
 
