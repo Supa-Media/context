@@ -125,7 +125,9 @@ function wordEdits(from: string, to: string): WordEdit[] {
   if (from === to) return [];
   const fromTokens = wordTokensOf(from);
   const toTokens = wordTokensOf(to);
-  const script = shortestScript(fromTokens, toTokens, WORD_LIMIT);
+  // The edit distance is at least the difference in token counts. Avoid building the entire
+  // quadratic search trace just to learn that a large paste exceeds the limit.
+  const script = Math.abs(fromTokens.length - toTokens.length) > WORD_LIMIT ? null : shortestScript(fromTokens, toTokens, WORD_LIMIT);
   if (script) return editsOfScript(script, 0);
   /*
     Past WORD_LIMIT (for example a pasted block of several hundred words), the search gives up. Keep what the two
@@ -211,6 +213,52 @@ function typedCandidates(typed: string): string[] {
   return out;
 }
 
+/**
+ * Compare only two inserts occupying the SAME base interval. A peer can have received a paste and
+ * continued a word inside it, or inserted a word between two typed words. Ordinary prefix and suffix
+ * tests miss both. Require the ordered tokens on both sides of the edit, including all whitespace.
+ * Never search another line for matching words. A different phrase sharing its first and last word
+ * ("call Sam" vs "call mom, then ask Sam") must still survive as a separate edit.
+ */
+function carriesEditedInsert(typed: string, arrived: string): boolean {
+  const mine = wordTokensOf(typed);
+  const theirs = wordTokensOf(arrived);
+  if (mine.length === theirs.length) {
+    // Each token stays in its original slot. A continued word still contains the entire original word.
+    return mine.every((word, index) => {
+      const other = theirs[index]!;
+      return other === word || (WORD.test(word) && (other.startsWith(word) || other.toLowerCase() === word.toLowerCase()));
+    });
+  }
+  // One intervening word and separator. Check both ends so unrelated lines cannot take the insert.
+  if (theirs.length !== mine.length + 2) return false;
+  let i = 0;
+  while (i < mine.length && mine[i] === theirs[i]) i++;
+  if (i < 2 || i >= mine.length || !WORD.test(mine[i - 2]!) || !WORD.test(mine[i]!)) return false;
+  if (!/^[ \t]$/.test(mine[i - 1]!) || !WORD.test(theirs[i]!) || !/^[ \t]$/.test(theirs[i + 1]!)) return false;
+  return mine.slice(i).every((word, offset) => word === theirs[i + offset + 2]);
+}
+
+/**
+ * Two inserts can contain the same block with different words inside. Preserve the common
+ * leading and trailing runs once and both competing phrases. Only split at whitespace,
+ * so this cannot peel a fragment off an unrelated word or change the order of peer text.
+ */
+function pairedBlock(mine: string, theirs: string): string | null {
+  const local = wordTokensOf(mine);
+  const remote = wordTokensOf(theirs);
+  const n = Math.min(local.length, remote.length);
+  let front = 0;
+  while (front < n && local[front] === remote[front]) front++;
+  let back = 0;
+  while (back < n - front && local[local.length - 1 - back] === remote[remote.length - 1 - back]) back++;
+  if (!front || !back || !/\s/.test(local[front - 1]!) || !/\s/.test(local[local.length - back]!)) return null;
+  const left = local.slice(front, local.length - back).join("");
+  const right = remote.slice(front, remote.length - back).join("");
+  if (!left.trim() || !right.trim()) return null;
+  return local.slice(0, front).join("") + left + " " + right + local.slice(local.length - back).join("");
+}
+
 /** Whether replacing `hunk.from..hunk.to` with `text` carries the typed insert at the hunk's start or end. */
 function hunkCarries(hunk: Hunk, anchor: number, count: number, typed: string): boolean {
   if (typed.trim() === "") return false;
@@ -223,6 +271,7 @@ function hunkCarries(hunk: Hunk, anchor: number, count: number, typed: string): 
       const startsWord = WORD.test(cand[0]!);
       return before === "" || !startsWord || !WORD.test(before);
     });
+  if (hunk.from === anchor && hunk.to === anchor + count && carriesEditedInsert(typed, hunk.text)) return true;
   if (hunk.from === hunk.to) return hunk.from === anchor && (prefix(hunk.text) || suffix(hunk.text));
   if (hunk.from === anchor && hunk.to === anchor + count) return prefix(hunk.text) || suffix(hunk.text);
   if (hunk.from === anchor && prefix(hunk.text)) return true;
@@ -350,7 +399,24 @@ function mergeLateWords(since: string, shown: string, incoming: string): string 
     const b = change.at + change.count;
     const typed = change.text;
     if (change.count === 0) {
-      if (typed !== "") add(mapPoint(a, hunks), 0, typed);
+      const insert = hunks.find((h) => h.from === a && h.to === a);
+      const combined = insert && pairedBlock(typed, insert.text);
+      if (insert && combined) add(insert.mappedStart, insert.text.length, combined);
+      else if (typed !== "") add(mapPoint(a, hunks), 0, typed);
+      continue;
+    }
+    // Both edited the same word. Keep changes on separate letters of that word together, e.g.
+    // old -> new and old -> older become newer. Conflicting whole words stay separate.
+    const peer = hunks.find((h) => h.from === a && h.to === b);
+    const original = since.slice(a, b);
+    if (peer && /^\S+$/.test(original) && /^\S+$/.test(typed) && /^\S+$/.test(peer.text)) {
+      const local = textEdits(original, typed);
+      const remote = textEdits(original, peer.text);
+      const removed = (edits: typeof local) => edits.some((edit) => edit.kind === "delete");
+      const result = removed(local) && removed(remote)
+        ? typed + " " + peer.text
+        : mergeTyping(original, remote, local, true).text;
+      add(peer.mappedStart, peer.text.length, result);
       continue;
     }
     const overlaps = hunks.some((h) => h.from < b && h.to > a && !(h.from === a && h.to === a));

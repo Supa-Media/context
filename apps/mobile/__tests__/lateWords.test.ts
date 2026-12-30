@@ -566,8 +566,17 @@ describe("CTO-seat typing-review check 5 F2: a typed paste over WORD_LIMIT is no
     }
   });
 
-  test("binding a room with the large paste beside the peer's words keeps it once", () => {
-    const incoming = "PEER " + shown;
+  test.each([0, 260, 519])("a peer edits word %i in the paste before the room joins", (index) => {
+    const incoming = shown.replace(new RegExp(`\\bt${index}\\b`), `t${index}X`);
+    expect(late(incoming)).toBe(incoming);
+  });
+
+  test("a different replacement inside a paste preserves both variants without replaying the block", () => {
+    const incoming = shown.replace("t260", "different");
+    expect(late(incoming)).toBe(shown.replace("t260", "t260 different"));
+  });
+
+  test.each(["PEER " + shown, shown.replace("t260", "t260X")])("binding a room with a paste and a peer edit keeps it once", (incoming) => {
     const m = mount({ value: shown, editable: true, notePath: "inbox/trip.md" });
     const view = viewIn(m.container);
     const collab = new Compartment();
@@ -686,5 +695,29 @@ describe("seeded property tests with replacements, whitespace tokens and pastes,
       }
     }
     for (const kind of kinds) expect(heldByKind[kind] ?? 0).toBeGreaterThan(0);
+  });
+});
+
+describe("edits to words already handed to the room", () => {
+  test.each([
+    ["# Trip\n", "# Trip\none two", "# Trip\none 2 two"],
+    ["beta pack\n", "beta pxack\n", "beta pXack\npe63\n"],
+    ["call old office\n", "call new office\n", "call newer office\n"],
+  ])("an arriving edit of %s is not repeated", (agreed, shown, incoming) => {
+    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text ?? incoming).toBe(incoming);
+  });
+
+  test("conflicting replacements keep both words distinct", () => {
+    const agreed = "call old office\n";
+    const incoming = "call big office\n";
+    const shown = "call new office\n";
+    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call new big office\n");
+  });
+
+  test("concurrent changes to different parts of a word both survive", () => {
+    const agreed = "call old office\n";
+    const incoming = "call older office\n";
+    const shown = "call new office\n";
+    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call newer office\n");
   });
 });
