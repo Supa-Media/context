@@ -40,8 +40,22 @@ picture for another page's version, a members-only page's, or one that is saved
 and not published; `infra/router/src/site.test.ts` fails if a type that is not a
 picture is served.
 
-A public page with its own `image:` also suggests that picture to Safari for
-Add to Home Screen. Use a square PNG with the subject centered for an icon.
-The link uses the same versioned public picture endpoint. A page without
-its own picture leaves the choice to the browser. Remove and add a saved
-shortcut again to pick up a changed picture.
+## Optional page favicon
+
+To give a public page its own browser tab and Home Screen icon, set
+`favicon` in its frontmatter and publish. Choose a square PNG, ideally
+180 × 180 pixels or larger. The wide picture for shared links stays separate.
+
+```yaml
+---
+title: Sunday Messages
+image: sunday-cover.jpg
+favicon: sunday-icon.png
+---
+```
+
+Both names refer to pictures already stored in this workspace. The favicon
+uses the same checks and limits as pictures embedded on the page. Without
+a usable favicon, the tab keeps the workspace icon and the Home Screen
+uses the page's own `image` when available. An icon on the homepage applies
+only to that page. Remove and add an existing shortcut again to refresh it.

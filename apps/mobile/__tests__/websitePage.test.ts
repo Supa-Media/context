@@ -107,6 +107,10 @@ describe("a page", () => {
     const [icon] = visit(pictured);
     expect(icon).toMatch(/^\/og\/w\/@acme\.png\?path=%2Fsunday%20messages&v=[a-f0-9]{8}$/);
     expect(pageIcon(pictured, "acme", true)).toBe(icon?.replace("/w/@acme", "/page"));
+    const favicon = "data:image/png;base64,AAAA";
+    expect(visit({ ...pictured, favicon: "mark.png", images: { "mark.png": favicon } })).toEqual([favicon]);
+    expect(visit({ ...pictured, favicon: "mark.png", images: { "mark.png": "https://example.com/pixel.png" } })).toEqual([icon]);
+    expect(visit(pictured)).toEqual([icon]);
     const next = visit({ ...pictured, previewImage: "other.png" });
     expect(next).toHaveLength(1);
     expect(next[0]).not.toBe(icon);
