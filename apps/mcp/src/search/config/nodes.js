@@ -331,6 +331,8 @@ async function rerankStep(input, io) {
   const ws = input.answer ? null : input.workspaces[0];
   const hits = input.answer?.hits ?? ws?.found.hits ?? [];
   const same = input.answer ? { answer: input.answer } : carry(input, input.workspaces);
+  // A busy word search returns an error. Do not fetch openings for an unusable answer.
+  if (input.answer?.busy === true || ws?.found.busy === true) return same;
   const wanted = typeof input.boost === "string" && input.boost.trim() !== "" ? bareName(input.boost) : null;
   const notes = hits.map((hit) => {
     // Where the note lives is what the merge says (`from`), never read off the key: a folder of the person's own may be
