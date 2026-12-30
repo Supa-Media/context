@@ -368,13 +368,8 @@ export function workspaceRows(sql) {
       this.treeLog?.row(placeOf(held), placeOf(after));
       return rowOut(after);
     },
-    /**
-     * A live row’s order, a folder’s sort, or its built-in job. Answers whether anything changed.
-     *
-     * Not an `originate`: Convex is never told of these settings, so claiming them there would hold the row's other fields
-     * (a folder's move, say) against every later push. Each is marked instead, and no push or copy changes a marked one
-     * until the workspace leaves its object (`setHome`). The clock stays, so a push already on its way still lands.
-     */
+    /** Mark only the order, sort or job the object sets. A stale push cannot change that field.
+     * Leave the clock and other fields alone so concurrent moves still land. */
     arrange(id, fields) {
       const given = checkChange(fields);
       if (given.some(([field]) => !Object.hasOwn(ARRANGED, field))) throw new WorkspaceRowRefused("an arrangement is an order, a sort, or a job");
@@ -458,7 +453,9 @@ export function workspaceRows(sql) {
      * `epoch`, and the last page swaps the staged set in as the rows, dropping
      * any row the copy does not name. `merge`: each page is an ordinary `put`.
      */
-    snapshot({ epoch, last = false, rows: page, mode = "replace" } = {}) {
+    snapshot({ epoch, last = false, rows: page, mode = "replace", expectedHome } = {}) {
+      // Every page, including the final swap, must still be on the same side of the cutover.
+      if (expectedHome !== undefined && expectedHome !== this.home()) throw new WorkspaceRowRefused("snapshot home changed");
       if (mode === "merge") return { ...this.put(page), swapped: false };
       if (mode !== "replace" || !text(epoch, 64)) throw new WorkspaceRowRefused("a snapshot needs its epoch and a mode");
       if (!Array.isArray(page) || page.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);

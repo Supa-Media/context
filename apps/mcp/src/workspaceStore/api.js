@@ -202,7 +202,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
+      snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome }),
       digest: async () => await ask("ws.rows.digest"),
       names: async ({ paths, canWrite }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true }),
     },
