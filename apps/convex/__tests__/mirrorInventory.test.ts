@@ -107,3 +107,19 @@ test("unrecognized failure categories never become public keys", async () => {
     expect(JSON.stringify(page)).not.toContain("private/path");
   }
 });
+
+test("a missing or failing door stays distinct from an unrecognized report", async () => {
+  const { t, ws } = await world();
+  await putOnObject(t, ws);
+  vi.stubEnv("GATEWAY_SECRET", "");
+  const check = async () => {
+    const result = await t.action(parity, { inventoryAll: true });
+    expect(result).toMatchObject({ inventory: { doorFailure: 1, unknownReport: 0, unverified: 1 } });
+    expect(JSON.stringify(result)).not.toContain("private");
+  };
+  await check();
+  vi.stubEnv("GATEWAY_SECRET", "test-secret");
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
+  vi.stubGlobal("fetch", async () => { throw new Error("private"); });
+  await check();
+});

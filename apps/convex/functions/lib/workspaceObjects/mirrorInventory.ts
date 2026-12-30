@@ -22,7 +22,8 @@ export async function inventoryOnly(
   try {
     const workspaceId = await ctx.runQuery(internal.functions.workspaceObjectsRows.workspaceBySlug, { slug: only });
     if (!workspaceId) return { workspaces: 0, refused: "NO_WORKSPACE" };
-    return await inspectCopy(ctx, workspaceId);
+    const answer = await inspectCopy(ctx, workspaceId);
+    return answer.refused ? { workspaces: answer.workspaces, refused: answer.refused } : answer;
   } catch {
     return { workspaces: 0, refused: "UNVERIFIED" };
   }
@@ -35,7 +36,8 @@ async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promi
     if (page.next !== null || !page.access) return { workspaces: 1, refused: "INCOMPLETE_COPY" };
     reason = "doorFailure";
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "mirrorInventory" });
-    const report = await client?.rows.mirrorInventory({ explain: true, rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
+    if (!client) return { workspaces: 1, refused: "UNVERIFIED", reason };
+    const report = await client.rows.mirrorInventory({ explain: true, rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
     reason = "unknownReport";
     if (report?.served === false) {
       const known = categories.slice(0, 8).find(key => key === report.reason);
@@ -51,7 +53,7 @@ async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promi
     }
     return { workspaces: 1, inventory };
   } catch {
-    return { workspaces: 0, refused: "UNVERIFIED" };
+    return { workspaces: 0, refused: "UNVERIFIED", reason };
   }
 }
 
