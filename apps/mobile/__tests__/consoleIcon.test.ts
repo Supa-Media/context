@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useEffect, type EffectCallback } from "react";
 import { createRoot } from "react-dom/client";
+import { gatewayNoteIcon } from "../features/console/files/gatewayNoteIcon";
 import { emptyEditor } from "../features/console/files/editor";
 import { useConsoleIcon } from "../features/console/useConsoleIcon.web";
 
@@ -113,4 +114,42 @@ test("a capitalized property replaces the shell touch icon and releases its loca
   expect(revoke).toHaveBeenCalledWith("blob:local");
   Reflect.deleteProperty(URL, "createObjectURL");
   Reflect.deleteProperty(URL, "revokeObjectURL");
+});
+
+test("a live note reads its icon through the same workspace gateway and respects a refusal", async () => {
+  const root = createRoot(document.createElement("div"));
+  const loadNoteIcon = gatewayNoteIcon("https://gateway.test/mcp", async () => "test");
+  const original = globalThis.fetch;
+  const ask = jest.fn<typeof fetch>();
+  globalThis.fetch = ask as typeof fetch;
+  const visit = (leaf: string) => {
+    function LiveNote() {
+      const path = "areas/weekly.md";
+      const baseline = `---\nfavicon: ${leaf}\n---\n# Weekly`;
+      useConsoleIcon(null, path, { editor: { ...emptyEditor, path, baseline }, loadImage, loadNoteIcon: loadNoteIcon! });
+      return null;
+    }
+    return act(async () => root.render(createElement(LiveNote)));
+  };
+  try {
+    loadImage.mockClear();
+    ask.mockResolvedValueOnce({ status: 200, blob: async () => ({
+      type: "image/webp", arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    }) } as unknown as Response);
+    await visit("portrait.webp");
+    expect(ask).toHaveBeenCalledWith("https://gateway.test/files/attachment", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ note: "areas/weekly.md", leaf: "portrait.webp" }),
+      headers: expect.objectContaining({ authorization: "Bearer test" }),
+    }));
+    expect(pen.drawImage).toHaveBeenCalledWith(expect.objectContaining({ src: "data:image/webp;base64,AQID" }), 100, 0, 600, 600, 0, 0, 32, 32);
+    expect(touch()).toBe("data:image/png;base64,180");
+    ask.mockResolvedValueOnce({ status: 404 } as Response);
+    await visit("missing.png");
+    expect(touch()).toBeUndefined();
+    expect(tab()).toBeUndefined();
+    expect(loadImage).not.toHaveBeenCalled();
+  } finally {
+    globalThis.fetch = original;
+    act(() => root.unmount());
+  }
 });

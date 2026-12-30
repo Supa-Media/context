@@ -46,9 +46,9 @@ export function consoleIconPng(icon: string): string | null {
   return canvas.toDataURL("image/png");
 }
 
-export function useConsoleIcon(icon: string | null, path: string | null, files: Pick<FileBrowser, "editor" | "loadImage">) {
+export function useConsoleIcon(icon: string | null, path: string | null, files: Pick<FileBrowser, "editor" | "loadImage" | "loadNoteIcon">) {
   const host = useCustomEmoji();
-  const { editor, loadImage } = files;
+  const { editor, loadImage, loadNoteIcon } = files;
   // The image reader checks the stored note. Wait for the save, and never
   // borrow the last editor's text while opening a different note or folder.
   const saved = path && isNotePath(path) && editor.path === path && !editor.encrypted
@@ -61,7 +61,8 @@ export function useConsoleIcon(icon: string | null, path: string | null, files: 
     const apply = async () => {
       const render = async (src?: string | null) =>
         active && src?.startsWith("data:image/") ? noteIconPng(src).catch(() => null) : null;
-      let icons = leaf ? await render(await loadImage(leaf).catch(() => null)) : null;
+      const source = leaf && path ? (loadNoteIcon ? loadNoteIcon(path, leaf) : loadImage(leaf)) : null;
+      let icons = source ? await render(await source.catch(() => null)) : null;
       if (active && !icons && icon) {
         const name = customEmojiShortcode(icon);
         icons = await render(name === null ? consoleIconPng(icon) : await host?.load(name));
@@ -70,5 +71,5 @@ export function useConsoleIcon(icon: string | null, path: string | null, files: 
     };
     void apply().catch(() => {}); // A missing emoji leaves the app icon in place.
     return () => { active = false; restore?.(); };
-  }, [icon, host, leaf, loadImage, path]));
+  }, [icon, host, leaf, loadImage, loadNoteIcon, path]));
 }
