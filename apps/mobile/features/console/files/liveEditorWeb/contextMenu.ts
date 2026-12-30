@@ -20,6 +20,7 @@ import { listHost } from "../listBlock/model";
 import type { EditorHandlers, MenuOpen, MenuPoint } from "./contract";
 import { applySpellingFix, desktopSpeller, hasFinePointer, wordUnder, type SpellingFix } from "./spelling";
 import { canComment, cellRange, startComment, startCommentOn } from "../comments/extension";
+import { menuRange, setMenuRange } from "../comments/state";
 import { noteUxOn } from "../noteUx";
 import { checkerRunning, ignoreInNote, misspellingAt } from "../spelling/extension";
 import { learnWord } from "../spelling/store";
@@ -84,7 +85,8 @@ export function contextMenuListener({
 
     // Words chosen in a table's cell are what Comment is about; the rest of the menu acts at the click, as ever.
     const cell = created.state.field(cellRange, false) ?? null;
-    const at = { x: event.clientX, y: event.clientY, cell };
+    const at = { x: event.clientX, y: event.clientY, cell: cell !== null };
+    if (canComment(created.state)) created.dispatch({ effects: setMenuRange.of(cell) });
     /*
       `posAtCoords` measures, and measuring is the one thing that can fail
       here: it reads client rectangles off ranges, which a document that has
@@ -196,7 +198,7 @@ export function contextMenuListener({
 
 /** What the menu was opened on, as `editorMenuItems` asks for it. */
 export const openedOn = (at: MenuOpen) => ({
-  cellSelected: at.cell != null,
+  cellSelected: at.cell === true,
   spelling: at.spelling ?? null,
   spellingHint: at.spellingHint === true,
   spellingLearns: at.spellingLearns === true,
@@ -291,8 +293,10 @@ export function runEditorMenuAction(
   }
 
   if (id === "comment") {
-    if (menuAt?.cell != null) startCommentOn(current, menuAt.cell);
-    else startComment(current);
+    const cell = menuAt?.cell === true ? current.state.field(menuRange) : null;
+    if (cell !== null) startCommentOn(current, cell);
+    // Its words were taken away while the menu was open: there is nothing left to comment on.
+    else if (menuAt?.cell !== true) startComment(current);
     return;
   }
 

@@ -390,6 +390,6 @@ export type MenuOpen = MenuPoint & {
   spellingHint?: boolean;
   /** The fix came from Context's own checker, which can learn and ignore words. */
   spellingLearns?: boolean;
-  /** The words selected in the table cell that was clicked, for Comment: the menu takes the focus, and the cell its selection with it. */
-  cell?: { from: number; to: number } | null;
+  /** Words were selected in the table cell that was clicked. Comment is about them: `menuRange`. */
+  cell?: boolean;
 };

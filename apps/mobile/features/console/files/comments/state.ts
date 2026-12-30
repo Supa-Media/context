@@ -142,18 +142,27 @@ export function commentHighlights(state: EditorState): CommentHighlight[] {
 
 export const setCellRange = StateEffect.define<{ from: number; to: number } | null>();
 
+/** A range that is set by its effect, follows the note's edits, and is gone when its words are. */
+function heldRange(set: typeof setCellRange) {
+  return StateField.define<{ from: number; to: number } | null>({
+    create: () => null,
+    update(value, tr) {
+      for (const effect of tr.effects) if (effect.is(set)) return effect.value;
+      if (value === null || !tr.docChanged) return value;
+      const from = tr.changes.mapPos(value.from, 1);
+      const to = tr.changes.mapPos(value.to, -1);
+      return from < to ? { from, to } : null;
+    },
+  });
+}
+
 /**
  * The words selected inside a table's cell, as a range of the note, or null. A cell is a text box of its own, so the
  * editor's selection never holds them; `cellSelection.ts` reads them off the page and keeps them here, and everything
  * that asks what there is to comment on (`commentableSelection`) answers with them.
  */
-export const cellRange = StateField.define<{ from: number; to: number } | null>({
-  create: () => null,
-  update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(setCellRange)) return effect.value;
-    if (value === null || !tr.docChanged) return value;
-    const from = tr.changes.mapPos(value.from, 1);
-    const to = tr.changes.mapPos(value.to, -1);
-    return from < to ? { from, to } : null;
-  },
-});
+export const cellRange = heldRange(setCellRange);
+
+/** The words a cell's right-click menu was opened on: the menu takes the focus, and the cell its selection with it. */
+export const setMenuRange = StateEffect.define<{ from: number; to: number } | null>();
+export const menuRange = heldRange(setMenuRange);

@@ -33,6 +33,7 @@ import { cellAt, cellComments } from "./cellSelection";
 import {
   TEX_PREFILL,
   cellRange,
+  menuRange,
   commentHighlights,
   commentHost,
   commentUi,
@@ -343,6 +344,7 @@ export function comments(host: CommentHost): Extension {
     commentUi,
     commentsParsed,
     cellRange,
+    menuRange,
     Prec.high(commentDecorations),
     clickHighlight,
     // The same words, keys and clicks inside a drawn table, whose cells keep their own (`cellSelection.ts`).

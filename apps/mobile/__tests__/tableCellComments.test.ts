@@ -21,6 +21,8 @@ import { editorExtensions } from "../features/console/files/editorSetup";
 import { addToThread, commentUi, commentableSelection, comments, commentsParsed, removeFromThread, sendComment, startComment } from "../features/console/files/comments/extension";
 import { texEditFor } from "../features/console/files/comments/tex/edit";
 import { cellRangeOf, planCommentedCellEdit, textForCell } from "../features/console/files/livePreview/cellComments";
+import { setDraft, setMenuRange } from "../features/console/files/comments/state";
+import { runEditorMenuAction } from "../features/console/files/liveEditorWeb/contextMenu";
 import { cellSelection, selectInCell } from "../features/console/files/livePreview/gridDom";
 
 const DOC = "# Script\n\n| Time | Voice |\n| --- | --- |\n| 0:08 | One's in a chat with **Claude**. |\n| 0:15 | a \\| b |\n\nafter\n";
@@ -288,6 +290,71 @@ describe("the characters", () => {
     expect(cell.textContent).toBe("One's in a chat with Claude.");
   });
 
+  /** `typed` written to the first cell of `| <raw> | KEEP |`, and the comment's words afterwards. */
+  function write(raw: string, typed: string) {
+    const lead = "| h | i |\n| --- | --- |\n|";
+    const doc = `${lead}${raw}| KEEP |\n\n\`\`\`comments\nk7f2 open\n- 2026-12-30T00:00:00Z @dev: hm\n\`\`\`\n`;
+    const state = stateOf(doc);
+    const plan = planCommentedCellEdit(state, { from: lead.length, to: lead.length + raw.length }, typed);
+    const after = plan === null ? state : state.update(plan).state;
+    const anchor = after.field(commentsParsed).anchors.get("k7f2");
+    return { plan, line: after.doc.line(3).text, words: anchor === undefined ? null : after.sliceDoc(anchor.from, anchor.to) };
+  }
+  const OK = " <!--c:k7f2-->ok<!--/c:k7f2-->";
+
+  test("an emoji is written whole, never one half of it", () => {
+    for (const [raw, typed] of [[`${OK} 😀 done `, "ok 😁 done"], [`${OK} 😀 done `, "ok 😂😀 done"], [" 😀 ", "😁"]] as const) {
+      const { plan, line } = write(raw, typed);
+      expect(line.replace(/<!--.*?-->/g, "")).toBe(`| ${typed} | KEEP |`);
+      for (const { insert } of plan!.changes as unknown as { insert: string }[]) expect(insert.isWellFormed()).toBe(true);
+    }
+  });
+
+  test("bold over more than the commented words, and off again, keeps the comment", () => {
+    expect(write(`${OK} then `, "**ok then**")).toMatchObject({ line: "| **<!--c:k7f2-->ok<!--/c:k7f2--> then** | KEEP |", words: "ok" });
+    expect(write(" a <!--c:k7f2-->ok<!--/c:k7f2--> ", "**a ok**")).toMatchObject({ line: "| **a <!--c:k7f2-->ok<!--/c:k7f2-->** | KEEP |", words: "ok" });
+    expect(write(" a <!--c:k7f2-->ok<!--/c:k7f2--> b ", "a **ok** b")).toMatchObject({ words: "ok" });
+    expect(write(" **a <!--c:k7f2-->ok<!--/c:k7f2-->** ", "a ok")).toMatchObject({ line: "| a <!--c:k7f2-->ok<!--/c:k7f2--> | KEEP |", words: "ok" });
+  });
+
+  test("a backslash and the `|` typed after it are never parted by a marker", () => {
+    expect(write(" <!--c:k7f2-->path\\<!--/c:k7f2--> x ", "path\\|x").line).toMatch(/\\\|.*x \| KEEP \|$/);
+  });
+
+  test("somebody else typing in the cell keeps the comment being written on it", () => {
+    const view = mount();
+    select(cellOf(view, 0, 1), "chat");
+    startComment(view);
+    const doc = view.state.doc.toString();
+    view.dispatch(planCommentedCellEdit(stateOf(doc), span(doc), "Hey, One's in a chat with **Claude**.!")!);
+    const { draft } = view.state.field(commentUi);
+    expect(view.state.sliceDoc(draft!.from, draft!.to)).toBe("chat");
+  });
+
+  test("the menu's Comment is about its words wherever they have moved to, and about nothing once they are gone", () => {
+    const view = mount();
+    select(cellOf(view, 0, 1), "chat");
+    view.dispatch({ effects: setMenuRange.of(commentableSelection(view.state)) });
+    view.dispatch({ changes: { from: 0, insert: "new line\n" } });
+    const pick = () => runEditorMenuAction("comment", { view: { current: view }, menuAt: { x: 0, y: 0, cell: true }, setTableAt: () => {}, handlers: { current: {} } } as never);
+    pick();
+    const { draft } = view.state.field(commentUi);
+    expect(view.state.sliceDoc(draft!.from, draft!.to)).toBe("chat");
+    view.dispatch({ effects: setDraft.of(null) });
+    const at = view.state.doc.toString().indexOf("chat");
+    view.dispatch({ changes: { from: at, to: at + 4 } });
+    pick();
+    expect(view.state.field(commentUi).draft).toBeNull();
+  });
+
+  test("Tex's words over several cells keep the pipes between them", () => {
+    const doc = "| a | b |\n| --- | --- |\n| <!--c:k7f2-->A1 | A2<!--/c:k7f2--> |\n";
+    const from = doc.indexOf("A1");
+    const to = doc.indexOf("A2") + 2;
+    const edit = texEditFor(stateOf(doc), { from, to, closeEnd: to + "<!--/c:k7f2-->".length }, "X1 | X2")!;
+    expect(edit.changes.at(-1)!.insert).toBe("X1 | X2");
+  });
+
   test("Tex's words ending in a backslash stay in their cell", () => {
     expect(textForCell("C:\\")).toBe("C:\\ ");
     expect(textForCell("a\\\\")).toBe("a\\\\");
@@ -336,7 +403,10 @@ describe("the characters", () => {
   });
 
   test("a cell with no comment is written as it always was", () => {
-    expect(planCommentedCellEdit(stateOf(DOC), span(DOC), "c")).toEqual({ changes: { ...span(DOC), insert: " c " } });
+    const state = stateOf(DOC);
+    const { from, to } = span(DOC);
+    const after = state.update(planCommentedCellEdit(state, span(DOC), "c")!).state.doc.toString();
+    expect(after).toBe(`${DOC.slice(0, from)} c ${DOC.slice(to)}`);
   });
 
   test("Tex's words go into a cell as one cell's text", () => {

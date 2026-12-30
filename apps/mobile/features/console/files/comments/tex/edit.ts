@@ -46,8 +46,10 @@ export function texEditFor(state: EditorState, anchor: TexAnchor, raw: string): 
   // a preview, 2026-11-21).
   const plain = stripComments(raw);
   // In a table, a line break or a bare `|` in the new words would end the row or the cell they are in.
-  const replace = tableNodeAt(state, anchor.from) === null ? plain : textForCell(plain);
+  // Words that themselves run over several cells or rows, chosen in the pipes, are replaced by pipes as Tex wrote them.
   const words = anchorWords(state, anchor);
+  const oneCell = tableNodeAt(state, anchor.from) !== null && !/[|\n]/.test(words.replace(/\\[\s\S]/g, ""));
+  const replace = oneCell ? textForCell(plain) : plain;
   if (replace === words) return null;
   if (words === "" || replace.startsWith(words)) {
     const insert = replace.slice(words.length);

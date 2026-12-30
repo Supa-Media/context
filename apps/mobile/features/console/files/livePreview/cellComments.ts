@@ -8,7 +8,7 @@
  */
 
 import type { EditorState, TransactionSpec } from "@codemirror/state";
-import { commentHighlights, commentUi, commentsParsed, type CommentHighlight } from "../comments/state";
+import { commentHighlights, commentsParsed, type CommentHighlight } from "../comments/state";
 import { encodeCellInput, planCellEdit, type CellSpan } from "../tableEdit";
 
 /** The comments drawn in one table: what is highlighted, the markers that are not drawn, and a key for `eq`. */
@@ -103,57 +103,115 @@ export function cellRangeOf(state: EditorState, span: CellSpan, shown: string, f
   return { from: at[first]!, to: at[last - 1]! + 1 };
 }
 
+/** One stretch of a cell's text rewritten: `from` to `to` of the old text gives way to `insert`. */
+interface Rewrite {
+  readonly from: number;
+  readonly to: number;
+  readonly insert: string;
+}
+
+/** What is never cut in half: an escape with what it escapes, and a character of two code units (an emoji). Spelled out, as the app's build breaks `[\s\S]` with the `u` flag. */
+const units = (text: string): string[] => text.match(/\\?[\uD800-\uDBFF][\uDC00-\uDFFF]|\\[\s\S]|[\s\S]/g) ?? [];
+
+/**
+ * What changed between two texts of a cell. One stretch, from the first difference to the last; except that marks put
+ * around words, or taken from around them, are the two marks, so words made bold are not words written again.
+ */
+function rewrites(old: string, next: string): Rewrite[] {
+  if (old === next) return [];
+  const was = units(old);
+  const now = units(next);
+  const room = Math.min(was.length, now.length);
+  let head = 0;
+  while (head < room && was[head] === now[head]) head += 1;
+  let tail = 0;
+  while (tail < room - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+  const from = was.slice(0, head).join("").length;
+  const cut = was.slice(head, was.length - tail).join("");
+  const insert = now.slice(head, now.length - tail).join("");
+  const to = from + cut.length;
+  if (cut !== "" && insert !== "") {
+    const around = insert.indexOf(cut);
+    if (around !== -1) {
+      return [
+        { from, to: from, insert: insert.slice(0, around) },
+        { from: to, to, insert: insert.slice(around + cut.length) },
+      ].filter((one) => one.insert !== "");
+    }
+    const within = cut.indexOf(insert);
+    if (within !== -1) {
+      return [
+        { from, to: from + within, insert: "" },
+        { from: from + within + insert.length, to, insert: "" },
+      ].filter((one) => one.to > one.from);
+    }
+  }
+  return [{ from, to, insert }];
+}
+
 /**
  * One cell's text replaced by what was typed, with its comments kept on their words.
  *
- * Without a comment in the cell, or one being written, this is `planCellEdit`. With one, only the characters that changed are written, so
- * the markers stay where they are. Words deleted whole take their markers with them, which leaves the thread saying
- * its text was deleted, as it does anywhere else in a note.
+ * The note ends up as `planCellEdit` would leave it, but only the characters that changed are written: the markers of
+ * a comment stay where they are, and so does a comment somebody is still writing, here or on another device. Words
+ * deleted whole take their markers with them, which leaves the thread saying its text was deleted, as it does anywhere
+ * else in a note.
  */
 export function planCommentedCellEdit(state: EditorState, span: CellSpan, typed: string): TransactionSpec | null {
-  const markers = markersIn(state, span);
-  const draft = state.field(commentUi, false)?.draft ?? null;
-  // A comment being written has no markers yet, and a cell written whole would take its words from under it.
-  const drafting = draft !== null && draft.from >= span.from && draft.to <= span.to;
-  if (markers.length === 0 && !drafting) return planCellEdit(state, span, typed);
   if (state.readOnly) return null;
+  const markers = markersIn(state, span);
+  if (markers.length === 0) {
+    if (span.from < 0 || span.to > state.doc.length || span.to < span.from) return null;
+    const encoded = encodeCellInput(typed);
+    const changes = rewrites(state.doc.sliceString(span.from, span.to), encoded === "" ? "  " : ` ${encoded} `);
+    return changes.length === 0 ? null : { changes: changes.map((one) => ({ ...one, from: span.from + one.from, to: span.from + one.to })) };
+  }
   const { text, at, start } = cellText(state, span);
   const next = encodeCellInput(typed);
-  if (next === text) return null;
+  const edits = rewrites(text, next);
+  if (edits.length === 0) return null;
 
-  let head = 0;
-  while (head < text.length && head < next.length && text[head] === next[head]) head += 1;
-  let tail = 0;
-  while (tail < text.length - head && tail < next.length - head && text[text.length - 1 - tail] === next[next.length - 1 - tail]) tail += 1;
-  const cut = at.slice(head, text.length - tail);
-  const insert = next.slice(head, next.length - tail);
+  const anchors = [...(state.field(commentsParsed, false)?.anchors.values() ?? [])].filter((one) => one.openStart >= span.from && one.closeEnd <= span.to);
+  const closes = anchors.map((one) => ({ from: one.to, to: one.closeEnd })).sort((a, b) => a.from - b.from);
 
-  let into: number;
-  if (cut.length > 0) into = cut[0]!;
-  else if (text === "") into = start;
-  else if (head > 0) {
-    // Straight after the character before it, so a commented word being retyped stays commented; a new word after it does not.
-    into = at[head - 1]! + 1;
-    if (/^\s/.test(insert)) for (const marker of markers) if (marker.from === into) into = marker.to;
-  } else {
-    into = at[0]!;
+  /** Where in the note new text goes, `index` characters into the cell's. */
+  const placeOf = (index: number, insert: string): number => {
+    if (text === "") return start;
+    if (index > 0) {
+      // Straight after the character before it, so a commented word being retyped stays commented; a new word after it does not.
+      let into = at[index - 1]! + 1;
+      if (/^\s/.test(insert) || edits.length > 1) for (const close of closes) if (close.from === into) into = close.to;
+      return into;
+    }
+    let into = at[0]!;
     for (const marker of [...markers].reverse()) if (marker.to === into) into = marker.from;
-  }
+    return into;
+  };
 
-  const gone = new Set(cut);
-  const changes = cut.map((pos) => ({ from: pos, to: pos + 1, insert: "" }));
+  const gone = new Set<number>();
+  const changes: { from: number; to: number; insert: string }[] = [];
+  const written: number[] = [];
+  for (const { from, to, insert } of edits) {
+    const cut = at.slice(from, to);
+    for (const pos of cut) {
+      gone.add(pos);
+      changes.push({ from: pos, to: pos + 1, insert: "" });
+    }
+    if (insert === "") continue;
+    const into = cut.length > 0 ? cut[0]! : placeOf(from, insert);
+    written.push(into);
+    changes.push({ from: into, to: into, insert });
+  }
   let left = markers.length;
-  for (const anchor of state.field(commentsParsed, false)?.anchors.values() ?? []) {
-    if (anchor.openStart < span.from || anchor.closeEnd > span.to) continue;
+  for (const anchor of anchors) {
     const words = at.filter((pos) => pos >= anchor.from && pos < anchor.to);
-    const kept = words.length === 0 || words.some((pos) => !gone.has(pos)) || (insert !== "" && into >= anchor.from && into <= anchor.to);
+    const kept = words.length === 0 || words.some((pos) => !gone.has(pos)) || written.some((into) => into >= anchor.from && into <= anchor.to);
     if (kept) continue;
     left -= 2;
     changes.push({ from: anchor.openStart, to: anchor.from, insert: "" }, { from: anchor.to, to: anchor.closeEnd, insert: "" });
   }
   // An emptied cell with nothing left in it is written as every other empty cell is.
   if (next === "" && left === 0) return planCellEdit(state, span, "");
-  if (insert !== "") changes.push({ from: into, to: into, insert });
   // The space every written cell ends with. Without it a `\` typed last escapes the `|` that closes the cell.
   if (!/\s$/.test(state.doc.sliceString(span.from, span.to))) changes.push({ from: span.to, to: span.to, insert: " " });
   return { changes };
