@@ -3,6 +3,7 @@ import { writeClipboard } from "../../../design/clipboard";
 import { isApplePlatform } from "../../../design/applePlatform";
 import type { useFrame } from "../../../app/AppFrame";
 import type { FileBrowser } from "../browser";
+import { useFoldersComing } from "../../useFoldersComing";
 import { useWorkspaceSort, workspaceSortNow } from "../listingOrder";
 import { itemsFor, type MenuActionId, type MenuTarget } from "../menu";
 import { runMenuAction, type ActionContext, type Dialog } from "../actions";
@@ -39,6 +40,7 @@ export function useExplorer({
   onOverlayChange,
   pickProp,
   onPickChange,
+  settingUp,
   activity,
   agents,
   frame,
@@ -50,6 +52,7 @@ export function useExplorer({
   onOverlayChange: ExplorerProps["onOverlayChange"];
   pickProp: ExplorerProps["pick"];
   onPickChange: ExplorerProps["onPickChange"];
+  settingUp: ExplorerProps["settingUp"];
   activity: ExplorerProps["activity"];
   agents: ExplorerProps["agents"];
   frame: ReturnType<typeof useFrame>;
@@ -59,6 +62,7 @@ export function useExplorer({
     held here — see `listingOrder.ts`. Each folder's own arrives on its listing.
   */
   const workspaceSort = useWorkspaceSort();
+  const foldersComing = useFoldersComing(settingUp === true, files.listings[""]);
   const [query, setQuery] = useState("");
   const [dialog, setOwnDialog] = useState<Dialog>(null);
   /*
@@ -155,8 +159,9 @@ export function useExplorer({
         expanded: files.expanded,
         selectedPath: files.selectedPath,
         workspaceSort,
+        settingUp: foldersComing,
       }),
-    [workspaceSort, files.expanded, files.listings, files.selectedPath],
+    [foldersComing, workspaceSort, files.expanded, files.listings, files.selectedPath],
   );
 
   const { shown, rows, pickedRows, onPick } = useTreePick({

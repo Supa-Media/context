@@ -37,11 +37,12 @@ test("a staff page waits with one #, and folding its section passes it on", asyn
 /** Every # drawn on the page: its first stroke, as `hashStrokes.ts` writes it. */
 const HASH = 'path[d^="M41 11C38 36"]';
 
-test("setting up the folders has one #, by its words, and none on the folders", async ({ page }) => {
+test("setting up the folders has one #, and offers no folders already on their way", async ({ page }) => {
   await page.goto("/e2e-fixture?screen=app-frame-visual&at=setting-up");
-  await expect(page.getByTestId("browse-laying-out-projects")).toBeVisible();
+  await expect(page.getByText("Setting up your folders")).toBeVisible();
   await expect(page.locator(HASH)).toHaveCount(1);
-  await expect(page.getByTestId("browse-laying-out-busy").locator(HASH)).toHaveCount(1);
+  await expect(page.getByTestId("browse-main-folders")).toHaveCount(0);
+  await expect(page.getByText("Empty", { exact: true })).toHaveCount(0);
 });
 
 test("a bot's panel waits for its work and its projects with one #", async ({ page }) => {

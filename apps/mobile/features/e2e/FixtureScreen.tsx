@@ -3,6 +3,7 @@ import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
+import { LAYOUT_WRITING_WINDOW_MS } from "../console/setup";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
@@ -204,7 +205,14 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
 }
 
-/** A new workspace whose folders are being written (`LayingOutFolders`): empty, with nothing open. */
+const OPENED = Date.now();
+/** `at=set-up`: the folders land 4 seconds after the page opens, and the next draw says they are ready. */
+const justSetUp = (data: ConsoleData): ConsoleData => {
+  const now = settingUp(data);
+  const landed = Date.now() - OPENED > 4_000;
+  return { ...now, files: landed ? { ...now.files, listings: data.files.listings } : now.files, storage: { ...now.storage, scaffoldReason: "created", scaffoldQueuedAt: OPENED + 4_000 - LAYOUT_WRITING_WINDOW_MS } as ConsoleData["storage"] };
+};
+/** A new workspace whose folders are being written (`LayingOutPage`): empty, with nothing open. */
 function settingUp(data: ConsoleData): ConsoleData {
   const empty = { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: false };
   return { ...data, demo: false, storage: { ...data.storage, scaffoldQueuedAt: Date.now() } as ConsoleData["storage"], files: { ...data.files, listings: { "": empty }, selectedPath: null, opening: null } };
@@ -359,6 +367,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
                 ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
               : first(params.at) === "setting-up"
                 ? { data: settingUp }
+              : first(params.at) === "set-up"
+                ? { data: justSetUp }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"
