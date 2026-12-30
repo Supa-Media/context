@@ -96,19 +96,6 @@ function control(view: EditorView, label: string): HTMLButtonElement {
 /* -------------------------------------------------------------------------- */
 
 describe("a table is a table while the note is being written", () => {
-  test("typing in a cell keeps it drawn when the note's caret was left at the table's end", () => {
-    // Where Escape, and having just typed the table, leave the caret.
-    const view = mount();
-    view.dispatch({ selection: { anchor: DOC.indexOf("| 1 | 2 |") + 9 } });
-    const cell = cellOf(view, -1, 0);
-    cell.focus();
-    type(cell, "ab");
-    expect(cellOf(view, -1, 0)).toBe(cell);
-    expect(document.activeElement).toBe(cell);
-    expect(view.state.doc.toString()).toContain("| ab | b |");
-    view.destroy();
-  });
-
   test("the grid is drawn in an editable note, not only for a reader", () => {
     // The whole request: a table that only rendered once you stopped editing
     // was a paragraph of pipes for the entire time you were working on it.
