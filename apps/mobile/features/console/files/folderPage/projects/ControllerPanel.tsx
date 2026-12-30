@@ -15,15 +15,11 @@ import {
   useThemedStyles,
   type Colors,
 } from "@context/sdk/screens";
-import { archiveFolderNow } from "../../jobIcons/jobFoldersNow";
-import { assigneeOf } from "../taskProps";
+import { archiveFolderNow, assigneeOf, type FolderListSource } from "@context/sdk/folder";
 import { isProjectId } from "./projectIds";
-import type { FolderListSource } from "../../listBlock/model";
-import { useOptionalConsoleData } from "../../../ConsoleDataContext";
-import { installedView, projectAppId, projectController } from "../../../plugins/appViews";
 
 interface Props {
-  source?: FolderListSource | null;
+  source: FolderListSource;
   project?: string;
   folder?: string;
   holder?: string;
@@ -49,16 +45,7 @@ function applies(row: Pick<ControllerSnapshot["rows"][number], "properties" | "p
   return first?.trim().toLowerCase() === holder.trim().toLowerCase();
 }
 
-const controllerViews = { [projectAppId]: { controller: Disclosure } };
-
-export function ControllerPanel(props: Props) {
-  const data = useOptionalConsoleData();
-  const Panel = installedView(data?.contextPlugins, projectController, controllerViews);
-  if (!props.source?.queryNotes || !Panel) return null;
-  return <Panel key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
-}
-
-function Disclosure({ source, project, folder = "projects", holder, inherited, targets }: Props & { source: FolderListSource }) {
+export function ControllerPanel({ source, project, folder = "projects", holder, inherited, targets }: Props) {
   const st = useThemedStyles(styles);
   const [open, show] = useState(!!project);
   const [data, set] = useState<Snapshot | null>(null);

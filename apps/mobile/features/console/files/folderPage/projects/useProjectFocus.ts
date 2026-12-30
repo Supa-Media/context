@@ -4,16 +4,11 @@
  * that has emptied, or whose lead has left the chart, gives way to the one around it.
  */
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { botIdentityFor, botsVersion, subscribeBots } from "../../../faces/botIdentity";
-import { personWords } from "../../../orgPage/people";
-import { usePeopleNames } from "../../../orgPage/peopleNames";
-import type { OrgHolder } from "../../../orgApp/model";
-import { positionName, type Position } from "../../../settings/organization/projectAuthority";
-import type { FolderItem } from "../model";
-import { rememberedFocus, rememberFocus } from "../viewMemory";
+import { useCallback, useMemo, useState } from "react";
+import type { ChartPosition, FolderItem, Holder, LeadChart, PeopleCapability } from "@context/sdk/folder";
+import { rememberedFocus, rememberFocus } from "./viewPreferences";
 import { projectPause } from "./lifecycle";
-import { chartIndex, type LeadChart } from "./projectLeads";
+import { chartIndex } from "./projectLeads";
 import { areaPlaces, leadPlaces, placesAt, sentenceTitle, type FocusPlace } from "./projectFocus";
 
 export type FocusView = "leads" | "areas";
@@ -32,9 +27,11 @@ export interface ProjectFocus {
   readonly finished: PutAwayProjects;
   open(at: readonly string[]): void;
   /** Whose position a name in a front note is. */
-  seatOf(name: string): Position | null;
-  titleOf(position: Position): string;
-  holderOf(position: Position): OrgHolder | null;
+  seatOf(name: string): ChartPosition | null;
+  titleOf(position: ChartPosition): string;
+  holderOf(position: ChartPosition): Holder | null;
+  /** A holder's face, where the host lends one. */
+  readonly Face?: PeopleCapability["Face"];
 }
 
 const NO_CHART: LeadChart = { positions: [], root: "" };
@@ -48,6 +45,7 @@ export function useProjectFocus({
   isDone,
   workspaceId,
   folder,
+  people,
   onMove,
 }: {
   view: FocusView;
@@ -61,11 +59,11 @@ export function useProjectFocus({
   isDone: (status: string) => boolean;
   workspaceId: string | null;
   folder: string;
+  /** Who holds each position, lent by the host; without it a holder goes by the word the chart keeps. */
+  people?: PeopleCapability;
   /** Going to another place: a project open from the last one closes. */
   onMove: () => void;
 }): ProjectFocus {
-  const people = usePeopleNames();
-  const bots = useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
   const [picked, setPicked] = useState<{ workspaceId: string | null; folder: string; at: readonly string[] } | null>(null);
   const at = useMemo(() => {
     if (picked?.workspaceId === workspaceId && picked.folder === folder) return picked.at;
@@ -81,20 +79,18 @@ export function useProjectFocus({
   );
 
   const names = useMemo(() => {
-    const titleOf = (position: Position) => sentenceTitle(positionName(position), (word) => botIdentityFor(word) !== undefined);
-    const holderOf = (position: Position): OrgHolder | null => {
+    const titleOf = (position: ChartPosition) => sentenceTitle(position.title || position.id, (word) => people?.isName(word) === true);
+    const holderOf = (position: ChartPosition): Holder | null => {
+      if (people !== undefined) return people.holderOf(position);
       const actor = position.actor?.trim();
-      if (!actor) return null;
-      return { id: actor, kind: position.kind === "human" ? "human" : "bot", name: position.kind === "human" ? personWords(actor, people) : (botIdentityFor(actor)?.name ?? actor) };
+      return actor ? { id: actor, name: actor, kind: position.kind === "human" ? "human" : "bot" } : null;
     };
     const index = chartIndex(chart ?? NO_CHART, (position) => {
       const holder = holderOf(position);
       return holder === null ? [] : [holder.id, holder.name];
     });
     return { titleOf, holderOf, index };
-    // `bots` is the bots' names, read by `botIdentityFor`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chart, people, bots]);
+  }, [chart, people]);
 
   const sorted = useMemo(() => {
     const finished = items.filter((item) => isDone(item.status) || /^cancell?ed$/i.test(item.status.trim()));
@@ -133,6 +129,7 @@ export function useProjectFocus({
       seatOf: (name) => names.index.heldBy(name),
       titleOf: names.titleOf,
       holderOf: names.holderOf,
+      ...(people === undefined ? {} : { Face: people.Face }),
     };
-  }, [view, placed, sorted, at, open, names]);
+  }, [view, placed, sorted, at, open, names, people]);
 }

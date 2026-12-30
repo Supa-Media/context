@@ -13,15 +13,12 @@
  * another group and back.
  */
 
-import type { FolderListSource, IndexedLifecycle, ListNote } from "../../listBlock/model";
-import { baseName, parentPath } from "../../paths";
-import { FRONT_NOTES } from "../../../../../../mcp/src/lists/grammar.js";
-import type { PanelBody } from "../panel/usePanelBody";
+import { baseName, FRONT_NOTES, parentPath, type FolderListSource, type IndexedLifecycle, type ListNote, type NoteBody } from "@context/sdk/folder";
 import { lifecyclePathOf } from "./lifecycle";
 
 export interface IndexedNearest {
   readonly path: string;
-  readonly body: PanelBody;
+  readonly body: NoteBody;
   /** The save it tells of; null with no sheet anywhere. */
   readonly etag?: string | null;
 }
@@ -76,7 +73,7 @@ export function rememberNamed(source: FolderListSource, etags: ReadonlyMap<strin
 
 /**
  * Sheets the answers here tell at another save than the listing named: one saved between the two calls, which only its
- * own file is sure to be right about (`pageCache.ts` `readBehindIndex`).
+ * own file is sure to be right about (`readBehindIndex.ts`).
  */
 export function behindIndex(source: FolderListSource): string[] {
   const etags = named.get(source);

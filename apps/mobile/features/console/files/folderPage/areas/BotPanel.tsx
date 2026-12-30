@@ -26,7 +26,7 @@ import type { BotView } from "../../../agentMail/ports";
 import { MAIL_HOME } from "../../../mailPage/mailAddress";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
-import { ControllerPanel } from "../projects/ControllerPanel";
+import { AppChecks } from "../appHost/AppChecks";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -267,7 +267,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           links={links}
         >
           {source?.queryNotes === undefined || !bot.slug.trim() ? null : (
-            <ControllerPanel key={JSON.stringify([workspaceId, bot.slug])} source={source} folder={projectsFolderNow()} holder={bot.slug} />
+            <AppChecks key={JSON.stringify([workspaceId, bot.slug])} source={source} folder={projectsFolderNow()} holder={bot.slug} />
           )}
           {org === null ? null : <OrgSections org={org} holder={bot.name} open={openMail} />}
         </BotDetails>

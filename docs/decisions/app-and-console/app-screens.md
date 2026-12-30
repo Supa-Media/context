@@ -17,6 +17,25 @@ look like the console.
   that moves and needs them.
 - **Nothing in the contract names an app's fields, statuses or words.**
 
+## The console calls an app, never its files
+
+The folder page, the org chart and a bot's panel used to import about forty
+names from the Projects screens. They now call one contract in three parts,
+`packages/sdk/folder/app.d.ts`, and the only console files that name Projects'
+screens are `appReads.ts`, `appItems.ts` and `appViews.ts` in
+`folderPage/appHost/`.
+
+- **Three parts, not one object.** The console's reads need Projects' query
+  before any screen is drawn. One object would make every read import every
+  screen, and the screens import the reads, so the modules would load in a loop.
+- **The host makes every write.** The app is handed the page's own write, with
+  its Undo and its refusal. It gets no way to write a note itself.
+- **The org chart and the people on it are lent.** They belong to Organization,
+  so each is optional and Projects works by titles without them.
+- **What only Projects needs stays in Projects**: lifecycle sheets, ranks,
+  health and pull request lines. Reading notes, statuses, owners, faces and
+  rows are what the Areas pages use too, and are in the SDK's contract.
+
 Copying the design system into the SDK was the other choice. It would have moved
 files about 1,200 others import, for the same screens.
 

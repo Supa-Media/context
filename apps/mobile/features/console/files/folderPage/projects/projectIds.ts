@@ -14,15 +14,21 @@
  * Pure.
  */
 
-import { FRONT_NOTES } from "../../../../../../mcp/src/lists/grammar.js";
-import { isProjectId as isListedProjectId } from "../../../../../../mcp/src/lists/projectId.js";
-import type { ListNote, PropertyValue } from "../../listBlock/model";
-import { baseName, parentPath } from "../../paths";
-import { folderItems, type FolderItem, type ItemEntry } from "../model";
+import {
+  baseName,
+  folderItems,
+  isWorkspaceId,
+  FRONT_NOTES,
+  parentPath,
+  type FolderItem,
+  type ItemEntry,
+  type ListNote,
+  type PropertyValue,
+} from "@context/sdk/folder";
 
 /** Whether a front-matter value is a project id, `SUPA-12` (the gateway's own reader). A bare number is none. */
 export function isProjectId(value: PropertyValue | undefined): boolean {
-  return isListedProjectId(value);
+  return isWorkspaceId(value);
 }
 
 /** Whether a note's properties hold an `id:` line left blank: it asks the save for one. */

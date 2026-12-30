@@ -14,13 +14,13 @@ import { selectedContext } from "../../../types";
 import { useReadNote } from "../../useReadNote";
 import { useWriteNote } from "../../useWriteNote";
 import { askNoInbox, lifecycleUnknownUrl } from "./lifecycleNoInbox";
-import type { ProjectLifecycleHost } from "./LifecycleStatus";
+import type { SheetHost } from "@context/sdk/folder";
 
 export function useProjectLifecycleHost(
   workspaceId: string | null | undefined,
   visitor: boolean,
   members: readonly { isMe?: boolean; name?: string; handle?: string }[] | undefined,
-): ProjectLifecycleHost | undefined {
+): SheetHost | undefined {
   const readNote = useReadNote();
   const writeNote = useWriteNote();
   const data = useOptionalConsoleData();

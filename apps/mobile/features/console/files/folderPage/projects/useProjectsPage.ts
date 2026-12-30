@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { DEFAULT_PROJECTS_LOOK, rememberedProjectsLook, rememberProjectsLook, type ProjectsLook } from "../viewMemory";
+import { DEFAULT_PROJECTS_LOOK, rememberedProjectsLook, rememberProjectsLook, type ProjectsLook } from "./viewPreferences";
 
 export function useProjectsPage(workspaceId: string | null, folder: string): { look: ProjectsLook; choose: (next: ProjectsLook) => void } {
   const [held, setHeld] = useState<{ workspaceId: string | null; folder: string; look: ProjectsLook } | null>(null);

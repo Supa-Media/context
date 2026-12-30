@@ -11,10 +11,15 @@
 import { diagnoseProject } from "@context/projects/diagnoseProject";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { FolderListSource } from "../../listBlock/model";
-import type { FolderItem } from "../model";
-import { cachedBody, pageCacheVersion, readAbout, subscribePageCache } from "../pageCache";
-import type { PanelBody } from "../panel/usePanelBody";
+import {
+  cachedBody,
+  pageCacheVersion,
+  readAbout,
+  subscribePageCache,
+  type FolderListSource,
+  type NoteBody,
+} from "@context/sdk/folder";
+import type { ProjectItem } from "./projectItem";
 import { indexedSettled, lastIndexedAt } from "./indexedLifecycles";
 import { currentSteps, deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
 
@@ -31,18 +36,18 @@ function stageLabel(id: string, step: string, state: string) {
 
 /** Fallback per-row lifecycle reads in flight at once when a source did not deliver bulk sheets. */
 const READ_CONCURRENCY = 6;
-const EMPTY_BODIES = new Map<string, PanelBody>();
+const EMPTY_BODIES = new Map<string, NoteBody>();
 
 /** A project's own sheet as the page holds it, else as the index tells it: missing where a folder's above it governs. */
-function ownBody(source: FolderListSource, path: string): PanelBody | undefined {
+function ownBody(source: FolderListSource, path: string): NoteBody | undefined {
   const kept = cachedBody(source, path);
   if (kept !== undefined && kept.kind !== "loading") return kept;
   const indexed = lastIndexedAt(source, path);
   return indexed === undefined ? kept : indexed.path === path ? indexed.body : { kind: "missing" };
 }
 
-/** Apply `deriveProjectStatus` to one `FolderItem`, keeping the same reference when status is unchanged. */
-export function deriveItemStatus(item: FolderItem, steps: readonly LifecycleStep[] | null): FolderItem {
+/** Apply `deriveProjectStatus` to one `ProjectItem`, keeping the same reference when status is unchanged. */
+export function deriveItemStatus(item: ProjectItem, steps: readonly LifecycleStep[] | null): ProjectItem {
   const status = deriveProjectStatus(steps, item.status);
   return status === item.status ? item : { ...item, status };
 }
@@ -51,7 +56,7 @@ export function deriveItemStatus(item: FolderItem, steps: readonly LifecycleStep
  * Return `items` with each project's `status` derived from its own `lifecycle.csv` (when `source` is provided
  * and the project has its own sheet). Projects without their own `lifecycle.csv` keep their `about.md` status.
  */
-export function useDerivedProjectItems(items: readonly FolderItem[], source: FolderListSource | undefined): FolderItem[] {
+export function useDerivedProjectItems(items: readonly ProjectItem[], source: FolderListSource | undefined): ProjectItem[] {
   return useDerivedProjectItemsState(items, source).items;
 }
 
@@ -59,7 +64,7 @@ export function useDerivedProjectItems(items: readonly FolderItem[], source: Fol
 export function lifecyclesKnown(
   source: FolderListSource | undefined,
   paths: readonly string[],
-  loaded: ReadonlyMap<string, PanelBody>,
+  loaded: ReadonlyMap<string, NoteBody>,
 ): boolean {
   if (source === undefined || source.readBody === undefined) return true;
   return paths.every((path) => {
@@ -75,10 +80,10 @@ export function lifecyclesKnown(
  * its open step: their status still says how far they got.
  */
 export function useDerivedProjectItemsState(
-  items: readonly FolderItem[],
+  items: readonly ProjectItem[],
   source: FolderListSource | undefined,
-): { readonly items: FolderItem[]; readonly known: boolean; readonly held: ReadonlySet<string> } {
-  const [fallback, setLoaded] = useState<{ source: FolderListSource; bodies: ReadonlyMap<string, PanelBody> }>();
+): { readonly items: ProjectItem[]; readonly known: boolean; readonly held: ReadonlySet<string> } {
+  const [fallback, setLoaded] = useState<{ source: FolderListSource; bodies: ReadonlyMap<string, NoteBody> }>();
   const loaded = fallback && fallback.source === source ? fallback.bodies : EMPTY_BODIES;
   const cacheVersion = useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
 

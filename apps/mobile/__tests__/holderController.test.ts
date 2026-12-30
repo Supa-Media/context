@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import type { NotePage } from "@context/sdk";
 import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
 import type { ConsoleData } from "../features/console/types";
+import { AppChecks } from "../features/console/files/folderPage/appHost/AppChecks";
 import { ControllerPanel } from "../features/console/files/folderPage/projects/ControllerPanel";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 import { ORG_HOME } from "../features/console/orgApp/orgAddress";
@@ -238,7 +239,7 @@ test("expanding the last batch retains keyboard focus and lets readers collapse 
 test("an uninstalled Projects app opens no controller even for a selected project", async () => {
   const source = projects();
   const value = { contextPlugins: { state: "ready", plugins: [{ id: "context-app-projects", enabled: false }] } } as ConsoleData;
-  const children = createElement(ControllerPanel, { source, project: "projects/item-0/about.md" });
+  const children = createElement(AppChecks, { source, folder: "projects", project: "projects/item-0/about.md" });
   const container = await render(createElement(ConsoleDataProvider, { value, children }));
   expect(source.queryNotes).not.toHaveBeenCalled();
   expect(container.textContent).toBe("");

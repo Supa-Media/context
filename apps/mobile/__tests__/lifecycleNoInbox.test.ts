@@ -16,7 +16,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LifecycleStatus } from "../features/console/files/folderPage/projects/LifecycleStatus";
 import { noInboxLines, parseLifecycle } from "../features/console/files/folderPage/projects/lifecycle";
-import { askNoInbox, lifecycleUnknownUrl, readNoInbox } from "../features/console/files/folderPage/projects/lifecycleNoInbox";
+import { askNoInbox, lifecycleUnknownUrl, readNoInbox } from "../features/console/files/folderPage/appHost/lifecycleNoInbox";
 
 let roots: Root[] = [];
 afterEach(() => {

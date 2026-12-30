@@ -23,13 +23,13 @@ import {
   type StatusTone,
 } from "@context/sdk/screens";
 import { ScrollView, StyleSheet, View } from "react-native";
-import type { FolderItem } from "../model";
-import { assigneeOf } from "../taskProps";
+import { assigneeOf } from "@context/sdk/folder";
+import type { ProjectItem } from "./projectItem";
 
 export interface WorkRow {
   activity?: string;
   timing?: ReturnType<typeof import("./projectActivity").stepTime>;
-  item: FolderItem;
+  item: ProjectItem;
   name: string;
   position?: string;
   face?: ReactNode;

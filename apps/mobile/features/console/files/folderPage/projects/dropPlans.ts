@@ -12,8 +12,7 @@
  * Every change is handed back to the page's one write road as a `field` for `choose`, which says it with an Undo.
  */
 
-import type { FolderItem } from "../model";
-import { ownersOf, priorityOf } from "../taskProps";
+import { ownersOf, priorityOf, type FolderItem } from "@context/sdk/folder";
 import { areaLabelOf, FINISHED_GROUP, NO_PRIORITY_GROUP, priorityKey, type ProjectGroupBy } from "./projectFilters";
 
 export const DROP_HEADER_NOTE = "Drop it on the group's header to move it";
