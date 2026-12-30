@@ -1,3 +1,4 @@
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { FileBrowser } from "./files/browser";
 import { previewImageField } from "@context/shared/src/websitePreviewImage";
 import { useCallback, useMemo } from "react";
@@ -51,7 +52,7 @@ export function useConsoleIcon(icon: string | null, path: string | null, files: 
   const { editor, loadImage } = files;
   // The image reader checks the stored note. Wait for the save, and never
   // borrow the last editor's text while opening a different note or folder.
-  const saved = path && /\.md$/i.test(path) && editor.path === path && !editor.encrypted
+  const saved = path && isNotePath(path) && editor.path === path && !editor.encrypted
     ? editor.baseline : "";
   const leaf = useMemo(() => saved?.startsWith("---") ? previewImageField(saved).favicon : undefined, [saved]);
   useFocusEffect(useCallback(() => {
