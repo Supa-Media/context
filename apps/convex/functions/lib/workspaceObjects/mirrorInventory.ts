@@ -4,7 +4,10 @@ import type { ActionCtx } from "../../../_generated/server";
 import { consoleWorkspaceClient } from "./door";
 import { objectRowOf } from "./rows";
 
-type Answer = { workspaces: number; inventory?: Record<string, number>; refused?: string };
+const categories = ["otherHome", "behind", "outbox", "sizeLimit", "noAccessSet", "objectAccess",
+  "copyAccess", "invalidSnapshot", "copyRead", "doorFailure", "unknownReport"] as const;
+
+type Answer = { workspaces: number; inventory?: Record<string, number>; reason?: typeof categories[number]; refused?: string };
 
 /**
  * Optional diagnostic mode of workspaceObjects.parity. A single workspace, no
@@ -19,18 +22,27 @@ export async function inventoryOnly(
   try {
     const workspaceId = await ctx.runQuery(internal.functions.workspaceObjectsRows.workspaceBySlug, { slug: only });
     if (!workspaceId) return { workspaces: 0, refused: "NO_WORKSPACE" };
-    return await inspectCopy(ctx, workspaceId);
+    const answer = await inspectCopy(ctx, workspaceId);
+    return answer.refused ? { workspaces: answer.workspaces, refused: answer.refused } : answer;
   } catch {
     return { workspaces: 0, refused: "UNVERIFIED" };
   }
 }
 
 async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<Answer> {
+  let reason: typeof categories[number] = "copyRead";
   try {
     const page = await ctx.runQuery(internal.functions.workspaceObjectsRows.rowsPage, { workspaceId, inventory: true });
     if (page.next !== null || !page.access) return { workspaces: 1, refused: "INCOMPLETE_COPY" };
+    reason = "doorFailure";
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "mirrorInventory" });
-    const report = await client?.rows.mirrorInventory({ rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
+    if (!client) return { workspaces: 1, refused: "UNVERIFIED", reason };
+    const report = await client.rows.mirrorInventory({ explain: true, rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
+    reason = "unknownReport";
+    if (report?.served === false) {
+      const known = categories.slice(0, 8).find(key => key === report.reason);
+      return { workspaces: 1, refused: "UNVERIFIED", reason: known ?? reason };
+    }
     if (report?.served !== true || report.verified !== true || typeof report.policyChanged !== "boolean") return { workspaces: 1, refused: "UNVERIFIED" };
     const inventory: Record<string, number> = { policyChanged: Number(report.policyChanged) };
     for (const field of ["seq", "version", "copyVersion", "tombstones", "refused", "moves", "leftOut"]) {
@@ -41,7 +53,7 @@ async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promi
     }
     return { workspaces: 1, inventory };
   } catch {
-    return { workspaces: 0, refused: "UNVERIFIED" };
+    return { workspaces: 0, refused: "UNVERIFIED", reason };
   }
 }
 
@@ -68,12 +80,16 @@ export async function inventoryPage(
   };
   const fields = ["rows", "settings", "grants", "pending"].flatMap(table =>
     ["missing", "extra", "changed"].map(field => table + "_" + field));
-  for (const field of fields) inventory[field] = 0;
+  for (const field of [...fields, ...categories]) inventory[field] = 0;
   for (const id of page.ids) {
     const answer = await inspectCopy(ctx, id);
     const result = answer.inventory;
     if (!result) {
-      inventory[answer.refused === "INCOMPLETE_COPY" ? "incompleteCopy" : "unverified"]++;
+      if (answer.refused === "INCOMPLETE_COPY") inventory.incompleteCopy++;
+      else {
+        inventory.unverified++;
+        inventory[answer.reason ?? "unknownReport"]++;
+      }
       continue;
     }
     inventory.checked++;

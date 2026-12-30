@@ -94,3 +94,32 @@ test("the metadata walk cannot switch homes and counts each unbound workspace on
   const last = await t.action(parity, { inventoryAll: true, cursor: page.cursor });
   expect(last).toMatchObject({ done: true, inventory: { workspaces: 2, incompleteCopy: 2 } });
 });
+
+test("unrecognized failure categories never become public keys", async () => {
+  const { t, ws } = await world();
+  await putOnObject(t, ws);
+  vi.stubEnv("GATEWAY_SECRET", "test-secret");
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
+  for (const reason of ["outbox", "private/path"]) {
+    vi.stubGlobal("fetch", async () => Response.json({ served: false, reason }));
+    const page = await t.action(parity, { inventoryAll: true });
+    expect(page).toMatchObject({ inventory: { checked: 0, unverified: 1, [reason === "outbox" ? reason : "unknownReport"]: 1 } });
+    expect(JSON.stringify(page)).not.toContain("private/path");
+  }
+});
+
+test("a missing or failing door stays distinct from an unrecognized report", async () => {
+  const { t, ws } = await world();
+  await putOnObject(t, ws);
+  vi.stubEnv("GATEWAY_SECRET", "");
+  const check = async () => {
+    const result = await t.action(parity, { inventoryAll: true });
+    expect(result).toMatchObject({ inventory: { doorFailure: 1, unknownReport: 0, unverified: 1 } });
+    expect(JSON.stringify(result)).not.toContain("private");
+  };
+  await check();
+  vi.stubEnv("GATEWAY_SECRET", "test-secret");
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
+  vi.stubGlobal("fetch", async () => { throw new Error("private"); });
+  await check();
+});

@@ -47,16 +47,24 @@ const homes = set => JSON.stringify(Object.entries(set.chatHomes ?? {}).sort(([a
 
 /** Counts relative to the object. Refuse a truncated, moving or unavailable snapshot. */
 export function mirrorInventory(store, copy) {
+  // Only fixed categories cross the door. Never include an exception or row.
+  const refuse = reason => copy?.explain === true ? { served: false, reason } : { served: false };
+  let failure = "invalidSnapshot";
   try {
     const { rows, mirror, marks, access, sql } = store;
-    if (rows.home() !== "object" || !marks || marks.behind() || mirror.pending(1).length !== 0) return { served: false };
+    if (rows.home() !== "object") return refuse("otherHome");
+    if (!marks || marks.behind()) return refuse("behind");
+    if (mirror.pending(1).length !== 0) return refuse("outbox");
     const live = rows.list({ limit: LIMIT });
-    if (live.after != null || copy.rows.length > LIMIT || copy.access.rows.length > LIMIT) return { served: false };
+    if (live.after != null || copy.rows.length > LIMIT || copy.access.rows.length > LIMIT) return refuse("sizeLimit");
     // Bound every walk, including tombstones and the overlay tables. If the sentinel
     // is present the inventory would be partial and must not be used.
     const count = query => {
       const size = sql.exec(query, LIMIT + 1).toArray().length;
-      if (size > LIMIT) throw new Error("oversized inventory");
+      if (size > LIMIT) {
+        failure = "sizeLimit";
+        throw new Error("oversized inventory");
+      }
       return size;
     };
     count("SELECT 1 FROM ws_access WHERE token >= '' LIMIT ?");
@@ -64,10 +72,14 @@ export function mirrorInventory(store, copy) {
     const refused = count("SELECT 1 FROM ws_refused_access WHERE part >= '' LIMIT ?");
     const moves = count("SELECT 1 FROM ws_apart WHERE id >= '' LIMIT ?");
     const raw = access.set();
+    if (raw == null) return refuse("noAccessSet");
+    failure = "objectAccess";
     const held = verified({ ...raw, chatHomes: access.chatHomes() });
+    failure = "copyAccess";
     const old = verified(copy.access);
+    failure = "invalidSnapshot";
     const seq = Number(sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'ws_mirror'").toArray()[0]?.seq ?? 0);
-    if (!Number.isSafeInteger(seq) || seq < 0) return { served: false };
+    if (!Number.isSafeInteger(seq) || seq < 0) return refuse(failure);
     const byId = row => {
       if (typeof row.id !== "string" || !row.path || !["file", "folder"].includes(row.kind)) throw new Error("invalid recovery row");
       return row.id;
@@ -90,6 +102,6 @@ export function mirrorInventory(store, copy) {
       policyChanged: held.accounts !== old.accounts || held.sealsChats !== old.sealsChats || homes(held) !== homes(old),
     };
   } catch {
-    return { served: false };
+    return refuse(failure);
   }
 }
