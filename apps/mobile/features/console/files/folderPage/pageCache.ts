@@ -314,18 +314,23 @@ function once<T>(
 ): Promise<T> {
   const cache = cacheOf(source);
   const epoch = source.changeEpoch?.() ?? 0;
+  const detach = (target: ReadingEntry) => {
+    if (cache.reading.get(key) === target) cache.reading.delete(key);
+  };
   const going = cache.reading.get(key);
   // A fresh read (something changed) answers with a read that started at this change or later, and never with one
-  // from before it. Two callers reacting to the same change share one read.
-  if (going !== undefined && (!fresh || (source.changeEpoch !== undefined && going.epoch >= epoch))) {
-    return waitFor<T>(going, options?.signal);
+  // from before it. Two callers reacting to the same change share one read. A read whose callers have all gone is
+  // never joined: its underlying request may ignore the abort and stay pending, and no new caller should inherit
+  // its cancellation or its answer from before it was abandoned.
+  if (going !== undefined && !going.controller.signal.aborted && (!fresh || (source.changeEpoch !== undefined && going.epoch >= epoch))) {
+    return waitFor<T>(going, options?.signal, () => detach(going));
   }
   if (options?.signal?.aborted === true) return Promise.reject(new ReadCancelled());
   const order = (readOrder += 1);
   cache.latest.set(key, order);
   const started = generation;
-  const current = () => generation === started && cache.latest.get(key) === order;
   const controller = new AbortController();
+  const current = () => !controller.signal.aborted && generation === started && cache.latest.get(key) === order;
   const entry: ReadingEntry = { promise: Promise.resolve(), epoch, order, controller, active: 0, settled: false };
   let startedRead: Promise<T>;
   try {
@@ -341,13 +346,16 @@ function once<T>(
   promise.catch(() => {});
   entry.promise = promise as Promise<unknown>;
   cache.reading.set(key, entry);
-  return waitFor<T>(entry, options?.signal);
+  return waitFor<T>(entry, options?.signal, () => detach(entry));
 }
 
 /** Wait for `entry`, aborting the shared read only when its last caller has gone. */
-function waitFor<T>(entry: ReadingEntry, signal?: AbortSignal): Promise<T> {
+function waitFor<T>(entry: ReadingEntry, signal?: AbortSignal, onAbandon?: () => void): Promise<T> {
   if (signal?.aborted === true) {
-    if (entry.active === 0 && !entry.settled) entry.controller.abort();
+    if (entry.active === 0 && !entry.settled) {
+      entry.controller.abort();
+      onAbandon?.();
+    }
     return Promise.reject(new ReadCancelled());
   }
   return new Promise<T>((resolve, reject) => {
@@ -358,7 +366,11 @@ function waitFor<T>(entry: ReadingEntry, signal?: AbortSignal): Promise<T> {
       done = true;
       entry.active = Math.max(0, entry.active - 1);
       if (signal !== undefined) signal.removeEventListener("abort", onAbort);
-      if (entry.active === 0 && !entry.settled) entry.controller.abort();
+      if (entry.active === 0 && !entry.settled) {
+        entry.controller.abort();
+        // A read with no callers left is no longer joinable, even while its abandoned request stays pending.
+        onAbandon?.();
+      }
       reject(new ReadCancelled());
     };
     const finish = () => {
@@ -628,6 +640,7 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
     };
     const body = await readBody(path, pass)
       .then((found): PanelBody => {
+        if (signal.aborted) throw new ReadCancelled();
         if (found === null) return { kind: "missing" };
         // Said by the source, or by the text itself: an envelope is never drawn as words.
         if (found.encrypted || isEncryptedNote(found.text)) return { kind: "locked" };
@@ -635,8 +648,11 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
       })
       .catch((error: unknown): PanelBody => {
         if (isReadCancelled(error)) throw error;
+        // A cancelled read is never "missing": cache nothing and never replace a body already shown.
+        if (signal.aborted) throw new ReadCancelled();
         return { kind: "missing" };
       });
+    if (signal.aborted) throw new ReadCancelled();
     if (current()) rememberBody(source, path, body);
     return body;
   }, fresh, options);

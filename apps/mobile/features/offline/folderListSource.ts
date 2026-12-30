@@ -336,11 +336,19 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           if (signal.aborted) throw new ReadCancelled();
           const quick = io.peekNote === undefined ? null : await io.peekNote(path, signal).catch((error: unknown) => {
             if (isReadCancelled(error)) throw error;
+            if (signal.aborted) throw new ReadCancelled();
             return null;
           });
           if (signal.aborted) throw new ReadCancelled();
           if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
-          const note = await io.readNote(path, signal);
+          let note: Awaited<ReturnType<FolderListIO["readNote"]>>;
+          try {
+            note = await io.readNote(path, signal);
+          } catch (error) {
+            if (isReadCancelled(error)) throw error;
+            if (signal.aborted) throw new ReadCancelled();
+            throw error;
+          }
           if (signal.aborted) throw new ReadCancelled();
           return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
         });
@@ -349,6 +357,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           return await fromServer();
         } catch (error) {
           if (isReadCancelled(error)) throw error;
+          // A read whose caller has gone is never an answer, whatever its abandoned request did.
+          if (options?.signal?.aborted === true) throw new ReadCancelled();
           // Fall through to the device's copy.
         }
       }
@@ -364,6 +374,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         return await fromServer();
       } catch (error) {
         if (isReadCancelled(error)) throw error;
+        if (options?.signal?.aborted === true) throw new ReadCancelled();
         return null;
       }
     },

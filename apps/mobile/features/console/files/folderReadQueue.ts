@@ -11,8 +11,9 @@
  * - **Deduplication.** One job per key while it is in flight. A caller that
  *   asks for the same read at the same or an older change epoch joins the
  *   running job instead of starting another. A caller at a newer epoch starts
- *   a new job; a queued older job is dropped (never sent), while a running
- *   older job finishes for its own callers and is no longer joined.
+ *   a new job; a queued older job is dropped (never sent) and its live waiters
+ *   move across to the newer job, while a running older job finishes for its
+ *   own callers and is no longer joined.
  * - **Fairness.** The folder being opened (`page`) goes before read-ahead
  *   (`readAhead`); a waiter for the same key raises its priority. A read-ahead
  *   job that has waited `agingMs` is treated as a page job, so a stream of
@@ -141,9 +142,11 @@ export class FolderReadQueue {
       this.counters.deduped += 1;
       return this.wait(existing, options?.signal) as Promise<T>;
     }
-    if (existing !== undefined) {
-      if (existing.state === "queued") this.drop(existing);
-      else if (this.jobs.get(key) === existing) this.jobs.delete(key);
+    // A queued older job is replaced by the newer epoch's job; waiters that never cancelled move across to it
+    // instead of being rejected as ReadCancelled, so a live read is not lost as if its caller had cancelled.
+    const superseded = existing !== undefined && existing.state === "queued" ? existing : undefined;
+    if (existing !== undefined && superseded === undefined && this.jobs.get(key) === existing) {
+      this.jobs.delete(key);
     }
     const job: Job = {
       key,
@@ -160,6 +163,7 @@ export class FolderReadQueue {
     this.waiting.push(job);
     if (this.waiting.length > this.counters.maxQueued) this.counters.maxQueued = this.waiting.length;
     const answer = this.wait(job, options?.signal);
+    if (superseded !== undefined) this.supersede(superseded, job);
     this.pump();
     return answer as Promise<T>;
   }
@@ -171,7 +175,7 @@ export class FolderReadQueue {
       if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
       for (const waiter of [...job.waiters]) {
         job.waiters.delete(waiter);
-        if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
+        this.detachWaiter(waiter);
         this.counters.cancelled += 1;
         waiter.reject(new ReadCancelled());
       }
@@ -192,23 +196,57 @@ export class FolderReadQueue {
   private wait(job: Job, signal?: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const waiter: Waiter = { resolve, reject, ...(signal === undefined ? {} : { signal }) };
-      job.waiters.add(waiter);
-      if (signal !== undefined) {
-        const onAbort = () => {
-          if (!job.waiters.delete(waiter)) return;
-          this.counters.cancelled += 1;
-          reject(new ReadCancelled());
-          if (job.state === "queued" && job.waiters.size === 0) this.drop(job);
-          else if (job.state === "running" && job.waiters.size === 0) this.abandon(job);
-        };
-        waiter.onAbort = onAbort;
-        if (signal.aborted) {
-          onAbort();
-          return;
-        }
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
+      this.addWaiter(job, waiter);
     });
+  }
+
+  private addWaiter(job: Job, waiter: Waiter): void {
+    job.waiters.add(waiter);
+    if (waiter.signal === undefined) return;
+    const onAbort = () => {
+      if (!job.waiters.delete(waiter)) return;
+      this.counters.cancelled += 1;
+      this.detachWaiter(waiter);
+      waiter.reject(new ReadCancelled());
+      if (job.state === "queued" && job.waiters.size === 0) this.drop(job);
+      else if (job.state === "running" && job.waiters.size === 0) this.abandon(job);
+    };
+    waiter.onAbort = onAbort;
+    if (waiter.signal.aborted) {
+      onAbort();
+      return;
+    }
+    waiter.signal.addEventListener("abort", onAbort, { once: true });
+  }
+
+  private detachWaiter(waiter: Waiter): void {
+    if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
+    waiter.onAbort = undefined;
+  }
+
+  /** Move a superseded queued job's live waiters onto the newer job for the same key; aborting waiters still cancel. */
+  private supersede(older: Job, newer: Job): void {
+    if (older.state !== "queued") return;
+    older.state = "settled";
+    const at = this.waiting.indexOf(older);
+    if (at !== -1) this.waiting.splice(at, 1);
+    const waiters = [...older.waiters];
+    older.waiters.clear();
+    let moved = 0;
+    for (const waiter of waiters) {
+      this.detachWaiter(waiter);
+      if (waiter.signal?.aborted === true) {
+        this.counters.cancelled += 1;
+        waiter.reject(new ReadCancelled());
+        continue;
+      }
+      this.addWaiter(newer, waiter);
+      moved += 1;
+    }
+    if (moved > 0 && older.priority < newer.priority) {
+      newer.priority = older.priority;
+      this.counters.promoted += 1;
+    }
   }
 
   private drop(job: Job): void {
@@ -220,7 +258,7 @@ export class FolderReadQueue {
     if (job.waiters.size > 0) this.counters.cancelled += 1;
     for (const waiter of [...job.waiters]) {
       job.waiters.delete(waiter);
-      if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
+      this.detachWaiter(waiter);
       waiter.reject(new ReadCancelled());
     }
   }
@@ -292,7 +330,7 @@ export class FolderReadQueue {
       else this.counters.failed += 1;
       for (const waiter of [...job.waiters]) {
         job.waiters.delete(waiter);
-        if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
+        this.detachWaiter(waiter);
         if (ok) waiter.resolve(value);
         else waiter.reject(value);
       }

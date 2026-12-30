@@ -142,7 +142,7 @@ describe("folderReadQueue", () => {
     expect(await second).toBe("kept");
   });
 
-  test("a queued job from an older epoch is dropped, never sent, when a newer epoch replaces it", async () => {
+  test("a queued job from an older epoch is replaced, never sent, and its live waiters receive the newer answer", async () => {
     const queue = createFolderReadQueue({ enabled: true, limit: 1 });
     const hold = deferred<void>();
     const started: string[] = [];
@@ -155,14 +155,45 @@ describe("folderReadQueue", () => {
       started.push("old");
       return "old";
     });
-    const oldExpect = expect(old).rejects.toBeInstanceOf(ReadCancelled);
     const fresh = queue.run("target", { priority: "page", epoch: 2 }, async () => {
       started.push("new");
       return "new";
     });
-    await oldExpect;
     hold.resolve();
     expect(await running).toBe("held");
+    expect(await fresh).toBe("new");
+    // The old caller never cancelled, so it gets the newer epoch's answer instead of ReadCancelled.
+    expect(await old).toBe("new");
+    expect(started).toEqual(["hold", "new"]);
+  });
+
+  test("superseding a queued job rejects only an aborted waiter and carries the live waiter to the newer job", async () => {
+    const queue = createFolderReadQueue({ enabled: true, limit: 1 });
+    const hold = deferred<void>();
+    const started: string[] = [];
+    const running = queue.run("hold", { priority: "page" }, async () => {
+      started.push("hold");
+      await hold.promise;
+      return "held";
+    });
+    const live = queue.run("target", { priority: "page", epoch: 1 }, async () => {
+      started.push("old");
+      return "old";
+    });
+    const control = new AbortController();
+    const cancelled = queue.run("target", { priority: "page", epoch: 1, signal: control.signal }, async () => {
+      started.push("old");
+      return "old";
+    });
+    control.abort();
+    await expect(cancelled).rejects.toBeInstanceOf(ReadCancelled);
+    const fresh = queue.run("target", { priority: "page", epoch: 2 }, async () => {
+      started.push("new");
+      return "new";
+    });
+    hold.resolve();
+    expect(await running).toBe("held");
+    expect(await live).toBe("new");
     expect(await fresh).toBe("new");
     expect(started).toEqual(["hold", "new"]);
   });
