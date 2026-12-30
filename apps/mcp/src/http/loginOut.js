@@ -59,6 +59,10 @@ const GIVE_UP_MS = 20_000;
  * end (2026-12-26). They are longer than `restartRetry.js`'s, and only two, so as not to deepen the queue it is behind.
  */
 const AGAIN_AFTER_MS = [1000, 3000];
+/** A provider 400 can be a short-lived upstream refusal, so try it this many more times, waiting each time. */
+const FLASH_REFUSED_AGAIN_MS = [200, 400, 800];
+const MAX_UPSTREAM_DETAIL_BYTES = 4096;
+
 /** The last of an event stream that was cut, in the shape Claude and OpenAI end one with an error. */
 const CUT_EVENT = (() => {
   const message = "Context stopped this answer: this run may not use the login any more.";
@@ -108,6 +112,46 @@ function log(fields) {
     // Logging never breaks the answer.
   }
 }
+
+// A refusal can echo any part of a prompt or a login, including in a code.
+// Keep only known classifications. An incomplete or unrecognized answer is
+// never evidence that another dispatch is safe.
+async function refusalOf(response) {
+  if (response.headers.has("x-generation-id") || !response.body) return null;
+  const reader = response.body.getReader();
+  try {
+    const raw = await within(async () => {
+      const decoder = new TextDecoder();
+      let text = "", bytes = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) return text + decoder.decode();
+        bytes += value.byteLength;
+        if (bytes > MAX_UPSTREAM_DETAIL_BYTES) return "";
+        text += decoder.decode(value, { stream: true });
+      }
+    }, 1000);
+    const parsed = JSON.parse(raw);
+    const error = parsed?.error;
+    if (!error || typeof error !== "object" || /gen-[a-z0-9]|"(?:id|generation[_-]?id|usage|cost)"\s*:/i.test(JSON.stringify(parsed))) return null;
+    if (error.code === 400) return { errorCode: 400 };
+    if (error.code === "upstream_refused" && error.type === "upstream_refused") {
+      return { errorCode: "upstream_refused", errorType: "upstream_refused" };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+const providerRefused = () => Response.json({
+  error: "upstream_refused",
+  charge: "unconfirmed",
+  message: "The model provider refused the request. Check OpenRouter usage before retrying.",
+}, { status: 400, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
 /** `check`'s answer, made again when it threw; `check` is told how many times it did. */
 async function again(check, waits, signal) {
@@ -224,7 +268,7 @@ export const spendHere = (env, workspaceId, { owner, bot, use }, record = countB
 /** `/machines/out`, any method. */
 export async function handleLoginOut(request, env, deps = {}) {
   const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now } = deps;
-  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, codexWait } = deps;
+  const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, flashRefusedAgainMs = FLASH_REFUSED_AGAIN_MS, codexWait } = deps;
   const sure = (check) => again((failed) => within(() => check(failed), giveUpMs), againAfterMs, request.signal);
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
@@ -268,7 +312,7 @@ export async function handleLoginOut(request, env, deps = {}) {
       await markCapStop({ env, workspaceId, run, callWorkspace });
       return refused("over_limit");
     }
-    return await passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
+    return await passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs, flashRefusedAgainMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -365,7 +409,24 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   let answer;
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
-  const upstream = operation ? (...args) => operation.dispatch(() => noted(fetcher)(...args), OVER) : noted(fetcher);
+  let refusal = null;
+  const sendWithRetry = async (...args) => {
+    for (let failed = 0; ; failed += 1) {
+      const response = await noted(fetcher)(...args);
+      if (response.status !== 400) return response;
+      refusal = await refusalOf(response);
+      if (!refusal || failed >= times.flashRefusedAgainMs.length || watch.signal.aborted) return response;
+      await new Promise((resolve) => setTimeout(resolve, times.flashRefusedAgainMs[failed]));
+      try {
+        await operation.allowed();
+      } catch {
+        return response;
+      }
+      log({ ...where, kind: "openrouter", outcome: "upstream_retry", status: 400, attempt: failed + 1, ...refusal });
+      refusal = null;
+    }
+  };
+  const upstream = operation ? (...args) => operation.dispatch(() => sendWithRetry(...args), OVER) : noted(fetcher);
   try {
     answer = await sent({ spend, env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: upstream, renew: fetcher, out: noted(codexOut) });
   } catch (error) {
@@ -393,10 +454,11 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   const { response, secrets, kind } = answer;
   if (operation && reached && !response.ok) {
-    log({ ...where, kind, outcome: "upstream_refused", status: response.status });
+    log({ ...where, kind, outcome: "upstream_refused", status: response.status, ...refusal });
     watch.cut();
     void response.body?.cancel().catch(() => {});
-    return unconfirmed();
+    // dispatch already recorded the ambiguous charge, including any reference fingerprint.
+    return response.status === 400 ? providerRefused() : unconfirmed();
   }
   const spellings = spellingsOf(secrets);
   const headers = new Headers({ "Cache-Control": "no-store" });
