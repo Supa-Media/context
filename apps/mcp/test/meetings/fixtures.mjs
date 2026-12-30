@@ -357,11 +357,6 @@ export async function createMeetingHarness() {
   globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
     const method = (init?.method || "GET").toUpperCase();
-    // This fixture models an unmigrated personal workspace. Its served tree
-    // has no top-level Meetings role yet. Leave all other facts to the stub.
-    if (url === CONTROL_PLANE_ORIGIN + "/gateway/tree/facts" && JSON.parse(init?.body ?? "{}").ask === "jobs") {
-      return Response.json({ served: true, jobs: { meetings: null }, roots: ["inbox"] });
-    }
     if (url.startsWith(TRANSCRIBE_ORIGIN)) {
       harness.transcribeCalls.push({ url, headers: init?.headers ?? {}, body: JSON.parse(init?.body ?? "{}") });
       return harness.transcribeAnswer

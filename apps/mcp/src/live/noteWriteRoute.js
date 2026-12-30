@@ -33,6 +33,7 @@ import { noteWriteTarget, replaceSelectedNote } from "../../../../packages/sdk/i
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
+import { isFiledRecording } from "../../../../packages/meetings/src/note.js";
 import { canSee, effectiveVisibility, isPlumbing, isTexKey, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { json } from "../http/responses.js";
@@ -265,6 +266,8 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   const memo = await memoGate(store, { path, stored: null, next: text, who: memoWho(store) });
   if (memo) return refusedMemo(memo);
   const inherited = visibilityOf(path, rules);
+  if ((inherited !== "private" || effectiveVisibility(path, rules, overrides) !== "private") &&
+      isFiledRecording(path, text)) return notServed(store, "hidden");
   // A folder held back to a group, or a team reader creating where the folder is not open to them: the control
   // plane's save answers, as it always has, with the same refusal as a hidden note.
   if (inherited !== "private" && inherited !== "team") return notServed(store, "group_folder");

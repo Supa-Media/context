@@ -102,6 +102,9 @@ export const MEETING_WRITE_SENTENCES = {
 export function asGatewayError(error: unknown): MeetingGatewayError {
   const { code } = toFileError(error);
 
+  if (code === "MEETING_PRIVACY_REQUIRED") {
+    return new MeetingGatewayError(ERRORS.unavailable, "Recording kept on this device. Check that Meetings and its month folder are private.");
+  }
   if (code === "UNKNOWN") {
     return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unreachable);
   }
