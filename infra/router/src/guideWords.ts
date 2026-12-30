@@ -277,7 +277,7 @@ Do this on a computer.
 
 1. Sign in to Mem and open [Settings, then Exports](https://mem.ai/settings/exports).
 2. Press **Start new export**, choose **My Computer**, then **Next**.
-3. If you want your meeting recordings, select audio now. Transcripts are included by default.
+3. If you want your meeting recordings, select audio now. Transcripts are included when Mem has them.
 4. Press **Start export**. When it’s ready, press **Download**.
 5. Unpack the ZIP. On a Mac, double-click it. On Windows, right-click it and choose **Extract All**. Keep the ZIP afterwards.
 
