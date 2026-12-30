@@ -85,6 +85,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   const onMoved = useCallback((from: string, to: string) => {
     const shown = editorRef.current;
     const open = shown.path === from && !shown.etag;
+    // The name it left is somebody else's note now.
+    unsentCreates.current.delete(from);
     for (const handler of [...movedListeners.current]) handler(from, to, open);
     if (!open) return;
     // At once: a keystroke before the next render is this note's, at its new name.

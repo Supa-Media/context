@@ -326,7 +326,7 @@ export function useSaving(deps: SavingDeps) {
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
           owed.current.delete(path);
-          if (firstSave !== undefined) firstSave.sending = false;
+          if (firstSave !== undefined) Object.assign(firstSave, { sending: false, unanswered: (firstSave.unanswered ?? 0) + 1 });
           gaveUp = true;
           saveLedger.gaveUp(path, { base: expectedEtag, text });
           // Bump past `mine` so the write, if it ever lands, cannot come back

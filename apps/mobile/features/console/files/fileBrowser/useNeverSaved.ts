@@ -59,14 +59,25 @@ export function useNeverSaved(deps: NeverSavedDeps) {
     const unsent = notes.get(at);
     // Open with a version, it was saved, whatever is still noted about it here.
     if ((shown.path === at && shown.etag !== null) || (unsent === undefined && !isUntitled(at))) return async () => {};
+    const sent = unsent?.sent;
     const typed = shown.path === at ? shown.draft : undefined;
     // The device and the workspace of the press, wherever the person is by the time a save answers.
     const device = offlineRef.current;
     const epoch = workspaceGenerationRef.current.epoch;
     const here = () => workspaceGenerationRef.current.epoch === epoch;
+    /** Whether the words stored there are ones this device sent, on the way to `text`: never somebody else's. */
+    const ours = (stored: string, text: string) =>
+      stored === text || stored === sent || (!isBlankNewNote(at, stored) && text.startsWith(stored.trimEnd()));
     /** Put `text` in the note this device saved there, over its version. A save still finishing may move that once. */
     const bring = async (text: string, stored: { text: string; etag: string }, tries = 3): Promise<void> => {
       if (stored.text === text) return;
+      // Kept until they are in the note: the save that landed took the device's copy with it.
+      const draft = { path: at, text, baseEtag: stored.etag, savedAt: Date.now() };
+      device.forgetDraft(at);
+      device.rememberDraft(draft);
+      // Written down now, for the note to open with again; the line above holds them where this can't.
+      await device.storeDraft(draft).catch(() => {});
+      if (!ours(stored.text, text)) throw notNow();
       try {
         await writeNote({ workspaceId: workspaceId!, path: at, text, expectedEtag: stored.etag });
       } catch (error) {
@@ -75,6 +86,7 @@ export function useNeverSaved(deps: NeverSavedDeps) {
       }
     };
     return async () => {
+      const unanswered = unsent?.unanswered;
       for (let look = 0; here() && unsent?.sending === true && notes.get(at) === unsent; look += 1) {
         if (look === LOOKS) throw notNow();
         await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
@@ -83,16 +95,21 @@ export function useNeverSaved(deps: NeverSavedDeps) {
       if (!here()) throw notNow();
       if (notes.get(at) !== unsent) {
         // It landed. Words typed while it was out are not in it.
-        if (typed !== undefined && typed !== unsent?.sent) await bring(typed, await readNote({ workspaceId: workspaceId!, path: at }));
+        if (typed !== undefined && typed !== unsent?.sent) {
+          await bring(typed, await readNote({ workspaceId: workspaceId!, path: at }));
+          device.forgetDraft(at);
+        }
         rows.current.again();
         return;
       }
+      // Sent, and never answered: it may yet land, and would bring the note back.
+      if (unsent?.unanswered !== unanswered) throw notNow();
       const kept = await device.savedDraft(at).catch(() => null);
       const text = typed ?? kept?.text ?? unsent?.sent;
       if (text === undefined) return;
       if (unsent === undefined && (kept === null || kept.baseEtag !== null || !keepable(at, kept.text))) return;
-      // What it opens with again if this is refused.
-      if (unsent !== undefined) unsent.sent = text;
+      // What it opens with again if this is refused, and what a second press waits for.
+      if (unsent !== undefined) Object.assign(unsent, { sent: text, sending: true });
       try {
         await writeNote({ workspaceId: workspaceId!, path: at, text });
       } catch (error) {
@@ -105,11 +122,14 @@ export function useNeverSaved(deps: NeverSavedDeps) {
         const stored = await readNote({ workspaceId: workspaceId!, path: at }).catch(() => null);
         if (stored === null) throw error;
         // Ours, saved after all with the answer lost, or somebody else's note under that name.
-        const ours = stored.text === text || (!isBlankNewNote(at, stored.text) && text.startsWith(stored.text.trimEnd()));
-        // One this tab never made: the note listed under that name is the one that was picked.
-        if (!ours && unsent === undefined) return;
-        if (!ours) throw error;
+        if (!ours(stored.text, text)) {
+          // One this tab never made: the note listed under that name is the one that was picked.
+          if (unsent === undefined) return;
+          throw error;
+        }
         await bring(text, stored);
+      } finally {
+        if (unsent !== undefined) unsent.sending = false;
       }
       if (here() && notes.get(at) === unsent) {
         notes.delete(at);

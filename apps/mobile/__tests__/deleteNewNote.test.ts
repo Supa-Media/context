@@ -469,4 +469,89 @@ describe("deleting a new note its server has never heard of", () => {
     await settle();
     expect(calls).toEqual([`trash ${FOLDER}`]);
   });
+
+  test("words typed while its first save is out are kept when the save after it fails", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await type("# \n\nBuy milk and eggs\n");
+    await wait(1_500);
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    writes = async () => { throw new TypeError("Network request failed"); };
+    await land(0);
+    await wait(3_000);
+    expect(calls.filter((call) => call.startsWith("trash"))).toEqual([]);
+    expect(browser.editor.path).toBe(path);
+    expect(browser.editor.draft).toBe("# \n\nBuy milk and eggs\n");
+  });
+
+  test("somebody's edit made as it is deleted is not written over", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await type("# \n\nBuy milk and eggs\n");
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    // Theirs lands first, once; a second write over it would be let through.
+    writes = async () => { writes = null; files.set(path, "# \n\nBuy oat milk\n"); throw conflict(); };
+    await land(0);
+    await wait(3_000);
+    expect(files.get(path)).toBe("# \n\nBuy oat milk\n");
+    expect(calls.filter((call) => call.startsWith("trash"))).toEqual([]);
+  });
+
+  test("a first save nobody answers stops the delete, with no second one sent behind it", async () => {
+    const path = await newNote();
+    late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    for (let n = 0; n < 130; n += 1) await wait(250);
+    expect(calls).toEqual([`write ${path}`]);
+    expect(browser.toasts.map((toast) => toast.message)).toEqual([expect.stringContaining("Couldn't move")]);
+    expect(rows()).toContain(path);
+  });
+
+  test("pressed twice, it is made once", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    const land = late();
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    writes = null;
+    await land(0);
+    await wait(1_000);
+    expect(calls.filter((call) => call.startsWith("write"))).toEqual([`write ${path}`]);
+    expect(rows()).toEqual([FROM]);
+  });
+
+  test("moved on to another name by the offline queue, it is not in the way of the note that took its name", async () => {
+    const path = await newNote();
+    writes = async () => { throw new TypeError("Network request failed"); };
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    writes = null;
+    await net(false);
+    await type("# \n\nBuy milk and eggs\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    files.set(path, "Somebody else's\n");
+    await net(true);
+    await wait(6_000);
+    await act(async () => { browser.select(FROM); });
+    await settle();
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    await wait(1_000);
+    expect(calls.filter((call) => call.startsWith("trash"))).toEqual([`trash ${path}`]);
+  });
 });
