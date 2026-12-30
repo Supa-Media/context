@@ -343,13 +343,15 @@ test("Tex's own actions stay the app's: a run's name lends them nothing", async 
   assert.deepEqual(asked, ["context_console"]);
 });
 
-test("a run leaves nothing on the app's own connection: no bot, helper or joined mail", async () => {
+test("a run leaves nothing on the app's own connection: no bot, helper, computer or joined mail", async () => {
   const run = await askInNote("Set up my bot");
   for (const field of ["bind_bot", "setup_bot", "unbind_bot", "start_helper", "end_helper"]) {
     const result = await call(CONSOLE_TOKEN, "manage", { action: "area", args: { [field]: field === "start_helper" ? { task: "Look", name: "Ann" } : field === "end_helper" ? { summary: "Looked" } : "Atlas" } }, { turn: run.turn });
     assert.equal(result.isError, true, field);
     assert.match(words(result), /can't change which bots their Context app is/, field);
   }
+  const paired = await call(CONSOLE_TOKEN, "manage", { action: "pair_device", args: { code: "ABCD-EFGH" } }, { turn: run.turn });
+  assert.match(words(paired), /can't pair a computer/);
   const joined = await call(CONSOLE_TOKEN, "write_note", { path: "todo.md", mail: { join: "atlas" } }, { legacy: true, turn: run.turn });
   assert.match(words(joined), /doesn't join a note's mail/);
 });
