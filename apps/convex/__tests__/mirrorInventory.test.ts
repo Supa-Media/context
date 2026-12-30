@@ -123,3 +123,35 @@ test("a missing or failing door stays distinct from an unrecognized report", asy
   vi.stubGlobal("fetch", async () => { throw new Error("private"); });
   await check();
 });
+
+test("structure counts stay outside verified results, even when all rows match", async () => {
+  const { t, ws } = await world();
+  await putOnObject(t, ws);
+  vi.stubEnv("GATEWAY_SECRET", "test-secret");
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
+  const zero = { missing: 0, changed: 0, extra: 0 };
+  const clean = { rows: zero, settings: zero, grants: zero, pending: zero, policyChanged: false,
+    tombstones: 0, refused: 0, moves: 0, leftOut: 0, private: "private/path" };
+  const refusal = { served: false, reason: "bothEmpty", structure: clean };
+  for (const [report, compared, missing] of [
+    [refusal, 1, 0],
+    [{ ...refusal, reason: "datesEmpty", structure: { ...clean, rows: { ...zero, missing: 2 } } }, 1, 2],
+    [{ ...refusal, reason: "bothWithGrants" }, 0, 0],
+    [{ ...refusal, verified: true }, 0, 0],
+    [{ ...refusal, structure: { ...clean, grants: { ...zero, changed: 1 } } }, 0, 0],
+    [{ ...refusal, structure: { ...clean, rows: { ...zero, extra: -1 } } }, 0, 0],
+    [{ ...refusal, structure: { ...clean, pending: null } }, 0, 0],
+  ] as const) {
+    vi.stubGlobal("fetch", async () => Response.json(report));
+    const page = await t.action(parity, { inventoryAll: true });
+    expect(page).toMatchObject({ clean: 0, switched: 0, inventory: {
+      checked: 0, unverified: 1, changed: 0, rows_missing: 0,
+      structureCompared: compared, structureChanged: Number(missing > 0), structure_rows_missing: missing,
+    } });
+    expect(JSON.stringify(page)).not.toContain("private/path");
+    const single = await t.action(parity, inspect);
+    expect(single.refused).toBe("UNVERIFIED");
+    expect(single.inventory).toBeUndefined();
+    expect(single).not.toHaveProperty("structure");
+  }
+});
