@@ -130,6 +130,8 @@ test("every pull and ack carries the generation, and later changes are applied i
   const w = world(t);
   await w.addNote(1, { path: "shared/a.md", body: "first text" });
   await w.ss("ss.sync");
+  const initial = await w.call("ws.search.outbox.head");
+  assert.equal(initial.trimmedTo, initial.head, "the initial full copy clears pre-existing outbox entries");
   await w.addNote(2, { path: "shared/b.md", body: "second text" });
   await w.store.objects.put(`notes/${ID(1)}.md`, "first text edited");
   w.wsCalls.length = 0;

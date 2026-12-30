@@ -33,8 +33,7 @@ import { folderPathOf } from "./workspaceStore/listing.js";
 import { MAX_AUTHORIZE_CANDIDATES } from "./workspaceStore/searchAuthorize.js";
 import { EMBED_GROUP, retierWordPassages, scanMeaningPassages } from "./searchStoreOps.js";
 import {
-  AUTHORIZE_ROUNDS,
-  AUTHORIZE_ROUND_SIZE,
+  MAX_SHADOW_CANDIDATES,
   DEFAULT_PAGE,
   WORD_TABLE,
   WORD_TABLES_FOR_TIER,
@@ -74,44 +73,33 @@ export async function prepareSearch(store, workspaceId, fields) {
 }
 
 /**
- * Authorize `candidates` through `WorkspaceStore` in bounded rounds, mapping authorized indices back to the
- * candidate objects. `until: "checked"` walks every candidate (used to count visible encrypted notes);
- * the default stops once `target` rows are authorized. Fails closed on any authorize failure or mark.
+ * Submit a single bounded page including cursor and encrypted skips. WorkspaceStore rechecks
+ * every result synchronously after any yield. Combining separate replies could release a path
+ * revoked between them. Reserve room for all encrypted candidates or return busy.
  */
-export async function authorizeFound(store, workspaceId, reader, candidates, { target = candidates.length, until = "authorized" } = {}) {
-  const authorized = [];
-  let encryptedCount = 0;
-  let at = 0;
-  let rounds = 0;
-  let exhausted = false;
-  while (at < candidates.length) {
-    if (until === "authorized" && authorized.length >= target) break;
-    if (rounds >= AUTHORIZE_ROUNDS) {
-      exhausted = true;
-      break;
-    }
-    const slice = candidates.slice(at, at + Math.min(AUTHORIZE_ROUND_SIZE, MAX_AUTHORIZE_CANDIDATES));
-    rounds += 1;
-    let answer;
-    try {
-      answer = await store.workspace(workspaceId, "ws.search.authorize", {
-        ...reader,
-        candidates: slice.map(({ rowId, path, etag }) => ({ rowId, path, etag })),
-      });
-    } catch {
-      answer = null;
-    }
-    if (!answer || answer.served !== true || !Array.isArray(answer.authorized)) {
-      return { busy: answer?.behind === true ? "behind" : "authorize_failed" };
-    }
-    const ok = new Set(answer.authorized.map((entry) => Number(entry.index)));
-    slice.forEach((candidate, index) => {
-      if (ok.has(index)) authorized.push(candidate);
+export async function authorizeFound(store, workspaceId, reader, candidates, encrypted = []) {
+  if (encrypted.length > MAX_SHADOW_CANDIDATES) return { busy: "authorize_budget" };
+  const limit = Math.min(MAX_SHADOW_CANDIDATES, MAX_AUTHORIZE_CANDIDATES - encrypted.length);
+  const page = candidates.slice(0, limit);
+  const batch = [...page, ...encrypted];
+  const more = page.length < candidates.length;
+  if (batch.length === 0) return { authorized: [], encryptedCount: 0, rounds: 0, more, exhausted: more };
+  let answer;
+  try {
+    answer = await store.workspace(workspaceId, "ws.search.authorize", {
+      ...reader,
+      candidates: batch.map(({ rowId, path, etag }) => ({ rowId, path, etag })),
     });
-    encryptedCount += Array.isArray(answer.encrypted) ? answer.encrypted.length : 0;
-    at += slice.length;
+  } catch {
+    return { busy: "authorize_failed" };
   }
-  return { authorized, encryptedCount, rounds, more: at < candidates.length, exhausted };
+  if (answer?.served !== true || !Array.isArray(answer.authorized)) {
+    return { busy: answer?.behind === true ? "behind" : "authorize_failed" };
+  }
+  const ok = new Set(answer.authorized.map((entry) => Number(entry.index)));
+  const authorized = page.filter((_candidate, index) => ok.has(index));
+  const encryptedCount = Array.isArray(answer.encrypted) ? answer.encrypted.length : 0;
+  return { authorized, encryptedCount, rounds: 1, more, exhausted: more };
 }
 
 /** Reads a note's text from the SearchStore copy. */
@@ -127,7 +115,7 @@ function grepRows(store, fields) {
     if (grams.length > 0) {
       return all(
         sql.exec(
-          "SELECT n.row_id, n.path, n.etag, n.encrypted FROM ss_grep g JOIN ss_grep_chunks gc ON gc.doc = g.rowid JOIN ss_notes n ON n.row_id = gc.row_id WHERE ss_grep MATCH ? GROUP BY n.row_id ORDER BY n.path",
+          "SELECT n.row_id, n.path, n.etag, n.encrypted FROM ss_grep g JOIN ss_grep_chunks gc ON gc.doc = g.rowid JOIN ss_notes n ON n.row_id = gc.row_id WHERE ss_grep MATCH ? GROUP BY n.row_id UNION ALL SELECT row_id, path, etag, encrypted FROM ss_notes WHERE encrypted = 1 ORDER BY path", // full-scan-ok: encrypted skips are absent from FTS and need their own authorization
           grams.map(ftsPhrase).join(" AND "),
         ),
       );
@@ -215,9 +203,7 @@ export async function serveGrep(store, workspaceId, fields) {
       ? { rowId: String(boundaryRow.row_id), path: String(boundaryRow.path), etag: String(boundaryRow.etag), boundary: true }
       : null;
     const authCandidates = boundaryCandidate === null ? matches : [...matches, boundaryCandidate];
-    const auth = authCandidates.length === 0
-      ? { authorized: [], encryptedCount: 0, more: false, exhausted: false }
-      : await authorizeFound(store, workspaceId, prepared.reader, authCandidates, { target: authCandidates.length });
+    const auth = await authorizeFound(store, workspaceId, prepared.reader, authCandidates, encryptedCandidates);
     if (auth.busy) return busyAnswer(mode, auth.busy);
 
     const authorizedMatches = auth.authorized.filter((entry) => entry.boundary !== true);
@@ -227,14 +213,7 @@ export async function serveGrep(store, workspaceId, fields) {
     const stillMatching = auth.more || auth.exhausted;
 
     // Encrypted notes the reader may see are counted, never quoted; authorize decides which of them are visible.
-    let encrypted = auth.encryptedCount ?? 0;
-    if (encryptedCandidates.length > 0) {
-      const counted = await authorizeFound(store, workspaceId, prepared.reader, encryptedCandidates, { until: "checked" });
-      if (counted.busy) return busyAnswer(mode, counted.busy);
-      if (counted.more || counted.exhausted) return busyAnswer(mode, "authorize_budget");
-      encrypted += counted.encryptedCount;
-    }
-
+    const encrypted = auth.encryptedCount;
     const notes = authorizedMatches.map((match) => ({ path: match.path, found: match.lines, ...(match.untrusted === true ? { untrusted: true } : {}) }));
     if (notes.length === 0) {
       if (stillMatching) return busyAnswer(mode, "authorize_budget");
@@ -396,8 +375,7 @@ export async function serveWord(store, workspaceId, fields) {
   }
   if (authorizable.length === 0) return busyAnswer(mode, "stale_copy");
   const depth = pageDepth(Number.isFinite(fields?.limit) ? fields.limit : undefined);
-  const target = Math.min(MAX_RESULTS, authorizable.length);
-  const auth = await authorizeFound(store, workspaceId, prepared.reader, authorizable, { target });
+  const auth = await authorizeFound(store, workspaceId, prepared.reader, authorizable);
   if (auth.busy) return busyAnswer(mode, auth.busy);
   if ((auth.exhausted || auth.more || truncated) && auth.authorized.length < depth) return busyAnswer(mode, "authorize_budget");
   const statsTerms = Array.isArray(fields?.stats) ? fields.stats.filter((term) => typeof term === "string" && term !== "").slice(0, 24) : [];
@@ -447,7 +425,7 @@ export async function serveMeaning(store, workspaceId, fields) {
     candidates.push(entry);
   }
   if (candidates.length === 0) return { served: true, busy: false, mode, matches: [] };
-  const auth = await authorizeFound(store, workspaceId, prepared.reader, candidates, { target: candidates.length });
+  const auth = await authorizeFound(store, workspaceId, prepared.reader, candidates);
   if (auth.busy) return busyAnswer(mode, auth.busy);
   // A capped list where a hidden candidate took one of the top places is incomplete: fail closed busy, never a
   // shortened list presented as complete.

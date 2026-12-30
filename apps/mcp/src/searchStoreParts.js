@@ -145,7 +145,9 @@ export function ensureSearchSchema(sql) {
 }
 
 export const trigramsOf = (query) => {
-  const chars = [...query];
+  // The whole literal may span two chunks. Require only grams within one overlap,
+  // then verify the full pattern against the note in both shadow and routed grep.
+  const chars = [...query].slice(0, Math.floor(GREP_CHUNK_OVERLAP / 2));
   const grams = new Set();
   for (let i = 0; i + 3 <= chars.length; i += 1) grams.add(chars.slice(i, i + 3).join(""));
   return [...grams];

@@ -204,9 +204,9 @@ test("routed grep busy is never no matches and never a hidden cursor when author
   const w = world(t);
   await w.addNote(1, { path: "shared/a.md", body: "needle visible" });
   const real = w.search.workspace.bind(w.search);
-  w.search.workspace = async (op, fields) => {
+  w.search.workspace = async (workspaceId, op, fields) => {
     if (op === "ws.search.authorize") return { served: false, behind: true };
-    return await real(op, fields);
+    return await real(workspaceId, op, fields);
   };
   const answer = (await w.ss("ss.grep", { pattern: "needle", reader: GUEST })).body;
   assert.equal(answer.served, false);
@@ -217,9 +217,9 @@ test("routed grep busy is never no matches and never a hidden cursor when author
 
   // Bounded authorize rounds spent with no visible row: busy, never empty "no matches", never a hidden cursor.
   for (let n = 10; n < 460; n += 1) await w.addNote(n, { path: `shared/n-${String(n).padStart(3, "0")}.md`, body: "needle hidden" });
-  w.search.workspace = async (op, fields) => {
+  w.search.workspace = async (workspaceId, op, fields) => {
     if (op === "ws.search.authorize") return { served: true, authorized: [], encrypted: [] };
-    return await real(op, fields);
+    return await real(workspaceId, op, fields);
   };
   const spent = (await w.ss("ss.grep", { pattern: "needle", reader: GUEST })).body;
   assert.equal(spent.busy, true);
@@ -250,9 +250,9 @@ test("routed word and meaning answer busy when bounded authorize rounds find no 
   const w = world(t);
   for (let n = 1; n <= 450; n += 1) await w.addNote(n, { path: `shared/n-${String(n).padStart(3, "0")}.md`, body: "# N\nneedle lantern hidden\n" });
   const real = w.search.workspace.bind(w.search);
-  w.search.workspace = async (op, fields) => {
+  w.search.workspace = async (workspaceId, op, fields) => {
     if (op === "ws.search.authorize") return { served: true, authorized: [], encrypted: [] };
-    return await real(op, fields);
+    return await real(workspaceId, op, fields);
   };
   const word = (await w.ss("ss.word", { query: "needle", reader: GUEST })).body;
   assert.equal(word.busy, true, "word busy, never no matches");
@@ -282,9 +282,9 @@ test("routed meaning returns only authorized matches with snippets, and fails cl
   assert.ok(!JSON.stringify(answer).includes("secret"));
 
   const real = w.search.workspace.bind(w.search);
-  w.search.workspace = async (op, fields) => {
+  w.search.workspace = async (workspaceId, op, fields) => {
     if (op === "ws.search.authorize") return { served: false, reason: "no_rules" };
-    return await real(op, fields);
+    return await real(workspaceId, op, fields);
   };
   const busy = (await w.ss("ss.meaning", { vector: vectorFor("lantern"), reader: GUEST })).body;
   assert.equal(busy.served, false);
@@ -684,4 +684,22 @@ test("email fallback reports a busy synced-notes search instead of nothing match
   assert.match(text, /could not be searched/);
   assert.match(text, /Search is catching up/);
   assert.doesNotMatch(text, /Nothing matched in their synced mail notes/);
+});
+
+test("grep authorizes encrypted skips and hits together, including case-sensitive indexed scans", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/a.md", body: "needle" });
+  await w.addNote(2, { path: "shared/b.md", body: ENCRYPTED_BODY });
+  const real = w.search.workspace.bind(w.search);
+  const batches = [];
+  w.search.workspace = async (workspaceId, op, fields) => {
+    if (op === "ws.search.authorize") batches.push(fields.candidates.map(({ path }) => path).sort());
+    return await real(workspaceId, op, fields);
+  };
+  for (const caseSensitive of [false, true]) {
+    batches.length = 0;
+    const answer = (await w.ss("ss.grep", { pattern: "needle", caseSensitive, reader: GUEST })).body;
+    assert.equal(answer.encrypted, 1);
+    assert.deepEqual(batches, [["shared/a.md", "shared/b.md"]]);
+  }
 });

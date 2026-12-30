@@ -94,6 +94,14 @@ export function searchOutbox(sql) {
       trimmed_to INTEGER NOT NULL DEFAULT 0,
       generation TEXT NOT NULL
     )`,
+    // Workspaces that are never searched still produce change rows. Bound that backlog,
+    // and use the same gap marker as ack so a returning reader rebuilds from current notes.
+    `CREATE TRIGGER IF NOT EXISTS ${TRIGGER_PREFIX}retention AFTER INSERT ON ${OUTBOX_TABLE}
+      WHEN NEW.seq > 65536 AND NEW.seq % 256 = 0
+      BEGIN
+        DELETE FROM ${OUTBOX_TABLE} WHERE seq <= NEW.seq - 65536;
+        UPDATE ${META_TABLE} SET trimmed_to = NEW.seq - 65536 WHERE id = 1 AND trimmed_to < NEW.seq - 65536;
+      END`,
     "CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)",
     `CREATE TRIGGER IF NOT EXISTS ${TRIGGER_PREFIX}row_in AFTER INSERT ON ws_rows BEGIN
       INSERT INTO ${OUTBOX_TABLE} (row_id, kind, key, tex)

@@ -155,11 +155,12 @@ export class SearchStore {
 
   /** Alarm drain: bounded resync/outbox catch-up and embedding backfill, backing off when a pass makes no progress. */
   async alarm() {
-    this.ensure();
-    const workspaceId = this.meta("workspaceId");
-    if (typeof workspaceId !== "string" || workspaceId === "") return;
+    if (!searchStoreServing(this.env)) return;
     await this.exclusive(async () => {
       this.ensure();
+      // A queued wipe may have deleted this workspace before the alarm got its turn.
+      const workspaceId = this.meta("workspaceId");
+      if (!workspaceId || this.meta("wiped") === "1") return;
       let progressed = false;
       let workLeft = false;
       try {
@@ -577,7 +578,14 @@ export class SearchStore {
     if (embed) await this.embedPending();
     const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
     const now = this.cursor();
-    return { ...result, rulesSynced, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp: head?.served === true && now.seq >= Number(head.head) && now.generation === head.generation };
+    const caughtUp = head?.served === true && now.seq >= Number(head.head) && now.generation === head.generation;
+    // A first copy or a full rebuild can reach the head without pulling any incremental page.
+    // Wait for the copy to be complete before acknowledging it. Retry a lost ack on the next sync.
+    if (caughtUp && Number(head.trimmedTo) < now.seq) {
+      const ack = await this.workspace(workspaceId, "ws.search.outbox.ack", { upToSeq: now.seq, generation: now.generation });
+      if (ack?.served !== true || ack.generation !== now.generation) return { ...result, served: false, reason: "ack_failed" };
+    }
+    return { ...result, rulesSynced, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp };
   }
 
   /** Drift check: compares the copy with `WorkspaceStore`'s live rows; counts only. */
@@ -649,7 +657,7 @@ export class SearchStore {
     }
 
     const pageSize = Number.isSafeInteger(fields.limit) && fields.limit > 0 ? Math.min(fields.limit, 100) : DEFAULT_PAGE;
-    const authorizedResult = await authorizeFound(this, workspaceId, reader, candidates, { target: pageSize });
+    const authorizedResult = await authorizeFound(this, workspaceId, reader, candidates);
     if (authorizedResult.busy) return busyAnswer(mode, authorizedResult.busy);
     const authorized = authorizedResult.authorized;
     const incomplete = authorizedResult.more || capped;

@@ -328,3 +328,38 @@ test("after a verified wipe the SearchStore refuses to re-sync or serve deleted 
   assert.equal(grep.busy, true);
   assert.equal(w.ssRows("SELECT COUNT(*) AS n FROM ss_notes")[0].n, 0);
 });
+
+test("an alarm queued behind a workspace wipe cannot repopulate the deleted search copy", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/a.md", body: "# A\nneedle\n" });
+  assert.equal((await w.ss("ss.word", { query: "needle", reader: GUEST })).body.served, true);
+  // Queue the same exclusive work as ss.wipe, then run the alarm before the wipe has the lock.
+  const wipe = w.search.exclusive(() => w.search.wipe());
+  const alarm = w.search.alarm();
+  assert.deepEqual(await wipe, { wiped: true, empty: true });
+  await alarm;
+  assert.equal(w.search.isEmpty(), true);
+  assert.equal(w.search.meta("wiped"), "1");
+});
+
+test("indexed grep finds whole literals spanning the overlap of two search chunks", async (t) => {
+  const w = world(t);
+  const pattern = "abcdefghijklmnopqrstuvwx";
+  await w.addNote(1, { path: "shared/boundary.md", body: " ".repeat(512 * 1024 - 12) + pattern });
+  const routed = (await w.ss("ss.grep", { pattern, caseSensitive: true, reader: GUEST })).body;
+  assert.deepEqual(routed.notes.map((item) => item.path), ["shared/boundary.md"]);
+  const shadow = (await w.ss("ss.shadow", { mode: "grep", query: pattern, reader: GUEST })).body;
+  assert.deepEqual(shadow.results.map((item) => item.path), ["shared/boundary.md"]);
+});
+
+test("a rollback retires an already scheduled search alarm without touching the workspace", async (t) => {
+  const w = world(t);
+  w.search.ensure();
+  w.search.setMeta("workspaceId", "ws-1");
+  w.search.env = {};
+  let calls = 0;
+  w.search.workspace = async () => { calls += 1; throw new Error("outbox disabled"); };
+  await w.search.alarm();
+  assert.equal(calls, 0);
+  assert.equal(w.alarms.length, 0);
+});
