@@ -258,7 +258,7 @@ describe("compareTables", () => {
       .mockResolvedValueOnce({ rows: [{ ...row, grantId: "second", status: "revoked" }], next: null });
     const table = { ...fakeDoor().door.table("connections"), list };
     const result = await explainConnections(table, [row, { ...row, grantId: "missing" }], 2);
-    expect(result).toMatchObject({ policy: 1, missingActive: 1, extraRevoked: 1, unclassified: 0 });
+    expect(result).toMatchObject({ policy: 1, scopes: 1, target: 0, machineChanged: 0, missingActive: 1, extraRevoked: 1, unclassified: 0 });
     expect(Object.values(result).every((count) => typeof count === "number")).toBe(true);
     list.mockResolvedValue({ rows: [], next: null });
     expect((await explainConnections(table, [row], 1)).unclassified).toBe(1);

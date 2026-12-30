@@ -25,7 +25,11 @@ import { isPending } from "../invitations/forCaller";
 import { isDesktopShellClient } from "../machineGrant";
 import { pinnedContextRow } from "../pinnedContext";
 import { pinReaderNames } from "../pinnedReaders";
-import { sharedWithUser } from "../shares/recipients";
+import { liveEntryOf } from "../shares/entryNote";
+import { nodePaths, type TreePaths } from "../nodes/paths";
+import { ledgerOf, ledgerRows } from "../smallData/forwarding";
+import { forwardPath } from "../../../../mcp/src/forwarding.js";
+import { sharedWithUser, type ShareEntry } from "../shares/recipients";
 import { CONVEX_ONLY_CLIENTS } from "../accessHandOff/record";
 import { grantedNamesFor } from "../grantedNames";
 import { aliasesField } from "../workspaces/aliases";
@@ -206,7 +210,11 @@ export async function reachOf(ctx: QueryCtx, userId: Id<"users">, now: number): 
  * carries no role, so it is `view`; a grant's role is its row's.
  */
 export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {
-  const items = await sharedWithUser(ctx, userId, now);
+  const entries = new Map<object, ShareEntry>();
+  const nodes = new Map<object, Id<"nodes">>();
+  const items = await sharedWithUser(ctx, userId, now, undefined, { entries, nodes });
+  const trees = new Map<Id<"workspaces">, TreePaths>();
+  const ledgers = new Map<Id<"workspaces">, ReturnType<typeof ledgerOf>>();
   const rows: Row[] = [];
   const seen = new Set<string>();
   let skipped = 0;
@@ -218,21 +226,41 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
   for (const item of items) {
     const from = item.workspaceId;
     if (item.kind === "grant") {
-      const node = await ctx.db
-        .query("nodes")
-        .withIndex("by_workspace_noteId", (q) => q.eq("workspaceId", from).eq("noteId", item.noteId))
-        .first();
-      if (node === null) {
+      // outsiderGrantsFor already validated the live node. A folder
+      // without a note id is named by its row id, never by its path.
+      const nodeId = nodes.get(item);
+      if (!nodeId) throw new Error("Missing granted entry");
+      const node = await ctx.db.get(nodeId);
+      if (!node || node.workspaceId !== from || node.goneAt !== undefined || node.kind !== item.itemKind ||
+          (node.noteId ?? node._id) !== item.noteId || (node.kind === "file" && !node.noteId)) {
         skipped += 1;
         continue;
       }
-      const role = await grantRole(ctx, node._id, userId);
-      const locator = item.itemKind === "folder" ? { folder: String(node._id) } : { noteId: item.noteId };
+      const role = await grantRole(ctx, nodeId, userId);
+      const locator = item.itemKind === "folder" ? { folder: String(nodeId) } : { noteId: item.noteId };
       push({ fromWorkspaceId: String(from), ...locator, role, ...displayOf(item, "grant"), at: now }, `${from}:${JSON.stringify(locator)}`);
       continue;
     }
-    const node = await liveNodeAt(ctx, from, item.entryPath);
-    if (node === null || (node.kind === "file" && node.noteId === undefined)) {
+    const tree = trees.get(from) ?? await nodePaths(ctx.db, from);
+    trees.set(from, tree);
+    // Follow the same stable id or forwarding ledger as a share read.
+    // A replacement at the minted path must never inherit the locator.
+    const share = entries.get(item);
+    if (!share) throw new Error("Missing shared entry");
+    const entry = await liveEntryOf(ctx.db, share);
+    let path: string | null = entry.path;
+    if (!entry.byId) {
+      const ledger = ledgers.get(from) ?? ledgerOf(await ledgerRows(ctx.db, from));
+      ledgers.set(from, ledger);
+      path = forwardPath(ledger, entry.path);
+    }
+    const node = path === null ? null : await tree.liveAt(path);
+    // Legacy moves could re-id a note. Only an explicit forwarding
+    // to another path can establish continuity for a changed id.
+    const forwarded = !entry.byId && path !== null && path !== entry.path;
+    if (!node || node.kind !== (share.entryKind === "folder" ? "folder" : "file") ||
+        (node.kind === "file" && !node.noteId) ||
+        (!forwarded && share.entryNoteId !== undefined && node.noteId !== share.entryNoteId)) {
       skipped += 1;
       continue;
     }
@@ -264,15 +292,6 @@ async function grantRole(ctx: QueryCtx, nodeId: Id<"nodes">, userId: Id<"users">
     "grants on one row",
   );
   return grants.some((grant) => grant.granteeUserId === userId && grant.role === "edit") ? "edit" : "view";
-}
-
-/** The live row at `path` in `workspaceId`, or `null`. */
-async function liveNodeAt(ctx: QueryCtx, workspaceId: Id<"workspaces">, path: string): Promise<Doc<"nodes"> | null> {
-  const rows = await ctx.db
-    .query("nodes")
-    .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", path))
-    .take(10);
-  return rows.find((row) => row.goneAt === undefined) ?? null;
 }
 
 /**
