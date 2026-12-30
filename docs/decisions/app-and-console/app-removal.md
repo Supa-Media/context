@@ -25,9 +25,31 @@ date the gateway, the console and the SDK itself all failed to build without
   `scripts/sdk-app-releases.json` keeps every record a release saved, and each
   has to upgrade to the current one.
 
+- **An app imports only the SDK and shared helpers.** Never another app, the
+  server or the console: an app that needs another asks through the SDK, and
+  still works when the other is not installed. The same test checks every app
+  package, tests included, and a new package with a `manifest.js` has to join it.
+- **One place per side names an app.** The server registers apps in
+  `apps/mcp/src/apps/bindings/`, and the phone and web app in one list,
+  `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
+  declared in `apps/mobile/package.json`. Those files are not on the shrinking
+  list, because registering an app is their job. They hold wiring and no rules
+  of any app.
+- **Every app is on the list from the start, before it moves.** Meetings is
+  listed although it has no manifest yet, so nothing new ties itself to it while
+  Projects goes first. Its list shows that the SDK still needs it by one
+  remove: `packages/desktop-bridge` imports it, and the SDK's recording code
+  imports the bridge.
+
+Areas, Organization and the other apps that are still folders in the gateway
+are kept apart by `apps/mcp/test/appFolders.test.mjs`
+([gateway-app-folders](./gateway-app-folders.md)).
+
 What it does not cover: Projects code that sits in shared folders without
 importing the package (screens, tables, the gateway's `projects` folder), and
-the web and phone bundles, which only the import list stands for. An empty list
+the web and phone bundles, which only the import list stands for. Nor
+does it stop an import that reaches past an app's entry file into its private
+ones. An empty list
 is needed for independence and is not proof of it.
 
 ## What an app costs is measured before and after it moves
