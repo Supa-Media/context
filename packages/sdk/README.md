@@ -7,7 +7,7 @@ Use this workspace package for new user-facing operations in Context. The host s
 `defineApp` validates and freezes a copy of a plain data manifest. For example, a read-only directory can describe the fields it needs and give its view a stable ID.
 
 ```ts
-import { defineApp } from "@context/sdk/app"
+import { defineApp } from "@context/sdk/app.js"
 
 const directory = defineApp({
   id: "team_directory", name: "Team directory", version: "1.0.0", schemaVersion: 1,
@@ -189,7 +189,7 @@ See [cost reporting and limits](../../docs/decisions/observability/call-counts.m
 
 ```ts
 import { queryProjects } from "@context/projects"
-import { queryNotes } from "@context/sdk/operations"
+import { queryNotes } from "@context/sdk/operations.js"
 
 const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
 const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")

@@ -103,3 +103,21 @@ test("the tool switch does not grant write access or change the public folder sc
   const after = await toolsForSession(reader, store, { shape: "all" });
   assert.deepEqual(after.find(t => t.name === "list_notes"), before.find(t => t.name === "list_notes"));
 });
+
+test("discovery and help do not suggest disabled actions", async () => {
+  const { orgGuideSection } = await import("../src/orient/orgGuide.js");
+  const store = workspace();
+  const chart = { version: 1, seats: [{ id: "pos-3", title: "Lead", holder: "Alex" }], links: [] };
+  await setPluginEnabled(store, "context-projects", false);
+  const guide = await orgGuideSection(store, { chart });
+  assert.match(guide, /Link every pull request/);
+  const hidden = /\b(open_project|project_ids)\b/;
+  assert.doesNotMatch(guide, hidden);
+  assert.doesNotMatch(JSON.stringify(await store.offeredTools()), hidden);
+  assert.doesNotMatch(await toolsManual(store, "private"), hidden);
+  for (const name of ["write", "manage"]) {
+    const result = await callToolForSession({ name, arguments: { action: "missing" } }, store, owner);
+    assert.equal(result.isError, true);
+    assert.doesNotMatch(result.content[0].text, hidden);
+  }
+});

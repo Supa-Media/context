@@ -1,3 +1,4 @@
+import { disabledToolNames } from "../plugins/enablement.js";
 /**
  * "How this organization works": the part of orient that tells a bot (or a person) its place in the workspace's
  * org chart (its position notes), and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
@@ -119,7 +120,7 @@ export function powersHeld(seats, links, mine, now) {
  *   `since` (ms of the caller's previous check-in, or null), `now`, `sees(path)` for folder paths; `ruleNews`: with no
  *   `since`, name the policies changed in the last day
  */
-export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null, ruleNews = false } = {}) {
+export function orgGuideText(chart, mine, { who = "you", policies = [], since = null, now = Date.now(), sees = () => true, seatNotes = null, ruleNews = false, canOpenProject = true } = {}) {
   const seats = chart.seats;
   const byId = new Map(seats.map((seat) => [seat.id, seat]));
   const parts = [
@@ -212,7 +213,8 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   // Every workstream is tracked as a project, so the whole org sees it (Seyi, 2026-12-17; projects/project-tracking-gate).
   parts.push(
     "### Track work in projects\n" +
-      '- Start every new workstream by opening a project: `write { action: "open_project", args: { slug, title, priority, builder } }` writes `projects/<slug>/about.md` with its `SUPA-NNN` id. ' +
+      (canOpenProject ? '- Start every new workstream by opening a project: `write { action: "open_project", args: { slug, title, priority, builder } }` writes `projects/<slug>/about.md` with its `SUPA-NNN` id. '
+        : '- Track each new workstream in a project note. ') +
       "Link every pull request to its project: put `SUPA-NNN` or `projects/<slug>` in the PR title or body (a `trivial` or `hotfix` label is the only bypass).",
   );
 
@@ -306,11 +308,12 @@ export async function orgGuideSection(store, { bots = [], userId = null, who = "
     const chart = knownChart ?? await readPublishedChart(store);
     if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
     const mine = seatsHeldBy(chart.seats, { bots, userId });
-    const [policies, seatNotes] = await Promise.all([
+    const [policies, seatNotes, disabled] = await Promise.all([
       Promise.resolve().then(async () => policiesOf(store, typeof entries === "function" ? await entries() : entries)),
       seatNotesOf(store, mine, sees),
+      disabledToolNames(store),
     ]);
-    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes, ruleNews });
+    return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes, ruleNews, canOpenProject: !disabled.has("open_project") });
   } catch {
     return "";
   }
