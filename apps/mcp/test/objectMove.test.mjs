@@ -169,6 +169,13 @@ test("INVALID is an error worded 'invalid path'", async () => {
   assert.equal(result.content[0].text, "invalid path");
 });
 
+test("MOVE_NOT_ALLOWED says why, and is never sent on to the control plane", async () => {
+  const { store } = objectStore({ ok: false, code: "MOVE_NOT_ALLOWED" });
+  const result = await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE);
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "You can't move this here, because some people here can't open it.");
+});
+
 test("ARCHIVE_STAYS is an error worded 'that folder stays where it is'", async () => {
   const { store } = objectStore({ ok: false, code: "ARCHIVE_STAYS" });
   const result = await startObjectMove(store, "team", "a", "b", undefined, FOLDER);
@@ -372,7 +379,7 @@ test("archive through the object: the object's own numbered name is the answer's
 });
 
 test("archive through the object: the object's NO_ARCHIVE, ARCHIVED and HIDDEN_DESTINATION are worded as the gateway words them", async () => {
-  for (const [code, words] of [["NO_ARCHIVE", /no archive folder/], ["ARCHIVED", /^already archived$/], ["HIDDEN_DESTINATION", /archive destination/]]) {
+  for (const [code, words] of [["MOVE_NOT_ALLOWED", /^You can't archive this, because some people in the Archive can't open it\. Ask an owner to archive it\.$/], ["NO_ARCHIVE", /no archive folder/], ["ARCHIVED", /^already archived$/], ["HIDDEN_DESTINATION", /archive destination/]]) {
     const { store, sent, queued } = await archiveStore({ ok: false, code });
     const result = await toolArchiveNote(store, "team", ARCHIVE_RULES, new Map(), "1-projects/a.md", "e1");
     assert.match(result.content[0].text, words, code);

@@ -278,6 +278,8 @@ test/treeOpsTrash.test.mjs
 test/treeWrites.test.mjs
 test/arrangeWrites.test.mjs
 test/writesTellTree.test.mjs
+test/moveIntoLists.test.mjs
+test/moveAsksFirst.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs

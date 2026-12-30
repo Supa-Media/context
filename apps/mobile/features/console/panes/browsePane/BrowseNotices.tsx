@@ -245,7 +245,7 @@ export function BrowseNotices({
 
       {files.notice !== null && !isNoBucketNotice(files.notice) ? (
         <View style={[styles.notice, styles.noticeWarn]}>
-          <Text variant="hint" style={styles.noticeWarnText}>
+          <Text variant="hint" role="status" style={styles.noticeWarnText}>
             {files.notice}
           </Text>
           {/*

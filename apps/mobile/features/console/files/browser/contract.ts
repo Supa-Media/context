@@ -45,6 +45,8 @@ import type { ConflictReview } from "../useConflictReview";
 import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
 import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
+import type { OpeningNotice } from "../fileBrowser/openingNotice";
+import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
 
@@ -583,7 +585,17 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * nothing the row's own Open does not.
    */
   download: (path: string, kind: "file" | "folder") => void;
-  archive: (path: string) => void;
+  /** `told`: the caller has already said who will newly be able to open it (`archiveOpens`). */
+  archive: (path: string, how?: ArchiveHow) => void;
+  /**
+   * The dialog asked before a copy, a move or an archive lets somebody new open something, while it waits for an
+   * answer. Drawn once, by the console's frame. Absent where nothing is shared.
+   */
+  openingNotice?: OpeningNotice | null;
+  /** Who archiving these would newly let open them, as a sentence, or null for nobody. */
+  archiveOpens?: OpeningNoticeValues["archiveOpens"];
+  /** Asked before a move made outside this browser: false when the person said Cancel. */
+  mayMove?: OpeningNoticeValues["mayMove"];
   /** Recoverable delete: moves the entry into the archive-backed trash and offers Undo. */
   destroy: (path: string) => void;
   /**
@@ -608,7 +620,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
   /** `copyTo` for several paths — the ⌥-drop of a multi-selection. */
   copyManyTo: (paths: readonly string[], destinationFolder: string) => void;
   /** `archive` for several paths, or "Restore" for several archived ones. */
-  archiveMany: (paths: readonly string[]) => void;
+  archiveMany: (paths: readonly string[], how?: ArchiveHow) => void;
   restoreMany: (paths: readonly string[]) => void;
   /** `destroy` for several paths: one trip to the trash, one Undo. */
   destroyMany: (paths: readonly string[]) => void;

@@ -340,12 +340,33 @@ stay, as in `removeUserGrants.ts`. `apps/mcp/test/accessDrop.test.mjs` fails if 
 ### A move's narrowing in the object (2026-11-03)
 
 `ws.write.narrowMoves` (`accessMove.js`) does what `narrowRowsForMoves` does in the control plane, but in the object.
-For each move it computes carry = the narrower of the effective tier at `from` and the folder tier at `to`. When the
-move would widen the row, the moved row is pinned to that base on its own record, before the move, so the move
-carries it. A batch is judged move by move. Each move uses the rules left by the moves before it, so the whole batch
+Both ask `moveOutcome` (`apps/mcp/src/privacy/landing.js`), so they answer alike. A row that takes its folder's access
+takes the new folder's, whoever is on its list: the person moving it was told first (below). Two cases differ
+(Product, 2026-12-24):
+
+- **Into a folder open to the whole team, from a narrower one.** An owner's row is pinned to `private` on its own
+  record, before the move, so the move carries it. Anybody else's move there is refused (`MOVE_NOT_ALLOWED`), because
+  the pin would take the row from its own mover.
+- **By an editor who may only view the row's folder,** where the new folder's list has somebody the old one's hasn't:
+  refused (`MOVE_VIEW_ONLY`). Lists are compared by the people on them, and one that can't be read counts as new.
+
+A refusal writes nothing, covers archives, and comes after "not found" for a name the caller can't see. A batch is
+judged move by move. Each move uses the rules left by the moves before it, so the whole batch
 gets one minted version and one `narrowBases` mirror change. A tree op that moves rows calls `narrowForMoves` inside
 its own transaction and hands both changes to the mirror in order as `changes` (`serveWrites.js`).
-`apps/mcp/test/accessMove.test.mjs` fails if a widening move is left unpinned.
+`apps/mcp/test/accessMove.test.mjs` fails if a widening move is left unpinned, and `moveIntoLists.test.mjs` there and
+`apps/convex/__tests__/sharedFoldersMove.test.ts` hold both sides to one table.
+
+### Who a move will let in, asked first (2026-12-24)
+
+Seyi: "we should just make sure people are aware". Before a copy, a move, a duplicate or an archive that lets somebody
+new open something, the app asks who, and shows it with Cancel; an AI client's person is asked in the chat
+([agent egress](../privacy-and-sharing/agent-egress.md)). The object compares the settings (`ws.share.opening`,
+`apps/mcp/src/privacy/opening.js`), or the control plane does over its own rows, and `lib/nodes/opening.ts` there turns
+them into people. Only an owner is sent names. What will be refused is said instead of asked. Without an answer the app
+asks anyway, naming nobody; the checks above still hold when the change is sent, a queued one included. The words are
+in `packages/shared/src/openingWords.cjs`. `apps/convex/__tests__/sharedFoldersOpening.test.ts` asks both sides every
+case and fails where they differ.
 
 ## Moves and renames in the object (2026-11-03)
 

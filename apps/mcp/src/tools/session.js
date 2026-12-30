@@ -75,6 +75,7 @@ import { wordsOfTurn } from "../../../../packages/shared/src/texContract/turnWor
 import { actsOnOwnAccount } from "../../../../packages/shared/src/texContract/groupSession.cjs";
 import { wideningOf } from "../privacy/widening.js";
 import { judgeSubject } from "../privacy/judgeSubject.js";
+import { openingAsk } from "../privacy/openingAsk.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { recordChange } from "../activity/record.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
@@ -148,7 +149,7 @@ async function answeringNoteCap(run) {
  * what is stored and what is replayed, so an approved call routes exactly as
  * the asked one did.
  */
-async function egressGate(suppliedName, supplied, args, { store, session, target, targetStore, into, personSaid }) {
+async function egressGate(suppliedName, supplied, args, { store, session, target, targetStore, into, personSaid, opening }) {
   // Read by the name it is dispatched under (`archive_chat` is `save_context`);
   // stored and replayed as supplied, so a released call routes as asked.
   const name = canonicalToolName(suppliedName);
@@ -162,7 +163,7 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const heldRun = await machineRunHolds(session, name, args, widens);
   if (heldRun !== null) return toolError(heldRun);
   if (typeof session.sharingJudge === "function" && session.egress?.approved !== true) {
-    const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid });
+    const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid, opening });
     if (refused) return refused;
   }
   if (session.egress?.approved === true) return null;
@@ -260,8 +261,25 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
  * Nor is publishing a website that is already on (`sitePublishOnly`, Dev,
  * 2026-12-11): an owner or editor releasing the site the owner turned on.
  */
-async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
-  const widening = await callWidening(name, args, { target, targetStore, into });
+async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid, opening }) {
+  // The exact-note overrides are the owner's alone, so a team-tier caller is
+  // measured without them, as `scope_info` shows that tier the folder rules.
+  const privacy = async () => {
+    const held = await loadPrivacyState(targetStore);
+    return { rules: held.rules, overrides: target.scope === "private" ? held.overrides : new PrivacyOverrides() };
+  };
+  let widening = await callWidening(name, args, { target, targetStore, into, privacy });
+  // A move where somebody new could open it: asked once for a list, while the list is checked (`moveItems.js`).
+  let opens = null;
+  if (opening === "check" || (opening !== "asked" && args?.dry_run !== true)) {
+    try {
+      opens = await openingAsk(name, args, { privacy, scope: target.scope, whoOpens: targetStore?.whoOpens, group: groupTurn(session, session.labSandbox ?? null) });
+    } catch {
+      return toolError("Not done: Context couldn't check who would be able to open this there. Nothing was changed; try again in a moment.");
+    }
+  }
+  if (opens?.refused !== undefined) return toolError(opens.refused);
+  if (opens !== null) widening = widening === null || widening.elsewhereOnly === true ? { audience: "team", summary: opens.action } : { ...widening, summary: `${widening.summary}, and ${opens.action}`, folderDefaultOnly: false };
   if (widening === null || widening.elsewhereOnly === true) return null;
   // A note made team-visible in a folder that already reads team matches the
   // folder: no judge (the owner, 2026-11-09), and the publish flag the tool
@@ -288,12 +306,24 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
     workspace: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : undefined,
     subject: await judgeSubject(targetStore, args),
     ...(widening.savedKey === true ? { savedKey: true } : {}),
+    ...(opens === null ? {} : { opening: typeof turn?.note === "string" && turn.note !== "" ? "routine" : "person" }),
   });
   if (verdict.allow === true) {
     // Their yes, found in their words, is what the tools' own publish flag asks for.
     if (widening.publishes === true && advertisesTeamConfirmation(name)) args.confirm_team_publish = true;
     await recordChange(store, "judge_allow", session.scope, [], { tool: suppliedName, summary: widening.summary });
     return null;
+  }
+  // The people by name go to the asking model alone, which tells the person.
+  if (opens !== null) {
+    const ask =
+      own !== null
+        ? "Say that sentence to the person and ask whether to go ahead; if they say yes, call it again then."
+        : "Say that sentence to the person and ask whether to go ahead. When they say yes, call again with the same arguments and " +
+          "person_said set to your question and their words exactly as they wrote them.";
+    // In a group chat somebody else's yes is not theirs.
+    const whose = groupTurn(session, session.labSandbox ?? null) ? " Ask the person who asked for this, by name: only their yes counts, not anybody else's in the chat." : "";
+    return { ...toolError(`Not done: this would ${opens.tells} ${ask}${whose}`), asksPerson: true };
   }
   const why = verdict.reason ? ` (${verdict.reason.replace(/\.$/, "")})` : "";
   return toolError(
@@ -307,17 +337,17 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
 }
 
 /** What this call would widen in the workspace it was routed to (`privacy/widening.js`), or null. */
-function callWidening(name, args, { target, targetStore, into }) {
+function callWidening(name, args, { target, targetStore, into, privacy }) {
   const writes = typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
   return wideningOf(name, args, {
     into,
     writes,
     // The exact-note overrides are the owner's alone, so a team-tier caller is
     // measured without them, as `scope_info` shows that tier the folder rules.
-    privacy: async () => {
-      const privacy = await loadPrivacyState(targetStore);
-      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
-    },
+    privacy: privacy ?? (async () => {
+      const held = await loadPrivacyState(targetStore);
+      return { rules: held.rules, overrides: target.scope === "private" ? held.overrides : new PrivacyOverrides() };
+    }),
   });
 }
 
@@ -434,11 +464,13 @@ export async function callToolForSession(params, store, session, options = {}) {
     const { context, mailbox, person_said: personSaid, ...moving } = call.arguments ?? {};
     const addressing = Object.fromEntries(Object.entries({ context, mailbox, person_said: personSaid }).filter(([, value]) => value !== undefined));
     // Only this fan-out may ask for its folders in one transaction (`FOLDER_BATCH_TOOL`); a client naming it is refused.
+    // Who each item would newly open to is asked while the list is checked, before anything moves, and not again.
     const run = (tool, args) =>
       callToolForSession({ name: tool, arguments: { ...args, ...addressing } }, store, session, {
         appLinks: options.appLinks,
         legacy: true,
         movedItem: true,
+        ...(moving.moves === undefined || moving.dry_run === true ? {} : { opening: args.dry_run === true ? "check" : "asked" }),
         ...(tool === FOLDER_BATCH_TOOL ? { folderBatch: true } : {}),
       });
     return inWordsOf(v2, await moveItems(moving, run));
@@ -767,6 +799,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       targetStore,
       into: target.workspaceId === session.workspaceId ? null : `@${target.workspaceSlug}`,
       personSaid,
+      opening: options.opening,
     });
     if (held) return held;
   }

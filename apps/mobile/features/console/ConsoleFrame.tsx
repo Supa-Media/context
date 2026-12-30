@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useWindowDimensions } from "react-native";
 import { FrameToastHost } from "../app/FrameToastHost";
+import { OpeningNoticeDialog } from "./files/OpeningNoticeDialog";
 import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
@@ -713,6 +714,8 @@ export function ConsoleFrame({
           Clear of the phone's floating toolbar: see `FrameToastHost`.
         */}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        {/* Here for the toast's reason: every way of moving something can raise it. */}
+        <OpeningNoticeDialog notice={data.files.openingNotice} />
 
         {/*
           The panel, opened by anything above the frame that cannot reach

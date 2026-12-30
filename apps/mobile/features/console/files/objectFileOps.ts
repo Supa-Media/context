@@ -188,6 +188,8 @@ const REFUSALS: Record<string, { code: string; message: string }> = {
   "409:changed": { code: "CONFLICT", message: "That changed somewhere else. Reload to see the version that is there now." },
   "409:taken": { code: "DESTINATION_EXISTS", message: "Something already exists there." },
   "400:invalid_path": { code: "PATH_INVALID", message: "That path is not allowed." },
+  "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." },
+  "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't move this, because you can only view the folder it's in." },
   "403:forbidden": { code: "FORBIDDEN", message: "You cannot change that here." },
 };
 

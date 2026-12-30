@@ -1,12 +1,7 @@
 /**
- * A workspace object's tree rows, access rules and state, in its own SQLite
- * (`workspaceStore/api.js` has the shapes). Pure over a `sql` with the Durable
- * Object's shape (`exec(query, ...binds)` → cursor with `toArray()`), so the
- * Node tests run it on `node:sqlite` and the object runs it as it is.
- *
- * Each row carries the writer's clock (`at`): a write older than the row held
- * is ignored, and a removal leaves a tombstone at its clock so a late upsert
- * cannot bring the row back.
+ * Workspace tree rows, access rules and state (workspaceStore/api.js). Uses the same exec and toArray
+ * interface in Durable Object SQLite and node:sqlite tests. Writes older than the held clock are ignored.
+ * A removal leaves a timestamped tombstone so late upserts cannot restore a deleted row.
  */
 
 import { forgetCardsLeft } from "./actorLinks.js";
@@ -651,6 +646,10 @@ export function workspaceRows(sql) {
     byFoldedPath(path) {
       const rows = all(sql.exec("SELECT * FROM ws_rows WHERE lower(path) = lower(?) AND gone = 0 LIMIT 2", path));
       return rows.length === 1 ? rowOut(rows[0]) : null;
+    },
+    /** Every live folder and the job it carries, as `folderJobsAnswer` (`jobsAnswer.js`) takes them. */
+    folderRoles() {
+      return all(sql.exec("SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND kind = 'folder'")).map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null }));
     },
     /** The live row at a path, or null. */
     byPath(path) {

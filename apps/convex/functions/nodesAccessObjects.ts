@@ -7,7 +7,10 @@
  * check, access version, domains) and the same `entriesOf`. The app keeps the live query until the first served
  * answer, and falls back to it whenever the flag is off, the object does not serve, or the ask fails.
  *
- * Owner only. A caller who is not the owner gets `list: null`, as the live query gives; a flag that is off, or a
+ * Asked with `opening`, `shareListNow` says instead who a copy, a move or an archive would newly open something to,
+ * before it is made (`lib/nodes/opening.ts`). Any member may ask that; only an owner is told names.
+ *
+ * Owner only otherwise. A caller who is not the owner gets `list: null`, as the live query gives; a flag that is off, or a
  * workspace the object does not serve, gets `served: false`, which sends the app back to the live query.
  */
 
@@ -19,6 +22,7 @@ import { getAuthUserId } from "./lib/signedIn";
 import { flagOnFor } from "./lib/featureFlags";
 import { SHARE_CARDS_IN_OBJECTS_FLAG as SHARE_CARDS_FLAG } from "./lib/shares/shareCardsFlag";
 import { objectTreeClient } from "./lib/nodes/objectTreeStore";
+import { openingFor, openingOf, openingArgs, openingPeopleArgs, openingValidator, type Opening } from "./lib/nodes/opening";
 import {
   entriesOf,
   governingOfObject,
@@ -47,7 +51,7 @@ type ObjectShareAnswer =
       inherited: (ObjectSetting & { path: string }) | null;
     };
 
-export type ShareListAnswer = { served: boolean; list: ShareList };
+export type ShareListAnswer = { served: boolean; list: ShareList; opening?: Opening };
 
 /** Whether the list is the object's to give this person: `null` for a non-owner, `{on:false}` with the flag off. */
 export const shareListFrame = internalQuery({
@@ -65,11 +69,12 @@ export const shareListFrame = internalQuery({
   },
 });
 
-/** The owner's entries for a list of grantees the object named, as `shareList` shows them. */
+/** The owner's entries for a list of grantees the object named, as `shareList` shows them; or, with `opening`, its people. */
 export const shareEntries = internalQuery({
-  args: { workspaceId: v.id("workspaces"), grantees: v.array(granteeValidator) },
-  returns: v.array(shareEntryValidator),
-  handler: async (ctx, { workspaceId, grantees }) => {
+  args: { workspaceId: v.id("workspaces"), grantees: v.array(granteeValidator), opening: v.optional(openingPeopleArgs) },
+  returns: v.union(v.array(shareEntryValidator), openingValidator),
+  handler: async (ctx, { workspaceId, grantees, opening }) => {
+    if (opening !== undefined) return await openingOf(ctx, { workspaceId, ...opening });
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return [];
     return await entriesOf(ctx, workspace, grantees as Grantee[]);
@@ -80,11 +85,15 @@ const unserved: ShareListAnswer = { served: false, list: null };
 
 /** The row's list from the object, composed as `shareListHandler` composes it; `served: false` where Convex must answer. */
 export const shareListNow = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.object({ served: v.boolean(), list: shareListValidator }),
-  handler: async (ctx, { workspaceId, path }): Promise<ShareListAnswer> => {
+  args: { workspaceId: v.id("workspaces"), path: v.string(), opening: v.optional(openingArgs) },
+  returns: v.object({ served: v.boolean(), list: shareListValidator, opening: v.optional(openingValidator) }),
+  handler: async (ctx, { workspaceId, path, opening }): Promise<ShareListAnswer> => {
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) return { served: true, list: null };
+    if (opening !== undefined) {
+      const answer = await openingFor(ctx, { workspaceId, userId, ...opening });
+      return { served: true, list: null, ...(answer === null ? {} : { opening: answer }) };
+    }
     const frame = await ctx.runQuery(internal.functions.nodesAccessObjects.shareListFrame, { workspaceId, userId });
     if (frame === null) return { served: true, list: null };
     if (!frame.on) return unserved;
@@ -104,7 +113,7 @@ export const shareListNow = action({
     const grantees: ShareEntry[] =
       governing.grantees.length === 0
         ? []
-        : await ctx.runQuery(internal.functions.nodesAccessObjects.shareEntries, { workspaceId, grantees: governing.grantees });
+        : ((await ctx.runQuery(internal.functions.nodesAccessObjects.shareEntries, { workspaceId, grantees: governing.grantees })) as ShareEntry[]);
     const list = shareListOf(
       { version: frame.version, domains: frame.domains },
       answer.row.kind,

@@ -10,6 +10,7 @@ export { ANCHORED_HEIGHT, ANCHORED_WIDTH, placeAnchored, type DialogAnchor } fro
  */
 export function Shell(props: {
   title: string;
+  describedBy?: string;
   children: ReactNode;
   onClose: () => void;
   sheet?: boolean;

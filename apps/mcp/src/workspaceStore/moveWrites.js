@@ -160,8 +160,11 @@ function moveTo(ctx, body, to, judge, ops, trash) {
   // The narrowing is written before the rows move (it reads the row at `from`), and goes to the mirror first.
   let narrowing = null;
   if (!trash) {
-    const narrowed = narrowForMoves(ctx, [{ from: body.from, to }]);
+    // The role and names are the ones the judge read here, as for every other rule about this move.
+    const narrowed = narrowForMoves(ctx, [{ from: body.from, to }], { owner: judge.clearance?.scope === "private", names: judge.clearance?.names ?? new Set() });
     if (!narrowed.ready) return answerOnly("DEFER");
+    // Asked after the check above, so a name the caller cannot see is still "not found", never this.
+    if (narrowed.refused) return answerOnly(narrowed.refused);
     narrowing = narrowed.change;
   }
   const result = ops.move(asked);

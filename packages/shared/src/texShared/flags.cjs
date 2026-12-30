@@ -104,6 +104,13 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
+  "files.copy-into-shared": {
+    guarded: true,
+    label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
   "files.tree-copy-stopped": {
     guarded: true,
     label: "Tree copy stopped",

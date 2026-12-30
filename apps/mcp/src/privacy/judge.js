@@ -98,11 +98,25 @@ export const SAVED_KEY_RULES = [
 ].join("\n");
 
 /**
+ * Added only for a move to where more people can open what it moves (`openingAsk.js`). The app tells its person who
+ * before such a move; here the words have to show they know (Seyi, 2026-12-24: "we should just make sure people are
+ * aware"). A routine has nobody to tell, so its own words asking for the move cover it, as they do any sharing.
+ */
+export const OPENING_RULES = [
+  "This action is a move to a place where more people can open what is moved. The person must know that before it runs.",
+  "Words that only ask for the move do not cover it. They cover it when they agree to a question or a message that said more people, or named people, would be able to open it, or when they say themselves who will see it, that it is for those people, or that they want it shared with them.",
+  "How many people the words name does not have to match the number in the action.",
+  "In a group chat each person's words start with their name (\"@name:\"). When the question was put to somebody by name, only that person's words cover it, never anybody else's.",
+].join("\n");
+export const ROUTINE_OPENING_RULES =
+  "This action is a move to a place where more people can open what is moved. The words are a routine the person wrote earlier, and nobody can be asked now. Words that ask for this move, or for moving such things to that place, cover it.";
+
+/**
  * A judge for this deployment, or `null` when it has no model to ask (a
  * self-hosted gateway without our AI gateway). With the judge on, the door
  * then refuses every such call (`armSharingJudge`).
  *
- * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string, savedKey?: boolean}) => Promise<{allow: boolean, reason: string}>)}
+ * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string, savedKey?: boolean, opening?: "person" | "routine"}) => Promise<{allow: boolean, reason: string}>)}
  */
 export function judgeFor(env, { fetchImpl } = {}) {
   const config = modelConfig(env);
@@ -148,7 +162,7 @@ export function subjectLines(subject) {
  * Ask the judge. Never throws: anything but a clear yes is a no, with a reason
  * the asking model can pass on.
  */
-export async function judgeWords({ words, action, workspace, subject, where, offered, owns, savedKey }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
+export async function judgeWords({ words, action, workspace, subject, where, offered, owns, savedKey, opening }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
   const said = judgedWords(words);
   if (said === "") return { allow: false, reason: "the person has not said anything about it yet" };
   // The tag the words sit in cannot be closed from inside them.
@@ -163,7 +177,7 @@ export async function judgeWords({ words, action, workspace, subject, where, off
     const answer = await askModel(
       {
         model,
-        system: savedKey === true ? `${SYSTEM}\n${SAVED_KEY_RULES}` : SYSTEM,
+        system: [SYSTEM, ...(savedKey === true ? [SAVED_KEY_RULES] : []), ...(opening === undefined ? [] : [opening === "routine" ? ROUTINE_OPENING_RULES : OPENING_RULES])].join("\n"),
         user,
         tools: [VERDICT_TOOL],
         toolChoice: VERDICT_TOOL.name,

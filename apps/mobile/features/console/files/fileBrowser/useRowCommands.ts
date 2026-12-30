@@ -45,6 +45,8 @@ import type { RunOperationValues } from "./useRunOperation";
 import type { FileBrowserOptions } from "./types";
 import { useDestroy } from "./useDestroy";
 import type { LeavingValues } from "./useLeaving";
+import { COPY_KEPT, type Opening } from "./openingNotice";
+import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 
 type RowCommandsDeps =
   & { options: FileBrowserOptions }
@@ -97,6 +99,7 @@ type RowCommandsDeps =
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
+  & Pick<OpeningNoticeValues, "archiveItems" | "isOffline" | "whenAllowed">
   & Pick<
     CreateAndMoveValues,
     | "drawListingMove"
@@ -106,13 +109,16 @@ type RowCommandsDeps =
     | "queueRemovalOf"
   >;
 
+/** What a finished copy says beyond the usual: only that it is private, which its owner should know. */
+const copied = (opening?: Opening) => (opening?.kept === true ? { message: COPY_KEPT } : {});
+
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
     duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
-    writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
+    writeNote, archiveItems, isOffline, whenAllowed, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
   } = deps;
 
   /**
@@ -263,21 +269,31 @@ export function useRowCommands(deps: RowCommandsDeps) {
   // An untitled note taking the title typed into it, and every linked note
   // after it, is `useLinkedTitle.ts`.
 
+  /** A copy needs a connection, and `run` says so without one: nothing to ask first. */
+  const whenCopyAllowed = useCallback(
+    (from: string, to: string, go: (opening?: Opening) => unknown, command: "copy" | "duplicate" = "copy"): Promise<unknown> =>
+      isOffline() ? Promise.resolve(go()) : whenAllowed(command, [{ from, to }], go),
+    [isOffline, whenAllowed],
+  );
+
   const duplicate = useCallback(
     (path: string) => {
       let destination: string | undefined;
-      void run(async () => {
+      const make = (opening?: Opening) => run(async () => {
         const result = await duplicateEntry({ workspaceId: workspaceId!, path });
         destination = result.to;
-        return { touched: [path, result.to], message: `Duplicated as ${displayName(baseName(result.to))}.` };
+        return { touched: [path, result.to], message: `Duplicated as ${displayName(baseName(result.to))}.`, ...copied(opening) };
       }, undefined, () => {
         if (destination === undefined || !isMarkdown(destination)) return;
         const to = destination;
         drawLocally((current) => applyNoteCreate(current, to));
         beginOnlineCreate(to).commit();
       });
+      // The server picks the name; any free one beside the original asks the same question.
+      const beside = planPaste(put("copy", path), parentPath(path), namesIn(listings, parentPath(path)));
+      void (beside.ok ? whenCopyAllowed(path, beside.to, make, "duplicate") : make());
     },
-    [duplicateEntry, run, workspaceId, drawLocally, beginOnlineCreate],
+    [duplicateEntry, listings, run, whenCopyAllowed, workspaceId, drawLocally, beginOnlineCreate],
   );
 
   /**
@@ -421,7 +437,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     dispatch({ type: "closed" });
   }, []);
 
-  const archive = useCallback(
+  const archiveNow = useCallback(
     (path: string) => {
       crossOut(path);
       if (viaQueue(path)) return queueRemovalOf(path, "archive");
@@ -442,20 +458,28 @@ export function useRowCommands(deps: RowCommandsDeps) {
           // that original path back out and the row menu's Restore uses the
           // same function, so the two ways back cannot disagree.
           undo: () => {
-            void run(async () => {
+            void whenAllowed("move", [{ from: result.to, to: path }], () => run(async () => {
               const back = await moveToFreeName(path, (to) => moveEntry({ workspaceId: workspaceId!, from: result.to, to }));
               return {
                 touched: [result.to, back],
                 message: `Restored to ${folderLabel(parentPath(path))}${asAnotherName(path, back)}.`,
               };
-            });
+            }), { undo: true });
           },
           drawn: true,
         };
       }, row.refused, row.landed, { leaving: path });
       closeWithin(path);
     },
-    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, workspaceId],
+    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, whenAllowed, workspaceId],
+  );
+
+  /** `told`: what the archive dialog has already said about who will newly be able to open it. */
+  const archive = useCallback(
+    (path: string, how: ArchiveHow = {}) => {
+      void whenAllowed("archive", archiveItems([path]), () => archiveNow(path), how);
+    },
+    [archiveItems, archiveNow, whenAllowed],
   );
 
   const destroy = useDestroy({ ...deps, writeHeld });
@@ -466,20 +490,25 @@ export function useRowCommands(deps: RowCommandsDeps) {
       if (!plan.ok) return setNotice(plan.reason);
       const held = clipboard!;
       const moving = plan.action === "move";
-      const undoDraw = moving ? drawMove(plan.from, plan.to) : undefined;
-      void run(async () => {
-        if (moving) {
-          const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
-          const renamed = asAnotherName(plan.from, to);
-          return { touched: [plan.from, to], ...(renamed === "" ? {} : { message: `Moved to ${folderLabel(destinationFolder)}${renamed}.` }) };
-        }
-        await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
-        return { touched: [plan.from, plan.to] };
-      }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
-        if (ok) setClipboard(afterPaste(held));
-      });
+      const go = (opening?: Opening) => {
+        const undoDraw = moving ? drawMove(plan.from, plan.to) : undefined;
+        return run(async () => {
+          if (moving) {
+            const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
+            const renamed = asAnotherName(plan.from, to);
+            return { touched: [plan.from, to], ...(renamed === "" ? {} : { message: `Moved to ${folderLabel(destinationFolder)}${renamed}.` }) };
+          }
+          await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
+          return { touched: [plan.from, plan.to], ...copied(opening) };
+        }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
+          if (ok) setClipboard(afterPaste(held));
+        });
+      };
+      if (!moving) return void whenCopyAllowed(plan.from, plan.to, go);
+      // Pasting a cut doesn't wait for a connection either; `run` says so.
+      void (isOffline() ? go() : whenAllowed("move", [{ from: plan.from, to: plan.to }], go));
     },
-    [clipboard, copyEntry, drawMove, listings, moveEntry, run, workspaceId],
+    [clipboard, copyEntry, drawMove, isOffline, listings, moveEntry, run, whenAllowed, whenCopyAllowed, workspaceId],
   );
 
   /**
@@ -513,12 +542,12 @@ export function useRowCommands(deps: RowCommandsDeps) {
         namesIn(listings, destinationFolder),
       );
       if (!plan.ok) return setNotice(plan.reason);
-      void run(async () => {
+      void whenCopyAllowed(plan.from, plan.to, (opening) => run(async () => {
         await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
-        return { touched: [plan.from, plan.to] };
-      });
+        return { touched: [plan.from, plan.to], ...copied(opening) };
+      }));
     },
-    [copyEntry, listings, run, workspaceId],
+    [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
   return { rename, duplicate, download, archive, destroy, paste, copyTo };

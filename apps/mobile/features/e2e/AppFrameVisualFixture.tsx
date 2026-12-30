@@ -11,6 +11,7 @@ import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
 import { FrameToastHost } from "../app/FrameToastHost";
+import { OpeningNoticeDialog } from "../console/files/OpeningNoticeDialog";
 import { useTrashedFixture } from "./trashedFixture";
 import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
@@ -452,6 +453,7 @@ export function AppFrameVisualFixture({
       >
         {main ?? <BrowsePane data={data} />}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        <OpeningNoticeDialog notice={data.files.openingNotice} />
         {panel ? <OpenAside /> : null}
         {sharing ? (
           <ShareDialog
