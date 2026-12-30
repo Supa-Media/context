@@ -17,7 +17,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
  */
 interface Wait {
   id: string;
-  /** How wide a waiting pane is; 0 for a line, and for a pane not laid out yet. */
+  /** How wide a waiting pane is; 0 for a line, and for a pane not laid out yet; below 0 gives way to every other wait. */
   width: number;
 }
 

@@ -107,12 +107,12 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   };
 }
 
+/** `?slow=1`: what a bot is working on and its projects never answer, so its panel waits for both. */
+const SLOW = param("slow") === "1";
 /**
  * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
  * `?tex=offline` closes the Mac, `?tex=empty` has nothing in progress. Invented, like the rest.
  */
-/** `?slow=1`: what a bot is working on and its projects never answer, so its panel waits for both. */
-const SLOW = param("slow") === "1";
 const TEX = param("tex") === "first" || param("tex") === "only" ? null : param("tex");
 const TEX_CARD = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "mac-1", billing: "subscription", model: "claude-sonnet-5-6" };
 function texWork(): unknown[] {

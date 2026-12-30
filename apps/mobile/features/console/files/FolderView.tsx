@@ -433,7 +433,7 @@ export function FolderView({
             {...(menu === undefined ? {} : { onMore: (anchor: { x: number; y: number }) => void menu.onBackground(anchor) })}
           />
         ) : (
-        // Its list and the panel beside it load on their own: one # between them.
+        // The parts it draws load on their own: one # between them.
         <LoadingGroup>
         <FolderPage
           folder={entry.path}

@@ -8,11 +8,22 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement, useEffect, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { oneWait, waitBox } from "../features/admin/console/marks";
+import { HASH_STROKES } from "../features/design/components/hashStrokes";
 import { Loading } from "../features/design/components/Loading";
 import { LoadingGroup, useDrawsMark } from "../features/design/components/LoadingGroup";
+import { Shelf } from "../features/console/agentMail/parts/Shelf";
+import type { Upload } from "../features/console/agentMail/data/attachments";
+import { AnyBotPanel, type AnyBotPanelProps } from "../features/console/files/folderPage/areas/LiveBotPanel";
 import { motion } from "../features/design/tokens/motion";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// What a bot's panel holds, down to its waits: the group round them is the panel's own.
+jest.mock("../features/console/files/folderPage/areas/BotPanel", () => {
+  const react = jest.requireActual<typeof import("react")>("react");
+  const { Loading: Wait } = jest.requireActual<typeof import("../features/design/components/Loading")>("../features/design/components/Loading");
+  return { BotPanel: () => ["a", "b"].map((id) => react.createElement(Wait, { key: id, words: `Loading ${id}`, testID: id })) };
+});
 
 let box: HTMLElement;
 let root: Root;
@@ -78,6 +89,25 @@ describe("the kit's Loading in a group", () => {
     act(() => root.render(createElement(LoadingGroup, null, part("a"), createElement(LoadingGroup, null, part("b"), part("c")))));
     wait();
     expect(marks()).toEqual(["a"]);
+  });
+
+  test("a bot's panel alone in the side panel has one mark", () => {
+    act(() => root.render(createElement(AnyBotPanel, { bot: { slug: "finance" } } as unknown as AnyBotPanelProps)));
+    wait();
+    expect(marks()).toEqual(["a"]);
+  });
+
+  test("files going up share one, and give way to a wait that would lose its words", () => {
+    const upload = (id: string) => ({ id, name: `${id}.txt`, preview: null, state: { is: "sending" }, onChange: () => () => {}, retry: () => {} }) as unknown as Upload;
+    const shelf = createElement(Shelf, { key: "shelf", quotes: [], files: [upload("tides"), upload("berths")], onDropQuote: () => {}, onDropFile: () => {}, locked: false });
+    const drawn = () => (box.querySelector('[data-testid="agent-mail-shelf"]')?.innerHTML.split(HASH_STROKES[0]).length ?? 1) - 1;
+    act(() => root.render(createElement(LoadingGroup, null, shelf)));
+    expect(drawn()).toBe(1);
+    act(() => root.render(createElement(LoadingGroup, null, shelf, createElement(Loading, { key: "a", words: "Loading a", testID: "a" }))));
+    wait();
+    expect(marks()).toEqual(["a"]);
+    expect(drawn()).toBe(0);
+    expect(box.textContent?.match(/Uploading/g)).toHaveLength(2);
   });
 
   test("outside a group each draws its own", () => {

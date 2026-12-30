@@ -54,7 +54,7 @@ test("a bot's panel waits for its work and its projects with one #", async ({ pa
 });
 
 test("files going up together share one #", async ({ page }) => {
-  await page.goto("/e2e-fixture?screen=agent-mail&at=files");
+  await page.goto("/e2e-fixture?screen=agent-mail&at=files&slow=1");
   await page.getByText("Ives").first().click();
   await page.getByText("Harbor money for May").first().click();
   const asked = page.waitForEvent("filechooser");
