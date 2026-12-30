@@ -34,15 +34,15 @@ type Read = { workspaceId: Id<"workspaces">; path: string; saves: number };
 type Result = { read: Read; list: ShareList | null | undefined };
 
 /**
- * The owner's list for one path, and the one way to change it. `undefined` while it loads, for anybody who is not an
- * owner, outside rows mode, and with no workspace: the dialog then draws what it drew before lists existed.
+ * The owner's list for one path, and the one way to change it. `undefined` while loading, `null` when the
+ * list is unavailable. Neither state should offer an owner a different kind of recipient write.
  *
  * The list comes from the live `nodesAccess.shareList` query, or, behind `files.share-cards-in-objects`, from a one-shot
  * ask of the workspace's object (`nodesAccessObjects.shareListNow`) asked once per path and again after each saved
  * write. The live query only starts on fallback or with the flag off. A served null is final, including a
  * late answer that denies access after a timeout. Never carry a result into another path or refresh.
  */
-export function useShareGrants(workspaceId: string | null, path: string): ShareGrants | undefined {
+export function useShareGrants(workspaceId: string | null, path: string): ShareGrants | null | undefined {
   const on = useFlag(SHARE_CARDS_FROM_OBJECTS_FLAG);
   const [saves, setSaves] = useState(0);
   const read = useMemo<Read | null>(
@@ -105,6 +105,6 @@ export function useShareGrants(workspaceId: string | null, path: string): ShareG
     },
     [path, setGrantees, workspaceId],
   );
-  if (list === undefined || list === null) return undefined;
+  if (list === undefined || list === null) return list;
   return { list, save, saving };
 }

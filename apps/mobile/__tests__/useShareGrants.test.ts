@@ -21,6 +21,7 @@ let mockSaveArgs: unknown[] = [];
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
   return {
+    useConvex: () => ({}),
     useQuery: (reference: never, args: unknown) => {
       const name = getFunctionName(reference);
       if (name === LIVE) mockLiveArgs.push(args);
@@ -50,6 +51,7 @@ jest.mock("../features/flags/useFlag", () => ({ useFlag: (id: string) => mockFla
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { LiveShareDialog } from "../features/console/files/shareDialog/LiveShareDialog";
 import { SHARE_CARDS_FROM_OBJECTS_FLAG, useShareGrants, type ShareGrants } from "../features/console/files/shareDialog/useShareGrants";
 
 const LIVE = "functions/nodesAccess:shareList";
@@ -68,7 +70,7 @@ const list = (email: string, version = 1) => ({
   domains: [],
 });
 
-let seen: ShareGrants | undefined | "unset" = "unset";
+let seen: ShareGrants | null | undefined | "unset" = "unset";
 const unmounts: (() => void)[] = [];
 
 function Probe({ workspaceId }: { workspaceId: string }) {
@@ -141,7 +143,7 @@ describe("the share dialog's list", () => {
     resolve({ served: true, list: list("owner@example.test") });
     await settle();
     expect(asksOf(ASK)).toBe(2);
-    expect(seen).toBeUndefined();
+    expect(seen).toBeNull();
     expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
@@ -151,7 +153,7 @@ describe("the share dialog's list", () => {
     mockAskAnswers.set(ASK, { served: true, list: null });
     mount();
     await settle();
-    expect(seen).toBeUndefined();
+    expect(seen).toBeNull();
     expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
@@ -170,7 +172,7 @@ describe("the share dialog's list", () => {
     expect(mockLiveArgs[mockLiveArgs.length - 1]).toEqual({ workspaceId: WS, path: PATH });
     resolve({ served: true, list: null });
     await settle();
-    expect(seen).toBeUndefined();
+    expect(seen).toBeNull();
     expect(mockLiveArgs[mockLiveArgs.length - 1]).toBe("skip");
   });
 
@@ -244,4 +246,48 @@ describe("the share dialog's list", () => {
     });
     expect(asksOf(ASK)).toBe(1);
   });
+});
+
+test("an owner cannot mint a legacy share before a list, during refresh or after refusal", async () => {
+  mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
+  mockAskAnswers.set(ASK, "never");
+  mockAnswers.set(SAVE, { ok: true, version: 2 });
+  const onShare = jest.fn();
+  const root = createRoot(document.createElement("div"));
+  unmounts.push(() => act(() => root.unmount()));
+  const render = (viewerIsOwner: boolean, path: string) => act(() => root.render(createElement(LiveShareDialog, {
+    workspaceId: WS, path, shares: [], origin: "https://example.invalid", onShare,
+    onCopyLink: async () => ({ ok: true, message: null }), onRevoke: () => {}, onSetPreviewTitle: () => {}, onClose: () => {},
+    context: { slug: "acme", kind: "shared", viewerIsOwner },
+    access: { visibility: "private", exception: true, members: [
+      { userId: "u2", role: "member", name: "Marcus", email: "marcus@example.test", isMe: false },
+    ] },
+  })));
+  const field = () => document.querySelector<HTMLInputElement>('[aria-label="Share with"]');
+  const press = (id: string) => act(() => {
+    const target = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  });
+  render(true, PATH);
+  expect(field()).toBeNull();
+  mockAskAnswers.set(ASK + "#2", { served: true, list: list("pat@example.test") });
+  render(true, "second.md");
+  await settle();
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field(), "marc");
+    field()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  press("share-suggest-u2");
+  press("share-submit");
+  await settle();
+  expect(asksOf(SAVE)).toBe(1);
+  expect(asksOf(ASK)).toBe(3);
+  expect(field()).toBeNull();
+  mockAskAnswers.set(ASK, { served: true, list: null });
+  render(true, "third.md");
+  await settle();
+  expect(field()).toBeNull();
+  expect(onShare).not.toHaveBeenCalled();
+  render(false, "third.md");
+  expect(field()).not.toBeNull();
 });
