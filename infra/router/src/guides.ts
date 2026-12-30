@@ -3,13 +3,13 @@
  * search for, and how to use the app. The three search guides' words were
  * approved under SUPA-328, so a wording change goes through that project
  * first (Dev2 approved the ChatGPT, Gemini CLI and VS Code steps with the
- * design, 2026-12-29); the other four are in `guideWords.ts`. The markdown is the only source:
+ * design, 2026-12-29); the others are in `guideWords.ts`. The markdown is the only source:
  * `publicPages.ts` serves it as it is at `/guides/<slug>.md` and rendered at
  * `/guides/<slug>`, and lists both in the sitemap.
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
-import { MAKE_A_WEBSITE, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
+import { MAKE_A_WEBSITE, MOVE_FROM_MEM, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
 
 export interface GuidePage {
   /** The address, without the origin. The markdown is at the same path plus `.md`. */
@@ -264,6 +264,13 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     title: "How to make a website with Context",
     description: "Turn a folder of notes into a website, have your AI design it, publish it, and use your own address.",
     markdown: MAKE_A_WEBSITE,
+  },
+  {
+    path: "/guides/moving-from-mem",
+    title: "Mem alternative: how to move from Mem to Context",
+    description:
+      "Mem shuts down on January 15, 2027. How to export your Mem notes, import them into Context for free, and let Claude or ChatGPT read them.",
+    markdown: MOVE_FROM_MEM,
   },
   {
     path: "/guides/claude-code",

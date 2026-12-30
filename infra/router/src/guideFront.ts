@@ -36,6 +36,7 @@ interface Card {
 const CARDS: readonly Card[] = [
   { path: "/guides/where-notes-go", topic: "basics", art: "folders", title: "Where your notes go", line: "Five folders, and what belongs in each. None of it is required." },
   { path: "/guides/zero-curation", topic: "basics", art: "explain", title: "Stop re-explaining your project", line: "A new chat can read what the last one saved.", date: "Dec 27" },
+  { path: "/guides/moving-from-mem", topic: "basics", art: "moving", title: "Move from Mem to Context", line: "Mem closes on January 15, 2027. Bring your notes with you.", date: "Dec 30" },
   { path: "/shared-ai-memory", topic: "basics", art: "memory", title: "Shared AI memory", line: "What it means, and how one set of notes does it.", date: "Dec 26" },
   { path: "/guides/meeting-notes", topic: "make", art: "meeting", title: "Take meeting notes", line: "Record a meeting, find the notes after, and share them." },
   { path: "/guides/websites", topic: "make", art: "website", title: "Make a website", line: "Turn a folder into a site, and have your AI design it." },

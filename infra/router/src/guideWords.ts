@@ -1,7 +1,8 @@
 /**
  * The words of the guides about using the app: Start here, where notes go,
- * meeting notes and websites. Approved by Dev2 with their design on
- * 2026-12-29. `guides.ts` gives each its address, and `guideFront.ts` its card.
+ * meeting notes, websites and moving from Mem. The first four were approved
+ * by Dev2 with their design on 2026-12-29. `guides.ts` gives each its address,
+ * and `guideFront.ts` its card.
  *
  * The meeting guide names only buttons that hold in the app today and in the
  * meeting page's redesign; check them again when that ships.
@@ -256,4 +257,109 @@ Yes. Ask your AI to put back an earlier version.
 ### Can I take it down?
 
 Yes. Switch **Website** off in **Settings**. Your notes stay where they are.
+`;
+
+/**
+ * Moving from Mem. Mem's dates, steps and folder names are its own help
+ * pages', read on 2026-12-30: get.mem.ai/blog/mem-is-shutting-down and
+ * help.mem.ai/migration/save-a-copy. The import is Settings' own
+ * (`VaultImport.tsx`), and `staging-starter-notes-live.mjs` walks it.
+ */
+export const MOVE_FROM_MEM = `# Mem alternative: how to move from Mem to Context
+
+[Mem is shutting down on January 15, 2027](https://get.mem.ai/blog/mem-is-shutting-down). After that day you can’t open it, so download your notes before then. They’ve been read-only since December 18, 2026, which means one download gets everything.
+
+Context is a free place for notes, sheets and meetings that you, your team and your AI tools can share. Your Mem notes can move in as they are, because both keep notes as Markdown.
+
+## 1. Export your notes from Mem
+
+Do this on a computer.
+
+1. Sign in to Mem and open [Settings, then Exports](https://mem.ai/settings/exports).
+2. Press **Start new export**, choose **My Computer**, then **Next**.
+3. If you want your meeting recordings, select audio now. Transcripts are included by default.
+4. Press **Start export**. When it’s ready, press **Download**.
+5. Unpack the ZIP. On a Mac, double-click it. On Windows, right-click it and choose **Extract All**.
+
+You get a folder with this inside:
+
+| Folder | What’s in it |
+| --- | --- |
+| \`notes\` | One Markdown file for each note |
+| \`collections\` | A list for each collection, with links to its notes |
+| \`attachments\` | Your pictures and files |
+
+If there’s a file called \`export-report.md\`, read it. It lists anything Mem couldn’t include. Mem has [its own guide to the export](https://help.mem.ai/migration/save-a-copy) too.
+
+## 2. Import the folder into Context
+
+Use the web or the Mac app. The iPhone app can’t pick a folder.
+
+1. [Sign up](/login), or sign in.
+2. Open **Settings**, then **Storage**.
+3. Next to **Obsidian vault**, press **Import**. It takes any folder of Markdown notes, including Mem’s.
+4. Next to **Keep in one folder**, press **Choose**, and pick the folder you unpacked. Pick the outer folder, not \`notes\`, so the links keep working.
+5. Press **Import**, and keep the tab open until it says **Import complete**.
+
+Your notes are now in a folder called \`Imports\`, and they’re private until you share them.
+
+**Keep the ZIP.** Pictures arrive as files in \`attachments\`, but they don’t show inside your notes yet. Files over 4.5 MB, like long recordings, are skipped.
+
+## 3. Check that it all came over
+
+Do this while you can still open Mem.
+
+- Open a note you know well and read it to the end.
+- Open a list in \`collections\` and follow a link to one of its notes.
+- Look at how many files were skipped. The import tells you when it’s done.
+
+## 4. Connect your AI
+
+Mem’s chat could answer from your notes. In Context, the AI you already use does that. Every tool takes the same address:
+
+\`\`\`
+${MCP_ENDPOINT}
+\`\`\`
+
+Paste it where the tool asks for a connector, sign in, and turn on **Private notes** so it can read what you imported. Here are the [steps for each tool](/guides/mcp-configuration).
+
+Then have it tidy up:
+
+\`\`\`text
+My old Mem notes are in the Imports folder in Context. Suggest a folder for each one, and move them when I say yes.
+\`\`\`
+
+## What replaces what
+
+| In Mem | In Context |
+| --- | --- |
+| Notes | Notes, in plain Markdown |
+| Collections | Folders. A note lives in one folder, and \`[[\` links it to others |
+| Shared collections | A folder you share, or a shared workspace |
+| Chat | Claude, ChatGPT or another AI you connect, or Tex, which is built in |
+| Meeting notes | [Meeting notes](/guides/meeting-notes), with a summary and transcript |
+| Heads Up | Nothing like it. Ask your AI what you have on a topic |
+| Web clipper | Nothing like it |
+
+## Questions
+
+### Is Context free?
+
+Yes. Context does not charge for an account.
+
+### Do I own my notes?
+
+Yes. They’re plain Markdown, and you can download them as folders whenever you want. Images and attachments are not included in that download, so keep your Mem ZIP.
+
+### Can ChatGPT and Claude read my notes?
+
+Yes, once you connect them, and you choose whether they can read private notes. Claude’s free plan allows one custom connector. ChatGPT may need a Business, Enterprise or Edu plan.
+
+### Is Context open source?
+
+Yes. The code is [public on GitHub](https://github.com/Supa-Media/context) under the AGPL-3.0 license.
+
+### What if I miss January 15?
+
+Mem says you won’t be able to open it after that date. Download your notes now, even if you haven’t picked a new app.
 `;
