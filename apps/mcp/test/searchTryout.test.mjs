@@ -257,6 +257,8 @@ test("a try-out says what the pick read, or why it read nothing, and main picks 
   assert.deepEqual([picked.draft.picked.from, picked.draft.picked.input], [1, 50]);
   assert.ok(!("picked" in picked.main));
   assert.equal((await run(says(99))).draft.picked.skipped, "the model named no note on the list");
+  const down = await run({ run: async () => { throw new Error("down"); } });
+  assert.equal(down.draft.picked.skipped, "the list was not reread: the reranker failed");
 });
 
 test("a real search's steps still count their notes when the log cuts their long output", async () => {

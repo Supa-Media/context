@@ -83,6 +83,7 @@ export async function rerankStep(input, io) {
   );
   // Counted apart from the step's own time, so production shows how often a list went out unread though it could be.
   if (got.reranked.skipped && ai && notes.length > 1) phaseSpent(store, "search_rerank_skipped", Date.now() - started);
+  if (judgeModel > 0 && got.reranked.skipped) io.ctx.onPick?.({ skipped: `the list was not reread: ${got.reranked.skipped}` });
   if (!got.hits || got.reranked.skipped) return { ...same, log: { reranked: got.reranked } };
   let ranked = got.hits;
   let judged = null;
