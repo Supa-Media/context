@@ -26,6 +26,8 @@ to do with projects.
   folder query asks `apps/bindings/query.js`. With no app there, an id is not
   found and the rest treat the note as any other. An app answers with words
   and paths, never access: the tool still opens the note under its own checks.
+  `tools/notes/seatCheck.js` still imports Projects, because checking a step is
+  Projects' own tool and moves there with its other actions.
 - **What still crosses is listed and only shrinks.** Position numbers and the
   `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
   out today would stop both. They need a host save stage of their own.
