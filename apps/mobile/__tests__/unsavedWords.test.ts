@@ -578,6 +578,32 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(words()).toEqual([]);
   });
 
+  test("wait while the note somebody else moved is being typed in, and lose neither", async () => {
+    await leaveUnsaved();
+    const at = `${FOLDER}/moved.md`;
+    files.set(at, files.get(NOTE)!);
+    files.delete(NOTE);
+    const read = actions[fn("readNote")]!;
+    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === NOTE ? at : (args as { path: string }).path } as never);
+    await act(async () => void browser.select(at));
+    await settle();
+    expect(browser.editor).toMatchObject({ path: at, draft: "# plan\n" });
+    await type("# plan\n\ntyped since\n");
+    await wait(RETRY_WAITS_MS[0]);
+    await type("# plan\n\ntyped since, and more\n");
+    await wait(5_000);
+    expect(browser.editor).toMatchObject({ path: at, draft: "# plan\n\ntyped since, and more\n" });
+    for (let n = 0; n < 12; n += 1) await wait(10_000);
+    expect(files.get(at)!.text).toBe("# plan\n\ntyped since, and more\n");
+    expect(JSON.stringify({ ...window.localStorage })).toContain("my words");
+    expect(words()).toEqual([]);
+    await select(OTHER);
+    for (let n = 0; n < 5; n += 1) await wait(10_000);
+    expect(words()).toEqual(["Unsaved words in moved"]);
+    await select(at);
+    expect(browser.editor.draft).toBe(MINE);
+  });
+
   test("don't ask for a deleted note whose words had nowhere to go", async () => {
     await leaveUnsaved();
     files.set(NOTE, { text: "# plan\n\ntheirs\n", version: 7 });

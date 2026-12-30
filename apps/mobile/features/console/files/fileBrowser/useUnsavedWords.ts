@@ -286,20 +286,29 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     for (const one of [...kept.current.values()]) {
       if (!within(one.path, from)) continue;
       const device = offlineRef.current;
-      release(one.path);
-      device.forgetDraft(one.path);
       const path = rekeyPath(one.path, from, to)!;
+      const shown = editorRef.current;
+      if (shown.path === path && shown.draft !== one.text && shown.status !== "clean") {
+        // Being typed in under its new name, by somebody who has not seen these: a note has one draft, so they wait here until it is left.
+        one.tries = Math.min(one.tries, QUIET_TRIES - 1);
+        schedule(one);
+        continue;
+      }
+      release(one.path);
       // Its heading may have followed its name.
       const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
-      const shown = editorRef.current;
-      if (shown.path === path && shown.draft === one.text) resave(path, one.text);
+      if (shown.path === path && shown.draft === one.text) {
+        device.forgetDraft(one.path);
+        resave(path, one.text);
+      }
       else void keepWords({ ...one, path, device, error: null, ...(over === undefined ? {} : { over, moved: true }) }).then(() => {
+        device.forgetDraft(one.path);
         // Opened by the name it had, before its words were found to have moved: opened again, it has them.
         const now = editorRef.current;
         if (now.path === path && now.status === "clean" && now.draft !== one.text && openingRef.current === null) void openNote(path, path);
       });
     }
-  }, [keepWords, release]);
+  }, [keepWords, release, schedule]);
 
   // Renamed or moved without passing through here: by the queue, or as a new note's first save took another name.
   useEffect(() => {

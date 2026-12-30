@@ -101,7 +101,7 @@ type RowCommandsDeps =
     | "setSelectedPath"
   >
   & Pick<OfflineQueueValues, "kept" | "listings" | "offlineRef">
-  & Pick<UnsavedWordsValues, "keepWords">
+  & Pick<UnsavedWordsValues, "goneSoFar" | "keepWords">
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
@@ -122,7 +122,7 @@ const copied = (opening?: Opening) => (opening?.kept === true ? { message: COPY_
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
-    duplicateEntry, exportAccessAction, followRename, keepWords, offlineRef, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
+    duplicateEntry, exportAccessAction, followRename, goneSoFar, keepWords, offlineRef, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
     writeNote, archiveItems, isOffline, whenAllowed, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
@@ -161,7 +161,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
   const writeHeld = useCallback(
     async (path: string, text: string, typed: TypedOn): Promise<FileError | null> => {
       const epoch = workspaceGenerationRef.current.epoch;
-      const from = { workspaceId: workspaceId!, device: offlineRef.current };
+      const from = { workspaceId: workspaceId!, device: offlineRef.current, after: goneSoFar() };
       let read: { etag: string; text: string } | null = null;
       const write = async (again: boolean): Promise<void> => {
         const note = await readNote({ workspaceId: workspaceId!, path });
@@ -189,7 +189,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
         return error;
       }
     },
-    [keepWords, offlineRef, readNote, workspaceId, workspaceGenerationRef, writeNote],
+    [goneSoFar, keepWords, offlineRef, readNote, workspaceId, workspaceGenerationRef, writeNote],
   );
 
   const rename = useCallback(
