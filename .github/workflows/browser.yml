@@ -18,12 +18,97 @@ on:
   schedule:
     - cron: "47 7 * * *"
   workflow_dispatch:
+    inputs:
+      slot:
+        description: Optional branch-only dev workspace
+        type: choice
+        options: [none, dev-1, dev-2]
+        default: none
+      pr:
+        description: Open pull request number for the selected dev workspace
+        type: string
+        required: false
 
 # scripts/ci-change-scope.mjs diffs a push against this, not the push before it.
 env:
   CI_SCOPE_BASE: ${{ inputs.base }}
 
 jobs:
+  dev_pin:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/driver/shared-preview' && (inputs.slot == 'dev-1' || inputs.slot == 'dev-2')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+    steps:
+      - id: pr
+        name: Pin an open, same-repository PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]]
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state=="open" and .head.repo.full_name==.base.repo.full_name and .base.ref=="main")|.head.sha')"
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  dev_build:
+    name: Build ${{ inputs.slot }} for PR ${{ inputs.pr }}
+    needs: dev_pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: context-dev-${{ inputs.slot }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.dev_pin.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --dir apps/mobile build:e2e-web
+        env:
+          EXPO_PUBLIC_E2E_FIXTURE: "1"
+          EXPO_PUBLIC_CONVEX_URL: https://e2e-fixture.invalid
+      - run: node scripts/preview-objects-workerd.mjs
+      - uses: actions/upload-artifact@v4
+        id: package
+        with:
+          name: ${{ inputs.slot }}-pr${{ inputs.pr }}-${{ needs.dev_pin.outputs.sha }}
+          path: apps/mobile/web-build
+          if-no-files-found: error
+          retention-days: 14
+    outputs:
+      url: ${{ steps.package.outputs.artifact-url }}
+  dev_publish:
+    needs: [dev_pin, dev_build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment:
+      name: ${{ inputs.slot }}
+      url: ${{ needs.dev_build.outputs.url }}
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Confirm the PR still points to the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.dev_pin.outputs.sha }}
+          SLOT: ${{ inputs.slot }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state=="open" and .head.repo.full_name==.base.repo.full_name)|.head.sha')" = "$SHA"
+          echo "$SLOT — PR #$PR at $SHA" >> "$GITHUB_STEP_SUMMARY"
   # ── NO WEBKIT IN CI OR IN AN AGENT SANDBOX, UNTIL NOW ─────────────────────
   #
   # Every iOS-only editor bug in `docs/decisions/app-and-console.md`'s "A long
@@ -52,6 +137,7 @@ jobs:
   # build, and why case (a) steps outside `page.touchscreen` to dispatch one
   # `TouchEvent` by hand.
   webkit_build:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/driver/shared-preview' || (inputs.slot != 'dev-1' && inputs.slot != 'dev-2')
     name: Build the browser fixture once
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
@@ -658,6 +744,7 @@ jobs:
   # reloads or navigates itself (`pluginSandboxPage.spec.ts`). Every request
   # is fulfilled by `page.route`, so it needs no web export and no network.
   plugin_sandbox_scope:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/driver/shared-preview' || (inputs.slot != 'dev-1' && inputs.slot != 'dev-2')
     name: Does this touch the plugin sandbox?
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -718,7 +805,7 @@ jobs:
   editor_webkit:
     name: Editor in WebKit
     needs: [webkit_build, webkit_full, webkit_editor, webkit_offline, webkit_csp_script, webkit_csp_nonce, webkit_website]
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/driver/shared-preview' || (inputs.slot != 'dev-1' && inputs.slot != 'dev-2'))
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 8
     steps:
@@ -794,7 +881,7 @@ jobs:
   # passing, so this is the check branch protection requires. Its allow-list names the skips the jobs' own change detection makes. A job added here joins `needs:`.
   required-gate:
     name: required gate (browser)
-    if: ${{ always() }}
+    if: always() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/driver/shared-preview' || (inputs.slot != 'dev-1' && inputs.slot != 'dev-2'))
     needs: [webkit_build, webkit_full, webkit_editor, webkit_csp_script, webkit_csp_nonce, webkit_website, webkit_offline, plugin_sandbox_scope, plugin_sandbox_webkit, editor_webkit]
     runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
