@@ -413,7 +413,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),
-    setHome: async (home) => await ask("ws.home", { home }),
+    setHome: async (home, expectedHome = /** @type {string | undefined} */ (undefined)) => await ask("ws.home", { home, expectedHome }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
     // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).

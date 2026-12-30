@@ -354,6 +354,7 @@ describe("the switch", () => {
       return await serveWorkspaceStore(store, new Request("https://workspace-store.internal/door", { method: "POST", headers: { "x-tex-call": call }, body }));
     }) as typeof fetch;
     try {
+      store.rows.setHome("dual");
       // A row the object holds that Convex trashed before the flip, written long ago.
       await direct.rows.put([{ id: "gone-row", noteId: null, path: "old.md", kind: "file", storageKey: null, etag: null, size: null, collaborates: false, uploaded: null, role: null, order: null, archiveOf: null, at: 1 }]);
       await t.mutation(internal.functions.workspaceObjectsRows.recordHome, { workspaceId, home: "dual", now: Date.now() });
