@@ -196,7 +196,10 @@ export async function manifestGatewayFirst<Page>(options: {
 }): Promise<ManifestPage | Page> {
   const { workspaceId, cursor, known, via, gateway } = options;
   if (cursor === undefined || via.get(workspaceId) === "gateway") {
-    const page = await gateway?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+    const ask = () => gateway?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+    // A later page has no other reader. Retry that cursor once without replaying the earlier pages.
+    const first = await ask();
+    const page = first == null && cursor !== undefined ? await ask() : first;
     if (page != null) {
       via.set(workspaceId, "gateway");
       return page;

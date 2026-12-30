@@ -74,7 +74,7 @@ describe("a browser tab's tree", () => {
     await act(async () => events.requestMirrorRefresh(first));
     await settle();
     await act(async () => root.unmount());
-    expect(calls).toEqual(first === "gateway" ? ["gateway:", "gateway:g1"] : ["gateway:", "control:", "control:c1"]);
+    expect(calls).toEqual(first === "gateway" ? ["gateway:", "gateway:g1", "gateway:g1"] : ["gateway:", "control:", "control:c1"]);
   });
 
   test("a refresh request walks the server and redraws the tree, holding nothing on the device", async () => {
