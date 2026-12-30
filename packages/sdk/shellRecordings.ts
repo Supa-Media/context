@@ -141,17 +141,22 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         preview = text;
         emit({ type: "partial", recordingId: id, source: "mixed", text });
       };
+      let began = Date.now(), pausedAt = 0;
+      const level = (mic: number | null, system: number | null) => {
+        if (!valid()) return;
+        try { scope.onLevel?.(mic, system, (pausedAt || Date.now()) - began); }
+        catch { /* A broken meter must not keep the microphone open. */ }
+      };
       const silence = () => {
         revision++;
         partial("");
-        if (valid()) scope.onLevel?.(null, null, recording.durationMs);
+        level(null, null);
       };
       function stream(hasMic: boolean, hasSystem: boolean) {
-        const began = Date.now();
+        began = Date.now();
         const db = (level: number) => Number.isFinite(level) ? 60 * (Math.max(0, Math.min(1, level)) - 1) : null;
-        if (scope.onLevel) off.push(bridge.onLevel(level => {
-          if (running()) scope.onLevel?.(hasMic ? db(level.mic) : null,
-            hasSystem ? db(level.systemAudio) : null, Date.now() - began);
+        if (scope.onLevel) off.push(bridge.onLevel(sample => {
+          if (running()) level(hasMic ? db(sample.mic) : null, hasSystem ? db(sample.systemAudio) : null);
         }));
         if (!local || !bridge.recordingPreview) return;
         let reading = false;
@@ -253,12 +258,15 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         async pause() {
           if (!valid() || closing || recording.capture !== "recording") throw Error("Cannot pause");
           await bridge.pauseCapture();
+          pausedAt = Date.now();
           state({ capture: "paused" });
           silence();
         },
         async resume() {
           if (!valid() || closing || recording.capture !== "paused") throw Error("Cannot resume");
           await bridge.resumeCapture();
+          began += Date.now() - pausedAt;
+          pausedAt = 0;
           state({ capture: "recording" });
         },
         drain: () => writes,

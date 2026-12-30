@@ -98,7 +98,7 @@ rail.onpointerup = rail.onpointercancel = rail.onlostpointercapture = e => {
 rail.addEventListener('click', e => {
   if (moved && e.detail) { e.preventDefault(); e.stopImmediatePropagation() }
 }, true)
-let current, expanded = false, sent = false
+let current, expanded = false, sent = false, sequence = 0
 function post(detail) {
   if (current) window.webkit.messageHandlers.panel.postMessage({key:current.key,id:current.id,...detail})
 }
@@ -163,8 +163,12 @@ function render(state) {
   el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
   el('span').textContent = state.interim
   el('p').scrollTop = el('p').scrollHeight
-  if (sent && state.accepted === sent) { if (input.value.trim() === sent) input.value = ''; sent = false }
-  if (!state.busy && state.answer) sent = false
+  if (sent && (state.submission === sent.id || state.submission === undefined)) {
+    if (state.accepted === sent.id || (state.submission === undefined && state.busy)) {
+      if (input.value.trim() === sent.text) input.value = ''
+      sent = false
+    } else if (!state.busy && state.answer) sent = false
+  }
   el('output').textContent = state.answer
   if (expanded) resize()
 }
@@ -182,8 +186,8 @@ el('footer button:last-child').onclick = () => post({action:'stop'})
 el('form').onsubmit = event => {
   event.preventDefault()
   if (!input.value.trim() || sent || current.busy) return
-  sent = input.value.trim()
-  post({action:'ask',text:input.value.trim()})
+  sent = {id:String(++sequence),text:input.value.trim()}
+  post({action:'ask',text:sent.text,submission:sent.id})
 }
 document.onkeydown = e => {
   if (e.key === 'Escape') {

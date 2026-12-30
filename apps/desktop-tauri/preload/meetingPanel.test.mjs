@@ -101,8 +101,13 @@ test("Tex keeps the question through a refresh until delivery is acknowledged", 
   render(live);
   get("input").value = "What changed?";
   get("form").onsubmit({ preventDefault() {} });
-  render({ ...live, busy: true, answer: "Asking Tex…" });
+  render({ ...live, busy: true, submission: "1", answer: "Asking Tex…" });
   assert.equal(get("input").value, "What changed?");
-  render({ ...live, busy: true, accepted: "What changed?" });
+  render({ ...live, busy: true, submission: "1", accepted: "1" });
   assert.equal(get("input").value, "");
+  render({ ...live, submission: "1", accepted: "1", answer: "Reply" });
+  get("input").value = "What changed?";
+  get("form").onsubmit({ preventDefault() {} });
+  render({ ...live, submission: "1", accepted: "1", answer: "Reply" });
+  assert.equal(get("input").value, "What changed?");
 });

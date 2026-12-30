@@ -61,7 +61,7 @@ public func recognize(_ pcm: UnsafePointer<Float>, _ count: Int32, _ preview: In
   let current = model.manager
   model.lock.unlock()
   guard let current, count > 0,
-        model.inference.wait(timeout: .now() + (preview == 1 ? 0 : 5)) == .success else { return nil }
+        model.inference.wait(timeout: .now() + (preview == 1 ? 1 : 5)) == .success else { return nil }
   let samples = Array(UnsafeBufferPointer(start: pcm, count: Int(count)))
   let box = ResultBox()
   Task.detached {
