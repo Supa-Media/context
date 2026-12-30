@@ -30,5 +30,19 @@ importing the package (screens, tables, the gateway's `projects` folder), and
 the web and phone bundles, which only the import list stands for. An empty list
 is needed for independence and is not proof of it.
 
-Reversing it lets a shared file import an app again, and nobody finds out until
+## What an app costs is measured before and after it moves
+
+Seyi, 2026-12-30: "Measure database reads and writes before starting the
+extraction and after each major change. Include background work, retries, index
+maintenance and failed operations." `apps/mcp/test/projectCosts.workerd.test.mjs`
+makes each call Projects has through the real gateway and counts every row the
+workspace's database reads and writes for it. Each has a limit about a quarter
+over what it cost before the move. A limit goes down when a step gets cheaper,
+and up only with the reason in the same pull request.
+
+Known on that date, for the parts that follow: with Projects turned off, its
+stall alerts and index upkeep still run, and an edit costs the same as with it
+on.
+
+Reversing the check lets a shared file import an app again, and nobody finds out until
 somebody tries to ship without it.

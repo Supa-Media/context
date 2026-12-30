@@ -175,12 +175,14 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
 });
 
 test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
-  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const rows = ["apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
   const graph = gatewayGraph(REPO);
-  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
-  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
-  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]).sort(), rows);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
+  // The query that the console runs, which the object never loads.
+  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>

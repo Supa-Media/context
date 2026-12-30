@@ -63,10 +63,14 @@ const GATEWAY_SUITE = "apps/mcp/test/test.mjs";
  */
 const GATEWAY_GUARD = "apps/mcp/test/gatewaySourceGuards.test.mjs";
 /**
- * Counts the rows each common request reads in a workspace the size of a busy real one. It bundles the workspace object
- * from a string, so no import links it to a change either: any change the object is built from runs it (about 4 seconds).
+ * Count the rows each common request reads in a workspace the size of a busy real one, and what each thing the Projects app
+ * does reads and writes. They bundle the workspace object from a string, so no import links them to a change either: any
+ * change the object is built from runs both (about 4 and 6 seconds).
  */
-const GATEWAY_ROWS = "apps/mcp/test/requestRows.workerd.test.mjs";
+const PROJECT_COSTS = "apps/mcp/test/projectCosts.workerd.test.mjs";
+const GATEWAY_ROWS = ["apps/mcp/test/requestRows.workerd.test.mjs", PROJECT_COSTS];
+/** Projects' own queries run in the app, not the object, so a change there reaches its costs by folder. */
+const COSTS_FOLDERS = /^packages\/(?:projects|sdk)\/.*\.js$/;
 const WORKSPACE_OBJECT = "apps/mcp/src/workspaceStore.js";
 const MOBILE = "apps/mobile";
 const CONVEX = "apps/convex";
@@ -186,7 +190,8 @@ export function selectGateway({ root, changed, graph = gatewayGraph(root) }) {
   }
   const guarded = changed.some((file) => file.startsWith(`${GATEWAY}/test/`));
   if (guarded) distance.set(GATEWAY_GUARD, 0);
-  if (distance.has(WORKSPACE_OBJECT)) distance.set(GATEWAY_ROWS, 0);
+  if (distance.has(WORKSPACE_OBJECT)) for (const rows of GATEWAY_ROWS) distance.set(rows, 0);
+  if (changed.some((file) => COSTS_FOLDERS.test(file))) distance.set(PROJECT_COSTS, 0);
   // Added whether or not unit.list names it: if it is ever dropped from the list, the runner refuses it by name.
   const tests = [...new Set([...graph.tests, ...(guarded ? [GATEWAY_GUARD] : [])])]
     .filter((file) => distance.has(file) && existsSync(join(root, file)))
