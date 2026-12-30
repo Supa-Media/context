@@ -61,7 +61,8 @@ test("the gateway binds lifecycle creation only after a successful save and deli
   assert.deepEqual(one, two);
   assert.match(one.join(" "), /owner/);
   assert.deepEqual(phases.slice(3), ["write_lifecycle"]);
-  assert.deepEqual(reads, ["projectIdNext"]);
+  // The app's switch, asked once and only because a number was due.
+  assert.deepEqual(reads, ["get", "projectIdNext"]);
 });
 
 test("existing notes, sheets and selected cells have no follow-up lifecycle write", async () => {

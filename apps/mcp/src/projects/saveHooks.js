@@ -24,9 +24,11 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
   });
 }
 
-export async function prepareSave(store, { path, previous, content, as, mailbox, access }) {
+// With Projects off a note keeps the ID it has, and none gets a new one. The
+// owner and the lifecycle follow from a new ID, so they stop with it.
+export async function prepareSave(store, { path, previous, content, as, mailbox, access, isOn }) {
   const prepared = await prepareProjectSave(content, {
-    assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous)),
+    assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous, isOn)),
     stampOtherFields: text => phase(store, "write_position_number", () => positionNumberForWrite(store, path, text, previous)),
     fillOwner: (asked, numbered) => phase(store, "write_project_fields", () =>
       newProjectFields(store, path, { before: previous, asked, content: numbered, as, mailbox })),

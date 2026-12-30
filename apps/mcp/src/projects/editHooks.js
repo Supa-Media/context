@@ -5,11 +5,11 @@ import { stampProjectIdAfterSave } from "./projectIds.js";
 import { stampPositionNumberAfterSave } from "../organization/positionNumbering.js";
 import { closePlanningAfterAppSave, closePlanningAfterTool } from "./planningClose.js";
 
-export function appSaved(store, session, { path, committed, previous, access, mode, callTool }) {
+export function appSaved(store, session, { path, committed, previous, access, mode, callTool, isOn }) {
   afterProjectEdit({ mode, changed: committed.text !== previous }, {
-    stampId: () => stampProjectIdAfterSave(store, path, committed, previous, access),
+    stampId: () => stampProjectIdAfterSave(store, path, committed, previous, access, isOn),
     stampOtherFields: () => stampPositionNumberAfterSave(store, path, committed, previous, { workspaceSlug: session.workspaceSlug }),
-    closePlanning: () => closePlanningAfterAppSave(store, session, path, committed.text, callTool),
+    closePlanning: () => closePlanningAfterAppSave(store, session, path, committed.text, callTool, { isOn }),
   });
 }
 

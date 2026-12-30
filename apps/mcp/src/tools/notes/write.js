@@ -402,7 +402,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   const prepared = await prepareNoteSave(store, {
     path, content, previous: storedBody, stamp, access: { scope, rules, overrides },
-    as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null,
+    as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null, switchOf: options.switchOf,
   });
   content = prepared.content;
   if (options.requirePrepared && !options.requirePrepared(content)) {

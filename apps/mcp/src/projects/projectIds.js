@@ -47,6 +47,9 @@ import {
 /** A backfill pass stops starting notes after this long, and says to call again. */
 export const FILL_BUDGET_MS = PASS_MS;
 
+/** Every caller but a save hook runs only where the app is on already. */
+const always = async () => true;
+
 /** A structured line: the workspace and counts, never a path or a word of a note. */
 function said(store, event, fields = {}) {
   try {
@@ -147,9 +150,10 @@ function withId(text, id) {
 
 /**
  * `write_note`'s text with the project's id kept or given, before it is stored. `storedBody` is the note now (null for
- * a new note). Unchanged wherever it is no project's note, it is sealed, or the object gives no number.
+ * a new note). Unchanged wherever it is no project's note, it is sealed, or the object gives no number. A new number is
+ * given only where Projects `isOn`, asked last; a kept one is put back either way.
  */
-export async function projectIdForWrite(store, path, content, storedBody) {
+export async function projectIdForWrite(store, path, content, storedBody, isOn = always) {
   if (typeof content !== "string" || isEncryptedNote(content) || (typeof storedBody === "string" && isEncryptedNote(storedBody))) return content;
   try {
     const kept = storedBody === null ? null : projectIdIn(storedBody);
@@ -158,6 +162,7 @@ export async function projectIdForWrite(store, path, content, storedBody) {
       return projectIdIn(content) === kept ? content : (withId(content, kept) ?? content);
     }
     if (!bringsId(store, path, content) && !(await holdsProjectId(store, path, content))) return content;
+    if (!(await isOn())) return content;
     const n = await nextProjectNumber(store);
     if (n === null) return content;
     const next = withId(content, formatProjectId(prefixOf(store), n));
@@ -175,7 +180,7 @@ export async function projectIdForWrite(store, path, content, storedBody) {
  * merge on the saved version. `committed` is `{text, etag}`; `before` the note's text before the save (null for a new
  * note). Runs behind the answer (`store.defer`); returns the work's promise for a host without one, and tests.
  */
-export function stampProjectIdAfterSave(store, path, committed, before, access = null) {
+export function stampProjectIdAfterSave(store, path, committed, before, access = null, isOn = always) {
   if (typeof committed?.text !== "string" || typeof committed.etag !== "string" || isEncryptedNote(committed.text)) return null;
   const kept = typeof before === "string" && !isEncryptedNote(before) ? projectIdIn(before) : null;
   const now = projectIdIn(committed.text);
@@ -186,6 +191,7 @@ export function stampProjectIdAfterSave(store, path, committed, before, access =
   const work = (async () => {
     try {
       if (kept === null && !brought && !(await holdsProjectId(store, path, committed.text))) return "not_project";
+      if (kept === null && !(await isOn())) return "app_off";
       // Read as the editing history has it: a later save waiting its turn gets the id on its own.
       const current = await readCollaborationDocument(store, path);
       if (typeof current?.text !== "string" || current.text !== committed.text || !collaborationEligible(path, current.text)) return "superseded";
