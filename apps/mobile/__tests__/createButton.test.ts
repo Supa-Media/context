@@ -18,7 +18,7 @@ import { useMakes } from "../features/console/phoneShell/useMakes";
 import type { Makes } from "../features/console/phoneShell/makeMenu";
 import type { ConsoleData } from "../features/console/types";
 
-/** The big + in the corner (Seyi, Dec 30 2026): what each row makes, through the same `useMakes` the console hands it. */
+/** The big + in the corner (Seyi, 2026-12-30): what each row makes, through the same `useMakes` the console hands it. */
 let made: string[] = [];
 const undo: (() => void)[] = [];
 afterEach(() => {

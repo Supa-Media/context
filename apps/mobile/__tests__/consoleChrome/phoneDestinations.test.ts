@@ -87,7 +87,7 @@ describe("the phone reaches a destination with nothing opened first", () => {
 
   test("a computer's + is in the corner, on a folder and on the live map, and the microphone is not", () => {
     /*
-      Seyi asked for it back on Dec 30 2026, after #664 took it out. This holds
+      It came back (Seyi, 2026-12-30) after #664 took it out. This holds
       the layout to drawing it with no note open; that it makes each thing is
       `createButton.test.ts`.
     */
