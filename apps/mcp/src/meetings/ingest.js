@@ -623,20 +623,9 @@ async function replaceNotes(request, store, id, tier) {
 async function finalizeSession(request, store, session, id, publishNote) {
   const body = await readJsonBody(request);
 
-  /*
-    Resolved before anything is read or written, so a bad folder costs no
-    storage operation and the answer says the same thing on every path out of
-    this handler — including the already-complete one, where the folder could
-    not have been honoured anyway.
-  */
+  // Validate before claiming. A null or absent folder asks for the default.
   const folder = normalizeMeetingFolder(body.folder);
   const folderRejected = folder === null;
-  /*
-    Whether this request asked for a folder at all. `null` is what a JSON body
-    sends for "no value" and `normalizeMeetingFolder` reads it as the default,
-    so neither it nor an absent key counts as naming one — and a finalize that
-    named nothing is never told its folder was not used.
-  */
   const namedFolder = body.folder !== undefined && body.folder !== null;
 
   let alreadyComplete = null;
@@ -683,9 +672,6 @@ async function finalizeSession(request, store, session, id, publishNote) {
       }
       let candidate;
       try {
-        // A refused folder is already `null` here, and `undefined` is what
-        // `meetingNotePath` reads as "the default" — so the fallback is the
-        // absence of an argument rather than a second spelling of the constant.
         candidate = meetingNotePath(next, { folder: destination ?? undefined });
       } catch {
         // The path is derived from `startedAt`, and a record whose timestamp

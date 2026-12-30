@@ -83,10 +83,10 @@ export async function migrateMeetings(ctx: ActionCtx, dryRun: boolean, cursor?: 
   const page: { workspaceIds: Id<"workspaces">[]; done: boolean; cursor: string } =
     await ctx.runQuery(internal.functions.folderNumbers.workspacePage, { cursor, limit: 10 });
   const totals = { changed: 0, files: 0, failed: 0, skipped: 0, review: 0 };
-  const layout = (workspaceId: Id<"workspaces">, publish = false): Promise<Result> =>
-    ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
+  const layout = async (workspaceId: Id<"workspaces">, publish = false): Promise<Result> =>
+    (await ctx.runMutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
       workspaceId, kind: "personal", folders: [], attempt: 0, meetingMonths: { dryRun, publish },
-    });
+    })) ?? review;
   for (const workspaceId of page.workspaceIds) {
     try {
       const current: { home: string; configured: boolean } | null = await ctx.runQuery(internal.functions.folderNumbers.plan, { workspaceId, meetingMonths: true });
