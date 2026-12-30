@@ -117,6 +117,8 @@ function install(): void {
           ...(value as object),
           spelling: Object.freeze({ check }),
           ...(shell.platform === "macos" ? {
+            recordingPreview: (id: string) => ask("context:recording-queue", { id, action: "preview" })
+              .then(reply => (reply as { value?: unknown }).value),
             meetingPanel: (state: object) => ask("context:meeting-panel", state),
             dictate: async (id: string, action: string) => {
               const reply = await ask(SHELL_CHANNELS.dictate, { id, action }) as { ok: boolean; value?: string };

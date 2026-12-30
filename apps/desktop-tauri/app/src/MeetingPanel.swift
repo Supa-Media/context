@@ -195,6 +195,16 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
 
 private let panel = Panel()
 
+// Numeric levels stay on the Mac. Avoid re-rendering the transcript at audio cadence.
+@_cdecl("context_panel_level")
+public func panelLevel(_ value: Float) {
+    DispatchQueue.main.async {
+        guard value.isFinite, panel.ready, panel.key.hasPrefix("live:"), panel.window.isVisible else { return }
+        panel.view?.callAsyncJavaScript("meter(value)", arguments: ["value": value],
+                                      in: nil, in: .page, completionHandler: nil)
+    }
+}
+
 @_cdecl("context_panel")
 public func contextPanel(_ input: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
     guard let data = String(cString: input).data(using: .utf8),

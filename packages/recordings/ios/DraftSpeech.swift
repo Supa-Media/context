@@ -17,6 +17,10 @@ final class DraftSpeech {
   private var text = ""
   private var seen = ProcessInfo.processInfo.systemUptime
   private var audioSession = false
+  #if os(macOS)
+  private var samples: DraftSamples?
+  private var refining = false
+  #endif
 
   private init(_ id: String) { self.id = id }
 
@@ -46,6 +50,19 @@ final class DraftSpeech {
       run.stopping = true
       if run.state == "opening" { run.state = "final" }
       run.closeInput()
+      #if os(macOS)
+      if run.state == "listening", let audio = run.samples {
+        run.refining = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak run] in
+          let result = audio.finalText()
+          DispatchQueue.main.async { [weak run] in
+            guard let run = run, Self.active === run else { return }
+            if let text = result, !text.isEmpty { run.text = text }
+            run.state = "final"
+          }
+        }
+      }
+      #endif
     }
     let result = reply(run.state, run.text)
     if run.state != "opening" && run.state != "listening" { run.release() }
@@ -101,14 +118,24 @@ final class DraftSpeech {
       request.requiresOnDeviceRecognition = true
       request.shouldReportPartialResults = true
       request.taskHint = .dictation
+      #if os(macOS)
+      let audio = Voice.status > 0 ? DraftSamples() : nil
+      samples = audio
+      #endif
       input.installTap(onBus: 0, bufferSize: 1024, format: format) { [request] buffer, _ in
         request.append(buffer)
+        #if os(macOS)
+        audio?.append(buffer)
+        #endif
       }
       tapping = true
       task = speech.recognitionTask(with: request) { [weak self] result, error in
         DispatchQueue.main.async {
           guard let self = self, Self.active === self, self.state == "listening" else { return }
           if let result = result { self.text = result.bestTranscription.formattedString }
+          #if os(macOS)
+          if self.refining { return }
+          #endif
           if result?.isFinal == true { self.state = "final" }
           else if let problem = error as NSError? {
             self.state = problem.domain == "kAFAssistantErrorDomain" && problem.code == 1110 && self.text.isEmpty ? "final" : "unreachable"

@@ -28,8 +28,7 @@ footer{border-top:1px solid var(--edge);padding-top:4px}
 footer button{width:auto;padding:0 9px;gap:6px}
 footer button:last-child{margin-left:auto}
 @media(max-width:760px){main{display:block}section>*{max-width:360px}}
-@media(prefers-reduced-motion:no-preference){i{animation:beat .72s infinite alternate ease-in-out}}
-@keyframes beat{to{transform:scaleY(.35)}}
+@media(prefers-reduced-motion:no-preference){.wave i{transition:height 90ms linear}}
 p{min-height:44px;margin-bottom:10px}
 form{margin:0 8px 10px}
 input{width:100%;height:36px;padding:0 11px;border:1px solid var(--edge);border-radius:10px;background:var(--sheet);color:var(--ink);font:14px Instrument}
@@ -73,7 +72,7 @@ aside button{width:auto;padding:0 10px;margin:6px 0 0 -10px;color:var(--accent)}
 // Stroke paths from the Context icon set. Only static icon markup uses innerHTML.
 const icons={"mic":"<path d=\"M33.5 31.9 C35.1 29.2 40.4 19.3 43.0 15.7 C45.7 12.1 46.3 10.2 49.3 10.3 C52.2 10.3 57.9 12.7 60.6 15.8 C63.3 19.0 65.3 24.2 65.3 29.3 C65.2 34.4 62.7 42.0 60.3 46.3 C57.9 50.5 54.8 54.6 50.8 54.7 C46.8 54.8 38.9 51.7 36.4 47.0 C33.9 42.3 35.9 29.8 35.8 26.3\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M17.0 41.9 C17.6 43.8 22.8 64.9 25.2 67.3 C27.6 69.8 47.4 76.3 50.6 76.3 C53.9 76.3 68.7 70.2 70.8 67.8 C72.9 65.3 79.5 44.3 80.2 42.5\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M51.4 76.4 C51.1 77.7 47.5 93.9 47.2 95.2\" stroke-width=\"10.5\" fill=\"none\"/>","pause":"<path d=\"M31.6 13.6 C31.6 18.7 31.8 80.0 31.8 85.1\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M64.2 13.9 C64.2 18.9 64.0 78.4 64.0 83.4\" stroke-width=\"10.5\" fill=\"none\"/>","play":"<path d=\"M23.7 17.2 C27.9 19.5 82.2 45.1 82.5 49.8 C82.8 54.4 31.7 85.1 27.8 82.6 C23.9 80.0 27.7 18.9 27.7 14.0\" stroke-width=\"10.5\" fill=\"none\"/>","stop":"<path d=\"M23.4 27.2 C27.0 27.4 70.5 26.3 73.8 29.6 C77.1 32.9 73.1 70.9 69.9 73.7 C66.6 76.6 31.5 73.0 28.4 69.6 C25.2 66.2 26.2 29.0 26.0 25.9\" stroke-width=\"10.5\" fill=\"currentColor\"/>","close":"<path d=\"M21.1 22.6 C24.9 26.6 71.3 73.7 75.2 77.6\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M75.6 25.7 C71.7 29.3 25.3 73.2 21.4 76.9\" stroke-width=\"10.5\" fill=\"none\"/>"}
 const icon=n=>'<svg viewBox="0 0 100 100">'+icons[n]+'</svg>'
-const wave='<div class=wave>'+[7,14,20,11,6].map((h,i)=>'<i style="height:'+h+'px;animation-delay:-'+i*.31+'s"></i>').join('')+'</div>'
+const wave='<div class=wave>'+[5,12,18,10,4].map(h=>'<i style="height:calc(2px + '+h+'px * var(--level,0))"></i>').join('')+'</div>'
 const el = sel => document.querySelector(sel)
 const tray = el('.tray'), input = el('input'), action = el('#action'), mark = el('#mark')
 const rail = el('.rail'), help = el('aside')
@@ -134,6 +133,10 @@ function explain(state) {
   help.hidden = false
   resize()
 }
+function meter(value) {
+  if (current?.id && !current.paused && action.style)
+    action.style.setProperty('--level',String(Number.isFinite(value) ? Math.min(1,Math.max(0,value)) : 0))
+}
 function render(state) {
   if (current?.key !== state.key) clearPanel()
   const changed = current?.paused !== state.paused || !current
@@ -149,6 +152,7 @@ function render(state) {
     el('footer button').innerHTML = control + label
     el('strong').textContent = state.paused ? 'Paused' : 'Live transcript'
   }
+  if (changed || state.level != null) meter(state.level)
   if (!state.id) {
     if (!help.hidden) explain(state)
     return
@@ -159,7 +163,7 @@ function render(state) {
   el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
   el('span').textContent = state.interim
   el('p').scrollTop = el('p').scrollHeight
-  if (sent && state.busy) { input.value = ''; sent = false }
+  if (sent && state.accepted === sent) { if (input.value.trim() === sent) input.value = ''; sent = false }
   if (!state.busy && state.answer) sent = false
   el('output').textContent = state.answer
   if (expanded) resize()
@@ -178,7 +182,7 @@ el('footer button:last-child').onclick = () => post({action:'stop'})
 el('form').onsubmit = event => {
   event.preventDefault()
   if (!input.value.trim() || sent || current.busy) return
-  sent = true
+  sent = input.value.trim()
   post({action:'ask',text:input.value.trim()})
 }
 document.onkeydown = e => {

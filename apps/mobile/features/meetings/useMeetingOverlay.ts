@@ -25,7 +25,7 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let pending: { msgId?: string; expires: number } | undefined;
-    let answer = "";
+    let answer = "", accepted = "";
     const tick = async () => {
       const live = meetings.getSnapshot().live;
       if ((live?.session.id ?? "") !== id || disposed) return;
@@ -33,22 +33,25 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
       const view = current.chat;
       if (pending) {
         const { msgId, expires } = pending;
-        const index = view.lines.findIndex(row => "id" in row && row.id === msgId);
+        const index = msgId ? view.lines.findIndex(row => "id" in row && row.id === msgId) : -1;
         const next = index >= 0 ? view.lines[index + 1] : undefined;
-        if (view.error || next || Date.now() > expires) {
-          answer = view.error || (next?.who === "tex" && (!next.replyTo || next.replyTo.id === msgId) && next.text) || "See the conversation in Tex.";
+        if ((!view.sending && view.error) || next || Date.now() > expires) {
+          answer = view.error || (!msgId && "Tex hasn’t confirmed delivery. Check the conversation before retrying.") || (next?.who === "tex" && (!next.replyTo || next.replyTo.id === msgId) && next.text) || "See the conversation in Tex.";
           pending = undefined;
         }
       }
       const session = live?.session;
       const state = {
-        id, capture: live?.localQueue ?? id, dark: current.dark, answer, busy: !!pending,
+        id, capture: live?.localQueue ?? id, dark: current.dark, answer, accepted, busy: !!pending,
         paused: session?.state === "paused",
         time: live ? clock(recordElapsedMs(live, Date.now())) : "",
         words: session?.transcript.slice(-4).map(part => part.text).join(" ").slice(-600) ?? "",
         interim: current.preview.slice(-600),
       };
-      const action = overlayAction(await panel(state), id);
+      // Capture binding and window wake can briefly race the first poll.
+      // A failed read is not a failed send. Keep tracking any accepted turn.
+      const frame = await panel(state).catch(() => null);
+      const action = overlayAction(frame, id);
       if (disposed || !action || (meetings.getSnapshot().live?.session.id ?? "") !== id) return;
       if (action.action === "start") {
         const event = "event" in action ? action.event : undefined;
@@ -60,6 +63,7 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
       if (action.action === "stop") await meetings.end();
       const latest = meetings.getSnapshot().live?.session;
       if ("text" in action && action.text && latest && !pending) {
+        accepted = "";
         const { chat, preview } = now.current;
         if (!chat.available || chat.phase !== "listed" || chat.sending || chat.busy || chat.unread) {
           answer = "Tex isn’t ready. Try again in a moment.";
@@ -71,14 +75,19 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
         pending = turn;
         answer = "Asking Tex…";
         chat.send(ask.text, {
-          accepted: msgId => { turn.msgId = msgId; },
-          files: [new File([ask.attachment], "live-transcript.txt", { type: "text/plain" })],
+          accepted: msgId => { if (pending === turn) { turn.msgId = msgId; accepted = ask.text; } },
+          files: [Object.assign(new Blob([ask.attachment], { type: "text/plain" }), { name: "live-transcript.txt" })],
           seen: { selection: ask.selection },
         });
       }
     };
     function poll() {
-      void tick().catch(() => { answer = "Couldn’t complete that. Try again."; pending = undefined; })
+      void tick().catch(() => {
+        if (pending && !pending.msgId) {
+          pending = undefined;
+          answer = "Tex couldn’t send the transcript. Your question is still here.";
+        } else if (!pending) answer = "Check the recording in Context to continue.";
+      })
         .finally(() => { if (!disposed) timer = setTimeout(poll, id ? 350 : 900); });
     }
     poll();

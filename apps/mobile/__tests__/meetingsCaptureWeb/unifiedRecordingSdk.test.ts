@@ -271,3 +271,26 @@ test("a visitor can retry the held final slice without touching signed-in storag
   expect(heard).toEqual(["retry"]);
   expect(spooledAudioCounts(visitor)[id]).toBeUndefined();
 });
+
+test("desktop streams intensity and replaceable speech only for the active take", async () => {
+  const host = shell();
+  Object.defineProperty(globalThis, "desktop", { configurable: true, value: Object.freeze({
+    ...host.bridge, recordingPreview: async () => ({ mic: "hello", system: "" }),
+  }) });
+  const levels: number[] = [], words: string[] = [];
+  const service = await createRecordings({ ...scope, onIntensity: sample => levels.push(sample.mic ?? 0) });
+  const take = await service.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+  take.subscribe(event => { if (event.type === "partial") words.push(event.text); });
+  host.emitLevel({ mic: 0.75, systemAudio: 0 });
+  await advance(500);
+  expect(levels).toEqual([0.75]);
+  expect(words).toEqual(["hello"]);
+  await take.pause();
+  host.emitLevel({ mic: 1, systemAudio: 0 });
+  await advance(500);
+  expect(words.at(-1)).toBe("");
+  expect(levels.at(-1)).toBe(0);
+  await take.stop();
+  host.emitLevel({ mic: 1, systemAudio: 0 });
+  expect(levels.at(-1)).toBe(0);
+});

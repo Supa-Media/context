@@ -201,7 +201,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
         report({ recoverable: true, message: event.reason === "storage" ? TAB_ONLY : NO_TRANSCRIBER });
       });
     },
-    async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; } },
+    async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; publishPreview(take.id, ""); } },
     async resume() { if (take && state === "paused") { await take.resume(); state = "recording"; } },
     async stop() {
       if (opening) {
