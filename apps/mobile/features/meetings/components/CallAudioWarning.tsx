@@ -83,7 +83,7 @@ export function CallAudioWarning({
         {!picker ? null : (
           <Text variant="rowSub" style={styles.hint}>
             {shareLink("Share call audio")}
-            {asking ? null : " and turn on Also share system audio."}
+            {asking ? null : ", with system audio on."}
           </Text>
         )}
         {!picker || !onMac() ? null : browser === "Chrome" ? (

@@ -74,19 +74,22 @@ describe("the keyboard does not take the End button with it", () => {
     return id;
   }
 
-  test("the page ends where the keyboard begins, with the meeting's row the last thing over it", async () => {
+  test("the page ends where the keyboard begins, with the recorder the last thing over it", async () => {
     /*
       The pad takes the keyboard as the page opens and it stays up, so End has
       to be over it. The page gives up the keyboard's room at its foot and the
-      row stands in the flow above that: the measurement is a phone's
+      bar's strip stands in the flow above that, laid over the last lines: the measurement is a phone's
       (`useKeyboardRoom`), and what is held here is the order.
     */
     const mounted = mount(createElement(OnPage, { meetingId: await recording() }));
     const page = field(mounted.container, "live-meeting");
     const foot = field(mounted.container, "meeting-foot");
     expect(foot.querySelector('[data-testid="meeting-end"]')).not.toBeNull();
-    expect(foot.parentElement).toBe(page);
-    expect(window.getComputedStyle(foot).position).not.toBe("absolute");
+    const strip = foot.parentElement!.parentElement!;
+    expect(strip.parentElement === page).toBe(true);
+    expect(window.getComputedStyle(strip).position).not.toBe("absolute");
+    // As tall as what it holds: Android gives a view no touch outside its parent.
+    expect(window.getComputedStyle(foot.parentElement!).height).toBe("88px");
     // With no keyboard, clear of the home indicator.
     expect(page.style.paddingBottom).toBe("34px");
     mounted.unmount();

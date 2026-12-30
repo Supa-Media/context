@@ -1,24 +1,21 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
-import { Text } from "../../design/components/Text";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
-import { space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
 import { meetings } from "../controller";
 import type { MeetingRecord } from "../record";
 import { continuationFromNote, destinationForNote, mayResume, meetingIdOf } from "../resume";
 import { ShowsMeeting } from "../shownMeeting";
 import type { MeetingSummary } from "../useMeetingSummary";
 import { useMeetingsSnapshot } from "../useMeetings";
-import { EndedFoot, LiveFoot } from "./MeetingFoot";
-import { NO_RING, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "./keepsPlace";
-import { NoteRecording } from "./noteRecording";
+import { FOOT_ROOM, LiveFoot, overFoot } from "./MeetingFoot";
+import { firstKey, NO_RING, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "./keepsPlace";
+import { NoteRecording, NoteResume, type ResumeOffer } from "./noteRecording";
 import { useOffersNoteSummary } from "./noteSummary";
 
-/** The open note, as the row at its foot needs it. */
+/** The open note, as carrying its meeting on needs it. */
 export interface FramedNote {
   readonly path: string;
   /** Its saved text: the meeting is the file, not what is being typed. */
@@ -28,10 +25,11 @@ export interface FramedNote {
 }
 
 /**
- * The meeting's row under an open note: how long it ran and Resume, or, once
- * it is picked back up, the same sound, clock, Pause and End the meeting's own
- * page has. "where is the resume state" (Dev, 2026-12-27): it is here, on the
- * note the meeting became, on a phone and a computer alike.
+ * What an open meeting note has over any other: Resume beside the facts under
+ * its title (`NoteResume`, drawn by `PropertyChips`), and, once it is picked
+ * back up, the same floating recorder the meeting's own page has. "where is
+ * the resume state" (Dev, 2026-12-27): it is here, on the note the meeting
+ * became, on a phone and a computer alike.
  *
  * It is around every note, meeting or not, so that one becoming a meeting or
  * starting to record never mounts the editor again and loses the caret. For
@@ -42,78 +40,77 @@ export function MeetingNoteFrame({ note, summary, wide, children }: { note: Fram
   const insets = useSafeAreaInsets();
   const room = useKeyboardRoom(root);
   const typing = useKeyboardUp() || room > 0;
-  const foot = useMeetingFoot(note, summary, wide);
-  const live = foot?.live === true;
+  const { live, offer } = useCarriedOn(note, summary);
+  const apart = live !== null && !wide && typing;
   useTakesPlace(note?.path ?? null, root);
-  // The keys' own place on the page, there whether or not they are, so one set can hand the keyboard to the next.
+  // The recorder's place on the page, there whether or not it is. End takes its own key away, and the note has the keyboard then.
   const keys = useRef<View | null>(null);
-  useKeysKeepPlace(keys, `${live} ${foot?.resumable === true}`);
+  useKeysKeepPlace(keys, live !== null, root);
+  // Resume is up beside the facts and goes as it starts: the keyboard that pressed it is left on Pause.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (live !== null && resumed.current && document.activeElement === document.body) firstKey(keys)?.focus({ preventScroll: true });
+    resumed.current = false;
+  }, [live !== null]);
+  const resume = offer === null ? null : { ...offer, onResume: () => {
+    resumed.current = Platform.OS === "web";
+    offer.onResume();
+  } };
   // Picked back up from the side panel, whose Resume goes as it starts: the note already here has the place, unless its own keys just took it.
-  useHoldsPlace(() => (live ? (root.current as unknown as HTMLElement | null) : null), String(live));
+  useHoldsPlace(() => (live === null ? null : (root.current as unknown as HTMLElement | null)), String(live !== null));
   useOffersNoteSummary(note?.path ?? null, summary, note?.canEdit === true);
 
-  // Recording, the row stays over the keyboard. Ended, it is out of the way of somebody writing.
-  const drawn = foot === null || (!live && typing && !wide) ? null : foot.row;
   return (
-    <View ref={root} {...TAKES_FOCUS} style={[styles.fill, styles.noRing, live && !wide && { paddingBottom: Math.max(room, insets.bottom) }]}>
-      {live ? <ShowsMeeting /> : null}
-      <NoteRecording.Provider value={live}>
-        <KeyboardRoomMade.Provider value={live && !wide}>
-          <View style={styles.fill}>{children}</View>
-        </KeyboardRoomMade.Provider>
+    <View ref={root} {...TAKES_FOCUS} style={[styles.fill, styles.noRing, live !== null && !wide && { paddingBottom: Math.max(room, insets.bottom) }]}>
+      {live === null ? null : <ShowsMeeting />}
+      <NoteRecording.Provider value={live !== null}>
+        <NoteResume.Provider value={resume}>
+          <KeyboardRoomMade.Provider value={live !== null && !wide}>
+            {/* A computer's editor keeps the line being typed over the bar (`footRoom`). A phone's scrolls to the keyboard's edge, so while it is up the bar has a strip of its own instead. */}
+            <View {...(live === null || apart ? {} : UNDER_BAR)} style={[styles.fill, apart && styles.underBar]}>{children}</View>
+          </KeyboardRoomMade.Provider>
+        </NoteResume.Provider>
       </NoteRecording.Provider>
-      <View ref={keys} style={drawn !== null && !live && !wide ? { paddingBottom: insets.bottom } : null}>
-        {drawn}
-      </View>
+      <View ref={keys} style={live === null ? null : overFoot}>{live === null ? null : <LiveFoot record={live} wide={wide} />}</View>
     </View>
   );
 }
 
+const UNDER_BAR = { dataSet: { footRoom: FOOT_ROOM } } as object;
+
 const sameWorkspace = (a: string | null | undefined, b: string) => a?.replace(/^@/, "") === b.replace(/^@/, "");
 
-function useMeetingFoot(note: FramedNote | null, summary: MeetingSummary | undefined, wide: boolean): { live: boolean; resumable?: boolean; row: ReactNode } | null {
+const NEITHER = { live: null, offer: null } as const;
+
+/** The meeting recording into this note now, or the way to carry its own on. */
+function useCarriedOn(note: FramedNote | null, summary: MeetingSummary | undefined): { live: MeetingRecord | null; offer: ResumeOffer | null } {
   const snapshot = useMeetingsSnapshot();
-  const styles = useThemedStyles(makeStyles);
   const [failed, setFailed] = useState<string | null>(null);
   const path = note?.path ?? null;
   const markdown = note?.markdown ?? "";
   const found = useMemo(() => (path === null ? null : continuationFromNote(path, markdown)), [path, markdown]);
-  if (note === null || !note.canEdit) return null;
+  if (note === null || !note.canEdit) return NEITHER;
 
   const { live } = snapshot;
-  if (live?.continues?.path === note.path && sameWorkspace(live.destination?.contextSlug, note.contextSlug)) return { live: true, row: <LiveFoot record={live} wide={wide} /> };
-  if (found === null) return null;
+  if (live?.continues?.path === note.path && sameWorkspace(live.destination?.contextSlug, note.contextSlug)) return { live, offer: null };
+  if (found === null) return NEITHER;
 
-  const { meetingId, offsetMs } = found.continues;
-  const coming = snapshot.records.find((record) => meetingIdOf(record) === meetingId && landing(record));
-  if (coming !== undefined) return { live: false, row: <EndedFoot recordedMs={offsetMs + coming.session.recordedMs} writing onResume={null} wide={wide} /> };
-  if (!mayResume({ records: snapshot.records, live, canContinue: snapshot.canContinue, meetingId })) return null;
+  const { meetingId } = found.continues;
+  const coming = snapshot.records.some((record) => meetingIdOf(record) === meetingId && landing(record));
+  // The part just ended is on its way into this note.
+  if (coming) return { live: null, offer: { onResume: () => {}, writing: true, failed: false } };
+  if (!mayResume({ records: snapshot.records, live, canContinue: snapshot.canContinue, meetingId })) return NEITHER;
 
-  const resume = () => {
+  const onResume = () => {
     setFailed(null);
     void meetings
       .continueMeeting({ continues: found.continues, title: found.title, destination: destinationForNote(note.contextSlug, note.path) })
       .then((id) => (id === null ? setFailed(note.path) : undefined), () => setFailed(note.path));
   };
-  return {
-    live: false,
-    resumable: true,
-    row: (
-      <>
-        {failed !== note.path ? null : (
-          <Text variant="rowSub" style={styles.failed} testID="meeting-resume-failed">
-            Couldn't start recording. Check that the microphone is allowed, and try again.
-          </Text>
-        )}
-        <EndedFoot recordedMs={offsetMs} writing={summary?.pending === true} onResume={resume} wide={wide} />
-      </>
-    ),
-  };
+  return { live: null, offer: { onResume, writing: summary?.pending === true, failed: failed === note.path } };
 }
 
 /** Ended, and on its way into the note. */
 const landing = (record: MeetingRecord) => record.session.state === "finalizing";
 
-const styles = StyleSheet.create({ fill: { flex: 1, minHeight: 0 }, noRing: NO_RING });
-
-const makeStyles = (colors: Colors) => StyleSheet.create({ failed: { paddingHorizontal: space.x5, paddingVertical: space.x2, color: colors.warnText } });
+const styles = StyleSheet.create({ fill: { flex: 1, minHeight: 0 }, noRing: NO_RING, underBar: { paddingBottom: FOOT_ROOM } });
