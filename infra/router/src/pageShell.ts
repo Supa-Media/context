@@ -9,7 +9,7 @@
  */
 
 const LOOK = "/static/public";
-const LOOK_FILE = /^\/static\/public\/(?:style\.css|page\.js|art\/[a-z0-9-]+\.svg)$/;
+const LOOK_FILE = /^\/static\/public\/(?:(?:style|narrow)\.css|page\.js|art\/[a-z0-9-]+\.svg)$/;
 /** The faces the pages are set in, and the sheets that name them. */
 const FACE_FILE = /^\/(?:libron\.css|context-fonts\.css|(?:Libron|InstrumentSans|JetBrainsMono)-[A-Za-z-]+\.woff2)$/;
 
@@ -21,7 +21,8 @@ export function isPageLookFile(pathname: string): boolean {
 export const PAGE_STYLES =
   '<link rel="stylesheet" href="/context-fonts.css">\n' +
   '<link rel="stylesheet" href="/libron.css">\n' +
-  `<link rel="stylesheet" href="${LOOK}/style.css">`;
+  `<link rel="stylesheet" href="${LOOK}/style.css">\n` +
+  `<link rel="stylesheet" href="${LOOK}/narrow.css" media="(max-width: 1100px)">`;
 
 export const PAGE_NAV =
   '<nav class="nav" aria-label="Context"><a class="brand" href="/" aria-label="Context">Context<i aria-hidden="true"></i></a>' +

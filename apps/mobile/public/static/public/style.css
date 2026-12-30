@@ -1,7 +1,7 @@
 /*
   The look of every plain public page the router serves (infra/router/src/pageShell.ts) and of the two legal
   documents: Guides and each guide, /mcp, /claude, /agents, /grokbot, /shared-ai-memory, /writing and "Nothing here".
-  Light only, as approved by Dev2 on 2026-12-29. The faces come from /libron.css and /context-fonts.css.
+  Light only, as approved by Dev2 on 2026-12-29. The narrower screens are in narrow.css. The faces come from /libron.css and /context-fonts.css.
 */
 :root {
   --blue: #2a45cf;
@@ -218,9 +218,6 @@ h1 {
   border-radius: 14px;
   overflow: hidden;
   color: var(--ink);
-}
-.card.wide {
-  grid-column: span 2;
 }
 .card:hover {
   text-decoration: none;
@@ -556,306 +553,6 @@ code {
 .steps .code {
   margin: 12px 0 10px;
 }
-@media (max-width: 1100px) {
-  .ahead {
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 40px;
-  }
-  .ahead .pic {
-    height: 260px;
-    padding: 32px;
-  }
-  .ahead h1 {
-    font-size: 44px;
-  }
-  .cols {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-  .feature {
-    grid-template-columns: 1fr 340px;
-  }
-  .feature .pic img {
-    width: 210px;
-  }
-  .feature .words {
-    padding: 40px;
-  }
-  .feature h2 {
-    font-size: 38px;
-  }
-}
-@media (max-width: 879px) {
-  .wrap {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-  .nav {
-    height: 64px;
-    padding: 0 20px;
-    gap: 20px;
-  }
-  .nav .mac {
-    display: none;
-  }
-  h1 {
-    font-size: 46px;
-  }
-  .top {
-    padding-top: 28px;
-  }
-  .top p {
-    font-size: 18px;
-    margin-top: 12px;
-  }
-  .topics {
-    flex-wrap: nowrap;
-    gap: 22px;
-    margin: 20px -20px 0;
-    padding: 0 26px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .topics button {
-    flex: none;
-    font-size: 16px;
-  }
-  .feature {
-    display: flex;
-    flex-direction: column-reverse;
-    margin-top: 16px;
-  }
-  .feature .pic {
-    height: 220px;
-  }
-  .feature .pic img {
-    width: 136px;
-  }
-  .feature .words {
-    align-self: auto;
-    padding: 4px 24px 28px;
-  }
-  .feature h2 {
-    font-size: 32px;
-  }
-  .feature p {
-    font-size: 17px;
-    margin-top: 10px;
-  }
-  .feature .meta {
-    margin-top: 20px;
-  }
-  .topic {
-    padding-top: 52px;
-  }
-  .topic header h2 {
-    font-size: 26px;
-  }
-  .topic header p {
-    font-size: 16px;
-  }
-  .grid {
-    display: block;
-    margin-top: 18px;
-  }
-  .card + .card {
-    margin-top: 16px;
-  }
-  .card .pic {
-    height: 180px;
-    padding: 24px;
-  }
-  .card .body {
-    padding: 18px 20px;
-  }
-  .card h3 {
-    font-size: 21px;
-  }
-  .ahead {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 28px;
-    padding-top: 4px;
-  }
-  .ahead.plain {
-    padding-top: 20px;
-  }
-  .ahead h1 {
-    font-size: 38px;
-  }
-  .ahead p {
-    font-size: 18px;
-    margin-top: 14px;
-  }
-  .ahead .meta {
-    margin-top: 14px;
-  }
-  .ahead .pic {
-    height: 220px;
-    padding: 28px;
-  }
-  .cols {
-    display: block;
-    padding-top: 40px;
-  }
-  .toc {
-    display: none;
-  }
-  .text {
-    font-size: 18px;
-  }
-  .text h2 {
-    font-size: 25px;
-  }
-  .text > * + h2 {
-    margin-top: 44px;
-  }
-  .text h3 {
-    font-size: 18px;
-  }
-  code {
-    font-size: 15px;
-  }
-  .code pre {
-    padding: 8px 8px 8px 16px;
-    gap: 12px;
-  }
-  .code pre code {
-    font-size: 14px;
-  }
-  .code button {
-    height: 44px;
-  }
-  .creed strong {
-    font-size: 23px;
-  }
-  .steps li {
-    padding-left: 40px;
-  }
-  .steps li::before {
-    font-size: 30px;
-  }
-  .folders li {
-    grid-template-columns: 26px 1fr;
-    gap: 0 14px;
-  }
-  .folders img {
-    grid-row: 1/3;
-    align-self: start;
-    margin-top: 1px;
-  }
-  .folders p {
-    grid-column: 2;
-  }
-  .btn {
-    width: 100%;
-  }
-  .keep {
-    padding-top: 64px;
-  }
-  .foot {
-    margin-top: 64px;
-    padding: 0 20px 40px;
-    gap: 0 24px;
-  }
-  .lost h1 {
-    font-size: 40px;
-  }
-}
-@media (max-width: 1100px) and (min-width: 880px) {
-  .card h3 {
-    font-size: 20px;
-  }
-  .card .body {
-    padding: 18px 20px;
-  }
-}
-@media (max-width: 879px) {
-  .topics {
-    flex-wrap: wrap;
-    gap: 0 12px;
-    margin: 16px -6px 0;
-    padding: 0 6px;
-  }
-  .topics button {
-    font-size: 15px;
-    min-width: 36px;
-    text-align: left;
-  }
-  .topics button[aria-pressed="true"] {
-    min-width: 44px;
-    margin: 0 -6px;
-    text-align: center;
-  }
-  .steps p > a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    margin: -10px 0;
-  }
-  .steps .code + p > a {
-    margin: 0;
-  }
-}
-@media (max-width: 879px) and (min-width: 600px) {
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 20px;
-  }
-  .grid.n3 .card:first-child {
-    grid-column: span 2;
-  }
-  .card + .card {
-    margin-top: 0;
-  }
-  .keep .grid .card:first-child {
-    grid-column: span 2;
-  }
-}
-@media (max-width: 599px) {
-  .grid .card + .card {
-    flex-direction: row;
-    margin-top: 0;
-    border-width: 1px 0 0;
-    border-radius: 0;
-    padding: 20px 0;
-    gap: 16px;
-  }
-  .grid .card + .card:nth-child(2) {
-    margin-top: 4px;
-    border-top: 0;
-  }
-  .grid .card + .card .pic {
-    flex: none;
-    width: 104px;
-    height: 104px;
-    padding: 12px;
-    border-radius: 10px;
-  }
-  .grid .card + .card .body {
-    padding: 0;
-  }
-  .grid .card + .card h3 {
-    font-size: 19px;
-  }
-  .grid .card + .card p {
-    margin-top: 4px;
-    font-size: 15px;
-  }
-  .grid .card + .card .meta {
-    padding-top: 8px;
-    margin-top: 0;
-  }
-}
-@media (max-width: 599px) {
-  .steps .code {
-    margin-left: -40px;
-  }
-  .steps .code pre {
-    gap: 8px;
-  }
-}
 
 .nav .mac {
   min-height: 40px;
@@ -884,22 +581,6 @@ code {
 }
 .qs a {
   color: var(--blue);
-}
-@media (max-width: 699px) {
-  .qs {
-    grid-template-columns: 1fr;
-    gap: 24px;
-    margin-top: 18px;
-  }
-  .foot a.end {
-    margin-left: 0;
-  }
-}
-
-@media (max-width: 699px) {
-  .feature .pic {
-    height: 200px;
-  }
 }
 
 /* Start here: the homepage's blue, and a tumble of notes that ends as one tidy row */
@@ -959,33 +640,6 @@ code {
 .blue .cols {
   padding-top: 72px;
 }
-@media (max-width: 699px) {
-  .hero {
-    padding: 16px 20px 36px;
-  }
-  .hero h1 {
-    font-size: 54px;
-  }
-  .hero p {
-    font-size: 19px;
-    margin-top: 14px;
-  }
-  .pile {
-    gap: 10px;
-    margin: 64px auto 20px;
-  }
-  .pile img {
-    flex-basis: 64px;
-  }
-  .pile img:nth-child(3),
-  .pile img:nth-child(6),
-  .pile img:nth-child(8) {
-    display: none;
-  }
-  .blue .cols {
-    padding-top: 36px;
-  }
-}
 
 .topics .swipe {
   animation: swipe 1s cubic-bezier(0.2, 0, 0, 1);
@@ -1007,13 +661,6 @@ code {
 
 .pile {
   cursor: pointer;
-}
-@media (max-width: 699px) {
-  .qs a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
 }
 
 .text table {
@@ -1044,13 +691,9 @@ code {
 .btn.ios {
   display: none;
 }
-@media (max-width: 699px) {
-  .btn.mac {
-    display: none;
-  }
-  .btn.ios {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
+
+/* The bar and the top of Start here are the focus ring's own blue. */
+.blue .nav a:focus-visible,
+.hero a:focus-visible {
+  outline-color: var(--white);
 }

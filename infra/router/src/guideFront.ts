@@ -125,7 +125,9 @@ ${names.map(topicSection).join("\n")}
 
 function keepReading(path: string, topic: TopicName | null): string {
   const near = CARDS.filter((entry) => (topic === null ? AFTER_START.includes(entry.path) : entry.topic === topic));
-  const cards = [...near, ...CARDS.filter((entry) => !near.includes(entry))].filter((entry) => entry.path !== path).slice(0, 3);
+  const others = CARDS.filter((entry) => !near.includes(entry));
+  // A topic with too few of its own is filled from Things to make first.
+  const cards = [...near, ...others.filter((entry) => entry.topic === "make"), ...others.filter((entry) => entry.topic !== "make")].filter((entry) => entry.path !== path).slice(0, 3);
   return `<section class="wrap topic keep"><header><h2>Keep reading</h2></header><div class="grid">${cards.map(card).join("")}</div></section>`;
 }
 

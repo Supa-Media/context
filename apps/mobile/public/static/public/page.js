@@ -7,7 +7,6 @@
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "Copy";
-    button.setAttribute("aria-label", "Copy");
     button.onclick = async () => {
       try {
         await navigator.clipboard.writeText(block.querySelector("code").textContent.trim());
