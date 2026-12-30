@@ -78,3 +78,17 @@ test('switched on, a write sends in the background and the alarm does not send b
   await w.background[0];
   assert.equal(w.store.mirrorSending(), false);
 });
+
+test("a past retry does not spin the alarm while a new background send is running", async () => {
+  const w = owing({ CONTEXT_MIRROR_WAITUNTIL: 'on' });
+  await w.store.mirrorSoon();
+  w.finish({ done: false });
+  await w.background[0];
+  const retry = w.store.retry.failed(Date.now() - 90_000);
+  assert.ok(retry < Date.now());
+  await w.store.mirrorSoon();
+  assert.equal(w.store.mirrorSending(), true);
+  assert.equal(w.store.due.isDue("mirror", Date.now()), false);
+  w.finish({ done: true });
+  await w.background[1];
+});

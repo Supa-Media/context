@@ -171,7 +171,6 @@ CONTEXT_BATCH_READS = "on"
 # Built in production first, from December 24, 2026.
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
-# SUPA-93: "on" sends the Convex copy from waitUntil; off by default (src/workspaceStore/mirrorSchedule.js).
 CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
@@ -621,13 +620,11 @@ workers_dev = true
 
 [env.staging.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
-# Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"
@@ -836,13 +833,11 @@ workers_dev = true
 # Preview QA only (docs/decisions/data-and-metrics/usage-source.md): the usage source names the seeded fixture workspace Lumio (alpha owner, fixture data only), never `supa`.
 USAGE_WORKSPACE = "lumio"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
-# Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"

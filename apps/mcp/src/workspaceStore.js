@@ -425,7 +425,7 @@ export class WorkspaceStore {
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (retry.at() ?? mirrorSender?.wake() ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (mirrorSender?.wake() ?? retry.at() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
