@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CoreAudio
 import WebKit
 
@@ -53,6 +54,10 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     var call = false
     var ignored = ""
     var lastFrame = ""
+    var dragOrigin: NSPoint?
+    var anchor: NSPoint?
+    var panelHeight: Double = 80
+    var settingsPane = "Privacy_Microphone"
 
     func create() {
         let config = WKWebViewConfiguration()
@@ -67,7 +72,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.hidesOnDeactivate = false
-        window.isMovableByWindowBackground = true
+        window.isMovableByWindowBackground = false
         window.sharingType = .none
         view = web
         web.loadHTMLString(panelHTML, baseURL: nil)
@@ -77,6 +82,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
+        dragOrigin = nil
         lastFrame = ""
         webView.loadHTMLString(panelHTML, baseURL: nil)
     }
@@ -84,25 +90,44 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let data = message.body as? [String: Any],
               !key.isEmpty, data["key"] as? String == key else { return }
-        if let height = data["height"] as? Double {
+        if let phase = data["drag"] as? String {
+            if phase == "move", let dx = data["dx"] as? Double, let dy = data["dy"] as? Double {
+                let origin = dragOrigin ?? window.frame.origin
+                dragOrigin = origin
+                // WebKit screen Y grows down. AppKit screen Y grows up.
+                window.setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y - dy))
+            } else if phase == "end" {
+                anchor = NSPoint(x: window.frame.maxX, y: window.frame.maxY)
+                dragOrigin = nil
+                resize(panelHeight)
+            }
+        } else if data["action"] as? String == "settings" {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + settingsPane) {
+                NSWorkspace.shared.open(url)
+            }
+        } else if let height = data["height"] as? Double {
             resize(height)
         } else if data["action"] as? String == "dismiss" {
             ignored = key
             window.orderOut(nil)
         } else if pending == nil {
+            if data["action"] as? String == "start" || data["action"] as? String == "open" {
+                NSApp.activate(ignoringOtherApps: true)
+            }
             pending = data
         }
     }
 
     func resize(_ height: Double) {
-        let frame = window.frame
-        let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? frame
+        panelHeight = height
+        guard dragOrigin == nil, let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
         let width: CGFloat = height > 80 ? 360 : 44
-        let right = key.isEmpty ? visible.maxX - 24 : frame.maxX
-        let top = key.isEmpty ? visible.maxY - 40 : frame.maxY
-        window.setFrame(NSRect(x: max(visible.minX, min(right, visible.maxX) - width),
-                               y: max(visible.minY, min(top, visible.maxY) - height),
-                               width: width, height: min(450, max(80, height))), display: true)
+        let h = min(450, max(80, height))
+        let corner = anchor ?? NSPoint(x: visible.maxX - 24, y: visible.maxY - 40)
+        let frame = NSRect(x: max(visible.minX, min(corner.x, visible.maxX) - width),
+                           y: max(visible.minY, min(corner.y, visible.maxY) - h),
+                           width: width, height: h)
+        if window.frame != frame { window.setFrame(frame, display: true) }
     }
 
     func draw(_ data: [String: Any]) -> UnsafeMutablePointer<CChar>? {
@@ -132,6 +157,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         let next = id.isEmpty ? (recording || ignored == offer ? "" : offer) : "live:" + id
         if next != key {
             pending = nil
+            dragOrigin = nil
             window.orderOut(nil)
             if next.isEmpty {
                 view?.evaluateJavaScript("clearPanel()", completionHandler: nil)
@@ -144,6 +170,9 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         }
         guard !key.isEmpty, let web = view, ready else { return nil }
         var state = live ?? [:]
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        state["denied"] = mic == .denied || mic == .restricted
+        settingsPane = state["limited"] as? String == "system" ? "Privacy_ScreenCapture" : "Privacy_Microphone"
         state["key"] = key
         state["id"] = id
         state["dark"] = data["dark"] as? Bool ?? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
