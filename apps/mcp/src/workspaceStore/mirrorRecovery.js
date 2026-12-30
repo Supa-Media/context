@@ -74,7 +74,26 @@ export function mirrorInventory(store, copy) {
     const raw = access.set();
     if (raw == null) return refuse("noAccessSet");
     failure = "objectAccess";
-    const held = verified({ ...raw, chatHomes: access.chatHomes() });
+    const current = { ...raw, chatHomes: access.chatHomes() };
+    // These reasons explain refusals only. Keep strict validation for both
+    // snapshots, even if the legacy metadata flags appear unnecessary.
+    if (copy?.explain === true) {
+      if (typeof current.accounts !== "boolean" || typeof current.sealsChats !== "boolean" ||
+          !Number.isSafeInteger(current.version) || current.version < 0 || !Array.isArray(current.pending)) return refuse("objectHeader");
+      if (current.moving !== 0) return refuse("objectMoving");
+      if (current.sealsChats && current.chatHomes == null) return refuse("objectChatHomes");
+      if (current.granters !== true || current.dated !== true) {
+        // Distinguish the case where neither snapshot has grants, without
+        // assuming anything about incomplete rows or a malformed copy.
+        const normalized = checkAccessSet(current);
+        const old = checkAccessSet(copy.access);
+        const noGrants = [normalized, old].every(set => set.rows.every(row => row.grantees.length === 0));
+        if (current.granters !== true && current.dated !== true) return refuse(noGrants ? "bothEmpty" : "bothWithGrants");
+        if (current.granters !== true) return refuse(noGrants ? "grantorsEmpty" : "grantorsWithGrants");
+        return refuse(noGrants ? "datesEmpty" : "datesWithGrants");
+      }
+    }
+    const held = verified(current);
     failure = "copyAccess";
     const old = verified(copy.access);
     failure = "invalidSnapshot";

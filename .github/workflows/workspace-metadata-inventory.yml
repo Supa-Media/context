@@ -42,6 +42,8 @@ jobs:
           fields = (
               "otherHome", "behind", "outbox", "sizeLimit", "noAccessSet", "objectAccess",
               "copyAccess", "invalidSnapshot", "copyRead", "doorFailure", "unknownReport",
+              "objectHeader", "objectMoving", "objectChatHomes", "bothEmpty", "bothWithGrants",
+              "grantorsEmpty", "grantorsWithGrants", "datesEmpty", "datesWithGrants",
               "checked", "workspaces", "incompleteCopy", "unverified", "changed",
               "rows_missing", "rows_extra", "rows_changed",
               "settings_missing", "settings_extra", "settings_changed",

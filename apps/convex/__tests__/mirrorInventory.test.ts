@@ -100,10 +100,10 @@ test("unrecognized failure categories never become public keys", async () => {
   await putOnObject(t, ws);
   vi.stubEnv("GATEWAY_SECRET", "test-secret");
   vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
-  for (const reason of ["outbox", "private/path"]) {
+  for (const reason of ["outbox", "datesEmpty", "bothWithGrants", "private/path"]) {
     vi.stubGlobal("fetch", async () => Response.json({ served: false, reason }));
     const page = await t.action(parity, { inventoryAll: true });
-    expect(page).toMatchObject({ inventory: { checked: 0, unverified: 1, [reason === "outbox" ? reason : "unknownReport"]: 1 } });
+    expect(page).toMatchObject({ inventory: { checked: 0, unverified: 1, [reason === "private/path" ? "unknownReport" : reason]: 1 } });
     expect(JSON.stringify(page)).not.toContain("private/path");
   }
 });
