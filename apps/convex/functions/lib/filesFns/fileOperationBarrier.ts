@@ -402,6 +402,7 @@ export async function runFileOperationHandler(
   // returned, and not passed to `lib/fileOps.ts`, which only ever sees the
   // store.
   let store: FileStore;
+  const announcement = { workspaceId: args.workspaceId, scope: args.scope, factsInObject: false };
   // The owner's Download of old copies reads each at the key its row names, a pinned path included, so past the id layer (`lib/oldCopies/folders.ts`).
   let keyStore: FileStore | null = null;
   // A note under a chat's home is kept in that chat's object, so the ticket and the store name it (`chatHomePaths.ts`).
@@ -434,6 +435,7 @@ export async function runFileOperationHandler(
       links: args.operation.kind === "repairLinks",
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
+    announcement.factsInObject = routing.home === "object";
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
@@ -510,7 +512,7 @@ export async function runFileOperationHandler(
     const written = recordWrites(store);
     const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
     const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, expire: args.operation.expire });
-    if (written.size > 0) await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
+    if (written.size > 0) await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     return result;
   }
 
@@ -533,7 +535,7 @@ export async function runFileOperationHandler(
     attachTreeListing(ctx, args.workspaceId, store);
     const result = await runGoogleForwardSync(ctx, store, forwardSyncJob);
     if (written.size > 0) {
-      await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
+      await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     }
     return result;
   }
@@ -636,7 +638,7 @@ export async function runFileOperationHandler(
 
   const indexChange = indexChangeOf(args.operation as FileOperation, result);
   const landedChange = treeChange ?? treeChangeOfResult(args.operation as FileOperation, result);
-  await announceTreeChange(ctx, store, args, landedChange, result, privacyBefore, indexChange?.written);
+  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore, indexChange?.written);
   await followPlaces();
 
   /*
