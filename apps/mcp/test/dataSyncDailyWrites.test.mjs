@@ -66,5 +66,23 @@ test("the cycle resets on the 20th, estimates excess operations, revises depende
   assert.equal(revised.find(r => r.day === "2026-11-21").overage, "0");
   assert.equal(revised.find(r => r.day === "2026-11-23").cyclewrites, "1000006");
   assert.equal(revised.find(r => r.day === "2026-11-23").cyclereads, "2000010");
-  assert.equal(operationTotals([{ day: "2026-11-20", writes: "1" }], [rows[2]])[0].overage, "");
+  assert.equal(operationTotals([{ day: "2026-11-20", writes: "1" }], [rows[2]])[1].overage, "");
+});
+
+test("source dates match trimmed sheet keys and ambiguous dates are refused", async () => {
+  const { operationTotals } = await import("../src/data/sync/usageAppSheets.js");
+  const held = { day: "2026-11-20 ", writes: "42", reads: "20" };
+  const corrected = { day: "2026-11-20", writes: "99999", reads: "22" };
+  const rows = operationTotals([held], [corrected]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].cyclewrites, "99999");
+  assert.throws(() => operationTotals([held, corrected], []), /Duplicate/);
+});
+
+test("missing historical inputs clear previous estimates including that day", async () => {
+  const { operationTotals } = await import("../src/data/sync/usageAppSheets.js");
+  const history = [{ day: "2026-11-20", writes: "50000001", reads: "", cyclewrites: "50000001", cyclereads: "5000", overage: "0.000001" }];
+  const rows = operationTotals(history, [{ day: "2026-11-21", writes: "1", reads: "9" }]);
+  assert.deepEqual(rows.map(({ cyclewrites, cyclereads, overage }) => [cyclewrites, cyclereads, overage]), [["", "", ""], ["", "", ""]]);
+  assert.equal(rows[0].writes, "50000001");
 });

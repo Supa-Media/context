@@ -65,9 +65,11 @@ export async function requestedReports({ client, ownersOnly, reports, pathOf, ro
  * observation. A gap leaves the estimate unknown until the next cycle.
  */
 export function operationTotals(history, fresh) {
-  const days = new Map(history.map(row => [row.day, row]));
+  // Match mergeSynced's day key exactly. Reject duplicate keys before any
+  // correction can silently discard a handwritten column from another row.
+  const days = new Map(history.map(row => [String(row.day ?? "").trim(), row]));
   if (days.size !== history.length) throw new Error("Duplicate observation date");
-  for (const row of fresh) days.set(row.day, row);
+  for (const row of fresh) days.set(row.day.trim(), row);
   const observations = [];
   let reads = 0;
   let writes = 0;
@@ -83,13 +85,14 @@ export function operationTotals(history, fresh) {
     previous = time;
     if (!/^\d+$/.test(row.reads) || !/^\d+$/.test(row.writes)) {
       complete = false;
+      observations.push({ ...row, day, cyclewrites: "", cyclereads: "", overage: "" });
       continue;
     }
     reads += Number(row.reads);
     writes += Number(row.writes);
     if (!Number.isSafeInteger(reads) || !Number.isSafeInteger(writes)) complete = false;
     const overage = (Math.max(0, writes - 50000000) * 1000 + Math.max(0, reads - 25000000000)) / 1e9;
-    observations.push({ ...row, cyclewrites: complete ? String(writes) : "", cyclereads: complete ? String(reads) : "", overage: complete ? String(overage) : "" });
+    observations.push({ ...row, day, cyclewrites: complete ? String(writes) : "", cyclereads: complete ? String(reads) : "", overage: complete ? String(overage) : "" });
   }
   return observations;
 }
