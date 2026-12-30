@@ -117,7 +117,8 @@ test("each way of needing an app is found", () => {
     'import { x } from "@context/projects";', 'export * from "@context/projects/manifest";',
     'const x = require("../../../packages/projects/save.js");', 'await import("../../../packages/projects/save.js");',
     'type A = import("@context/projects").ProjectDiagnosis;',
-    'jest.mock("@context/projects");', 'require.resolve("@context/projects/manifest")',
+    // Built from parts, so this file isn't found by its own search.
+    ...["jest.mock", "jest.requireActual", "require.resolve"].map(call => call + '("@context/projects/manifest")'),
   ]) assert.ok(needsApp(file, code, "projects"), code);
   for (const code of ['import { x } from "./projects/lifecycle";', '// from "@context/projects"', 'import x from "@context/projects-other";']) {
     assert.ok(!needsApp(file, code, "projects"), code);
