@@ -41,6 +41,7 @@
  */
 
 import { ERRORS, ROUTES, isMeetingId } from "../../../../packages/meetings/src/protocol.js";
+import { factJobs } from "../tree/facts.js";
 import { renderMeetingNote } from "../../../../packages/meetings/src/note.js";
 import {
   isMeetingNotePath,
@@ -622,20 +623,9 @@ async function replaceNotes(request, store, id, tier) {
 async function finalizeSession(request, store, session, id, publishNote) {
   const body = await readJsonBody(request);
 
-  /*
-    Resolved before anything is read or written, so a bad folder costs no
-    storage operation and the answer says the same thing on every path out of
-    this handler — including the already-complete one, where the folder could
-    not have been honoured anyway.
-  */
+  // Validate before claiming. A null or absent folder asks for the default.
   const folder = normalizeMeetingFolder(body.folder);
   const folderRejected = folder === null;
-  /*
-    Whether this request asked for a folder at all. `null` is what a JSON body
-    sends for "no value" and `normalizeMeetingFolder` reads it as the default,
-    so neither it nor an absent key counts as naming one — and a finalize that
-    named nothing is never told its folder was not used.
-  */
   const namedFolder = body.folder !== undefined && body.folder !== null;
 
   let alreadyComplete = null;
@@ -671,12 +661,18 @@ async function finalizeSession(request, store, session, id, publishNote) {
       return assertSessionWithinLimits(fold(next, { type: "empty", at, reason: emptyReasonFrom(body, next) }));
     }
     if (!next.notePath) {
+      // Native Mac finalizes without a folder. Resolve only a new claim,
+      // in the owner's personal workspace, through the live tree.
+      let destination = folder;
+      if ((!namedFolder || folderRejected) && session.workspaceKind === "personal" &&
+          session.scope === "private" && session.role === "owner" && typeof store.treeFacts === "function") {
+        const facts = await factJobs(store);
+        if (!facts) throw new MeetingRefusal(503, "unavailable", "meeting destination unavailable");
+        if (facts.jobs.meetings === "meetings") destination = "meetings";
+      }
       let candidate;
       try {
-        // A refused folder is already `null` here, and `undefined` is what
-        // `meetingNotePath` reads as "the default" — so the fallback is the
-        // absence of an argument rather than a second spelling of the constant.
-        candidate = meetingNotePath(next, { folder: folderRejected ? undefined : folder });
+        candidate = meetingNotePath(next, { folder: destination ?? undefined });
       } catch {
         // The path is derived from `startedAt`, and a record whose timestamp
         // somebody edited by hand cannot produce one. That is a refusal the

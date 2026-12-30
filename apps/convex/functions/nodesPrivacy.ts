@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { scaffoldMeetings, monthResult } from "./lib/workspaces/meetingMonths";
 import { firstMeetingsFolder } from "./lib/workspaces/firstMeetingsFolder";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
@@ -173,9 +174,11 @@ export const scaffoldFolderDefaults = internalMutation({
     folders: v.array(v.string()),
     attempt: v.number(),
     freshLayout: v.optional(v.boolean()),
+    meetingMonths: v.optional(v.object({ dryRun: v.boolean(), publish: v.boolean() })),
   },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout }): Promise<null> => {
+  returns: v.union(v.null(), monthResult),
+  handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout, meetingMonths }) => {
+    if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.dryRun, meetingMonths.publish);
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
