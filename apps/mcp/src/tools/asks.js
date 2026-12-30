@@ -104,7 +104,16 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
       return result?.ok ? toolText(JSON.stringify(result)) : toolError(BUSY);
     }
     const result = await store.objectBots.position("withdrawals", { by: userId, human: true, as: args.on ? "on" : "off", to: args.on ? args.withdrawals : null });
-    return result?.ok ? toolText(JSON.stringify(result)) : toolError("Could not change your preference. Check your current EA's mail name.");
+    if (result?.ok) return toolText(JSON.stringify(result));
+    if (!result) return toolError(BUSY);
+    const reason = new Map([
+      ["holder", "Your account holds no human position here."],
+      ["assignment", "Check your position handle and chart mail grant."],
+      ["card", "Your assistant setting does not resolve to an eligible bot on your person card."],
+      ["position", "Your assistant has no matching bot position in this chart."],
+      ["reports", "Your assistant holds multiple positions without a unique direct reporting line."],
+    ]).get(result.error);
+    return toolError(reason ?? "Could not change your preference. Check your current EA's mail name.");
   }
   if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
   if (args.op === "later") return await putOff(store, reader, args);

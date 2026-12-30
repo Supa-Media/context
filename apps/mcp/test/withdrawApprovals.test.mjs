@@ -108,6 +108,7 @@ test("a delegate's second role outside the reporting line cannot select or displ
     await w.put("organization/positions/other/about.md", `---\nkind: bot\npos: 4\nactor: atlas\nreports_to: ${parent}\ntitle: Other\n---\n`);
     const answer = await w.tool("noraAi", "asks", { context: "@team", op: "teach", on: true, withdrawals: "atlas" });
     assert.equal(answer.isError, parent === "pos-1", answer.text);
+    if (parent === "pos-1") assert.match(answer.text, /unique direct reporting line/);
     assert.deepEqual(w.team.sql.exec("SELECT assistant FROM ws_ask_delegates").toArray().map(s => s.assistant), parent === "pos-1" ? [] : ["pos-2"]);
   }
 });
