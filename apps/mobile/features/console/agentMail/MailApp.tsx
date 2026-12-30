@@ -126,7 +126,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   });
   const { people } = state;
   const acts = useAskActs(store, state.asks, ports.me, ports.now);
-  const turns = useTurns(store, state.asks, ports.now);
+  const turns = useTurns(store, state, ports.now);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
@@ -445,7 +445,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         narrow={stacked}
         picks={topicPicks}
         find={{ ...doneFind, toggle: () => (setClosedShown({ ...closedShown, [place.chat]: true }), doneFind.toggle()) }}
-        {...topicActs(store, acts, topicPicks, place.chat, turns)}
+        {...topicActs(store, acts, topicPicks, place.chat)}
         wanted={acts.next?.ask ?? null}
         onArrived={acts.arrived}
         turns={turns}
@@ -553,7 +553,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       <ThreadPane
         key={open.thread}
         held={state.mail[open.thread]}
-        back={state.asks.sections?.later.find((each) => each.thread === open.thread)?.back_at ?? null}
+        back={state.asks.sections?.later.find((each) => each.thread === open.thread)?.back_at ?? state.mail[open.thread]?.thread?.back_at ?? null}
         parties={open.parties}
         me={ports.me}
         people={people}
@@ -579,7 +579,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         grouped={groupRow?.group !== undefined || newGroupOf(open.chat) !== null || state.mail[open.thread]?.thread?.group !== undefined}
         onClose={(how) => (acts.markDone([open.thread], open.chat, chat, how), hide())}
         onCant={(why) => acts.cant(open.thread, open.chat, chat, why, hide)}
-        menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
+        menu={<OpenTopicMenu ports={ports} store={store} acts={acts} open={open} yours={yours} onGone={hide} />}
         chatMuted={groupRow?.muted === true}
         foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}
         offline={ports.offline}

@@ -193,6 +193,8 @@ export class Wire {
       count: count(each.count),
       unread: each.unread === true,
       ...(each.muted === true ? { muted: true as const } : {}),
+      ...(each.archived === true ? { archived: true as const } : {}),
+      ...(timeOf(each.back_at) === null ? {} : { back_at: timeOf(each.back_at)! }),
       closed_by: this.id(each.closed_by),
       reason: word(each.reason),
       ...answeredOf(each),

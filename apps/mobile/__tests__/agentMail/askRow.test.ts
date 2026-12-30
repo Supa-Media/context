@@ -596,18 +596,17 @@ describe("Later", () => {
     expect(heads()[0]).toBe("Your turn 3");
     expect(chats).toBeGreaterThan(0);
   });
-  test("a topic that is the reader's turn has Later on its row, and says when it is back; any other has none", async () => {
+  test("a topic that is the reader's turn is put off from its row, and says when it is back", async () => {
     await show(true);
     const mine = FAKE_THREADS.filter((each) => each.chat === MARLOW && each.waiting_on === ME && each.closed !== true);
     const other = FAKE_THREADS.find((each) => each.chat === MARLOW && each.waiting_on !== ME && each.closed !== true)!;
     const [one] = mine as [FakeThread];
     await press(`agent-mail-chat-${MARLOW}`);
-    expect(find(`agent-mail-later-${other.thread}`)).toBeNull();
-    // Mark done is last on one nobody owes anything in; one that waits on the reader takes a word, so its row has none.
+    // Remind me later and Archive end every row (`aside.test.ts`); one that waits on the reader takes a word, so its row can't end it.
     const keys = (thread: string) => [...find(`agent-mail-pick-${thread}`)!.nextElementSibling!.children].map((each) => (each as HTMLElement).dataset.testid?.replace(`-${thread}`, "").replace("agent-mail-", ""));
-    expect(keys(one.thread).at(-1)).toBe("later");
+    expect(keys(one.thread)).not.toContain("done");
     expect([...keys(one.thread), ...keys(other.thread)]).not.toContain(undefined);
-    expect(keys(other.thread).at(-1)).toBe("done");
+    expect(keys(other.thread).at(-3)).toBe("done");
     await press(`agent-mail-later-${one.thread}`);
     const item = find("menu-item-later:tomorrow")!;
     await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
@@ -622,11 +621,11 @@ describe("Later", () => {
     expect(row()).not.toContain("Comes back");
     await press(`agent-mail-later-${one.thread}`);
     await press("menu-item-later:tomorrow");
-    // The bar has it only while everything picked is their turn.
+    // The bar has it whoever they wait on.
     await press(`agent-mail-pick-${one.thread}`);
     expect(find("agent-mail-topics-later")).not.toBeNull();
     await press(`agent-mail-pick-${other.thread}`);
-    expect(find("agent-mail-topics-later")).toBeNull();
+    expect(find("agent-mail-topics-later")).not.toBeNull();
     await press(`agent-mail-pick-${other.thread}`);
     await press("agent-mail-topics-later");
     await press("menu-item-custom");

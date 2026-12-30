@@ -430,6 +430,6 @@ as snapshots. Never treat time between events as measured active effort.
 
 ### Interactions
 
-Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Existing clients can use `interactionRequest` directly to build the same requests.
+Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Use `mailLater`, `mailArchive` and `mailBringBack` from `@context/sdk/operations` to put whole topics aside for the reader alone; each has `call(send, { threads })` for the app and `mcp({ note, thread })` for `manage mail_pins`. Existing clients can use `interactionRequest` directly to build the same requests.
 
 `interactionOf(row)` projects a pending mail, comment, project or lifecycle record without creating another task. Keep its ID and original source when responding. An ask needs an answer. A completed answer awaits acceptance. Updates create no obligation. The gateway checks access and determines which actions are available. An inferred expectation describes the request and never grants permission.

@@ -31,14 +31,14 @@ export function LaterKey({ subject, off, now, onPut, onWhen, onOpen, testID }: L
     setMenu(next);
     onOpen?.(next !== null);
   };
-  const said = subject === null ? "Later" : `Later: ${subject}`;
+  const said = subject === null ? "Later" : `Remind me later: ${subject}`;
   return (
     <>
       <Button
         kind={subject === null ? "quiet" : "icon"}
         size="sm"
         label={subject === null ? "Later" : said}
-        tip="Later"
+        tip={subject === null ? "Later" : "Remind me later"}
         hasPopup="menu"
         expanded={menu !== null}
         onPress={(event) => show({ anchor: anchorFromEvent(event) })}

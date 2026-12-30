@@ -8,6 +8,7 @@ import { at, FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
 import { FAKE_CLOSED } from "./closed";
 import { BOSSES, chatOf, DIRECTS, ME, PEERS, PEOPLE, sidesOf as keySides } from "./people";
 import { newGroupOf, nameFrom } from "../data/groups";
+import type { Aside } from "../data/aside";
 
 export interface FakeGroup {
   name: string;
@@ -71,6 +72,13 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const overdue = (each: FakeThread) => each.waiting_on !== null && each.due_at != null && Date.parse(each.due_at) < now();
   /** What the reader put off, and until when. */
   const off = new Map<string, number>();
+  /** Whole topics put aside, until a time or until somebody writes. */
+  const shelf = new Map<string, Aside>();
+  const isDone = (each: FakeThread) => each.closed === true || shelf.get(each.thread) === "reply";
+  const backOf = (each: FakeThread): number | null => {
+    const until = shelf.get(each.thread) ?? off.get(`ob-${each.thread}`);
+    return typeof until === "number" && until > now() ? until : null;
+  };
   const isOff = (each: FakeThread) => each.waiting_on === ME && (off.get(`ob-${each.thread}`) ?? 0) > now();
   /** Those on a page that aren't settled. */
   let onPages = [...pages];
@@ -105,6 +113,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     count: each.messages.length,
     unread: isNew(each),
     ...(hushed.has(each.thread) ? { muted: true as const } : {}),
+    ...(each.closed !== true && isDone(each) ? { archived: true as const } : {}),
+    ...(backOf(each) === null ? {} : { back_at: new Date(backOf(each)!).toISOString() }),
     closed_by: each.closed === true ? (each.closed_by ?? null) : null,
     reason: null,
   });
@@ -136,6 +146,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     return { you, directs, team: all.length - mineNow - directs, closed_new: shut.filter((each) => each.at > closedSeen).length };
   };
   const put = (each: FakeThread, message: Omit<MessageRow, "message">) => {
+    shelf.delete(each.thread);
     each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
   };
   const sentAt = () => new Date(now()).toISOString();
@@ -186,8 +197,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         overdue: view === "team" && late !== undefined,
         waiting_on: late?.waiting_on ?? null,
         ...(hushed.has(chat) ? { muted: true as const } : {}),
-        unread: held.some((each) => isNew(each) && each.closed !== true),
-        unread_count: held.filter((each) => isNew(each) && each.closed !== true).length,
+        unread: held.some((each) => isNew(each) && !isDone(each)),
+        unread_count: held.filter((each) => isNew(each) && !isDone(each)).length,
       };
     });
   };
@@ -210,8 +221,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   };
   const threadsOf = (chat: string, closed: boolean, next?: string | null, q = "") => {
     const mine = threads.filter((each) => each.chat === chat).sort(newest);
-    const cut = page(mine.filter((each) => (each.closed === true) === closed && (q === "" || [each.topic, ...each.messages.map((message) => message.text)].some((words) => words.toLowerCase().includes(q.toLowerCase())))).map(rowOf), next, size);
-    return { threads: cut.rows, next: cut.next, closed_count: mine.filter((each) => each.closed === true).length, people };
+    const cut = page(mine.filter((each) => isDone(each) === closed && (q === "" || [each.topic, ...each.messages.map((message) => message.text)].some((words) => words.toLowerCase().includes(q.toLowerCase())))).map(rowOf), next, size);
+    return { threads: cut.rows, next: cut.next, closed_count: mine.filter(isDone).length, people };
   };
   const api: MailApi = {
     chats: (view, next) => answer(`chats:${view}${next ? `:${next}` : ""}`, () => chats(view, next)),
@@ -371,8 +382,19 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
           return { ask, outcome: held === undefined ? "refused" : "reopened", ref: ask, told: held !== undefined, problem: held === undefined ? "That ask isn’t here any more." : null };
         }),
       })),
+    aside: (which, until) =>
+      answer(`aside:${which.join(",")}:${until}`, () => {
+        for (const thread of which) {
+          if (until === null) shelf.delete(thread);
+          else shelf.set(thread, until);
+          if (typeof until === "number") off.set(`ob-${thread}`, until);
+          else off.delete(`ob-${thread}`);
+        }
+        return null;
+      }),
     later: (asks, until) =>
       answer("later", () => {
+        for (const ask of asks) shelf.delete(ask.replace(/^ob-/, ""));
         for (const ask of asks) if (until === null) off.delete(ask);
           else off.set(ask, until);
         return null;

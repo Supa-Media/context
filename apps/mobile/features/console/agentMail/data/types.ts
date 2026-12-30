@@ -5,6 +5,7 @@
 
 import type { BotSign } from "@context/shared/src/botSign.cjs";
 
+import type { Aside } from "./aside";
 import type { Ends } from "./ends";
 import type { MailState } from "./held";
 
@@ -91,6 +92,10 @@ export interface ThreadRow {
   unread: boolean;
   /** The reader muted this one. */
   muted?: true;
+  /** The reader archived it: it is with their done ones until somebody writes in it, and open for everybody else (`aside.ts`). */
+  archived?: true;
+  /** When one the reader put off is back. */
+  back_at?: string;
   closed_by: string | null;
   reason: string | null;
   /** The answer whoever it waits on has been sent, and may accept or ask again (SUPA-493). */
@@ -288,6 +293,8 @@ export interface MailApi {
   seen(thread: string, at: string): Promise<void>;
   /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
   later(asks: readonly string[], until: number | null): Promise<string | null>;
+  /** Put these threads aside for the reader until then, in milliseconds, or until somebody writes, or with null bring them back. All or none. Answers why not, or null. */
+  aside(threads: readonly string[], until: Aside): Promise<string | null>;
   /** Mute a chat, or one thread of it, for this reader, or end that. Answers why it was not, or null. */
   mute(what: Muted, on: boolean): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
