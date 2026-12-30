@@ -80,3 +80,24 @@ test.each(["- ", "1. ", "- [ ] "])("the space in %s remains editable outside the
     expect(line.lastChild?.textContent).toBe(" ");
   } finally { view.destroy(); }
 });
+
+test("a drag and an already copied menu cut keep their exact source range", () => {
+  const view = editor("- [x] Done", "Done");
+  try {
+    const dragged = view.state.facet(EditorView.clipboardOutputFilter)
+      .reduce((text, filter) => filter(text, view.state), "Done");
+    expect(dragged).toBe("Done");
+    view.dispatch({ changes: { from: 6, to: 10 }, userEvent: "delete.cut" });
+    expect(view.state.doc.toString()).toBe("- [x] ");
+  } finally { view.destroy(); }
+});
+
+test.each(["### Hello", "- Hello", "- [x] Hello", "1. Hello", "> Hello", "**Hello**", "[Hello](url)"])(
+  "pasting over the same selection does not double the formatting in %s", (doc) => {
+    const view = editor(doc, "Hello");
+    try {
+      send(view, "paste", send(view, "copy"));
+      expect(view.state.doc.toString()).toBe(doc);
+    } finally { view.destroy(); }
+  },
+);
