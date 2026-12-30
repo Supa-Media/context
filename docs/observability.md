@@ -241,14 +241,15 @@ Growth metrics. The flow:
 3. **One channel on the account.** `signupChannelOf` (`packages/shared/src/signupChannel.ts`) turns the touch, and
    what the server knows (an invitation or referral waiting for the address, a guest pass, an account set up by
    texting Tex), into one of `ai`, `search`, `social`, `invite`, `direct`, `other`, `tex`, `agent`. Only the word is
-   kept, in `signupChannels`, written once and deleted with the account.
+   kept, in `signupChannels`, written once (a person's own answer in step 5 can change) and deleted with the account.
 4. **Into the sheet.** `usagePeople.exportRows` adds `channel` to each sign-up; `runUsage.js` writes a real exported
    channel over a held `unknown` or empty one, and keeps the held value when the export has none, so a hand
    correction survives. Accounts made before this shipped have no channel and stay `unknown`: nothing is backfilled.
-5. **"How did you hear about us?"** (Dev2, 2026-11-28). The handle screen shows five optional chips under Claim
-   (`HeardChips.tsx`) only when the browser saw no referrer, utm or ref and the account's channel is `direct` or not
+5. **"How did you hear about us?"** (Dev2, 2026-11-28). The username page asks it in an optional field above Continue, with five answers
+   (`HeardField.tsx`) only when the browser saw no referrer, utm or ref and the account's channel is `direct` or not
    yet written. One answer (`signupChannels.heard`, within a day of sign-up) replaces `direct` with search, ai,
-   social, invite or other; a channel anything else named is never replaced, and a second answer changes nothing.
+   social, invite or other; a channel anything else named is never replaced. Within that day the person can
+   pick another answer, or tap theirs again to take it back, which makes the channel `direct` again (Dev2, 2026-12-30).
 
 ## Configuration
 

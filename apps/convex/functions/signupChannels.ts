@@ -1,7 +1,8 @@
 /**
  * Each account's sign-up channel (Dev2, 2026-11-28), for `@supa`
  * `data/usage/sign-ups.csv` (`usagePeople.exportRows`, then the gateway's
- * `runUsage.js`). One row per account in `signupChannels`, written once:
+ * `runUsage.js`). One row per account in `signupChannels`, written once (only the
+ * person's own answer to `heard` can change it later):
  *
  * - when the account is made (`auth.ts` `onUserCreated`, `newPhoneAccount`),
  *   from what the server knows itself (an invitation, a referral, a guest
@@ -174,7 +175,8 @@ export async function scheduleSignupChannel(
  * "How did you hear about us?" (Dev2, 2026-11-28, boards c1 and c2 in project
  * files `signup-channel-chip/`): the chips under Claim on the handle screen,
  * and the channel each names. Asked only when nothing said where the person
- * came from, so it only ever replaces `direct` (or no channel yet), once.
+ * came from, so it only ever replaces `direct` (or no channel yet), or
+ * the person's own earlier answer (Dev2, 2026-12-30).
  * "A friend" stays `invite` with the split on too: the person's own word can't
  * say which door it was.
  */
@@ -211,10 +213,11 @@ export const heardAsk = query({
  * The person's answer. Becomes the channel only where nothing better is known:
  * no channel yet (after the server has tried the waitlist row and invitations)
  * or `direct`. A channel a referrer, a link or an invitation named is never
- * replaced, and a second answer changes nothing.
+ * replaced. Their own answer is theirs to change for as long as the question
+ * is asked, and `null` takes it back: the channel is `direct` again.
  */
 export const heard = mutation({
-  args: { answer: answerValidator },
+  args: { answer: v.union(answerValidator, v.null()) },
   returns: v.boolean(),
   handler: async (ctx, { answer }) => {
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
@@ -224,12 +227,16 @@ export const heard = mutation({
     // What the server knows on its own comes first: the waitlist row's touch, an invitation.
     await recordSignupChannel(ctx, userId);
     const row = await ctx.db.query("signupChannels").withIndex("by_user", (q) => q.eq("userId", userId)).first();
+    if (answer === null) {
+      if (row?.heard === true) await ctx.db.patch(row._id, { channel: "direct", heard: undefined });
+      return row === null || row.heard === true || row.channel === "direct";
+    }
     const channel = HEARD_ANSWERS[answer];
     if (row === null) {
       await ctx.db.insert("signupChannels", { userId, channel, at: Date.now(), heard: true });
       return true;
     }
-    if (row.heard === true || row.channel !== "direct") return false;
+    if (row.heard !== true && row.channel !== "direct") return false;
     await ctx.db.patch(row._id, { channel, heard: true });
     return true;
   },

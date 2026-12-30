@@ -8,8 +8,10 @@ import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
 import { NameStep } from "../features/onboarding/steps/NameStep";
 
-// "How did you hear about us?" reads the account from the server; its own screen test is `heardChips.test.ts`.
-jest.mock("../features/onboarding/steps/HeardChips", () => ({ HeardChips: () => null }));
+// "How did you hear about us?" reads the account from the server; its own screen test is `heardField.test.ts`.
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
+jest.mock("../features/onboarding/steps/HeardField", () => ({ HeardField: () => null }));
 import { ForkStep, type ForkOffer } from "../features/onboarding/redesign/ForkStep";
 import { PaymentStep } from "../features/onboarding/redesign/PaymentStep";
 import { PointAtBucket } from "../features/onboarding/steps/PointAtBucket";
@@ -172,15 +174,15 @@ describe("the name screen", () => {
     );
 
     expect(text).not.toContain("@context.lc");
-    expect(text).toContain("Free");
+    expect(text).toContain("@fixture-person-1 is available");
   });
 
   test("puts a refused claim back on the field, over the field's own verdict", () => {
     // The state that makes this real: the live check says the name is free —
     // it is `available` right now — and then `createWorkspace` refuses it,
     // because it re-checks inside its own transaction. Keeping the live status
-    // on screen leaves the field saying "@fixture-person-1 is free. It's yours when you
-    // continue" with a panel underneath saying the opposite. The refusal is the
+    // on screen leaves the page saying "@fixture-person-1 is available"
+    // with a panel underneath saying the opposite. The refusal is the
     // newer answer, and it belongs where the fix is.
     const { text } = render(
       createElement(NameStep, {
@@ -199,7 +201,7 @@ describe("the name screen", () => {
       }),
     );
 
-    expect(text).not.toContain("is free. It's yours when you continue");
+    expect(text).not.toContain("is available");
     expect(text.toLowerCase()).toContain("reserved");
     // And not the one sentence that used to be shown for every refusal.
     expect(text).not.toContain("while you were typing");
@@ -313,7 +315,7 @@ describe("the payment nudge", () => {
 });
 
 describe("the handle screen (A-03)", () => {
-  test("says Free where the name was typed, and the real length limits", () => {
+  test("says the name is available, and shows the real length limits before one is typed", () => {
     const { text, html } = render(
       createElement(NameStep, {
         controller: controller({
@@ -326,10 +328,12 @@ describe("the handle screen (A-03)", () => {
     expect(html).toContain('data-testid="welcome-name-free"');
     expect(html).toContain("Claim @fixture-person-1");
     // The canvas said "two to twenty"; the control plane says otherwise.
-    expect(text).toContain(`${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} lowercase letters`);
+    expect(text).toContain("@fixture-person-1 is available");
+    const empty = render(createElement(NameStep, { controller: controller({ name: "", nameStatus: nameStatus("", undefined) }) }));
+    expect(empty.text).toContain(`${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} lowercase letters`);
   });
 
-  test("a taken name gets its sentence, not Free", () => {
+  test("a taken name gets its sentence, not the tick", () => {
     const { text, html } = render(
       createElement(NameStep, {
         controller: controller({
@@ -339,7 +343,7 @@ describe("the handle screen (A-03)", () => {
       }),
     );
     expect(html).not.toContain('data-testid="welcome-name-free"');
-    expect(text).toMatch(/Somebody already has @fixture-person-1/);
+    expect(text).toMatch(/@fixture-person-1 is taken\. Try another\./);
   });
 });
 
