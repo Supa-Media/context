@@ -34,6 +34,11 @@ export function useOwedAsk(workspaceId: string | null, slug: string | undefined)
   return ask;
 }
 
+/** Same read for the Owed list and the formal decision pane opened directly from Agent Mail. */
+export function readOwed(ask: OwedAsk) {
+  return ask({ action: "owed" });
+}
+
 export function useOwed(ask: OwedAsk | null, active: boolean): { state: OwedState; refresh: () => void; claim: (id: string) => Promise<string | null> } {
   const [state, setState] = useState<OwedState>({ status: "loading" });
   const [round, setRound] = useState(0);
@@ -41,7 +46,7 @@ export function useOwed(ask: OwedAsk | null, active: boolean): { state: OwedStat
   useEffect(() => {
     if (ask === null) return setState({ status: "unserved" });
     const mine = ++live.current;
-    ask({ action: "owed" })
+    readOwed(ask)
       .then((body) => {
         if (mine !== live.current) return;
         const owed = owedFrom(body);

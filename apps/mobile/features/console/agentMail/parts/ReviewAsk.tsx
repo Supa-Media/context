@@ -7,7 +7,7 @@
 import { usePositionNames } from "../../mailPage/usePositionNames";
 import { owedFrom, type OwedItem } from "../../mailPage/owedInbox";
 import { ReviewPane } from "../../mailPage/ReviewPane";
-import type { OwedAsk } from "../../mailPage/useOwed";
+import { readOwed, type OwedAsk } from "../../mailPage/useOwed";
 import type { AskRow } from "../data/types";
 
 /** A review's `OwedItem`: the list's own row where the owed answer has it, else what the ask says. */
@@ -78,7 +78,7 @@ export function ReviewAsk({
 
 // Re-read the obligation with every revision, including after a partial approval or handover.
 async function readSeats(ask: OwedAsk, path: string) {
-  const body = await ask({ action: "owed" });
+  const body = await readOwed(ask);
   const owed = owedFrom(body);
   if (!owed || !body || typeof body !== "object" || !("positions" in body) || !Array.isArray(body.positions) ||
       body.positions.length !== owed.positions.length) return null;
