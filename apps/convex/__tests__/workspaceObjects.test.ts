@@ -375,6 +375,14 @@ describe("the switch", () => {
       const held = (await direct.rows.list({} as never)) as { rows: Array<{ id: string; path: string }> };
       expect(held.rows.map((row) => row.path)).toEqual(["plan.md"]);
       expect(store.rows.rules("member")).not.toBeNull();
+      const before = ops.length;
+      for (const home of ["dual", "bucket"] as const) {
+        expect(await t.action(internal.functions.workspaceObjects.setHome, { workspaceId, home, force: true }))
+          .toEqual({ ok: false, reason: "TREE_RECOVERY_REQUIRED" });
+      }
+      expect(ops).toHaveLength(before);
+      expect(store.rows.home()).toBe("object");
+      expect(await t.query(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })).toBe("object");
     } finally {
       globalThis.fetch = fetchBefore;
       process.env = env;

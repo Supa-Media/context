@@ -134,6 +134,9 @@ async function pushRows(
   const at = Date.now();
   const rows = await convexRows(ctx, workspaceId, at);
   const rules = await convexRules(ctx, workspaceId);
+  // Never replace authoritative rows or delete an object-only note from a stopped copy.
+  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+  if (record?.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
   if (rows.length === 0) await client.rows.snapshot({ epoch, rows: [], last: true, mode });
   for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
@@ -172,8 +175,13 @@ async function pushRows(
 async function setHomeFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, home: NotesHome, force: boolean): Promise<{ ok: boolean; reason?: string }> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "workspaceObjects" });
   if (client === null) return { ok: false, reason: "OBJECT_UNREACHABLE" };
+  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+  // Until there is a verified replay and a write fence, no copy can take over from an object.
+  // Refuse before touching either store, including when forced. Re-selecting the same object
+  // must not merge a stale snapshot or remove notes created since the stop.
+  if (record?.home === "object") return home === "object" ? { ok: true } : { ok: false, reason: "TREE_RECOVERY_REQUIRED" };
+  if (record?.treeCopyStoppedAt !== undefined) return { ok: false, reason: "TREE_COPY_STALE" };
   if (home === "object" && !force) {
-    const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
     const parity = record?.parity;
     if (record?.backfilledAt === undefined) return { ok: false, reason: "NOT_BACKFILLED" };
     if (parity === undefined || Date.now() - parity.at > PARITY_FRESH_MS) return { ok: false, reason: "PARITY_STALE" };
