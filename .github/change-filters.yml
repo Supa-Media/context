@@ -137,6 +137,7 @@ convex:
   - 'apps/mcp/src/apps/indexCatalog.js'
   - 'apps/mcp/src/apps/installations.js'
   - 'apps/mcp/src/apps/limits.js'
+  - 'apps/mcp/src/apps/tellOff.js'
   - 'apps/mcp/src/apps/tools.js'
   - 'apps/mcp/src/areas/**'
   - 'apps/mcp/src/asks/**'

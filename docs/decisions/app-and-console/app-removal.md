@@ -51,7 +51,8 @@ date the gateway, the console and the SDK itself all failed to build without
   workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
   Until told, an app counts as on. With Projects off, stall alerts and the index
   reads behind them stop; who holds a project is still answered. A step that
-  fell due before Projects was turned back on never alerts.
+  fell due before Projects was turned back on never alerts; one already alerted still
+  escalates.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app

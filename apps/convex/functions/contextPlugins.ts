@@ -175,7 +175,8 @@ export const setPluginEnabled = action({
       pluginId: args.pluginId,
       enabled: args.enabled,
     });
-    await tellObject(ctx, args.workspaceId, offApps(result.plugins));
+    // Settings that could not be read back say nothing about what is off.
+    if (result.settingsError === null) await tellObject(ctx, args.workspaceId, offApps(result.plugins));
     return { plugins: result.plugins, settingsError: result.settingsError, canManage: true };
   },
 });

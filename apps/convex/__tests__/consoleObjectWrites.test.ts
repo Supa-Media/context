@@ -84,7 +84,7 @@ test("turning an app off or on is told to the workspace's object, which can't re
   const turn = (enabled: boolean) =>
     asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-app-projects", enabled });
   const isOff = () => {
-    const sql = held.sql as { exec: (query: string) => { toArray: () => { is_off: number }[] } };
+    const sql = held.sql as unknown as { exec: (query: string) => { toArray: () => { is_off: number }[] } };
     return sql.exec("SELECT is_off FROM ws_app_switches WHERE app = 'projects'").toArray()[0]?.is_off;
   };
   await turn(false);

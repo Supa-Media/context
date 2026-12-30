@@ -171,6 +171,7 @@ test("off: nothing is read or sent, a project still has its holder, and back on 
   watch.run();
   assert.equal(told.length, 1);
   assert.equal(apps.told(["projects"]), true);
+  assert.equal(apps.told(["projects"]), false, "the same again");
   assert.equal(watch.wake(), null);
   // An hour past the first alert and past the second project's step: no escalation and no new alert.
   at(Date.parse("2026-12-06T14:30:00Z"));
@@ -192,10 +193,23 @@ test("off: nothing is read or sent, a project still has its holder, and back on 
   assert.deepEqual(told.map((each) => each.note), ["projects/launch/about.md", "projects/later/about.md"]);
 });
 
+test("off and on again: an alert already sent still escalates", { skip }, () => {
+  const { sql, told, write, watch, at, now } = world();
+  const apps = appsOff(sql, { now });
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  at(Date.parse("2026-12-06T13:01:00Z"));
+  watch.run();
+  apps.told(["projects"]);
+  apps.told([]);
+  at(Date.parse("2026-12-06T13:01:00Z") + STALL_ESCALATE_MS);
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
+});
+
 test("an app nobody spoke of is on, and a list that is no list of names changes nothing", { skip }, () => {
   const apps = appsOff(durableSqlite().sql);
   assert.equal(apps.isOn("projects"), true);
-  for (const bad of [null, "projects", [1], ["Not A Name"], Array.from({ length: 101 }, () => "a")]) assert.equal(apps.told(bad), false);
+  for (const bad of [null, "projects", [1], ["Not A Name"], Array.from({ length: 101 }, () => "a")]) assert.equal(apps.told(bad), null);
   assert.equal(apps.isOn("projects"), true);
 });
 

@@ -15,7 +15,7 @@
  *     dead-letter owner of that owner's principal gets the same, once. A save of the note clears both items.
  *   - **Launch.** A step due before this watch first ran never alerts, as today's open asks are tagged legacy.
  *   - **Off.** While Projects is off here (`appsOff.js`) nothing is read or sent; who holds a project is still answered.
- *     Turned back on, a step that fell due before then never alerts, as at launch.
+ *     Turned back on, a step that fell due before then never alerts, as at launch; one already alerted still escalates.
  *   - **Privacy.** Nothing crosses principals: the escalation goes only to the owner's own principal's dead-letter
  *     owner, and each recipient is told only where its principal may already open the note (`sees`).
  *
@@ -233,7 +233,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   /** Every project read, alerted and escalated as due; answers the next time anything here falls due. */
   function scan(at) {
     if (!apps.isOn("projects")) return null;
-    const floor = Math.max(since, apps.onSince("projects"));
+    const back = Math.max(since, apps.onSince("projects"));
+    const alerted = new Set(all(sql.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
     const root = projectsRoot();
     setMeta("scanned", at);
     setMeta("stale", "0");
@@ -254,7 +255,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (text === null) continue;
       const steps = projectSteps(text);
       if (steps.length === 0) continue;
-      const updated = Math.max(lastUpdate(row, props), floor);
+      const updated = Math.max(lastUpdate(row, props), alerted.has(row.path) ? since : back);
       const step = stalledStep(steps, updated, at);
       if (step === null) {
         for (const each of steps) if (each.due > updated) soonest(each.due);
@@ -345,6 +346,8 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       return next === null ? rescan : Math.min(Number(next), rescan);
     },
     drain,
+    /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
+    switched: () => arm(),
     /**
      * The unfinished projects `bot` (its mail name) owns or builds, in notes `sees` lets the reader open, for its
      * check-in (`ownedProjects.js`): `[{path, status, priority, role, due, step}]`.

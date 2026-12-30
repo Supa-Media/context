@@ -35,7 +35,6 @@ import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
-import { appsOff } from "./appsOff.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
@@ -335,9 +334,6 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     // The sheets behind, for a check-in's sweep, and the row changes that flag it.
     projectSheetStale: sheets.stale,
     projectSheetsChanged: sheets.treeChanged,
-    /** `{ask: "appsOff", off}`: which apps are off, told by whoever read the switch file (`appsOff.js`). */
-    appsOff: ({ off }) => ({ served: appsOff(sql).told(off) }),
-
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).

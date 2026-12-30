@@ -204,24 +204,54 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
   }));
 
-test("the object learns the switch from whoever next reads it, one turned off before included, and a bad file tells it nothing", { skip }, () =>
+/** The switches as the object has them, and an `orient` a quarter of an hour on: the file is read behind one at most every ten minutes. */
+const inToldLater = (work) =>
   inSwitched({}, async (w) => {
-    const isOn = () => appsOff(w.store.sql).isOn("projects");
     const real = Date.now;
     let ahead = 0;
     Date.now = () => real() + ahead;
-    // Each a quarter of an hour on: the file is read behind an orient at most every ten minutes.
-    const oriented = async () => { ahead += 15 * 60_000; await w.tool("orient", {}); await w.settled(); return isOn(); };
+    const isOn = () => appsOff(w.store.sql).isOn("projects");
     try {
-      // Off in the file, and nobody told the object: a workspace turned off before the object kept this.
-      await w.turn(false);
-      assert.equal(isOn(), true);
-      assert.equal(await oriented(), false);
-      await w.raw("{ not json");
-      assert.equal(await oriented(), false);
-      await w.raw("");
-      assert.equal(await oriented(), true);
+      await work(w, {
+        isOn,
+        due: () => w.store.sql.exec("SELECT at FROM ws_due WHERE kind = 'stalls'").toArray()[0]?.at ?? null,
+        oriented: async () => {
+          ahead += 15 * 60_000;
+          assert.equal((await w.tool("orient", {})).isError, false);
+          await w.settled();
+          return isOn();
+        },
+      });
     } finally {
       Date.now = real;
     }
+  });
+
+test("the object learns the switch from whoever next reads it, one turned off before included, and a bad file tells it nothing", { skip }, () =>
+  inToldLater(async (w, { isOn, due, oriented }) => {
+    // Off in the file, and nobody told the object: a workspace turned off before the object kept this.
+    await w.turn(false);
+    assert.equal(isOn(), true);
+    assert.equal(await oriented(), false);
+    assert.equal(due(), null);
+    await w.raw("{ not json");
+    assert.equal(await oriented(), false);
+    await w.raw("");
+    assert.equal(await oriented(), true);
+    // The alarm is asked for again, though no project was saved and nothing else is due.
+    assert.notEqual(due(), null);
+  }));
+
+test("a switch that reached the object late or out of order is put right by the next read of the file, both ways", { skip }, () =>
+  inToldLater(async (w, { oriented }) => {
+    appsOff(w.store.sql).told(["projects"]);
+    assert.equal(await oriented(), true, "the file says on");
+    await w.turn(false);
+    appsOff(w.store.sql).told([]);
+    assert.equal(await oriented(), false, "the file says off");
+    // Asked again with nothing changed, nothing is written.
+    const rows = () => JSON.stringify(w.store.sql.exec("SELECT * FROM ws_app_switches").toArray());
+    const before = rows();
+    assert.equal(await oriented(), false);
+    assert.equal(rows(), before);
   }));
