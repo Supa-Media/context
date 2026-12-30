@@ -4,9 +4,10 @@
  * `/agents.md` (the primer, `agentPrimer.ts`), `/grokbot.md` and `/claude.md`
  * are the sources. `/agents`, `/grokbot` and `/claude` are those files
  * rendered as HTML, so the page and the markdown cannot drift. `/llms.txt` is
- * the index and `/llms-full.txt` is all three and the guides in one file.
+ * the index and `/llms-full.txt` is all three, the guides and the comparisons in one file.
  */
 
+import { COMPARE_PAGES } from "./compare";
 import { AGENTS_MARKDOWN, GUIDE_ORIGIN, LLMS_TEXT } from "./agentPrimer";
 import { guideHtml } from "./guideFront";
 import { GUIDE_PAGES } from "./guides";
@@ -43,8 +44,8 @@ export function agentDocFor(pathname: string): AgentDocName | null {
   return PATHS.get(path) ?? null;
 }
 
-/** The primer, both setup guides and every guide, for an agent that reads one file. */
-export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN, ...GUIDE_PAGES.map(({ markdown }) => markdown)].join("\n---\n\n");
+/** The primer, both setup guides, every guide and the comparisons, for an agent that reads one file. */
+export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN, ...[...GUIDE_PAGES, ...COMPARE_PAGES].map(({ markdown }) => markdown)].join("\n---\n\n");
 
 /** What a search result or a link card says under each title. Not drawn on the page. */
 const DESCRIPTIONS = {
