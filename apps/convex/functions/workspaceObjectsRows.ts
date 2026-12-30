@@ -175,10 +175,12 @@ export const rowsPage = internalQuery({
 
 /** One page of the workspaces that have storage, in id order. */
 export const workspacesPage = internalQuery({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  args: { inventory: v.optional(v.literal(true)), cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.object({ ids: v.array(v.id("workspaces")), cursor: v.string(), done: v.boolean() }),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: WORKSPACES_PER_PAGE });
+  handler: async (ctx, { cursor, inventory }) => {
+    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: inventory ? 8 : WORKSPACES_PER_PAGE });
+    // Count unbound workspaces too. Inventory never changes homes or reads note bodies.
+    if (inventory) return { ids: page.page.map(row => row._id), cursor: page.continueCursor, done: page.isDone };
     const ids: Id<"workspaces">[] = [];
     for (const workspace of page.page) {
       const binding = await ctx.db

@@ -51,6 +51,13 @@ test("a stopped copy produces only counts, never parity evidence, and an unsettl
   expect(answer).toMatchObject({ done: true, clean: 0, switched: 0, inventory: { rows_extra: 3, rows_missing: 1 } });
   expect(JSON.stringify(answer)).not.toMatch(/acme|private|\.md|secret-row/);
   expect(ops).toEqual(["ws.rows.mirrorInventory"]);
+  const sweep = await t.action(parity, { inventoryAll: true });
+  expect(sweep).toMatchObject({
+    workspaces: 2, clean: 0, switched: 0, done: true, cursor: "",
+    inventory: { workspaces: 2, checked: 1, incompleteCopy: 1, unverified: 0, changed: 1, rows_extra: 3, rows_missing: 1 },
+  });
+  expect(JSON.stringify(sweep)).not.toMatch(/acme|private|\.md|secret-row|seq|Version/);
+  expect(ops).toEqual(["ws.rows.mirrorInventory", "ws.rows.mirrorInventory"]);
   store.mirror.enqueue(String(ws), { op: "wrote", record: {}, objectAt: 2 }, 2);
   expect(await t.action(parity, inspect)).toMatchObject({ refused: "UNVERIFIED", done: true });
   expect(await t.query(copies.recordFor, { workspaceId: ws })).toEqual(before);
@@ -71,4 +78,19 @@ test("an older or malformed report never becomes inventory evidence", async () =
     expect(answer.inventory).toBeUndefined();
     expect(JSON.stringify(answer)).not.toContain("private/path");
   }
+});
+
+test("the metadata walk cannot switch homes and counts each unbound workspace once", async () => {
+  const { t, ws } = await world();
+  for (const extra of [{ only: "acme" }, { switchClean: true }, { inventoryOnly: true }]) {
+    await expect(t.action(parity, { inventoryAll: true, ...extra })).rejects.toThrow("INCOMPATIBLE_INVENTORY_OPTIONS");
+  }
+  await t.run(async ctx => {
+    const { _id, _creationTime, ...original } = (await ctx.db.get(ws))!;
+    for (let i = 0; i < 8; i++) await ctx.db.insert("workspaces", { ...original, slug: "inventory-" + i });
+  });
+  const page = await t.action(parity, { inventoryAll: true });
+  expect(page).toMatchObject({ done: false, inventory: { workspaces: 8, incompleteCopy: 8 } });
+  const last = await t.action(parity, { inventoryAll: true, cursor: page.cursor });
+  expect(last).toMatchObject({ done: true, inventory: { workspaces: 2, incompleteCopy: 2 } });
 });
