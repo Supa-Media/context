@@ -54,19 +54,19 @@ const STATUS = Object.freeze({
  * "Start here", the same for every sign-up. It names the five standard folders as the sidebar draws them, so it is
  * laid only beside that layout (`starterFiles`). Short on purpose: a new person reads it once and trashes it.
  */
-const WELCOME_BODY = `This is your space for notes: what you are working on, the people you know, and anything you want to remember. The AI apps you connect can read it, so you don't have to explain yourself each time. Notes are private until you share them.
+const WELCOME_BODY = `This is your space for notes: what you're working on, the people you know, and anything you want to remember. The AI apps you connect can read them, so you don't have to repeat yourself. Notes are private until you share them.
 
 ## Your folders
 
-- **Inbox**: anything new you haven't sorted yet.
-- **Projects**: work with an end, like a trip or a launch.
+- **Inbox**: anything you haven't sorted yet.
+- **Projects**: things with a finish line, like a trip or a launch.
 - **Areas**: things you keep up, like health, family or money.
 - **Resources**: things to look up later, like recipes or guides.
 - **Archive**: what you've finished.
 
 ## Where to begin
 
-Make a note with what is on your plate this week, one line each. Then ask Tex about it.
+Make a note with what's on your plate this week, one line each. Then ask Tex, your built-in assistant, about it.
 
 ## When you're done
 
