@@ -1,6 +1,5 @@
 /**
- * Each workspace's slug, for addressing the app's gateway reads (`useReadNote.ts`, `useReadNotes.ts`) to
- * `/@<slug>/files/...`. Apart from both hooks so a test that stands one of them in does not lose it for the other.
+ * Each workspace's slug, for addressing note peeks to `/@<slug>/files/read` (`useReadNote.ts`).
  */
 
 import type { useConvex } from "convex/react";

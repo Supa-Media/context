@@ -67,6 +67,7 @@ const FOLLOWING_LINE = "\nreferences: updated in the background (old links forwa
  * behind the answer, the forwarding ledger and the folder icons follow. One record per batch rather than per note: a
  * housekeeping run that moved dozens of notes one record each re-wrote `activity.md` and asked the search indexes
  * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
+ * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
 export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
@@ -82,7 +83,7 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
   );
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind }))),
+      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
       remapIcons(store, pairs),
     ]);
   }));

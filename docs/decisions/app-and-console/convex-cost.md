@@ -97,3 +97,29 @@ Simplifying back to one file brings the full rewrite back.
 `gmailSync.test.mjs`): a pass leaves the original byte-identical, writes only
 the new entries to the month shard, and the sweep writes back only the
 manifest that changed.
+
+### Large Gmail attachment lists roll over to daily files (SUPA-93, 2026-12-30)
+
+A [55-second production sample](https://github.com/Supa-Media/context/actions/runs/52807669827)
+recorded 8,326,236 bytes in a single manifest write. After 512 resolved
+attachments, new entries go to the day's file beside the monthly file.
+The threshold limits repeated writes of large months. A single busy day
+can still grow large. Each render checks one extra key and an identical
+new attachment can be stored again on another day after rollover.
+
+Keep the daily reader and expiry sweep on rollback. Older releases cannot
+see daily entries. Restoring an older month leaves existing days in use,
+including their expiry records. Sync leaves the old mailbox and full
+month in place. The existing expiry sweep still updates expired records.
+The manifestShards test covers restore, re-opening, write size and expiry.
+
+### One recovery check for file and sharing pushes (SUPA-93, 2026-12-30)
+
+Writes still schedule their own push. A single minute timer looks for lost work
+in both Cloudflare queues. It reads up to four rows per queue and four marks.
+A full probe wakes that queue's existing sweep, including when parked entries
+might hide a later change. A smaller probe starts only overdue pushes. The
+same check handles an abandoned writer and wakes the unmarked report cleanup
+when its oldest records expire. An idle minute needs one invocation instead of
+two actions, two queries and two cleanup mutations. The monthly bill still
+depends on actual activity and database traffic.

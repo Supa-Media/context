@@ -530,3 +530,53 @@ test("repeat measurement distinguishes re-reading the same authorized page from 
   await page(undefined, 2);
   assert.equal(repeats, 1);
 });
+
+test("generic query engines delegate app-specific normalization and enrichment", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["live/queryNotes.js", "workspaceStore/noteQuery.js"]) {
+    const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /diagnoseProject|lifecycleCandidatesOf|sheetVisible|projectSheets|parseDuration|duration-ms|\/(projects|meetings)\//);
+  }
+});
+
+test("a Projects app label grants no enrichment and existing diagnosis cursors keep working", async () => {
+  const { ask, objects, candidates, rows } = await setup([doc("status: active"), doc("status: active")]);
+  const { sha256Hex } = await import("../src/controlPlane/client.js");
+  const options = { limit: 1, select: ["status"], app: "projects" };
+  const path = folder + "/1.lifecycle.csv";
+  rows.put([{ id: "sheet", noteId: id(5), kind: "file", path, at: 10, etag: "s1" }]);
+  const visible = candidates.map(row => ({ ...row, sheetVisible: true }));
+  const ordinary = await ask(options, yes, visible);
+  assert.equal(Object.hasOwn(ordinary.page.rows[0], "diagnosis"), false);
+  const legacy = candidates.map((row, i) => [row.noteId, row.path, objects.head(key(i)).etag, i === 1 ? "s1" : null]);
+  const cursor = "1." + await sha256Hex(JSON.stringify([folder, {}, {}, options.select, legacy]));
+  const next = await ask({ ...options, diagnose: true, cursor }, yes, visible);
+  assert.deepEqual(next.missing, [{ path: candidate(1).path, etag: "s1" }]);
+  assert.equal(next.page.rows[0].diagnosis.state, "unavailable");
+  assert.equal((await ask({ ...options, diagnose: true, cursor }, p => p !== path, visible)).error, "stale_cursor");
+});
+
+test("the Projects adapter refuses unauthorized, off-page or excessive cold copies before the first read", async () => {
+  const entries = [candidate(0), candidate(1), candidate(2)];
+  const overrides = new Map(entries.map(row => [row.path, "team"]));
+  overrides.set("products/0.lifecycle.csv", "team");
+  overrides.set("products/1.lifecycle.csv", "team");
+  let missing, reads = 0;
+  const client = {
+    rows: { manifest: async () => ({ served: true, entries, stamp: "current" }) },
+    facts: async () => ({
+      served: true, missing,
+      page: { kind: "noteQuery", rows: [entries[0], entries[2]], nextCursor: null },
+    }),
+  };
+  const store = {
+    objectReading: { scope: "team", names: [], home: "object", client },
+    get: async () => { reads++; return null; },
+  };
+  const load = () => runNoteQuery(store, "team", folder, { diagnose: true }, { rules: [], overrides });
+  const request = i => ({ path: entries[i].path, etag: "v1" });
+  for (missing of [[request(0), request(1)], [request(0), request(2)], Array(9).fill(request(0))]) {
+    assert.deepEqual(await load(), { error: "note_query_unavailable" });
+  }
+  assert.equal(reads, 0);
+});

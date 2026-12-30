@@ -35,19 +35,22 @@ project. A workspace named from a digit gets a `P` before its label (`3m` →
 `P3M`), so every label starts with a letter, the one shape the gateway, the
 List and the tex contract share.
 
-**A List never goes empty for want of a backfill** (same review). Only an id
-makes a project, so a workspace whose projects were never numbered would
-open an empty List. The owner's first open of the List, from a connection
-with full access (the gate `project_ids` has), runs one pass of the backfill
-before it answers (`live/projectListRoute.js`), at most once every ten minutes
-per workspace in an isolate. Once a pass has found every project numbered, no
-open waits for one again: it runs behind the answer, at most once an hour
-(2026-12-26: the pass found nothing to number and still took one to five
-seconds of most opens on @supa). Anyone else (a member, an editor, a team-tier
-connection) writes nothing, since the pass writes across the whole context;
-their List fills once the owner has opened it or run `project_ids`. The pass's floor counts every own id,
-in a projects folder or not, so a number asked for in an area is never
-handed out again.
+**Numbering is explicit.** Opening the List reads the numbered projects a
+reader can see. Neither the owner nor a member starts a backfill on open,
+even in the background. The object can refresh derived facts within its
+read budget. In a workspace that predates numbering, the List may be empty
+until the owner runs `manage` action `project_ids` with full access.
+Existing IDs still display. New projects still receive an ID on save.
+
+A workspace pass admits up to 2,000 candidates including hidden projects.
+The gateway stops starting work after 20 seconds and limits each pass to
+100 checks, 32 numbering or lifecycle attempts, 256 maintenance reads and
+4 MiB of text. Numbering can also copy a lifecycle alongside each new ID.
+Use the returned `after` with the same flags to continue. The next request
+checks visibility again and validates the ordered paths and creation times.
+If that order changes, restart without `after`. Existing IDs and sheets
+are preserved. A denied pass with no progress can be retried after a minute.
+The List rejects incomplete answers and responses over 3 MiB.
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -90,7 +93,15 @@ the counter) from being handed out again. Each workspace has its own counter.
   above every id already written. It writes one `id:` line and nothing else,
   logs `project_ids_backfill` with its counts (never a path), and names numbers
   held by more than one project rather than renumbering them. `dry_run: true`
-  only counts.
+  only counts. A single-note request with `path` cannot also request a dry
+  run or a workspace lifecycle pass. The tool rejects either combination
+  before reading or writing a note.
+
+A preview reads stale facts without refreshing the cache or recording the
+workspace as numbered. Only a backfill with notes to number needs the highest
+ID. It uses the project index when ready and falls back to the note facts
+when the index cannot answer. Hidden projects and IDs outside the projects
+folder still raise this floor without exposing their paths.
 
 **Lookup.** `fetch` with `SUPA-12` (or the same number under an old prefix)
 reads that project's note, wherever it sits. The object names only projects
@@ -139,8 +150,8 @@ is added". Numbering any typed id anywhere rewrites other trackers' fields
 (`projectIds.test.mjs`, "another tracker's id outside a projects folder is
 left as written"); listing any label puts them on the List
 (`objectProjectIds.test.mjs`, "only the workspace's own labels make a
-project"); a List that never numbers goes empty for every workspace not
-backfilled (`projectListRoute.test.mjs`, "a workspace never numbered").
+project"). `projectListRoute.test.mjs` checks that opening the List as
+owner leaves unnumbered notes alone.
 
 ## The id-giving save also starts the lifecycle (2026-12-09)
 

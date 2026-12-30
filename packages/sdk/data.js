@@ -1,4 +1,6 @@
 // The transport comes from the host. Nothing here issues a grant or runs a server handler.
+import { dataClient } from "./dataClient.js";
+import { queryNotes } from "./queryNotes.js";
 import { validateArguments } from "@context/shared/src/texShared/toolArguments.cjs";
 
 const named = (value) => typeof value === "string" && value.trim().length > 0;
@@ -28,64 +30,12 @@ export function defineAction({ id, description, path, action, fields, required =
   });
 }
 
-export { propertyEdit, patchProperties } from "./propertyEdit.js";
-export { isWritableProperty, whyNotWritable } from "./writable.js";
-export { noteProperties } from "./properties.js";
-export { queryNotes, createDataClient } from "./queryNotes.js";
-export { queryProjects } from "./projectDirectory.js";
+export * from "./operations.js";
 export { diagnoseProject } from "./diagnoseProject.js";
-
-/** The host supplies a signed-in /app/bots/run transport. The gateway checks authority. */
-function botControl(op) {
-  const request = ({ bot, version, all, keepInstructions }) => {
-    if (keepInstructions !== undefined && (keepInstructions !== true || all !== undefined || op !== "logins-approve")) throw new TypeError("Instruction edits require approval for one bot");
-    if (all !== undefined && (all !== true || !["logins-approve", "logins-withdraw"].includes(op))) throw new TypeError("Shared scope requires explicit approval or withdrawal");
-    if (!named(bot) || (op === "logins-approve" ? !named(version) : version !== undefined)) throw new TypeError("Expected bot and, for approval only, version");
-    return { op, bot, ...(version === undefined ? {} : { version }), ...(all ? { all } : {}), ...(keepInstructions ? { keepInstructions } : {}) };
-  };
-  return {
-    id: "bots." + op, path: "/app/bots/run", action: "bot_run." + op,
-    agent: { family: "manage", name: "area", tool: "set_area" },
-    request,
-    call: (send, input) => send(request(input)),
-    mcp: input => ({ name: "manage", arguments: { action: "area", args: { bot_run: request(input) } } }),
-  };
-}
-
-export const botLoginsStatus = botControl("logins-status");
-export const botLoginsApprove = botControl("logins-approve");
-export const botLoginsWithdraw = botControl("logins-withdraw");
-export const botRestart = botControl("restart");
-
-// A key's app call seals the value. MCP can only request a link to the entry form.
-function modelAccount(op) {
-  function request({ bot, environment, harness, account, billing, secret, recipient, allow }, link = false) {
-    if (!named(bot) || ((op !== "key" || environment !== undefined) && !named(environment))) throw new TypeError("Expected a bot and environment");
-    const target = environment === undefined ? { op, bot } : { op, bot, environment };
-    if (op === "key" && !link) {
-      if (!named(billing) || !named(secret) || (environment !== undefined && billing !== "openrouter-key")) throw new TypeError("Expected model billing and a key");
-      return { ...target, billing, secret };
-    }
-    if (op === "environment-openrouter-share") {
-      if (!named(recipient) || typeof allow !== "boolean") throw new TypeError("Expected a recipient and explicit sharing choice");
-      return { ...target, recipient, allow };
-    }
-    if (op === "environment-disconnect") {
-      if (!named(harness) || (account !== undefined && !named(account))) throw new TypeError("Expected a model harness and optional account");
-      return account === undefined ? { ...target, harness } : { ...target, harness, account };
-    }
-    return target;
-  }
-  return {
-    ...botControl(op),
-    request: input => request(input),
-    call: (send, input) => send(request(input)),
-    mcp: input => ({ name: "manage", arguments: { action: "area", args: { bot_run: request(input, true) } } }),
-  };
-}
-
-export const botKey = modelAccount("key");
-export const botEnvironmentStatus = modelAccount("environment-status");
-export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
-export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");
 export * from "./interactions.js";
+
+export function createDataClient(send, options) {
+  return dataClient(queryNotes, send, options);
+}
+
+export { createReadBudget, readNoteRows } from "./readNoteRows.js";

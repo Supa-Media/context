@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { queryNotes, queryProjects } from "../packages/sdk/index.js";
+import { queryNotes } from "../packages/sdk/operations.js";
+import { projectsApp } from "../packages/projects/index.js";
+import { queryProjects } from "../packages/projects/projectDirectory.js";
 import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
 
 const folder = "work/projects";
@@ -8,6 +10,26 @@ const direct = { path: folder + "/site.md", noteId: "site", properties: { id: "T
 const child = { path: folder + "/shop/about.md", noteId: "shop", properties: { id: "TEST-3" }, diagnosis: { state: "review", percent: 75 } };
 const next = "1." + "a".repeat(64);
 const page = (rows, nextCursor = null) => ({ kind: "noteQuery", rows, nextCursor });
+
+test("each Projects view uses its manifest projection without extra reads", async () => {
+  assert.deepEqual(projectsApp.views.map(view => view.id), ["controller", "list"]);
+  for (const view of projectsApp.views) {
+    const index = projectsApp.indexes.find(index => index.id === view.index);
+    const calls = [];
+    await queryProjects(async input => {
+      calls.push(input);
+      return page([]);
+    }, folder, view.id);
+    assert.deepEqual(calls, [{ app: projectsApp.id, folder, limit: 100, select: index.fields,
+      ...(view.id === "controller" ? { diagnose: true } : {}) }]);
+  }
+});
+
+test("undeclared views never fall back to the controller or issue any requests", async () => {
+  for (const id of ["unknown", "List", "", null, false, ["list"], "constructor"]) {
+    await assert.rejects(queryProjects(async () => assert.fail("sent"), folder, id), /Unknown app view/);
+  }
+});
 
 test("Projects uses the same narrow notes.query on each SDK and MCP page, including short pages", async () => {
   const select = ["id", "title", "status", "owner", "assignee", "builder", "area", "priority", "percent"];
@@ -107,4 +129,38 @@ test("the list asks SDK and MCP for the same display fields, without diagnosis, 
     return pages[index++];
   }, input), folder, "list");
   assert.deepEqual(rows, [direct, child]);
+});
+
+test("the legacy SDK paths re-export the same Projects implementations", async () => {
+  const projects = await import("../packages/projects/index.js");
+  const data = await import("../packages/sdk/data.js");
+  const ops = await import("../packages/sdk/operations.js");
+  const old = await import("../packages/sdk/projectDirectory.js");
+  const diagnosis = await import("../packages/sdk/diagnoseProject.js");
+  const workflow = await import("../packages/projects/workflow.js");
+  const previous = await import("../packages/sdk/workflow.js");
+  for (const module of [projects, data, ops, old]) assert.equal(module.queryProjects, queryProjects);
+  assert.equal(data.diagnoseProject, projects.diagnoseProject);
+  assert.equal(diagnosis.diagnoseProject, projects.diagnoseProject);
+  assert.equal(previous.workflow, workflow.workflow);
+  assert.equal(previous.diagnoseWorkflow, workflow.diagnoseWorkflow);
+});
+
+test("legacy SDK callers can still load a Projects view on demand", async () => {
+  const { queryProjects: legacy } = await import("../packages/sdk/operations.js");
+  const calls = [];
+  const rows = await legacy(async input => { calls.push(input); return page([direct]); }, folder, "list");
+  assert.deepEqual(rows, [direct]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].app, "projects");
+});
+
+test("Projects bounds a stream of unique short pages", async () => {
+  let calls = 0;
+  await assert.rejects(queryProjects(async () => {
+    const n = ++calls;
+    return page([{ ...direct, noteId: String(n), path: folder + "/" + n + ".md" }],
+      n < 66 ? n + "." + "a".repeat(64) : null);
+  }, folder), /query_budget_exceeded/);
+  assert.equal(calls, 64);
 });

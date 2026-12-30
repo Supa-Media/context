@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDataClient, queryNotes } from "../packages/sdk/queryNotes.js";
+import { createDataClient, queryNotes } from "../packages/sdk/data.js";
 
 const result = () => ({
   kind: "noteQuery", rows: [{ path: "fruit/pear.md", noteId: "one", properties: { tags: ["sale"] } }], nextCursor: null,

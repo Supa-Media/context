@@ -1,3 +1,12 @@
+### A new workspace opens on "Start here" (Dev2, 2026-12-30)
+
+Dev2, after signing up: "the setup note is there now but the app doesn't start off with it opened?" A new person
+landed on "Choose a note" with the note only in the sidebar. The console now opens it the first time, as soon as setup
+has put it there (`browsePane/useFirstNote.ts`). Once for each personal workspace, kept on the account as the
+`first-note` message, so a reload or another device does not open it again. It steps aside for whatever the person or
+the address opened first, and leaves a "Start here" older than seven days alone. Test: `firstNote.test.ts`; the real
+sign-up is check 5 of `scripts/staging-starter-notes-live.mjs`.
+
 ### The setup checklist is gone (Dev, 2026-12-21)
 
 Dev: "can we get rid of that wizard going through connection steps." The

@@ -153,10 +153,11 @@ export function createReportingMethods({ post }) {
      * @param {string} workspaceId
      * @param {boolean} teamVisible
      */
-    async reportActivity(workspaceId, teamVisible) {
+    async reportActivity(workspaceId, teamVisible, searchScheduled = false) {
       if (typeof workspaceId !== "string" || !workspaceId) return null;
       return await post("/gateway/activity", {
         workspaceId,
+        ...(searchScheduled === true ? { searchScheduled: true } : {}),
         teamVisible: teamVisible === true,
       });
     },

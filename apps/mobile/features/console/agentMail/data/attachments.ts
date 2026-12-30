@@ -29,7 +29,7 @@ export interface FilesPort {
   /** Stores one file's bytes, sent as `type`. `gone` says it was removed: in the phone app it then stops, or never starts. */
   store: (file: Held, type: string, gone?: AbortSignal) => Promise<Stored>;
   /** One file's bytes, through the note that names it; null when it did not open. */
-  read: (note: string, leaf: string) => Promise<Blob | null>;
+  read: (note: string, leaf: string, signal?: AbortSignal) => Promise<Blob | null>;
 }
 
 /** The most files one message carries. */

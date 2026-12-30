@@ -47,6 +47,36 @@ async function settle(rounds = 30) {
 afterEach(() => forgetServerTrees());
 
 describe("a browser tab's tree", () => {
+  test.each(["gateway", "control"])("a browser keeps pagination on the %s that served page one", async (first) => {
+    const calls: string[] = [];
+    const page = (cursor: string | null): ManifestPage => ({
+      entries: [], folders: [{ path: "", visibility: "private" }], cursor, truncated: false, manifestUsable: true,
+    });
+    const actions = {
+      gatewayTree: async ({ cursor }: { cursor?: string }) => {
+        calls.push("gateway:" + (cursor ?? ""));
+        return first === "gateway" && !cursor ? page("g1") : null;
+      },
+      syncManifest: async ({ cursor }: { cursor?: string }) => {
+        calls.push("control:" + (cursor ?? ""));
+        return page(cursor ? null : "c1");
+      },
+      readNotes: async () => { throw new Error("tree only"); },
+    };
+    const contexts = [{ workspaceId: first, role: "owner" }];
+    function Harness() {
+      useMirrorSync({ contexts, actions });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Harness)));
+    await settle();
+    await act(async () => events.requestMirrorRefresh(first));
+    await settle();
+    await act(async () => root.unmount());
+    expect(calls).toEqual(first === "gateway" ? ["gateway:", "gateway:g1", "gateway:g1"] : ["gateway:", "control:", "control:c1"]);
+  });
+
   test("a refresh request walks the server and redraws the tree, holding nothing on the device", async () => {
     const manifestCalls: (string | undefined)[] = [];
     const page = (cursor: string | undefined): ManifestPage =>

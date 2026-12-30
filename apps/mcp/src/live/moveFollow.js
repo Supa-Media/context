@@ -10,10 +10,11 @@
  * The move has landed before anything here runs, so nothing here may fail it.
  */
 
-import { eligible, supported } from "@context/collaboration";
+import { eligible, readDocumentIfStarted, supported } from "@context/collaboration";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { retitled } from "../../../../packages/shared/src/linkedHeading.cjs";
 import { recordChange } from "../activity/record.js";
+import { versionMatches } from "../notes/version.js";
 import { byteSize } from "../notes/format.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { effectiveVisibility } from "../privacy/engine.js";
@@ -49,8 +50,27 @@ export async function headingFor(store, from, to) {
   return text === null ? null : { text, etag: note.etag, was: note.text };
 }
 
-/** After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it changed. */
-export async function followMove(store, session, { client, from, to, files, heading }) {
+/**
+ * The version the object compares a move against, from the one the app read. A note with editing history is read at its
+ * history's version (`c2.…`), and its row holds the stored Markdown's: sent as it is, a rename queued offline for such
+ * a note was always refused as changed. One that is not the note's version now goes on as it came, for the object to
+ * refuse in its own words (`handedVersion.ts` `rowEtagFor` is the control plane's half).
+ */
+export async function rowVersion(store, path, expected) {
+  if (typeof expected !== "string" || !expected.startsWith("c2.") || !supported(store)) return expected;
+  // The row's version first and the history's after it: a save landing between them leaves one of the two behind, and is
+  // refused, never passed over.
+  const stored = await store.head(path).catch(() => null);
+  const document = await readDocumentIfStarted(store, path).catch(() => null);
+  if (!document || !versionMatches(expected, { document, rawEtag: null })) return expected;
+  return typeof stored?.etag === "string" && stored.etag !== "" ? stored.etag : expected;
+}
+
+/**
+ * After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it
+ * changed. `archived` records a note's move as an archive; `moves` are the moves a merge into Archive was made of.
+ */
+export async function followMove(store, session, { client, from, to, files, heading, archived = false, moves }) {
   const kind = files.length === 1 && files[0].from === from ? "note" : "folder";
   const failed = (step) => (error) => {
     // The error's class only: a message can quote a path, and logs never carry note names.
@@ -64,11 +84,17 @@ export async function followMove(store, session, { client, from, to, files, head
   const left = await Promise.resolve().then(() => client.rules.get("member")).catch(() => null);
   store.rowAccess?.replaced(left?.rules);
   const state = await loadPrivacyState(store).catch(() => null);
+  const pairs = moves ?? [{ from, to }];
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
-    action: kind === "note" ? "move_note" : "move_folder", kind, privacy, pairs: [{ from, to }], files,
-    // Members are told of a move only where they could see it at both ends, and everything in it.
-    details: { team_visible: privacy !== null && teamSees(before, [from, ...files.map((file) => file.from)]) && teamSees(state, [to, ...files.map((file) => file.to)]) },
+    action: moves !== undefined ? "move_notes" : kind === "folder" ? "move_folder" : archived ? "archive_note" : "move_note",
+    kind, privacy, pairs, files,
+    // Members are told of a move only where they could see it at both ends, and everything in it: `pairs` too, since a
+    // merge names each folder it moved, and an empty one is in no `files`.
+    details: { team_visible: privacy !== null && teamSees(before, [from, ...[...pairs, ...files].map((one) => one.from)]) && teamSees(state, [to, ...[...pairs, ...files].map((one) => one.to)]),
+      // The change as Activity says it: "archived launch", whatever moves it took.
+      ...(archived ? { archived: { from, to } } : {}),
+    },
   }).catch(failed("records"));
   if (heading === null || privacy === null) return undefined;
   return await rewriteHeading(store, session, to, heading, privacy).catch(failed("heading"));

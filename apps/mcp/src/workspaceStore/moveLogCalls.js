@@ -106,7 +106,9 @@ export async function serveMoveLinks(store, op, fields) {
   }
   if (op === "ws.links.live") {
     numbersIn(fields, "at");
-    return { served: true, ...sweep.live({ at: fields.at, paths: pathsIn(fields.paths) }) };
+    const paths = pathsIn(fields.paths);
+    const to = fields.to === undefined ? undefined : pathsIn(fields.to);
+    return { served: true, ...sweep.live({ at: fields.at, paths, ...(to !== undefined && to.length === paths.length ? { to } : {}) }) };
   }
   if (op === "ws.links.expire") {
     links.expire();

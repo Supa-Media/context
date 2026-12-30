@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Context · Local workspace</title>
+    <link rel="stylesheet" href="/viewer.css" />
+    <script type="module" src="/viewer.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <strong>Context</strong> Local workspace
+      <button hidden id="lock">Lock</button>
+    </header>
+    <form id="unlock">
+      <h1>Open your local copy</h1>
+      <p>
+        Use the temporary token you chose in Terminal. This copy is read-only.
+      </p>
+      <label
+        >Local token<input
+          type="password"
+          required
+          autocomplete="off"
+          id="token" /></label
+      ><button>Open workspace</button>
+    </form>
+    <p id="message" role="status"></p>
+    <main hidden>
+      <aside>
+        <form id="find">
+          <input
+            type="search"
+            placeholder="Search note text"
+            aria-label="Search note text"
+            id="term"
+          /><button>Search</button>
+        </form>
+        <nav aria-label="Folder path"></nav>
+        <div id="items"></div>
+      </aside>
+      <article>
+        <h1 id="title">Choose a note</h1>
+        <p id="path">Browse folders or search the local copy.</p>
+        <div id="body"></div>
+      </article>
+    </main>
+  </body>
+</html>

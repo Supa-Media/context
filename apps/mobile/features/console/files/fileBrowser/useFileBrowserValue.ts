@@ -118,6 +118,8 @@ type FileBrowserValueDeps =
     | "copyTo"
     | "destroy"
     | "download"
+    | "workspaceExport"
+    | "imageExport"
     | "duplicate"
     | "paste"
     | "rename"
@@ -153,7 +155,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     options, answerOp, applyPluginNoteWrite, archive, archiveMany, beside, busy, clipboard, closeBeside, collapseAll,
     conflict, contextId, contextMoves, copyManyTo, copyShareLink, copyTo, createDrawing,
     createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
-    discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
+    discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download, workspaceExport, imageExport,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
@@ -287,6 +289,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissContextMove,
       duplicate,
       download,
+      workspaceExport,
+      imageExport,
       archive,
       destroy,
       moveMany,
@@ -367,6 +371,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissNotice,
       dismissToast,
       download,
+      workspaceExport,
+      imageExport,
       duplicate,
       editor,
       expanded,

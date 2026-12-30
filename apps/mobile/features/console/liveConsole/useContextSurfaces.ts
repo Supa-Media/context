@@ -8,8 +8,7 @@ import { useActivity } from "../activity/useActivity";
 import { useAgentActivity } from "../agents/useAgentActivity";
 import { useFastSearch } from "../search/useFastSearch";
 import { useMeaningSearch } from "../search/useMeaningSearch";
-import { useGroups } from "../groups/useGroups";
-import { useShares } from "../shares/useShares";
+import { useSharingSettings } from "./useSharingSettings";
 import { useAdvanced } from "../advanced/useAdvanced";
 import { usePlugins } from "../plugins/usePlugins";
 import { useContextPlugins } from "../plugins/useContextPlugins";
@@ -39,6 +38,7 @@ export function useContextSurfaces({
   isOwner,
   storage,
   auditOpen = false,
+  sharingOpen = false,
 }: {
   membershipContextId: Id<"workspaces"> | null;
   selectedContextId: Id<"workspaces"> | null;
@@ -49,10 +49,12 @@ export function useContextSurfaces({
   storage: ConsoleStorage | null | undefined;
   /** Whether Settings' Activity section, the audit trail's one reader, is open. */
   auditOpen?: boolean;
+  sharingOpen?: boolean;
 }) {
   const members = useMembers({
     workspaceId: membershipContextId,
     role: selected?.role,
+    kind: selected?.kind,
   });
 
   /*
@@ -146,11 +148,7 @@ export function useContextSurfaces({
     onChanged: afterLifecycleChange,
   });
 
-  // Shared links — owner-only on the backend (`listShares`/`revokeShare`), so
-  // this hook decides for itself, from `role`, whether to subscribe at all.
-  // See `useShares` for why that is stricter than `useMembers`'s own gate.
-  const shares = useShares({ workspaceId: membershipContextId, role: selected?.role });
-  const groups = useGroups({ workspaceId: membershipContextId, role: selected?.role });
+  const { shares, groups } = useSharingSettings(membershipContextId, selected?.role, sharingOpen);
 
   // Both halves are owner-only in the console — see `useAdvanced` for why the
   // audit trail is stricter here than `listEvents` allows on the backend.

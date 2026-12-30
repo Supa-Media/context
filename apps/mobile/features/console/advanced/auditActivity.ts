@@ -165,12 +165,15 @@ function sentenceFor(
   const first = event.paths[0];
   const noteAt = verb.search(/ a note( |$)/);
   if (first !== undefined && noteAt >= 0) {
-    const moves = event.action === "file.move" || event.action === "file.copy";
+    const to = event.paths[1];
+    // An archive names where it went too; the trash is a key nobody chose, so it is not said.
+    const archived = event.action === "file.archive" && event.paths.length === 2;
+    const moves = event.action === "file.move" || event.action === "file.copy" || archived;
     const rest = verb.length > noteAt + 7 ? { rest: verb.slice(noteAt + 7) } : {};
     if (moves) {
       return {
         sentence: { actor: actor.name, verb: verb.slice(0, noteAt), subject: noteName(first), ...rest },
-        detail: event.paths[1] !== undefined ? `to ${folderOf(event.paths[1]) ?? "the top level"}` : null,
+        detail: to !== undefined && !to.startsWith(".context/") ? `to ${folderOf(to) ?? "the top level"}` : null,
         notes: [],
       };
     }

@@ -66,15 +66,15 @@ export function useProjectFocus({
 }): ProjectFocus {
   const people = usePeopleNames();
   const bots = useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
-  const [picked, setPicked] = useState<{ folder: string; at: readonly string[] } | null>(null);
-  const at = useMemo(
-    () => (picked?.folder === folder ? picked.at : workspaceId === null ? [] : rememberedFocus(workspaceId, folder)),
-    [picked, folder, workspaceId],
-  );
+  const [picked, setPicked] = useState<{ workspaceId: string | null; folder: string; at: readonly string[] } | null>(null);
+  const at = useMemo(() => {
+    if (picked?.workspaceId === workspaceId && picked.folder === folder) return picked.at;
+    return workspaceId === null ? [] : rememberedFocus(workspaceId, folder);
+  }, [picked, workspaceId, folder]);
   const open = useCallback(
     (next: readonly string[]) => {
       onMove();
-      setPicked({ folder, at: next });
+      setPicked({ workspaceId, folder, at: next });
       if (workspaceId !== null) rememberFocus(workspaceId, folder, next);
     },
     [folder, workspaceId, onMove],

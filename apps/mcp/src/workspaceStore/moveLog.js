@@ -24,6 +24,13 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
+  // The rows the log has emptied: kept only so a repair can tell a move the log held and emptied from one made before
+  // the log began, without comparing two clocks. Dropped with the log when the switch is off.
+  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS ws_move_log_src ON ws_move_log (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_lost_src ON ws_move_lost (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_old_src ON ws_move_old (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_old_at ON ws_move_old (at)",
   "CREATE TABLE IF NOT EXISTS ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
   // One note's links (`linkNumbers.js`): the number they were written at, whether they are left alone, and a version.
   "CREATE TABLE IF NOT EXISTS ws_link_notes (key TEXT PRIMARY KEY, saved INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL)",
@@ -31,7 +38,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_link_state (key TEXT NOT NULL, link TEXT NOT NULL, since INTEGER, mark INTEGER NOT NULL DEFAULT 0, pin TEXT, PRIMARY KEY (key, link)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
 ];
-const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_state", "ws_link_notes", "ws_link_state"];
+const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state"];
 
 export const moveLogKept = (sql) => typeof sql?.exec === "function" && hasTable(sql, "ws_move_state");
 
@@ -89,9 +96,16 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
     return false;
   }
   const started = moveLogKept(sql);
+  // A log started before this change has no history of what it emptied: until the log next starts, a move missing
+  // from its rows is not proof it never held it (`history` 0 makes the repair fall back to the queue time and start).
+  const hadHistory = hasTable(sql, "ws_move_old");
   for (const statement of TABLES) sql.exec(statement);
-  if (started) return true;
+  if (started) {
+    if (!hadHistory) setState(sql, "history", 0);
+    return true;
+  }
   setState(sql, "startedAt", now);
+  setState(sql, "history", 1);
   if (ledger === null) {
     // No ledger has been sent, so which notes moved cannot be told: every one is taken to have.
     // note-walk-ok: once, when the log starts with no forwarding ledger to say which notes moved, so every note is flagged

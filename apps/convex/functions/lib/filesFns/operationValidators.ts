@@ -508,6 +508,7 @@ export const operationValidator = v.union(
     inbound: v.optional(v.literal(true)),
     queued: v.optional(v.array(v.string())),
     movedOn: v.optional(v.array(v.string())),
+    queuedAt: v.optional(v.number()),
     expire: v.optional(v.literal(true)),
   }),
   v.object({

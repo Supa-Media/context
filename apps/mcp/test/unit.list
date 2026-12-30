@@ -285,6 +285,7 @@ test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs
 test/fileOpsRoute.test.mjs
+test/fileOpsArchive.test.mjs
 test/fileOpsRename.test.mjs
 test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs
@@ -450,6 +451,8 @@ test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/projectsApp.test.mjs
+test/projectSaveHooks.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -460,6 +463,7 @@ test/lifecycleRouting.test.mjs
 test/lifecycleUnknownRoute.test.mjs
 test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
+test/workspaceIndex.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
 test/treeManifestRoute.test.mjs

@@ -3,10 +3,11 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 
-import { readNoteDirectory } from "@context/sdk";
+import { readNoteDirectory } from "@context/sdk/noteDirectory";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { folderNotesUrl, folderPageThroughGateway } from "../offline/gatewayFolderNotes";
+import { folderGateway } from "../offline/folderGateway";
+import { folderNotesUrl } from "../offline/folderTransport";
 import { isPastMeeting, meetingsFromNotes, type PastMeeting } from "./pastMeetings";
 
 /**
@@ -54,7 +55,8 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
         try {
           const listed = await readNoteDirectory(async (request) => {
             if (url !== null) {
-              const result = await folderPageThroughGateway({
+              const gateway = await folderGateway();
+              const result = await gateway.folderPageThroughGateway({
                 url, ...request, cursor: request.cursor,
                 token: async (refresh) => (await grant({ workspaceId }, refresh)).accessToken,
               });

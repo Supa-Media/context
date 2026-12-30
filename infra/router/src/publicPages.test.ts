@@ -130,6 +130,21 @@ describe("/sitemap.xml", () => {
     }
   });
 
+  it("gives every page a title, a description of its own, an icon and a card picture", async () => {
+    const descriptions = new Set<string>();
+    const pages = SITEMAP_PATHS.filter((path) => !/\.(md|txt)$/.test(path));
+    for (const path of pages) {
+      const html = await (await get(`https://context.lc${path}`, GOOGLEBOT)).text();
+      const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1];
+      expect(description, path).toBeDefined();
+      descriptions.add(description!);
+      expect(html, path).toMatch(/<title>[^<]+<\/title>/);
+      expect(html, path).toContain('<link rel="icon"');
+      expect(html, path).toContain('<meta property="og:image"');
+    }
+    expect(descriptions.size).toBe(pages.length);
+  });
+
   it("is served on context.lc", () => {
     expect(route(new URL("https://context.lc/sitemap.xml"), BROWSER)).toEqual({ kind: "public-page", page: "sitemap" });
   });
@@ -140,6 +155,14 @@ describe("robots.txt", () => {
     const body = await (await get("https://context.lc/robots.txt", GOOGLEBOT)).text();
     expect(body).toContain("Content-Signal: search=yes,ai-input=yes,ai-train=no");
     expect(body).toContain("Sitemap: https://context.lc/sitemap.xml");
+  });
+
+  // Semrush's free checker gave up after reading this file and called the site blank (2026-12-30).
+  it("allows the free SEO checker by name, ahead of the Semrush crawler it blocks", async () => {
+    const body = await (await get("https://context.lc/robots.txt", GOOGLEBOT)).text();
+    const allowed = body.indexOf("User-agent: SemrushBot-FT\nAllow: /\n");
+    expect(allowed).toBeGreaterThan(-1);
+    expect(allowed).toBeLessThan(body.indexOf("User-agent: SemrushBot-SWA\nDisallow: /\n"));
   });
 });
 

@@ -23,7 +23,7 @@
 
 import type { ListNote } from "./model";
 import { setNoteProperty } from "../../../../../mcp/src/lists.js";
-import { noteProperties, propertyEdit } from "@context/sdk/data";
+import { noteProperties, propertyEdit } from "@context/sdk/operations";
 import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
 

@@ -26,6 +26,7 @@ jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
+jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
 jest.mock("../features/console/home/PhoneHome", () => ({ PhoneHome: function PhoneHome() {} }));
@@ -43,6 +44,8 @@ import * as LiveEditorModule from "../features/console/files/liveEditorWeb/LiveE
 import * as NoteEditorEntry from "../features/console/files/NoteEditor";
 import * as NoteEditorModule from "../features/console/files/noteEditor/NoteEditor";
 import * as SettingsOverlayEntry from "../features/console/settings/SettingsOverlayEntry";
+import * as OrganizationFolderEntry from "../features/console/settings/organization/OrganizationFolderEntry";
+import * as OrganizationFolderModule from "../features/console/settings/organization/OrganizationFolder";
 import * as SettingsOverlayModule from "../features/console/settings/SettingsOverlay";
 import * as MapPageEntry from "../features/console/map/live/ui/MapPageEntry";
 import * as MapPageModule from "../features/console/map/live/ui/MapPage";
@@ -64,6 +67,8 @@ import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverla
 import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
+import * as CreateWorkspaceEntry from "../features/workspace/CreateWorkspaceEntry";
+import * as CreateWorkspaceModule from "../features/workspace/CreateWorkspaceScreen";
 
 import * as AddEmojiDialogEntry from "../features/console/emoji/AddEmojiDialogEntry";
 import * as AddEmojiDialogModule from "../features/console/emoji/AddEmojiDialog";
@@ -108,6 +113,7 @@ describe("code split entries with the flag off", () => {
 
   it("hands the console sheets the same Settings overlay as before", () => {
     expect(SettingsOverlayEntry.SettingsOverlay).toBe(SettingsOverlayModule.SettingsOverlay);
+    expect(OrganizationFolderEntry.OrganizationFolder).toBe(OrganizationFolderModule.OrganizationFolder);
   });
 
   it("hands note views the same live map page as before", () => {
@@ -131,6 +137,10 @@ describe("code split entries with the flag off", () => {
     expect(MeetingViewsEntry.MeetingPage).toBe(MeetingPageModule.MeetingPage);
     expect(MeetingViewsEntry.MeetingsTable).toBe(MeetingsTableModule.MeetingsTable);
     expect(MeetingViewsEntry.MeetingsListScreen).toBe(MeetingsListScreenModule.MeetingsListScreen);
+  });
+
+  it("hands the new workspace route the same pages as before", () => {
+    expect(CreateWorkspaceEntry.CreateWorkspaceScreen).toBe(CreateWorkspaceModule.CreateWorkspaceScreen);
   });
 
   it("hands the kit preview route the same component sheet as before", () => {

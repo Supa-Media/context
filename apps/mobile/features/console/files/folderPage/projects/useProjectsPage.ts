@@ -6,15 +6,18 @@
  * default: grouped by rank, unfiltered.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DEFAULT_PROJECTS_LOOK, rememberedProjectsLook, rememberProjectsLook, type ProjectsLook } from "../viewMemory";
 
 export function useProjectsPage(workspaceId: string | null, folder: string): { look: ProjectsLook; choose: (next: ProjectsLook) => void } {
-  const [held, setHeld] = useState<{ folder: string; look: ProjectsLook } | null>(null);
-  const look = held !== null && held.folder === folder ? held.look : workspaceId === null ? DEFAULT_PROJECTS_LOOK : rememberedProjectsLook(workspaceId, folder);
+  const [held, setHeld] = useState<{ workspaceId: string | null; folder: string; look: ProjectsLook } | null>(null);
+  const look = useMemo(() => {
+    if (held?.workspaceId === workspaceId && held.folder === folder) return held.look;
+    return workspaceId === null ? DEFAULT_PROJECTS_LOOK : rememberedProjectsLook(workspaceId, folder);
+  }, [held, workspaceId, folder]);
   const choose = useCallback(
     (next: ProjectsLook) => {
-      setHeld({ folder, look: next });
+      setHeld({ workspaceId, folder, look: next });
       if (workspaceId !== null) rememberProjectsLook(workspaceId, folder, next);
     },
     [folder, workspaceId],

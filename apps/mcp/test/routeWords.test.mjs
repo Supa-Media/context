@@ -48,6 +48,7 @@ import { NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
+import { INDEX_PATH } from "../src/apps/indexes.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
 import { BOT_STORES_PATH } from "../src/live/botStoresRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
@@ -95,6 +96,7 @@ const ROUTE_SETS = {
   NOTE_VISIBILITY_PATH: [NOTE_VISIBILITY_PATH],
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   PROJECT_LIST_PATH: [PROJECT_LIST_PATH],
+  INDEX_PATH: [INDEX_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
   BOT_STORES_PATH: [BOT_STORES_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],

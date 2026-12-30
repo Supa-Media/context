@@ -5,7 +5,8 @@ import { TextLink } from "../../../design/components/TextLink";
 import { pointerType as t, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { WELCOME_ROUTE } from "../../../onboarding/route";
-import { LiveAgentTiles } from "../../../agentSetup/AgentTiles";
+import type { GrantFacts } from "../../../onboarding/tools";
+import { AgentTiles, LiveAgentTiles } from "../../../agentSetup/AgentTiles";
 import type { SetupAgent } from "../../../agentSetup/guides";
 import { appSectionHref } from "../../nav";
 import type { SharedWelcome } from "../../sharedWelcome";
@@ -25,6 +26,7 @@ export function SharedWelcomeCard({
   onNavigate,
   onConnectAgent,
   workspaceId,
+  grants,
 }: {
   welcome: SharedWelcome;
   text: string;
@@ -33,6 +35,7 @@ export function SharedWelcomeCard({
   /** The guided setup for this workspace; without it, the row opens Connections. */
   onConnectAgent?: (agent: SetupAgent) => void;
   workspaceId?: string;
+  grants?: readonly GrantFacts[];
 }) {
   const styles = useThemedStyles(makeStyles);
   const go = (href: string) => (onNavigate === undefined ? undefined : () => onNavigate(href));
@@ -55,7 +58,7 @@ export function SharedWelcomeCard({
             testID="shared-welcome-connect"
           />
           <View style={styles.tiles}>
-            <LiveAgentTiles workspaceId={workspaceId} onOpen={onConnectAgent} />
+            {grants ? <AgentTiles workspaceId={workspaceId} grants={grants} onOpen={onConnectAgent} /> : <LiveAgentTiles workspaceId={workspaceId} onOpen={onConnectAgent} />}
           </View>
         </>
       ) : (

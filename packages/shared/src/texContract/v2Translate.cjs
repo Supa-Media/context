@@ -23,8 +23,8 @@ const TRANSLATED_TOOLS = new Set([...ACTION_TOOLS, HUMAN_TOOL, "search", "fetch"
 /** Longest action name echoed back in a refusal. */
 const ECHO_CAP = 40;
 
-function listOf(actions) {
-  return Object.keys(actions).join(", ");
+function listOf(actions, suggestAction) {
+  return Object.keys(actions).filter(suggestAction).join(", ");
 }
 
 /**
@@ -35,7 +35,7 @@ function listOf(actions) {
  *   the advertised schema for a name, the coercion against it, and the app the call came from: the gateway's live
  *   ones (`apps/mcp/src/tools/v2/translate.js`), or Tex's catalog snapshot (in Tex's repository).
  */
-function translateV2Params(params, { schemaFor, coerce, app, previewEnabled = () => false }) {
+function translateV2Params(params, { schemaFor, coerce, app, previewEnabled = () => false, suggestAction = () => true }) {
   const name = params?.name;
   if (!TRANSLATED_TOOLS.has(name)) return { params };
   // Read as the advertised types first, as `routeToolCall` does: an app
@@ -53,7 +53,7 @@ function translateV2Params(params, { schemaFor, coerce, app, previewEnabled = ()
   if (name === "search") translated = translateSearch(args, app);
   else if (name === "fetch") translated = translateFetch(args, app);
   else if (name === HUMAN_TOOL) translated = translateHuman(args);
-  else translated = translateAction(name, args, previewEnabled);
+  else translated = translateAction(name, args, previewEnabled, suggestAction);
   if (translated.error) return { error: translated.error };
 
   const out = { ...translated.arguments };
@@ -62,16 +62,16 @@ function translateV2Params(params, { schemaFor, coerce, app, previewEnabled = ()
   return { params: { ...params, name: translated.name, arguments: out }, v2: { tool: name, action: translated.action } };
 }
 
-function translateAction(tool, args, previewEnabled) {
+function translateAction(tool, args, previewEnabled, suggestAction) {
   const actions = Object.fromEntries(Object.entries(ACTIONS[tool]).filter(([, entry]) => !entry.preview || previewEnabled(entry.preview)));
   const action = actionOf(tool, args);
   if (typeof action !== "string" || action === "") {
-    return { error: `${tool} needs an action: one of ${listOf(actions)}. Call it again with one of those; orient lists what each takes.` };
+    return { error: `${tool} needs an action: one of ${listOf(actions, suggestAction)}. Call it again with one of those; orient lists what each takes.` };
   }
   if (!Object.hasOwn(actions, action)) {
     const shown = action.length > ECHO_CAP ? `${action.slice(0, ECHO_CAP)}…` : action;
     return {
-      error: `${tool} has no action "${shown}". Its actions: ${listOf(actions)}. Call it again with one of those; orient lists what each takes.`,
+      error: `${tool} has no action "${shown}". Its actions: ${listOf(actions, suggestAction)}. Call it again with one of those; orient lists what each takes.`,
     };
   }
   const entry = actions[action];

@@ -9,7 +9,7 @@
 
 import { AGENTS_MARKDOWN, GUIDE_ORIGIN, LLMS_TEXT } from "./agentPrimer";
 import { guideHtml } from "./guideFront";
-import { escapeHtml } from "./markdown";
+import { publicHead } from "./publicHead";
 import { CLAUDE_MARKDOWN, GROK_MARKDOWN } from "./setupGuides";
 
 export { AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN, GUIDE_ORIGIN, LLMS_TEXT };
@@ -44,17 +44,26 @@ export function agentDocFor(pathname: string): AgentDocName | null {
 /** The primer and both setup guides, for an agent that reads one file. */
 export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN].join("\n---\n\n");
 
-/** A setup guide as a page. The markdown is the only prose, and the head links to it. */
-function setupGuideHtml(path: string, markdown: string): string {
+/** What a search result or a link card says under each title. Not drawn on the page. */
+const DESCRIPTIONS = {
+  "/agents": "How an AI agent connects to Context over MCP, what it can do once connected, and how to work well in someone's notes.",
+  "/claude": "Add Context to Claude on the web, on your computer and in Claude Code, so your chats can read and write the same notes.",
+  "/grokbot": "Add Context to Grok Bot once and sign in, so your bot reads and writes the same notes as you and your other AI tools.",
+} as const;
+
+/** A setup guide as a page. The markdown is the only prose on it, and the head links to it. */
+function setupGuideHtml(path: keyof typeof DESCRIPTIONS, markdown: string): string {
   const title = /^#\s+(.+)$/m.exec(markdown)?.[1] ?? "Context";
   const url = `${GUIDE_ORIGIN}${path}`;
-  const data = JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", url, name: title }).replace(/</g, "\\u003c");
   return guideHtml(
     path,
-    `<title>${escapeHtml(title)}</title>
-<link rel="canonical" href="${url}">
-<link rel="alternate" type="text/markdown" href="${path}.md">
-<script type="application/ld+json">${data}</script>`,
+    publicHead({
+      title,
+      description: DESCRIPTIONS[path],
+      url,
+      markdownUrl: `${path}.md`,
+      jsonLd: { "@context": "https://schema.org", "@type": "WebPage", url, name: title },
+    }),
   );
 }
 

@@ -17,6 +17,7 @@
  */
 
 import { readDocument as readCollaborationDocument, eligible as collaborationEligible } from "@context/collaboration";
+import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES } from "./pass.js";
 import { setNoteProperty } from "../lists.js";
 import { noteProperties } from "../lists/properties.js";
 import { isEncryptedNote } from "../encryption.js";
@@ -43,7 +44,7 @@ import {
 } from "./projectPaths.js";
 
 /** A backfill pass stops starting notes after this long, and says to call again. */
-export const FILL_BUDGET_MS = 20_000;
+export const FILL_BUDGET_MS = PASS_MS;
 
 /** A structured line: the workspace and counts, never a path or a word of a note. */
 function said(store, event, fields = {}) {
@@ -109,7 +110,8 @@ async function holdsProjectId(store, path, text) {
   if (!placeIsProject(place, noteProperties(text))) return false;
   if (place.kind === "note") return true;
   const siblings = frontNoteCandidates(place.folder).filter((candidate) => candidate.toLowerCase() !== path.toLowerCase());
-  const answer = typeof store?.objectFacts === "function" ? await store.objectFacts({ ask: "props", paths: siblings }).catch(() => null) : null;
+  const answer = typeof store?.objectFacts === "function" ? await store.objectFacts({ ask: "props", projectList: true, paths: siblings }).catch(() => null) : null;
+  if (answer?.error) return false;
   const present = Array.isArray(answer?.props) ? answer.props : [];
   const parse = (entry) => {
     try {
@@ -194,7 +196,7 @@ export function stampProjectIdAfterSave(store, path, committed, before, access =
       // A new project (`lifecycleOnCreate.js`): a blank owner is the person saving, in the same merge.
       const fresh = kept === null && projectFieldsApply(path);
       const text = fresh ? withOwner(numbered, store?.actor?.name) : numbered;
-      const result = await replaceNoteText(store, path, { expectedEtag: current.etag, onlyCurrent: true, text });
+      const result = await replaceNoteText(store, path, { projectMaintenance: true, expectedEtag: current.etag, onlyCurrent: true, text });
       await announceCommittedToPresence(store, path, result);
       said(store, "project_id_given", { by: kept === null ? "app" : "app_kept", ...(n === null ? {} : { n }) });
       if (fresh && access !== null) await newProjectLines(store, path, { ...access, content: text });
@@ -221,12 +223,20 @@ export function stampProjectIdAfterSave(store, path, committed, before, access =
  *
  * @returns {Promise<{served: boolean, total: number, had: number, numbered: number, skipped: number, left: number, duplicates: number, first: string|null, last: string|null}>}
  */
-export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FILL_BUDGET_MS, now = Date.now, access = null } = {}) {
+export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FILL_BUDGET_MS, now = Date.now, access = null, after } = {}) {
   const empty = { served: false, total: 0, had: 0, numbered: 0, skipped: 0, left: 0, duplicates: 0, first: null, last: null };
   if (typeof store?.objectFacts !== "function") return empty;
+  if (!validAfter(after) || (dryRun && after !== undefined)) return { served: false, error: "stale_cursor" };
+  const budget = passBudget(now, budgetMs);
+  if (!budget.read()) return stopped();
   const roots = await projectRootsOf(store);
-  const answer = await store.objectFacts({ ask: "projectIds", roots, label: prefixOf(store) });
+  if (!budget.read()) return stopped();
+  const answer = await store.objectFacts({ ask: "projectIds", surface: "mcp", roots, label: prefixOf(store), purpose: dryRun ? "preview" : "backfill" });
+  if (answer?.error) return { served: false, error: answer.error };
   if (!answer || !Array.isArray(answer.projects)) return empty;
+  const order = await passOrder(store, answer.projects, "number", after);
+  if (order.error) return { served: false, error: order.error };
+  if (!budget.live()) return stopped();
   const numbers = answer.projects.map((project) => projectIdNumber(project.id)).filter((n) => n !== null);
   const counts = new Map();
   for (const n of numbers) counts.set(n, (counts.get(n) ?? 0) + 1);
@@ -238,41 +248,48 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   // `top` counts the ids outside the projects folders too (one a person asked for, in an area).
   const floor = numbers.reduce((top, n) => Math.max(top, n), Number.isSafeInteger(answer.top) ? answer.top : 0);
   const prefix = prefixOf(store);
-  const started = now();
-  for (const project of missing) {
-    if (now() - started > budgetMs) break;
-    result.left -= 1;
+  let attempts = 0;
+  let i = order.start;
+  for (; i < answer.projects.length; i++) {
+    const project = answer.projects[i];
+    if (project.id !== null) continue;
+    if (attempts++ >= PASS_WRITES || !budget.read()) break;
     try {
       const current = await readCollaborationDocument(store, project.path);
       if (typeof current?.text !== "string" || !collaborationEligible(project.path, current.text) || isEncryptedNote(current.text) || projectIdIn(current.text) !== null) {
         result.skipped += 1;
         continue;
       }
+      if (!budget.consume(current.text) || !budget.read()) break;
       const n = await nextProjectNumber(store, floor);
-      if (n === null) {
-        result.skipped += 1;
-        continue;
-      }
+      if (n === null || !budget.live()) break;
       const id = formatProjectId(prefix, n);
       const text = withId(current.text, id);
       if (text === null) {
         result.skipped += 1;
         continue;
       }
-      const saved = await replaceNoteText(store, project.path, { expectedEtag: current.etag, onlyCurrent: true, text });
-      await announceCommittedToPresence(store, project.path, saved);
+      const saved = await replaceNoteText(store, project.path, { projectMaintenance: true, expectedEtag: current.etag, onlyCurrent: true, text });
       result.numbered += 1;
+      await announceCommittedToPresence(store, project.path, saved).catch(() => null);
       // Its lifecycle too, where the owner's pass can judge access (`lifecycleOnCreate.js`): the id-giving save's copy.
       if (access !== null && Array.isArray(access.rules)) {
         const tier = effectiveVisibility(project.path, access.rules, access.overrides);
-        await writeLifecycleBeside(store, project.path, { ...access, tier, roots }).catch(() => null);
+        const copy = await writeLifecycleBeside(store, project.path, { ...access, tier, roots, budget }).catch(() => null);
+        if (copy?.skipped === "budget") result.deferredLifecycle = true;
       }
       result.first ??= id;
       result.last = id;
-    } catch {
+    } catch (error) {
+      if (error?.code === "WRITE_BUDGET_EXCEEDED") break;
       // A note somebody is saving right now: the next pass gives it its id.
       result.skipped += 1;
     }
+  }
+  result.left -= result.numbered + result.skipped;
+  if (i < answer.projects.length) {
+    if (!i || i === order.start) return { ...result, error: "query_budget_exceeded" };
+    result.after = order.cursor(i);
   }
   said(store, "project_ids_backfill", { total: result.total, had: result.had, numbered: result.numbered, skipped: result.skipped, left: result.left, duplicates });
   return result;

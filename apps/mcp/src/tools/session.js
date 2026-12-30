@@ -1,3 +1,4 @@
+import { appTool } from "../apps/tools.js";
 /**
  * `callToolForSession` — the one path from a client's tool call to a tool: cross-context routing,
  * the per-call scope refusals, argument validation, and then `callTool`. Read off THIS FILE by
@@ -21,7 +22,7 @@ import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
-import { closePlanningAfterTool } from "../projects/planningClose.js";
+import { afterToolSave } from "../apps/editHooks.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
@@ -777,9 +778,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     workspace whose owner turned forms off is refused with that owner's setting
     and not with the caller's.
   */
-  if (pluginForTool(params?.name)) {
+  const switchName = appTool(params?.name, args)?.name ?? params?.name;
+  if (pluginForTool(switchName)) {
     const off = await disabledToolNames(targetStore);
-    if (off.has(params?.name)) return toolError(disabledToolRefusal(params?.name));
+    if (off.has(switchName)) return toolError(disabledToolRefusal(switchName));
   }
 
   // A note's version names its workspace and note: one from anywhere else is refused, never rerouted (`etagPlace.js`).
@@ -835,8 +837,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
-  // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
-  await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
+  await afterToolSave(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken

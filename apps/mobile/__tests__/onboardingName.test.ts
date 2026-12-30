@@ -195,8 +195,8 @@ describe("a claim the server refused", () => {
     );
   });
 
-  test("a genuinely taken name is the one refusal that is about a race", () => {
-    expect(rejectionFeedback("taken", "fixture-person-1").message).toMatch(/first come, first served/i);
+  test("a genuinely taken name is the one that says so", () => {
+    expect(rejectionFeedback("taken", "fixture-person-1").message).toMatch(/is taken/i);
   });
 
   test("the refusal lands in the same states the live check produces", () => {

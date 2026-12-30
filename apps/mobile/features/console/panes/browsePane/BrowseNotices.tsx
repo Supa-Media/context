@@ -1,3 +1,6 @@
+import { DownloadRow } from "../../settings/DownloadRow";
+import { useEffect } from "react";
+import { useSetupConnections } from "../../../agentSetup/useSetupConnections";
 import { View } from "react-native";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
@@ -20,6 +23,16 @@ import { sharedWelcome } from "../../sharedWelcome";
 import { SharedWelcomeCard } from "./SharedWelcomeCard";
 import { MainFoldersNotice } from "./MainFoldersNotice";
 import { NO_BUCKET_NOTICE, isNoBucketNotice } from "./noBucketNotice";
+
+function PersonalWelcome({ data, children }: {
+  data: ConsoleData;
+  children: (own: ReturnType<typeof useSetupConnections>) => React.ReactNode;
+}) {
+  const own = useSetupConnections(data.contexts);
+  const watch = data.watchWelcomeConnections;
+  useEffect(() => own.fallback ? watch?.() : undefined, [own.fallback, watch]);
+  return children(own);
+}
 
 /**
  * The band itself, drawn from `useBrowseNotices`. Where it sits — above the
@@ -69,48 +82,20 @@ export function BrowseNotices({
   const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // The intro, drawn as B2-02's welcome where it can be — see `sharedWelcome`.
-  const welcome = introVisible
-    ? sharedWelcome({
-        intro,
-        current,
-        contexts: data.contexts,
-        demo: data.demo === true,
-        compact,
-        clients: data.clients,
-      })
-    : null;
-  return (
-    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, fixesOn && onFolder && !compact && styles.noticesFolder]}>
-      {/*
-        First in the band, and above the privacy warning it is the answer to.
-
-        On an empty context both are drawn: there is no `privacy.md` in a bucket
-        nothing has ever been written to, so the manifest notice below is
-        correct, alarming, and — for this one state — something the owner can do
-        nothing about directly. Writing a layout writes the manifest with it, so
-        the card above the warning is the fix above the symptom. Ordered rather
-        than conditional: the warning is still true until the scaffold lands,
-        and hiding a fails-closed privacy notice because a fix is on offer is
-        the wrong way round.
-      */}
-
-      {setupPromptVisible(setup) && current?.id !== undefined ? (
-        <SetupPrompt
-          setup={setup}
-          workspaceId={current.id}
-          shared={current.kind === "shared"}
-          autoStart={data.visitor === undefined && data.demo !== true}
-          /*
-            The importer is Settings → Storage's and is not rebuilt here. A
-            lambda with the section it means, for `browse-connect-storage`'s
-            reason: a press handler is called with a gesture event, and passing
-            `onOpenSettings` bare sends the route `?settings=[object Object]`.
-          */
-          onImportVault={onOpenSettings === undefined ? undefined : () => onOpenSettings("storage")}
-        />
-      ) : null}
-
-      {welcome !== null ? (
+  const personal = introVisible && intro != null && intro.kind !== "pinned" && !compact &&
+    !data.demo && current != null && current.role !== "owner" && data.watchWelcomeConnections;
+  const band = (own?: ReturnType<typeof useSetupConnections>) => {
+    const welcome = introVisible
+      ? sharedWelcome({
+          intro,
+          current,
+          contexts: data.contexts,
+          demo: data.demo === true,
+          compact,
+          clients: own?.grants ?? data.clients,
+        })
+      : null;
+    return welcome !== null ? (
         <SharedWelcomeCard
           welcome={welcome}
           text={intro!.text}
@@ -118,6 +103,7 @@ export function BrowseNotices({
           onNavigate={onNavigate}
           onConnectAgent={onConnectAgent}
           workspaceId={current?.id}
+          grants={own && !own.fallback ? (own.grants ?? []).filter(row => row.workspaceId === current?.id) : undefined}
         />
       ) : introVisible ? (
         <View style={styles.notice} testID="browse-context-intro">
@@ -147,7 +133,41 @@ export function BrowseNotices({
             />
           )}
         </View>
+      ) : null;
+  };
+  return (
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, fixesOn && onFolder && !compact && styles.noticesFolder]}>
+      {/*
+        First in the band, and above the privacy warning it is the answer to.
+
+        On an empty context both are drawn: there is no `privacy.md` in a bucket
+        nothing has ever been written to, so the manifest notice below is
+        correct, alarming, and — for this one state — something the owner can do
+        nothing about directly. Writing a layout writes the manifest with it, so
+        the card above the warning is the fix above the symptom. Ordered rather
+        than conditional: the warning is still true until the scaffold lands,
+        and hiding a fails-closed privacy notice because a fix is on offer is
+        the wrong way round.
+      */}
+
+      <DownloadRow data={data} browse />
+      {setupPromptVisible(setup) && current?.id !== undefined ? (
+        <SetupPrompt
+          setup={setup}
+          workspaceId={current.id}
+          shared={current.kind === "shared"}
+          autoStart={data.visitor === undefined && data.demo !== true}
+          /*
+            The importer is Settings → Storage's and is not rebuilt here. A
+            lambda with the section it means, for `browse-connect-storage`'s
+            reason: a press handler is called with a gesture event, and passing
+            `onOpenSettings` bare sends the route `?settings=[object Object]`.
+          */
+          onImportVault={onOpenSettings === undefined ? undefined : () => onOpenSettings("storage")}
+        />
       ) : null}
+
+      {personal ? <PersonalWelcome data={data}>{band}</PersonalWelcome> : band()}
 
       {noBucket || isNoBucketNotice(files.notice) ? (
         /*

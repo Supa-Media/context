@@ -32,12 +32,17 @@ function differences(before, current, value) {
   return { missing, changed, extra: before.size - current.size + missing };
 }
 
-function verified(raw) {
+function checkHeader(raw) {
   if (typeof raw.accounts !== "boolean" || typeof raw.sealsChats !== "boolean" || raw.moving !== 0 ||
       !Number.isSafeInteger(raw.version) || raw.version < 0 || !Array.isArray(raw.pending) ||
-      raw.granters !== true || raw.dated !== true || (raw.sealsChats && raw.chatHomes == null)) {
+      typeof raw.granters !== "boolean" || typeof raw.dated !== "boolean" || (raw.sealsChats && raw.chatHomes == null)) {
     throw new Error("unverified access set");
   }
+}
+
+function verified(raw) {
+  checkHeader(raw);
+  if (raw.granters !== true || raw.dated !== true) throw new Error("unverified grant metadata");
   return checkAccessSet(raw);
 }
 
@@ -89,38 +94,54 @@ export function mirrorInventory(store, copy) {
         failure = "copyAccess";
         const old = checkAccessSet(copy.access);
         const noGrants = [normalized, old].every(set => set.rows.every(row => row.grantees.length === 0));
-        if (current.granters !== true && current.dated !== true) return refuse(noGrants ? "bothEmpty" : "bothWithGrants");
-        if (current.granters !== true) return refuse(noGrants ? "grantorsEmpty" : "grantorsWithGrants");
-        return refuse(noGrants ? "datesEmpty" : "datesWithGrants");
+        const missing = current.granters === true ? "dates" : current.dated === true ? "grantors" : "both";
+        const refusal = refuse(missing + (noGrants ? "Empty" : "WithGrants"));
+        if (!noGrants || copy.structure !== true) return refusal;
+        // A diagnostic comparison stays a refusal, even if every count is zero.
+        // Check raw headers before relying on checkAccessSet's normalized defaults.
+        failure = "objectAccess";
+        checkHeader(current);
+        failure = "copyAccess";
+        checkHeader(copy.access);
+        failure = "invalidSnapshot";
+        return { ...refusal, structure: compare(normalized, old).structure };
       }
     }
     const held = verified(current);
     failure = "copyAccess";
     const old = verified(copy.access);
     failure = "invalidSnapshot";
-    const seq = Number(sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'ws_mirror'").toArray()[0]?.seq ?? 0);
-    if (!Number.isSafeInteger(seq) || seq < 0) return refuse(failure);
-    const byId = row => {
-      if (typeof row.id !== "string" || !row.path || !["file", "folder"].includes(row.kind)) throw new Error("invalid recovery row");
-      return row.id;
-    };
-    const heldRows = index(live.rows, byId);
-    const copyRows = index(copy.rows, byId);
-    const setting = row => JSON.stringify([row.path, row.base]);
-    const given = ({ grant }) => JSON.stringify([grant.role, grant.grantedBy, grant.grantedAt]);
-    const waiting = entry => JSON.stringify([entry.base, entry.at]);
-    return {
-      served: true, verified: true, seq, version: held.version, copyVersion: old.version,
-      rows: differences(copyRows, heldRows, digestLine),
-      settings: differences(index(old.rows, token), index(held.rows, token), setting),
-      grants: differences(grants(old), grants(held), given),
-      pending: differences(pending(old), pending(held), waiting),
-      tombstones: total - live.rows.length,
-      refused,
-      moves,
-      leftOut: access.leftOut().length,
-      policyChanged: held.accounts !== old.accounts || held.sealsChats !== old.sealsChats || homes(held) !== homes(old),
-    };
+    const { seq, structure } = compare(held, old);
+    return { served: true, verified: true, seq, version: held.version, copyVersion: old.version, ...structure };
+
+    function compare(held, old) {
+      const seq = Number(sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'ws_mirror'").toArray()[0]?.seq ?? 0);
+      if (!Number.isSafeInteger(seq) || seq < 0) throw new Error("invalid mirror sequence");
+      const byId = row => {
+        if (typeof row.id !== "string" || !row.path || !["file", "folder"].includes(row.kind)) throw new Error("invalid recovery row");
+        return row.id;
+      };
+      if (!Array.isArray(copy.rows)) throw new Error("invalid copy rows");
+      const heldRows = index(live.rows, byId);
+      const copyRows = index(copy.rows, byId);
+      const setting = row => JSON.stringify([row.path, row.base]);
+      const given = ({ grant }) => JSON.stringify([grant.role, grant.grantedBy, grant.grantedAt]);
+      const waiting = entry => JSON.stringify([entry.base, entry.at]);
+      const leftOut = access.leftOut();
+      if (!Array.isArray(leftOut)) throw new Error("invalid access overlay");
+      const structure = {
+        rows: differences(copyRows, heldRows, digestLine),
+        settings: differences(index(old.rows, token), index(held.rows, token), setting),
+        grants: differences(grants(old), grants(held), given),
+        pending: differences(pending(old), pending(held), waiting),
+        tombstones: total - live.rows.length,
+        refused,
+        moves,
+        leftOut: leftOut.length,
+        policyChanged: held.accounts !== old.accounts || held.sealsChats !== old.sealsChats || homes(held) !== homes(old),
+      };
+      return { seq, structure };
+    }
   } catch {
     return refuse(failure);
   }

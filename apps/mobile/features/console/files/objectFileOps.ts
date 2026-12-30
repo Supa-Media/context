@@ -1,8 +1,7 @@
 import { ConvexError } from "convex/values";
-import { objectServes } from "./fileBrowser/objectServes";
 
 /**
- * Trash, restore, moves, copies and duplicates sent straight to the
+ * Trash, restore, moves, archives, copies and duplicates sent straight to the
  * workspace's object through the gateway (`POST /files/trash`, `/files/restore`,
  * `/files/move`, `/files/copy`, `/files/duplicate`), so they answer in well
  * under 100 ms instead of a round trip through Convex.
@@ -12,11 +11,12 @@ import { objectServes } from "./fileBrowser/objectServes";
  *  - `null`: fall back to the Convex action, which is still correct for every
  *    workspace. That is the object not serving this workspace (`409 not_object`),
  *    a 5xx, a network failure or timeout, a mint that failed, a 401 that a
- *    re-mint did not cure, or an answer nobody listed here;
+ *    re-mint did not cure, or an answer nobody listed here. All but the first also call `onUnanswered`: nobody said
+ *    what the object holds, so Convex's "not there" may only be its stopped copy of the tree (`entryMoves.ts`);
  *  - a thrown `ConvexError` shaped like the file action's own refusal, so the
  *    console reads it the way it reads `trashEntry`'s: `FILE_NOT_FOUND`,
  *    `CONFLICT` (with `currentEtag`), `DESTINATION_EXISTS`, `PATH_INVALID`,
- *    `FORBIDDEN`, and `SYNCING` for a 503 `mirror_pending` (the object has the
+ *    `FORBIDDEN`, `ARCHIVE_UNAVAILABLE`, and `SYNCING` for a 503 `mirror_pending` (the object has the
  *    move and Convex is catching up; retry, never re-send). A refusal never
  *    falls back: the object has answered it.
  *
@@ -52,6 +52,8 @@ export interface ObjectMoveTarget {
   mint: (rejected?: string) => Promise<string>;
   /** Told what the gateway adds to an answer for the person: the change was made, and something beside it needs them. */
   onSaid?: (line: string) => void;
+  /** Told when nothing here learned what the object says: a `null` that is not its own `not_object`. */
+  onUnanswered?: () => void;
   timeoutMs?: number;
 }
 
@@ -74,37 +76,56 @@ export function objectMove(target: ObjectMoveTarget, body: ObjectMoveBody): Prom
   return sendObjectMove(target, "/files/move", body);
 }
 
+export type ObjectArchiveBody = { path: string; expectedEtag?: string };
+
+/** Archive: a move whose place the object names, under the folder doing the Archive's job. */
+export function objectArchive(target: ObjectMoveTarget, { path, expectedEtag }: ObjectArchiveBody): Promise<ObjectMoved | null> {
+  return sendObjectMove(
+    target,
+    "/files/move",
+    { from: path, archive: true, ...(expectedEtag === undefined ? {} : { expectedEtag }) },
+    ARCHIVE_REFUSALS,
+  );
+}
+
 export type ObjectCopyBody = { from: string; to: string };
 export type ObjectDuplicateBody = { path: string };
 
 /** Copy one note (paste). A folder, or anything the gateway leaves to Convex, answers `null` like any fallback. */
-export function objectCopy(target: ObjectMoveTarget, body: ObjectCopyBody): Promise<ObjectMoved | null> {
+export async function objectCopy(target: ObjectMoveTarget, body: ObjectCopyBody): Promise<ObjectMoved | null> {
   return sendObjectMove(target, "/files/copy", body);
 }
 
 /** Duplicate one note beside itself under a free "… copy" name. */
-export function objectDuplicate(target: ObjectMoveTarget, body: ObjectDuplicateBody): Promise<ObjectMoved | null> {
+export async function objectDuplicate(target: ObjectMoveTarget, body: ObjectDuplicateBody): Promise<ObjectMoved | null> {
   return sendObjectMove(target, "/files/duplicate", body);
 }
 
 async function sendObjectMove(
   target: ObjectMoveTarget,
   path: string,
-  body: ObjectTrashBody | ObjectRestoreBody | ObjectMoveBody | ObjectCopyBody | ObjectDuplicateBody,
+  body: ObjectTrashBody | ObjectRestoreBody | ObjectMoveBody | ObjectCopyBody | ObjectDuplicateBody | { from: string; archive: true; expectedEtag?: string },
+  refusals: Refusals = REFUSALS,
 ): Promise<ObjectMoved | null> {
   const answer = await sendObjectOp(target, path, body);
-  if (answer === null) return null;
-  return interpret(answer.status, answer.body);
+  const moved = answer === null ? null : interpret(answer.status, answer.body, refusals);
+  if (moved === null && target.origin !== null && !(answer?.status === 409 && errorOf(answer.body) === "not_object")) target.onUnanswered?.();
+  return moved;
 }
 
 /**
  * One operation's request to the gateway, minted and retried as the moves are: the answer the gateway gave, whatever
- * its status, or `null` when the object does not serve the workspace or the request could not be answered (no
+ * its status, or `null` when the request could not be answered (no
  * origin, a mint that failed, a network failure or timeout, or a 401 that a re-mint did not cure). The caller reads
  * the status; `objectNoteVisibility.ts` shares this transport.
+ *
+ * Whether the object serves the workspace is the gateway's to say (`409 not_object`), not `objectServes`: that is true
+ * only while the live tree's socket for the workspace on screen is open, so a rename queued offline and sent as the
+ * connection came back, or for a workspace not on screen, went to Convex and was told a new note does not exist
+ * (2026-12-30).
  */
 export async function sendObjectOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
-  if (target.origin === null || !objectServes(target.workspaceId) || typeof fetch !== "function") return null;
+  if (target.origin === null || typeof fetch !== "function") return null;
   let token: string;
   try {
     token = await target.mint();
@@ -158,7 +179,7 @@ async function post(target: ObjectMoveTarget, path: string, body: unknown, token
   }
 }
 
-function interpret(status: number, body: unknown): ObjectMoved | null {
+function interpret(status: number, body: unknown, refusals: Refusals): ObjectMoved | null {
   const error = errorOf(body);
   if (status === 200) {
     const moved = movedOf(body);
@@ -175,7 +196,7 @@ function interpret(status: number, body: unknown): ObjectMoved | null {
     throw new ConvexError({ code: "SYNCING", message: "Still syncing. Try again in a moment." });
   }
   if (status >= 500) return null;
-  const refusal = REFUSALS[`${status}:${error ?? ""}`];
+  const refusal = refusals[`${status}:${error ?? ""}`];
   if (refusal === undefined) return null;
   const { code, message } = refusal;
   const currentEtag = status === 409 && error === "changed" ? currentEtagOf(body) : undefined;
@@ -183,7 +204,8 @@ function interpret(status: number, body: unknown): ObjectMoved | null {
 }
 
 /** The gateway's refusals, by status and error, as the file actions name them. */
-const REFUSALS: Record<string, { code: string; message: string }> = {
+type Refusals = Record<string, { code: string; message: string }>;
+const REFUSALS: Refusals = {
   "404:not_found": { code: "FILE_NOT_FOUND", message: "That note is not there any more." },
   "409:changed": { code: "CONFLICT", message: "That changed somewhere else. Reload to see the version that is there now." },
   "409:taken": { code: "DESTINATION_EXISTS", message: "Something already exists there." },
@@ -191,6 +213,18 @@ const REFUSALS: Record<string, { code: string; message: string }> = {
   "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." },
   "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't move this, because you can only view the folder it's in." },
   "403:forbidden": { code: "FORBIDDEN", message: "You cannot change that here." },
+};
+/** The same for an archive, whose person never named a place to move to, in the words the Convex action uses. */
+const ARCHIVE_REFUSALS: Refusals = {
+  ...REFUSALS,
+  "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't archive this, because some people in the Archive can't open it." },
+  "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't archive this, because you can only view the folder it's in." },
+  "409:archived": { code: "PATH_INVALID", message: "That is already in the archive." },
+  "409:no_archive": { code: "ARCHIVE_UNAVAILABLE", message: "This workspace has no archive folder." },
+  "403:archive_hidden": {
+    code: "ARCHIVE_UNAVAILABLE",
+    message: "The Archive has not been shared with you.",
+  },
 };
 
 function errorOf(body: unknown): string | undefined {

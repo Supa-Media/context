@@ -16,6 +16,7 @@ import { announceBucketWrite } from "../files/bucketWrites";
 import { metricOf } from "../files/data/metrics";
 import type { ListNote } from "../files/listBlock/model";
 import { ABOUT_NOTE } from "../files/paths";
+import { useEntryMoves } from "../files/useEntryMoves";
 import { useReadNote } from "../files/useReadNote";
 import { useWriteNote } from "../files/useWriteNote";
 import { writePositionFields } from "../settings/organization/PositionNoteForm";
@@ -141,8 +142,7 @@ export interface Publishing {
 export function usePublish(context: { readonly id: string; readonly role?: string }, data: Pick<OrgData, "seats" | "send">): Publishing {
   const read = useReadNote({ peek: true });
   const write = useWriteNote();
-  const move = useAction(api.functions.files.moveEntry);
-  const trash = useAction(api.functions.files.trashEntry);
+  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   const { busy, stuck } = useOrgDraft(context.id);
   const workspaceId = context.id as Id<"workspaces">;
 
@@ -163,11 +163,11 @@ export function usePublish(context: { readonly id: string; readonly role?: strin
       told(path);
     },
     move: async (from, to) => {
-      await move({ workspaceId, from, to });
+      await moveEntry({ workspaceId, from, to });
       told(from, to);
     },
     trash: async (path) => {
-      await trash({ workspaceId, path });
+      await trashEntry({ workspaceId, path });
       told(path);
     },
   };

@@ -342,8 +342,9 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  // Keyed moves the tree draws already (`lib/nodes/moveBarrier.ts`); a failed read fails the operation.
-  const movesLookup = pendingMovesLookup(ctx, args.workspaceId);
+  // Only pruning and signed-in reads consume this overlay. Writes already resolve moves inside their own lookup.
+  const movesLookup = args.operation.kind === "pruneIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
+    ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
 
   let credential: GatewayCredential | null;
   try {
@@ -395,13 +396,10 @@ export async function runFileOperationHandler(
     return await failForwardSync(ctx, args.operation.connectionId, refusal.data.code, refusal.data.message);
   }
 
-  // While staff have switched reads to the id copies, the app reads and saves through them as an AI client does.
-  const idLayout = await consoleIdLayoutHooks(ctx, args.workspaceId);
-  // A plaintext secret is in scope from here to the end of this function. It
-  // is used to construct the stores below and nothing else — it is not logged, not
-  // returned, and not passed to `lib/fileOps.ts`, which only ever sees the
-  // store.
+  // The plaintext credential below only constructs the stores. Never log it, return it
+  // or pass it to fileOps, which receives the store alone.
   let store: FileStore;
+  const announcement = { workspaceId: args.workspaceId, scope: args.scope, factsInObject: false };
   // The owner's Download of old copies reads each at the key its row names, a pinned path included, so past the id layer (`lib/oldCopies/folders.ts`).
   let keyStore: FileStore | null = null;
   // A note under a chat's home is kept in that chat's object, so the ticket and the store name it (`chatHomePaths.ts`).
@@ -434,13 +432,15 @@ export async function runFileOperationHandler(
       links: args.operation.kind === "repairLinks",
       cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
     });
+    announcement.factsInObject = routing.home === "object";
+    const { notesHome, notesBehind, notesBackfilledAt } = credential;
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout,
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,
@@ -509,8 +509,8 @@ export async function runFileOperationHandler(
   if (args.operation.kind === "repairLinks") {
     const written = recordWrites(store);
     const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, expire: args.operation.expire });
-    if (written.size > 0) await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
+    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, queuedAt: args.operation.queuedAt, expire: args.operation.expire });
+    if (written.size > 0) await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     return result;
   }
 
@@ -533,7 +533,7 @@ export async function runFileOperationHandler(
     attachTreeListing(ctx, args.workspaceId, store);
     const result = await runGoogleForwardSync(ctx, store, forwardSyncJob);
     if (written.size > 0) {
-      await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
+      await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     }
     return result;
   }
@@ -636,7 +636,7 @@ export async function runFileOperationHandler(
 
   const indexChange = indexChangeOf(args.operation as FileOperation, result);
   const landedChange = treeChange ?? treeChangeOfResult(args.operation as FileOperation, result);
-  await announceTreeChange(ctx, store, args, landedChange, result, privacyBefore, indexChange?.written);
+  await announceTreeChange(ctx, store, announcement, landedChange, result, privacyBefore, indexChange?.written);
   await followPlaces();
 
   /*

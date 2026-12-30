@@ -1,6 +1,6 @@
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { decodeSegment, normalizePath } from "@context/shared/src/texContract/notePath.cjs";
-import { dataClient } from "./dataClient.js";
+import { isNotePath } from "../shared/src/fileKinds.cjs";
+import { decodeSegment, normalizePath } from "../shared/src/texContract/notePath.cjs";
+import { isAppId } from "./appId.js";
 
 // One contract for the signed-in folder endpoint and MCP fetch. No schema
 // registration: keys name top-level properties in the Markdown reader.
@@ -10,8 +10,6 @@ const field = key => typeof key === "string" && key.length <= 128 && key.trim().
 const scalar = v => (typeof v === "string" && v.length <= 512) || Number.isFinite(v) || typeof v === "boolean";
 const valid = (ok, message) => { if (!ok) throw new TypeError(message); };
 const operators = new Set(["eq", "ne", "lt", "lte", "gt", "gte", "contains", "exists"]);
-// A diagnostic hint only. Never used for access, query identity or quotas.
-export const queryApps = Object.freeze(["projects", "areas", "bots", "organization", "mail", "meetings", "tex", "calendar", "tables"]);
 const aggregates = ["count", "sum", "min", "max", "avg"];
 
 function conditions(value) {
@@ -28,7 +26,8 @@ function conditions(value) {
 
 export function checkedQuery(input) {
   valid(object(input) && Object.keys(input).every(k => ["where", "sort", "limit", "cursor", "select", "diagnose", "aggregate", "linksTo", "app"].includes(k)), "Invalid note query");
-  valid(input.app === undefined || queryApps.includes(input.app), "Unknown query app");
+  // A diagnostic hint only. Never used for access, query identity or quotas.
+  valid(input.app === undefined || isAppId(input.app), "Invalid query app ID");
   valid(input.diagnose === undefined || typeof input.diagnose === "boolean", "Expected a boolean diagnose flag");
   const { linksTo, aggregate, where = {}, sort = {}, limit = aggregate ? 1 : 25, cursor, select = aggregate ? [] : undefined } = input;
   if (linksTo !== undefined) {
@@ -81,7 +80,7 @@ export const queryNotes = Object.freeze({
     type: "object",
     description: "Query one folder. Example: {where:{price:{lt:50}},sort:{price:'asc'},limit:10}. Pass nextCursor as cursor for more.",
     properties: {
-      app: { type: "string", enum: queryApps, description: "Optional app label for cost reporting." },
+      app: { type: "string", minLength: 1, maxLength: 32, description: "Optional cost label. Start with a lowercase letter. Use lowercase letters, digits, underscores or hyphens." },
       linksTo: { type: "string", description: "Only notes linking to this exact Markdown path in the workspace." },
       aggregate: {
         type: "object", required: ["op"], additionalProperties: false,
@@ -117,7 +116,3 @@ export const queryNotes = Object.freeze({
     return page;
   },
 });
-
-export function createDataClient(send, options) {
-  return dataClient(queryNotes, send, options);
-}

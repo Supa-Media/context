@@ -152,6 +152,7 @@ export async function canonicalJobPath(db: DatabaseReader, workspaceId: Id<"work
 /** Where this workspace's meetings land: its setting, or the default under the Inbox wherever that is. */
 async function meetingsPath(db: DatabaseReader, workspaceId: Id<"workspaces">, jobs: FolderJobs): Promise<string> {
   const workspace = await db.get(workspaceId);
+  if (workspace?.kind === "personal") return "meetings";
   const setting = workspace?.meetingsFolder;
   return jobPath(jobs, typeof setting === "string" && setting !== "" ? setting.replace(/\/+$/, "") : MEETINGS_FOLDER);
 }
@@ -172,6 +173,7 @@ export async function roleForNewFolder(
   if (!top) {
     // A sweep makes folders by the thousand: only one named as the meetings setting's last segment reads on.
     const workspace = await db.get(workspaceId as Id<"workspaces">);
+    if (workspace?.kind === "personal") return undefined;
     const setting =
       typeof workspace?.meetingsFolder === "string" && workspace.meetingsFolder !== "" ? workspace.meetingsFolder : MEETINGS_FOLDER;
     if (lastSegment(node.path) !== lastSegment(setting.replace(/\/+$/, ""))) return undefined;

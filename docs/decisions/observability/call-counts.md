@@ -163,6 +163,18 @@ app and MCP. They refill continuously at the listed amount per minute.
 | Folder query manifest | 600 | 150,000 | 5,000 | 20,000 |
 | Folder query facts | 600 | 150,000 | 20,000 | 20,000 |
 | Conditional property replacement | 240 | 100,000 | 30,000 | 50,000 |
+| Project discovery, lookup and List facts | 600 | 150,000 | 20,000 | 50,000 |
+| Project counters, numbering merges and lifecycle passes | 240 | 100,000 | 30,000 | 50,000 |
+
+Lifecycle passes reserve 32 calls before discovery. Their separate file
+copies consume that reservation, and the SQL meter measures discovery.
+Number allocation and a numbering merge each require admission. Project
+facts asks share limits across index and fallback work within one request,
+including hidden rows. The object checks up to 20,000 live rows for
+fallback scans and allows 2,000 repairs, 4,000 link rows and 16 MiB of
+repair input. Incomplete repairs can return `retry_query` with derived
+progress retained. A denied admission returns `query_budget_exceeded` and
+the gateway does not repeat the ask.
 
 Admission happens before each phase, with at most 16 active replacements.
 A request can exceed its remaining credits. Completed work reduces the next

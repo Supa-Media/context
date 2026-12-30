@@ -12,7 +12,7 @@ import { NewFolderForm } from "../console/files/NewFolderForm";
 import { TagsSheet } from "../console/files/TagsSheet";
 import { RoutineEditor } from "../console/files/folderPage/areas/RoutineEditor";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
-import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
+import { HEARD_CHOICES, HeardFieldView } from "../onboarding/steps/HeardChips";
 import { ToastHost } from "../design/components/Toast";
 
 /**
@@ -74,7 +74,7 @@ export function PillsInputsFixture({ at }: { at?: string }) {
         <Text variant="eyebrow">A · Pencil loop (SwipeChoice, as in ⌘K)</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
           {HEARD_CHOICES.map((choice) => (
-            <SwipeChoice key={choice.answer} label={choice.label} on={choice.answer === "friend"} onPress={none} />
+            <SwipeChoice key={choice.value} label={choice.label} on={choice.value === "friend"} onPress={none} />
           ))}
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
@@ -82,8 +82,8 @@ export function PillsInputsFixture({ at }: { at?: string }) {
             <SwipeChoice key={label} label={label} on={i === 0} onPress={none} />
           ))}
         </View>
-        <Text variant="eyebrow">B · Capsule (as in the sign-up question)</Text>
-        <HeardChipsView answered="friend" onAnswer={() => Promise.resolve()} />
+        <Text variant="eyebrow">B · Select field (as in the sign-up question)</Text>
+        <HeardFieldView answered="friend" onAnswer={() => Promise.resolve()} />
       </ScrollView>
     );
   }

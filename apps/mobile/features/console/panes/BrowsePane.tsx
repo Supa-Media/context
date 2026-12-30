@@ -36,6 +36,7 @@ import { BrowseShareDialog } from "./browsePane/BrowseShareDialog";
 import { DocumentSurface } from "./browsePane/DocumentSurface";
 import type { BrowsePaneProps } from "./browsePane/props";
 import { makeStyles } from "./browsePane/styles";
+import { useFirstNote } from "./browsePane/useFirstNote";
 import { useBrowseNotices } from "./browsePane/useBrowseNotices";
 import { useFolderListing } from "./browsePane/useFolderListing";
 import { ListingMenu } from "./browsePane/ListingMenu";
@@ -48,8 +49,8 @@ import {
   subscribePageCache,
 } from "../files/folderPage/pageCache";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
-import { preloadProjects } from "../files/folderPage/preloadProjects";
-import { areasFolderNow, projectsFolderNow } from "../files/jobIcons/jobFoldersNow";
+import { appInstalled } from "../plugins/contextPlugins";
+import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
 import { NoteIntentContext, ShownNotesContext } from "../files/noteIntent";
 import { FOLDERS_PAGE, useHomeView } from "../home/homeView";
@@ -253,6 +254,7 @@ export function BrowsePane({
     target !== null &&
     target.kind === "folder" &&
     classifyCommsPath(target.path) === null &&
+    (!inProjectsNow(target.path) || appInstalled(data.contextPlugins, "projects")) &&
     !folderPageReady(folderLists, target.path);
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
@@ -283,11 +285,8 @@ export function BrowsePane({
   useEffect(() => {
     if (sharedWorkspace && areasRoot !== null) preloadAreas(folderLists, areasRoot);
   }, [sharedWorkspace, areasRoot, folderLists]);
-  // Each project's page likewise, so opening a project draws at once (`preloadProjects`).
-  const projectsRoot = rootListing?.entries.some((each) => each.kind === "folder" && each.path === projectsFolderNow()) ? projectsFolderNow() : null;
-  useEffect(() => {
-    if (projectsRoot !== null) preloadProjects(folderLists, projectsRoot);
-  }, [projectsRoot, folderLists]);
+  // Reading the workspace root is not an instruction to enumerate Projects.
+  // The navigation preload above shares a single read with the selected page.
   // Whatever the listing on screen names, its folders' front notes are read ahead (`preloadFronts`).
   const shownListing = files.listings[selected?.kind === "folder" ? selected.path : ""];
   useEffect(() => {
@@ -340,6 +339,7 @@ export function BrowsePane({
   const mailPage = useMailRoute()?.open === true;
   const orgPage = useOrgRoute()?.open === true;
   const meetingPage = (useMeetingRoute()?.at ?? null) !== null;
+  useFirstNote({ data, files, current, pageOpen: pendingNote != null || mapPage || mailPage || orgPage || meetingPage });
 
   /**
    * What this pane has to say about the note, above it.

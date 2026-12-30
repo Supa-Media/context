@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { world } from "./moveLinks.helpers.mjs";
 import { LOG_KEPT_MS, LOG_ROWS } from "../src/workspaceStore/linkSweep.js";
-import { orderChanges } from "../src/workspaceStore/moveLog.js";
+import { orderChanges, prepareMoveLog, stateOf } from "../src/workspaceStore/moveLog.js";
 import { recordAfterEdit, recordAfterSave } from "../src/workspaceStore/linkNumbers.js";
 import { isEncryptedNote } from "../src/encryption/format.js";
 import { editBetween, editOfBytes } from "../src/workspaceStore/noteEdit.js";
@@ -396,6 +396,27 @@ test("a batch is played out folders first, and whatever never finds its place is
     { from: "b.md", to: null, lost: false },
     { from: "a.md", to: "b.md", lost: false },
   ]);
+});
+
+test("upgrading a running move log distinguishes missing history from an empty history table", async () => {
+  const { raw: { sql } } = await world(base);
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 1);
+  sql.exec("DROP TABLE ws_move_old");
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 0);
+  prepareMoveLog(sql, { on: true });
+  assert.equal(stateOf(sql, "history"), 0, "recreating the table cannot recover missing moves");
+});
+
+test("emptied history older than a week is let go, and missing rows say unknown rather than never held", async () => {
+  const w = await world(base);
+  await w.move(T, "inbox/old/t.md");
+  w.raw.sql.exec("INSERT OR REPLACE INTO ws_move_old (seq, src, dst, lost, at) VALUES (999999, 'a/old.md', 'b/new.md', 0, ?)", Date.now() - LOG_KEPT_MS - 1);
+  await w.repair();
+  assert.equal(w.stats().rows, 0);
+  assert.equal(Number(w.raw.sql.exec("SELECT COUNT(*) AS n FROM ws_move_old WHERE seq = 999999").toArray()[0].n), 0, "an expired row is let go");
+  assert.equal(Number(w.raw.sql.exec("SELECT value FROM ws_move_state WHERE name = 'history'").toArray()[0]?.value ?? -1), 0, "history is no longer complete");
 });
 
 /* --- saves ---------------------------------------------------------------------------------------------------------- */

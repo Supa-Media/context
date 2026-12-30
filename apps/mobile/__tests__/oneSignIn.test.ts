@@ -392,13 +392,13 @@ describe("where it lands", () => {
     // Taken: said in the first run's words, and nothing is claimed.
     mockAnswers.set(AVAILABLE, { available: false, reason: "taken" });
     await view.type("one-sign-in-name-field", "@nora");
-    expect(view.text()).toContain("Somebody already has @nora");
+    expect(view.text()).toContain("@nora is taken. Try another.");
     await view.press("one-sign-in-name-submit");
     expect(mockMutations.filter((m) => m.name === "functions/workspaces:createWorkspace")).toEqual([]);
     // Free: the @ people type out of habit is dropped, and the personal workspace is made under the handle.
     mockAnswers.set(AVAILABLE, { available: true });
     await view.type("one-sign-in-name-field", "@nora-q");
-    expect(view.text()).toContain("@nora-q is free");
+    expect(view.text()).toContain("@nora-q is available");
     await view.press("one-sign-in-name-submit");
     expect(mockMutations.find((m) => m.name === "functions/workspaces:createWorkspace")?.args).toEqual({
       slug: "nora-q",

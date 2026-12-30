@@ -10,11 +10,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useReadNote } from "../console/files/useReadNote";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { readScores, type ScoresRead } from "./aiCatalog";
 
-/** How a note is read and saved: Convex's own actions, unless a fixture provides others. */
+/** How a note is read and saved: the app's own calls, unless a fixture provides others. */
 export interface AiNoteIo {
   readNote(args: { workspaceId: Id<"workspaces">; path: string }): Promise<{ text: string; etag: string; readOnly: boolean }>;
   writeNote(args: { workspaceId: Id<"workspaces">; path: string; text: string; expectedEtag?: string }): Promise<{ etag: string }>;
@@ -33,8 +34,7 @@ export function useIo(): AiNoteIo {
   const readNote = useReadNote();
   // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
-  const moveEntry = useAction(api.functions.files.moveEntry);
-  const trashEntry = useAction(api.functions.files.trashEntry);
+  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   return useMemo(() => provided ?? { readNote, writeNote, moveEntry, trashEntry }, [provided, readNote, writeNote, moveEntry, trashEntry]);
 }
 

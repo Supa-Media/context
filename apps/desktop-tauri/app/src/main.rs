@@ -9,6 +9,8 @@
 
 mod calendar;
 mod connect;
+#[cfg(target_os = "macos")]
+mod device;
 mod dialogs;
 mod flags;
 #[cfg(debug_assertions)]
@@ -116,10 +118,14 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             ipc::bridge,
             ipc::bridge_listen,
-            ipc::window_drag
+            ipc::window_drag,
+            #[cfg(target_os = "macos")]
+            device::device_request
         ])
         .setup(move |app| {
             let shell = Shell::start(app.handle(), flags, moved)?;
+            #[cfg(target_os = "macos")]
+            device::install(&shell)?;
             only.listen(shell);
             Ok(())
         })

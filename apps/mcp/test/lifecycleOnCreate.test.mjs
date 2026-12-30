@@ -343,3 +343,22 @@ test("builder-owned execution and joint evidence gathering preserve approval bou
   assert.deepEqual(copy("Engineer").map(r => r.state), ["active", "waiting", "waiting", "waiting"]);
   assert.equal(copy("Engineer")[0].approved, "");
 });
+
+test("lifecycle previews check one hundred projects per call, including existing files", async () => {
+  const { store, objects } = memoryStore();
+  for (let i = 0; i < 104; i++) {
+    objects.set("projects/" + i + "/about.md", { text: "# Project" });
+    objects.set("projects/" + i + "/lifecycle.csv", { text: TEMPLATE });
+  }
+  const get = store.get;
+  let reads = 0;
+  const source = { ...store, get: path => { reads++; return get(path); } };
+  const first = await fillLifecyclesPage(source, { roots: ["projects"], dryRun: true });
+  assert.equal(reads, 100);
+  assert.equal(first.had, 100);
+  assert.match(first.after, /^100\.[0-9a-f]{64}$/);
+  const rest = await fillLifecyclesPage(source, { roots: ["projects"], dryRun: true, after: first.after });
+  assert.equal(rest.had, 4);
+  assert.equal(rest.after, undefined);
+  assert.equal(reads, 104);
+});

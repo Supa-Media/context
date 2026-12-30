@@ -146,5 +146,5 @@ test("a Mac finalize without a folder follows private Meetings and retries reuse
   const result = await call(finish, {});
   assert.equal(result.notePath, "meetings/2026-09/2026-09-06-test-cccccccc.md");
   assert.equal((await call(finish, {})).notePath, result.notePath);
-  assert.equal(jobs, 1);
+  assert.equal(jobs, 0);
 });

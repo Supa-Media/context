@@ -47,7 +47,7 @@ export type PropertyCondition = Scalar | {
 };
 export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
 export type NoteAggregate = { op: "count" } | { op: "sum" | "min" | "max" | "avg"; field: string };
-export type QueryApp = "projects" | "areas" | "bots" | "organization" | "mail" | "meetings" | "tex" | "calendar" | "tables";
+export type QueryApp = string;
 export type NoteQuery = {
   app?: QueryApp;
   linksTo?: string;
@@ -79,7 +79,7 @@ export const queryNotes: {
   mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
   call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
 };
-export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string, view?: "controller" | "list"): Promise<NoteRow[]>;
+export { queryProjects } from "./projectDirectory.js";
 export type NoteViewOptions = Omit<NoteQuery, "cursor">;
 export type SavedNoteView = { folder: string; query: NoteViewOptions };
 export type NoteView = { query(cursor?: string): Promise<NotePage>; toJSON(): SavedNoteView };
@@ -130,3 +130,5 @@ export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: stri
 type SharingInput = ModelAccount & { recipient: string; allow: boolean };
 export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;
 export * from "./interactions.js";
+
+export { createReadBudget, readNoteRows, type ReadBudget, type ReadLimits } from "./readNoteRows.js";

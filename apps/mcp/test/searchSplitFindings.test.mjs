@@ -488,3 +488,64 @@ test("a refused passage is settled in the pass that meets it, though another gro
   assert.equal((await w.search.embedPending()).failure, "model");
   assert.equal(alone, 0, "nothing is read one by one twice");
 });
+
+test("activity coalesces on the live SearchStore alarm and indexes an edit without another search", async (t) => {
+  const w = world(t);
+  assert.deepEqual(await w.split().freshen(), { scheduled: false }, "no first build on a write");
+  await w.addNote(1);
+  await w.ss("ss.word", { query: "hello", reader: GUEST });
+  await w.search.alarm();
+  w.alarms.length = 0;
+  await w.addNote(2, { path: "shared/lantern.md", body: "# Lantern" });
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(w.alarms, [Date.now() + 300_000]);
+  await w.search.alarm();
+  assert.ok(w.aiCalls.flat().some(text => text.includes("Lantern")));
+  assert.equal(w.search.pendingEmbeddings(), 0);
+  await w.ss("ss.wipe");
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+});
+
+test("a refresh never delays search catch-up and refuses rollback, an unavailable alarm and shadow alone", async (t) => {
+  const w = world(t);
+  await w.ss("ss.word", { query: "hello", reader: GUEST });
+  w.alarms.splice(0, w.alarms.length, Date.now() + 900);
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(w.alarms, [Date.now() + 900]);
+  w.alarms.length = 0;
+  w.search.env.CONTEXT_SEARCH_SPLIT_ROLLBACK = "on";
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  w.search.env.CONTEXT_SEARCH_SPLIT_ROLLBACK = "off";
+  w.search.env.CONTEXT_SEARCH_SPLIT_SERVE = "off";
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  w.search.env.CONTEXT_SEARCH_SPLIT_SERVE = "on";
+  w.search.state.storage.setAlarm = async () => { throw new Error("unavailable"); };
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  assert.deepEqual(w.alarms, []);
+});
+
+test("the activity stamp carries only an acknowledged alarm for this workspace, with no reader or paths", async () => {
+  const { attachChangeReporters } = await import("../src/controlPlane/changeReporters.js");
+  const { createReportingMethods } = await import("../src/controlPlane/reporting.js");
+  const posts = [];
+  const control = createReportingMethods({ post: async (url, body) => posts.push([url, body]) });
+  const reading = { workspaceId: "ws-1", home: "object", behind: false };
+  for (const [changes, scheduled] of [
+    [{}, true],
+    [{ searchRollback: true }, false],
+    [{ meaningOn: false }, false],
+    [{ objectReading: { ...reading, behind: true } }, false],
+    [{ objectReading: { ...reading, workspaceId: "elsewhere" } }, false],
+    [{ searchSplit: { freshen: async () => ({ scheduled: "true" }) } }, false],
+    [{ searchSplit: { freshen: async () => { throw new Error("refused"); } } }, false],
+  ]) {
+    let sent;
+    const store = { objectReading: reading, meaningOn: true, defer: p => { sent = p; },
+      searchSplit: { freshen: async () => ({ scheduled: true }) }, ...changes };
+    attachChangeReporters(store, "ws-1", control);
+    store.reportActivity(false);
+    await sent;
+    assert.deepEqual(posts.pop(), ["/gateway/activity", { workspaceId: "ws-1", teamVisible: false, ...(scheduled ? { searchScheduled: true } : {}) }]);
+  }
+});

@@ -59,7 +59,7 @@ function durableSql() {
 }
 
 /** One workspace object, wired as `workspaceStore.js` wires it unless `wired` is false (a write no mark saw). */
-function world({ wired = true } = {}) {
+function world({ wired = true, budget } = {}) {
   const sql = durableSql();
   let facts = null;
   const kept = texObjects(sql, {
@@ -68,7 +68,7 @@ function world({ wired = true } = {}) {
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);
-  const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
+  const store = { objects: kept, rows, members: workspaceMembers(sql), facts, sdkBudget: budget };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
   return { sql, facts, kept, ws: workspaceClient(env, "ws_one") };
 }
@@ -269,7 +269,12 @@ test("a first build over many pages finishes in a few reads, and a write's mark 
   for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
   await ws.setHome(HOMES.OBJECT);
   // The old way has read every note's facts, a budget per read, as production's List opens had.
-  for (let i = 0; i < 10 && (await list(ws, "off")).projects.length < many / 3; i++);
+  // A partial holder set is never a usable list or safe counter floor.
+  for (let i = 0; i < 2; i++) {
+    const cold = await list(ws, "off");
+    assert.equal(cold.error, "retry_query");
+    assert.equal(cold.projects, undefined);
+  }
   assert.equal((await list(ws, "off")).projects.length, many / 3);
   sql.exec("CREATE TABLE IF NOT EXISTS ws_project_dirty (key TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0)");
   for (let i = 0; i < 25; i++) sql.exec("INSERT INTO ws_project_dirty (key) VALUES (?)", `notes/${ID(many - i)}.md`);
@@ -455,4 +460,113 @@ test("a project whose stored note is gone is not listed, whether or not the inde
       assert.deepEqual(next.projects, (await list(ws, "off", reader)).projects);
     }
   }
+});
+
+function traceSql(sql) {
+  const statements = [];
+  const exec = sql.exec;
+  sql.exec = (query, ...args) => {
+    statements.push(query);
+    return exec(query, ...args);
+  };
+  return statements;
+}
+
+test("project previews count cold notes without writes, counter queries or a second workspace scan", { skip }, async () => {
+  const { sql, facts, ws } = await seeded();
+  await ws.bodies.put(`notes/${ID(4)}.md`, "---\nid: SUPA-40\n---\n# Numbered\n");
+  sql.exec("DELETE FROM ws_facts");
+  const statements = traceSql(sql);
+  const preview = facts.projectIds({ purpose: "preview", label: "SUPA" }, () => true);
+  assert.equal(preview.projects.length, 5);
+  assert.ok(preview.projects.some(p => p.id === "SUPA-40"));
+  assert.ok(statements.every(q => /^\s*SELECT/i.test(q)), "no cache repair or numbered stamp");
+  for (const purpose of ["list", "backfill"]) {
+    const result = facts.projectIds({ purpose, label: "SUPA" }, () => true);
+    assert.deepEqual(result, preview);
+  }
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 3);
+  assert.ok(!statements.some(q => /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
+});
+
+test("the backfill floor uses the index, including hidden old labels outside the folder, with a stale fallback", { skip }, async () => {
+  const { sql, ws } = await seeded({ wired: false });
+  await ws.facts({ ask: "projectIdNext", label: "OLD", ...owner });
+  await ws.bodies.put(`notes/${ID(6)}.md`, "---\nid: OLD-50\n---\n# Budget\n");
+  await ws.bodies.put(`notes/${ID(7)}.md`, "---\nid: ENG-99\n---\n# External\n");
+  await same(ws);
+  const statements = traceSql(sql);
+  const ask = () => ws.facts({ ask: "projectIds", purpose: "backfill", label: "SUPA", ...team });
+  const result = await ask();
+  assert.equal(result.top, 50);
+  assert.ok(!result.projects.some(row => row.path.includes("secret") || row.path.includes("budget")));
+  assert.ok(!statements.some(q => q.includes("props LIKE")));
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 1);
+
+  await ws.bodies.put(`notes/${ID(5)}.md`, "---\nid: SUPA-70\n---\n# Hidden\n");
+  sql.exec("UPDATE ws_project_index_state SET v = 'notes/~' WHERE k = 'sweep'");
+  statements.length = 0;
+  const fallback = await ask();
+  assert.equal(fallback.top, 70);
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 1, "fallback reuses the live note snapshot");
+  assert.deepEqual(fallback.projects, result.projects);
+  assert.ok(statements.some(q => q.includes("props LIKE")));
+});
+
+test("a hidden project overflow stops before per-note reads or numbering", { skip }, () => {
+  const { sql, facts } = world();
+  for (let i = 0; i <= 2000; i++) {
+    sql.exec("INSERT INTO ws_rows (id, kind, path, at, gone) VALUES (?, 'file', ?, 1, 0)", "p" + i, "projects/p" + i + "/about.md");
+  }
+  const statements = traceSql(sql);
+  assert.equal(facts.projectIds({ purpose: "backfill" }, () => false).error, "project_list_too_large");
+  assert.ok(!statements.some(q => /INSERT|UPDATE|DELETE|SELECT props FROM/.test(q)));
+});
+
+test("a cold fallback cannot number against a partial floor and subsequent calls make progress", { skip }, async () => {
+  const { ws, sql, facts } = await seeded();
+  for (let i = 100; i < 2105; i++) {
+    await ws.bodies.put("notes/" + ID(i) + ".md", i === 2104 ? "---\nid: SUPA-900\n---\n" : "# Plain\n");
+    sql.exec("INSERT INTO ws_rows (id, note_id, kind, path, at, gone) VALUES (?, ?, 'file', ?, ?, 0)", "p" + i, ID(i), "areas/n" + i + ".md", i);
+  }
+  const ask = () => facts.projectIds({ label: "SUPA", purpose: "backfill" }, p => p.startsWith("projects/"));
+  const first = ask();
+  assert.equal(first.error, "retry_query");
+  assert.equal(first.top, undefined);
+  assert.equal(first.projects, undefined);
+  assert.ok(sql.exec("SELECT count(*) AS n FROM ws_facts").toArray()[0].n <= 2000);
+  assert.equal(ask().top, 900);
+});
+
+test("a project facts denial covers list, discovery, lookup, counters and list property batches", { skip }, async () => {
+  const { sdkBudget } = await import("../src/workspaceStore/sdkBudget.js");
+  const { meteredSql } = await import("../src/observability/sqlMeter.js");
+  const meter = meteredSql({ exec: () => ({ rowsRead: 500000, rowsWritten: 500000 }) });
+  const points = [];
+  const budget = sdkBudget(meter, p => points.push(p), () => 100);
+  const { ws } = await seeded({ budget });
+  for (const [ask, op] of [["projectIdNext", "projectWrites"], ["projectIds", "projects"]]) {
+    budget.query(op, "app", () => meter.sql.exec("work"));
+    const denied = await ws.facts({ ask, ...owner });
+    assert.equal(denied.error, "query_budget_exceeded");
+    assert.equal(points.at(-1).app, "projects");
+  }
+  for (const ask of ["projectList", "projectIdFind", "projectSheetsHeld", "projectIndexParity", "props"]) {
+    const denied = await ws.facts({ ask, projectList: true, paths: [], ...owner });
+    assert.equal(denied.error, "query_budget_exceeded");
+  }
+  assert.deepEqual((await ws.facts({ ask: "props", paths: [], ...owner })).props, []);
+});
+
+test("a lifecycle pass reserves its write ceiling before discovery and dry runs still work", { skip }, async () => {
+  const { sdkBudget } = await import("../src/workspaceStore/sdkBudget.js");
+  const { meteredSql } = await import("../src/observability/sqlMeter.js");
+  const budget = sdkBudget(meteredSql({}), () => {}, () => 0);
+  const { ws, sql } = await seeded({ budget });
+  const pass = { ask: "projectIds", purpose: "list", lifecyclePass: true, ...owner };
+  for (let i = 0; i < 7; i++) assert.ok(Array.isArray((await ws.facts(pass)).projects));
+  const statements = traceSql(sql);
+  assert.equal((await ws.facts(pass)).error, "query_budget_exceeded");
+  assert.ok(!statements.some(q => q.includes("r.path LIKE '%.md'")));
+  assert.ok(Array.isArray((await ws.facts({ ...pass, lifecyclePass: false, purpose: "preview" })).projects));
 });

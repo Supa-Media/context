@@ -13,12 +13,16 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { scaffoldFiles } from "./lib/scaffold/run";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** The most bindings one `relayMissingLayouts` run looks at, newest first. */
 const RELAY_LAYOUT_SCAN = 1000;
 /** A layout queued this recently is still on its way, or was refused this hour: not asked for again. */
 const RELAY_LAYOUT_PAUSE_MS = 60 * 60 * 1000;
+
+/** The files of the standard layout, by name. */
+const STANDARD_FILES: ReadonlySet<string> = new Set(scaffoldFiles("para").map((file) => file.key));
 
 /** Rows read per path range: enough to find a live one among a few trashed ones. */
 const ROWS_PER_RANGE = 20;
@@ -116,6 +120,7 @@ export const explainMissing = internalQuery({
       other: v.number(),
       otherTop: v.array(v.string()),
       witness: v.union(v.string(), v.null()),
+      missing: v.array(v.string()),
     }),
   ),
   handler: async (ctx, { since }) => {
@@ -136,7 +141,8 @@ export const explainMissing = internalQuery({
       const isTex = (path: string) => top(path) === "tex";
       const isDot = (path: string) => path.split("/").some((part) => part.startsWith("."));
       const others = live.filter((row) => !isDot(row.path) && !isTex(row.path) && row.path !== "activity.md");
-      if (others.some((row) => ["inbox", "projects", "areas", "resources", "archive"].includes(row.path))) continue;
+      // A layout that landed in part has some of its folders, and says which it is short (`missing`).
+      if (binding.scaffoldReason !== "partial" && others.some((row) => ["inbox", "projects", "areas", "resources", "archive"].includes(row.path))) continue;
       out.push({
         reason: binding.scaffoldReason ?? "none",
         queuedAgoMs: typeof binding.scaffoldQueuedAt === "number" ? now - binding.scaffoldQueuedAt : null,
@@ -147,6 +153,8 @@ export const explainMissing = internalQuery({
         other: others.length,
         otherTop: [...new Set(others.map((row) => top(row.path)))].slice(0, 20),
         witness: binding.scaffoldWitness ?? null,
+        // Our own standard names only: a list left by a folder layout of the owner's can hold their words.
+        missing: (binding.scaffoldMissing ?? []).filter((key) => STANDARD_FILES.has(key)),
       });
     }
     return out;

@@ -9,6 +9,9 @@
  *  2. a Tex sign-up (first touch `/texts`, channel `tex`): the same, marked `starter: tex`;
  *  3. an existing workspace gets nothing: a second layout is refused and the seeded staff persona's workspace,
  *     made before starters, has none.
+ *  4. with `screenshots`, a third person who types their username on the real page and waits in the app sees the five
+ *     folders and "Start here" arrive in the sidebar without reloading (Dev2, 2026-12-30: they did not);
+ *  5. and "Start here" is open, with nothing pressed (Dev2, 2026-12-30).
  * With `screenshots`, each new workspace's starter is also shot at phone and desktop width.
  *
  * Everything it makes is removed at the end. Logs carry check names and the starter note's own words, never an
@@ -23,7 +26,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { starterFiles, STARTERS } from "../packages/shared/src/starterNotes.cjs";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
-import { deleteRunAccounts } from "./staging-run-accounts.mjs";
+import { deleteRunAccounts, reasonOf } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 import { needsAdmission } from "./staging-signup-channels.mjs";
 
@@ -76,8 +79,8 @@ async function waitForCode(email) {
 const signedIn = [];
 let staff = null;
 
-/** A brand-new account by mailed code, with the first touch its signed-in page would send, laid out like /welcome. */
-async function freshWorkspace(role, touchPath) {
+/** A brand-new account by mailed code, with the first touch its signed-in page would send, and no workspace yet. */
+async function freshAccount(role, touchPath) {
   const [local, domain] = sharedInbox.split("@");
   const email = `${local}+ctx-e2e-${run}-${role}@${domain}`;
   const entered = await client().mutation(ref("functions/waitlist:enter"), { email, source: "homepage" });
@@ -95,7 +98,12 @@ async function freshWorkspace(role, touchPath) {
   convex.setAuth(signed.tokens.token);
   signedIn.push({ convex, email });
   await convex.mutation(ref("functions/signupChannels:fromApp"), { touch: { path: touchPath } });
-  const handle = `e2es${role[0]}${run}`;
+  return { convex, tokens: signed.tokens, handle: `e2es${role[0]}${run}` };
+}
+
+/** A fresh account laid out the way /welcome does it. */
+async function freshWorkspace(role, touchPath) {
+  const { convex, tokens, handle } = await freshAccount(role, touchPath);
   const { workspaceId } = await convex.mutation(ref("functions/workspaces:createWorkspace"), { slug: handle, displayName: `Sam ${role}`, kind: "personal" });
   // "Start fresh": our bucket. Staging may have provisioned it already (ALREADY_PREMIUM), which is the same start.
   // "Start fresh": our bucket. Staging makes a new workspace Premium, which refuses the free start
@@ -137,7 +145,7 @@ async function freshWorkspace(role, touchPath) {
   }
   assert.ok(index, `the ${role}'s layout did not complete`);
   await pause(3000);
-  return { role, convex, workspaceId, tokens: signed.tokens };
+  return { role, convex, workspaceId, tokens };
 }
 
 async function read(convex, workspaceId, path) {
@@ -179,39 +187,105 @@ function expectLaid(label, notes, kind) {
   }
 }
 
+/** A browser with this account signed in, as the app keeps a session. */
+async function openSignedIn(tokens, viewport) {
+  const require = createRequire(new URL("../apps/mobile/package.json", import.meta.url));
+  const { chromium } = require("@playwright/test");
+  mkdirSync(shots, { recursive: true });
+  const namespace = CONVEX_URL.replace(/[^a-zA-Z0-9]/g, "");
+  // Playwright's own Chromium, or the runner's Chrome when that did not install (as deploy-preview.yml does).
+  const browser = await chromium.launch().catch(() => chromium.launch({ channel: "chrome" }));
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+  await context.addInitScript(([jwtKey, refreshKey, jwt, refresh]) => {
+    if (!localStorage.getItem(jwtKey)) {
+      localStorage.setItem(jwtKey, jwt);
+      localStorage.setItem(refreshKey, refresh);
+    }
+  }, [`__convexAuthJWT_${namespace}`, `__convexAuthRefreshToken_${namespace}`, tokens.token, tokens.refreshToken]);
+  return { browser, page: await context.newPage() };
+}
+
+const SIDEBAR = ["inbox", "projects", "areas", "resources", "archive", "Start here"];
+
+/** Which of the new workspace's rows are drawn now. */
+async function drawn(page) {
+  const seen = [];
+  for (const name of SIDEBAR) if (await page.getByTestId("explorer-tree").getByText(name, { exact: true }).first().isVisible().catch(() => false)) seen.push(name);
+  return seen;
+}
+
+/** Type the username on the real page, wait in the app, and time each sidebar row; then reload and look again. */
+async function walkFirstRun(role) {
+  const { convex, tokens, handle } = await freshAccount(role, "/");
+  const { browser, page } = await openSignedIn(tokens, { width: 1440, height: 900 });
+  try {
+    await page.goto(`${APP}/welcome`, { waitUntil: "domcontentloaded" });
+    const name = page.getByTestId("welcome-name");
+    const skip = page.getByText("Skip for now", { exact: true });
+    let claimed = 0;
+    let shown = "";
+    for (const until = Date.now() + 150_000; Date.now() < until; ) {
+      if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => {});
+      else if (claimed === 0 && (await name.isVisible().catch(() => false))) {
+        await name.fill(handle);
+        const go = page.getByTestId("welcome-name-submit");
+        await page.getByTestId("welcome-name-free").waitFor({ timeout: 10_000 }).catch(() => {});
+        await page.screenshot({ path: `${shots}/${role}-username.png` });
+        await go.click();
+        claimed = Date.now();
+      } else if (claimed > 0) {
+        const rows = await drawn(page);
+        if (rows.join() !== shown) console.log(`      ${((Date.now() - claimed) / 1000).toFixed(1)}s after Continue: ${rows.join(", ") || "none"}`);
+        shown = rows.join();
+        if (rows.length === SIDEBAR.length || Date.now() - claimed > 75_000) break;
+      }
+      await pause(400);
+    }
+    const live = await drawn(page);
+    // The app opens on the note by itself (Dev2, 2026-12-30): its own words, in the page, with nothing pressed.
+    const opened = await page.getByText("This is your space for notes", { exact: false }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    console.log(`      ${((Date.now() - claimed) / 1000).toFixed(1)}s after Continue: "Start here" ${opened ? "is" : "is not"} open`);
+    await page.screenshot({ path: `${shots}/${role}-sidebar.png` });
+    const workspace = (await convex.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((w) => w.kind === "personal");
+    const binding = workspace ? await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId: workspace.workspaceId }) : null;
+    const held = workspace ? await convex.action(ref("functions/files:listFiles"), { workspaceId: workspace.workspaceId, path: "" }) : { entries: [] };
+    console.log(`      the server holds: ${held.entries.map((entry) => entry.name).join(", ") || "nothing"} (missing ${JSON.stringify(binding?.scaffoldMissing ?? null)})`);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await pause(12_000);
+    console.log(`      after a reload: ${(await drawn(page)).join(", ") || "none"}`);
+    await page.screenshot({ path: `${shots}/${role}-reloaded.png` });
+    check("4 a new person sees the folders and the note arrive without reloading", live.length === SIDEBAR.length, `never drawn: ${SIDEBAR.filter((row) => !live.includes(row)).join(", ") || "none"}`);
+    check("5 a new person's app opens on the note by itself", opened, "nothing opened it");
+  } finally {
+    await browser.close();
+  }
+}
+
 async function screenshot(ws) {
   if (shots === null) return;
   try {
-    const require = createRequire(new URL("../apps/mobile/package.json", import.meta.url));
-    const { chromium } = require("@playwright/test");
-    mkdirSync(shots, { recursive: true });
-    const namespace = CONVEX_URL.replace(/[^a-zA-Z0-9]/g, "");
-    // Playwright's own Chromium, or the runner's Chrome when that did not install (as deploy-preview.yml does).
-    const browser = await chromium.launch().catch(() => chromium.launch({ channel: "chrome" }));
     for (const [size, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
-      await context.addInitScript(([jwtKey, refreshKey, jwt, refresh]) => {
-        if (!localStorage.getItem(jwtKey)) {
-          localStorage.setItem(jwtKey, jwt);
-          localStorage.setItem(refreshKey, refresh);
+      const { browser, page } = await openSignedIn(ws.tokens, viewport);
+      try {
+        // The console, not the home page: `/` is the public page even when signed in.
+        await page.goto(`${APP}/console`, { waitUntil: "domcontentloaded" });
+        await pause(8000);
+        // The phone number's page comes first, and hid the note in every picture this took until 2026-12-30.
+        await page.getByText("Skip for now", { exact: true }).click({ timeout: 4000 }).catch(() => {});
+        await pause(6000);
+        console.log(`      ${size} opened ${new URL(page.url()).pathname.replace(/@[^/]+/, "@<handle>")}`);
+        for (const starter of STARTERS.slice(0, 1)) {
+          await page.evaluate((path) => {
+            history.pushState(null, "", `?note=${encodeURIComponent(path)}`);
+            dispatchEvent(new PopStateEvent("popstate"));
+          }, starter.path);
+          await pause(4000);
+          await page.screenshot({ path: `${shots}/${ws.role}-${size}-${starter.id}.png` });
         }
-      }, [`__convexAuthJWT_${namespace}`, `__convexAuthRefreshToken_${namespace}`, ws.tokens.token, ws.tokens.refreshToken]);
-      const page = await context.newPage();
-      // The console, not the home page: `/` is the public page even when signed in.
-      await page.goto(`${APP}/console`, { waitUntil: "domcontentloaded" });
-      await pause(12_000);
-      console.log(`      ${size} opened ${new URL(page.url()).pathname.replace(/@[^/]+/, "@<handle>")}`);
-      for (const starter of STARTERS.slice(0, 1)) {
-        await page.evaluate((path) => {
-          history.pushState(null, "", `?note=${encodeURIComponent(path)}`);
-          dispatchEvent(new PopStateEvent("popstate"));
-        }, starter.path);
-        await pause(4000);
-        await page.screenshot({ path: `${shots}/${ws.role}-${size}-${starter.id}.png` });
+      } finally {
+        await browser.close();
       }
-      await context.close();
     }
-    await browser.close();
     console.log(`      screenshots of the ${ws.role}'s starter saved`);
   } catch (error) {
     console.log(`      screenshots of the ${ws.role} skipped: ${String(error?.message ?? error).slice(0, 200)}`);
@@ -223,6 +297,9 @@ try {
   const staffSigned = await staff.action(ref("auth:signIn"), { provider: "email", params: { email: STAFF, code: stagingSignInCode(STAFF) } });
   assert.ok(staffSigned.tokens?.token, "the staff persona could not sign in; run Seed Staging Personas");
   staff.setAuth(staffSigned.tokens.token);
+
+  // Check 4 first: it is the one a person sees.
+  if (shots !== null) await walkFirstRun("person").catch((error) => check("4 the real first run could be walked", false, reasonOf(error)));
 
   // Check 1: a web sign-up.
   const web = await freshWorkspace("web", "/");

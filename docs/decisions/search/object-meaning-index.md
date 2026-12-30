@@ -116,3 +116,14 @@ after a failed model, the batched model calls or the served-after-build rule goe
 a change of tier, a changed text), if the build is sent ahead of the query again, or if it is sent with nothing
 waiting. `apps/mcp/test/meaningPackedRead.test.mjs` fails if a woken object's packed read gives any other answer than
 the passages' own table, reads every passage when every row is packed, or trusts a missing or broken copy.
+
+## Activity refresh on SearchStore (SUPA-93)
+
+A gateway write on the live split search route asks the workspace's existing SearchStore to schedule its
+five-minute refresh. The first search still starts the index. Further writes share the same durable alarm,
+which drains the search outbox and embeds changes without a Convex job. A pending earlier wake stays earlier.
+
+The activity dot still goes to the control plane. Only a confirmed alarm and a workspace on its object with
+a latched stale tree copy together suppress that activity's Vectorize catch-up. A timeout, a refused alarm,
+rollback, a behind binding or a console edit keeps the usual path. Vectorize's daily repair and stalled
+backfills still cover its other readers. No flag change or new stored field is required.

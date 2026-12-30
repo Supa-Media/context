@@ -13,27 +13,16 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
-import { queryNotes, type NoteQueryInput } from "@context/sdk/data";
+import { readProjectIndex } from "@context/projects/projectDirectory";
+import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
-/** Long enough for a slow link, short enough that the control plane still answers in good time behind it. */
-export const GATEWAY_FOLDER_NOTES_TIMEOUT_MS = 8_000;
-
-/** `POST /files/folder-notes` on the gateway that serves `mcpEndpoint`, or `null`. The grant names the workspace. */
-export function folderNotesUrl(mcpEndpoint: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(mcpEndpoint);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  return `${parsed.origin}/files/folder-notes`;
-}
+import { folderNotesUrl, postWithGrant } from "./folderTransport";
+export { folderNotesUrl, postWithGrant, GATEWAY_FOLDER_NOTES_TIMEOUT_MS } from "./folderTransport";
 
 /** Reject malformed index metadata without discarding the ordinary list row. */
 function indexedLifecycle(value: unknown): IndexedLifecycle | undefined {
@@ -84,56 +73,6 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   return { available, notes: rows, cursor, missing: missing as string[], ...(sheetRows === undefined ? {} : { sheets: sheetRows }) };
 }
 
-/** A POST to the gateway with the console grant: refused once, re-minted once, never a loop. `null` for no answer. */
-export async function postWithGrant(options: {
-  retainDenial?: boolean;
-  url: string;
-  token: (refresh: false | { rejected: string }) => Promise<string>;
-  body: string;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-  /** How the answer's body is read. Absent: as JSON. */
-  read?: (response: Response) => Promise<unknown>;
-}): Promise<{ status: number; body: unknown } | null> {
-  const doFetch = options.fetchImpl ?? globalThis.fetch;
-  if (typeof doFetch !== "function") return null;
-  const send = async (token: string): Promise<{ status: number; body: unknown } | null> => {
-    const abort = typeof AbortController === "function" ? new AbortController() : null;
-    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_FOLDER_NOTES_TIMEOUT_MS);
-    try {
-      const response = await doFetch(options.url, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: options.body,
-        ...(abort === null ? {} : { signal: abort.signal }),
-      });
-      const body = await (options.read ?? ((said: Response) => said.json()))(response).catch(() => null);
-      return abort?.signal.aborted ? null : { status: response.status, body };
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(deadline);
-    }
-  };
-
-  let token: string;
-  try {
-    token = await options.token(false);
-  } catch {
-    return null;
-  }
-  let answer = await send(token);
-  if (answer?.status === 401) {
-    try {
-      token = await options.token({ rejected: token });
-    } catch {
-      return options.retainDenial ? answer : null;
-    }
-    answer = await send(token) ?? (options.retainDenial ? answer : null);
-  }
-  return answer;
-}
-
 /** What one folder page asked of the gateway came to: the page, handed back (no grant, or `409`: notes not in the object), or none. */
 export type GatewayFolderPage = { page: FolderNotesPage } | { handedBack: true } | null;
 
@@ -155,7 +94,7 @@ export async function folderPageThroughGateway(options: {
   fronts?: boolean;
   /** With `depth`: each about note's words in the same answer. */
   words?: boolean;
-  /** With `depth`: the lifecycle sheets `POST /files/projects` already tells of are named, their files not opened. */
+  /** With `depth`: the lifecycle sheets `POST /files/index` already tells of are named, their files not opened. */
   indexed?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -192,7 +131,7 @@ export async function folderNotesThroughGateway(options: Parameters<typeof folde
 }
 
 /**
- * Every project the reader may see, wherever it sits, through the gateway's `POST /files/projects`
+ * Every project the reader may see, wherever it sits, through the gateway's `POST /files/index`
  * (`apps/mcp/src/live/projectListRoute.js`): each id'd note with its front matter, for the Projects List's rows from
  * outside its folder. `null` where the gateway hands it back (a workspace whose notes are not in its object yet) or
  * cannot answer: the List then draws its own folder alone.
@@ -204,13 +143,12 @@ export async function projectNotesThroughGateway(options: {
 }): Promise<ListNote[] | null> {
   const folderUrl = folderNotesUrl(options.mcpEndpoint);
   if (folderUrl === null) return null;
-  const url = folderUrl.replace(/\/files\/folder-notes$/, "/files/projects");
-  const answer = await postWithGrant({ url, token: options.token, body: "{}", ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
-  if (answer?.status !== 200 || !answer.body || typeof answer.body !== "object") return null;
-  const { kind, notes } = answer.body as Record<string, unknown>;
-  if (kind !== "projectNotes" || !Array.isArray(notes)) return null;
+  const notes = await readProjectIndex((path, request) =>
+    postWithGrant({ url: new URL(path, folderUrl).href, token: options.token, retainDenial: true,
+      body: JSON.stringify(request), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }));
+  if (!notes) return null;
   const page = folderNotesAnswer({ kind: "folderNotes", available: true, notes, cursor: null, missing: [] });
-  if (page === null) return null;
+  if (page === null) throw new Error("index_unavailable");
   const list = await tableListNotes({ readNotes: async () => [], folderNotes: async () => page }, "", true);
   return list.notes as ListNote[];
 }

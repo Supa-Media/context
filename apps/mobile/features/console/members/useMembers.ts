@@ -35,6 +35,7 @@ interface MemberSummary {
   name?: string;
   handle?: string;
   isMe: boolean;
+  soleOwner?: true;
   joinedAt: number;
 }
 
@@ -65,15 +66,24 @@ export function useMembers(options: {
   workspaceId: Id<"workspaces"> | null;
   /** The caller's role in that context, or `undefined` while it is unknown. */
   role: string | undefined;
+  kind?: string;
 }): MembersView {
-  const { workspaceId, role } = options;
+  const { workspaceId, role, kind } = options;
 
   // The workspace object answers members and invitations when it serves them
   // (`useObjectAccess`); Convex is asked only for the topics it does not.
   const objectMembers = useObjectAccess<MemberSummary[]>("workspace", workspaceId, "members");
   const objectInvites = useObjectAccess<InvitationSummary[]>("workspace", workspaceId, "invites");
-  const membersServed = objectMembers.served;
-  const invitesServed = objectInvites.served;
+  // Let the workspace socket answer first. A refusal or a slow topic
+  // starts only its own fallback, and a late answer replaces it.
+  // Only trust a complete, certified answer from the active object. Older gateways and
+  // co-owners still need the handover record. Ownership changes remain server-authorized.
+  const knownKind = kind === "shared" || kind === "personal";
+  const owners = objectMembers.served ? objectMembers.rows?.filter(member => member.role === "owner") : undefined;
+  const sole = knownKind && owners?.length === 1 && owners[0]?.soleOwner === true ? owners[0] : undefined;
+  const ownershipFallback = !sole && !(knownKind && objectMembers.pending);
+  const membersFallback = !objectMembers.served && !objectMembers.pending;
+  const invitesFallback = !objectInvites.served && !objectInvites.pending;
 
   // An empty spec rather than a conditional hook: the selected context changes
   // as somebody clicks around the rail, and a hook that appears and disappears
@@ -85,7 +95,7 @@ export function useMembers(options: {
   // lapsed mid-session — unmounted the entire console rather than this card.
   // Here the error is a value, and `failure` below draws it.
   //
-  // `workspaceId` and the two served flags are the only dependencies (all
+  // `workspaceId` and the fallback flags are the only dependencies (all
   // primitives), and the `api` references are reached for *inside* the memo:
   // `api` is a proxy that mints a new object on every property access, and one
   // in a dependency array makes the spec unstable, which makes `useSubscription`
@@ -94,19 +104,18 @@ export function useMembers(options: {
   const spec = useMemo<RequestForQueries>(() => {
     if (workspaceId === null) return EMPTY_QUERY_SPEC;
     const out: RequestForQueries = {};
-    // Who owns it, as opposed to co-owning it: the object's members list does not say (`workspaces.ownership`).
-    out.ownership = { query: api.functions.workspaces.ownership, args: { workspaceId } };
-    if (!membersServed) {
+    if (ownershipFallback) out.ownership = { query: api.functions.workspaces.ownership, args: { workspaceId } };
+    if (membersFallback) {
       out.members = { query: api.functions.workspaces.listMembers, args: { workspaceId } };
     }
-    if (!invitesServed) {
+    if (invitesFallback) {
       out.invitations = {
         query: api.functions.invitations.listInvitations,
         args: { workspaceId },
       };
     }
     return Object.keys(out).length === 0 ? EMPTY_QUERY_SPEC : out;
-  }, [workspaceId, membersServed, invitesServed]);
+  }, [workspaceId, ownershipFallback, membersFallback, invitesFallback]);
 
   const results = useQueries(spec);
   const rawMembers = objectMembers.served ? objectMembers.rows : results.members;
@@ -118,8 +127,8 @@ export function useMembers(options: {
   const setMemberRole = useMutation(api.functions.workspaces.setMemberRole);
   const handOverMutation = useMutation(api.functions.workspaces.handOver);
   const ownership = usable<{ ownerUserId: string | null; coOwnersAllowed: boolean }>(results.ownership);
-  const ownerUserId = ownership?.ownerUserId ?? null;
-  const coOwnersAllowed = ownership?.coOwnersAllowed ?? false;
+  const ownerUserId = sole?.userId ?? ownership?.ownerUserId ?? null;
+  const coOwnersAllowed = sole ? kind === "shared" : ownership?.coOwnersAllowed ?? false;
 
   const members: ConsoleMember[] = (usable<MemberSummary[]>(rawMembers) ?? []).map(
     (member) => ({
