@@ -263,3 +263,23 @@ test("a login is sent only to a website it was saved for, and never where logins
   for (const [address, method] of no) assert.equal(ok(address, method), false, `${method} ${address}`);
 });
 
+test("an old nonce table keeps every live mark and changes layout only after the last one expires", async () => {
+  const { durableSqlite } = await import("./durableSqlite.mjs");
+  const { loginApprovals, LOGIN_SKEW_MS } = await import("../src/workspaceStore/loginRuns.js");
+  const { sql } = durableSqlite();
+  sql.exec("CREATE TABLE ws_login_nonces (machine TEXT NOT NULL, nonce TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (machine, nonce))");
+  const rowid = () => sql.exec("PRAGMA index_xinfo('ws_login_nonces_at')").toArray().some(({ cid }) => cid === -1);
+  let now = 1000;
+  sql.exec("INSERT INTO ws_login_nonces (machine, nonce, at) VALUES ('m', 'a', ?)", now);
+  const logins = loginApprovals(sql, () => now);
+  assert.equal(rowid(), true);
+  assert.equal(logins.once("m", "a"), false);
+  assert.equal(logins.once("another", "a"), true);
+  now += 3 * LOGIN_SKEW_MS;
+  assert.equal(logins.once("m", "a"), false);
+  assert.equal(rowid(), true);
+  now += 1;
+  assert.equal(logins.once("m", "b"), true);
+  assert.equal(rowid(), false);
+  assert.equal(loginApprovals(sql, () => now).once("m", "b"), false);
+});

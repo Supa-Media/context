@@ -619,7 +619,9 @@ export function workspaceMachines(sql, deps = {}) {
       const held = run(runId);
       if (!held || held.state === "ended") return null;
       const { state: _state, ...row } = { ...held, ...patch };
-      sql.exec("UPDATE ws_machine_runs SET row = ?, state = ?, at = ? WHERE run = ?", JSON.stringify(row), state ?? held.state, now(), runId);
+      // A settled model call updates the cache window. Leave the live-runs index alone when the state stays put.
+      if (state == null || state === held.state) sql.exec("UPDATE ws_machine_runs SET row = ?, at = ? WHERE run = ?", JSON.stringify(row), now(), runId);
+      else sql.exec("UPDATE ws_machine_runs SET row = ?, state = ?, at = ? WHERE run = ?", JSON.stringify(row), state, now(), runId);
       return { ...row, state: state ?? held.state };
     },
 

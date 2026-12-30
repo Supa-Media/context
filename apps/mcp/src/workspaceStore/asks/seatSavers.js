@@ -103,7 +103,7 @@ export function recordSeatSave(sql, key, change, marks, saver) {
     }
   }
   sql.exec(
-    "INSERT INTO ws_tex_seat_marks (note_id, marks) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET marks = excluded.marks",
+    "INSERT INTO ws_tex_seat_marks (note_id, marks) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET marks = excluded.marks WHERE marks IS NOT excluded.marks",
     noteId, JSON.stringify(current),
   );
 }
