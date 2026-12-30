@@ -79,13 +79,19 @@ export function asTyped(text: string, name: string): string {
   return name;
 }
 
-/** The line under the box for tags that reach nobody, by the names as typed. */
-export function unreachedCopy(names: readonly string[]): string | null {
+/**
+ * The line under the box for tags that reach nobody, by the names as typed. One that is part of somebody's name, as the
+ * list just offered it, is answered with the tag that does reach them.
+ */
+export function unreachedCopy(names: readonly string[], people: readonly Mentionable[]): string | null {
   if (names.length === 0) return null;
-  const tags = names.map((name) => `@${name}`);
-  if (tags.length === 1) return `${tags[0]} doesn't match anyone here, so it won't reach anyone.`;
-  return `${tags.slice(0, -1).join(", ")} and ${tags[tags.length - 1]} don't match anyone here, so they won't reach anyone.`;
+  const rows = mentionRows(people, false).filter((row) => !row.disabled);
+  const meant = [...new Set(names.flatMap((name) => filterRows(rows, name).slice(0, 2).map((row) => `@${row.pick}`)))];
+  const nobody = `No one here is called ${orList(names.map((name) => `@${name}`))}.`;
+  return meant.length === 0 ? nobody : `${nobody} Did you mean ${orList(meant)}?`;
 }
+
+const orList = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`);
 
 /** The first row an Enter or arrow key may land on from `from`, stepping by `step`, skipping disabled rows. */
 export function stepActive(rows: readonly MentionRow[], from: number, step: 1 | -1): number {

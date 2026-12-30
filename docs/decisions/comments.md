@@ -71,7 +71,8 @@ Letting anyone resolve would put away answers their asker never saw: `commentAsk
 A tag reaches only people and bots of the note's own workspace, and the box says when it reaches nobody (Dev2, 2026-12-30:
 "how else will i know im mentioning the right person"). While a name is typed the `@` list says no one here is called that,
 once every member and bot card is known; a finished tag is judged by the comments door (`cantMention`), the same check that
-decides who is told, and the line under the box names it. It is said, not refused: `@2x` in a comment is not a person.
+decides who is told, and the line under the box names it. Part of a name
+(`@steve` for `@steve-jobs`) reaches nobody either, so the line gives the tag that does. It is said, not refused: `@2x` in a comment is not a person.
 `commentPopover.test.ts` and `mentionCast.test.ts`.
 
 ## Deleting is the one edit that removes

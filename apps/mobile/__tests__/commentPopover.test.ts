@@ -296,7 +296,7 @@ describe("the popover", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(menu.hidden).toBe(true);
-    expect(line.textContent).toBe("@steve doesn't match anyone here, so it won't reach anyone.");
+    expect(line.textContent).toBe("No one here is called @steve.");
     // Said, not refused: the comment still sends, and the name is asked about once.
     expect(card()!.querySelector<HTMLButtonElement>(".cm-send")!.disabled).toBe(false);
     type("@steve can you look?");

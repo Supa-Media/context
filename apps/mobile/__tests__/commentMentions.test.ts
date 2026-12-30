@@ -81,9 +81,16 @@ describe("a name nobody here has", () => {
 
   test("the line names each as typed", () => {
     expect(asTyped("hi @j.lin, look", "j-lin")).toBe("j.lin");
-    expect(unreachedCopy([])).toBeNull();
-    expect(unreachedCopy(["steve"])).toBe("@steve doesn't match anyone here, so it won't reach anyone.");
-    expect(unreachedCopy(["steve", "muse"])).toBe("@steve and @muse don't match anyone here, so they won't reach anyone.");
+    expect(unreachedCopy([], PEOPLE)).toBeNull();
+    expect(unreachedCopy(["steve"], PEOPLE)).toBe("No one here is called @steve.");
+    expect(unreachedCopy(["steve", "jo"], PEOPLE)).toBe("No one here is called @steve or @jo.");
+  });
+
+  test("part of a name is answered with the tag that reaches them, never with nobody alone", () => {
+    expect(unreachedCopy(["muse"], PEOPLE)).toBe("No one here is called @muse. Did you mean @muse-wren?");
+    expect(unreachedCopy(["steve", "Wren"], PEOPLE)).toBe("No one here is called @steve or @Wren. Did you mean @muse-wren?");
+    // Never someone who can't open the note.
+    expect(unreachedCopy(["ad"], PEOPLE)).toBe("No one here is called @ad.");
   });
 });
 

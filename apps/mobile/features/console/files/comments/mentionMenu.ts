@@ -218,7 +218,7 @@ export function refusal(cast: MentionCast, input: HTMLInputElement, starts = fal
     const people = cast.people();
     const names = refusedMentions(value, people);
     const copy = refusalCopy(names);
-    fillLine(line, copy, unreached(value, input.selectionStart ?? value.length), starts && !picking && untagged(value));
+    fillLine(line, copy, unreachedCopy(unreached(value, input.selectionStart ?? value.length), people), starts && !picking && untagged(value));
     mirror.replaceChildren(...mirrorNodes(value, people, names.length > 0));
     return copy !== null;
   };
@@ -227,8 +227,7 @@ export function refusal(cast: MentionCast, input: HTMLInputElement, starts = fal
 }
 
 /** The line under a box: who can't open the note, else the tags that reach nobody, else that a new comment asks nobody, else nothing. */
-function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, unreached: readonly string[], asksNobody: boolean) {
-  const nobody = unreachedCopy(unreached);
+function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, nobody: string | null, asksNobody: boolean) {
   line.replaceChildren();
   line.hidden = copy === null && nobody === null && !asksNobody;
   if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
@@ -274,7 +273,7 @@ export function sheetMentions(
     if (picking) mentions.show(mentionQuery(value.slice(0, caret)));
     const copy = refusalCopy(refusedMentions(value, cast.people()));
     refused = copy !== null;
-    fillLine(line, copy, unreached(value, caret), starts && !mentions.open && untagged(value));
+    fillLine(line, copy, unreachedCopy(unreached(value, caret), cast.people()), starts && !mentions.open && untagged(value));
   };
   const unreached = unreachedIn(cast, () => sync(false));
   const pick = (name: string) => {

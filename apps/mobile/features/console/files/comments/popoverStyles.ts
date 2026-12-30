@@ -97,7 +97,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-mhint svg { width: 12px; height: 12px; }
 .cm-mhint-no { color: ${colors.critText}; }
 .cm-mopt-no { cursor: default; }
-.cm-mopt-none { color: ${colors.muted}; overflow-wrap: anywhere; }
+.cm-mopt-none { padding: 6px 8px; line-height: 1.35; color: ${colors.muted}; overflow-wrap: anywhere; }
 .cm-mopt-no .cm-mname { color: ${colors.muted}; font-weight: 500; }
 .cm-mopt-no .cm-cmt-av { opacity: 0.55; }
 .cm-mention .cm-cav { width: 18px; height: 18px; font-size: 10px; }
