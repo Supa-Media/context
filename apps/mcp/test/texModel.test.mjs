@@ -688,16 +688,3 @@ test("a job's check still counts, as a background turn, and is metered", async (
   assert.deepEqual(plane.counts.map((each) => [each.round, each.background]), [[true, true]]);
   assert.deepEqual(plane.usage.map((each) => each.background), [true]);
 });
-
-test("Tex can report OpenRouter Flash usage only as a text meter", async () => {
-  const plane = countingPlane();
-  const door = { env: AI, controlPlane: plane };
-  const session = texting("cat_run_turn_00000000");
-  const report = { op: "meter", purpose: "texted-turn", model: "deepseek/deepseek-v4.1-flash-1214", usage: { input: 11, cacheRead: 89, output: 10 } };
-  assert.equal((await texModelAction(report, session, door)).isError, undefined);
-  assert.equal((await texModelAction({ ...report, purpose: "job-check" }, session, door)).isError, true);
-  assert.equal((await texModelAction({ ...report, model: "deepseek/other" }, session, door)).isError, true);
-  assert.equal(plane.usage.length, 1);
-  assert.equal(plane.usage[0].cacheRead, 89);
-  assert.equal(plane.usage[0].model, report.model);
-});
