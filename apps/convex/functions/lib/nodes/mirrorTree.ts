@@ -29,6 +29,7 @@ import { queueFileLinks, queueFolderLinks } from "./folderLinks";
 import { childless, countFolderMove, dropSettings } from "./builtMove";
 import { ROW_MOVE_MAX, chainAt, followMovedFiles, liveUnder, removeReplaced, subtreeOf } from "./rowMove";
 import { nameOf, type PrivacyMirror } from "./table";
+import { keepEraseReceipts } from "../trash/mirrorReceipts";
 import { markArchiveTwins } from "./archiveTwins";
 
 /** The most entries one change carries in each list; above it the change is refused `bad_record`. */
@@ -352,12 +353,14 @@ export async function mirrorTree(
   const movedIds = new Set(moves.planned.map((plan) => plan.root._id));
   const removals = await planRemovals(ctx, ws, record.removed, movedIds);
   if ("applied" in removals) return removals;
-  const built = (await nodePaths(ctx.db, ws)).built;
+  const paths = await nodePaths(ctx.db, ws);
+  const built = paths.built;
   // The rules as they stood are for the moves' follow-ups alone: a change with no move (folders stood up, rows
   // removed) does not read them.
   const ruled = moves.planned.length === 0 ? null : await rulesBefore(ctx, ws);
 
   // Writes.
+  if (record.erase && !record.moves.length && !record.folders.length) await keepEraseReceipts(ctx, ws, paths, removals.rows);
   for (const step of folders.steps) await writeFolder(ctx, ws, step);
   for (const plan of moves.planned) await writeMove(ctx, ws, plan, built);
   for (const { row, at } of removals.rows) {
