@@ -1,0 +1,41 @@
+import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
+import { workspaceClient } from "./apps/mcp/src/workspaceStore/api.js";
+export { WorkspaceStore };
+const names = ["index.md", "roadmap.md", "qa.md"];
+const rows = names.map((path,i)=>({id:"n"+i,noteId:"0199a000-0000-7000-8000-"+String(i+1).padStart(12,"0"),path,kind:"file",at:10}));
+const key = row => "notes/"+row.noteId+".md";
+export default {
+  async fetch(req, env) {
+    const ws = workspaceClient(env,env.SLOT);
+    const url = new URL(req.url);
+    if(url.pathname==="/boot" && req.method==="POST"){
+      // Opening the real workspace upgrades SQLite via the PR's normal storage path.
+      const state=await ws.state();
+      if(state.rows===0){
+        await ws.rows.put(rows);
+        await ws.setHome("object");
+      }
+      for(const [i,row] of rows.entries()){
+        if(!await ws.bodies.get(key(row))) await ws.bodies.put(key(row),[
+          "# "+env.SLOT+"\n\nDevelopment workspace. Use test data only.",
+          "# Roadmap\n\n- [ ] Review the next change",
+          "# QA\n\n- [ ] Check on mobile"
+        ][i]);
+      }
+      return Response.json(await ws.state());
+    }
+    if(url.pathname==="/notes" && req.method==="GET"){
+      const notes={};
+      for(const row of rows) notes[row.path]=await (await ws.bodies.get(key(row))).text();
+      return Response.json(notes);
+    }
+    if(url.pathname==="/notes" && req.method==="PUT"){
+      const {path,text}=await req.json();
+      const row=rows.find(r=>r.path===path);
+      if(!row||typeof text!=="string"||text.length>16384) return new Response("Bad note",{status:400});
+      await ws.bodies.put(key(row),text);
+      return Response.json({ok:true});
+    }
+    return new Response("Unknown operation",{status:404});
+  }
+};

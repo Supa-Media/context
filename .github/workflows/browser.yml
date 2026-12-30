@@ -33,6 +33,11 @@ on:
 env:
   CI_SCOPE_BASE: ${{ inputs.base }}
 
+# Only requests for the same dev slot wait on one another.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/driver/shared-preview' && (inputs.slot == 'dev-1' || inputs.slot == 'dev-2') && format('context-slot-{0}',inputs.slot) || format('browser-run-{0}',github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   dev_pin:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/driver/shared-preview' && (inputs.slot == 'dev-1' || inputs.slot == 'dev-2')
@@ -40,7 +45,10 @@ jobs:
     timeout-minutes: 2
     permissions:
       pull-requests: read
+      deployments: read
+      actions: read
     outputs:
+      prior: ${{ steps.last.outputs.prior }}
       sha: ${{ steps.pr.outputs.sha }}
     steps:
       - id: pr
@@ -53,21 +61,55 @@ jobs:
           sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state=="open" and .head.repo.full_name==.base.repo.full_name and .base.ref=="main")|.head.sha')"
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Find the last successful snapshot for this slot
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ inputs.slot }}
+        run: |
+          for deployment in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$SLOT&ref=driver/shared-preview&per_page=40" --jq '.[].id'); do
+            url="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" --jq '.[0]|select(.state=="success")|.environment_url')"
+            [[ -n "$url" ]] || continue
+            [[ "$url" =~ ^https://github.com/Supa-Media/context/actions/runs/([0-9]+)/artifacts/[0-9]+$ ]]
+            run="${BASH_REMATCH[1]}"
+            # The two original v1 browser-only packages predate persistent storage.
+            if [[ "$run" != 52671621817 && "$run" != 52671625190 ]]; then
+              test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_branch')" = driver/shared-preview
+              echo "prior=$run" >> "$GITHUB_OUTPUT"
+            fi
+            break
+          done
   dev_build:
     name: Build ${{ inputs.slot }} for PR ${{ inputs.pr }}
     needs: dev_pin
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    concurrency:
-      group: context-dev-${{ inputs.slot }}
-      cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
+    env:
+      SLOT: ${{ inputs.slot }}
+      HEAD_SHA: ${{ needs.dev_pin.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           ref: ${{ needs.dev_pin.outputs.sha }}
+      - name: Get the isolated workspace adapter from the dispatcher revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: .dev-tools
+          persist-credentials: false
+          sparse-checkout: scripts/dev-slots
+      - name: Restore this slot's previous database
+        if: needs.dev_pin.outputs.prior != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ needs.dev_pin.outputs.prior }}
+          github-token: ${{ github.token }}
+          name: state-${{ inputs.slot }}
+          path: .dev-output
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.4
@@ -76,18 +118,41 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Prepare the test workspace and bundle this PR's storage class
+        run: |
+          mkdir -p .dev-output/api
+          node .dev-tools/scripts/dev-slots/fixture.mjs
+          node .dev-tools/scripts/dev-slots/build.mjs .dev-output/api
       - run: pnpm --dir apps/mobile build:e2e-web
         env:
           EXPO_PUBLIC_E2E_FIXTURE: "1"
           EXPO_PUBLIC_CONVEX_URL: https://e2e-fixture.invalid
-      - run: node scripts/preview-objects-workerd.mjs
+      - name: Verify workspace migration and browser rendering
+        env:
+          CHECK_BROWSER: "true"
+        run: |
+          mv apps/mobile/web-build .dev-output/web
+          node .dev-tools/scripts/dev-slots/test.mjs "$SLOT" .dev-output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: state-${{ inputs.slot }}
+          path: |
+            .dev-output/revision.json
+            .dev-output/state
+          retention-days: 90
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         id: package
         with:
           name: ${{ inputs.slot }}-pr${{ inputs.pr }}-${{ needs.dev_pin.outputs.sha }}
-          path: apps/mobile/web-build
+          path: |
+            .dev-output/api
+            .dev-output/web
+            .dev-output/state
+            .dev-output/revision.json
+            .dev-output/workspace.png
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
     outputs:
       url: ${{ steps.package.outputs.artifact-url }}
   dev_publish:
