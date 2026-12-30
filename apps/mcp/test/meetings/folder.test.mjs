@@ -345,6 +345,7 @@ export async function runMeetingFolderChecks(check, harness) {
 
   /*
     Asking for a shared folder cannot make a personal recording visible to the team.
+  */
   await openFor(SESSION_TEAM_DEFAULT, "Filed in a team folder", "2026-09-06T14:00:00.000Z");
   const inTeamFolder = await meetingRequest(
     env,

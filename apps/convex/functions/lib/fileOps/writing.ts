@@ -192,7 +192,7 @@ export async function writeFile(
   if (existing === null && isFiledRecording(path, options.text) &&
       (state.invalid || visibilityOf(path, state.rules) !== "private" ||
         effectiveVisibility(path, state.rules, state.overrides) !== "private")) {
-    throw new FileOpError("CONFLICT", "Make the Meetings folder and its month private before saving this recording.");
+    throw new FileOpError("MEETING_PRIVACY_REQUIRED", "Check sharing for Meetings and its month folder. Both must be private.");
   }
   if (options.onlyCurrent && store.capabilities?.conditionalWrite !== true) {
     throw new FileOpError("STORAGE_UNSAFE", "This storage cannot check the note version during a cell edit. Open the note to edit it.");

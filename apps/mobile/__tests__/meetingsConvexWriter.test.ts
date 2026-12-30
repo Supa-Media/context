@@ -384,6 +384,7 @@ describe("a refusal is classified so the queue does the right thing with it", ()
     ["STORAGE_FAILED", ERRORS.unavailable],
     ["STORAGE_NOT_CONNECTED", ERRORS.unavailable],
     ["STORAGE_UNUSABLE", ERRORS.unavailable],
+    ["MEETING_PRIVACY_REQUIRED", ERRORS.unavailable],
     ["PRIVACY_MANIFEST_BUSY", ERRORS.unavailable],
     ["FILE_NOT_FOUND", ERRORS.forbidden],
     ["INSUFFICIENT_ROLE", ERRORS.forbidden],

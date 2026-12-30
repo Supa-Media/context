@@ -191,7 +191,7 @@ test("a mobile recording cannot inherit a shared month even for its owner", asyn
   const clearance = clearanceOf("private");
   await setFolderVisibility(f.store, { path: "meetings/2026-09", visibility: "team", clearance });
   const text = "---\ntype: meeting\nmeeting-id: mtg_12345678\n---\n# Call\n";
-  await expect(writeFile(f.store, { path, text, clearance, now: Date.now() })).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(writeFile(f.store, { path, text, clearance, now: Date.now() })).rejects.toMatchObject({ code: "MEETING_PRIVACY_REQUIRED" });
   expect(await liveAt(f, path)).toBe(false);
   await setFolderVisibility(f.store, { path: "meetings/2026-09", visibility: "private", clearance });
   await writeFile(f.store, { path, text, clearance, now: Date.now() });
