@@ -19,9 +19,12 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 
+type Lookup = (paths: string[]) => Promise<{ keyed: boolean; notes: Record<string, unknown>; texHomes: Record<string, string> }>;
+
 /** The hooks `storeForBinding` takes as `idLayout` (`apps/mcp/src/store/idLayout.js`). */
 export type ConsoleIdLayoutHooks = {
-  lookup: (paths: string[]) => Promise<{ keyed: boolean; notes: Record<string, unknown>; texHomes: Record<string, string> }>;
+  lookup: Lookup;
+  lookupRead: Lookup;
   wrote: (record: { path: string; key: string; etag: string; keyed?: boolean; size?: number; at?: number }) => Promise<unknown>;
   adopt: (note: { path: string; noteId: string; key: string; etag: string; size?: number; at: number }) => Promise<unknown>;
   removed: (note: { path: string; key: string; at: number }) => Promise<unknown>;
@@ -32,15 +35,17 @@ export type ConsoleIdLayoutHooks = {
  * (`notes-by-id.md`), so there is no store without them.
  */
 export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">): ConsoleIdLayoutHooks {
+  const lookup: Lookup = async (paths) => {
+    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths });
+    return {
+      keyed: noted.keyed,
+      notes: Object.fromEntries(noted.notes.map((entry) => [entry.path, entry])),
+      texHomes: Object.fromEntries(noted.texHomes.map(({ path, owner }) => [path, owner])),
+    };
+  };
   return {
-    lookup: async (paths: string[]) => {
-      const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths });
-      return {
-        keyed: noted.keyed,
-        notes: Object.fromEntries(noted.notes.map((entry) => [entry.path, entry])),
-        texHomes: Object.fromEntries(noted.texHomes.map(({ path, owner }) => [path, owner])),
-      };
-    },
+    lookup,
+    lookupRead: parallelReads(lookup),
     wrote: async (record) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.recordKeyed, {
         workspaceId,
@@ -69,5 +74,42 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
           at: note.at,
         }),
       ),
+  };
+}
+
+/**
+ * Parallel get/head calls on one store (e.g. a multi-note read) can ask the tree together.
+ * Collect only until the next microtask. Detach before sending so even an in-flight
+ * answer is never reused by a later read. Writes always use the direct lookup.
+ */
+function parallelReads(lookup: Lookup): Lookup {
+  let pending: { paths: Set<string>; result: ReturnType<Lookup> } | undefined;
+  return async (paths) => {
+    if (paths.length !== 1) return await lookup(paths);
+    const path = paths[0]!;
+    if (!pending || pending.paths.size >= 32) {
+      const group = new Set<string>();
+      pending = {
+        paths: group,
+        result: Promise.resolve().then(() => {
+          if (pending?.paths === group) pending = undefined;
+          return lookup([...group]);
+        }),
+      };
+    }
+    const batch = pending;
+    batch.paths.add(path);
+    try {
+      const { keyed, notes, texHomes } = await batch.result;
+      return {
+        keyed,
+        notes: Object.hasOwn(notes, path) ? { [path]: notes[path] } : {},
+        texHomes: Object.hasOwn(texHomes, path) ? { [path]: texHomes[path]! } : {},
+      };
+    } catch (error) {
+      // A sibling path or a batch limit must not refuse another reader's note.
+      if (batch.paths.size === 1) throw error;
+      return await lookup(paths);
+    }
   };
 }
