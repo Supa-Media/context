@@ -5,7 +5,7 @@ import { perWorkspaceQueries } from "../features/console/liveConsole/derive";
 import type { WorkspaceSummary } from "../features/console/liveConsole/summaries";
 
 function personalLists(current: WorkspaceSummary[], checks: WorkspaceSummary[] | undefined, answer: unknown) {
-  return partition(current, checks, personalGrants.read(answer));
+  return partition(current, checks, personalGrants.byWorkspace(answer));
 }
 
 const me = { workspaceId: "me", role: "owner", kind: "personal", otherGrantHolders: false, connectionRemovalPending: false } as WorkspaceSummary;
@@ -39,4 +39,13 @@ test("reject partial, duplicate and foreign rows and strip unknown fields", () =
     expect(personalLists(live, live, answer).size).toBe(0);
   }
   expect(personalLists(live, live, { ...full, grants: [{ ...row, extra: true }] }).get("member")).toEqual([row]);
+});
+
+test("an incomplete workspace cannot hide or invalidate another workspace's grants", () => {
+  const partial = { ...full, complete: false, missingWorkspaces: ["me"] };
+  expect(personalGrants.read(partial)).toBeUndefined();
+  expect([...personalLists(live, live, partial)]).toEqual([["member", [row]]]);
+  for (const missingWorkspaces of [[], [42], ["member"]]) {
+    expect(personalLists(live, live, { ...partial, missingWorkspaces }).size).toBe(0);
+  }
 });

@@ -7,7 +7,7 @@
  *
  * They are hidden, never deleted for the person:
  *
- *  - `catchUp` runs every ten minutes (`crons.ts`) over keyed personal
+ *  - The hourly Archive pass (or a manual `catchUp`) looks over keyed personal
  *    workspaces and schedules `hideWorkspace` for each not yet looked through
  *    and with no pass under way. Each `hideWorkspace` is one pass, and hands
  *    on to the next at once until the end, so no run nears an action's time
@@ -24,8 +24,8 @@
  *    the rows go first, then the bucket half the trash uses removes the bytes
  *    (`trashEmptying.ts`).
  *
- * Once every workspace has been looked through, each ten-minute pass is a read
- * of the copy and its hide record for each completed workspace.
+ * Once every workspace has been looked through, each hourly pass adds only
+ * one read of the hide record per completed workspace.
  */
 
 import { ConvexError, v } from "convex/values";
@@ -46,21 +46,11 @@ import { isPlumbing } from "./lib/privacy";
 import { dropLinks, removeRow } from "./trash";
 import { located, nodeAt, nodePaths, removalPage } from "./lib/nodes/paths";
 import { notesInObject } from "./lib/nodes/notesHome";
-import { copyStale } from "./lib/nodes/treeCopyStop";
+import { FOLDERS_VERSION, hideRecord, scheduleOldCopies } from "./lib/oldCopies/recovery";
 
 /** Rows one pass looks at. */
 const ROW_PAGE = 300;
-/**
- * The channel-folder step's version: a workspace whose folders an older one
- * looked at is looked at again. 2 pins copies still read at their path and
- * looks under a root `inbox` and `0-inbox` as well as the Inbox job's folder.
- * 3 looks once more after the last Gmail passes stopped starting each other
- * (`lib/googleSync/drain.ts`), for what they wrote after the folders went.
- */
-const FOLDERS_VERSION = 3;
-/** How long a pass under way keeps `catchUp` from starting a second one beside it. */
-const PASS_LEASE_MS = 15 * 60_000;
-/** Workspaces one page of the ten-minute look (`catchUp`) reads. */
+/** Workspaces per page of a manual catch-up or a continuation queued before retirement. */
 const WORKSPACE_PAGE = 20;
 /** Hidden rows one deleting mutation removes. */
 const ERASE_PAGE = 200;
@@ -70,13 +60,6 @@ const EXPORT_MAX = 8_000;
 const STOPPING: ReadonlySet<RowMoveRefusal> = new Set<RowMoveRefusal>(["not_served", "busy"]);
 
 const pairValidator = v.object({ from: v.string(), to: v.string() });
-
-async function hideRecord(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
-  return await ctx.db
-    .query("oldCopyHides")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-}
 
 /** The folders the mail and chat passes wrote into, where each kept its `attachments/`. */
 async function attachmentFolders(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<string[]> {
@@ -99,21 +82,7 @@ export const catchUp = internalMutation({
   returns: v.null(),
   handler: async (ctx, { cursor }) => {
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
-    for (const copies of page.page) {
-      // Completed work only needs the small hide record. Skip loading the workspace itself.
-      const record = await hideRecord(ctx, copies.workspaceId);
-      // Looked through, and its channel folders hidden by the current version of that step.
-      const foldersDone = (record?.foldersVersion ?? 0) >= FOLDERS_VERSION;
-      if (record !== null && record.state !== "hiding" && (foldersDone || record.state !== "hidden")) continue;
-      const workspace = await ctx.db.get(copies.workspaceId);
-      if (workspace === null || workspace.kind !== "personal") continue;
-      // A pass is under way and hands on to the next itself.
-      if (record?.passAt !== undefined && Date.now() - record.passAt < PASS_LEASE_MS) continue;
-      // Off Convex (SUPA-93): a pass picks and moves rows in Convex's copy of the tree. Once that copy has stopped for a
-      // workspace on its object those rows are stale, so no pass is started for it.
-      if (await copyStale(ctx, copies.workspaceId)) continue;
-      await ctx.scheduler.runAfter(0, internal.functions.oldCopies.hideWorkspace, { workspaceId: copies.workspaceId });
-    }
+    for (const copies of page.page) await scheduleOldCopies(ctx, copies.workspaceId);
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.oldCopies.catchUp, { cursor: page.continueCursor });
     return null;
   },

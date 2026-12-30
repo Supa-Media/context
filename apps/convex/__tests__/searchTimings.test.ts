@@ -186,6 +186,20 @@ describe("AI clients' searches, from the gateway", () => {
     expect(JSON.stringify(row)).not.toContain("plan.md");
   });
 
+  test("a bounded Cloudflare batch preserves individual timings and cannot mix workspaces or paired rows", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const workspaceId = await createWorkspace(t, ada, "ada-context");
+    const first = { workspaceId, answeredBy: "fast", found: true, ms: 5 };
+    const next = { surface: "app", answeredBy: "index", found: false, ms: 7, refresh: "listed" };
+    for (const more of [[first], [{ ...next, actor: "abcdabcdabcdabcd" }], Array(10).fill(next), [{ ...next, query: WORD }]]) {
+      expect((await post(t, { ...first, more })).body?.recorded).toBe(false);
+    }
+    expect(await rows(t)).toEqual([]);
+    expect((await post(t, { ...first, more: [next] })).body?.recorded).toBe(true);
+    expect(await rows(t)).toMatchObject([{ ...first, surface: "ai" }, { ...next, workspaceId }]);
+  });
+
   test("a malformed timing writes nothing", async () => {
     const t = setupTest();
     const ada = await createUser(t, "ada@example.invalid");

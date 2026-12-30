@@ -173,7 +173,7 @@ export function useLiveConsoleData(
 
   const personal = includeConnections ? personalId(liveWorkspaces) : null;
   const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
-  const snapshot = useMemo(() => personal && topic.served ? personalGrants.read(topic.rows) : undefined,
+  const snapshot = useMemo(() => personal && topic.served ? personalGrants.byWorkspace(topic.rows) : undefined,
     [personal, topic.served, topic.rows]);
   const needsChecks = snapshot !== undefined;
   const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {

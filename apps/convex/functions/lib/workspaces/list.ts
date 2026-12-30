@@ -22,16 +22,29 @@ type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
 // A person's object cannot list other members' connections for an owner.
 // Seek on each side of the viewer, skipping their entire grant history.
-// Even a revoked row is enough to keep the owner's full management view.
+// Skip entire histories by holder. Bound the number of seeks on a busy team.
+// A former member can still have an active connection, so membership alone
+// cannot prove that the personal list is enough.
 async function hasOtherGrantHolders(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">) {
-  const before = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).lt("userId", userId))
-    .first();
-  if (before !== null) return true;
-  const after = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).gt("userId", userId))
-    .first();
-  return after !== null;
+  let remaining = 4;
+  for (const before of [true, false]) {
+    let cursor = userId;
+    for (;;) {
+      const next = await ctx.db.query("oauthGrants")
+        .withIndex("by_workspace_user", (q) => before
+          ? q.eq("workspaceId", workspaceId).lt("userId", cursor)
+          : q.eq("workspaceId", workspaceId).gt("userId", cursor))
+        .order(before ? "desc" : "asc").first();
+      if (!next) break;
+      if (next.status === "active" || remaining-- === 0) return true;
+      cursor = next.userId;
+      const active = await ctx.db.query("oauthGrants")
+        .withIndex("by_workspace_user_status", q => q.eq("workspaceId", workspaceId)
+          .eq("userId", cursor).eq("status", "active")).first();
+      if (active) return true;
+    }
+  }
+  return false;
 }
 
 // A removal can still need a retry after the personal object stopped listing

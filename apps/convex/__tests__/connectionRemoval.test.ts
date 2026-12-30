@@ -101,7 +101,7 @@ describe("connection management workspace checks", () => {
   const summaries = (t: TestConvex, viewer: Id<"users">) =>
     asUser(t, viewer).query(api.functions.workspaces.listMyWorkspaces, { connectionChecks: true });
 
-  test("only opted-in owners learn of another grant holder, even after revocation", async () => {
+  test("only opted-in owners see other active holders, including after reconnect", async () => {
     const { t, alice, shared, personal, owner, claude, other } = await world();
     await connect(t, personal, alice, "mine");
     const ordinary = await asUser(t, alice).query(api.functions.workspaces.listMyWorkspaces, {});
@@ -125,6 +125,8 @@ describe("connection management workspace checks", () => {
     await drain(t);
     expect((await rowOf(t, claude.grantId))?.status).toBe("revoked");
     expect((await rowOf(t, other.grantId))?.status).toBe("revoked");
+    expect((await owned())?.otherGrantHolders).toBe(false);
+    await connect(t, shared, alice, "reconnected");
     expect((await owned())?.otherGrantHolders).toBe(true);
   });
 
