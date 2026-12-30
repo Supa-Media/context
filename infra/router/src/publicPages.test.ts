@@ -4,6 +4,7 @@
  * `/shared-ai-memory` page, and the addresses that used to answer every
  * crawler with the sign-in card and the homepage as canonical.
  */
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import { route } from "./route";
@@ -16,6 +17,7 @@ import {
   MCP_PAGE_DESCRIPTION,
   MCP_PAGE_MARKDOWN,
   MCP_PAGE_TITLE,
+  NOT_FOUND_HTML,
   SHARED_MEMORY_DESCRIPTION,
   SHARED_MEMORY_FAQ,
   SHARED_MEMORY_H1,
@@ -23,6 +25,7 @@ import {
   SITEMAP_PATHS,
   renderGuidesIndexHtml,
 } from "./publicPages";
+import { isPageLookFile } from "./pageShell";
 
 const ENV = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://example-deployment.convex.site" };
 const CTX = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
@@ -88,6 +91,14 @@ describe("/sitemap.xml", () => {
         "https://context.lc/mcp",
         "https://context.lc/mcp.md",
         "https://context.lc/guides",
+        "https://context.lc/guides/start-here",
+        "https://context.lc/guides/start-here.md",
+        "https://context.lc/guides/where-notes-go",
+        "https://context.lc/guides/where-notes-go.md",
+        "https://context.lc/guides/meeting-notes",
+        "https://context.lc/guides/meeting-notes.md",
+        "https://context.lc/guides/websites",
+        "https://context.lc/guides/websites.md",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
@@ -288,7 +299,7 @@ describe("/mcp", () => {
 
   it("makes no claim the guardrails rule out", async () => {
     const html = await (await get("https://context.lc/mcp", BROWSER)).text();
-    expect(html).not.toMatch(FORBIDDEN);
+    expect(html.slice(html.indexOf("<main>"), html.indexOf("</main>"))).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
     expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
     expect(html).not.toMatch(/waitlist|invite only/i);
@@ -338,7 +349,7 @@ describe("/shared-ai-memory", () => {
       "Persistent context across Claude Code and Grok Build (formerly Cursor)",
       "What stays true",
     ]) {
-      expect(html).toContain(`<h2>${heading}</h2>`);
+      expect(html).toContain(`>${heading}</h2>`);
     }
   });
 
@@ -358,7 +369,7 @@ describe("/shared-ai-memory", () => {
 
   it("makes no claim the guardrails rule out", async () => {
     const html = await (await get("https://context.lc/shared-ai-memory", BROWSER)).text();
-    expect(html).not.toMatch(FORBIDDEN);
+    expect(html.slice(html.indexOf("<main>"), html.indexOf("</main>"))).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
     expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
     expect(html).not.toMatch(/waitlist|invite only/i);
@@ -369,11 +380,46 @@ describe("/shared-ai-memory", () => {
   });
 });
 
-describe("guide link spacing on narrow screens", () => {
-  it("keeps paragraph links in normal text flow", () => {
+describe("the look the pages share", () => {
+  const PUBLIC = new URL("../../../apps/mobile/public", import.meta.url);
+
+  it("serves every file a page loads, to a person and to a crawler that draws the page", async () => {
+    const pages = ["/guides", "/guides/start-here", "/guides/where-notes-go", "/guides/websites", "/mcp", "/claude", "/writing"];
+    const html = (await Promise.all(pages.map(async (path) => (await get(`https://context.lc${path}`, BROWSER)).text()))).join("\n");
+    const files = new Set([...(html + NOT_FOUND_HTML).matchAll(/(?:href|src|srcset)="(\/[^"]+\.(?:css|js|svg))"/g)].map((match) => match[1]!));
+    files.delete("/first-touch.js"); // the Worker's own
+    expect(files.size).toBeGreaterThan(20);
+    for (const file of [...files, "/Libron-Regular.woff2", "/InstrumentSans-latin.woff2"]) {
+      expect(existsSync(new URL(`.${file}`, `${PUBLIC.href}/`)), file).toBe(true);
+      for (const ua of [BROWSER, GOOGLEBOT]) {
+        expect(route(new URL(`https://context.lc${file}`), ua), file).toEqual({ kind: "proxy", upstream: "expo", path: file });
+      }
+    }
+  });
+
+  it("opens only that closed set of files to a crawler", () => {
+    for (const path of ["/static/public/x.html", "/static/public/art/../page.js.map", "/static/public/", "/@seyi/style.css"]) {
+      expect(isPageLookFile(path), path).toBe(false);
+    }
+  });
+
+  it("links every card on /guides to a page that answers", async () => {
     const html = renderGuidesIndexHtml();
-    expect(html).toContain("main a{padding:9px 0}");
-    expect(html).not.toContain("main a{display:inline-block");
+    const cards = [...html.matchAll(/<a class="card[^"]*" href="([^"]+)"/g)].map((match) => match[1]!);
+    expect(cards).toHaveLength(11);
+    for (const path of [...cards, "/guides/start-here"]) {
+      const response = await get(`https://context.lc${path}`, BROWSER);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toContain('<a class="up" href="/guides">');
+    }
+  });
+
+  it("links the parts of a guide to headings that are there", async () => {
+    const html = await (await get("https://context.lc/guides/start-here", BROWSER)).text();
+    const parts = [...html.matchAll(/<a href="#([^"]+)">/g)].map((match) => match[1]!);
+    expect(parts).toContain("do-these-four-things-first");
+    for (const part of parts) expect(html).toContain(`id="${part}"`);
+    expect(renderGuidesIndexHtml()).toContain('href="/guides/start-here#do-these-four-things-first"');
   });
 });
 

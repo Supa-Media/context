@@ -11,7 +11,7 @@ for (const [slug, content] of [['privacy', privacyContent], ['terms', termsConte
     assert.ok(html.includes(`<h1>${content.title}</h1>`));
     assert.ok(html.includes(`<link rel="canonical" href="https://context.lc/legal/${slug}/">`));
     for (const paragraph of [content.intro, ...content.sections.flatMap(section => section.body)]) assert.ok(paragraphs.includes(paragraph), `Missing current ${slug} paragraph: `+paragraph.slice(0,70));
-    const headings = [...html.matchAll(/<h2>([\s\S]*?)<\/h2>/g)].map(match => decode(match[1]));
+    const headings = [...html.matchAll(/<h2(?: [^>]*)?>([\s\S]*?)<\/h2>/g)].map(match => decode(match[1]));
     for (const section of content.sections) assert.ok(headings.includes(section.title), `Missing ${slug} section: ${section.title}`);
     assert.ok(html.includes(content.updated));
     assert.doesNotMatch(html, /<script|<iframe|<input/i);

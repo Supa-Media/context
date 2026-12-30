@@ -11,11 +11,18 @@ import { route } from "./route";
 const BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15";
 const GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 
+/** The three written for search (SUPA-328). The others are about using the app. */
+const SEARCH_GUIDES = GUIDE_PAGES.filter(({ path }) => /claude-code|mcp-configuration|zero-curation/.test(path));
+
 const serve = (path: string, method = "GET") => publicPageResponse(publicPageFor(path)!, method);
 
 describe("the guides", () => {
-  it("are exactly the three approved pages", () => {
+  it("are exactly the approved pages", () => {
     expect(GUIDE_PAGES.map(({ path, title }) => [path, title])).toEqual([
+      ["/guides/start-here", "Start here: what Context is and how to use it"],
+      ["/guides/where-notes-go", "Where your notes go in Context"],
+      ["/guides/meeting-notes", "How to take meeting notes in Context"],
+      ["/guides/websites", "How to make a website with Context"],
       ["/guides/claude-code", "How to share notes between Claude Code and other AI tools"],
       ["/guides/mcp-configuration", "How to connect one set of notes to every AI tool you use"],
       ["/guides/zero-curation", "How to stop re-explaining your project to every AI"],
@@ -56,9 +63,10 @@ describe("the guides", () => {
       expect(serve(guide.path, "POST").status).toBe(405);
     });
 
-    it("calls Cursor by its new name", () => {
-      expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
-    });
+  });
+
+  it.each(SEARCH_GUIDES)("$path calls Cursor by its new name", (guide) => {
+    expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
   });
 
   it("claude-code scopes automatic chat capture to the coding-tool plugin", () => {
@@ -78,7 +86,7 @@ describe("the guides", () => {
   it("serves the approved chat and download wording in the HTML and Markdown twins", () => {
     const chat = "**Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with `npx @supa-media/context config set capture off`.";
     const download = "Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.";
-    for (const guide of GUIDE_PAGES) {
+    for (const guide of SEARCH_GUIDES) {
       if (guide.path !== "/guides/claude-code") expect(guide.markdown).toContain(chat);
       expect(guide.markdown).toContain(download);
       expect(guide.markdown).not.toMatch(/download everything|complete copy|automatically|conversation itself|sometimes without being asked/i);
@@ -99,7 +107,7 @@ describe("/guides", () => {
     expect(html).not.toContain("noindex");
     expect(html).toContain('<link rel="canonical" href="https://context.lc/guides">');
     expect(html.match(/<h1>/g)).toHaveLength(1);
-    for (const guide of GUIDE_PAGES) expect(html).toContain(`href="https://context.lc${guide.path}"`);
+    for (const guide of GUIDE_PAGES) expect(html).toContain(`href="${guide.path}"`);
     expect(html).not.toMatch(/\*\*|\]\(/);
     expect(publicPageFor("/guides/")).toBe("guides");
     expect(route(new URL("https://context.lc/guides.md"), GOOGLEBOT)).toEqual({ kind: "not-found" });
