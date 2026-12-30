@@ -75,6 +75,9 @@ test("a bot's runs, sessions and reviews are logs; its card, rules and mail are 
   assert.equal(notePrior("bots/ada/forge/about.md"), 1);
   assert.equal(notePrior("bots/ada/forge/rules.md"), 1);
   assert.equal(notePrior("bots/helpers.md"), 1);
+  // A bot named "Reviews": its own card, rules and mail are still not logs, and its runs still are.
+  for (const own of ["about.md", "rules.md", "mail/seyi.md"]) assert.equal(notePrior(`bots/ada/reviews/${own}`), 1, own);
+  assert.equal(notePrior("bots/ada/reviews/sessions/x.md"), LOG_PRIOR);
   assert.equal(notePrior("bots/ada/forge/mail/seyi.md"), 1);
   assert.equal(notePrior("projects/helpers/sessions/plan/x.md"), 1);
 });
