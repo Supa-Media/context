@@ -299,6 +299,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       moveMany: async (body) => await written("ws.write.moveMany", body),
       // A folder's dragged order and its Sort setting (`workspaceStore/arrangeWrites.js`).
       arrange: async (body) => await ask("ws.write.arrange", body),
+      folderJob: async (body) => await ask("ws.write.folderJob", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {

@@ -11,6 +11,7 @@ import { dropGrantee } from "./accessDrop.js";
 import { narrowMoves } from "./accessMove.js";
 import { writeNoteVisibility } from "./noteVisibility.js";
 import { TREE_WRITE_OPS } from "./treeWrites.js";
+import { FOLDER_JOB_WRITE_OPS } from "./folderJobWrites.js";
 import { ARRANGE_WRITE_OPS } from "./arrangeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
 import { PAGE_COPY_WRITE_OPS } from "./pageCopies.js";
@@ -173,4 +174,5 @@ export const WRITE_OPS = Object.freeze({
   ...MOVE_MANY_WRITE_OPS,
   ...PAGE_COPY_WRITE_OPS,
   ...ARRANGE_WRITE_OPS,
+  ...FOLDER_JOB_WRITE_OPS,
 });
