@@ -386,6 +386,9 @@ function planCaret(
       };
     }
 
+    const stepped = stepInTriple(doc, pos, before);
+    if (stepped !== null) return caret(stepped, stepped > pos);
+
     const spans = spansAround(doc, pos, pos, before);
     const leaving = innermost(spans, (span) => span.closeFrom === pos);
     if (leaving !== null) return caret(leaving.closeTo, true);
@@ -423,6 +426,31 @@ function planCaret(
     range: EditorSelection.cursor(pos + width),
     removed: false,
   };
+}
+
+/**
+ * Where ⌘B or ⌘I puts a caret standing in the `***` that ends bold italic
+ * words, or `null` anywhere else.
+ *
+ * The three stars close both at once, and either can close first: `***x*`
+ * leaves bold going and `***x**` leaves italic. So each press moves over its
+ * own share of the run, or back over it to start again, and the words keep
+ * what they had. Read as one pair inside the other, ⌘I at the end of
+ * `***both***` could only be "take the italics off", which it did.
+ */
+function stepInTriple(doc: string, pos: number, before: string): number | null {
+  if (before !== "*" && before !== "**") return null;
+  const passed = runBefore(doc, pos, "*");
+  const ahead = runAfter(doc, pos, "*");
+  if (passed + ahead !== 3) return null;
+  const end = pos + ahead;
+  const closes = (marker: string): boolean =>
+    spansAround(doc, pos, pos, marker).some((span) => span.closeFrom >= end - 3 && span.closeTo <= end && span.closeTo > pos - passed);
+  if (!closes("**") || !closes("*")) return null;
+  const boldOn = ahead >= 2;
+  const italicOn = ahead % 2 === 1;
+  if (before === "**") return boldOn ? pos + 2 : pos - 2;
+  return italicOn ? pos + 1 : pos - 1;
 }
 
 /** A contiguous piece of one line that markers can go around. */

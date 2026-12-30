@@ -30,11 +30,12 @@
 import {
   EditorSelection,
   EditorState,
-  RangeSetBuilder,
+  RangeSet,
   StateEffect,
   StateField,
   Transaction,
   findClusterBreak,
+  type Range,
   type TransactionSpec,
 } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
@@ -66,7 +67,7 @@ export function markSelection(state: EditorState): Array<{ from: number; to: num
   return symbolsHidden(state) ? [] : revealSelection(state);
 }
 
-type Range = { from: number; to: number };
+type Span = { from: number; to: number };
 
 /** Inline constructs that are nothing but their marks once their last letter goes. */
 const EMPTIED: ReadonlySet<string> = new Set([
@@ -85,10 +86,10 @@ const EMPTIED: ReadonlySet<string> = new Set([
  */
 export function visibleDeletion(
   state: EditorState,
-  hidden: readonly Range[],
+  hidden: readonly Span[],
   at: number,
   back: boolean,
-): Range | null {
+): Span | null {
   const tree = syntaxTree(state);
   let pos = at;
   for (;;) {
@@ -101,7 +102,7 @@ export function visibleDeletion(
     pos = back ? mark.from : mark.to;
   }
   const line = state.doc.lineAt(pos);
-  let target: Range;
+  let target: Span;
   if (back) {
     if (pos === 0) return null;
     target = pos === line.from ? { from: pos - 1, to: pos } : { from: findClusterBreak(line.text, pos - line.from, false) + line.from, to: pos };
@@ -119,7 +120,7 @@ export function visibleDeletion(
  * last letter of a bold word takes the bold with it, rather than leave `****`
  * on screen.
  */
-export function emptied(state: EditorState, hidden: readonly Range[], range: Range): Range | null {
+export function emptied(state: EditorState, hidden: readonly Span[], range: Span): Span | null {
   const tree = syntaxTree(state);
   for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(range.from, 1); node !== null; node = node.parent) {
     if (!EMPTIED.has(node.name)) continue;
@@ -130,7 +131,7 @@ export function emptied(state: EditorState, hidden: readonly Range[], range: Ran
   return null;
 }
 
-function visibleLength(from: number, to: number, hidden: readonly Range[]): number {
+function visibleLength(from: number, to: number, hidden: readonly Span[]): number {
   let length = to - from;
   for (const range of hidden) {
     const start = Math.max(from, range.from);
@@ -146,12 +147,12 @@ function visibleLength(from: number, to: number, hidden: readonly Range[]): numb
  * the page as often as through a key event, and both arrive here as one
  * `delete` transaction removing a character beside the caret.
  */
-export function symbolDeletes(hiddenOf: (state: EditorState) => readonly Range[]) {
+export function symbolDeletes(hiddenOf: (state: EditorState) => readonly Span[]) {
   return EditorState.transactionFilter.of((transaction: Transaction): Transaction | TransactionSpec => {
     if (!transaction.docChanged || !transaction.isUserEvent("delete")) return transaction;
     const start = transaction.startState;
     if (!symbolsHidden(start) || start.selection.ranges.length !== 1 || !start.selection.main.empty) return transaction;
-    let removed: Range | null = null;
+    let removed: Span | null = null;
     let inserted = false;
     let count = 0;
     transaction.changes.iterChanges((fromA, toA, _fromB, _toB, text) => {
@@ -160,7 +161,7 @@ export function symbolDeletes(hiddenOf: (state: EditorState) => readonly Range[]
       if (text.length > 0) inserted = true;
     });
     if (count !== 1 || inserted || removed === null) return transaction;
-    const { from, to } = removed as Range;
+    const { from, to } = removed as Span;
     const caret = start.selection.main.head;
     if (caret !== to && caret !== from) return transaction;
     const hidden = hiddenOf(start);
@@ -180,18 +181,21 @@ export function symbolDeletes(hiddenOf: (state: EditorState) => readonly Range[]
 /** Every hidden mark in a decoration set, as atomic ranges, while symbols are hidden. */
 export function symbolAtoms(decorations: (state: EditorState) => DecorationSet, isHiddenMark: (value: Decoration) => boolean) {
   return EditorView.atomicRanges.of((view) => {
-    const builder = new RangeSetBuilder<Decoration>();
-    if (!symbolsHidden(view.state)) return builder.finish();
+    if (!symbolsHidden(view.state)) return RangeSet.empty;
+    const atoms: Range<Decoration>[] = [];
     decorations(view.state).between(0, view.state.doc.length, (from, to, value) => {
-      if (from < to && isHiddenMark(value)) builder.add(from, to, value);
+      if (from < to && isHiddenMark(value)) atoms.push(value.range(from, to));
     });
-    return builder.finish();
+    // Sorted here: a code block inside a quote hides two marks at one place,
+    // and `between` hands those over in no order. Unsorted, this threw, and
+    // Backspace and the arrows did nothing anywhere in the note.
+    return RangeSet.of(atoms, true);
   });
 }
 
 /** The hidden marks of a decoration set, in document order. */
-export function hiddenRangesOf(set: DecorationSet, length: number, isHiddenMark: (value: Decoration) => boolean): Range[] {
-  const out: Range[] = [];
+export function hiddenRangesOf(set: DecorationSet, length: number, isHiddenMark: (value: Decoration) => boolean): Span[] {
+  const out: Span[] = [];
   set.between(0, length, (from, to, value) => {
     if (from < to && isHiddenMark(value)) out.push({ from, to });
   });
