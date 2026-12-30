@@ -1,4 +1,5 @@
 /** Put pictures in the ZIP through the same signed-in, note-scoped read as the console. */
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { parseLinks, relativePath, type Link } from "@context/shared/src/links";
 import { zipPath, type ZipEntry } from "./zip";
 
@@ -6,7 +7,7 @@ type ReadImage = (note: string, leaf: string) => Promise<Blob | null>;
 
 function localImage(target: string): string | null {
   const leaf = target.trim().replace(/^(?:\.context\/assets\/images\/|\.images\/|\.\/)/, "");
-  if (leaf.length > 200 || leaf.includes("..")) return null;
+  if (leaf.length > 512 || leaf.includes("..")) return null;
   return /^[a-z0-9][a-z0-9._-]*\.(?:png|jpe?g|gif|webp|heic|heif)$/i.test(leaf) ? leaf : null;
 }
 
@@ -25,7 +26,7 @@ export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage
   const references = new Map<ZipEntry, (Link & { leaf: string })[]>();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   for (const note of notes) {
-    if (!/\.md$/i.test(note.path)) continue;
+    if (!isNotePath(note.path)) continue;
     const refs = [];
     for (const link of parseLinks(decoder.decode(note.bytes))) {
       const leaf = localImage(link.target);
@@ -46,8 +47,11 @@ export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage
       try {
         const picture = await read(path, leaf);
         if (!picture?.size || !picture.type.startsWith("image/")) continue;
-        let name = leaf;
-        for (let n = 2; used.has(name.toLowerCase()); n += 1) name = n + "-" + leaf;
+        // Keep the ZIP extractable with a 255-byte filesystem component limit.
+        const base = leaf.length > 240 || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(leaf)
+          ? "image-" + (images.size + 1) + leaf.slice(leaf.lastIndexOf(".")) : leaf;
+        let name = base;
+        for (let n = 2; used.has(name.toLowerCase()); n += 1) name = n + "-" + base;
         images.set(leaf, { path: folder + "/" + name, bytes: new Uint8Array(await picture.arrayBuffer()) });
         used.add(name.toLowerCase());
         break;

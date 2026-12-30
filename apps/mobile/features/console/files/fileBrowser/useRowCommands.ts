@@ -412,6 +412,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           const saved = saveFile(downloadName(path, ".zip"), buildZip(entries), "application/zip");
           const shortLines = [
             images.missed === 0 ? "" : images.missed === 1 ? "1 image is missing." : `${images.missed} images are missing.`,
+            "Web images and other attachments are not included.",
             old.short ? "Your old copies of mail and calendar could not all be listed, so they are not in it." : "",
             texts.short ? "Your Messages backup could not be read to the end, so it is not in it." : "",
             chat.short ? "Your chats with Tex could not all be read to the end, so what could not is not in it." : "",
@@ -420,9 +421,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           setNotice(
             !saved
               ? "This device cannot save a file. Open the console in a browser to download."
-              : shortLines !== ""
-                ? `${downloadNotice("folder", notes.entries.length + (old.short ? 0 : old.entries.length), missed.length)} ${shortLines}`
-                : downloadNotice("folder", notes.entries.length + old.entries.length, missed.length),
+              : `${downloadNotice("folder", notes.entries.length + (old.short ? 0 : old.entries.length), missed.length)} ${shortLines}`,
           );
         } catch (error) {
           setNotice(toFileError(error).message);

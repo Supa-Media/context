@@ -57,3 +57,11 @@ test("a second readable note can still supply an image, and an existing folder i
   expect(result.entries.map(entry => entry.path)).toEqual(["images/already.md", "b.md", "Images-2/photo.png"]);
   for (const entry of result.entries.slice(0, 2)) expect(new TextDecoder().decode(entry.bytes)).toBe("![[Images-2/photo.png]]");
 });
+
+test("long storage names and names reserved on Windows extract under safe local names", async () => {
+  const leaf = "p".repeat(300) + ".png";
+  const entries = [{ path: "a.md", bytes: bytes("![a](" + leaf + ") ![[CON.png]]") }];
+  const result = await withNoteImages(entries, async () => picture);
+  expect(result.entries.map(entry => entry.path)).toEqual(["a.md", "Images/image-1.png", "Images/image-2.png"]);
+  expect(new TextDecoder().decode(result.entries[0].bytes)).toBe("![a](Images/image-1.png) ![[Images/image-2.png]]");
+});
