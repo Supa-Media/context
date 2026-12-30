@@ -2,7 +2,7 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { BackButton } from "../../design/components/BackButton";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
@@ -114,6 +114,7 @@ export function TrashView({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const { height } = useWindowDimensions();
   const back = new Set(restored.map((item) => item.trash));
   // The server's list drops what went back; the page keeps its row until it closes.
   const items = soonestFirst([...restored, ...(listing?.items ?? []).filter((item) => !back.has(item.trash))]);
@@ -121,13 +122,17 @@ export function TrashView({
   const failed = failure !== null || refused;
   const empty = !failed && listing !== undefined && items.length === 0;
   // The way out: a close beside the tree, and on a phone, where this is a page of its own, the way back.
-  const leave = compact ? <BackButton to="Home" touch alone onPress={onClose} label={trashCopy.close} testID="trash-close" /> : <CloseButton onPress={onClose} label={trashCopy.close} testID="trash-close" />;
+  const leave = compact ? <BackButton to="Home" touch alone onPress={onClose} label={trashCopy.close} testID="trash-close" /> : (
+    <View style={styles.close}>
+      <CloseButton onPress={onClose} label={trashCopy.close} testID="trash-close" />
+    </View>
+  );
 
   if (empty) {
     return (
       <View style={[styles.page, compact && styles.pagePhone]} testID="trash-page">
-        <View style={compact ? undefined : styles.closeAlone}>{leave}</View>
-        <View style={styles.empty}>
+        {leave}
+        <View style={[styles.empty, compact && styles.emptyPhone, { minHeight: Math.max(EMPTY_MIN, height - EMPTY_ROOM) }]}>
           <EmptyState icon="trash" level={1} headline={trashCopy.empty} detail={trashCopy.emptyDetail(keepDays)} testID="trash-empty" />
         </View>
       </View>
@@ -184,6 +189,10 @@ export function TrashView({
     </View>
   );
 }
+
+/** The empty page's words sit in the middle of the screen: its height, less what is above and below them, never under this. */
+const EMPTY_MIN = 280;
+const EMPTY_ROOM = 260;
 
 function TrashRow({
   item,
@@ -265,8 +274,11 @@ const makeStyles = (colors: Colors) =>
     pagePhone: { paddingTop: 0 },
     head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
-    closeAlone: { alignItems: "flex-end" },
-    empty: { flexGrow: 1, justifyContent: "center", minHeight: 420 },
+    // Its × lines up with the ends of the rows' buttons, so the drawing's empty side hangs outside the column.
+    close: { flexDirection: "row", justifyContent: "flex-end", marginRight: -10 },
+    empty: { flexGrow: 1, justifyContent: "center" },
+    // `EmptyState` keeps its own margin, which the page's would double.
+    emptyPhone: { marginHorizontal: -space.x4 },
     lede: { color: colors.muted },
     ledePhone: { fontSize: touchType.ui, lineHeight: 24 },
     failure: { color: colors.critText },
