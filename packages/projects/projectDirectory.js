@@ -1,6 +1,7 @@
 import { normalizePath } from "../shared/src/texContract/notePath.cjs";
 import { queryNotes } from "../sdk/queryNotes.js";
-import { select, listFields } from "./fields.js";
+import { noteViewQuery } from "../sdk/app.js";
+import { projectsApp } from "./manifest.js";
 
 // notes.query returns one level. Reject a broken page as a unit so that an
 // unexpected path or missing identity cannot silently shrink the directory.
@@ -16,7 +17,8 @@ function isProjectRow(row, prefix) {
 /** Collect a complete folder snapshot. The caller supplies its signed-in
  * notes.query adapter and decides which workspace project IDs are eligible. */
 export async function queryProjects(queryPage, folder, view = "controller") {
-  const fields = view === "list" ? { select: listFields } : { select, diagnose: true };
+  const projection = noteViewQuery(projectsApp, view);
+  const fields = view === "controller" ? { ...projection, diagnose: true } : projection;
   const { folder: root } = queryNotes.request({ folder });
   if (normalizePath(root) !== root) throw new TypeError("Expected a folder path");
   const rows = [];
@@ -27,7 +29,7 @@ export async function queryProjects(queryPage, folder, view = "controller") {
   for (;;) {
     let page;
     try {
-      page = await queryPage({ folder: root, app: "projects", limit: 100, ...fields, ...(cursor ? { cursor } : {}) });
+      page = await queryPage({ folder: root, limit: 100, ...fields, ...(cursor ? { cursor } : {}) });
     } catch (error) {
       if (error?.message === "retry_query" && retries++ < 2) continue;
       if (error?.message !== "stale_cursor" || !cursor || restarted) throw error;

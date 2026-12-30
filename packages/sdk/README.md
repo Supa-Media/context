@@ -7,16 +7,21 @@ Use this workspace package for new user-facing operations in Context. The host s
 `defineApp` validates and freezes a copy of a plain data manifest. For example, a read-only directory can describe the fields it needs and give its view a stable ID.
 
 ```ts
-import { defineApp } from "@context/sdk/app.js"
+import { defineApp, noteViewQuery } from "@context/sdk/app.js"
+import { queryNotes } from "@context/sdk/operations.js"
 
 const directory = defineApp({
   id: "team_directory", name: "Team directory", version: "1.0.0", schemaVersion: 1,
   permissions: ["notes.read"],
   indexes: [{ id: "list", version: 1, fields: ["title", "owner"] }],
   actions: [],
-  views: [{ id: "list" }],
+  views: [{ id: "list", index: "list" }],
 })
+
+const request = queryNotes.request({ folder: "team", ...noteViewQuery(directory, "list") })
 ```
+
+A view can reference a declared index when the app declares `notes.read`. The SDK resolves the app ID and selected fields locally. An unknown view or one without an index fails before the host sends a request. Views without an index remain valid for UI that needs no note query.
 
 Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens or underscores for the app ID. Pass it as `app` to `createDataClient` for cost reporting. The gateway groups unrecognized IDs under `unknown`. Changing the ID cannot grant access or reset a workspace budget.
 

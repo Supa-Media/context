@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { queryNotes } from "../packages/sdk/operations.js";
+import { projectsApp } from "../packages/projects/index.js";
 import { queryProjects } from "../packages/projects/projectDirectory.js";
 import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
 
@@ -9,6 +10,26 @@ const direct = { path: folder + "/site.md", noteId: "site", properties: { id: "T
 const child = { path: folder + "/shop/about.md", noteId: "shop", properties: { id: "TEST-3" }, diagnosis: { state: "review", percent: 75 } };
 const next = "1." + "a".repeat(64);
 const page = (rows, nextCursor = null) => ({ kind: "noteQuery", rows, nextCursor });
+
+test("each Projects view uses its manifest projection without extra reads", async () => {
+  assert.deepEqual(projectsApp.views.map(view => view.id), ["controller", "list"]);
+  for (const view of projectsApp.views) {
+    const index = projectsApp.indexes.find(index => index.id === view.index);
+    const calls = [];
+    await queryProjects(async input => {
+      calls.push(input);
+      return page([]);
+    }, folder, view.id);
+    assert.deepEqual(calls, [{ app: projectsApp.id, folder, limit: 100, select: index.fields,
+      ...(view.id === "controller" ? { diagnose: true } : {}) }]);
+  }
+});
+
+test("undeclared views never fall back to the controller or issue any requests", async () => {
+  for (const id of ["unknown", "List", "", null, false, ["list"], "constructor"]) {
+    await assert.rejects(queryProjects(async () => assert.fail("sent"), folder, id), /Unknown app view/);
+  }
+});
 
 test("Projects uses the same narrow notes.query on each SDK and MCP page, including short pages", async () => {
   const select = ["id", "title", "status", "owner", "assignee", "builder", "area", "priority", "percent"];
