@@ -6,7 +6,7 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
-import { NameStep } from "../features/onboarding/steps/NameStep";
+import { NameStep, USERNAME_EMPTY } from "../features/onboarding/steps/NameStep";
 
 // "How did you hear about us?" reads the account from the server; its own screen test is `heardField.test.ts`.
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
@@ -82,6 +82,7 @@ function renderLive(node: ReturnType<typeof createElement>) {
   return {
     text: container.textContent ?? "",
     byId,
+    render: (next: ReturnType<typeof createElement>) => act(() => root.render(next)),
     press: (id: string) => {
       const target = byId(id);
       if (target === null) throw new Error(`nothing to press: ${id}`);
@@ -331,6 +332,41 @@ describe("the handle screen (A-03)", () => {
     expect(text).toContain("@fixture-person-1 is available");
     const empty = render(createElement(NameStep, { controller: controller({ name: "", nameStatus: nameStatus("", undefined) }) }));
     expect(empty.text).toContain(`${NAME_MIN_LENGTH} to ${NAME_MAX_LENGTH} lowercase letters`);
+  });
+
+  test("Continue with nothing typed says so, and claims nothing", () => {
+    const claim = jest.fn(async () => {});
+    const view = renderLive(createElement(NameStep, { controller: controller({ claim }) }));
+    view.press("welcome-name-submit");
+    expect(view.byId("welcome-name-page")?.textContent).toContain(USERNAME_EMPTY);
+    expect(claim).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  test("Continue pressed while the name is being checked counts once the answer is in", () => {
+    const claim = jest.fn(async () => {});
+    const at = (available: boolean | undefined) =>
+      createElement(NameStep, {
+        controller: controller({
+          name: "nora",
+          nameStatus: nameStatus("nora", available === undefined ? undefined : { available, normalized: "nora" }),
+          canClaim: available === true,
+          claim,
+        }),
+      });
+    const view = renderLive(at(undefined));
+    view.press("welcome-name-submit");
+    expect(claim).not.toHaveBeenCalled();
+    view.render(at(true));
+    expect(claim).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    const taken = renderLive(at(undefined));
+    taken.press("welcome-name-submit");
+    taken.render(at(false));
+    taken.render(at(true));
+    expect(claim).toHaveBeenCalledTimes(1);
+    taken.unmount();
   });
 
   test("a taken name gets its sentence, not the tick", () => {

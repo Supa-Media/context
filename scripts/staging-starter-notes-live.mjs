@@ -228,7 +228,7 @@ async function walkFirstRun(role) {
       else if (claimed === 0 && (await name.isVisible().catch(() => false))) {
         await name.fill(handle);
         const go = page.getByTestId("welcome-name-submit");
-        for (let i = 0; i < 20 && !(await go.isEnabled().catch(() => false)); i++) await pause(500);
+        await page.getByTestId("welcome-name-free").waitFor({ timeout: 10_000 }).catch(() => {});
         await page.screenshot({ path: `${shots}/${role}-username.png` });
         await go.click();
         claimed = Date.now();

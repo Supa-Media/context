@@ -43,14 +43,12 @@ export function SelectField<T extends string>({
 }) {
   const styles = useThemedStyles(makeStyles);
   const button = useMenuAnchor();
-  const [menu, setMenu] = useState<{ anchor?: Anchor } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: Anchor } | null>(null);
   const [focused, setFocused] = useState(false);
   const picked = options.find((option) => option.value === value);
 
-  const open = () => {
-    setMenu({});
-    button.measure((anchor) => setMenu({ anchor }));
-  };
+  // Opened once the box is measured, so the menu never draws somewhere else first.
+  const open = () => button.measure((anchor) => setMenu({ anchor }));
   const select = (id: string) => {
     setMenu(null);
     const next = options.find((option) => ROW + option.value === id);
@@ -87,7 +85,7 @@ export function SelectField<T extends string>({
             ...options.map((option) => ({ id: ROW + option.value, label: option.label, checked: option.value === value })),
             ...(picked === undefined ? [] : [{ id: CLEAR, label: "Clear answer", separatorBefore: true }]),
           ]}
-          {...(menu.anchor === undefined ? {} : { anchor: menu.anchor })}
+          anchor={menu.anchor}
           matchAnchorWidth
           onSelect={select}
           onDismiss={() => setMenu(null)}

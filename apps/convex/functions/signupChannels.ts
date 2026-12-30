@@ -173,7 +173,7 @@ export async function scheduleSignupChannel(
 
 /**
  * "How did you hear about us?" (Dev2, 2026-11-28, boards c1 and c2 in project
- * files `signup-channel-chip/`): the chips under Claim on the handle screen,
+ * files `signup-channel-chip/`): the field above Continue on the username page,
  * and the channel each names. Asked only when nothing said where the person
  * came from, so it only ever replaces `direct` (or no channel yet), or
  * the person's own earlier answer (Dev2, 2026-12-30).
@@ -190,7 +190,7 @@ const answerValidator = v.union(v.literal("search"), v.literal("ai"), v.literal(
 
 type Ask = { ask: false } | { ask: true; answered?: HeardAnswer };
 
-/** Whether to show the chips, and the answer already given. */
+/** Whether to ask, and the answer already given. */
 export const heardAsk = query({
   args: {},
   returns: v.union(v.object({ ask: v.literal(false) }), v.object({ ask: v.literal(true), answered: v.optional(answerValidator) })),

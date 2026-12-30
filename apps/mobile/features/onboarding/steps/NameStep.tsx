@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Busy } from "../../design/components/Busy";
@@ -43,6 +43,7 @@ export function NameStep({
   const colors = useColors();
   const { name, setName, nameStatus: status, claiming, claimFailure } = controller;
   const [pressedEmpty, setPressedEmpty] = useState(false);
+  const [pressedEarly, setPressedEarly] = useState(false);
   const rejection = claimFailure?.nameRejection;
   const feedback =
     rejection === undefined
@@ -53,8 +54,16 @@ export function NameStep({
   const submit = () => {
     if (claiming) return;
     if (controller.canClaim) void controller.claim();
+    else if (status.kind === "checking") setPressedEarly(true);
     else setPressedEmpty(true);
   };
+  // Continue pressed while the name was still being checked: the press counts once the answer is in.
+  const { canClaim, claim } = controller;
+  useEffect(() => {
+    if (!pressedEarly || status.kind === "checking") return;
+    setPressedEarly(false);
+    if (canClaim) void claim();
+  }, [pressedEarly, status.kind, canClaim, claim]);
 
   return (
     <OneSignInFrame testID="welcome-name-page">
@@ -73,6 +82,7 @@ export function NameStep({
           value={atShown(name)}
           onChangeText={(typed) => {
             setPressedEmpty(false);
+            setPressedEarly(false);
             setName(withoutAt(typed));
           }}
           autoCapitalize="none"
