@@ -402,7 +402,9 @@ edited`, `a filed meeting offers no second editor of its own`,
 the last one being the fixture and the demo console, which are desktop-width
 consoles with no `+` in that corner at all.
 
-Dec 9 2026, owner: the floating + goes; New meeting and Resume live at the top of the Meetings panel, opened from the rail's calendar icon; the file list's New menu makes notes, folders, drawings and tables.
+Dec 30 2026, Seyi: the + is back in the corner and starts a meeting too ([the corner's +](../app-and-console/quick-create-and-activity-feed.md#the-big--is-in-the-corner-of-a-computers-console)).
+
+Dec 9 2026, Sayo (the first half reversed on Dec 30): the floating + goes; New meeting and Resume live at the top of the Meetings panel, opened from the rail's calendar icon; the file list's New menu makes notes, folders, drawings and tables.
 
 ### The phone has a meter, and it always did
 

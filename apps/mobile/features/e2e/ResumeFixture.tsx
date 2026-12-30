@@ -35,9 +35,8 @@ import { MeetingPage } from "../meetings/page/MeetingPage";
  * `/e2e-fixture?screen=resume&surface=…` draws one of them on the shipping
  * component, over a meetings controller seeded with one filed meeting:
  *
- *  - `menu` — the Resume meeting row: `CreatePrompt`'s sheet on a phone. (The
- *    desktop corner `+` went on Dec 9 2026; its Resume row now sits at the top
- *    of the Meetings panel, which `aside` draws.) With the meeting's note open,
+ *  - `menu` — the Resume meeting row: `CreatePrompt`'s sheet on a phone. (On a
+ *    computer the row is at the top of the Meetings panel, which `aside` draws.) With the meeting's note open,
  *    so the row reads "Adds to this note."; `note=0` leaves the demo note open
  *    instead, and the row names the meeting that just stopped.
  *  - `aside` — the console's right panel on Meetings; the harness presses the

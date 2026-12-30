@@ -1,9 +1,8 @@
 /**
  * WHAT THE PHONE'S `+` OFFERS, AND WHETHER IT IS DRAWN AT ALL.
  *
- * The phone's bottom row is the only `+` now: the desktop corner's went on
- * Dec 9 2026, and its meeting and resume rows moved to the top of the Meetings
- * panel. This list is still the one the phone's sheet shows.
+ * This list is the one the phone's sheet shows. A computer's corner `+` draws
+ * its own rows from `useMakes` (`CreateButton.tsx`).
  *
  * The phone's is the bottom row's one key, and **its list varies**: a read-only
  * context has no files to make, and a surface with no meetings controller has
