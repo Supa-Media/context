@@ -502,9 +502,10 @@ checked is not a guard.**
      every legacy baseline shrinking. Run `pnpm sdk:report` and `pnpm check`;
      a pattern a script can check becomes a script.
 
-  These name only shipped APIs. The wider `ctx.table` schema, saved views and
-  aggregate calls in the SDK reference (`projects/context-sdk/sdk-reference.md`
-  in @supa) are proposed design, not built.
+  The SDK supports serializable view definitions, one-folder aggregates,
+  exact path references and bounded batches. Use the shipped SDK README
+  for the contract. The wider `ctx.table` schema and hosted view storage
+  in the SDK reference remain design work.
 - **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
   Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
   new table, index, function or route not in `apps/convex/scope.json`

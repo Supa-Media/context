@@ -146,7 +146,8 @@ export async function rewriteNote(
       await io.write(path, text, note.etag, options.onlyCurrent, options.noteId);
       return null;
     } catch (error) {
-      const { code } = toFileError(error);
+      const { code, message } = toFileError(error);
+      if (code === "WRITE_BUDGET_EXCEEDED") return message;
       if (code === "CONFLICT" && attempt < ATTEMPTS) continue;
       if (code === "CONFLICT") return "That note is changing right now. Try again in a moment.";
       if (code === "NOTE_ENCRYPTED") return "That note is encrypted, so it can only be changed from inside it.";

@@ -138,6 +138,11 @@ export async function writeNoteThroughGateway(options: {
     if (written === null) throw lost();
     return written;
   }
+  // This refusal precedes the transaction. A generic 429 still has an
+  // unknown outcome and must follow the ordinary transport error path.
+  if (answer.status === 429 && fields.code === "WRITE_BUDGET_EXCEEDED") {
+    throw new ConvexError({ code: "WRITE_BUDGET_EXCEEDED", message: "This workspace is busy. Refresh and try again in a minute." });
+  }
   if (answer.status === 409 && fields.error === "conflict") {
     throw new ConvexError({
       code: "CONFLICT",

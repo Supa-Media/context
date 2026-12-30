@@ -605,7 +605,7 @@ export function workspaceRows(sql) {
      * (`manifest.js`), carrying what `shape` names (`FILE_SHAPES`). The caller judges and orders them. `fromHere`
      * starts at `after` itself instead of past it, for a walk that jumps over a subfolder (`manifest.js` `childrenPage`).
      */
-    filesUnder(prefix = "", after = null, limit = null, shape = FILE_SHAPES.WHOLE, fromHere = false) {
+    filesUnder(prefix = "", after = null, limit = null, shape = FILE_SHAPES.WHOLE, fromHere = false, sqlOnly = false) {
       const from = typeof after === "string" && after > prefix ? after : prefix;
       const inclusive = from === prefix || fromHere === true;
       // `prefix` ends in "/", so every path under it sorts before the same prefix ending in "0" (the byte after "/").
@@ -614,7 +614,7 @@ export function workspaceRows(sql) {
       const page = Number.isInteger(limit) && limit > 0 ? limit : null;
       // A walk of the whole index is answered from memory once it is held (`heldFiles.js`); the `about.md` notes have
       // a small index of their own.
-      if (shape === FILE_SHAPES.LISTED || shape === FILE_SHAPES.PATHS) {
+      if (!sqlOnly && (shape === FILE_SHAPES.LISTED || shape === FILE_SHAPES.PATHS)) {
         const kept = files.under(prefix, from, inclusive, page);
         if (kept !== null) return kept;
       }
@@ -627,13 +627,16 @@ export function workspaceRows(sql) {
      * `withinDepth`), jumping over what is deeper (`levelRows.js`), in no order and from `after` on: from the kept list in one go,
      * else from the rows a page at a time. The caller judges and orders them.
      */
-    filesWithin(prefix, depth, after = null) {
-      const kept = files.within(prefix, depth, after);
+    filesWithin(prefix, depth, after = null, budget = Infinity) {
+      // Catching up a stale held list may reload the whole tree. A bounded
+      // query uses just this level and caches it against its own stamp.
+      const bounded = Number.isFinite(budget);
+      const kept = bounded ? null : files.within(prefix, depth, after);
       if (kept !== null) return kept;
       const { columns, out } = FILE_SHAPES.LISTED;
-      const named = (paths) =>
-        all(sql.exec(`SELECT ${columns} FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file' AND path IN (SELECT value FROM json_each(?))`, JSON.stringify(paths))).map(out);
-      return rowsWithin((from, limit, fromHere) => this.filesUnder(prefix, from, limit, FILE_SHAPES.LISTED, fromHere), named, prefix, depth, after);
+      const named = (paths, limit) =>
+        all(sql.exec(`SELECT ${columns} FROM ws_rows INDEXED BY ws_rows_live_files WHERE gone = 0 AND kind = 'file' AND path IN (SELECT value FROM json_each(?)) LIMIT ?`, JSON.stringify(paths), limit)).map(out);
+      return rowsWithin((from, limit, fromHere) => this.filesUnder(prefix, from, limit, FILE_SHAPES.LISTED, fromHere, bounded), named, prefix, depth, after, budget);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {
