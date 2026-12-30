@@ -14,8 +14,9 @@ const GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.co
 const serve = (path: string, method = "GET") => publicPageResponse(publicPageFor(path)!, method);
 
 describe("the guides", () => {
-  it("are exactly the three approved pages", () => {
+  it("lists the guides", () => {
     expect(GUIDE_PAGES.map(({ path, title }) => [path, title])).toEqual([
+      ["/guides/folders", "How to use folders in Context"],
       ["/guides/claude-code", "How to share notes between Claude Code and other AI tools"],
       ["/guides/mcp-configuration", "How to connect one set of notes to every AI tool you use"],
       ["/guides/zero-curation", "How to stop re-explaining your project to every AI"],
@@ -56,9 +57,14 @@ describe("the guides", () => {
       expect(serve(guide.path, "POST").status).toBe(405);
     });
 
-    it("calls Cursor by its new name", () => {
-      expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
-    });
+  });
+
+  it("explains the folder settings without suggesting that stopping a job deletes its folder", () => {
+    const { markdown } = GUIDE_PAGES.find(({ path }) => path === "/guides/folders")!;
+    expect(markdown).toContain("**Settings**, then **Built-in folders**");
+    expect(markdown).toContain("**Change** beside it and then **Stop using**");
+    expect(markdown).toContain("The folder and everything in it stay where they are.");
+    expect(markdown).toContain("their jobs cannot be turned off");
   });
 
   it("claude-code scopes automatic chat capture to the coding-tool plugin", () => {
@@ -78,7 +84,8 @@ describe("the guides", () => {
   it("serves the approved chat and download wording in the HTML and Markdown twins", () => {
     const chat = "**Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with `npx @supa-media/context config set capture off`.";
     const download = "Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.";
-    for (const guide of GUIDE_PAGES) {
+    for (const guide of GUIDE_PAGES.filter(({ path }) => path !== "/guides/folders")) {
+      expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
       if (guide.path !== "/guides/claude-code") expect(guide.markdown).toContain(chat);
       expect(guide.markdown).toContain(download);
       expect(guide.markdown).not.toMatch(/download everything|complete copy|automatically|conversation itself|sometimes without being asked/i);

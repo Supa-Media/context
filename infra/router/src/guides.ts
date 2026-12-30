@@ -216,7 +216,34 @@ Yes. You can download your notes as folders of plain Markdown files, holding the
 Sign up at [context.lc](https://context.lc), connect one tool, and save one decision. Then open another tool and ask it about that decision.
 `;
 
+const FOLDERS = `# How to use folders in Context
+
+Folders group your notes so you and your connected tools can find them again. Open a folder in the workspace sidebar to see what is inside, then open a note or a folder inside it. Choose **Add a folder** in the sidebar to make another folder.
+
+## What the built-in folders are for
+
+- **Inbox** is where email, meetings and quick captures land until you file them.
+- **Projects** is for work with a finish line, with a folder for each project.
+- **Areas** is for ongoing responsibilities.
+- **Resources** is for reference you want to find again.
+- **Archive** holds finished things; the Archive action files them there.
+
+Context can also make folders for features such as Tex and your website when you use them. Optional folders for Clients, Teams and Products are there when useful. You can make your own folders too.
+
+## Choose the built-in folders you use
+
+In your workspace, open **Settings**, then **Built-in folders**. A workspace owner can choose **Add** next to an optional job, then make a new folder or pick an existing folder to do it. To change which folder does a job, choose **Change** and pick a folder. Assigning a job does not move its contents.
+
+To turn off an optional job, choose **Change** beside it and then **Stop using**. The folder and everything in it stay where they are. Inbox, Projects, Areas, Resources and Archive are always needed, so their jobs cannot be turned off; you can choose a different folder for them. Archive must be a top-level folder. Website stays with the folder your site is published from.
+`;
+
 export const GUIDE_PAGES: readonly GuidePage[] = [
+  {
+    path: "/guides/folders",
+    title: "How to use folders in Context",
+    description: "Find your way around Context folders and choose which built-in folder jobs to use.",
+    markdown: FOLDERS,
+  },
   {
     path: "/guides/claude-code",
     title: "How to share notes between Claude Code and other AI tools",
