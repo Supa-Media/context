@@ -15,7 +15,9 @@ date the gateway, the console and the SDK itself all failed to build without
 - **The check really takes the app away.** `scripts/sdkAppRemoval.test.mjs`
   loads the SDK and bundles the gateway with the package missing. Whatever
   breaks in the gateway must be on the list or register the app, so with an
-  empty list only the registration files need it. It runs in `pnpm check` with the other SDK tests.
+  empty list only the registration files need it. It runs in
+  `pnpm check` with the other SDK tests, and again on main after each merge,
+  because two changes that each pass can break it together.
 
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused

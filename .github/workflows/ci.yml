@@ -480,6 +480,14 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
 
+      # `SDK_CHECK` in scripts/precheck.mjs, here because this job has every package
+      # installed. A pull request runs it on its own change only, so two that each
+      # pass can still break it together: one takes a file off a shrinking list and
+      # the other leans on it (docs/decisions/app-and-console/app-removal.md).
+      - name: The SDK checks pass
+        if: ${{ !cancelled() }}
+        run: node --test scripts/sdk*.test.mjs && node scripts/sdk-guard.mjs
+
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
   convex-deploy-typecheck:

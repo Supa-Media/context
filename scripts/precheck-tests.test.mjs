@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
 import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, QUICK_CAPS, bundleSources, bundleTests, capsFor, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
+import { SDK_CHECK } from "./precheck.mjs";
 import { ownErrors } from "./quick-check.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -534,6 +535,10 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+test("main runs the SDK checks pnpm check runs", () => {
+  assert.ok(readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8").includes(`run: ${SDK_CHECK}\n`), "ci.yml runs another command");
 });
 
 /** What the quick check runs, stopped `ms` from now. */
