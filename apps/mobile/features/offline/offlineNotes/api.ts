@@ -150,8 +150,18 @@ export function buildOfflineNotesApi({
       if (latest !== null && typing()) void putDraft(store, workspace, latest).catch(() => {});
     }, PERSIST_DEBOUNCE_MS);
   };
-  const recordWords = async (path: string): Promise<RecordWords | null> =>
-    copies === null ? null : recordWordsIn(await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null));
+  const stillMine = () => mine() && maySend(store);
+  const recordWords = async (path: string): Promise<RecordWords | null> => {
+    if (copies === null || !stillMine()) return null;
+    const raw = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+    return stillMine() ? recordWordsIn(raw) : null;
+  };
+  // Reading a sync record may span a draft flush. Never clear a later save.
+  const stillStored = async (draft: Draft) => {
+    const latest = await getDraft(store, workspace, draft.path).catch(() => null);
+    return latest !== null && latest.savedAt === draft.savedAt && latest.text === draft.text &&
+      latest.baseEtag === draft.baseEtag && latest.took === draft.took;
+  };
   return {
     ready,
     durable: store.durable,
@@ -298,21 +308,22 @@ export function buildOfflineNotesApi({
     noteAnswered: async (path, note) =>
       copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
     draftFor: async (path, note) => {
-      const draft = workspaceId === null ? null : await getDraft(store, workspace, path);
+      const draft = workspaceId === null || !stillMine() ? null : await getDraft(store, workspace, path);
       if (draft === null) return null;
       const kept = draftOnOpen(draft, await recordWords(path), note);
-      if (kept === "clear" && mine()) await clearDraft(store, workspace, path).catch(() => {});
-      return typeof kept === "string" ? null : kept;
+      if (kept === "clear" && await stillStored(draft) && stillMine() && draftPending.current?.path !== path) await clearDraft(store, workspace, path).catch(() => {});
+      return typeof kept === "string" || !stillMine() ? null : kept;
     },
     handOverDraft: async (path, took) => {
-      if (workspaceId === null) return;
+      if (workspaceId === null || !stillMine()) return;
       // The newest typing may not be written down yet.
       const waiting = draftPending.current?.path === path ? draftPending.current : null;
       const draft = waiting ?? (await getDraft(store, workspace, path).catch(() => null));
       if (draft === null) return;
       const kept = handOver(draft, await recordWords(path), took);
       // Typed on meanwhile, or another session's by now: the next change of the record asks again.
-      if (kept === draft || !mine() || (draftPending.current?.path === path && draftPending.current !== waiting)) return;
+      if (kept === draft || (waiting === null && !(await stillStored(draft)))) return;
+      if (!stillMine() || (waiting !== null ? draftPending.current !== waiting : draftPending.current?.path === path)) return;
       if (waiting !== null && draftPending.current === waiting) draftPending.current = null;
       await (kept === "clear" ? clearDraft(store, workspace, path) : putDraft(store, workspace, kept as Draft)).catch(() => {});
     },
