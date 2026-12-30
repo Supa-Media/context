@@ -7,6 +7,7 @@
  * fail; swallow the object's failure and "an object that does not answer" fails.
  */
 
+import { workspaceFacts } from "../../../mcp/src/workspaceStore/facts.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { withSession } from "../session.helpers";
@@ -40,6 +41,25 @@ async function stoppedWorld() {
 }
 
 describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
+  test("folder jobs read and write the live object and refuse unavailable settings", async () => {
+    const w = await stoppedWorld();
+    const workspaceId = w.workspaceId;
+    const store = w.stores.get(`workspace:${workspaceId}`)!;
+    Object.assign(store, { facts: workspaceFacts(store.sql, store.objects) });
+    const jobs = () => w.me.action(api.functions.builtInFolders.jobs, { workspaceId });
+    const assign = (path: string) => w.me.action(api.functions.builtInFolders.setJob, { workspaceId, job: "projects", path });
+    await assign("Kings/inner");
+    const settings = await jobs();
+    expect(settings.jobs.find(row => row.job === "projects")?.path).toBe("Kings/inner");
+    expect(settings.folders).toContain("Kings/inner");
+    await expect(assign("missing")).rejects.toThrow();
+    w.hold(true);
+    await expect(assign("Kings")).rejects.toThrow();
+    await expect(jobs()).rejects.toThrow();
+    w.hold(false);
+    expect((await jobs()).jobs.find(row => row.job === "projects")?.path).toBe("Kings/inner");
+  });
+
   test("a drag orders notes Convex never had a row for, and Sort is kept on the folder", async () => {
     const w = await stoppedWorld();
     await w.me.action(api.functions.folderOrder.set, { workspaceId: w.workspaceId, parent: "Kings", folders: ["Kings/2.md", "Kings/inner", "Kings/1.md"] });
