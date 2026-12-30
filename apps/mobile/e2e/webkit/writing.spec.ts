@@ -52,7 +52,22 @@ for (const prefix of ["- ", "1. ", "- [ ] "]) {
     const caret = await line.evaluate((row) => {
       const selection = window.getSelection()!;
       if (!row.contains(selection.anchorNode)) throw new Error("Caret left the item");
-      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      const space = row.lastChild;
+      if (!selection.isCollapsed || space?.nodeType !== Node.TEXT_NODE || space.textContent !== " ") {
+        throw new Error("Expected a caret and an editable space after the list marker");
+      }
+      // WebKit can report the same insertion point as (line, childCount)
+      // or (space, 1). A collapsed range on an element has no text box.
+      // Measure its equivalent text position without moving the selection.
+      const range = selection.getRangeAt(0).cloneRange();
+      if (range.startContainer === row && range.startOffset === row.childNodes.length) {
+        range.setStart(space, 1);
+        range.collapse(true);
+      }
+      if (range.startContainer !== space || range.startOffset !== 1) {
+        throw new Error("Caret did not land after the editable space");
+      }
+      const rect = range.getBoundingClientRect();
       return { x: rect.left, center: rect.top + rect.height / 2, height: rect.height };
     });
     expect(caret.height).toBeGreaterThan(0);
