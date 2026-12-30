@@ -390,7 +390,10 @@ export function buildOfflineNotesApi({
       const cannot = "This device can't keep a draft right now.";
       if (workspaceId === null) throw new Error(cannot);
       // Looked at first: a name with other words is taken whether or not this device may write.
-      const there = await getDraft(store, workspace, draft.path);
+      // The newest typing may not be written down yet.
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path));
       const queued = find(outboxRef.current, draft.path);
       if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
         throw new NameTaken("Other words are kept under that name.");
