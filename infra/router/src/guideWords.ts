@@ -126,13 +126,13 @@ Nothing records by itself. It always waits for you to press.
 
 ## 3. Take the notes
 
-1. Press **New meeting**, or **Join and take notes**. On an iPhone, it’s **Record a meeting**.
+1. Press **New meeting**, or **Join and take notes**. On an iPhone, press **Record** on Home.
 2. The first time, Context asks to use AI for the transcript and summary. Press **Allow**.
 3. Tell people you’re recording. Context never joins the call, so they won’t see it there.
 4. Type your own notes if you want to. The summary never changes them.
-5. Press **End**, then open the note.
+5. Press **End**. The meeting becomes a note, and the summary is written into it.
 
-You get a summary, what was decided, a to-do list, your own notes and the full transcript. Stopped too early? Press **Resume** and it carries on in the same note.
+You get a summary, what was decided, a to-do list, your own notes and the full transcript. Stopped too early? Press **Resume**, under the note’s title, and it carries on in the same note.
 
 ## 4. Find them later
 
