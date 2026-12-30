@@ -39,3 +39,9 @@ reading it from the page, publishes every picture in the store.
 picture for another page's version, a members-only page's, or one that is saved
 and not published; `infra/router/src/site.test.ts` fails if a type that is not a
 picture is served.
+
+A public page with its own `image:` also suggests that picture to Safari for
+Add to Home Screen. Use a square PNG with the subject centered for an icon.
+The link uses the same versioned public picture endpoint. A page without
+its own picture leaves the choice to the browser. Remove and add a saved
+shortcut again to pick up a changed picture.

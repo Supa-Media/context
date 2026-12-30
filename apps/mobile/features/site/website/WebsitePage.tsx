@@ -10,7 +10,8 @@ import { parseNote, noteTitle } from "../../share/markdown";
 import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { NoteBody } from "../../share/NoteBody";
-import { PLATFORM_ORIGIN } from "../host";
+import { headLink, pageIcon } from "../../app/homeScreen";
+import { PLATFORM_ORIGIN, siteHostname } from "../host";
 import { ensureSiteSerifLoaded, siteSerif } from "../siteFonts";
 import { SiteFrame, useSiteSize } from "./SiteFrame";
 import { DesignedSite, designedSiteAvailable } from "./DesignedSite";
@@ -62,6 +63,11 @@ export function WebsitePage({
   useEffect(ensureSiteSerifLoaded, []);
   const title = view.kind === "page" ? view.title : view.kind === "authentication_required" ? "Members only" : "Nothing here";
   useDocumentTitle(view.kind === "page" && view.routePath === "/" ? name : `${title} · ${name}`);
+
+  const icon = pageIcon(view, handle, siteHostname() !== null);
+  useEffect(() => {
+    if (icon && typeof document !== "undefined") return headLink(document, "apple-touch-icon", icon);
+  }, [icon]);
 
   // A site with its own design draws its own frame (`DesignedSite`); on
   // native, where there is no document to draw it in, it has the default look.
