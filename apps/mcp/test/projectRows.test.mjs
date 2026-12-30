@@ -23,7 +23,7 @@ import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { projectRowsCheck } from "../src/workspaceStore/projectRowsCheck.js";
 import { FILL_ROWS } from "../src/workspaceStore/projectRows.js";
 import { projectColumns } from "../src/workspaceStore/projectColumns.js";
-import { parseDue } from "../src/workspaceStore/projectSteps.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 let durableSqlite = null;
 try {

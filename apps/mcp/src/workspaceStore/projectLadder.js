@@ -22,7 +22,7 @@ import { positionByIdOrAlias } from "../organization/positionIds.js";
 import { cardsIn } from "./asks/looks.js";
 import { handleReader, propsOf } from "./commentReach.js";
 import { seatsFromNotes } from "./orgChart.js";
-import { namesIn } from "./ownedProjects.js";
+import { namesIn } from "./lineNames.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { botNamed } from "./projectHandoff.js";
 

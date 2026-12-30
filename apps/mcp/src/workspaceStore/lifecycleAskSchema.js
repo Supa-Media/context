@@ -10,9 +10,6 @@ export const SCHEMA = [
 ];
 /** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
 const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''", "step_assigned INTEGER NOT NULL DEFAULT 0", "expects TEXT"];
-/** The longest `done when` or `prompt` kept for the unblock note. */
-export const NOTE_WORDS = 240;
-
 export function addNoteColumns(sql) {
   const have = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_asks)")).map((column) => column.name));
   for (const column of NOTE_COLUMNS) {

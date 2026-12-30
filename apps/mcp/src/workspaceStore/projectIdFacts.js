@@ -47,7 +47,7 @@
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { projectIndexMode } from "./projectIndex.js";
@@ -117,7 +117,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
       const place = projectPlace(path, roots);
       if (place === null) continue;
       if (!folders.has(place.folder)) folders.set(place.folder, { place, paths: [] });
-      if (folders.size > PROJECT_PAGE) throw new ProjectLimit();
+      if (folders.size > PROJECT_PAGE) throw new ReadLimit();
       folders.get(place.folder).paths.push(path);
     }
     const found = [];
@@ -161,7 +161,7 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
           continue;
         }
         if (!isProjectId(value)) continue;
-        if (found.length >= PROJECT_PAGE) throw new ProjectLimit();
+        if (found.length >= PROJECT_PAGE) throw new ReadLimit();
         found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at),
           ...(withKeys ? { key: note.key, noteId: note.noteId } : {}) });
       }
@@ -221,13 +221,13 @@ export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, previe
     let lookups = 10_000;
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
-      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ProjectLimit();
+      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ReadLimit();
       const lifecycle = sheets.lifecycleOf(project.path, sees);
       if (lifecycle === null) {
         untold += 1;
         return project;
       }
-      if ((bytes -= projectSize(lifecycle)) < 0) throw new ProjectLimit();
+      if ((bytes -= projectSize(lifecycle)) < 0) throw new ReadLimit();
       told += 1;
       return { ...project, lifecycle };
     });
