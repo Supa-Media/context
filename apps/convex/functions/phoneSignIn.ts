@@ -15,7 +15,7 @@ import { scheduleXConversion } from "./xConversions";
 import { scheduleMetaConversion } from "./metaConversions";
 import { WAITLIST_JOINS_PER_HOUR } from "./waitlist";
 import { scheduleSignupChannel } from "./signupChannels";
-import { adCampaignValidator, firstTouchValidator, signUpOrigin, signupSiteValidator } from "./lib/waitlistCampaign";
+import { adCampaignValidator, firstTouchValidator, signUpOrigin } from "./lib/waitlistCampaign";
 import { waitlistConversionId } from "./lib/xConversion";
 import { phoneSignInPaused } from "./lib/emailProof";
 import { APP_REVIEW_PHONE } from "./lib/reviewerAccount";
@@ -144,7 +144,7 @@ async function rememberPhoneOrigin(ctx: MutationCtx, phone: string, origin: { to
  * may. A phone that may not joins the waitlist instead, and is texted nothing.
  */
 export const reserveSend = internalMutation({
-  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(signupSiteValidator) },
+  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(v.string()) },
   returns: reservedValidator,
   handler: async (ctx, { phone, ...origin }): Promise<Reserved> => {
     if (!(await tryConsumeRateLimit(ctx, { key: "phoneSignIn.lookup", limit: LOOKUPS_PER_HOUR, windowMs: WINDOW_MS }))) {
@@ -240,7 +240,7 @@ export const spendCheck = internalMutation({
 export const start = action({
   // `landing` is the page the person saw and `campaign` the ad that sent
   // them; both are kept only if they join.
-  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(signupSiteValidator) },
+  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(v.string()) },
   returns: v.object({
     status: startStatus,
     phone: v.optional(v.string()),
