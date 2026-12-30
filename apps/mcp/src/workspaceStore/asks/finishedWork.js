@@ -93,7 +93,7 @@ export function approvalTarget(topic) {
   const project = ids.length === 1 && subject.startsWith(ids[0]) && /^(?:$|[\s:,.·])/.test(subject.slice(ids[0].length));
   const rest = project ? subject.slice(ids[0].length).replace(/^[\s:,.·–—-]+/, "").replace(/^(?:review|approve|merge|PR)\s+/i, "") : subject;
   const pr = /^(?:https:\/\/github\.com\/)?((?:[\w.-]+\/)?[\w.-]+)(?:#|\/pull\/)([1-9]\d{0,8})\b/i.exec(rest);
-  if (ids.length > 1 || /#\d|\/pull\/\d|\bPR\s+\d/i.test(rest.slice(pr?.[0].length ?? 0))) return null;
+  if (ids.length > 1 || (pr && ids.length) || /#\d|\/pull\/\d|\bPR\s+\d/i.test(rest.slice(pr?.[0].length ?? 0))) return null;
   if (pr) return { pull: pr[1] + "#" + pr[2] };
   return project ? { project: ids[0] } : null;
 }

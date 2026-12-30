@@ -55,7 +55,7 @@ test("only the person can opt their current EA in and revoke it", async () => {
 });
 
 test("only unambiguous subjects are eligible", () => {
-  for (const topic of ["Follow-up after app#42", "Approve app#42 and #43", "OTHER-1 and OTHER-2", "New ask about OTHER-1", "Review #42"]) assert.equal(approvalTarget(topic), null);
+  for (const topic of ["Review app#42 and release ORG-1", "ORG-1: approve app#42", "Follow-up after app#42", "Approve app#42 and #43", "OTHER-1 and OTHER-2", "New ask about OTHER-1", "Review #42"]) assert.equal(approvalTarget(topic), null);
   assert.deepEqual(approvalTarget("OTHER-1: approve the brief"), { project: "OTHER-1" });
   assert.deepEqual(approvalTarget("Review app#42: example"), { pull: "app#42" });
   assert.deepEqual(approvalTarget("Approval for https://github.com/company/app/pull/42"), { pull: "company/app#42" });
