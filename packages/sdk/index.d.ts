@@ -1,5 +1,4 @@
 export * from "./data.js";
-export { readFolderDirectory } from "./noteDirectory.js";
 export type DirectoryRow = {
   noteId?: string; path: string; properties: Record<string, string | string[]>;
   heading: string | null; tasks?: { open: number; done: number };

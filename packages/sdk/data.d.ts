@@ -151,3 +151,4 @@ export const readNotes: NoteRead<
   { paths: string[]; plain?: true },
   { paths: readonly string[] }
 >;
+export { readFolderDirectory } from "./noteDirectory.js";
