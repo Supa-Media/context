@@ -436,3 +436,55 @@ test("a note that cannot be named keeps the words it had, and the rest are named
   assert.deepEqual(await keys("lantern"), ["shared/quay/one.md"]);
   assert.deepEqual(await keys("quay banana"), ["shared/quay/two.md"]);
 });
+
+test("a filling workspace embeds one short pass per alarm, its groups side by side, and keeps what a failed pass got", async (t) => {
+  const calls = [];
+  let open = 0;
+  let most = 0;
+  let down = false;
+  const ai = {
+    run: async (_model, { text }) => {
+      const call = calls.push(text.length);
+      most = Math.max(most, (open += 1));
+      await new Promise((done) => setImmediate(done));
+      open -= 1;
+      if (down && call === 2) throw new Error("model down");
+      return { data: text.map(vectorFor) };
+    },
+  };
+  const w = world(t, { ai });
+  for (let n = 1; n <= 300; n += 1) await w.addNote(n, { path: `shared/n-${n}.md`, body: `# Note ${n}\nplain ${n}\n` });
+  await w.ss("ss.sync", { embed: false });
+  w.search.setMeta("workspaceId", "ws-1");
+  assert.equal(w.search.pendingEmbeddings(), 300);
+  down = true;
+  await w.search.alarm();
+  assert.deepEqual([calls, most], [[32, 32, 32, 32], 4], "one pass, four calls at once");
+  assert.equal(w.search.pendingEmbeddings(), 300 - 3 * 32, "the group that failed waits, the others are kept");
+  down = false;
+  for (let pass = 0; pass < 2; pass += 1) await w.search.alarm();
+  assert.equal(w.search.pendingEmbeddings(), 0);
+  assert.equal(calls.reduce((sum, each) => sum + each, 0), 300 + 32, "no passage is embedded twice");
+});
+
+test("a refused passage is settled in the pass that meets it, though another group's call fails", async (t) => {
+  let alone = 0;
+  const ai = {
+    run: async (_model, { text }) => {
+      const words = text.join(" ");
+      if (words.includes("outage")) throw new Error("model down");
+      if (words.includes("badword")) throw new Error("3030: invalid input");
+      if (text.length === 1) alone += 1;
+      return { data: text.map(vectorFor) };
+    },
+  };
+  const w = world(t, { ai });
+  const word = { 1: "badword", 40: "outage" };
+  for (let n = 1; n <= 64; n += 1) await w.addNote(n + 100, { path: `shared/n-${n}.md`, body: `# Note ${n}\n${word[n] ?? "plain"}\n` });
+  await w.ss("ss.sync", { embed: false });
+  const first = await w.search.embedPending();
+  assert.deepEqual([first.refused, first.embedded, first.pending, first.failure], [1, 31, 32, "model"]);
+  alone = 0;
+  assert.equal((await w.search.embedPending()).failure, "model");
+  assert.equal(alone, 0, "nothing is read one by one twice");
+});
