@@ -75,6 +75,10 @@ interface Spot {
 }
 
 /** Draw the page's shelves, play the opening when `open`, and keep up with the window. Returns the tidy-up. */
+/** The window's own width, scrollbar and all, as the style sheet's media queries see it. */
+const isPhone = () => window.innerWidth <= PHONE_MAX;
+const isTablet = () => window.innerWidth <= TABLET_MAX;
+
 export function playShelves(page: HTMLElement, { open }: { open: boolean }): () => void {
   const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(name)!;
   const one = find(".sp-one");
@@ -85,6 +89,8 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   let tex: SVGElement | null = null;
   let texAt: Spot = { x: 0, y: 0, size: 0 };
   let playing = false;
+  let facesLate = false;
+  let laid = { width: 0, height: 0 };
   let frame = 0;
 
   const svg = (host: HTMLElement, name: string, style: string, markup: string): SVGElement => {
@@ -178,7 +184,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     const inset = (width - spread) / 2;
     const low = one.offsetHeight - 64;
     const upper = low - Math.min((low - top) * 0.5, width * 0.17 + 50);
-    const note = Math.min(640, width * (width <= TABLET_MAX ? 0.5 : 0.4), (low - top - 30) / 0.45);
+    const note = Math.min(640, width * (isTablet() ? 0.5 : 0.4), (low - top - 30) / 0.45);
     place(64, note, noteHeight(note, low - top - 44));
     shelf(back, upper, width, 9);
     shelf(back, low, width, 9);
@@ -215,11 +221,11 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
       return;
     }
     const unit = Math.min(width / 1440, high / 900);
-    stand(art, "moon", x(0.9), high * (width <= TABLET_MAX ? 0.14 : 0.27), 210 * unit, { ...white, fill: C.yellow, width: 6 });
+    stand(art, "moon", x(0.9), high * (isTablet() ? 0.14 : 0.27), 210 * unit, { ...white, fill: C.yellow, width: 6 });
     stand(art, "mic", x(0.13), floor - 4, 330 * unit, { ...white, fill: "none", width: 5.5 });
     stand(art, "mug", x(0.27), floor - 4, 170 * unit, { ...white, fill: C.yellow });
     stand(art, "notebook", x(0.41), floor - 4, 230 * unit, { ...white, fill: "none", width: 6 });
-    if (width > TABLET_MAX) stand(art, "sparkle", x(0.965), high * 0.44, 48 * unit, { ...white, fill: "none", width: 9 });
+    if (!isTablet()) stand(art, "sparkle", x(0.965), high * 0.44, 48 * unit, { ...white, fill: "none", width: 9 });
     if (width > 1200) {
       stand(art, "mug", x(0.94), floor - 4, 150 * unit, { ...white, fill: "none" });
       stand(art, "sparkle", x(0.6), high * 0.22, 70 * unit, { ...white, fill: "none", width: 8 });
@@ -252,7 +258,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     shelf(art, floor, width, phone ? 7 : 10);
     const size = high * 0.82;
     board(art, texInk(4, { limbs: 1, eyes: 1, weight: 1.25 }), width / 2 - size / 2, floor - size * 0.985, size, TEX_BOARD);
-    for (const [name, at, part, fill] of footRow(width)) stand(art, name, x(at), floor - 4, high * part, { fill, ground: C.paper });
+    for (const [name, at, part, fill] of footRow(window.innerWidth)) stand(art, name, x(at), floor - 4, high * part, { fill, ground: C.paper });
   };
 
   const clear = () => page.querySelectorAll(".sp-ink, .sp-tape").forEach((el) => el.remove());
@@ -262,7 +268,8 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     roll = dice(5);
     flying = [];
     const width = page.clientWidth;
-    const phone = width <= PHONE_MAX;
+    laid = { width, height: page.clientHeight };
+    const phone = isPhone();
     const spread = Math.min(width, SPREAD_MAX);
     const x = (part: number) => (width - spread) / 2 + spread * part;
     layOpening(width, phone);
@@ -271,7 +278,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     layMeetings(width, phone, x);
     laySheets(width, phone, x);
     layFoot(width, phone, x);
-    tape(find(".sp-three .sp-ui"), width <= TABLET_MAX ? "66%" : "50%", phone ? -25 : -17, -2);
+    tape(find(".sp-three .sp-ui"), isTablet() ? "66%" : "50%", phone ? -25 : -17, -2);
     tape(find(".sp-two .sp-ui"), "50%", -17, -3);
     tape(find(".sp-four .sp-ui"), "50%", phone ? -22 : -17, -2);
     for (const name of [".sp-two", ".sp-three", ".sp-four"]) tear(find(name));
@@ -297,9 +304,15 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     tex.innerHTML = at > 0.88 ? `<g filter="url(#sp-rough-tex)">${ink}</g>` : ink;
   };
 
+  /** End the opening, or stand Tex up after a new layout. */
   const settle = () => {
     playing = false;
     cancelAnimationFrame(frame);
+    // The words' faces came while things were flying, so the shelves were measured without them.
+    if (facesLate) {
+      facesLate = false;
+      lay();
+    }
     placeTex(1);
     if (typeof one.getAnimations === "function") for (const move of one.getAnimations({ subtree: true })) move.finish();
   };
@@ -330,7 +343,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
       const along = Math.max(0, Math.min(1, (now - began - OPENING_WAIT_MS) / opening.texMs));
       placeTex(along);
       if (along < 1) frame = requestAnimationFrame(step);
-      else playing = false;
+      else settle();
     };
     placeTex(0);
     frame = requestAnimationFrame(step);
@@ -343,15 +356,12 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   const SKIPS = ["wheel", "keydown", "touchmove", "pointerdown"] as const;
   for (const kind of SKIPS) window.addEventListener(kind, skip, { passive: true });
 
-  let wide = page.clientWidth;
-  let tall = page.clientHeight;
   let begun = false;
   const resized = () => {
     const [width, high] = [page.clientWidth, page.clientHeight];
     // A phone's address bar coming and going is not a new window.
     if (!begun) return;
-    if (width === wide && (high === tall || (width <= PHONE_MAX && Math.abs(high - tall) < 120))) return;
-    [wide, tall] = [width, high];
+    if (width === laid.width && (high === laid.height || (isPhone() && Math.abs(high - laid.height) < 120))) return;
     lay();
     settle();
   };
@@ -369,11 +379,10 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   };
   const patience = setTimeout(begin, FACES_WAIT_MS);
   void document.fonts?.ready.then(() => {
-    if (!begun) begin();
-    else if (!gone && !playing) {
-      lay();
-      settle();
-    }
+    if (!begun) return begin();
+    if (gone) return;
+    facesLate = true;
+    if (!playing) settle();
   });
 
   return () => {

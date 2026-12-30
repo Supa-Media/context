@@ -85,6 +85,38 @@ test("the note demo waits to be seen, can be stopped, and under reduce motion on
   await expect(button).toHaveText("Pause", { timeout: 15_000 });
 });
 
+test("a note demo that could not be fetched says Play, and plays once it can be", async ({ page }) => {
+  await page.route("**/*.mp4", (route) => route.abort());
+  await page.goto("/");
+  await show(page, ".sp-four .sp-ui");
+  await expect(page.locator(".sp video")).toHaveAttribute("poster", /-last\.webp$/, { timeout: 15_000 });
+  const button = page.locator(".sp-replay");
+  await expect(button).toHaveText("Play");
+  await page.unroute("**/*.mp4");
+  await button.click();
+  await expect(button).toHaveText("Pause", { timeout: 15_000 });
+});
+
+test("words whose faces come late during the opening still get shelves measured for them", async ({ page }) => {
+  let hold = true;
+  await page.route("**/*.woff2", async (route) => {
+    while (hold) await new Promise((done) => setTimeout(done, 50));
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator(".sp[data-opening=play]")).toBeVisible({ timeout: 15_000 });
+  hold = false;
+  const floor = () => page.locator(".sp").evaluate((el) => [...el.querySelectorAll<SVGElement>(".sp-shelf")].map((shelf) => shelf.style.top).join());
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator(".sp-front ellipse")).toHaveCount(2, { timeout: 5_000 });
+  await page.waitForTimeout(200);
+  const late = await floor();
+  await page.reload();
+  await expect(page.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => document.fonts.ready);
+  expect(late).toBe(await floor());
+});
+
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {
   for (const [width, height] of [
     [1280, 720],

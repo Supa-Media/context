@@ -38,12 +38,19 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
   const [poster, setPoster] = useState(still ? "last" : "first");
   const [state, setState] = useState<"ready" | "playing" | "ended">("ready");
 
-  /** Play it, or, where it cannot be had or may not start on its own, show how it ends. */
+  /** Where it cannot be had, or may not start on its own, show how it ends and leave the button to try again. */
+  const gaveUp = () => {
+    setPoster("last");
+    setState("ready");
+  };
   const play = async () => {
+    const el = video.current;
+    // A clip that failed stays failed until it is asked for again.
+    if (el?.error) el.load();
     try {
-      await video.current?.play();
+      await el?.play();
     } catch {
-      setPoster("last");
+      gaveUp();
     }
   };
 
@@ -84,6 +91,7 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
           onPlay={() => setState("playing")}
           onPause={(event) => setState(event.currentTarget.ended ? "ended" : "ready")}
           onEnded={() => setState("ended")}
+          onError={gaveUp}
         />
       </div>
       <button
