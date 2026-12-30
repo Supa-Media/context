@@ -390,10 +390,12 @@ describe("a layout on its way is not a broken context", () => {
       const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
       const render = (data: ConsoleData) =>
         act(() => root.render(createElement(BrowsePane, { data, onOpenSettings: () => {} } as never)));
-      render(emptyContextConsole({ scaffoldQueuedAt: Date.now(), manifestUsable: false }));
+      const before = emptyContextConsole({ scaffoldQueuedAt: Date.now(), manifestUsable: false });
+      render(before);
       // Landed, and the root on screen is still the one read before it: the
       // page says they are ready, and the warning and the offer stay away.
-      render(emptyContextConsole({ scaffoldReason: "created", manifestUsable: false }));
+      const landed = emptyContextConsole({ scaffoldReason: "created", manifestUsable: false });
+      render({ ...landed, files: { ...landed.files, listings: before.files.listings } });
       expect(find(container, "browse-laying-out")?.textContent).toMatch(/folders are ready/);
       expect(find(container, "browse-main-folders")).toBeNull();
       expect(container.textContent).not.toMatch(/privacy\.md is missing/);
@@ -401,6 +403,8 @@ describe("a layout on its way is not a broken context", () => {
         jest.advanceTimersByTime(LAYOUT_LANDED_MS);
       });
       expect(find(container, "browse-laying-out")).toBeNull();
+      // Nor after it, while the new root is still on its way.
+      expect(find(container, "browse-main-folders")).toBeNull();
       act(() => root.unmount());
       container.remove();
     } finally {

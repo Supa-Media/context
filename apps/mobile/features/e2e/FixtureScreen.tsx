@@ -205,13 +205,14 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
 }
 
-/** A new workspace whose folders are being written (`LayingOutPage`): empty, with nothing open. */
 const OPENED = Date.now();
-/** `at=set-up`: written 4 seconds after the page opens, so the next draw says the folders are ready. */
+/** `at=set-up`: the folders land 4 seconds after the page opens, and the next draw says they are ready. */
 const justSetUp = (data: ConsoleData): ConsoleData => {
   const now = settingUp(data);
-  return { ...now, storage: { ...now.storage, scaffoldReason: "created", scaffoldQueuedAt: OPENED + 4_000 - LAYOUT_WRITING_WINDOW_MS } as ConsoleData["storage"] };
+  const landed = Date.now() - OPENED > 4_000;
+  return { ...now, files: landed ? { ...now.files, listings: data.files.listings } : now.files, storage: { ...now.storage, scaffoldReason: "created", scaffoldQueuedAt: OPENED + 4_000 - LAYOUT_WRITING_WINDOW_MS } as ConsoleData["storage"] };
 };
+/** A new workspace whose folders are being written (`LayingOutPage`): empty, with nothing open. */
 function settingUp(data: ConsoleData): ConsoleData {
   const empty = { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: false };
   return { ...data, demo: false, storage: { ...data.storage, scaffoldQueuedAt: Date.now() } as ConsoleData["storage"], files: { ...data.files, listings: { "": empty }, selectedPath: null, opening: null } };

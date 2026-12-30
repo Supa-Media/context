@@ -9,6 +9,7 @@ import {
 import type { ConsoleData, selectedContext } from "../../types";
 import { contextIntro, useContextIntro } from "../../contextIntro";
 import { contextSetupFor, setupPromptVisible } from "../../setup";
+import { useFoldersComing } from "../../useFoldersComing";
 import { useInAppMessage } from "../../../messages/useInAppMessage";
 import { missingFoldersEligible } from "../../files/mainFolderOffers";
 
@@ -115,6 +116,7 @@ export function useBrowseNotices({
     const handle = setTimeout(() => setLanded(false), LAYOUT_LANDED_MS);
     return () => clearTimeout(handle);
   }, [landed]);
+  const foldersComing = useFoldersComing(writing, files.listings[""]);
   const layingOut: LayingOut = writing ? "writing" : landed ? "done" : null;
   /*
     Ask the bucket before offering anything, once per context.
@@ -155,15 +157,15 @@ export function useBrowseNotices({
     "Add the five main folders?": the owner of a real workspace whose root
     lacks one of the main folders; never the homepage's visitor, the demo,
     or a website page. Answered once, either way, on the account
-    (`missing-folders`). Not while a new workspace's folders are being written:
-    it offered to add the five folders already on their way.
+    (`missing-folders`). Not while a new workspace's folders are being written,
+    or before they are read: it offered to add the five folders already on their way.
     The band itself is `MainFoldersNotice`, drawn by `BrowseNotices`.
   */
   const missingFolders = useInAppMessage({
     id: "missing-folders",
     workspaceId: files.contextId,
     eligible:
-      layingOut === null &&
+      !foldersComing &&
       missingFoldersEligible({
         canEdit: files.canEdit,
         root: files.listings[""],

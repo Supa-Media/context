@@ -612,7 +612,8 @@ export function BrowsePane({
             notices={notices}
             fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
             flush={writtenNote}
-            centred={didntOpen !== null || (layingOut !== null && selected === null && pendingNote == null && files.opening === null)}
+            centred={didntOpen !== null}
+            grows={layingOut !== null}
             noteComing={noteComing}
             topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
             home={
