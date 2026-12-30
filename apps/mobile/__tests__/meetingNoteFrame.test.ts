@@ -109,6 +109,14 @@ describe("under an ended meeting's note", () => {
   });
 });
 
+test("a part just ended is said to be on its way in, and cannot be resumed yet", () => {
+  const at = frame();
+  const { session: running, ...rest } = live();
+  mockSnapshot = { ...mockSnapshot, records: [{ ...rest, session: { ...running, state: "finalizing" } }] };
+  at.render();
+  expect([at.find("meeting-writing") !== null, at.find("meeting-resume"), at.find("meeting-foot")]).toEqual([true, null, null]);
+});
+
 describe("picked back up", () => {
   test("the recorder is there, Resume goes, the pill stands down, and the editor is never mounted again", () => {
     const at = frame();

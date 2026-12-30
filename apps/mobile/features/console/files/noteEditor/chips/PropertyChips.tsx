@@ -195,11 +195,12 @@ export function PropertyChips({
   const facts = noteFacts(text, now);
   const resume = useContext(NoteResume);
   const lastHidden = facts === null ? addable && !showAdd : !touch && !revealed;
+  const carryOn = resume === null ? [] : [resume.writing
+    ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>
+    : <TextLink key="resume" label="Resume" accessibilityLabel="Resume recording this meeting" onPress={resume.onResume} testID="meeting-resume" />];
   const items: ReactNode[] = facts !== null ? [
     <Text key="meeting" style={styles.place} testID="note-meeting-facts">{facts}</Text>,
-    ...(resume === null ? [] : [resume.writing
-      ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>
-      : <TextLink key="resume" label="Resume" accessibilityLabel="Resume recording this meeting" onPress={resume.onResume} testID="meeting-resume" />]),
+    ...carryOn,
     ...(touch ? [] : [
       <PropertyChip
         key="rest"
@@ -248,6 +249,7 @@ export function PropertyChips({
             testID="note-properties"
           />,
         ]),
+    ...carryOn,
     ...(lastChange == null ? [] : [<LastChangeLine key="last" touch={touch} {...lastChange} />]),
     ...(addable
       ? [
@@ -286,6 +288,7 @@ export function PropertyChips({
           ))}
         </View>
       )}
+      {expanded ? carryOn : null}
       {resume?.failed !== true ? null : (
         <Text variant="rowSub" style={styles.failed} testID="meeting-resume-failed">
           Couldn't start recording. Check that the microphone is allowed, and try again.

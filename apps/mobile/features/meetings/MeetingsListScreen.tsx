@@ -8,6 +8,7 @@ import { useColors, useThemedStyles } from "../design/theme";
 import { PhoneKey } from "../console/phoneShell/PhoneKeys";
 import { PageTitle } from "../design/components/PageTitle";
 import { ListGroup } from "../design/components/ListRow";
+import { GroupHeading } from "../design/components/ListRow";
 import { TextLink } from "../design/components/TextLink";
 import { Text } from "../design/components/Text";
 import { Button } from "../design/components/Button";
@@ -191,6 +192,7 @@ export function MeetingsListScreen({
             {sections.map((section) => (
               <Upcoming key={section.id} section={section} locale={locale} now={now === 0 ? Date.now() : now} onJoin={(meeting) => void join(meeting)} />
             ))}
+            {sections.length === 0 ? null : <GroupHeading>Past</GroupHeading>}
             <MeetingsTable from={from} onOpenMeeting={(id) => router.push(meetingHref(id))} onOpenNote={(href) => router.push(href)} />
           </>
         )}

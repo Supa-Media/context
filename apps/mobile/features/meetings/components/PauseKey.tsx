@@ -10,7 +10,7 @@ import { meetings } from "../controller";
  * a mark and a word (Dev2, 2026-12-29, of the bare mark it was: "make the
  * buttons look better"). A keyboard that pressed the one is left on the other.
  */
-export function PauseKey({ paused, size, disabled, testID }: { paused: boolean; size: "sm" | "md" | "lg"; disabled: boolean; testID: string }) {
+export function PauseKey({ paused, bare = false, size, disabled, testID }: { paused: boolean; /** The word alone, where there is no room for its mark. */ bare?: boolean; size: "sm" | "md" | "lg"; disabled: boolean; testID: string }) {
   const place = useRef<View | null>(null);
   const pressed = useRef(false);
   useEffect(() => {
@@ -28,7 +28,7 @@ export function PauseKey({ paused, size, disabled, testID }: { paused: boolean; 
         kind="quiet"
         size={size}
         label={paused ? "Resume" : "Pause"}
-        icon={({ size: glyph }) => <Icon name={paused ? "play" : "pause"} size={glyph} />}
+        {...(bare ? {} : { icon: ({ size: glyph }: { size: number }) => <Icon name={paused ? "play" : "pause"} size={glyph} /> })}
         disabled={disabled}
         onPress={press}
         accessibilityLabel={paused ? "Resume recording" : "Pause recording"}

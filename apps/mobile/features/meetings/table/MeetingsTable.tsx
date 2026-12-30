@@ -167,7 +167,7 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
               <CutText key="people" style={styles.when}>
                 {row.people.join(", ")}
               </CutText>,
-              todoLabel(row),
+              row.state === null && row.tasks !== null && row.tasks.open > 0 ? String(row.tasks.open) : todoLabel(row),
             ]}
             last={i === rows.length - 1}
             onPress={() => open(row)}

@@ -57,16 +57,13 @@ export function CallAudioPrimer({
         <ListRow title="2. Turn on Also share system audio" />
       </ListGroup>
       <Text variant="rowSub" style={styles.muted}>
-        Only the sound is used. Your screen is never recorded.
-      </Text>
-      <Text variant="foot" style={styles.muted}>
-        {"No prompt at all in the "}
+        {"Only the sound is used, never your screen. The "}
         <TextLink
           label="Mac app"
           onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
           testID="meeting-call-audio-primer-mac-app"
         />
-        .
+        {" doesn't ask at all."}
       </Text>
       <DialogActions>
         <Button

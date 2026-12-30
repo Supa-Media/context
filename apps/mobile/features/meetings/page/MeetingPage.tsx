@@ -37,7 +37,7 @@ import type { MeetingRecord } from "../record";
 import { isLive, UNTITLED_MEETING } from "../session";
 import { useShowsMeeting } from "../shownMeeting";
 import { useMeetingsSnapshot } from "../useMeetings";
-import { FOOT_ROOM, LiveFoot } from "./MeetingFoot";
+import { FOOT_ROOM, LiveFoot, overFoot } from "./MeetingFoot";
 import { meetingFacts } from "./meetingFacts";
 import { MeetingOutcome } from "./MeetingOutcome";
 import { MeetingTranscript } from "./MeetingTranscript";
@@ -283,7 +283,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
       )}
       {live ? (
         <>
-          {wide && record.typedOnly ? null : <LiveFoot record={record} wide={wide} />}
+          {wide && record.typedOnly ? null : <View style={overFoot}><LiveFoot record={record} wide={wide} /></View>}
           {!wide && (keyboardUp || typing) ? <WriteKeys onMark={(mark) => pad.current?.mark(mark)} /> : null}
         </>
       ) : null}

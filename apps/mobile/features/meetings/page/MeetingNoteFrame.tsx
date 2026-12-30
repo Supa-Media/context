@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
 import { KeyboardRoomMade, useKeyboardRoom } from "../../design/keyboardRoom";
 import { meetings } from "../controller";
 import type { MeetingRecord } from "../record";
@@ -9,7 +10,7 @@ import { continuationFromNote, destinationForNote, mayResume, meetingIdOf } from
 import { ShowsMeeting } from "../shownMeeting";
 import type { MeetingSummary } from "../useMeetingSummary";
 import { useMeetingsSnapshot } from "../useMeetings";
-import { FOOT_ROOM, LiveFoot } from "./MeetingFoot";
+import { FOOT_ROOM, LiveFoot, overFoot } from "./MeetingFoot";
 import { firstKey, NO_RING, TAKES_FOCUS, useHoldsPlace, useKeysKeepPlace, useTakesPlace } from "./keepsPlace";
 import { NoteRecording, NoteResume, type ResumeOffer } from "./noteRecording";
 import { useOffersNoteSummary } from "./noteSummary";
@@ -38,7 +39,9 @@ export function MeetingNoteFrame({ note, summary, wide, children }: { note: Fram
   const root = useRef<View | null>(null);
   const insets = useSafeAreaInsets();
   const room = useKeyboardRoom(root);
+  const typing = useKeyboardUp() || room > 0;
   const { live, offer } = useCarriedOn(note, summary);
+  const apart = live !== null && !wide && typing;
   useTakesPlace(note?.path ?? null, root);
   // The recorder's place on the page, there whether or not it is. End takes its own key away, and the note has the keyboard then.
   const keys = useRef<View | null>(null);
@@ -63,15 +66,17 @@ export function MeetingNoteFrame({ note, summary, wide, children }: { note: Fram
       <NoteRecording.Provider value={live !== null}>
         <NoteResume.Provider value={resume}>
           <KeyboardRoomMade.Provider value={live !== null && !wide}>
-            {/* The editor scrolls itself, so the recorder has room of its own under it: no line is ever typed behind it. */}
-            <View style={[styles.fill, live !== null && styles.underBar]}>{children}</View>
+            {/* A computer's editor keeps the line being typed over the bar (`footRoom`). A phone's scrolls to the keyboard's edge, so while it is up the bar has a strip of its own. */}
+            <View {...(live === null ? {} : UNDER_BAR)} style={[styles.fill, apart && styles.underBar]}>{children}</View>
           </KeyboardRoomMade.Provider>
         </NoteResume.Provider>
       </NoteRecording.Provider>
-      <View ref={keys}>{live === null ? null : <LiveFoot record={live} wide={wide} />}</View>
+      <View ref={keys} style={live === null ? null : overFoot}>{live === null ? null : <LiveFoot record={live} wide={wide} />}</View>
     </View>
   );
 }
+
+const UNDER_BAR = { dataSet: { footRoom: FOOT_ROOM } } as object;
 
 const sameWorkspace = (a: string | null | undefined, b: string) => a?.replace(/^@/, "") === b.replace(/^@/, "");
 
@@ -92,7 +97,9 @@ function useCarriedOn(note: FramedNote | null, summary: MeetingSummary | undefin
 
   const { meetingId } = found.continues;
   const coming = snapshot.records.some((record) => meetingIdOf(record) === meetingId && landing(record));
-  if (coming || !mayResume({ records: snapshot.records, live, canContinue: snapshot.canContinue, meetingId })) return NEITHER;
+  // The part just ended is on its way into this note.
+  if (coming) return { live: null, offer: { onResume: () => {}, writing: true, failed: false } };
+  if (!mayResume({ records: snapshot.records, live, canContinue: snapshot.canContinue, meetingId })) return NEITHER;
 
   const onResume = () => {
     setFailed(null);

@@ -17,7 +17,9 @@ foot of the screen.
   and a small bar floating over the foot with the sound, the clock, Pause and End
   (`MeetingFoot.tsx`). The bar stays above the phone's keyboard, so a meeting can
   be ended from the middle of a sentence. What scrolls under it leaves it room
-  (`FOOT_ROOM`), so no line is read or typed behind it. On a phone it is `/meetings/<id>`; on a computer it is
+  (`FOOT_ROOM`, and `footRoom` in the editor), so no line is typed behind it. Its
+  strip is as tall as the bar, because Android gives a view no touch outside its
+  parent. On a phone it is `/meetings/<id>`; on a computer it is
   where a note would be, at `?meeting=<id>`, with the files still beside it.
 - **Once its note is filed, the note is the page.** Nothing is drawn for a
   finished meeting that is not the file: the facts line is read from its front

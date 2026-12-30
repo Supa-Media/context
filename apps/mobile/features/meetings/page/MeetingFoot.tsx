@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
@@ -26,6 +26,8 @@ export function LiveFoot({ record, wide }: { record: MeetingRecord; wide: boolea
   const styles = useThemedStyles(makeStyles);
   const snapshot = useMeetingsSnapshot();
   const now = useTick(true);
+  const { width } = useWindowDimensions();
+  const narrow = width > 0 && width < 360;
   const paused = record.session.state === "paused";
   /*
     `end()` waits for the recorder to give up its last few seconds, so the end
@@ -48,7 +50,7 @@ export function LiveFoot({ record, wide }: { record: MeetingRecord; wide: boolea
           </Text>
         ) : null}
       </View>
-      {snapshot.typedOnly ? null : <PauseKey size={wide ? "md" : "lg"} paused={paused} disabled={ending} testID="meeting-pause" />}
+      {snapshot.typedOnly ? null : <PauseKey bare={narrow} size={wide ? "md" : "lg"} paused={paused} disabled={ending} testID="meeting-pause" />}
       <Button
         kind="primary"
         style={styles.button}
@@ -63,8 +65,14 @@ export function LiveFoot({ record, wide }: { record: MeetingRecord; wide: boolea
   );
 }
 
-/** What the bar covers at a page's foot, with the air over it: a scroller leaves this much, so its last line can always be read. */
+/**
+ * What the bar covers at a page's foot, with the air over it. It is drawn in a
+ * strip this tall, which a page lays over its own last lines (`overFoot`): the
+ * strip is as tall as the bar because Android gives a view no touch outside its
+ * parent's bounds.
+ */
 export const FOOT_ROOM = 88;
+export const overFoot = { marginTop: -FOOT_ROOM, zIndex: 2, pointerEvents: "box-none" } as const;
 
 function Row({ wide, children, testID }: { wide: boolean; children: ReactNode; testID: string }) {
   const styles = useThemedStyles(makeStyles);
@@ -80,13 +88,12 @@ function Row({ wide, children, testID }: { wide: boolean; children: ReactNode; t
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // No height of its own: the bar floats over the page's last lines, and above the keyboard's keys.
-    place: { height: 0, pointerEvents: "box-none", zIndex: 2, alignItems: "center" },
+    place: { height: FOOT_ROOM, pointerEvents: "box-none", alignItems: "center" },
     bar: { position: "absolute", flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x2, paddingLeft: space.x4, borderRadius: radii.floating, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.menuSurface },
     barWide: { bottom: space.x6, width: 360 },
     barPhone: { bottom: space.x2, left: space.x4, right: space.x4 },
     button: { alignSelf: "center" },
     said: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x3 },
-    clock: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 24, fontWeight: "600", fontVariant: ["tabular-nums"], color: colors.text },
+    clock: { flexShrink: 0, fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 24, fontWeight: "600", fontVariant: ["tabular-nums"], color: colors.text },
     quiet: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 24, color: colors.muted },
   });
