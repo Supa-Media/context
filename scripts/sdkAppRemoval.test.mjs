@@ -32,10 +32,28 @@ const CODE = /\.[cm]?[jt]sx?$/;
 /** Where `specifier`, written in `file`, points in this repository; null for a package from outside it. */
 export function target(file, specifier) {
   if (specifier.startsWith(".")) return posix.normalize(posix.join(posix.dirname(file), specifier));
+  const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
+  if (folders.has(name)) return folders.get(name) + specifier.slice(name.length);
   return specifier.startsWith("@context/") ? specifier.replace("@context/", "packages/") : null;
 }
 
 const inside = (path, root) => path === root || path.startsWith(root + "/");
+
+/** Every name `source` imports: statements, types, `import()`, `require`, and the test runners' own calls. */
+function importedNames(file, source) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const names = [];
+  const add = node => { if (node && ts.isStringLiteralLike(node)) names.push(node.text); };
+  (function visit(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
+    else if (ts.isExternalModuleReference(node)) add(node.expression);
+    else if (ts.isImportTypeNode(node)) add(node.argument.literal);
+    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      /^(require|require\.\w+|jest\.\w+|vi\.\w+)$/.test(node.expression.getText(tree)))) add(node.arguments[0]);
+    ts.forEachChild(node, visit);
+  })(tree);
+  return names;
+}
 
 /** Everything in this repository that `file` imports or, for a package.json, depends on. */
 export function targets(file, source) {
@@ -45,9 +63,7 @@ export function targets(file, source) {
     names = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
       .flatMap(kind => Object.keys(manifest[kind] ?? {}));
   } else {
-    names = ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName);
-    // TypeScript's scan leaves these two calls out.
-    for (const [, name] of source.matchAll(/\b(?:jest\.\w+|require\.resolve)\(\s*["'`]([^"'`]+)/g)) names.push(name);
+    names = importedNames(file, source);
   }
   return names.map(name => target(file, name)).filter(Boolean);
 }
@@ -68,6 +84,10 @@ const deleted = new Set(list("--deleted"));
 const sources = new Map(list("--cached", "--others", "--exclude-standard", "--deduplicate")
   .filter(file => (CODE.test(file) || file.endsWith("package.json")) && !deleted.has(file))
   .map(file => [file, readFileSync(join(ROOT, file), "utf8")]));
+
+// Each package's own name, so one outside the @context scope is still found.
+const folders = new Map([...sources].filter(([file]) => /^packages\/.*package\.json$/.test(file))
+  .map(([file, source]) => [JSON.parse(source).name, posix.dirname(file)]).filter(([name]) => name));
 
 const filesNeeding = app => [...sources].filter(([file, source]) =>
   !file.startsWith(`packages/${app}/`) && !registers(file) && needsApp(file, source, app)).map(([file]) => file).sort();
@@ -132,7 +152,8 @@ test("the gateway builds without an optional app, except for the listed files", 
   const { build } = fromWrangler("esbuild");
   for (const app of APPS) {
     const broken = new Set();
-    await build({
+    const { metafile } = await build({
+      absWorkingDir: ROOT, metafile: true,
       entryPoints: [join(gateway, "src/index.js")],
       bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent",
       conditions: ["workerd", "worker", "browser"],
@@ -149,10 +170,12 @@ test("the gateway builds without an optional app, except for the listed files", 
         },
       }],
     });
+    const bundled = Object.keys(metafile.inputs);
+    assert.ok(bundled.includes("apps/mcp/src/index.js"));
     assert.deepEqual([...broken].filter(file => !registers(file) && !baseline[app].includes(file)), [],
       `the gateway's build without packages/${app}`);
     // The app really was missing, for as long as the gateway needs it.
-    assert.equal(broken.size > 0, [...sources].some(([file, source]) => file.startsWith("apps/mcp/src/") && needsApp(file, source, app)));
+    assert.equal(broken.size > 0, bundled.some(file => needsApp(file, sources.get(file) ?? "", app)));
   }
 });
 
@@ -163,7 +186,8 @@ test("each way of needing an app is found", () => {
     'const x = require("../../../packages/projects/save.js");', 'await import("../../../packages/projects/save.js");',
     'type A = import("@context/projects").ProjectDiagnosis;',
     // Built from parts, so this file isn't found by its own search.
-    ...["jest.mock", "jest.requireActual", "require.resolve"].map(call => call + '("@context/projects/manifest")'),
+    ...["jest.mock", "vi.mock", "jest.requireActual<Record<string, unknown>>", "require.resolve"].map(call => call + '("@context/projects/manifest")'),
+    'const quote = /[`"]/; await import("@context/projects/save");',
   ]) assert.ok(needsApp(file, code, "projects"), code);
   for (const code of ['import { x } from "./projects/lifecycle";', '// from "@context/projects"', 'import x from "@context/projects-other";']) {
     assert.ok(!needsApp(file, code, "projects"), code);
@@ -180,6 +204,7 @@ test("an app's import of anything but the SDK and shared helpers is found", () =
     ['import "../../../apps/mcp/src/workspaceStore/facts.js";', "apps/mcp/src/workspaceStore/facts.js"],
     ['import "@context/recordings";', "packages/recordings"],
     ['import "@context/sdk-other";', "packages/sdk-other"],
+    ['import "@supa-media/context-encryption-decryptor";', "packages/encryption-decryptor"],
   ]) assert.deepEqual(reaches(file, code, "projects"), [found], code);
   for (const code of ['import "@context/sdk/data";', 'import "../../sdk/app.js";', 'import "../fields.js";',
     'import "../../shared/src/sheetCsv.cjs";', 'import "react";']) assert.deepEqual(reaches(file, code, "projects"), [], code);

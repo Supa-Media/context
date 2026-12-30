@@ -13,9 +13,9 @@ date the gateway, the console and the SDK itself all failed to build without
   `scripts/sdk-app-removal.json` names them. A new one fails the check, and so
   does leaving a file on the list after it stops needing the app.
 - **The check really takes the app away.** `scripts/sdkAppRemoval.test.mjs`
-  loads the SDK and bundles the gateway with the package missing. What breaks
-  in the gateway must be exactly the listed files, so an empty list means a
-  clean build. It runs in `pnpm check` with the other SDK tests.
+  loads the SDK and bundles the gateway with the package missing. Whatever
+  breaks in the gateway must be on the list or register the app, so with an
+  empty list only the registration files need it. It runs in `pnpm check` with the other SDK tests.
 
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused
@@ -49,8 +49,7 @@ What it does not cover: Projects code that sits in shared folders without
 importing the package (screens, tables, the gateway's `projects` folder), and
 the web and phone bundles, which only the import list stands for. Nor
 does it stop an import that reaches past an app's entry file into its private
-ones. An empty list
-is needed for independence and is not proof of it.
+ones. An empty list is needed for independence and is not proof of it.
 
 ## What an app costs is measured before and after it moves
 
