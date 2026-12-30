@@ -195,12 +195,15 @@ export async function manifestGatewayFirst<Page>(options: {
   control: (cursor: string | undefined) => Promise<Page>;
 }): Promise<ManifestPage | Page> {
   const { workspaceId, cursor, known, via, gateway } = options;
-  const tryGateway = gateway !== undefined && (cursor === undefined || via.get(workspaceId) === "gateway");
-  if (tryGateway) {
-    const page = await gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+  if (cursor === undefined || via.get(workspaceId) === "gateway") {
+    const ask = () => gateway?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+    // A later page has no other reader. Retry that cursor once without replaying the earlier pages.
+    const first = await ask();
+    const page = first == null && cursor !== undefined ? await ask() : first;
     if (page != null) {
       via.set(workspaceId, "gateway");
-      return page;
+      // A retried page may have crossed a change. Do not seed incremental sync from this walk.
+      return first == null ? { ...page, unsure: true } : page;
     }
     if (cursor !== undefined) throw new Error("the gateway's tree page failed mid-walk");
   }
