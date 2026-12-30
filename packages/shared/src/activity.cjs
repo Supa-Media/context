@@ -114,7 +114,7 @@ const MAX_SUMMARY_LENGTH = 140;
 
 const { KINDS, SUBSTANCE, isEntryTime } = require("./activityVocabulary.cjs");
 const { CONSOLE_CLIENT_NAME, actorLabel, botField, botOf, clientOf } = require("./activityActors.cjs");
-const { decodeMoves, mergeMoves, movePairsOf } = require("./activityMoves.cjs");
+const { archivedPair, decodeMoves, mergeMoves, movePairsOf } = require("./activityMoves.cjs");
 const { unseenCount, unseenPaths, visibleEntries } = require("./activityReading.cjs");
 
 /**
@@ -173,6 +173,8 @@ function nameOf(path) {
   return cut === -1 ? String(path || "") : path.slice(cut + 1);
 }
 
+const kindOf = (action) => (Object.prototype.hasOwnProperty.call(SUBSTANCE, action) ? SUBSTANCE[action] : null);
+
 /**
  * Whether this change is worth opening the file for.
  *
@@ -188,9 +190,7 @@ function nameOf(path) {
  * looking", never "this will be a line".
  */
 function mayBeReportable(action, paths) {
-  const kind = Object.prototype.hasOwnProperty.call(SUBSTANCE, action)
-    ? SUBSTANCE[action]
-    : null;
+  const kind = kindOf(action);
   if (!kind) return false;
   const touched = (Array.isArray(paths) ? paths : []).filter(
     (path) => typeof path === "string" && path !== "",
@@ -207,10 +207,10 @@ function mayBeReportable(action, paths) {
  * of the bot a login bound as one is, so the line says "Billy", not "@shyoh's Cursor" (`activity/record.js`).
  */
 function entryFor(input) {
-  const { action, paths, details, actor, at } = input || {};
-  const kind = Object.prototype.hasOwnProperty.call(SUBSTANCE, action)
-    ? SUBSTANCE[action]
-    : null;
+  const { action, details, actor, at } = input || {};
+  const archived = archivedPair(details);
+  const paths = archived ?? input?.paths;
+  const kind = archived ? "archived" : kindOf(action);
   if (!kind) return null;
 
   const touched = (Array.isArray(paths) ? paths : []).filter(
@@ -235,12 +235,12 @@ function entryFor(input) {
   // one pair. Keeping the destinations is what makes "moved 6 notes into
   // backlog" say where they went.
   const keptPaths =
-    action === "move_notes"
+    action === "move_notes" && !archived
       ? touched.filter((_, index) => index % 2 === 1).slice(0, MAX_ENTRY_PATHS)
       : touched.slice(0, MAX_ENTRY_PATHS);
 
   // An archive is a move into the archive folder, and names its pair the same way.
-  const moves = kind === "moved" || kind === "archived" ? movePairsOf(action, touched) : [];
+  const moves = kind === "moved" || kind === "archived" ? movePairsOf(archived ? "move_folder" : action, touched) : [];
 
   return {
     at: typeof at === "string" ? at : new Date().toISOString(),

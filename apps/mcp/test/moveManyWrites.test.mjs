@@ -194,7 +194,7 @@ test("a batch that is not one: duplicate or nested sources, empty, over the limi
 
 /* -- `archive.merge`: a folder archived where Archive already holds one, the app's archive (2026-12-30) ------------- */
 
-const merge = (store, caller = OWNER) => call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [], merge: true }, ...caller }).then((response) => response.json());
+const merge = (store, caller = { ...OWNER, userId: "user_1" }) => call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [], merge: true }, ...caller }).then((response) => response.json());
 
 test("a folder merged into its place in Archive: each move answered, a tree change for each, and the emptied folder gone", async () => {
   const { store } = await ready();
@@ -206,6 +206,26 @@ test("a folder merged into its place in Archive: each move answered, a tree chan
   assert.equal(pathOf(store, "row-n3"), "archive/projects/p3/about (2).md");
   assert.equal(store.rows.get([folderId(3)]).some((row) => row.path === "projects/p3" && row.gone !== true), false);
   assert.equal(queued(store).filter((change) => change.op === "tree").length, 1);
+});
+
+test("a merge is one audit line, the archive of the folder, whatever moves it took", async () => {
+  const { store } = await ready();
+  store.rows.put([1, 2].map((n) => ({ id: `row-x${n}`, noteId: noteId(2000 + n), path: `projects/p3/x${n}.md`, kind: "file", storageKey: `notes/x${n}.md`, etag: `e-x${n}`, at: 2 })));
+  assert.equal((await merge(store)).ok, true);
+  const audits = queued(store).filter((change) => change.op === "tree").map((change) => change.record.audit);
+  assert.deepEqual(audits, [{ actorUserId: "user_1", action: "move", files: 3, archived: { from: "projects/p3", to: "archive/projects/p3" } }, undefined, undefined]);
+});
+
+test("a folder held back from the caller is never moved by name: the whole folder goes, numbered", async () => {
+  const { store } = await ready();
+  store.rows.put([{ id: "row-hush", path: "projects/p3/hush", kind: "folder", at: 2 }]);
+  const set = [...SET_ROWS, { token: "row-hush", kind: "folder", path: "projects/p3/hush", base: "private", grantees: [] }];
+  const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
+  await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+  const answer = await merge(store, TEAM);
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/p3 (2)");
+  assert.equal(answer.moves, undefined);
 });
 
 test("a merge too big for one transaction rolls back everything it had moved", async () => {

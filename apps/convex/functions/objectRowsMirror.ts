@@ -122,7 +122,9 @@ export const mirrorTreeValidator = v.object({
   trash: v.boolean(),
   erase: v.optional(v.boolean()),
   /** Who asked for this change, when a person did through the app (`apps/mcp/src/live/fileOpsRoute.js`): recorded as their audit line. */
-  audit: v.optional(v.object({ actorUserId: v.string(), action: v.union(v.literal("trash"), v.literal("restore"), v.literal("move")), files: v.number() })),
+  audit: v.optional(v.object({ actorUserId: v.string(), action: v.union(v.literal("trash"), v.literal("restore"), v.literal("move")), files: v.number(),
+    /** A move that archived: what was archived and where it went, which a merge's own moves do not say. */
+    archived: v.optional(v.object({ from: v.string(), to: v.string() })) })),
 });
 
 export const tree = internalMutationMirrored({
@@ -152,13 +154,15 @@ async function auditTreeChange(ctx: MutationCtx, workspaceId: Id<"workspaces">, 
   await recordAudit(ctx, {
     workspaceId,
     actorUserId,
-    action: audit.action === "trash" ? "file.archive" : "file.move",
-    paths: [moved.from, moved.to],
+    action: audit.action === "trash" || audit.archived !== undefined ? "file.archive" : "file.move",
+    paths: audit.archived === undefined ? [moved.from, moved.to] : [audit.archived.from, audit.archived.to],
     details:
       audit.action === "trash"
         ? { files: audit.files, recoverable: true, trash: true }
         : audit.action === "restore"
           ? { files: audit.files, restoredFromTrash: true }
+          : audit.archived !== undefined
+          ? { files: audit.files, recoverable: true }
           : { files: audit.files },
   });
 }

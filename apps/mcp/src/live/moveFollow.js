@@ -58,16 +58,12 @@ export async function headingFor(store, from, to) {
  */
 export async function rowVersion(store, path, expected) {
   if (typeof expected !== "string" || !expected.startsWith("c2.") || !supported(store)) return expected;
+  // The row's version first and the history's after it: a save landing between them leaves one of the two behind, and is
+  // refused, never passed over.
+  const stored = await store.head(path).catch(() => null);
   const document = await readDocumentIfStarted(store, path).catch(() => null);
   if (!document || !versionMatches(expected, { document, rawEtag: null })) return expected;
-  const stored = await store.head(path).catch(() => null);
   return typeof stored?.etag === "string" && stored.etag !== "" ? stored.etag : expected;
-}
-
-/** The version a read of a note just moved hands out, which the next queued change to it is sent against; null when it cannot be told. */
-export async function versionAt(store, path) {
-  if (!isNotePath(path)) return null;
-  return (await noteAt(store, path).catch(() => null))?.etag ?? null;
 }
 
 /**
@@ -88,12 +84,17 @@ export async function followMove(store, session, { client, from, to, files, head
   const left = await Promise.resolve().then(() => client.rules.get("member")).catch(() => null);
   store.rowAccess?.replaced(left?.rules);
   const state = await loadPrivacyState(store).catch(() => null);
+  const pairs = moves ?? [{ from, to }];
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
     action: moves !== undefined ? "move_notes" : kind === "folder" ? "move_folder" : archived ? "archive_note" : "move_note",
-    kind, privacy, pairs: moves ?? [{ from, to }], files,
-    // Members are told of a move only where they could see it at both ends, and everything in it.
-    details: { team_visible: privacy !== null && teamSees(before, [from, ...files.map((file) => file.from)]) && teamSees(state, [to, ...files.map((file) => file.to)]) },
+    kind, privacy, pairs, files,
+    // Members are told of a move only where they could see it at both ends, and everything in it: `pairs` too, since a
+    // merge names each folder it moved, and an empty one is in no `files`.
+    details: { team_visible: privacy !== null && teamSees(before, [from, ...[...pairs, ...files].map((one) => one.from)]) && teamSees(state, [to, ...[...pairs, ...files].map((one) => one.to)]),
+      // The change as Activity says it: "archived launch", whatever moves it took.
+      ...(archived ? { archived: { from, to } } : {}),
+    },
   }).catch(failed("records"));
   if (heading === null || privacy === null) return undefined;
   return await rewriteHeading(store, session, to, heading, privacy).catch(failed("heading"));

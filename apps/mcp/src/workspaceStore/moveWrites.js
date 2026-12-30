@@ -145,9 +145,12 @@ function archiveTo(ctx, body, judge, ops) {
       if (checked.reason === "taken") continue;
       if (!checked.ok) return refused(checked);
       if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
-      if (childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
+      // Merged only where the caller sees every folder inside, since each is then moved by name: one with a folder held
+      // back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
+      const open = checked.rows.every((row) => judge.sees({ path: row.path }));
+      if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
     }
-    const result = moveTo(ctx, body, to, judge, ops, false);
+    const result = moveTo(ctx, body, to, judge, ops, false, { from: body.from, to });
     if (result.answer.code !== "TAKEN") return result;
   }
   return answerOnly("TAKEN");
@@ -198,6 +201,11 @@ function mergeTo(ctx, body, dest) {
     rules = rules || result.rules === true;
   };
   for (const child of childrenOf(ctx.sql, body.from)) place(child, `${dest}/${child.path.slice(body.from.length + 1)}`);
+  // One archive to whoever asked, so one audit line: the first change's, naming the folder.
+  const audit = auditOf(body, "move", files.length);
+  const told = changes.filter((change) => change.op === "tree");
+  for (const change of told) delete change.record.audit;
+  if (audit !== null) told[0].record.audit = { ...audit, archived: { from: body.from, to: dest } };
   return {
     answer: { ok: true, from: body.from, to: dest, count: files.length, at: ctx.now, files, moves },
     changes,
@@ -206,8 +214,11 @@ function mergeTo(ctx, body, dest) {
   };
 }
 
-/** The move of `body.from` to `to`, checked, then made with its narrowing in this transaction. */
-function moveTo(ctx, body, to, judge, ops, trash) {
+/**
+ * The move of `body.from` to `to`, checked, then made with its narrowing in this transaction. `archived` (`{from, to}`)
+ * says it is an archive, so the audit line says so too (`objectRowsMirror.ts`).
+ */
+function moveTo(ctx, body, to, judge, ops, trash, archived) {
   // A caller moves what it sees, to a name it sees: a note may not be set where its mover could not find it again.
   if (!trash && !judge.sees({ path: to })) return answerOnly("NOT_FOUND");
 
@@ -244,7 +255,8 @@ function moveTo(ctx, body, to, judge, ops, trash) {
   const rerendered = !trash && judgingSet(ctx) !== null;
   if (rerendered) keepRules(ctx, ctx.access.set().version);
   const { moved, folders, removed, count, etag, files } = result;
-  const change = treeChange(moved, folders, removed, auditOf(body, "move", count), trash);
+  const audit = auditOf(body, "move", count);
+  const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);
   return {
     // `files`: every file moved, from and to, for a caller that follows them (the search projection, old copies).
     answer: { ok: true, from: body.from, to, count, at: moved.at, files, ...(etag === undefined ? {} : { etag }) },

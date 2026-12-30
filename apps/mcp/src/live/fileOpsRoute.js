@@ -23,7 +23,7 @@ import { normalizePath } from "../notes/paths.js";
 import { archiveRoot, archiveRoots, withoutOwnFolder } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
-import { followMove, headingFor, rowVersion, versionAt } from "./moveFollow.js";
+import { followMove, headingFor, rowVersion } from "./moveFollow.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
@@ -150,8 +150,9 @@ export async function handleFileOp(request, path, store, session) {
     if (path === "/files/move") {
       const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
       etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves })) ??
-        // Only a change queued offline names a version, and the next one queued for the note is sent against this answer.
-        (expectedEtag === undefined ? null : await versionAt(store, to)) ?? answer.etag;
+        // The next change queued for the note is sent against this answer, so it is the version the app read, which the
+        // move left as it was. Never one read again now: that could hold somebody else's words the app has not seen.
+        (version.expectedEtag !== expectedEtag ? expectedEtag : answer.etag);
     }
     return json({ kind: "moved", from, to, paths: [to], ...(typeof etag === "string" ? { etag } : {}), ...said });
   }
