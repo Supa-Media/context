@@ -72,6 +72,17 @@ async function checkA(base, secret, reserve = "on") {
   return pass;
 }
 
+/** Whether check B's four reads prove the cache behaviour: every read must reach the stand-in through the driver. */
+export function checkBPass(label, { first, second, control1, control2 }) {
+  const answered = [first, second, control1, control2].every((read) => read.status === 200 && read.standin === "present");
+  if (!answered) return false;
+  const sameLog = JSON.stringify(first.body) === JSON.stringify(second.body);
+  const sameControl = JSON.stringify(control1.body) === JSON.stringify(control2.body);
+  // P (fixed): logs bypass the cache -> two stand-in calls, different bodies; control cached -> one body.
+  // N (negative control, old cacheTtl): logs cached -> same body; control also cached -> same body.
+  return label === "N" ? sameLog && sameControl : !sameLog && sameControl;
+}
+
 async function checkB(base, secret, label = "P") {
   const runKey = `qa-b-${label}-${Date.now()}`;
   const logPath = `/repos/${REPO}/actions/runs/1/logs`;
@@ -81,9 +92,7 @@ async function checkB(base, secret, label = "P") {
   const control2 = await callGithub(base, secret, { path: `/repos/${REPO}`, runKey, reserveMode: "log", cacheEnabled: true });
   const sameLog = JSON.stringify(first.body) === JSON.stringify(second.body);
   const sameControl = JSON.stringify(control1.body) === JSON.stringify(control2.body);
-  // P (fixed): logs bypass the cache -> two stand-in calls, different bodies; control cached -> one body.
-  // N (negative control, old cacheTtl): logs cached -> same body; control also cached -> same body.
-  const pass = label === "N" ? sameLog && sameControl : !sameLog && first.standin === "present" && sameControl;
+  const pass = checkBPass(label, { first, second, control1, control2 });
   console.log(JSON.stringify({
     check: "B",
     label,
@@ -110,7 +119,9 @@ async function main() {
   process.exitCode = pass ? 0 : 1;
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
-});
+if (process.argv[1]?.endsWith("preview-qa-github-call.mjs")) {
+  main().catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}
