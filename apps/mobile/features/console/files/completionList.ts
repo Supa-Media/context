@@ -22,6 +22,9 @@ import { radii } from "../../design/tokens/radii";
 import { pointerType, touchType } from "../../design/tokens/typeScale";
 import { drawnIcon } from "./drawnIcon";
 
+/** The app's menu shadow, which each host of the editor fills in from its tokens. */
+const MENU_SHADOW = "var(--lp-menu-shadow)";
+
 const icons = new WeakMap<Completion, IconName>();
 /** The options whose `detail` is what typing it by hand looks like, which is said only where there are keys. */
 const typed = new WeakSet<Completion>();
@@ -84,7 +87,7 @@ const theme = EditorView.theme({
     borderRadius: `${radii.popup}px`,
     background: "var(--lp-menu)",
     color: "var(--lp-content)",
-    boxShadow: "var(--lp-menu-shadow)",
+    boxShadow: MENU_SHADOW,
     boxSizing: "border-box",
     overflow: "hidden",
     animation: `cm-choices-in ${motion.layoutMs}ms ${motion.ease}`,

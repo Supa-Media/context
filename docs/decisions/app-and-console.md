@@ -344,7 +344,7 @@ In [note-editing-surface](./app-and-console/note-editing-surface.md#on-a-touch-s
 
 ### Typing by hand is held to what the page draws (2026-12-30)
 
-In [note-editing-surface](./app-and-console/note-editing-surface.md#typing-by-hand-is-held-to-what-the-page-draws-2026-12-30).
+In [typing-by-hand](./app-and-console/typing-by-hand.md#typing-by-hand-is-held-to-what-the-page-draws-2026-12-30).
 
 ### Spelling is Context's own checker, and the fix is under the word (2026-10-27)
 
