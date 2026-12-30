@@ -78,7 +78,7 @@ migrations: [
 ]
 ```
 
-`defineApp` refuses changes that do not chain to the declared versions. Then add the new record to the end of `scripts/sdk-app-releases.json`. A test upgrades every record in that list, so a release that forgets a step fails before it switches the app off for anyone. An install that was left on keeps working without a settings write. The new record is saved the next time someone turns the app on. No upgrade rewrites a note. A folder index is only a projection and has no rows to rebuild. A workspace index rebuilds its rows from cached facts, in the batches described under [workspace indexes](#workspace-indexes-and-installed-apps), and only when its `where` changes.
+`defineApp` refuses changes that do not chain to the declared versions. Then add the new record to the end of `scripts/sdk-app-releases.json`. A test upgrades every record in that list, so a release that forgets a step fails before it switches the app off for anyone. An install that was left on keeps working without a settings write. The new record is saved the next time someone turns the app on. No upgrade rewrites a note. A folder index is only a projection and has no rows to rebuild. A workspace index rebuilds its rows from cached facts, in the batches described under [workspace indexes](#workspace-indexes-and-installed-apps), and only when the set of `where` rules across the bundled apps changes. That rebuilds the rows of every property index, so each withholds its answer until it is done.
 
 ## Record audio
 
