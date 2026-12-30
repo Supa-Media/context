@@ -199,7 +199,7 @@
   }
   .foot {
     margin-top: 64px;
-    padding: 0 20px 40px;
+    padding: 12px 20px 20px;
     gap: 0 24px;
   }
   .lost h1 {
@@ -327,7 +327,7 @@
   }
   .pile {
     gap: 10px;
-    margin: 64px auto 20px;
+    margin: 40px auto 0;
   }
   .pile img {
     flex-basis: 64px;

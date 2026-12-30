@@ -168,29 +168,21 @@ export const siteType = {
 } as const;
 
 /**
- * The homepage's scale (`features/landing/StoryPage.web`): a page read from
- * across a desk, on a stage scaled to fit the screen. Its headings are sized
- * with the stage, in `storyLayout.ts`.
+ * The homepage's scale (`features/landing/ShelfPage.web`): a page read from
+ * further away than the app. Its two headings grow with the screen, in
+ * `shelfCss.ts`.
  */
-export const storyType = {
-  /** A name over somebody's cursor. */
-  cursorPhone: 11,
-  cursor: 13,
-  /** The footer, the map's labels on a phone. */
+export const homeType = {
+  /** The footer, and the line under the sign-up on a phone. */
   small: 15,
-  /** The nav, the line beside the sign-up. */
+  /** The nav, a field, a button. */
   nav: 16,
-  /** A button, and the words under a heading on a phone. */
-  action: 17,
-  field: 18,
-  label: 19,
-  answerPhone: 20,
-  lede: 21,
+  body: 17,
+  ledePhone: 20,
   brand: 22,
-  answer: 23,
-  /** The name the page closes on. */
-  wordPhone: 78,
-  word: 218,
+  lede: 23,
+  /** "Less chaos." in a wide, short window. */
+  headlineShort: 96,
 } as const;
 
 /**
