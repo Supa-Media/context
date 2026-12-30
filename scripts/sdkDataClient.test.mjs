@@ -252,3 +252,34 @@ test("an unchanged receipt causes no refresh or further writes", async () => {
   assert.equal((await client.patchMany([edit]))[0].status, "fulfilled");
   assert.deepEqual(events, []);
 });
+
+test("workspace change notifications invalidate pending reads, coalesce paths and never replay requests", async () => {
+  const pending = Promise.withResolvers();
+  const calls = [];
+  const client = createDataClient(async (_, body) => { calls.push(body); return pending.promise; }, { app: "areas" });
+  const events = [];
+  client.subscribe(event => events.push(event));
+  const old = client.table("fruit").query();
+  await Promise.resolve();
+  client.changed(["fruit/apple.md", "fruit/apple.md"]);
+  client.changed(["fruit/pear.md"]);
+  pending.resolve(result());
+  await assert.rejects(old, /query_invalidated/);
+  assert.deepEqual(events, [{ type: "change", paths: ["fruit/apple.md", "fruit/pear.md"] }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].query.app, "areas");
+  client.changed(["fruit/pear.md"]);
+  client.invalidate();
+  await Promise.resolve();
+  assert.deepEqual(events.at(-1), { type: "invalidate" });
+  assert.equal(events.length, 2);
+});
+
+test("oversized deltas trigger one broad refresh without retaining an incomplete list", async () => {
+  const client = createDataClient(assert.fail);
+  const events = [];
+  client.subscribe(event => events.push(event));
+  client.changed(Array.from({length: 101}, (_, i) => "items/" + i + ".md"));
+  await Promise.resolve();
+  assert.deepEqual(events, [{ type: "change", paths: null }]);
+});

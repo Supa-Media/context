@@ -560,7 +560,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
         if (fields.ask === "queryNotes" && store.sdkBudget) {
-          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, () => answerFacts(store, fields), fields.query)));
+          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
         }
         return Response.json(await settledAnswer(store, () => answerFacts(store, fields)));
       case "ws.orient.survey":

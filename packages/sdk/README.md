@@ -79,7 +79,91 @@ The folder path selects one level. `products/chair.md` and `products/desk/about.
 
 A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the same query with `cursor` set to `nextCursor` until it is null. If the visible matches, paths, versions or query change, restart on `stale_cursor`. The cursor never grants access.
 
-Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
+Each page checks access again. The workspace can reuse one bounded order or cold-repair checkpoint for the same query and visible identities. A database write, another query or object restart can evict it. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
+
+### Saved views, totals and links
+
+```ts
+const data = createDataClient(send, { app: "projects" })
+const projects = data.table("projects")
+const where = { status: "active" }
+const open = projects.view({ where, select: ["title"], limit: 20 })
+const saved = JSON.stringify(open)
+const first = await data.view(JSON.parse(saved)).query()
+const count = await projects.count({ where })
+const total = await projects.aggregate({ op: "sum", field: "estimate" }, { where })
+const sources = await data.references({
+  path: "people/ada.md", folders: ["projects", "areas"], limit: 20,
+})
+```
+
+A view serializes a validated query definition. The host chooses where to save it.
+It carries no cursor, identity, grant or result. Treat filter values as workspace data.
+An aggregate uses one authorized folder pass and returns no result rows.
+MCP accepts `query.aggregate`, for example `{"op":"count"}`. Numeric operations
+`sum`, `min`, `max` and `avg` skip missing, list and nonnumeric values.
+An empty sum is zero. Other empty numeric results are null. Arithmetic uses finite
+JavaScript numbers and refuses overflow with `aggregate_overflow`.
+
+`linksTo` matches explicit path links in visible source notes, including resolved
+relative paths. A bare title such as `[[Ada]]` is ambiguous and excluded.
+The filter tests the text of the source. It neither opens the destination nor
+confirms that it exists. Narrow the source folder or add a filter if the 8,192
+link probe limit returns `too_many_links`. A moved note whose links are awaiting
+repair can return `incomplete_properties`.
+
+`references` returns one identity-only page per named folder. Continue each with
+`data.table(folder).query({ linksTo: path, select: [], limit, cursor })`.
+`queryMany(inputs)` takes 1–8 folder queries and returns their pages in order.
+Both methods send one request per distinct page, with no automatic pagination.
+Identical in-flight reads share a request within this client. A ninth distinct
+concurrent read fails with `query_busy`. Completed pages are never shared.
+
+### Conditional saves and subscriptions
+
+```ts
+// save sends the supplied MCP tool call and returns its tool result.
+const client = createDataClient(send, { save })
+const stop = client.subscribe(change => refreshAffectedViews(change))
+const changes = [["status", "done"]] as const
+const preview = propertyEdit.apply(markdown, changes)
+if ("error" in preview) throw new Error(preview.error)
+await client.patch({ path, etag, changes })
+stop()
+```
+
+Use one client per grant and workspace. Supply the full placed etag from the
+note read. Keep optimistic text local until the save succeeds. On a refusal
+or lost receipt, discard the preview and reread before deciding whether to edit.
+A refused tool result is available as the cause of `property_save_failed`.
+Unchanged properties return `structuredContent.unchanged` without a write
+or refresh. A shared pending patch sends once. A different patch on the same
+note or a third simultaneous write returns `patch_busy`.
+
+`patchMany(edits)` validates 1–8 distinct notes before sending. Each note's
+1–32 changes commit together. The batch uses up to two MCP calls at a time
+and returns a settled result per note. Handle partial successes individually.
+No mutation is retried automatically. The host must supply a signed-in MCP
+save transport to use these helpers. Existing mobile cells use their own
+conditional whole-note route.
+
+Connect the host's authorized tree events to `client.changed(paths)`. Subscribers
+receive one coalesced change per turn. A reset or more than 100 paths yields
+`paths: null`. Refresh just the affected views. The SDK opens no socket and
+does no polling. Successful local writes emit `patch` or `batch`.
+Call `client.invalidate()` on a grant change, unsubscribe and replace the client.
+Pending reads reject with `query_invalidated`. Unsent batch edits stop.
+A request already sent can still commit.
+
+### Database work budgets
+
+The folder manifest stops at 10,000 raw rows and front-note probes plus an
+overflow check. A repair pass reserves at most 4,000 old and new link rows.
+Each resident workspace object also accounts for calls, statement runs and
+SQLite reads and writes. HTTP 429 or MCP `query_budget_exceeded` /
+`write_budget_exceeded` means stop the loop. Wait a minute, narrow a large
+folder and refresh. Never fall back to listing everything or resending a save.
+See [cost reporting and limits](../../docs/decisions/observability/call-counts.md#sdk-database-budgets).
 
 ### Read a Projects folder
 

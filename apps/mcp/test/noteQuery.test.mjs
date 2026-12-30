@@ -513,3 +513,20 @@ test("a references query refuses excessive link work without returning a partial
   assert.deepEqual(await ask(query), { served: true, error: "too_many_links" });
   assert.equal((await ask({ limit: 1 })).page.rows.length, 1);
 });
+
+test("repeat measurement distinguishes re-reading the same authorized page from using a cursor", async () => {
+  const { facts, candidates, objects } = await setup([doc("a: b"), doc("a: c")]);
+  let repeats = 0;
+  const page = (cursor, limit = 1) => facts.queryNotes({
+    folder, candidates, query: { cursor, limit }, repeat: () => repeats++,
+  }, yes, yes);
+  const first = await page();
+  await page(first.page.nextCursor);
+  assert.equal(repeats, 0);
+  await page(first.page.nextCursor);
+  assert.equal(repeats, 1);
+  await page(undefined, 2);
+  await objects.put(key(1), doc("a: d"));
+  await page(undefined, 2);
+  assert.equal(repeats, 1);
+});

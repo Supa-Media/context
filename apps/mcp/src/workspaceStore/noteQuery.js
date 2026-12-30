@@ -214,7 +214,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
   // page properties. Save the change count before the first await. A write
   // anywhere on this connection (even a body ahead of its tree row) invalidates it.
   let last = null;
-  return async function queryNotes({ folder, candidates, query, stamp, projections = [] }, sees, folderSees) {
+  return async function queryNotes({ folder, candidates, query, stamp, repeat, projections = [] }, sees, folderSees) {
     if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || !folderSees(folder)) return { served: false };
     const options = checkedQuery(query);
     const { where, sort, limit, cursor, select, diagnose, aggregate, linksTo } = options;
@@ -232,6 +232,10 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     // exactly, even for rows outside this page or filtered out of this query.
     const identity = JSON.stringify([stamp, folder, where, sort, select, diagnose, aggregate, linksTo, [...allowed], [...permitted]]);
     let index = last && last.identity === identity && last.changes === changeCount(sql) ? last.index : null;
+    // A second call for the same authorized page (excluding the internal
+    // diagnosis enrichment pass). Never emit the identity, cursor or folder.
+    if (index && !index.remaining && !projections.length && index.cursor === cursor && index.limit === limit &&
+        typeof repeat === "function") repeat();
     if (!index || index.remaining) {
       last = null;
       index = build(allowed, permitted, options, index);
@@ -244,6 +248,8 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
       }
       if (index.remaining) return fail("retry_query");
     }
+    index.cursor = cursor;
+    index.limit = limit;
     if (aggregate) return { served: true, page: { ...emptyQueryPage(), aggregate: index.value } };
     // Materialize the page synchronously, before yielding the object.
     const { found, overflow } = index;

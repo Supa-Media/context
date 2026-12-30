@@ -468,6 +468,7 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
 test/chatWriteLock.test.mjs

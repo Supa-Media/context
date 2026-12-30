@@ -91,7 +91,7 @@ export type NoteTable = {
 };
 export type NotePatch = { path: string; etag: string; changes: PropertyChanges };
 export type PatchResult = { content: readonly unknown[]; isError?: boolean; structuredContent?: { unchanged?: boolean } };
-export type DataChange = { type: "patch"; path: string } | { type: "batch"; paths: string[] } | { type: "invalidate" };
+export type DataChange = { type: "change"; paths: string[] | null } | { type: "patch"; path: string } | { type: "batch"; paths: string[] } | { type: "invalidate" };
 export type DataClient = {
   table(folder: string): NoteTable;
   view(definition: SavedNoteView): NoteView;
@@ -99,6 +99,7 @@ export type DataClient = {
   references(input: { path: string; folders: readonly string[]; limit?: number }): Promise<Array<{ folder: string; page: NotePage }>>;
   patch(edit: NotePatch): Promise<PatchResult>;
   patchMany(edits: readonly NotePatch[]): Promise<PromiseSettledResult<PatchResult>[]>;
+  changed(paths: readonly string[] | null): void;
   invalidate(): void;
   subscribe(listener: (change: DataChange) => void): () => void;
 };

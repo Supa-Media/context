@@ -23,15 +23,48 @@ export function dataClient(queryNotes, send, { save, app } = {}) {
   let active = 0;
   let batchActive = false;
   let revision = 0;
+  let delta;
 
   function invalidate(event) {
-    if (event?.type === "invalidate") revision++;
+    if (event?.type === "invalidate") {
+      revision++;
+      delta = undefined;
+    }
     generation++;
     reads.clear();
     // Outstanding requests still count towards the cap until they settle.
-    if (!event) return;
+    if (event) emit(event);
+  }
+
+  function emit(event) {
     for (const notify of [...listeners]) {
-      try { notify(event); } catch { /* A broken view cannot undo a completed save. */ }
+      try { notify(copy(event)); } catch { /* A broken view cannot undo a completed save. */ }
+    }
+  }
+
+  // The host passes only its workspace's authorized tree changes. Reject
+  // earlier reads immediately. Group synchronous notices without polling
+  // or dropping reads started after the final notice.
+  function changed(paths) {
+    invalidate();
+    if (!delta) {
+      const batch = delta = { paths: new Set() };
+      Promise.resolve().then(() => {
+        if (delta !== batch) return;
+        delta = undefined;
+        emit({ type: "change", paths: batch.paths && [...batch.paths] });
+      });
+    }
+    if (!delta.paths) return;
+    if (!Array.isArray(paths) || paths.length > 100) {
+      delta.paths = null;
+      return;
+    }
+    for (const path of paths) {
+      if (typeof path !== "string" || !path || path.length > 1024 || delta.paths.add(path).size > 100) {
+        delta.paths = null;
+        return;
+      }
     }
   }
 
@@ -163,7 +196,7 @@ export function dataClient(queryNotes, send, { save, app } = {}) {
   }
 
   return {
-    table, view, queryMany, references, patch, patchMany,
+    table, view, queryMany, references, patch, patchMany, changed,
     invalidate: () => invalidate({ type: "invalidate" }),
     subscribe(listener) {
       if (typeof listener !== "function") throw new TypeError("Expected a listener");

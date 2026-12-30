@@ -32,9 +32,10 @@ export function sdkBudget(meter, record, now = Date.now) {
       bucket[name] = Math.min(max, bucket[name] + max * elapsed / 60000);
     }
     const cost = { read: 0, written: 0, statements: 0, peakRuns: 0 };
+    let repeated = 0;
     const report = denied => {
       try {
-        record({ op, action, surface, app, denied, ...cost });
+        record({ op, action, surface, app, denied, repeated, ...cost });
       } catch {
         // Analytics must not change a save's receipt.
       }
@@ -46,6 +47,7 @@ export function sdkBudget(meter, record, now = Date.now) {
     bucket.calls--;
     bucket.active++;
     return {
+      repeat: () => { repeated = 1; },
       measure: work => meter.measure(cost, work),
       finish() {
         bucket.active--;
@@ -64,7 +66,7 @@ export function sdkBudget(meter, record, now = Date.now) {
       if (!ticket) return busy();
       try {
         // The query runs its SQL synchronously before awaiting the cursor digest.
-        return ticket.measure(run);
+        return ticket.measure(() => run(ticket.repeat));
       } finally {
         ticket.finish();
       }
@@ -84,11 +86,11 @@ export function sdkBudget(meter, record, now = Date.now) {
 }
 
 export function workspaceBudget(meter, env, state) {
-  return sdkBudget(meter, ({ op, action, surface, app, denied, read, written, statements, peakRuns }) => {
+  return sdkBudget(meter, ({ op, action, surface, app, denied, repeated, read, written, statements, peakRuns }) => {
     env?.CALL_COUNTS?.writeDataPoint({
       indexes: [state.id.toString().slice(0, 96)],
       blobs: ["sdk", op, surface, denied ? "denied" : "admitted", app, action],
-      doubles: [1, read, written, statements, peakRuns],
+      doubles: [1, read, written, statements, peakRuns, repeated],
     });
   });
 }
