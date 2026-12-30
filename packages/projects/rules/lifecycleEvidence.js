@@ -8,16 +8,13 @@
  * other step needs a link to what shows it (a run, a check, a preview, a pull request) or the Context note that holds it (the brief, the project record). A row already in that
  * state is left alone (an approval receipt added to its link, a sheet from before this rule).
  */
-import graph from "../../../../packages/shared/src/lifecycleGraph.cjs";
-import { addColumn, parseSheet, serializeSheet } from "../sheets/csv.js";
+import { isLifecyclePath, lifecycleGraph } from "../../shared/src/lifecycleGraph.cjs";
+import { addColumn, parseSheet, serializeSheet } from "../../shared/src/sheetCsv.cjs";
 
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
 const LINK = /https:\/\/[^\s]+/i;
 const NOTE = /(^|\s)[\w@./-]+\.(md|csv)(\s|$|#)/i;
 const MOVING = new Set(["active", "done"]);
-
-/** Whether `path` is a lifecycle sheet. */
-export const isLifecyclePath = (path) => typeof path === "string" && /(^|\/)lifecycle\.csv$/i.test(path);
 
 const cell = (row, name) => String(row?.[name] ?? "").trim();
 const stateOf = (row) => cell(row, "state").toLowerCase();
@@ -42,7 +39,7 @@ export function lifecycleEvidenceProblem(path, previous, next) {
   const old = new Map((before?.rows ?? []).map((row) => [cell(row, "id"), row]));
   if (plan) {
     if (after.rows.length > 60) return "Split plans exceeding 60 steps before dispatch.";
-    const { problem } = graph.lifecycleGraph(after.rows);
+    const { problem } = lifecycleGraph(after.rows);
     if (problem) return "nothing was written: " + problem;
     const closed = new Set(after.rows.filter(r => ["done", "skipped"].includes(r.state)).map(r => r.id));
     for (const row of after.rows) {

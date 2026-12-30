@@ -351,7 +351,7 @@ test("capsFor: only a bot's machine runs fewer tests, and a reason for a full ru
 
 test("skipsTypecheck: only a bot's machine does, and only for a change that can't reach the app", () => {
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true }), true);
-  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.equal(skipsTypecheck([file], { bot: true }), false, file);
   }
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
@@ -512,7 +512,7 @@ test("a change nowhere near the gateway does not run it", () =>
 
 test("the real gateway suite is there, and what it is built from reaches it", () => {
   assert.ok(existsSync(join(REPO, "apps/mcp/test/test.mjs")));
-  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
   }
   assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);

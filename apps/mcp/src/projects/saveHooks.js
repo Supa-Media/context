@@ -4,8 +4,7 @@ import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
 import { noInboxProblem } from "./assigneeInbox.js";
 import { decisionRowsProblem } from "../asks/decisionSheet.js";
-import { keepLifecycleComments } from "./lifecycleMigration.js";
-import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
+import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
 import { seatStepProblem } from "./seatSteps.js";
 
