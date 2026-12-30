@@ -205,13 +205,15 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
   }));
 
 /** The switches as the object has them, and an `orient` a quarter of an hour on: the file is read behind one at most every ten minutes. */
-const inToldLater = (work) =>
-  inSwitched({}, async (w) => {
-    const real = Date.now;
-    let ahead = 0;
-    Date.now = () => real() + ahead;
-    const isOn = () => appsOff(w.store.sql).isOn("projects");
-    try {
+let ahead = 0;
+async function inToldLater(work) {
+  const real = Date.now;
+  // Never back: the gateway remembers when it last told this workspace's object.
+  Date.now = () => real() + ahead;
+  try {
+    await inSwitched({}, async (w) => {
+      const isOn = () => appsOff(w.store.sql).isOn("projects");
+      ahead += 15 * 60_000;
       await work(w, {
         isOn,
         due: () => w.store.sql.exec("SELECT at FROM ws_due WHERE kind = 'stalls'").toArray()[0]?.at ?? null,
@@ -222,10 +224,11 @@ const inToldLater = (work) =>
           return isOn();
         },
       });
-    } finally {
-      Date.now = real;
-    }
-  });
+    });
+  } finally {
+    Date.now = real;
+  }
+}
 
 test("the object learns the switch from whoever next reads it, one turned off before included, and a bad file tells it nothing", { skip }, () =>
   inToldLater(async (w, { isOn, due, oriented }) => {

@@ -234,6 +234,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   function scan(at) {
     if (!apps.isOn("projects")) return null;
     const back = Math.max(since, apps.onSince("projects"));
+    // full-scan-ok: stall rows are dropped a month after their step, so there are few.
     const alerted = new Set(all(sql.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
     const root = projectsRoot();
     setMeta("scanned", at);
