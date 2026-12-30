@@ -210,6 +210,13 @@ describe("the page", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  test("a cold offline Projects page uses the device copy without loading a query", async () => {
+    const queryNotes = jest.fn(async () => { throw new Error("unavailable"); });
+    const source = { ...page().source, isOffline: () => true, queryNotes };
+    expect((await readFolder(source, "projects")).notes.length).toBeGreaterThan(0);
+    expect(queryNotes).not.toHaveBeenCalled();
+  });
+
   test("an explicitly offline Projects page can still use the device copy", async () => {
     const source = {...page().source,queryNotes:async()=>{throw new Error("offline");}};
     expect((await readFolder(source,"projects")).notes.length).toBeGreaterThan(0);

@@ -145,3 +145,12 @@ test("the legacy SDK paths re-export the same Projects implementations", async (
   assert.equal(previous.workflow, workflow.workflow);
   assert.equal(previous.diagnoseWorkflow, workflow.diagnoseWorkflow);
 });
+
+test("legacy SDK callers can still load a Projects view on demand", async () => {
+  const { queryProjects: legacy } = await import("../packages/sdk/operations.js");
+  const calls = [];
+  const rows = await legacy(async input => { calls.push(input); return page([direct]); }, folder, "list");
+  assert.deepEqual(rows, [direct]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].app, "projects");
+});
