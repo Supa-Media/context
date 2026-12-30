@@ -6,8 +6,10 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { decisionBindings } from "../src/apps/bindings/decisions.js";
 import { authorityAction } from "../src/approvals/authorityAction.js";
 import { decisionReviews, scheduleDecisionSweep } from "../src/approvals/decisionSweep.js";
+import { NO_PROJECTS_APP } from "../src/approvals/noProjects.js";
 import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -611,4 +613,41 @@ test("a runner with no open review reads no sheet (mcp.review-candidates-only)",
   const before = lifecycleGets();
   assert.deepEqual(await runnerReviews(), []);
   assert.equal(lifecycleGets() - before, 0);
+});
+
+test("without the Projects app, a project's decision is refused by name and position reviews carry on (SUPA-542)", { skip: !DatabaseSync }, async (t) => {
+  const { act, review, runnerReviews, readFeedback, writes, client } = fixture();
+  client.positionInbox = async () => ({ served: true, threads: [] });
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const opened = await act({ action: "open", ...gate });
+  assert.equal((await runnerReviews()).length, 1);
+
+  const { projects } = decisionBindings;
+  t.after(() => { decisionBindings.projects = projects; });
+  delete decisionBindings.projects;
+  const warn = t.mock.method(console, "warn", () => {});
+
+  const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve", reason: "Go" };
+  await assert.rejects(act({ action: "open", ...gate }), { message: NO_PROJECTS_APP });
+  await assert.rejects(act({ action: "read", id: opened.id }), { message: NO_PROJECTS_APP });
+  await assert.rejects(act(vote), { message: NO_PROJECTS_APP });
+  const told = await readFeedback({ action: "project_authority", args: { action: "read", id: opened.id } });
+  assert.equal(told.isError, true);
+  assert.match(told.content[0].text, /Projects app isn't here/);
+  assert.equal(writes(), 0);
+
+  // The chart is still read, with none of the project's reviews and nothing warned about.
+  const seen = await act({ action: "chart" });
+  assert.deepEqual([seen.version, seen.reviews], [1, []]);
+  assert.deepEqual(await runnerReviews(), []);
+  assert.equal(warn.mock.callCount(), 0);
+
+  // A position's review needs no project.
+  const asked = await review({ action: "request", position: "reviewer", topic: "Launch copy", revision: 1, require: [{ position: "lead" }] });
+  assert.equal(asked.ok, true, JSON.stringify(asked));
+  assert.equal((await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve" })).status, "approved");
+
+  // With the app back, the decision is where it was.
+  decisionBindings.projects = projects;
+  assert.equal((await act(vote)).status, "approved");
 });

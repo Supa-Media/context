@@ -6,7 +6,7 @@ import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { ensure, publishChart, readRecord, saveRecord } from "./authorityChart.js";
-import { readDecisionStep, requireDecisionAccess, decisionWriteback } from "../apps/bindings/decisions.js";
+import { readDecisionStep, requireDecisionAccess, decisionWriteback } from "./decisionSteps.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { decisionRoute } from "./decisionRoute.js";

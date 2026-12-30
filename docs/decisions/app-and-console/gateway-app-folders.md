@@ -17,7 +17,9 @@ to do with projects.
 
 - **`organization/`, `approvals/`, `areas/` and `asks/` never import
   `projects/`.** An approval reads and writes its step through
-  `apps/bindings/decisions.js`, the one place that names Projects for it.
+  `apps/bindings/decisions.js`, the one place that names Projects for it. With
+  that binding empty, a decision about a project is refused by name, and the
+  chart, the inbox and position reviews carry on.
 - **What still crosses is listed and only shrinks.** Position numbers and the
   `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
   out today would stop both. They need a host save stage of their own.

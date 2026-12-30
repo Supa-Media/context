@@ -1,5 +1,6 @@
 import { effectivePolicy } from "./decisionDelegation.js";
-import { readDecisionStep, requireDecisionAccess } from "../apps/bindings/decisions.js";
+import { readDecisionStep, requireDecisionAccess } from "./decisionSteps.js";
+import { NO_PROJECTS_APP } from "./noProjects.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";
@@ -38,6 +39,7 @@ const quietReviewSkips = new Set([
   "Missing explicit active lifecycle gate",
   "Failed verification requires repair",
   "Policy unavailable",
+  NO_PROJECTS_APP,
 ]);
 
 export async function decisionId(proposal) {
