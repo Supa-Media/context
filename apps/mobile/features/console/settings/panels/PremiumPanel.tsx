@@ -422,7 +422,10 @@ function TakeEverything({ downloadData }: { downloadData?: ConsoleData }) {
   return (
     <View testID="premium-export-promise">
       {downloadData ? (
-        <DownloadRow data={downloadData} testID="premium-download-all" how={how} />
+        <>
+          <DownloadRow data={downloadData} testID="premium-download-all" how={how} />
+          <RowDetail attached><RowNote small>Free on every plan, even after you cancel</RowNote></RowDetail>
+        </>
       ) : (
         <SettingsRow icon="archive" title="Download everything" value="Free on every plan, even after you cancel" control={how} />
       )}

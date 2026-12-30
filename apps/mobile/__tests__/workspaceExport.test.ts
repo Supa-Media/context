@@ -70,3 +70,14 @@ test("cancel stops the next batch and ZIP work", async () => {
   expect(read).toHaveBeenCalledTimes(1);
   await expect(buildZipAsync([], controller.signal)).rejects.toThrow();
 });
+
+test("hiding progress cannot conceal an incomplete ZIP or a failed handoff", async () => {
+  const job = new WorkspaceExport();
+  for (const delivered of [true, false]) {
+    job.start("a.zip", async () => ({ ...ready, partial: true, summary: "Could not include 50 notes." }), () => delivered);
+    job.hide();
+    await tick();
+    expect(job.snapshot()).toMatchObject({ hidden: false, state: delivered ? "partial" : "failed" });
+    if (delivered) expect(job.snapshot()?.detail).toContain("50 notes");
+  }
+});

@@ -94,6 +94,8 @@ export class WorkspaceExport {
         delivering = true;
         if (!send(name, result.bytes, "application/zip")) throw new Error();
         this.publish({
+          // Hide applies to progress. Always surface the receipt, especially omissions.
+          hidden: false,
           state: result.partial ? "partial" : "complete",
           stage: result.partial ? "Partial ZIP sent to browser" : "Sent to browser",
           detail: result.summary + " Check Downloads. If nothing appears, allow downloads and try again.",
@@ -104,7 +106,7 @@ export class WorkspaceExport {
           : error instanceof ExportProblem ? error.message
           : error instanceof ZipTooLarge ? "This ZIP is too large. Download smaller folders."
           : "Check your connection and try again.";
-        this.publish({ state: "failed", stage: "Download failed", detail: "No ZIP was sent. " + detail });
+        this.publish({ hidden: false, state: "failed", stage: "Download failed", detail: "No ZIP was sent. " + detail });
       }
     }, 0);
   }

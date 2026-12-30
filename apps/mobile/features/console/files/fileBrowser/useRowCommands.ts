@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toFileError } from "../browser";
 import { downloadNotice } from "../download";
 import { prepareArchive } from "../prepareArchive";
-import { exportName, WorkspaceExport } from "../workspaceExport";
+import { ExportProblem, exportName, WorkspaceExport } from "../workspaceExport";
 import { downloadName, fileDownload } from "../zip";
 import { saveFile } from "../saveFile";
 import { afterPaste, planPaste, put } from "../clipboard";
@@ -365,7 +365,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
             ? "Sent to browser. " + result.summary + " Web images and other attachments are not included."
             : "Open Context in a browser to download.");
         } catch (error) {
-          setNotice(toFileError(error).message);
+          setNotice(error instanceof ExportProblem ? error.message : toFileError(error).message);
         }
       })();
     },

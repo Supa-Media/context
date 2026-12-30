@@ -1,13 +1,13 @@
 # Download a copy
 
-These are Chromium screenshots of the shared Settings and Browse export component in a local React Native Web fixture. It mounts the app's theme and row components, switches between two synthetic workspaces, and remounts the row for navigation. It uses the real job, archive collection, image scan, ZIP writer and browser handoff with simulated reads. Telemetry was disabled. No production account or backend was involved.
+Chromium ran the repository’s signed-in Settings fixture with synthetic reads wired into the real row commands, image scan, ZIP writer and browser download. The Browse capture uses the same notice in isolation. The disabled-download example comes from the earlier component run. No live customer account or production service was used.
 
 | Step | Result |
 | --- | --- |
 | [Settings](01-settings.png) → [double click](02-listing.png) | One listing, 600 batches of 50, one browser download |
-| [Progress](03-progress.png) → [Browse](04-browse.png) → [hidden in Settings](05-hidden.png) | Show details restored the running job. Switching workspaces hid the first workspace's job and returning restored it. |
+| [Progress](03-progress.png) → [Storage](04-storage.png) → [Browse](04-browse.png) → [hidden in Settings](05-hidden.png) | Show details restored the running job. Switching workspaces hid the first workspace's job and returning restored it. |
 | [Chats](06-chats.png) → [ZIP](06-zip.png) → [sent](07-sent.png) | 30,000 notes, access.md and one Tex ledger |
-| [Partial](08-partial.png) · [phone](09-phone-dark.png) | A rejected batch left out exactly 50 notes. The other 29,950 and both additional files were present. |
+| [Partial](08-partial.png) · [phone](09-phone-dark.png) | Hiding progress did not hide the final warning. A rejected batch left out exactly 50 notes. The other 29,950 and both additional files were present. |
 | [Canceled](10-canceled.png) | A retry canceled during listing scheduled no batches. A separate cancellation during ZIP creation prevented handoff. |
 | [Missing browser API](11-restricted.png) · [browser refuses downloads](12-browser-denied.png) | A missing object URL API failed visibly. With downloads disabled in Chromium the click still succeeded, so the receipt directs the person to check Downloads. |
 

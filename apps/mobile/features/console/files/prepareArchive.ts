@@ -39,7 +39,7 @@ export async function prepareArchive(
   if (paths === null) throw new ExportProblem("Could not list all files. Try again.");
   const wanted = [...new Set(pathsUnder(paths, folder).filter(p => !whole || !isHistoryView(p)))];
   const progress = (done: number) => stage(`Preparing ${done.toLocaleString("en-US")} of ${count(wanted.length, "note")}`);
-  progress(0);
+  if (wanted.length) progress(0);
   const notes = await collectNotes(wanted, async batch =>
     (await reads.readNotesAction({ workspaceId, paths: batch })).results, { signal, progress });
   const omissions: string[] = [];
@@ -95,10 +95,12 @@ export async function prepareArchive(
   const entries = [...archiveEntries(images.entries, plan.mode === "rows" ? plan.access : null), ...extra];
   const bytes = await buildZipAsync(entries, signal);
   if (plan.mode === "rows") details.push("access.md");
-  details.unshift(count(notes.entries.length, "note"), count(images.entries.length - notes.entries.length, "image"));
+  const pictures = images.entries.length - notes.entries.length;
+  if (pictures) details.unshift(count(pictures, "image"));
+  if (notes.entries.length) details.unshift(count(notes.entries.length, "note"));
   const summary = [
-    count(entries.length, "file") + " in the ZIP (" + details.join(", ") + ").",
-    omissions.length ? "Could not include " + omissions.join(", ") + "." : "",
+    entries.length ? count(entries.length, "file") + " in the ZIP (" + details.join(", ") + ")." : "The ZIP is empty.",
+    omissions.length ? "Could not read " + omissions.join(", ") + "." : "",
   ].filter(Boolean).join(" ");
   return { bytes, summary, partial: omissions.length > 0 };
 }
