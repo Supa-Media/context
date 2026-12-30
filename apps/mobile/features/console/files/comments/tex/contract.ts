@@ -104,6 +104,12 @@ export interface TexInNoteHost {
   note(): { workspace: string; noteId: string; path: string } | null;
   /** People the mention menu offers after Tex. */
   people(): Mentionable[];
+  /** Whether `people` is the whole list: false while it is being read, or where a read failed, so no name is said to be missing. */
+  peopleKnown?(): boolean;
+  /** Told when `people` changes, until the listener answers false. */
+  onPeople?(listener: () => boolean): void;
+  /** Who of `names` (bare handles) a mention in this note reaches nobody by; null where that can't be told. */
+  unreached?(names: readonly string[]): Promise<ReadonlySet<string> | null>;
   /** Told when a run in this editor finishes, so the log can refresh. */
   onRunDone?(runId: string): void;
   /** Told when Tex starts or stops working in this note, for the presence avatar. */

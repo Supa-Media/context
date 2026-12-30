@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { delegateLabel, filterRows, mentionRows, refusalCopy, refusedMentions, stepActive } from "../features/console/files/comments/mentions";
+import { delegateLabel, filterRows, mentionQuery, mentionRows, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy } from "../features/console/files/comments/mentions";
 import { mentionDelegatesOf, withDelegates } from "../features/console/files/comments/tex/mentionBots";
 import type { Mentionable } from "../features/console/files/comments/tex/contract";
 
@@ -51,6 +51,32 @@ describe("the refusal at write time", () => {
     expect(refusalCopy(["Ada"])).toEqual({ lead: "Ada can't open this note.", hint: "Share the note with Ada first, or take the mention out." });
     expect(refusalCopy(["Ada", "Bo"])?.lead).toBe("Ada and Bo can't open this note.");
     expect(refusalCopy([])).toBeNull();
+  });
+});
+
+describe("a name nobody here has", () => {
+  test("the word being typed keeps its dashes and inner dots, and ends at a space or a full stop", () => {
+    expect(mentionQuery("ask @")).toBe("");
+    expect(mentionQuery("ask @grok-")).toBe("grok-");
+    expect(mentionQuery("ask @grok-bot")).toBe("grok-bot");
+    expect(mentionQuery("ask @j.lin")).toBe("j.lin");
+    expect(mentionQuery("ask @nora.")).toBeNull();
+    expect(mentionQuery("ask @nora ")).toBeNull();
+    expect(mentionQuery("mail ada@example")).toBeNull();
+  });
+
+  test("only finished tags that aren't in the list are asked about", () => {
+    const at = (text: string) => unlistedMentions(text, PEOPLE, text.length);
+    expect(at("@steve")).toEqual([]);
+    expect(at("@steve hi")).toEqual(["steve"]);
+    expect(at("@nora and @Tex and @muse-wren, hi")).toEqual([]);
+    expect(at("@muse same with @ste")).toEqual(["muse"]);
+  });
+
+  test("the line names each as typed", () => {
+    expect(unreachedCopy([])).toBeNull();
+    expect(unreachedCopy(["steve"])).toBe("@steve doesn't match anyone here, so no one will be told.");
+    expect(unreachedCopy(["steve", "muse"])).toBe("@steve and @muse don't match anyone here, so they won't be told.");
   });
 });
 

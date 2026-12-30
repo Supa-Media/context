@@ -11,6 +11,7 @@
  */
 
 import { commentTags } from "@context/shared/src/commentTags.cjs";
+import { mailJoinName } from "@context/shared/src/mailJoinName.cjs";
 import type { Mentionable } from "./tex/contract";
 
 /** A row of the mention list: Tex, a person or a bot, and what the hint beside the name says. */
@@ -50,6 +51,30 @@ export function filterRows(rows: readonly MentionRow[], query: string): MentionR
   const q = query.toLowerCase();
   if (q === "") return [...rows];
   return rows.filter((row) => row.pick.toLowerCase().startsWith(q) || row.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)));
+}
+
+/** The `@word` being typed at the end of `before` (the box's words up to the cursor), without its @; null for none. A name may hold dashes, and dots between letters. */
+export function mentionQuery(before: string): string | null {
+  return /(^|\s)@([\w-]*(?:\.[\w-]+)*)$/.exec(before)?.[2] ?? null;
+}
+
+/** What the list says for a name nobody here has. */
+export const noMatch = (query: string): string => `No one called “${query}” in this workspace`;
+
+/** The names tagged in `text` that aren't in the list, for the comments door to judge; never the one still being typed at `caret`. */
+export function unlistedMentions(text: string, people: readonly Mentionable[], caret: number): string[] {
+  const listed = new Set(people.map((each) => mailJoinName(each.handle)));
+  const query = mentionQuery(text.slice(0, caret));
+  const done = query === null ? text : `${text.slice(0, caret - query.length - 1)}${text.slice(caret)}`;
+  return commentTags(done).filter((tag) => tag !== "tex" && !listed.has(tag));
+}
+
+/** The line under the box for tags that reach nobody, by the names as typed. */
+export function unreachedCopy(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const tags = names.map((name) => `@${name}`);
+  if (tags.length === 1) return `${tags[0]} doesn't match anyone here, so no one will be told.`;
+  return `${tags.slice(0, -1).join(", ")} and ${tags[tags.length - 1]} don't match anyone here, so they won't be told.`;
 }
 
 /** The first row an Enter or arrow key may land on from `from`, stepping by `step`, skipping disabled rows. */

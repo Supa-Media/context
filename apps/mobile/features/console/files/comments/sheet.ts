@@ -55,7 +55,7 @@ import { authorShown, button, carryOver, composer, el, message, report } from ".
 import { askLine, mayResolve } from "./askState";
 import { returnFocus } from "./focus";
 import { focusFromKeyboard } from "../../../design/focusModality";
-import { sheetMentions } from "./mentionMenu";
+import { mentionCast, sheetMentions } from "./mentionMenu";
 import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
 import { csvCellMarks } from "../csvEmbed/cellMarks";
@@ -220,7 +220,7 @@ class Sheet implements PluginValue {
   /** The margin's @ list and refusal on this box: the same people, at the touch size (`mentionMenu.ts`). */
   private mentions(root: HTMLElement, box: HTMLTextAreaElement, starts = false) {
     const host = this.view.state.facet(texInNoteHost);
-    const mentions = sheetMentions(box, host ? host.people() : [], host !== null, starts);
+    const mentions = sheetMentions(box, mentionCast(host), host !== null, starts);
     root.prepend(mentions.menu);
     root.append(mentions.line);
     return mentions;

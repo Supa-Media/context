@@ -17,6 +17,7 @@ import type { GrantRefresh } from "../../../../agent/consoleGrantCache";
 import type { Mentionable, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
 import type { FolderListSource } from "../../listBlock/model";
 import { useMentionCast, withDelegates } from "./mentionBots";
+import { cantMention } from "../commentsRoute";
 import { useCommentsAsk } from "../useCommentsAsk";
 import { useMentionAccess } from "../useMentionAccess";
 import { fetchNoteRuns, noteRunEndpoint, noteRunsEndpoint, runNoteRun, type NoteRunMint } from "./noteRun";
@@ -66,6 +67,13 @@ export function mentionablesOf(members: readonly { handle?: string; name?: strin
   return (members ?? []).flatMap((member) => (member.handle ? [{ handle: `@${member.handle}`, name: member.name ?? member.handle }] : []));
 }
 
+/** Who a comment's @ list offers, whether that is everyone here, and who of some names a tag in the open note reaches nobody by. */
+export interface MentionList {
+  people: Mentionable[];
+  known: boolean;
+  unreached: ((names: readonly string[]) => Promise<ReadonlySet<string> | null>) | null;
+}
+
 /**
  * A comment's @ menu after Tex: the workspace's people, each with the delegate their card names ("Goes to Grok Bot
  * first"), then its bots (`mentionBots.ts`). A person marked `cantOpen` is listed last and refused when typed by hand
@@ -75,15 +83,25 @@ export function useMentionables(
   members: readonly { handle?: string; name?: string }[] | undefined,
   source: FolderListSource | undefined,
   access?: { workspaceId: string | null | undefined; slug: string | null | undefined; path: string | null },
-): Mentionable[] {
-  const { bots, delegates } = useMentionCast(source);
+): MentionList {
+  const { bots, delegates, known } = useMentionCast(source);
   const cast = useMemo(() => [...withDelegates(mentionablesOf(members), delegates), ...bots], [members, delegates, bots]);
   const ask = useCommentsAsk(access?.workspaceId, access?.slug);
-  return useMentionAccess(cast, ask, access?.path ?? null);
+  const people = useMentionAccess(cast, ask, access?.path ?? null);
+  const path = access?.path ?? null;
+  return useMemo(
+    () => ({
+      people,
+      known: known && members !== undefined,
+      // The door names who can't open the note and who it doesn't know: a comment's tag reaches neither.
+      unreached: ask === null || path === null ? null : (names: readonly string[]) => cantMention(ask, path, names),
+    }),
+    [people, known, members, ask, path],
+  );
 }
 
-export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | null; people: Mentionable[] }): TexInNoteState {
-  const { note, people } = options;
+export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | null; mentions: MentionList }): TexInNoteState {
+  const { note, mentions } = options;
   // The browser fixture's pretend gateway, when its screen set one (`fixtureTransport.ts`).
   const fixture = options.tex === null ? texInNoteFixture() : null;
   const tex = options.tex ?? fixture?.target ?? null;
@@ -110,8 +128,13 @@ export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | n
   );
 
   // Read by the methods, which the editor calls outside any render.
-  const latest = useRef({ note, people });
-  latest.current = { note, people };
+  const latest = useRef({ note, mentions });
+  latest.current = { note, mentions };
+  // An open @ list hears of people who land after it was drawn, until it is gone.
+  const listeners = useRef(new Set<() => boolean>());
+  useEffect(() => {
+    for (const listener of [...listeners.current]) if (!listener()) listeners.current.delete(listener);
+  }, [mentions]);
 
   const [rows, setRows] = useState<NoteRunRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -169,7 +192,10 @@ export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | n
         return fetchNoteRuns({ route: runsRoute, mint: mintForTex, workspace: current.workspace, noteId: current.noteId, path: current.path, fetchImpl });
       },
       note: () => latest.current.note,
-      people: () => latest.current.people,
+      people: () => latest.current.mentions.people,
+      peopleKnown: () => latest.current.mentions.known,
+      onPeople: (listener) => void listeners.current.add(listener),
+      unreached: (names) => latest.current.mentions.unreached?.(names) ?? Promise.resolve(null),
       onRunDone: () => reload.current(),
       onRunning: (value: boolean) => {
         setRunning(value);

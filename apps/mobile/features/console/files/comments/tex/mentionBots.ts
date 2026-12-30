@@ -75,31 +75,44 @@ function cachedNotes(source: FolderListSource | undefined, root: string): readon
 interface Cast {
   bots: Mentionable[];
   delegates: Map<string, string>;
+  /** Every card was read, so a bot that isn't here isn't in this workspace. */
+  known: boolean;
 }
 
-function castOf(root: string, notes: readonly ListNote[]): Cast {
+/** How long after a failed read of the cards to ask again: one bad moment must not leave the list without its bots until the app is reopened. */
+const RETRY_MS = [2_000, 10_000, 30_000];
+
+function castOf(root: string, notes: readonly ListNote[], known: boolean): Cast {
   const bots = mentionBotsOf(root, notes);
-  return { bots, delegates: mentionDelegatesOf(root, notes, bots) };
+  return { bots, delegates: mentionDelegatesOf(root, notes, bots), known };
 }
 
 /** The bots `source`'s workspace has, as mentions, and each person's delegate: what the cache holds at once, then what a read brings. */
 export function useMentionCast(source: FolderListSource | undefined): Cast {
   const root = areasFolderNow();
-  const [cast, setCast] = useState<Cast>(() => castOf(root, cachedNotes(source, root)));
+  const [cast, setCast] = useState<Cast>(() => castOf(root, cachedNotes(source, root), false));
   useEffect(() => {
     if (source === undefined) {
-      setCast({ bots: [], delegates: new Map() });
+      setCast({ bots: [], delegates: new Map(), known: false });
       return;
     }
     let live = true;
-    setCast(castOf(root, cachedNotes(source, root)));
-    void Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).then((read) => read.notes).catch(() => [] as readonly ListNote[])))
-      .then((reads) => {
-        if (live) setCast(castOf(root, reads.flat()));
-      })
-      .catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setCast(castOf(root, cachedNotes(source, root), false));
+    const read = async (attempt: number) => {
+      const reads = await Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).catch(() => null)));
+      if (!live) return;
+      const known = reads.every((each) => each?.complete === true);
+      // A folder that could not be read keeps what the cache holds of it.
+      const notes = reads.flatMap((each, at) => each?.notes ?? cachedFolder(source, foldersOf(root)[at]!)?.notes ?? []);
+      setCast(castOf(root, notes, known));
+      const wait = RETRY_MS[attempt];
+      if (!known && wait !== undefined) timer = setTimeout(() => void read(attempt + 1), wait);
+    };
+    void read(0);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [source, root]);
   return cast;

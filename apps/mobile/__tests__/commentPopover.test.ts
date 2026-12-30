@@ -93,7 +93,7 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-function mount(doc: string, options: { withHost?: boolean; author?: string; cast?: "desk" } = {}) {
+function mount(doc: string, options: { withHost?: boolean; author?: string; cast?: "desk"; host?: TexInNoteHost } = {}) {
   const parent = document.createElement("div");
   if (options.cast !== undefined) parent.setAttribute("data-cast", options.cast);
   document.body.append(parent);
@@ -102,7 +102,7 @@ function mount(doc: string, options: { withHost?: boolean; author?: string; cast
   const askTex = commentSent.of((v, sent) => {
     if (v.state.facet(texInNoteHost) !== null && shouldAskTex(sent.before, sent.body)) startTexRun(v, sent.thread, sent.body);
   });
-  const extensions = [comments({ author: () => author }), texRuns, popover, seltool, askTex, ...(withHost ? [texInNoteHost.of(host)] : [])];
+  const extensions = [comments({ author: () => author }), texRuns, popover, seltool, askTex, ...(withHost ? [texInNoteHost.of(options.host ?? host)] : [])];
   const view = new EditorView({ parent, state: EditorState.create({ doc, extensions }) });
   views.push(view);
   const card = () => view.scrollDOM.querySelector<HTMLElement>(".cm-cw");
@@ -276,6 +276,48 @@ describe("the popover", () => {
     type("does this match the brief?");
     expect(send.disabled).toBe(false);
     expect(line.hidden).toBe(true);
+  });
+
+  test("a name nobody here has is said to be nobody's, while it is typed and once it is", async () => {
+    let known = false;
+    const unreached = jest.fn(async (names: readonly string[]) => new Set(names));
+    const { view, card, type } = mount(WITH_TEX, { host: { ...host, peopleKnown: () => known, unreached } });
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const menu = card()!.querySelector<HTMLElement>(".cm-mention")!;
+    const line = card()!.querySelector<HTMLElement>(".cm-refusal")!;
+    // Before everyone is known, a missing name is not said to be missing.
+    type("@steve");
+    expect(menu.hidden).toBe(true);
+    known = true;
+    type("@steve");
+    expect(menu.textContent).toBe("No one called “steve” in this workspace");
+    expect(unreached).not.toHaveBeenCalled();
+    type("@steve can you look");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(menu.hidden).toBe(true);
+    expect(line.textContent).toBe("@steve doesn't match anyone here, so no one will be told.");
+    // Said, not refused: the comment still sends, and the name is asked about once.
+    expect(card()!.querySelector<HTMLButtonElement>(".cm-send")!.disabled).toBe(false);
+    type("@steve can you look?");
+    expect(unreached).toHaveBeenCalledTimes(1);
+    type("@tess can you look?");
+    expect(line.hidden).toBe(true);
+  });
+
+  test("people who land while a name is being typed are offered at once", () => {
+    let people = host.people().slice(0, 1);
+    const heard: (() => boolean)[] = [];
+    const { view, card, type } = mount(WITH_TEX, { host: { ...host, people: () => people, onPeople: (listener) => void heard.push(listener) } });
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const menu = card()!.querySelector<HTMLElement>(".cm-mention")!;
+    type("@steve");
+    expect(menu.hidden).toBe(true);
+    people = [...people, { handle: "@steve-jobs", name: "Steve Jobs", kind: "bot" }];
+    expect(heard.map((listener) => listener())).toContain(true);
+    expect(menu.textContent).toBe("Steve Jobs");
+    view.dispatch({ effects: setActiveThread.of(null) });
+    expect(heard.every((listener) => !listener())).toBe(true);
   });
 
   test("a delegate's reply reads as the bot, for the person", () => {

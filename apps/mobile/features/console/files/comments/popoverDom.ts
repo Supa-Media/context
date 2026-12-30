@@ -15,8 +15,8 @@ import type { CommentEvent, CommentThread } from "@context/shared/src/comments.c
 import { authorShown, avatar, button, el, report as reportTo } from "./dom";
 import { drawnIcon, drawnStrokes } from "../drawnIcon";
 import { resolvedBy } from "./model";
-import { delegateLabel } from "./mentions";
-import { mentionMenu, refusal } from "./mentionMenu";
+import { delegateLabel, mentionQuery } from "./mentions";
+import { mentionCast, mentionMenu, refusal, type MentionCast } from "./mentionMenu";
 import { TEX_AUTHOR, type Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import type { TexRunLive } from "./tex/runner";
@@ -69,6 +69,8 @@ export interface CardModel {
   /** Whether Tex is in this note (its button and its name in the menu). */
   tex: boolean;
   people: Mentionable[];
+  /** The same people, live, and who a tag reaches; left out where a comment tells nobody (a sheet's cell). */
+  cast?: MentionCast;
   /** A run going in this thread, or null. */
   run: TexRunLive | null;
   /** Per event of `thread.events`: the Tex message's state, or null. */
@@ -293,7 +295,8 @@ function composer(
   actions: CardActions,
   report: (error: string | null) => void,
 ): { menu: HTMLElement; box: HTMLElement; input: HTMLInputElement } {
-  const mentions = mentionMenu(model.people, model.tex, (name) => pick(name));
+  const cast = model.cast ?? mentionCast(null, model.people);
+  const mentions = mentionMenu(cast, model.tex, (name) => pick(name));
   const menu = mentions.menu;
 
   const box = el("div", "cm-cwbox");
@@ -316,7 +319,7 @@ function composer(
   mic.addEventListener("mousedown", (event) => event.preventDefault());
   const engine = createMessageDictation();
   mic.hidden = !engine.available;
-  const refused = refusal(model.people, input, model.draft && model.asks === true);
+  const refused = refusal(cast, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");
   field.append(refused.mirror, input);
   box.append(field, mic, send);
@@ -324,7 +327,7 @@ function composer(
   const sync = () => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
+    mentions.show(mentionQuery(value.slice(0, caret)));
     // A mention of someone who can't open the note keeps Send off until it is taken out (the gateway refuses it too).
     const blocked = refused.check(value, mentions.open);
     send.disabled = !value.trim() || model.run !== null || blocked;
@@ -332,7 +335,7 @@ function composer(
   const pick = (name: string) => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    const before = value.slice(0, caret).replace(/@\w*$/, `@${name} `);
+    const before = value.slice(0, caret).replace(/@[\w.-]*$/, `@${name} `);
     input.value = before + value.slice(caret);
     input.focus({ preventScroll: true });
     input.setSelectionRange(before.length, before.length);

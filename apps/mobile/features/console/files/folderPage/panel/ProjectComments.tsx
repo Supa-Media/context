@@ -21,7 +21,7 @@ import { personName } from "../../../mailPage/commentInbox";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
 import { askLine, mayResolve, NO_ONE_TAGGED, untagged } from "../../comments/askState";
 import { whenLabel } from "../../comments/model";
-import { delegateLabel, filterRows, mentionRows, stepActive, type MentionRow } from "../../comments/mentions";
+import { delegateLabel, filterRows, mentionRows, noMatch, stepActive, type MentionRow } from "../../comments/mentions";
 import type { Mentionable } from "../../comments/tex/contract";
 import type { FolderListSource } from "../../listBlock/model";
 import { useMentionables } from "../../comments/tex/useTexInNote";
@@ -56,6 +56,8 @@ export interface ProjectCommentsProps {
   moderator: boolean;
   /** The people and bots a comment may @mention (`useMentionables`). */
   people: readonly Mentionable[];
+  /** Whether `people` is everyone here, so a name nobody has can be said to be nobody's. */
+  known: boolean;
   /** The face an author is drawn with (`faceFor`). */
   faceOf: (author: string) => Face;
   /** A phone: touch-sized rows and words. */
@@ -96,11 +98,11 @@ export function ProjectCommentsFor({
   owners: readonly string[];
 }) {
   const found = useMentionables(host.members, source);
-  const people = useMemo(() => (host.bots === undefined ? found : [...found, ...host.bots]), [found, host.bots]);
-  return <ProjectComments path={path} io={host.io} me={host.me} moderator={host.moderator === true} people={people} faceOf={faceOf} phone={phone} owners={owners} />;
+  const people = useMemo(() => (host.bots === undefined ? found.people : [...found.people, ...host.bots]), [found.people, host.bots]);
+  return <ProjectComments path={path} io={host.io} me={host.me} moderator={host.moderator === true} people={people} known={found.known} faceOf={faceOf} phone={phone} owners={owners} />;
 }
 
-export function ProjectComments({ path, io, me, moderator, people, faceOf, phone, owners }: ProjectCommentsProps) {
+export function ProjectComments({ path, io, me, moderator, people, known, faceOf, phone, owners }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
   const windowWidth = useWindowDimensions().width;
   const [note, setNote] = useState<NoteState | null>(null);
@@ -342,6 +344,7 @@ export function ProjectComments({ path, io, me, moderator, people, faceOf, phone
           />
           <MentionPicks
             rows={shown}
+            none={typing !== null && known && /[\w-]$/.test(typing.query) ? noMatch(typing.query) : null}
             active={pick}
             onPick={pickRow}
             faceOf={faceOf}

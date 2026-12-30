@@ -322,6 +322,9 @@ export function forwardingHost(read: () => TexInNoteHost | null | undefined): Te
     },
     note: () => read()?.note() ?? null,
     people: () => read()?.people() ?? [],
+    peopleKnown: () => read()?.peopleKnown?.() ?? false,
+    onPeople: (listener) => read()?.onPeople?.(listener),
+    unreached: (names) => read()?.unreached?.(names) ?? Promise.resolve(null),
     onRunDone: (runId) => read()?.onRunDone?.(runId),
     onRunning: (running) => read()?.onRunning?.(running),
   };

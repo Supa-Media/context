@@ -5,13 +5,16 @@
  * and Enter pick. And the write-time refusal under the box: a mention typed by hand of someone who can't open the
  * note is underlined, the line names them, and Send stays off until it is taken out.
  *
+ * A name nobody here has is never met with silence (Dev2, 2026-12-30: "how else will i know im mentioning the right
+ * person"): the list says so while it is typed, and the line under the box once it is, asked of the comments door.
+ *
  * DOM with `createElement` and `textContent` only (`dom.ts`): every name here came from a note or a card.
  */
 
 import { NO_ONE_TAGGED, untagged } from "./askState";
 import { avatar, el } from "./dom";
-import { filterRows, mentionRows, refusalCopy, refusedMentions, stepActive, type MentionRow } from "./mentions";
-import type { Mentionable } from "./tex/contract";
+import { filterRows, mentionQuery, mentionRows, noMatch, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy, type MentionRow } from "./mentions";
+import type { Mentionable, TexInNoteHost } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import { isComposing } from "../../../engine/composing";
 
@@ -39,6 +42,46 @@ const routeGlyph = () => glyph(["M5 12h14", "M13 6l6 6-6 6"]);
 /** The locked row's padlock. */
 const lockGlyph = () => glyph(["M7 11V8a5 5 0 0 1 10 0v3", "M5 11h14v10H5z"]);
 
+/** Who the list offers, read again at every key: the note's host where there is one, else the people a card was given. */
+export interface MentionCast {
+  people(): readonly Mentionable[];
+  /** Whether that is everyone, so a name missing from it can be said to be missing. */
+  known(): boolean;
+  onPeople(listener: () => boolean): void;
+  unreached(names: readonly string[]): Promise<ReadonlySet<string> | null>;
+}
+
+export function mentionCast(host: TexInNoteHost | null, people: readonly Mentionable[] = []): MentionCast {
+  return {
+    people: () => host?.people() ?? people,
+    known: () => host?.peopleKnown?.() ?? false,
+    onPeople: (listener) => host?.onPeople?.(listener),
+    unreached: (names) => host?.unreached?.(names) ?? Promise.resolve(null),
+  };
+}
+
+/**
+ * The names in a box that reach nobody, asked once each as they are finished. `changed` hears of an answer that found
+ * one. Where the door can't say, nothing is said.
+ */
+function unreachedIn(cast: MentionCast, changed: () => void): (value: string, caret: number) => string[] {
+  const asked = new Set<string>();
+  const none = new Set<string>();
+  return (value, caret) => {
+    const names = unlistedMentions(value, cast.people(), caret);
+    const fresh = names.filter((name) => !asked.has(name));
+    if (fresh.length > 0) {
+      for (const name of fresh) asked.add(name);
+      void cast.unreached(fresh).then((found) => {
+        if (found === null || found.size === 0) return;
+        for (const name of found) none.add(name);
+        changed();
+      });
+    }
+    return names.filter((name) => none.has(name));
+  };
+}
+
 export interface MentionMenu {
   readonly menu: HTMLElement;
   /** Show the rows for a typed `@query`, or hide the list for null. */
@@ -52,14 +95,15 @@ export interface MentionMenu {
   readonly open: boolean;
 }
 
-export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick: (name: string) => void): MentionMenu {
+export function mentionMenu(cast: MentionCast, tex: boolean, onPick: (name: string) => void): MentionMenu {
   const menu = el("div", "cm-mention");
   menu.setAttribute("role", "listbox");
   menu.setAttribute("aria-label", "Mention");
   menu.hidden = true;
-  const all = mentionRows(people, tex);
   let rows: MentionRow[] = [];
   let at = -1;
+  /** What is typed after the @ now, or null while the list is away. */
+  let typed: string | null = null;
   const nodes: HTMLElement[] = [];
 
   const draw = () => {
@@ -71,6 +115,11 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
   const build = () => {
     menu.replaceChildren();
     nodes.length = 0;
+    if (rows.length === 0) {
+      const none = el("div", "cm-mopt cm-mopt-no cm-mopt-none", noMatch(typed ?? ""));
+      none.setAttribute("role", "status");
+      menu.append(none);
+    }
     for (const row of rows) {
       const node = el("button", row.disabled ? "cm-mopt cm-mopt-no" : "cm-mopt");
       node.type = "button";
@@ -93,23 +142,34 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
     }
   };
 
+  const show = (query: string | null) => {
+    typed = query;
+    if (query === null) {
+      menu.hidden = true;
+      return;
+    }
+    rows = filterRows(mentionRows(cast.people(), tex), query);
+    // Nobody by that name is said only once everyone here is known: an absence is a claim.
+    menu.hidden = rows.length === 0 && (query === "" || !cast.known());
+    build();
+    at = stepActive(rows, -1, 1);
+    draw();
+  };
+  // People who land while a name is being typed are offered then, not at the next key.
+  cast.onPeople(() => {
+    if (!menu.isConnected) return false;
+    if (typed !== null) show(typed);
+    return true;
+  });
+
   return {
     menu,
     get open() {
       return !menu.hidden;
     },
-    show(query) {
-      if (query === null || all.length === 0) {
-        menu.hidden = true;
-        return;
-      }
-      rows = filterRows(all, query);
-      menu.hidden = rows.length === 0;
-      build();
-      at = stepActive(rows, -1, 1);
-      draw();
-    },
+    show,
     hide() {
+      typed = null;
       menu.hidden = true;
     },
     move(step) {
@@ -129,7 +189,7 @@ export function mentionMenu(people: readonly Mentionable[], tex: boolean, onPick
  * `check(value)` redraws both and answers whether anything is refused; while somebody is being picked it does not say yet
  * that nobody is tagged.
  */
-export function refusal(people: readonly Mentionable[], input: HTMLInputElement, starts = false): { line: HTMLElement; mirror: HTMLElement; check(value: string, picking?: boolean): boolean } {
+export function refusal(cast: MentionCast, input: HTMLInputElement, starts = false): { line: HTMLElement; mirror: HTMLElement; check(value: string, picking?: boolean): boolean } {
   const line = el("div", "cm-cmt-problem cm-refusal");
   line.setAttribute("role", "status");
   line.hidden = true;
@@ -138,24 +198,27 @@ export function refusal(people: readonly Mentionable[], input: HTMLInputElement,
   input.addEventListener("scroll", () => {
     mirror.style.transform = `translateX(${-input.scrollLeft}px)`;
   });
-  return {
-    line,
-    mirror,
-    check(value, picking = false) {
-      const names = refusedMentions(value, people);
-      const copy = refusalCopy(names);
-      fillLine(line, copy, starts && !picking && untagged(value));
-      mirror.replaceChildren(...mirrorNodes(value, people, names.length > 0));
-      return copy !== null;
-    },
+  let wasPicking = false;
+  const check = (value: string, picking = false) => {
+    wasPicking = picking;
+    const people = cast.people();
+    const names = refusedMentions(value, people);
+    const copy = refusalCopy(names);
+    fillLine(line, copy, unreached(value, input.selectionStart ?? value.length), starts && !picking && untagged(value));
+    mirror.replaceChildren(...mirrorNodes(value, people, names.length > 0));
+    return copy !== null;
   };
+  const unreached = unreachedIn(cast, () => check(input.value, wasPicking));
+  return { line, mirror, check };
 }
 
-/** The line under a box: who can't open the note, else that a new comment asks nobody, else nothing. */
-function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, asksNobody: boolean) {
+/** The line under a box: who can't open the note, else the tags that reach nobody, else that a new comment asks nobody, else nothing. */
+function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, unreached: readonly string[], asksNobody: boolean) {
+  const nobody = unreachedCopy(unreached);
   line.replaceChildren();
-  line.hidden = copy === null && !asksNobody;
+  line.hidden = copy === null && nobody === null && !asksNobody;
   if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
+  else if (nobody !== null) line.append(document.createTextNode(nobody));
   else if (asksNobody) line.append(el("span", "cm-refusal-hint", NO_ONE_TAGGED));
 }
 
@@ -182,11 +245,11 @@ function mirrorNodes(value: string, people: readonly Mentionable[], any: boolean
  */
 export function sheetMentions(
   input: HTMLTextAreaElement,
-  people: readonly Mentionable[],
+  cast: MentionCast,
   tex: boolean,
   starts = false,
 ): { menu: HTMLElement; line: HTMLElement; blocked(): boolean } {
-  const mentions = mentionMenu(people, tex, (name) => pick(name));
+  const mentions = mentionMenu(cast, tex, (name) => pick(name));
   const line = el("div", "cm-cmt-problem cm-refusal");
   line.setAttribute("role", "status");
   line.hidden = true;
@@ -194,15 +257,16 @@ export function sheetMentions(
   const sync = (picking = true) => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    if (picking) mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
-    const copy = refusalCopy(refusedMentions(value, people));
+    if (picking) mentions.show(mentionQuery(value.slice(0, caret)));
+    const copy = refusalCopy(refusedMentions(value, cast.people()));
     refused = copy !== null;
-    fillLine(line, copy, starts && !mentions.open && untagged(value));
+    fillLine(line, copy, unreached(value, caret), starts && !mentions.open && untagged(value));
   };
+  const unreached = unreachedIn(cast, () => sync(false));
   const pick = (name: string) => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    const before = value.slice(0, caret).replace(/@\w*$/, `@${name} `);
+    const before = value.slice(0, caret).replace(/@[\w.-]*$/, `@${name} `);
     input.value = before + value.slice(caret);
     input.focus({ preventScroll: true });
     input.setSelectionRange(before.length, before.length);

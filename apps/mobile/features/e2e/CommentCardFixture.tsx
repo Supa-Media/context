@@ -3,7 +3,7 @@
  * `/e2e-fixture?screen=comment-card`. The real card (`popoverDom.ts` `buildCard`) in the editor's own comment
  * stylesheet, on a thread with a delegate's reply, and a mention list of people whose cards name a delegate, a bot,
  * and one person who can't open the note; above it, the note's icon row with the Subscribe bell on. Type `@` in the
- * box to see the list, `@Ada ` for the refusal. Web only; nothing is written anywhere.
+ * box to see the list, `@Ada ` for the refusal, `@steve` for a name nobody here has. Web only; nothing is written anywhere.
  * `&waits=` draws a thread by who owes what (SUPA-493): `you`, `them`, `answered`, `accept`, or `draft`, a new comment.
  */
 
@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import { parseComments } from "@context/shared/src/comments.cjs";
 import { FrameIconButton } from "../app/appFrame/controls";
+import { mentionCast } from "../console/files/comments/mentionMenu";
 import { buildCard, type CardModel } from "../console/files/comments/popoverDom";
 import { commentStyles } from "../console/files/comments/styles";
 import { popoverStyles } from "../console/files/comments/popoverStyles";
@@ -53,16 +54,22 @@ const WAITS: Readonly<Record<string, { lines: readonly string[]; viewer: string 
 const waitsNow = () => new URLSearchParams(window.location.search).get("waits") ?? "";
 const noteOf = (waits: string) => (WAITS[waits] === undefined ? NOTE : NOTE.replace(/- 2026[\s\S]*?(?=\n```)/, WAITS[waits]!.lines.join("\n")));
 
+/** The gateway's part, pretended: the list is whole, and a tag nobody in it has reaches nobody. */
+const REACH: Pick<TexInNoteHost, "peopleKnown" | "unreached"> = {
+  peopleKnown: () => true,
+  unreached: async (names) => new Set(names.filter((name) => !PEOPLE.some((each) => each.handle === `@${name}`))),
+};
+const HOST: TexInNoteHost = { run: async function* () {}, runs: async () => [], note: () => null, people: () => PEOPLE, ...REACH };
+
 const noop = () => null;
 
 /** A phone: the note in the editor with the thread open in its bottom sheet (`sheet.ts`), the same list in it. */
 function mountSheet(root: HTMLElement, style: HTMLStyleElement) {
-  const host: TexInNoteHost = { run: async function* () {}, runs: async () => [], note: () => null, people: () => PEOPLE };
   const waits = waitsNow();
   const doc = noteOf(waits);
   const view = new EditorView({
     parent: root,
-    state: EditorState.create({ doc, extensions: [EditorView.lineWrapping, comments({ author: () => WAITS[waits]?.viewer ?? "@jon" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(host)] }),
+    state: EditorState.create({ doc, extensions: [EditorView.lineWrapping, comments({ author: () => WAITS[waits]?.viewer ?? "@jon" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(HOST)] }),
   });
   view.dispatch({ effects: waits === "draft" ? setDraft.of({ from: 0, to: 7 }) : setActiveThread.of("fw12") });
   return () => {
@@ -96,6 +103,7 @@ export function CommentCardFixture() {
       editable: true,
       tex: false,
       people: PEOPLE,
+      cast: mentionCast(HOST),
       run: null,
       texStates: (thread?.events ?? []).map(() => null),
       deletable: (thread?.events ?? []).map(() => false),

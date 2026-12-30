@@ -39,6 +39,7 @@ import { focusFromKeyboard } from "../../../design/focusModality";
 import { hasMargin } from "./model";
 import { marginColumn } from "./margin";
 import { buildCard, type CardActions, type CardModel } from "./popoverDom";
+import { mentionCast } from "./mentionMenu";
 import { TEX_AUTHOR, texInNoteHost } from "./tex/contract";
 import { keepPending, texMessageState, texRuns, undoPending } from "./tex/runner";
 
@@ -151,6 +152,7 @@ class Popover implements PluginValue {
       editable: canComment(state),
       tex: host !== null,
       people,
+      cast: mentionCast(host, people),
       run: thread && runs ? (runs.get(thread.id) ?? null) : null,
       texStates: thread
         ? thread.events.map((event, index) => (event.kind === "comment" && event.author === TEX_AUTHOR ? texMessageState(thread, index) : null))
