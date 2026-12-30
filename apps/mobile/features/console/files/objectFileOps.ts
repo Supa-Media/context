@@ -223,10 +223,10 @@ const ARCHIVE_REFUSALS: Refusals = {
   "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't archive this, because some people in the Archive can't open it. Ask an owner to archive it." },
   "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't archive this, because you can only view the folder it's in." },
   "409:archived": { code: "PATH_INVALID", message: "That is already in the archive." },
-  "409:no_archive": { code: "ARCHIVE_UNAVAILABLE", message: "This workspace has no archive folder. Move this to wherever you keep inactive material." },
+  "409:no_archive": { code: "ARCHIVE_UNAVAILABLE", message: "This workspace has no archive folder." },
   "403:archive_hidden": {
     code: "ARCHIVE_UNAVAILABLE",
-    message: "The Archive has not been shared with you. Ask the owner to share it, or move this somewhere you can both see.",
+    message: "The Archive has not been shared with you. Ask an owner to archive it.",
   },
 };
 

@@ -220,17 +220,13 @@ export function useFileActions(deps: FileActionsDeps) {
   const copyEntryAction = useAction(api.functions.files.copyEntry);
   const copyEntry = useCallback<typeof copyEntryAction>(
     (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }).then((moved) => moved ?? copyEntryAction(args))
-        : copyEntryAction(args),
+      objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }).then((moved) => moved ?? copyEntryAction(args)),
     [copyEntryAction, objectMoves],
   );
   const duplicateEntryAction = useAction(api.functions.files.duplicateEntry);
   const duplicateEntry = useCallback<typeof duplicateEntryAction>(
     (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.duplicate(args.workspaceId, { path: args.path }).then((moved) => moved ?? duplicateEntryAction(args))
-        : duplicateEntryAction(args),
+      objectMoves.duplicate(args.workspaceId, { path: args.path }).then((moved) => moved ?? duplicateEntryAction(args)),
     [duplicateEntryAction, objectMoves],
   );
   // Archive, trash and restore are moves too: the answer says where the folder went.

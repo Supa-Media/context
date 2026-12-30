@@ -23,7 +23,7 @@ export async function throughObject<T>(
     return await otherwise();
   } catch (error) {
     if (unanswered && toFileError(error).code === "FILE_NOT_FOUND") {
-      throw new ConvexError({ code: "UNKNOWN", message: "That did not go through. Try again in a moment." });
+      throw new ConvexError({ code: "UNKNOWN", message: "That did not work. Try again." });
     }
     throw error;
   }
