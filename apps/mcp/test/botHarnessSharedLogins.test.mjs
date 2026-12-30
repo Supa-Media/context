@@ -593,3 +593,18 @@ test("API-key status does not read the shared environment under the flag", async
   const google = await app({ op: "status", bot: "ledger", harness: "antigravity" });
   assert.equal(google.status, 200, JSON.stringify(google.body));
 });
+
+test("subscription cards keep a saved key-backed claude_model for previous under the flag", async () => {
+  const { app } = await world({ card: cardOf("harness: codex", "model: gpt-5.4", "claude_model: z-ai/glm-5.4", "claude_billing: openrouter-key") });
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.equal(status.previous, "z-ai/glm-5.4");
+  const google = await world({ card: cardOf("harness: antigravity", "model: gemini-4-neon-medium", "claude_model: deepseek/deepseek-v4.1-flash-1214", "claude_billing: openrouter-key") });
+  const googleStatus = (await google.app({ op: "status", bot: "ledger", harness: "antigravity" })).body;
+  assert.equal(googleStatus.previous, "deepseek/deepseek-v4.1-flash-1214");
+});
+
+test("with the flag off, a Codex card without claude_model still has no previous Claude model", async () => {
+  const { app } = await world({ card: cardOf("harness: codex", "model: gpt-5.4"), flags: [] });
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.equal(status.previous, undefined);
+});

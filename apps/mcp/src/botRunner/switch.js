@@ -13,13 +13,13 @@ import { environmentLoginState, ownSignInPresent } from "./environmentSignIns.js
 import {
   PROVIDER_BY_HARNESS,
   chooseFor,
-  claudeModelFor,
   clearSharedProbe,
   environmentOfCard,
   loginsOf,
   movesOldMainToBackup,
   previewTest,
   probeLoginState,
+  previousClaudeFor,
   readSharedProbe,
   sameLoginState,
   saveSharedProbe,
@@ -116,8 +116,8 @@ export async function switchAct(ask, store, session, env, card, person) {
   const prior = current.harness==="antigravity" && !entry ?
     (await accounts(store,bot)).find(e=>e.meta.antigravity.ref===p.antigravity_account) : null;
   const connected = !!entry && !entry.meta.codex.off;
-  const previous = current.billing === shared.CLAUDE_SIGN_IN
-    ? claudeModelFor(p)
+  const previous = flagOn
+    ? previousClaudeFor(p)
     : current.harness !== "claude-code" ? p.claude_model : current.model;
   const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
   if (op === "status") {

@@ -157,6 +157,18 @@ export function claudeModelFor(props) {
   return DEFAULT_CLAUDE_FALLBACK_MODEL;
 }
 
+/**
+ * The Claude model a status answer reports as `previous`: today's saved claude_model (including a key-backed
+ * OpenRouter or DeepSeek model) unless this subscription card has none yet, where the Claude backup/default applies.
+ */
+export function previousClaudeFor(props) {
+  const current = runSettings(props);
+  const saved = typeof props?.claude_model === "string" && props.claude_model !== "" ? props.claude_model : null;
+  if (current.billing !== CLAUDE_SIGN_IN) return current.harness !== "claude-code" ? props.claude_model : current.model;
+  if (current.harness === "claude-code") return current.model;
+  return saved ?? claudeModelFor(props);
+}
+
 function targetSettings(props, harness, model) {
   const current = runSettings(props);
   const chosen = typeof model === "string" && model !== ""

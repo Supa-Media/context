@@ -12,8 +12,8 @@ import { callRunner } from "./runnerClient.js";
 import { accounts, profile, saveAccount, updateAccount } from "./agyVault.js";
 import { environmentLoginState } from "./environmentSignIns.js";
 import {
-  chooseFor, claudeModelFor, clearSharedProbe, environmentOfCard, fallbackListAfter, loginsOf, movesOldMainToBackup, previewTest,
-  probeLoginState, readSharedProbe, sameLoginState, saveSharedProbe, sharedHarnessOn, sharedProbeOf, sharedRefusalWords, sharedStatusOf, switchedCardFor,
+  chooseFor, clearSharedProbe, environmentOfCard, fallbackListAfter, loginsOf, movesOldMainToBackup, previewTest,
+  previousClaudeFor, probeLoginState, readSharedProbe, sameLoginState, saveSharedProbe, sharedHarnessOn, sharedProbeOf, sharedRefusalWords, sharedStatusOf, switchedCardFor,
 } from "./sharedHarness.js";
 
 async function hookState(store, bot) {
@@ -247,7 +247,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       accountRef: account?.ref,
       models: account?.models,
       quota: account?.quota,
-      previous: current.billing === shared.CLAUDE_SIGN_IN ? claudeModelFor(p) : p.claude_model,
+      previous: flagOn ? previousClaudeFor(p) : p.claude_model,
       ...extra,
     });
   }
