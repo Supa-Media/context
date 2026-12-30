@@ -180,6 +180,27 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     return stamp;
   }
 
+  function derive(note, found) {
+    const text = new TextDecoder().decode(found.body);
+    const props = propsOf(text);
+    // An encrypted note's links are inside its ciphertext: none kept, which is what a rewrite does with it too.
+    const plain = indexableText(text);
+    // A first save can precede its tree row. Cache the fields now, but leave
+    // the shared etag stale until we can resolve links against the real path.
+    const links = note.path ? linkRowsOf(note.path, plain) : [];
+    const json = props === null ? null : JSON.stringify(props);
+    const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
+    return { props, plain, links, json, whole };
+  }
+
+  // A preview uses the same completeness rules as a repair, without updating the cache.
+  function preview(note) {
+    const found = objects.get(note.key, {});
+    if (!found?.body || found.etag !== note.etag) return null;
+    const { whole, props } = derive(note, found);
+    return whole ? props : null;
+  }
+
   /** Read one note's text and keep what it says. */
   function read(note, saved, repair) {
     const found = saved === undefined ? objects.get(note.key, {}) : saved;
@@ -197,20 +218,12 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
       sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);
       return;
     }
-    const text = new TextDecoder().decode(found.body);
-    const props = propsOf(text);
-    // An encrypted note's links are inside its ciphertext: none kept, which is what a rewrite does with it too.
-    const plain = indexableText(text);
-    // A first save can precede its tree row. Cache the fields now, but leave
-    // the shared etag stale until we can resolve links against the real path.
-    const links = note.path ? linkRowsOf(note.path, plain) : [];
+    const { props, plain, links, json, whole } = derive(note, found);
     // Reserve the entire replacement before changing anything. The next
     // query can restart at this note without observing a partial repair.
     if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) return;
     markStale();
     const place = note.path && holdsRelativeLink(plain) ? note.path : null;
-    const json = props === null ? null : JSON.stringify(props);
-    const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
     const version = note.path ? found.etag : "";
     const stamp = keepLinks(note.key, links.slice(0, LINK_ROWS), version, place, previous);
     sql.exec(
@@ -310,7 +323,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, index, sheets, table, root: projectsRoot }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, index, sheets, table, root: projectsRoot }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).

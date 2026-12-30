@@ -137,6 +137,7 @@ test("the backfill numbers every project with no id, oldest first, and logs its 
 test("the backfill numbers above every id already written", async () => {
   const store = await seededBackfill();
   await fillProjectIdsPage(store);
+  assert.equal(store.asks.find(ask => ask.ask === "projectIds").purpose, "backfill");
   const nexts = store.asks.filter((ask) => ask.ask === "projectIdNext");
   assert.ok(nexts.length === 3 && nexts.every((ask) => ask.floor === 7));
 });
@@ -155,6 +156,7 @@ test("a dry run counts and writes nothing; duplicates are named", async () => {
   await store.put("projects/quick.md", "---\nid: OLD-7\nstatus: done\n---\n# Quick, a copy\n");
   const before = new Map([...store.objects].map(([key, value]) => [key, value.text]));
   const page = await fillProjectIdsPage(store, { dryRun: true });
+  assert.deepEqual(store.asks.map(ask => [ask.ask, ask.purpose]), [["projectIds", "preview"]]);
   assert.deepEqual(page, { served: true, total: 4, had: 2, numbered: 0, skipped: 0, left: 2, duplicates: 1, first: null, last: null });
   assert.deepEqual(new Map([...store.objects].map(([key, value]) => [key, value.text])), before);
 });
@@ -283,4 +285,30 @@ test("project_ids with a path makes that one note a project, wherever it sits", 
   assert.equal(again.content[0].text, "areas/finance/budget.md is already a project: SUPA-1.");
   assert.equal((await toolProjectIds(store, "private", { path: "areas/finance/missing.md" }, [], new Map())).isError, true);
   assert.equal((await toolProjectIds(store, "team", { path: "areas/finance/budget.md" }, [], new Map())).isError, true);
+});
+
+test("a one-note request cannot start a workspace pass or write during a dry run", async () => {
+  const path = "projects/menu/about.md";
+  for (const flags of [{ dry_run: true }, { lifecycles: true }, { dry_run: true, lifecycles: true }]) {
+    const store = await seededBackfill();
+    const before = structuredClone(store.objects);
+    let reads = 0;
+    const get = store.get;
+    store.get = key => { reads++; return get(key); };
+    const result = await toolProjectIds(store, "private", { path, ...flags }, [], new Map());
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Leave out path/);
+    assert.equal(reads, 0);
+    assert.deepEqual(store.asks, []);
+    assert.deepEqual(store.objects, before);
+  }
+});
+
+test("lifecycle passes request only the project list, with a read-only preview for dry runs", async () => {
+  const store = memoryStore();
+  for (const dry_run of [true, false]) {
+    const result = await toolProjectIds(store, "private", { lifecycles: true, dry_run }, [], new Map());
+    assert.ok(!result.isError);
+  }
+  assert.deepEqual(store.asks.map(ask => [ask.ask, ask.purpose]), [["projectIds", "preview"], ["projectIds", "list"]]);
 });

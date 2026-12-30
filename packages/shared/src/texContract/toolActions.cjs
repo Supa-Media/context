@@ -147,7 +147,9 @@ const ACTIONS = {
         "Writes projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv; never overwrites a project already there.",
       take: (call) => {
         const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
-        const slug = typeof args.slug === "string" ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/about\.md$/, "") : "";
+        const slug = typeof args.slug === "string"
+          ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/(?:about|overview|index|readme)\.md$/, "").replace(/\.md$/, "")
+          : "";
         // write_note's path is required; the handler names the real path from the slug and the workspace's projects folder.
         return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
       },
@@ -246,7 +248,7 @@ const ACTIONS = {
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
-    project_ids: { tool: "project_ids", summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts; path gives one note its id, making it a project (owner only).", take: plain },
+    project_ids: { tool: "project_ids", summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts without writing. Use path alone to give one note its id, making it a project (owner only).", take: plain },
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
