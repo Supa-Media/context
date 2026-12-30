@@ -23,13 +23,17 @@ The folder page, the org chart and a bot's panel used to import about forty
 names from the Projects screens. They now call one contract in three parts,
 `packages/sdk/folder/app.d.ts`, and the only console files that name Projects'
 screens are `appReads.ts`, `appItems.ts` and `appViews.ts` in
-`folderPage/appHost/`.
+`folderPage/appHost/`. One file there still borrows a request from the old
+Projects folder (`lifecycleNoInbox.ts`), which has to become an SDK action
+before that folder goes.
 
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
   screen, and the screens import the reads, so the modules would load in a loop.
-- **The host makes every write.** The app is handed the page's own write, with
-  its Undo and its refusal. It gets no way to write a note itself.
+- **The host makes the page's writes.** The app is handed them with their Undo
+  and their refusal. One write is the app's own: a project's panel saves its
+  lifecycle sheet through `SheetHost`, as the reader. It can name any path the
+  reader may change, so this is a convenience and not a permission boundary.
 - **The org chart and the people on it are lent.** They belong to Organization,
   so each is optional and Projects works by titles without them.
 - **What only Projects needs stays in Projects**: lifecycle sheets, ranks,

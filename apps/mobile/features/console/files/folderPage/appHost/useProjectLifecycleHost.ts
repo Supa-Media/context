@@ -13,7 +13,7 @@ import { MCP_ENDPOINT } from "../../../placeholderData";
 import { selectedContext } from "../../../types";
 import { useReadNote } from "../../useReadNote";
 import { useWriteNote } from "../../useWriteNote";
-import { askNoInbox, lifecycleUnknownUrl } from "./lifecycleNoInbox";
+import { askNoInbox, lifecycleUnknownUrl } from "../projects/lifecycleNoInbox";
 import type { SheetHost } from "@context/sdk/folder";
 
 export function useProjectLifecycleHost(

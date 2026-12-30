@@ -68,7 +68,7 @@ The [contract](screens/index.d.ts) lists what is there. The host supplies the co
 
 ### Draw a folder
 
-An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes every write and passes what the app may use. The org chart and the people on it are optional, and the page must work without them.
+An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes the page's writes and passes what the app may use. The one save an app makes itself is a row's sheet, as the reader, through the `SheetHost` it is lent. The org chart and the people on it are optional, and the page must work without them.
 
 The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
 

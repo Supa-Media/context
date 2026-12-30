@@ -1,6 +1,6 @@
 /**
- * What an app adds to a folder it has a job in. The host draws the page and makes every write; it calls these and never
- * imports the app. Three parts, because a host loads them at different times: what a read needs (`FolderAppReads`), what
+ * What an app adds to a folder it has a job in. The host draws the page and calls these; it never imports the app. The host
+ * makes the page's writes, except that a row's panel is lent the reader's own way to save a sheet (`SheetHost`). Three parts, because a host loads them at different times: what a read needs (`FolderAppReads`), what
  * other pages say of the app's items (`FolderAppItems`), and the folder page's views (`FolderAppViews`).
  *
  * With the app removed or switched off, the folder is its ordinary files.
@@ -52,7 +52,7 @@ export interface NoInbox {
   readonly step: string;
   readonly name: string;
 }
-/** Reads and writes a row's sheet as the reader. */
+/** Reads and writes a row's sheet as the reader, who can already open and change it. The path is the app's to name: nothing here holds it to the row. */
 export interface SheetHost {
   readonly io: {
     read(path: string): Promise<{ text: string; etag: string }>;
@@ -74,7 +74,7 @@ export interface AppPage {
   /** The app's notes from outside the folder, and whether they have been read. */
   readonly listed: readonly ListNote[];
   readonly listedKnown: boolean;
-  /** Whether the page is drawn by places (`Places`) in place of the List; false until `placesKnown` says there are none. */
+  /** Whether the page is drawn by places (`Places`) in place of the List; true while they are still being asked for, and false once `placesKnown` says there are none. */
   readonly byPlace: boolean;
   readonly placesKnown: boolean;
   /** Where the org chart says the Areas folder is; absent without one. */
