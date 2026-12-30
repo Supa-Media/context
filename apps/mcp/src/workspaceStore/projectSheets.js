@@ -230,7 +230,7 @@ export function projectSheets({ sql, now = Date.now }) {
     const found = new Map();
     for (const row of all(
       sql.exec(
-        "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
+        "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, substr(s.steps, 1, 32) AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
         JSON.stringify(paths),
       ),
     )) {

@@ -560,7 +560,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
         if (fields.ask === "queryNotes" && store.sdkBudget) {
-          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, () => answerFacts(store, fields))));
+          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, () => answerFacts(store, fields), fields.query)));
         }
         return Response.json(await settledAnswer(store, () => answerFacts(store, fields)));
       case "ws.orient.survey":
@@ -633,7 +633,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.tree":
         if (op === "ws.rows.manifest" && fields.queryStamp === true && store.sdkBudget) {
           return Response.json(await settledAnswer(store, () => store.sdkBudget.query("manifest", fields.surface,
-            () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)))));
+            () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields)));
         }
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));

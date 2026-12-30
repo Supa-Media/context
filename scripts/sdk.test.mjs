@@ -80,6 +80,8 @@ test("MCP write.save takes the SDK patch with a live etag through the same grant
   assert.ok(version, first);
   const unchanged = await callToolForSession(propertyEdit.mcp(path, version, [["status", "active"]]), store, editor);
   assert.match(unchanged.content[0].text, /nothing would change/);
+  assert.equal(unchanged.structuredContent?.unchanged, true);
+  assert.ok(!unchanged.isError);
   assert.equal((await read()).content[0].text, first);
   const cmd = propertyEdit.mcp(path, version, [["status", "done"]]);
   assert.ok((await callToolForSession(cmd, store, reader)).isError);
@@ -228,4 +230,10 @@ test("a repeated SDK patch preserves the Markdown bytes, including scalar quotes
   });
   assert.ok(propertyEdit.apply("---\nstatus: done # keep\n---", [["status", "done"]]).error);
   assert.ok(propertyEdit.apply(before, [["people", "Ana"]]).error);
+});
+
+test("strict website values that must be bare still normalize on an edit", () => {
+  const input = '---\ndraft: "false"\nnav: "3"\nbase: on\n---\nBody';
+  assert.deepEqual(propertyEdit.apply(input, [["draft", "false"], ["nav", "3"], ["base", "on"]]),
+    { text: "---\ndraft: false\nnav: 3\nbase: on\n---\nBody" });
 });

@@ -82,3 +82,17 @@ test("a missing row counter cannot change a committed receipt", async () => {
     return "saved";
   })), "saved");
 });
+
+test("cost points contain only fixed labels, and changing apps cannot reset the shared budget", async () => {
+  const { workspaceBudget } = await import("../src/workspaceStore/sdkBudget.js");
+  const points = [];
+  const meter = meteredSql({ exec: () => ({ rowsRead: 400000, rowsWritten: 0 }) });
+  const budget = workspaceBudget(meter, { CALL_COUNTS: { writeDataPoint: p => points.push(p) } }, { id: "opaque" });
+  budget.query("facts", "app", () => meter.sql.exec("lookup"), { app: "bots", where: { name: "private" } });
+  budget.query("facts", "mcp", assert.fail, { app: "private", aggregate: { op: "count" } });
+  assert.deepEqual(points.map(p => p.blobs), [
+    ["sdk", "facts", "app", "admitted", "bots", "query"],
+    ["sdk", "facts", "mcp", "denied", "unknown", "aggregate"],
+  ]);
+  assert.deepEqual(points[0].doubles, [1, 400000, 0, 1, 1]);
+});

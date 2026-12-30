@@ -1,3 +1,4 @@
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { decodeSegment, normalizePath } from "@context/shared/src/texContract/notePath.cjs";
 import { dataClient } from "./dataClient.js";
 
@@ -9,6 +10,8 @@ const field = key => typeof key === "string" && key.length <= 128 && key.trim().
 const scalar = v => (typeof v === "string" && v.length <= 512) || Number.isFinite(v) || typeof v === "boolean";
 const valid = (ok, message) => { if (!ok) throw new TypeError(message); };
 const operators = new Set(["eq", "ne", "lt", "lte", "gt", "gte", "contains", "exists"]);
+// A diagnostic hint only. Never used for access, query identity or quotas.
+export const queryApps = Object.freeze(["projects", "areas", "bots", "organization", "mail", "meetings", "tex", "calendar", "tables"]);
 const aggregates = ["count", "sum", "min", "max", "avg"];
 
 function conditions(value) {
@@ -24,11 +27,12 @@ function conditions(value) {
 }
 
 export function checkedQuery(input) {
-  valid(object(input) && Object.keys(input).every(k => ["where", "sort", "limit", "cursor", "select", "diagnose", "aggregate", "linksTo"].includes(k)), "Invalid note query");
+  valid(object(input) && Object.keys(input).every(k => ["where", "sort", "limit", "cursor", "select", "diagnose", "aggregate", "linksTo", "app"].includes(k)), "Invalid note query");
+  valid(input.app === undefined || queryApps.includes(input.app), "Unknown query app");
   valid(input.diagnose === undefined || typeof input.diagnose === "boolean", "Expected a boolean diagnose flag");
   const { linksTo, aggregate, where = {}, sort = {}, limit = aggregate ? 1 : 25, cursor, select = aggregate ? [] : undefined } = input;
   if (linksTo !== undefined) {
-    valid(typeof linksTo === "string" && normalizePath(linksTo) === linksTo && /\.md$/i.test(linksTo) &&
+    valid(typeof linksTo === "string" && normalizePath(linksTo) === linksTo && isNotePath(linksTo) &&
       !linksTo.startsWith("@") && !linksTo.split("/").some(part => decodeSegment(part).startsWith(".")),
       "Expected a Markdown path in this workspace");
   }
@@ -45,6 +49,7 @@ export function checkedQuery(input) {
       "Aggregates take only a filter");
   }
   return {
+    ...(input.app ? { app: input.app } : {}),
     ...(linksTo ? { linksTo } : {}),
     ...(aggregate ? { aggregate: aggregate.op === "count" ? { op: "count" } : { op: aggregate.op, field: aggregate.field } } : {}),
     where: Object.fromEntries(Object.keys(where).sort().map(key => [key, conditions(where[key])])),
@@ -76,6 +81,7 @@ export const queryNotes = Object.freeze({
     type: "object",
     description: "Query one folder. Example: {where:{price:{lt:50}},sort:{price:'asc'},limit:10}. Pass nextCursor as cursor for more.",
     properties: {
+      app: { type: "string", enum: queryApps, description: "Optional app label for cost reporting." },
       linksTo: { type: "string", description: "Only notes linking to this exact Markdown path in the workspace." },
       aggregate: {
         type: "object", required: ["op"], additionalProperties: false,

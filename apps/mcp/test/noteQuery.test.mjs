@@ -507,6 +507,9 @@ test("a references query refuses excessive link work without returning a partial
   const links = Array.from({ length: 1700 }, (_, i) => "[[people/" + i + "]]").join(" ");
   const { ask } = await setup(Array(5).fill(links));
   const query = { linksTo: "people/1.md", limit: 1 };
+  // Two notes per cold repair. The independent 8,192-link lookup budget
+  // spans retries, so the last note still fails the complete query.
+  for (let i = 0; i < 2; i++) assert.deepEqual(await ask(query), { served: true, error: "retry_query" });
   assert.deepEqual(await ask(query), { served: true, error: "too_many_links" });
   assert.equal((await ask({ limit: 1 })).page.rows.length, 1);
 });

@@ -4,7 +4,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { createDataClient, queryNotes } from "../../../packages/sdk/index.js";
 
-export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY }) {
+export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY, open, stored, save, TODO_KEY }) {
   const products = [
     ["apple.md", "10"], ["bean/about.md", "2"], ["bread.md", "10"], ["box.md", "100"],
     ["bean/tasks.md", "1"], ["about.md", "3"], ["bad.md", "free"], ["none.md", ""],
@@ -133,4 +133,39 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
     assert.match(result.content[0].text, /query_budget_exceeded/);
     assert.deepEqual(points.filter(p => p.denied).map(p => p.surface), ["app", "mcp"]);
   }
+  await checkPropertyBudget({ world, send, save, open, stored, SLUG, TODO_KEY });
+}
+
+async function checkPropertyBudget({ world, send, save, open, stored, SLUG, TODO_KEY }) {
+  const { sdkBudget } = await import("../src/workspaceStore/sdkBudget.js");
+  const { meteredSql } = await import("../src/observability/sqlMeter.js");
+  const { propertyEdit } = await import("../../../packages/sdk/propertyEdit.js");
+  const path = "todo.md";
+  const initial = "---\nstatus: ready\n---\n# Plan";
+  const w = await world({ notes: { [TODO_KEY]: initial } });
+  const opened = (await open(w, path)).body;
+  const desired = propertyEdit.apply(initial, [["status", "done"]]).text;
+  const edit = () => save(w, { path, text: desired, onlyCurrent: true, expectedEtag: opened.etag, expectedNoteId: opened.noteId });
+  const rpc = async params => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result.content[0].text;
+  };
+  const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+  const cmd = propertyEdit.mcp(path, placed, [["status", "paused"]]);
+  const points = [];
+  let now = 0;
+  const meter = meteredSql({ exec: () => ({ rowsRead: 0, rowsWritten: 100000 }) });
+  const budget = sdkBudget(meter, p => points.push(p), () => now);
+  w.object.store.sdkBudget = budget;
+  await budget.save("app", measure => measure(() => meter.sql.exec("prior save")));
+  points.length = 0;
+  assert.equal((await edit()).status, 429);
+  assert.match(await rpc(cmd), /write_budget_exceeded/);
+  assert.deepEqual(points.map(p => [p.surface, p.denied]), [["app", true], ["mcp", true]]);
+  assert.equal(await stored(w, TODO_KEY), initial);
+  assert.equal((await open(w, path)).body.etag, opened.etag);
+  now += 120000;
+  assert.equal((await edit()).status, 200);
+  assert.match(await rpc(cmd), /conflict/);
+  assert.equal(await stored(w, TODO_KEY), desired);
 }

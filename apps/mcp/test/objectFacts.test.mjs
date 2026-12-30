@@ -568,3 +568,52 @@ test("an old facts table gains link stamps lazily and a version from an older wr
   await objects.put(key, "Third [[brief]]");
   assert.deepEqual(sql.exec("SELECT target FROM ws_links WHERE key = ?", key).toArray().map(r => r.target), ["brief"]);
 });
+
+test("link-heavy facts repair stops between notes and resumes without counting any row twice", { skip }, async () => {
+  const sql = durableSql();
+  const rows = workspaceRows(sql);
+  const objects = texObjects(sql);
+  const facts = workspaceFacts(sql, objects);
+  const candidates = Array.from({ length: 3 }, (_, i) => ({ path: "projects/" + i + ".md", noteId: ID(i + 1) }));
+  rows.put(candidates.map((row, i) => ({ ...row, id: "n" + i, kind: "file", at: 10 })));
+  const query = () => facts.queryNotes({ folder: "projects", candidates, query: { aggregate: { op: "count" } } }, () => true, () => true);
+  const changes = () => sql.exec("SELECT total_changes() AS n").toArray()[0].n;
+  for (const prefix of ["first", "second", null]) {
+    // Insert, fully replace, then delete 2,000 links in each note.
+    const body = prefix ? Array.from({ length: 2000 }, (_, i) => "[[" + prefix + i + "]]").join(" ") : "No links";
+    for (const { noteId } of candidates) await objects.put("notes/" + noteId + ".md", body);
+    let page;
+    for (let pass = 0; pass < 3; pass++) {
+      const before = changes();
+      const answer = await query();
+      assert.ok(changes() - before <= 4006, "at most 4,000 link changes plus two facts changes per note");
+      if (answer.page) {
+        assert.ok(pass > 0);
+        page = answer.page;
+        break;
+      }
+      assert.deepEqual(answer, { served: true, error: "retry_query" });
+    }
+    assert.equal(page?.aggregate, 3);
+    assert.equal(sql.exec("SELECT count(*) AS n FROM ws_links").toArray()[0].n, prefix ? 6000 : 0);
+  }
+});
+
+test("legacy move repair keeps old relative links and a linksTo filter refuses their stale location", { skip }, async () => {
+  const sql = durableSql();
+  const rows = workspaceRows(sql);
+  const objects = texObjects(sql);
+  const facts = workspaceFacts(sql, objects, { followsMoves: false });
+  rows.put([ROWS[0]]);
+  await objects.put("notes/" + ID(1) + ".md", TEXTS[1]);
+  facts.props({ paths: [ROWS[0].path] }, () => true);
+  const moved = { ...ROWS[0], path: "elsewhere/nested/plan.md", at: 20 };
+  rows.put([moved]);
+  const links = () => sql.exec("SELECT target FROM ws_links WHERE kind = 'path'").toArray().map(r => r.target);
+  const before = links();
+  assert.ok(before.includes("projects/notes.md"));
+  const ask = query => facts.queryNotes({ folder: "elsewhere/nested", candidates: [moved], query }, () => true, () => true);
+  assert.equal((await ask({})).page.rows.length, 1);
+  assert.deepEqual(await ask({ linksTo: "projects/notes.md" }), { served: true, error: "incomplete_properties" });
+  assert.deepEqual(links(), before);
+});

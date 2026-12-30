@@ -153,7 +153,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   // The ordered link projection has its own stamp on the facts row. A
   // property edit usually changes none of it. Bind the stamp to the version
   // and place too so an older writer updating just those fields invalidates it.
-  function keepLinks(key, links, version, place) {
+  const oldLinks = (key, limit = -1) => all(sql.exec("SELECT rowid AS id, kind, target FROM ws_links WHERE key = ? LIMIT ?", key, limit));
+  function keepLinks(key, links, version, place, previous) {
     if (!links.length) {
       sql.exec("DELETE FROM ws_links WHERE key = ?", key);
       return null;
@@ -172,7 +173,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // A cold stamp or a changed target costs at most one note's old rows.
     // linkRowsOf emits each (kind, target) once. Keep common rows in place.
     const pending = new Map(links.map(pair => [pair[0] + ":" + pair[1], pair]));
-    for (const row of all(sql.exec("SELECT rowid AS id, kind, target FROM ws_links WHERE key = ?", key))) {
+    for (const row of previous ?? oldLinks(key)) {
       if (!pending.delete(row.kind + ":" + row.target)) sql.exec("DELETE FROM ws_links WHERE rowid = ?", row.id);
     }
     for (const [kind, target] of pending.values()) sql.exec("INSERT INTO ws_links (key, kind, target) VALUES (?, ?, ?)", key, kind, target);
@@ -180,13 +181,18 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   }
 
   /** Read one note's text and keep what it says. */
-  function read(note, saved) {
+  function read(note, saved, repair) {
     const found = saved === undefined ? objects.get(note.key, {}) : saved;
     // Read repairs run outside a save transaction. If interrupted, a move
     // back to the former path must not make half-replaced links look current.
     // Move candidates also use whole=0 to include unparsed sources.
-    if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
+    const markStale = () => {
+      if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
+    };
+    const previous = repair ? oldLinks(note.key, repair.left + 1) : undefined;
+    if (repair && (repair.left -= previous.length) < 0) return;
     if (found === null || found.body === undefined) {
+      markStale();
       sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
       sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);
       return;
@@ -198,11 +204,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // A first save can precede its tree row. Cache the fields now, but leave
     // the shared etag stale until we can resolve links against the real path.
     const links = note.path ? linkRowsOf(note.path, plain) : [];
+    // Reserve the entire replacement before changing anything. The next
+    // query can restart at this note without observing a partial repair.
+    if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) return;
+    markStale();
     const place = note.path && holdsRelativeLink(plain) ? note.path : null;
     const json = props === null ? null : JSON.stringify(props);
     const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
     const version = note.path ? found.etag : "";
-    const stamp = keepLinks(note.key, links.slice(0, LINK_ROWS), version, place);
+    const stamp = keepLinks(note.key, links.slice(0, LINK_ROWS), version, place, previous);
     sql.exec(
       `INSERT INTO ws_facts (key, etag, props, sealed, whole, place, links_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole, place = excluded.place, links_at = excluded.links_at`,
@@ -277,7 +287,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
 
   return {
     queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sheets,
-      uncached,
+      uncached, repairLimit: 2 * LINK_ROWS,
     }),
     /** Called inside the body transaction, never from the private Tex store. */
     projectBody(key, saved) {

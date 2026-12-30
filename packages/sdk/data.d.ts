@@ -47,7 +47,9 @@ export type PropertyCondition = Scalar | {
 };
 export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
 export type NoteAggregate = { op: "count" } | { op: "sum" | "min" | "max" | "avg"; field: string };
+export type QueryApp = "projects" | "areas" | "bots" | "organization" | "mail" | "meetings" | "tex" | "calendar" | "tables";
 export type NoteQuery = {
+  app?: QueryApp;
   linksTo?: string;
   aggregate?: NoteAggregate;
   diagnose?: boolean;
@@ -88,7 +90,7 @@ export type NoteTable = {
   aggregate(spec: NoteAggregate, filter?: Pick<NoteQuery, "where" | "linksTo">): Promise<number | null>;
 };
 export type NotePatch = { path: string; etag: string; changes: PropertyChanges };
-export type PatchResult = { content: readonly unknown[]; isError?: boolean };
+export type PatchResult = { content: readonly unknown[]; isError?: boolean; structuredContent?: { unchanged?: boolean } };
 export type DataChange = { type: "patch"; path: string } | { type: "batch"; paths: string[] } | { type: "invalidate" };
 export type DataClient = {
   table(folder: string): NoteTable;
@@ -101,6 +103,7 @@ export type DataClient = {
   subscribe(listener: (change: DataChange) => void): () => void;
 };
 export function createDataClient(send: NoteTransport, options?: {
+  app?: QueryApp;
   save?: (request: ReturnType<typeof propertyEdit.mcp>) => Promise<PatchResult>;
 }): DataClient;
 

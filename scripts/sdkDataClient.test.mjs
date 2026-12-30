@@ -242,3 +242,13 @@ test("invalidation inside a changing transport never shares that response with a
   assert.deepEqual((await newer).rows, []);
   assert.equal(calls, 2);
 });
+
+test("an unchanged receipt causes no refresh or further writes", async () => {
+  const unchanged = { content: [{ type: "text", text: "nothing would change" }], structuredContent: { unchanged: true } };
+  const events = [];
+  const client = createDataClient(assert.fail, { save: async () => unchanged });
+  client.subscribe(event => events.push(event));
+  assert.deepEqual(await client.patch(edit), unchanged);
+  assert.equal((await client.patchMany([edit]))[0].status, "fulfilled");
+  assert.deepEqual(events, []);
+});

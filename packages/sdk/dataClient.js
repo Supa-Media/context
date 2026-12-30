@@ -1,3 +1,4 @@
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { normalizePath } from "@context/shared/src/texContract/notePath.cjs";
 import { propertyEdit } from "./propertyEdit.js";
 
@@ -14,7 +15,7 @@ function options(value, allowed) {
   return value;
 }
 
-export function dataClient(queryNotes, send, { save } = {}) {
+export function dataClient(queryNotes, send, { save, app } = {}) {
   const reads = new Map();
   const writes = new Map();
   const listeners = new Set();
@@ -38,7 +39,7 @@ export function dataClient(queryNotes, send, { save } = {}) {
   // Keys include the canonical filters, projection, folder and cursor.
   async function queryMany(inputs) {
     if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_READS) throw new TypeError("Expected 1 to 8 queries");
-    const keys = Array.from(inputs, input => JSON.stringify(queryNotes.request(input)));
+    const keys = Array.from(inputs, input => JSON.stringify(queryNotes.request(app ? { ...input, app } : input)));
     const needed = new Set(keys.filter(k => !reads.has(k)));
     if (active + needed.size > MAX_READS) throw new Error("query_busy");
     const started = generation;
@@ -100,7 +101,7 @@ export function dataClient(queryNotes, send, { save } = {}) {
   // receipt is never retried. Another edit must supply its own read version.
   function prepare({ path, etag, changes }) {
     if (typeof save !== "function") throw new Error("A signed-in save transport is required");
-    if (typeof path !== "string" || normalizePath(path) !== path || !/\.md$/i.test(path) || path.startsWith("@") ||
+    if (typeof path !== "string" || normalizePath(path) !== path || !isNotePath(path) || path.startsWith("@") ||
         typeof etag !== "string" || !etag.trim()) throw new TypeError("Expected a note path and full etag");
     const request = propertyEdit.mcp(path, etag, changes);
     const draft = propertyEdit.apply("", changes);
@@ -110,15 +111,17 @@ export function dataClient(queryNotes, send, { save } = {}) {
 
   async function commit({ key }, started) {
     if (started !== revision) throw new Error("patch_invalidated");
+    let unchanged = false;
     try {
       const reply = await save(JSON.parse(key));
       if (reply?.isError || !Array.isArray(reply?.content) || !reply.content.length) {
         throw new Error("property_save_failed", { cause: reply });
       }
+      unchanged = reply.structuredContent?.unchanged === true;
       return reply;
     } finally {
       // Even a lost receipt can mean a write landed. Drop older reads.
-      invalidate();
+      if (!unchanged) invalidate();
     }
   }
 
@@ -129,7 +132,7 @@ export function dataClient(queryNotes, send, { save } = {}) {
     if (batchActive || current || writes.size >= MAX_WRITES) throw new Error("patch_busy");
     const started = revision;
     const pending = Promise.resolve().then(() => commit({ key }, started)).then(reply => {
-      if (started === revision) invalidate({ type: "patch", path });
+      if (started === revision && reply.structuredContent?.unchanged !== true) invalidate({ type: "patch", path });
       return reply;
     }).finally(() => writes.delete(path));
     writes.set(path, { key, pending, started });
@@ -154,7 +157,7 @@ export function dataClient(queryNotes, send, { save } = {}) {
     } finally {
       batchActive = false;
     }
-    const paths = items.filter((_, i) => receipts[i].status === "fulfilled").map(item => item.path);
+    const paths = items.filter((_, i) => receipts[i].status === "fulfilled" && receipts[i].value.structuredContent?.unchanged !== true).map(item => item.path);
     if (paths.length && started === revision) invalidate({ type: "batch", paths });
     return receipts;
   }

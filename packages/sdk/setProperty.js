@@ -99,7 +99,10 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
       }
       // Keep a quoted scalar or block list byte-for-byte on a retry. The app
       // and MCP both skip persistence when the patch leaves the text intact.
-      if (current === value || (Array.isArray(current) && Array.isArray(value) &&
+      // Website metadata interprets quoted and bare scalars differently.
+      const normalize = ["draft", "nav", "base", "audience", "layout"].includes(key) &&
+        typeof value === "string" && written === value && /:\s*["']/.test(lines[at]);
+      if ((!normalize && current === value) || (Array.isArray(current) && Array.isArray(value) &&
           current.length === value.length && current.every((item, i) => item === value[i]))) return { text };
     }
     if (at === -1) {

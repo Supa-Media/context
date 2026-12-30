@@ -84,7 +84,7 @@ function reduction({ op, field }) {
   };
 }
 
-export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncached }) {
+export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncached, repairLimit }) {
   // Reuse the same keys and stale-fact repair as a list. A bounded batch
   // avoids both a query per row and holding the entire folder's JSON in memory.
   const statement = `SELECT r.path, r.note_id AS noteId, ${key} AS key, o.etag, o.size,
@@ -105,6 +105,9 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     let overflowBytes = 0;
     let sortBytes = progress?.sortBytes ?? 0;
     let repairs = 0;
+    // Count old and new link rows. Even a complete replacement of one
+    // maximally linked note fits, so every retry can make progress.
+    const repair = { left: repairLimit };
     let bytes = 0;
     for (let at = 0; at < paths.length; at += 64) {
       const batch = paths.slice(at, at + 64);
@@ -118,19 +121,23 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
         if (stale(note)) {
           // Every repaired record is reusable on retry. Never serve an old price.
           bytes += Number(note.size);
-          if (++repairs > 100 || (repairs > 1 && bytes > 4 * 1024 * 1024)) {
+          const over = ++repairs > 100 || (repairs > 1 && bytes > 4 * 1024 * 1024);
+          if (!over) facts = read(note, undefined, repair);
+          if (over || repair.left < 0) {
             // A partial order is never an answer. On an unchanged retry, only
             // the unprocessed part of this batch needs to be read again.
             if (overflowBytes) return fail("retry_query");
             remaining = notes.slice(i).map(row => row.path).concat(paths.slice(at + batch.length));
             break;
           }
-          facts = read(note);
           sealed = facts === null;
         } else {
           facts = JSON.parse(note.props);
           sealed = note.sealed === 1;
         }
+        // Without a move log the old place is needed by link repair. It
+        // cannot answer a current backlink query and must not be overwritten.
+        if (linksTo && typeof note.place === "string" && note.place !== note.path) return fail("incomplete_properties");
         if (!parsed(note)) {
           if (linksTo || !select || !note.etag || note.parsed !== note.etag ||
               !Number.isSafeInteger(note.size) || note.size < 0 ||

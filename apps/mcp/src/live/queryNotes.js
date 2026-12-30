@@ -39,7 +39,7 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
     const access = privacy ?? await loadPrivacyState(store);
     if (access.error) return unavailable;
     const surface = privacy == null ? "app" : "mcp";
-    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface });
+    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface, app: query.app });
     if (manifest?.error === "query_budget_exceeded") return { error: manifest.error };
     if (!manifest?.served || settledBehind(manifest) || !Array.isArray(manifest.entries)) return unavailable;
     if (manifest.cursor != null) return { error: "folder_too_large" };
