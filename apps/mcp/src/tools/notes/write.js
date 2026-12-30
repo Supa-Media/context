@@ -305,7 +305,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // person's change made since they were read.
   const tierKept = exists && (!requestedVisibility || ownPrivate) && !publishedForLink;
   /*
-   * `create_form` NEVER OVERWRITES, AND SAYS SO HERE RATHER THAN LOOKING FIRST.
+   * Create-only callers refuse an existing note here, after visibility checks.
    *
    * A caller that probed for the note itself would be a second existence
    * oracle beside this one, answering under its own rules. This sits *after*
@@ -315,6 +315,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
    * told by the write.
    */
   if (options.mustCreate && exists) {
+    if (options.alreadyExists) return toolError(options.alreadyExists);
     const there = await openNoteBeingWritten(store, path, found);
     return toolError(
       `that note already exists (etag ${there?.etag}). A form block is ordinary Markdown: ` +
