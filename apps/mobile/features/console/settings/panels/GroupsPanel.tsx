@@ -1,12 +1,6 @@
 import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { PressRow } from "../../../design/components/Button";
-import { Icon } from "../../../design/components/Icon";
 import { FormError } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../design/theme";
-import { radii } from "../../../design/tokens";
 import { RowButton, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { useArming } from "../../useArming";
 import {
@@ -15,7 +9,6 @@ import {
   groupSummary,
   memberLabel,
   type ConsoleGroup,
-  type ConsoleGroupMember,
   type GroupActions,
   type GroupsView,
 } from "../../groups/groups";
@@ -74,7 +67,6 @@ function GroupRow({
   group: ConsoleGroup;
   actions?: GroupActions;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
   const live = group.members.filter((member) => member.live).map(memberLabel);
   const [failure, setFailure] = useState<string | null>(null);
@@ -114,7 +106,6 @@ function GroupRow({
           actions === undefined ? null : (
             <RowButton
               label={armed ? "Confirm" : "Delete"}
-              confirm={armed}
               tone="danger"
               disabled={busy}
               accessibilityLabel={armed ? `Confirm: delete the group ${group.label}` : `Delete the group ${group.label}`}
@@ -125,84 +116,29 @@ function GroupRow({
         }
       />
       {open ? (
-        <RowDetail>
-          {group.members.length === 0 ? null : (
-            <View style={styles.chips}>
-              {group.members.map((member) => (
-                <MemberChip
-                  key={member.userId}
-                  member={member}
-                  onRemove={actions === undefined ? undefined : () => run(() => actions.removeMember(group.groupId, member.userId))}
+        <>
+          {group.members.map((member) => (
+            <SettingsRow
+              key={member.userId}
+              nested
+              title={memberLabel(member)}
+              value={member.live ? undefined : "No longer a member of this workspace"}
+              control={actions === undefined ? null : (
+                <RowButton
+                  label="Remove"
+                  tone="danger"
+                  disabled={busy}
+                  accessibilityLabel={`Remove ${memberLabel(member)} from this group`}
+                  onPress={() => run(() => actions.removeMember(group.groupId, member.userId))}
+                  testID={`group-drop-${member.userId}`}
                 />
-              ))}
-            </View>
-          )}
-          {note === null ? null : <RowNote>{note}</RowNote>}
-        </RowDetail>
+              )}
+            />
+          ))}
+          {note === null ? null : <RowDetail><RowNote>{note}</RowNote></RowDetail>}
+        </>
       ) : null}
       {failure === null ? null : <FormError headline={failure} />}
     </>
   );
 }
-
-function MemberChip({
-  member,
-  onRemove,
-}: {
-  member: ConsoleGroupMember;
-  onRemove?: () => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={[styles.chip, member.live ? null : styles.chipDead]}>
-      <Text
-        variant="meta"
-        style={member.live ? styles.chipText : styles.chipDeadText}
-        accessibilityLabel={
-          member.live
-            ? memberLabel(member)
-            : `${memberLabel(member)}, no longer a member of this workspace`
-        }
-      >
-        {memberLabel(member)}
-      </Text>
-      {onRemove === undefined ? null : (
-        <PressRow
-          accessibilityLabel={`Remove ${memberLabel(member)} from this group`}
-          onPress={onRemove}
-          radius={radii.xs}
-          style={styles.chipRemove}
-          testID={`group-drop-${member.userId}`}
-        >
-          <Icon name="close" size={12} />
-        </PressRow>
-      )}
-    </View>
-  );
-}
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  // The chip's close control: a real target around a small mark, not a bare
-  // "×" label that read as part of the name.
-  chipRemove: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    backgroundColor: colors.sharedWash,
-    borderColor: colors.sharedText,
-  },
-  chipText: { color: colors.sharedText },
-  /* Dashed and muted: it is a name that reaches nobody, not a fault. */
-  chipDead: {
-    backgroundColor: "transparent",
-    borderStyle: "dashed",
-    borderColor: colors.lineStrong,
-  },
-  chipDeadText: { color: colors.muted, textDecorationLine: "line-through" },
-});
