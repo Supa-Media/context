@@ -48,5 +48,5 @@ say who owns the files that name an app, so the database work sorts them once.
 What mail, bots and asks also use is in a file of its own, not in a Projects
 one: due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
-says finished (`lists/statuses`). `appFolders.test.mjs` lists the files outside
+says finished (`lists/finishedStatus`). `appFolders.test.mjs` lists the files outside
 Projects' that still read one of its files here. That list only shrinks.

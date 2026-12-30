@@ -34,7 +34,8 @@
  *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
-import { foldStatus, isFinished } from "../lists/statuses.js";
+import { isFinished } from "../lists/finishedStatus.js";
+import { foldStatus } from "../lists/statuses.js";
 import { namesIn } from "./lineNames.js";
 import { shortWords } from "./shortWords.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
