@@ -20,6 +20,7 @@ import { typedOn } from "./useFollowRename";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { NoteReadsValues } from "./useNoteReads";
+import type { OpenNoteValues } from "./useOpenNote";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 /** Waits before each try. Past the third the line is up, and the last wait repeats. */
@@ -30,7 +31,7 @@ export const QUIET_TRIES = 3;
 export interface FailedSave {
   /** The workspace the words belong to, and its copies on this device, whichever is open when the save fails. */
   workspaceId: string;
-  device: Pick<OfflineNotes, "forgetDraft" | "keepUnsent" | "maySave" | "storeDraft">;
+  device: Pick<OfflineNotes, "forgetDraft" | "keepUnsent" | "maySave">;
   path: string;
   text: string;
   /** The version the words were typed on; `null` for a new note's first save. */
@@ -55,6 +56,7 @@ interface Kept extends FailedSave {
 type UnsavedWordsDeps =
   & Pick<FileActionsValues, "archiveEntry" | "moveEntry" | "restoreTrashEntry" | "trashEntry" | "workspaceId" | "writeNote">
   & Pick<BrowserStateValues, "autosave" | "editor" | "editorRef" | "notFound" | "opening" | "renamed">
+  & Pick<OpenNoteValues, "openedWith">
   & Pick<NoteReadsValues, "probeNotePath" | "readRaw">
   & Pick<OfflineQueueValues, "offline" | "offlineRef">;
 
@@ -64,7 +66,7 @@ const within = (path: string, at: string) => path === at || path.startsWith(`${a
 export function useUnsavedWords(deps: UnsavedWordsDeps) {
   const {
     archiveEntry: archiveOnServer, autosave, moveEntry: moveOnServer, restoreTrashEntry: restoreOnServer, trashEntry: trashOnServer, writeNote,
-    editor, editorRef, notFound, offline, offlineRef, opening, probeNotePath, readRaw, renamed, workspaceId,
+    editor, editorRef, notFound, offline, offlineRef, openedWith, opening, probeNotePath, readRaw, renamed, workspaceId,
   } = deps;
   const [unsavedPaths, setUnsavedPaths] = useState<readonly string[]>(NONE);
   const kept = useRef(new Map<string, Kept>());
@@ -134,7 +136,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       const now = await readRaw(path);
       if (kept.current.get(path) !== one || !wentOn(path)) return;
       if (now === null) return void keepWords({ ...one, error: null });
-      if (now.path !== path) return moveWords(path, now.path, true);
+      if (now.path !== path) return elsewhere(one);
       if (now.text === one.text) {
         device.forgetDraft(path);
         return release(path);
@@ -162,6 +164,15 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     const wait = RETRY_WAITS_MS[Math.min(one.tries, RETRY_WAITS_MS.length) - 1]!;
     if (!one.stuck) one.timer = setTimeout(() => void attemptRef.current(one.path), wait);
   }, []);
+
+  /**
+   * Somebody else moved this note. Its words stay under the name they were typed under, and the person is asked at once:
+   * **Open note** opens it where it is now, with them (`openedWith`).
+   */
+  const elsewhere = (one: Kept) => {
+    one.stuck = true;
+    draw();
+  };
 
   /** A save of a note that is not on screen failed: keep its words, and save them again. Answers once they are on the device. */
   const keepWords = useCallback(async (failed: FailedSave): Promise<void> => {
@@ -202,7 +213,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     const now = await readRaw(path);
     if (kept.current.get(path) !== one) return;
     // Moved by somebody else, or in another window.
-    if (now !== null && now.path !== path) return moveWords(path, now.path, true);
+    if (now !== null && now.path !== path) return elsewhere(one);
     if (now?.text === one.text) {
       device.forgetDraft(path);
       return release(path);
@@ -274,29 +285,30 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       const text = kept.current.get(settled)?.text;
       release(settled);
       if (text !== undefined) resave(settled, text);
+      // Opened by the name it had, with the words that waited there: they are this note's draft now.
+      const adopted = openedWith.current;
+      openedWith.current = null;
+      if (adopted !== null && adopted.to === settled) {
+        const { path, draft } = adopted;
+        release(path);
+        offlineRef.current.rememberDraft({ path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() });
+        offlineRef.current.forgetDraft(path);
+        resave(settled, draft.text);
+      }
     }
     const lost = notFound === null ? undefined : kept.current.get(notFound);
     if (lost !== undefined) letGo(lost);
   }, [notFound, release, settled]);
 
   /**
-   * Notes at `from` are at `to` now, and their words go with them. `found` when a read said so: somebody else moved it.
-   *
-   * A note has one draft on a device, so words never go to a name that is open or has others waiting: they stay under
-   * the old one, and look again, until it is left and those are saved. The old copy goes only once the new one is there.
+   * This person moved the notes at `from` to `to`, and their words go with them. A note has one draft on a device, so
+   * words that meet others there stay under the old name, are tried again, and asked for if that doesn't help.
    */
-  const moveWords = useCallback((from: string, to: string, found = false) => {
+  const moveWords = useCallback((from: string, to: string) => {
     for (const one of [...kept.current.values()]) {
       if (!within(one.path, from)) continue;
       const { device } = one;
       const path = rekeyPath(one.path, from, to)!;
-      const wait = () => {
-        if (kept.current.get(one.path) !== one) return;
-        one.tries = Math.min(one.tries, QUIET_TRIES - 1);
-        // Read first, so nothing is written to the old name meanwhile.
-        one.moved = true;
-        schedule(one);
-      };
       const shown = editorRef.current;
       if (shown.path === path && shown.draft === one.text) {
         release(one.path);
@@ -305,26 +317,16 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         continue;
       }
       if (kept.current.has(path) || shown.path === path) {
-        wait();
+        one.moved = true;
+        schedule(one);
         continue;
       }
-      const go = () => {
-        release(one.path);
-        // Its heading may have followed its name.
-        const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
-        void keepWords({ ...one, path, error: null, ...(over === undefined ? {} : { over, moved: true }) }).then(() => device.forgetDraft(one.path));
-      };
-      if (!found) {
-        // The name was free, so a draft still under it is of a note that has gone.
-        device.forgetDraft(path);
-        go();
-        continue;
-      }
-      void device.storeDraft({ path, text: one.text, baseEtag: one.baseEtag, savedAt: Date.now(), unsent: true }).then(() => {
-        if (kept.current.get(one.path) !== one) return;
-        if (kept.current.has(path) || editorRef.current.path === path) wait();
-        else go();
-      }, wait);
+      // The name was free, so a draft still under it is of a note that has gone.
+      device.forgetDraft(path);
+      release(one.path);
+      // Its heading may have followed its name.
+      const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
+      void keepWords({ ...one, path, error: null, ...(over === undefined ? {} : { over, moved: true }) }).then(() => device.forgetDraft(one.path));
     }
   }, [keepWords, release, schedule]);
 

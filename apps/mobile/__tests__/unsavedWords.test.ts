@@ -469,35 +469,6 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(files.get(`trash/${NOTE}`)!.text).toBe(MINE);
   });
 
-  test("follow a note somebody else moved, and are opened with it", async () => {
-    await leaveUnsaved();
-    const at = `${FOLDER}/moved.md`;
-    files.set(at, files.get(NOTE)!);
-    files.delete(NOTE);
-    const read = actions[fn("readNote")]!;
-    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === NOTE ? at : (args as { path: string }).path } as never);
-    await everyWait();
-    expect(files.get(at)!.text).toBe(MINE);
-    expect(words()).toEqual([]);
-  });
-
-  test("opened by the name it had before they are tried again, a moved note gets them once it is left", async () => {
-    await leaveUnsaved();
-    const at = `${FOLDER}/moved.md`;
-    files.set(at, files.get(NOTE)!);
-    files.delete(NOTE);
-    const read = actions[fn("readNote")]!;
-    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === NOTE ? at : (args as { path: string }).path } as never);
-    await select(NOTE);
-    expect(browser.editor.path).toBe(at);
-    for (let n = 0; n < 12; n += 1) await wait(5_000);
-    expect(words()).toEqual([]);
-    await select(OTHER);
-    for (let n = 0; n < 12; n += 1) await wait(5_000);
-    expect(files.get(at)!.text).toBe(MINE);
-    expect(words()).toEqual([]);
-  });
-
   test("going into the trash leaves the words of the workspace opened meanwhile alone", async () => {
     await leaveUnsaved();
     let land!: () => void;
@@ -566,38 +537,44 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(files.get(RENAMED)!.text).toBe(MINE);
   });
 
-  test("renamed here and moved back by somebody else, they are saved where the note is", async () => {
+  /** Words wait for `NOTE`, and somebody else moves it before they are tried again. */
+  const AT = `${FOLDER}/moved.md`;
+  const movedByOthers = async () => {
     await leaveUnsaved();
-    failWrites = down;
-    await act(async () => browser.rename(NOTE, "Launch"));
-    await settle();
-    files.set(NOTE, files.get(RENAMED)!);
-    files.delete(RENAMED);
-    const read = actions[fn("readNote")]!;
-    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === RENAMED ? NOTE : (args as { path: string }).path } as never);
-    failWrites = () => null;
-    await everyWait();
-    expect(files.get(NOTE)!.text).toBe(MINE);
-    expect(words()).toEqual([]);
-  });
-
-  /** Words wait for `NOTE`, somebody else moves it, and the person opens it where it is now before they are tried again. */
-  const movedAndOpened = async () => {
-    await leaveUnsaved();
-    const at = `${FOLDER}/moved.md`;
-    files.set(at, files.get(NOTE)!);
+    files.set(AT, files.get(NOTE)!);
     files.delete(NOTE);
     const read = actions[fn("readNote")]!;
-    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === NOTE ? at : (args as { path: string }).path } as never);
-    await act(async () => void browser.select(at));
-    await settle();
-    return at;
+    actions[fn("readNote")] = (args: never) => {
+      const { path } = args as { path: string };
+      return read({ ...(args as object), path: path === NOTE && !files.has(NOTE) ? AT : path } as never);
+    };
   };
   const seconds = async (count: number) => { for (let n = 0; n < count; n += 5) await wait(5_000); };
   const onDevice = () => JSON.stringify({ ...window.localStorage });
 
-  test("wait for the moved note's own words when those fail to save too", async () => {
-    const at = await movedAndOpened();
+  test("of a note somebody else moved are asked for, and Open note shows them there", async () => {
+    await movedByOthers();
+    await wait(RETRY_WAITS_MS[0]);
+    expect(files.get(AT)!.text).toBe("# plan\n");
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
+    await settle();
+    await wait(1_000);
+    expect(browser.editor).toMatchObject({ path: AT, draft: MINE });
+    expect(words()).toEqual([]);
+    unmount();
+    mount();
+    await settle();
+    await seconds(60);
+    expect(onDevice()).toContain("my words");
+    await act(async () => browser.toggleFolder(FOLDER));
+    await select(AT);
+    expect(browser.editor.draft).toBe(MINE);
+  });
+
+  test("of a note somebody else moved are neither lost to typing there nor put over it", async () => {
+    await movedByOthers();
+    await select(AT);
     await type("# plan\n\ntyped since\n");
     failWrites = down;
     await select(OTHER);
@@ -606,31 +583,33 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(onDevice()).toContain("my words");
     failWrites = () => null;
     await seconds(150);
-    expect(files.get(at)!.text).toBe("# plan\n\ntyped since\n");
-    expect(words()).toEqual(["Unsaved words in moved"]);
-    await select(at);
+    expect(files.get(AT)!.text).toBe("# plan\n\ntyped since\n");
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
+    await settle();
     expect(browser.editor.draft).toBe(MINE);
   });
 
-  test("wait for the moved note's own words while their save is slow", async () => {
-    const at = await movedAndOpened();
-    await type("# plan\n\ntyped since\n");
+  test.each([["just before", false], ["during", true]])("typed %s a rename to the name others wait under, new words stay", async (_, during) => {
+    files.set(`${FOLDER}/third.md`, { text: "# third\n", version: 1 });
+    await movedByOthers();
+    // The list is read again once anything in it changes.
+    await act(async () => browser.rename(`${FOLDER}/third.md`, "fourth"));
+    await wait(1_000);
+    await select(AT);
+    await seconds(20);
+    const since = "# plan\n\ntyped since\n";
+    if (!during) await type(since);
     let land!: () => void;
-    const write = actions[fn("writeNote")]!;
-    actions[fn("writeNote")] = (args: never) => (args as { path: string }).path === at
-      ? new Promise((resolve, reject) => { land = () => void write(args).then(resolve, reject); }) : write(args);
-    await select(OTHER);
-    await seconds(15);
-    expect(onDevice()).toContain("typed since");
-    expect(onDevice()).toContain("my words");
-    actions[fn("writeNote")] = write;
+    const move = actions[fn("moveEntry")]!;
+    actions[fn("moveEntry")] = (args: never) => new Promise((resolve, reject) => { land = () => void move(args).then(resolve, reject); });
+    await act(async () => browser.rename(AT, "plan"));
+    if (during) await type(since);
     await act(async () => land());
     await settle();
-    await seconds(60);
-    expect(files.get(at)!.text).toBe("# plan\n\ntyped since\n");
-    expect(words()).toEqual(["Unsaved words in moved"]);
-    await select(at);
-    expect(browser.editor.draft).toBe(MINE);
+    await seconds(20);
+    expect(browser.editor).toMatchObject({ path: NOTE, draft: since });
+    expect(files.get(NOTE)!.text).toBe(since);
   });
 
   test("are not written over by another note's, given the name they wait under", async () => {
@@ -649,32 +628,6 @@ describe("words kept for a note that then goes somewhere", () => {
     expect(files.has(NOTE)).toBe(true);
     expect(onDevice()).toContain("my words");
     expect(onDevice()).toContain("other words");
-  });
-
-  test("wait while the note somebody else moved is being typed in, and lose neither", async () => {
-    await leaveUnsaved();
-    const at = `${FOLDER}/moved.md`;
-    files.set(at, files.get(NOTE)!);
-    files.delete(NOTE);
-    const read = actions[fn("readNote")]!;
-    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === NOTE ? at : (args as { path: string }).path } as never);
-    await act(async () => void browser.select(at));
-    await settle();
-    expect(browser.editor).toMatchObject({ path: at, draft: "# plan\n" });
-    await type("# plan\n\ntyped since\n");
-    await wait(RETRY_WAITS_MS[0]);
-    await type("# plan\n\ntyped since, and more\n");
-    await wait(5_000);
-    expect(browser.editor).toMatchObject({ path: at, draft: "# plan\n\ntyped since, and more\n" });
-    for (let n = 0; n < 12; n += 1) await wait(10_000);
-    expect(files.get(at)!.text).toBe("# plan\n\ntyped since, and more\n");
-    expect(JSON.stringify({ ...window.localStorage })).toContain("my words");
-    expect(words()).toEqual([]);
-    await select(OTHER);
-    for (let n = 0; n < 5; n += 1) await wait(10_000);
-    expect(words()).toEqual(["Unsaved words in moved"]);
-    await select(at);
-    expect(browser.editor.draft).toBe(MINE);
   });
 
   test("don't ask for a deleted note whose words had nowhere to go", async () => {
