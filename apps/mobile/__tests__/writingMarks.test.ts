@@ -465,6 +465,12 @@ describe("escaped marks, pasted lines and selections into code", () => {
     ["**a|b** c", "x ==y==", "**ax ==y==|b** c"],
     ["x |one| y", "5 * 6 and **b**", "x 5 * 6 and **b**| y"],
     ["a| c", "**X**\nY", "a**X**\nY| c"],
+    ["**Done.|** c", "X\n\nY", "**Done**.X\n\nY| c"],
+    ["**a|(b)** c", "X\nY", "**a**X\nY|(**b)** c"],
+    ["**a|b** c", "X\n**Y**", "**a**X\n**Y|b** c"],
+    ["**a|b** c", "**X**\nY", "**aX**\nY|**b** c"],
+    ["**ab**| c", "**X**", "**abX**| c"],
+    ["**ab**| c", "x ==y==", "**ab**x ==y==| c"],
   ])("%s with %j pasted", (before, text, after) => {
     const view = mount(before);
     paste(view, text);
@@ -482,6 +488,9 @@ describe("escaped marks, pasted lines and selections into code", () => {
     type(view, "x");
     expect(shown(view)).toBe("**ax|**d\n```");
     view = mount(doc);
+    paste(view, "**X**");
+    expect(shown(view)).toBe("**aX**|d\n```");
+    view = mount(doc);
     press(view, "Enter");
     expect(shown(view)).toBe("**a**\n|d\n```");
     view = mount("```\nc|d\n```\n\nx **a|b** y");
@@ -498,5 +507,11 @@ describe("escaped marks, pasted lines and selections into code", () => {
     expect(shown(last)).toBe("- \n- |");
     press(last, "Enter");
     expect(shown(last)).not.toContain("- |");
+    const done = mount("- [x] |done|");
+    press(done, "Enter");
+    expect(shown(done)).toBe("- [x] \n- [ ] |");
+    const quoted = mount("> |a|");
+    press(quoted, "Enter");
+    expect(shown(quoted)).toBe("> \n> |");
   });
 });

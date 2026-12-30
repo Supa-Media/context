@@ -326,16 +326,56 @@ function halfLiteral(state: EditorState, from: number, to: number): TransactionS
 /** Marks in a pasted line, which cannot sit as they are among words already in bold. */
 const MARKED = /\*\*|==|~~/;
 
-/** Pasted lines, on their own between the two halves of the bold or the link it goes into; `null` when it goes into neither. */
+/**
+ * Two pieces of Markdown one after the other, each still read as it is on its
+ * own: `**Done.**` against an `X`, or against another `**b**`, is stars.
+ */
+function seam(left: string, right: string): string {
+  const raw = left + right;
+  if (left === "" || right === "" || !/[*_~=]/.test(left.slice(-1) + right[0]!)) return raw;
+  const letters = [...unitsOf(left), ...unitsOf(right)];
+  if (readsAs(raw, letters)) return raw;
+  return (writeLetters(letters) ?? writeLetters(bareEdges(letters)))?.text ?? raw;
+}
+
+/** Where the letters of `left` end in what `seam` made of the two. */
+function seamAt(left: string, joined: string, raw: string): number {
+  if (joined === raw || left === "") return left.length;
+  return unitsOf(joined)[unitsOf(left).length - 1]?.to ?? left.length;
+}
+
+/**
+ * What is pasted, on its own between the two halves of the bold or the link it
+ * goes into, and against either as it was copied. `null` where the paste as it
+ * came does that.
+ */
 function pastedApart(state: EditorState, from: number, to: number, insert: string): TransactionSpec | null {
   const removal = from === to ? { selection: { anchor: from } } : (mended(state, from, to, "") ?? { changes: { from, to }, selection: { anchor: from } });
   const gone = state.update({ ...removal, filter: false });
   const closed = closedStyles(gone.state, "keep");
-  if (closed === null && from === to) return null;
   const split = gone.state.update({ ...closed, filter: false });
   const at = split.state.selection.main.head;
-  const put = split.state.update({ changes: { from: at, insert }, filter: false });
-  return { changes: gone.changes.compose(split.changes).compose(put.changes), selection: { anchor: at + insert.length } };
+  const { start, end } = blockAround(split.state.doc.toString(), at, at);
+  const before = split.state.sliceDoc(start, at);
+  const after = split.state.sliceDoc(at, end);
+  const lastLine = insert.lastIndexOf("\n") + 1;
+  let text: string;
+  let caret: number;
+  if (lastLine === 0) {
+    const head = seam(before, insert);
+    text = seam(head, after);
+    caret = seamAt(head, text, head + after);
+  } else {
+    const firstLine = insert.indexOf("\n");
+    const last = insert.slice(lastLine);
+    const head = seam(before, insert.slice(0, firstLine)) + insert.slice(firstLine, lastLine);
+    const tail = seam(last, after);
+    text = head + tail;
+    caret = head.length + seamAt(last, tail, last + after);
+  }
+  if (closed === null && from === to && text === before + insert + after) return null;
+  const put = split.state.update({ changes: shorten(start, before + after, text), filter: false });
+  return { changes: gone.changes.compose(split.changes).compose(put.changes), selection: { anchor: start + caret } };
 }
 
 /** The single selection deleted as `byLetters` would, for Enter to go on from; `null` with nothing selected. */
@@ -360,17 +400,20 @@ const byLetters = EditorState.transactionFilter.of((transaction: Transaction) =>
   const settled = (spec: TransactionSpec): TransactionSpec => ({ ...spec, userEvent: eventOf(transaction), scrollIntoView: true });
   const [fromLiteral, toLiteral] = [literal(state, part.from), literal(state, part.to)];
   const pasting = transaction.isUserEvent("input.paste");
-  if (pasting && insert.includes("\n") && !fromLiteral && !toLiteral) {
+  const marked = pasting && MARKED.test(insert);
+  const styled = marked && stylesAt(state, part.from).length > 0;
+  if (pasting && (insert.includes("\n") || (marked && !styled && part.from === part.to)) && !fromLiteral && !toLiteral) {
     const apart = pastedApart(state, part.from, part.to, insert);
     return apart === null ? transaction : settled(apart);
   }
   // A letter typed where nothing is selected changes no style, unless it lands against a mark: `,**x` is stars.
-  const marked = pasting && MARKED.test(insert) && stylesAt(state, part.from).length > 0;
-  if (part.from === part.to && !marked && !(typing && (/^[ \t]$/.test(insert) || (/^[^\s*_~=`[\]<>\\]$/.test(insert) && /[*_~=]/.test(state.sliceDoc(Math.max(0, part.from - 1), part.from + 1)))))) return transaction;
+  if (part.from === part.to && !styled && !(typing && (/^[ \t]$/.test(insert) || (/^[^\s*_~=`[\]<>\\]$/.test(insert) && /[*_~=]/.test(state.sliceDoc(Math.max(0, part.from - 1), part.from + 1)))))) return transaction;
   if (fromLiteral !== toLiteral) {
     const gone = halfLiteral(state, part.from, part.to);
     const cut = state.update({ ...gone, filter: false });
     const at = cut.state.selection.main.head;
+    const apart = pasting && !literal(cut.state, at) ? pastedApart(cut.state, at, at, insert) : null;
+    if (apart !== null) return settled({ changes: cut.changes.compose(cut.state.update({ ...apart, filter: false }).changes), selection: apart.selection! });
     return settled({ changes: cut.changes.compose(cut.state.changes({ from: at, insert })), selection: { anchor: at + insert.length } });
   }
   if (fromLiteral) return transaction;

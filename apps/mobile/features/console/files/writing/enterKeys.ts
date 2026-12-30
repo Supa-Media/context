@@ -70,7 +70,6 @@ export const enterAnywhere: Command = (view) => {
   if (state.readOnly) return enter(view);
   const taken = settle(symbolsHidden(state) ? withoutSelection(state) : null);
   if (!settle(closedStyles(state)) && !taken) return enter(view);
-  const item = taken ? itemAt(state, state.doc.lineAt(state.selection.main.head)) : null;
   const settled = {
     state,
     dispatch(next: Transaction | TransactionSpec) {
@@ -78,12 +77,12 @@ export const enterAnywhere: Command = (view) => {
       edit(view, { changes: changes.compose(split.changes), selection: split.newSelection });
     },
   } as EditorView;
-  // An item whose words were all selected is not one left empty to end its list.
-  return (item === null ? enter(settled) : enterIn(settled, true)) || insertNewlineAndIndent(settled);
+  return enterIn(settled, taken) || insertNewlineAndIndent(settled);
 };
 
 const enter: Command = (view) => enterIn(view, false);
 
+/** `emptied` when a selection went first: a line whose words were all in it is not one left empty to end its list or quote. */
 function enterIn(view: EditorView, emptied: boolean): boolean {
   const { state } = view;
   if (state.readOnly) return false;
@@ -103,13 +102,15 @@ function enterIn(view: EditorView, emptied: boolean): boolean {
   if (item !== null) {
     // At the start of an item's words, an empty item opens above it.
     if (offset === item.wordsFrom && (emptied || line.text.slice(offset).trim() !== "")) {
-      const opening = line.text.slice(0, item.wordsFrom).replace(/\[[xX]\]/, "[ ]");
+      const marks = line.text.slice(0, item.wordsFrom);
+      // A tick goes down with the words it is for, or stays where they were.
+      const opening = emptied ? marks : marks.replace(/\[[xX]\]/, "[ ]");
       const { first, lines } = listText(state, line.number);
       const index = line.number - first;
       const now = opened(lines, index, opening, nextOpening(item, repeatsNumber(lines, index)) + line.text.slice(offset));
       const own = now[index + 1]!;
       const words = own.length - (line.text.length - offset);
-      const kept = item.task ? own.slice(0, words).replace("[ ] ", line.text.slice(item.wordsFrom - 4, item.wordsFrom)) : own.slice(0, words);
+      const kept = item.task && !emptied ? own.slice(0, words).replace("[ ] ", line.text.slice(item.wordsFrom - 4, item.wordsFrom)) : own.slice(0, words);
       return edit(view, {
         changes: [
           { from: line.from, to: at, insert: now[index]! + lineBreak + kept },
@@ -124,8 +125,8 @@ function enterIn(view: EditorView, emptied: boolean): boolean {
   // An empty quoted line ends the quote, one level at a time.
   const quote = quoteWords(state, line);
   if (quote !== null && line.text.slice(quote).trim() === "") {
-    if (!inCode(state, line)) return leaveQuote(view, line, quote);
-    // A blank line of quoted code is only a blank line.
+    if (!emptied && !inCode(state, line)) return leaveQuote(view, line, quote);
+    // A blank line of quoted code is only a blank line, and one whose words just went is not the end.
     const insert = lineBreak + line.text.slice(0, quote);
     return edit(view, { changes: { from: at, insert }, selection: { anchor: at + insert.length } });
   }
