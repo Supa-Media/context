@@ -216,17 +216,25 @@ test("a merge is one audit line, the archive of the folder, whatever moves it to
   assert.deepEqual(audits, [{ actorUserId: "user_1", action: "move", files: 3, archived: { from: "projects/p3", to: "archive/projects/p3" } }, undefined, undefined]);
 });
 
-test("a folder held back from the caller is never moved by name: the whole folder goes, numbered", async () => {
-  const { store } = await ready();
-  store.rows.put([{ id: "row-hush", path: "projects/p3/hush", kind: "folder", at: 2 }]);
-  const set = [...SET_ROWS, { token: "row-hush", kind: "folder", path: "projects/p3/hush", base: "private", grantees: [] }];
-  const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
-  await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
-  const answer = await merge(store, TEAM);
-  assert.equal(answer.ok, true, JSON.stringify(answer));
-  assert.equal(answer.to, "archive/projects/p3 (2)");
-  assert.equal(answer.moves, undefined);
-});
+for (const [where, hidden] of [["it holds", "projects/p3/hush"], ["its place in Archive holds", "archive/projects/p3/hush"]]) {
+  test(`a folder held back from the caller, which ${where}, is never named: the whole folder goes, numbered`, async () => {
+    const { store } = await ready();
+    store.rows.put([
+      { id: "row-hush", path: hidden, kind: "folder", at: 2 },
+      ...(hidden.startsWith("archive") ? [
+        { id: "row-own", path: "projects/p3/hush", kind: "folder", at: 2 },
+        { id: "row-own-note", noteId: noteId(950), path: "projects/p3/hush/a.md", kind: "file", storageKey: "notes/own.md", etag: "e-own", at: 2 },
+      ] : []),
+    ]);
+    const set = [...SET_ROWS, { token: "row-hush", kind: "folder", path: hidden, base: "private", grantees: [] }];
+    const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
+    await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+    const answer = await merge(store, TEAM);
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    assert.equal(answer.to, "archive/projects/p3 (2)");
+    assert.equal(answer.moves, undefined);
+  });
+}
 
 test("a merge too big for one transaction rolls back everything it had moved", async () => {
   const { store } = await ready();

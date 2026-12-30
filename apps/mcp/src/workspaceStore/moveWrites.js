@@ -145,9 +145,10 @@ function archiveTo(ctx, body, judge, ops) {
       if (checked.reason === "taken") continue;
       if (!checked.ok) return refused(checked);
       if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
-      // Merged only where the caller sees every folder inside, since each is then moved by name: one with a folder held
+      // Merged only where the caller sees every folder inside both, since each is then named: one with a folder held
       // back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
-      const open = checked.rows.every((row) => judge.sees({ path: row.path }));
+      const inside = [...checked.rows, ...folders.filter((row) => under(row.path, first))];
+      const open = inside.every((row) => judge.sees({ path: row.path }));
       if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
     }
     const result = moveTo(ctx, body, to, judge, ops, false, { from: body.from, to });
