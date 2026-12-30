@@ -20,6 +20,12 @@ to do with projects.
   `apps/bindings/decisions.js`, the one place that names Projects for it. With
   that binding empty, a decision about a project is refused by name, and the
   chart, the inbox and position reviews carry on.
+- **The gateway's own tools never name an app.** Reading a note by its id,
+  mail to a project, orient's health, converting a page and changing a sheet's
+  rows ask `apps/notes.js`, which asks each app in `apps/bindings/notes.js`. A
+  folder query asks `apps/bindings/query.js`. With no app there, an id is not
+  found and the rest treat the note as any other. An app answers with words
+  and paths, never access: the tool still opens the note under its own checks.
 - **What still crosses is listed and only shrinks.** Position numbers and the
   `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
   out today would stop both. They need a host save stage of their own.
