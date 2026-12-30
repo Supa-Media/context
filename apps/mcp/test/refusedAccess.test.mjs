@@ -353,3 +353,24 @@ test("a kept word does not hold the move log's link repair behind", async () => 
   assert.deepEqual(w.opens(ARCHIVED), [t]);
   assert.equal(w.stats().rows, 0, "the log emptied");
 });
+
+test("a locally held restriction survives the taken window exactly once", async () => {
+  const o = await object(TEAM);
+  o.store.skipStoppedMirror = true;
+  const now = Date.now();
+  const mirror = o.store.mirror;
+  await setAccess(o, PLAN, { base: "private" }, now);
+  const [item] = mirror.pending();
+  mirror.noteCopyStopped(item.workspaceId, now + 60_000);
+  // Visibility changes with an audit record still go to Convex. Model an unaudited restriction.
+  mirror.drop([item.seq]);
+  const { audit, ...record } = item.change.record;
+  mirror.enqueue(item.workspaceId, { ...item.change, record }, now);
+  let sent = 0;
+  await flushMirror(o.store, async () => { sent++; return {}; }, () => {}, () => now);
+  assert.equal(sent, 0);
+  assert.equal(mirror.unseen(now).length, 1);
+  assert.equal(mirror.unseen(now, { coming: true }).length, 0);
+  await o.push(now + DAY, { at: now + DAY });
+  isPrivate(o, PLAN, "later push");
+});
