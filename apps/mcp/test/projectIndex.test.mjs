@@ -648,6 +648,14 @@ test("a new property declaration backfills in bounded pages and survives retirem
   assert.deepEqual(ask(api), { served: true, error: "retry_query" });
   assert.ok(sql.exec("SELECT count(*) AS n FROM ws_note_matches").toArray()[0].n <= 128);
   assert.equal(ask(api).notes.length, 130);
+  // A new version with the same rule keeps those rows: it answers at once.
+  const next = defineApp({ ...app, version: "1.1.0", schemaVersion: 2, indexes: [{ ...app.indexes[0], version: 2, fields: ["status", "due"] }],
+    migrations: [{ from: 1, to: 2, indexes: [{ id: "current", from: 1, to: 2 }] }] });
+  const held = () => sql.exec("SELECT key, selector FROM ws_note_matches ORDER BY key").toArray();
+  const before = held();
+  const upgraded = workspaceFacts(sql, kept, { catalog: compileIndexes([next]) });
+  assert.equal(upgraded.workspaceIndex({ app: "alerts", indexId: "current", version: 2 }, path => path.startsWith("areas/n")).notes.length, 130);
+  assert.deepEqual(held(), before);
   // Retire the final property selector and edit a note while only the
   // workspace ID declaration is installed. Cached matches cannot survive.
   const retired = workspaceFacts(sql, kept);
