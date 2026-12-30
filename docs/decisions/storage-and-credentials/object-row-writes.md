@@ -144,7 +144,8 @@ Convex holds it").
 
 ## A stopped copy is not sent changes (2026-12-25)
 
-With `files.tree-copy-stopped` on for a workspace, the control plane skips each change as `stopped`. The object now
+Only enable `CONTEXT_SKIP_STOPPED_MIRROR` after verifying the replay and reader prerequisites. Its default is off.
+With `files.tree-copy-stopped` on for a workspace, the control plane skips each change as `stopped`. When enabled, the object
 believes that answer for 60 seconds (`workspaceStore/mirrorFlush.js`) and sends only the changes the control plane
 still writes a record for: a removed account's grants, and a trash, restore, move or visibility change a person asked
 for, which have audit lines. The rest are answered in the object as the control plane would answer them. The time is

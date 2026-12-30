@@ -44,7 +44,9 @@ export async function commitLiveUpdate(store, path, input) {
     let answer = null;
     try {
       answer = await store.commitInObject(path, { documentId: input.documentId, update: input.update });
-    } catch {
+    } catch (error) {
+      // A note this connection only reads (`store/readOnlyRows.js`): the engine would be refused the same write.
+      if (error?.code === "READ_ONLY_ROW") throw error;
       answer = null;
     }
     if (answer?.served === true) {
@@ -62,7 +64,7 @@ export async function commitLiveUpdate(store, path, input) {
  */
 export async function replaceLiveText(store, path, input) {
   if (typeof store?.replaceInObject === "function") {
-    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false });
+    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false, ...(input.unseen === true ? { unseen: true } : {}) });
     if (answer?.served === true) {
       if (answer.error) throw refusal(answer.error);
       if (answer.result && typeof answer.result === "object") return answer.result;

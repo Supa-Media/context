@@ -68,7 +68,7 @@ So a chunk is a whole recording — stop, hand over, start again — and the cos
 the few milliseconds of somebody still talking between the two, which is the
 smaller one. Both mobile recorders already worked this way; the desktop now
 does, and `SEGMENT_MS`, `MAX_INFLIGHT_CHUNKS`, `chunkIdFor` and `segmentIdFor`
-moved to `@context/meetings/chunks` so there is one copy. An offset is the sum
+moved to `@context/recordings/chunks` so there is one copy. An offset is the sum
 of the durations before a chunk, so a second `SEGMENT_MS` on the laptop would be
 a transcript whose `startMs` means something different from the phone's — the
 kind of drift nobody sees until two clients disagree about when something was
@@ -275,7 +275,7 @@ same `transcribeChunk` with the same chunk id, offset and duration.
   so a recorder still running behind a sign-out writes nothing and a write the
   sign-out overtook is taken back. **And the person is asked first**: the
   sign-out question counts meetings with audio on the phone
-  (`unsentMeetingAudio`) beside unsent note edits and says *"1 meeting's audio
+  (`signOutLosses`) beside unsent note edits and says *"1 meeting's audio
   has not been transcribed yet — signing out deletes it from this phone"*;
   without it, sign-out was a silent way to lose exactly what the spool exists to
   keep. `asks first, naming the meeting whose audio would be deleted`
@@ -294,12 +294,23 @@ pieces are in; the transcript says *Incomplete — N pieces of audio on this
 phone are not in this transcript yet*; set-aside audio is said to be on the
 phone and not in the note. All of it is one pure module, `keptAudio.ts`.
 
-**A browser keeps nothing, and says so.** `spoolDevice.web.ts` is `null`. Holding
-minutes of somebody's meeting in IndexedDB on a machine that may be shared,
-under a quota the browser evicts without asking, is a different decision from
-the phone's and was not taken. Offline, `audio.web.ts` no longer dispatches
-into a socket that will not answer; it says once that this stretch is not being
-transcribed, that typed notes are still saved, and that the phone keeps audio.
+**A browser keeps untranscribed pieces until their words land (2026-12-28).**
+The recorder writes each complete piece to IndexedDB under the signed-in
+account, and sends it as soon as there is a connection. A reload reads the
+keys before deciding whether an interrupted meeting had anything in it.
+A meeting another tab is recording stays with that tab. If site storage is
+blocked or full, the tab keeps the piece in memory and warns the person to
+keep it open. A browser can still evict site data, and closing a tab before
+the current piece is complete can lose that piece. Neither the browser nor
+the server builds an audio archive. Discard, withdrawal and sign-out remove
+pending audio. A failed transcript save leaves the audio available for retry.
+
+A cloud action that has not answered after 45 seconds gives its piece back to
+the queue. An interrupted pass retries after 15 seconds or the delay specified
+by the service. A worker outage does not count as a permanent refusal of the
+audio. The tests are `meetingsWebSpool`, `meetingsCaptureWeb/sendPath`,
+`meetingsKeptAudio`, `meetingsSpoolDrain` and `meetingsTranscriber`.
+
 Browser *dictation* offline now names the computer's own dictation (macOS and
 Windows both have it) instead of "the words cannot be made right now", and
 checks `navigator.onLine` before it opens the microphone.

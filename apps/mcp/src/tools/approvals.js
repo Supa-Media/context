@@ -39,6 +39,8 @@ export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 export const DONE_TTL_MS = 60 * 60 * 1000;
 /** The longest `detail` a record keeps: an email's copy, headers and all. */
 export const DETAIL_CAP = 24_000;
+/** Room for a payment question on the longest site, its last sentence whole (`vault/payUsed.js`). */
+const SUMMARY_CAP = 600;
 /** Most pending approvals one context holds; beyond it a new one is refused. */
 export const PENDING_CAP = 50;
 
@@ -175,7 +177,7 @@ export async function createPending(
     tool: name,
     args: stable(args),
     key: callKey(name, args),
-    summary: String(widening?.summary ?? name).slice(0, 300),
+    summary: String(widening?.summary ?? name).slice(0, SUMMARY_CAP),
     audience: widening?.audience ?? "team",
     // What the person reads in full before saying yes, when a summary is not
     // enough: an email's whole copy (`emailGate.js`).
@@ -203,6 +205,12 @@ export async function createPending(
   };
   await store.put(`${PENDING_PREFIX}${timestampSlug(new Date(now))}-${id}.json`, JSON.stringify(record));
   return record;
+}
+
+/** The question `found` (`findPending`) with a sentence added to its summary, or null when it changed since it was read. */
+export async function addToSummary(store, { key, etag, record }, words) {
+  const next = { ...record, summary: `${record.summary}. ${words}`.slice(0, SUMMARY_CAP) };
+  return etag && (await store.put(key, JSON.stringify(next), { onlyIf: { etagMatches: etag } })) ? next : null;
 }
 
 /**

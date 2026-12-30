@@ -9,6 +9,8 @@
 //  5. The index on `recipient` dropped → "each read walks an index" fails.
 //  6. The seat dropped from who an ask is owed by → "asks: every one of them" fails.
 //  7. `closes_at` ignored in `standing` → "a quiet thread reads closed" fails.
+//  8. `threadsWith` not judging the message's copy → "a thread moved to an archive copy" fails.
+//  9. `m.note_id = ?` dropped from it → "by the words in them" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -76,7 +78,7 @@ test("off, unknown or malformed: not served, or refused, never guessed", () => {
   assert.deepEqual(serveMailRowAsk({ mailRows: null }, { ask: "chats", view: "inbox" }, everything), { served: false });
   assert.deepEqual(ask(big, { ask: "everything" }), { served: false });
   const bad = { served: true, error: "invalid_request" };
-  for (const fields of [{ ask: "chats" }, { ask: "chats", view: "all" }, { ask: "threads" }, { ask: "threads", chat: "x", closed: "yes" }, { ask: "thread" }, { ask: "search" }, { ask: "search", q: "x".repeat(201) }, { ask: "asks", next: "{}" }, { ask: "chats", view: "inbox", next: "nonsense" }, { ask: "chats", view: "inbox", next: 7 }, { ask: "thread", thread: "x", path: 3 }]) {
+  for (const fields of [{ ask: "chats" }, { ask: "chats", view: "all" }, { ask: "threads" }, { ask: "threads", chat: "x", closed: "yes" }, { ask: "threads", chat: "x", q: 7 }, { ask: "threads", chat: "x", q: "x".repeat(201) }, { ask: "threads", chats: ["x"], q: "x" }, { ask: "thread" }, { ask: "search" }, { ask: "search", q: "x".repeat(201) }, { ask: "asks", next: "{}" }, { ask: "chats", view: "inbox", next: "nonsense" }, { ask: "chats", view: "inbox", next: 7 }, { ask: "thread", thread: "x", path: 3 }]) {
     assert.deepEqual(ask(big, fields), bad, JSON.stringify(fields));
   }
 });
@@ -125,6 +127,28 @@ test("a chat's threads: open and closed together are all of them, and closed_cou
       assert.deepEqual(closed.map((thread) => thread.last_at), closed.map((thread) => thread.last_at).sort((a, b) => b - a));
     }
   }
+});
+
+test("a chat's done threads by the words in them: theirs alone, newest first, a page at a time", () => {
+  const w = worldOf({ times: 1, threads: 120 });
+  const note = w.made.notes[0];
+  const fields = { ask: "threads", chat: note.chat, closed: true };
+  const [first, second, ...rest] = pages(w, fields, "threads").map((thread) => thread.thread);
+  assert.ok(rest.length > PAGE);
+  const say = (thread, words) => w.sql.exec(`UPDATE ${T.words} SET text = ? WHERE rowid = (SELECT MIN(seq) FROM ${T.messages} WHERE thread = ?)`, words, thread);
+  say(second, "the quokka budget");
+  say(first, "a quokka alone");
+  const found = (q) => ask(w, { ...fields, q });
+  assert.deepEqual(found("QUOKKA").threads.map((thread) => thread.thread), [first, second]);
+  assert.deepEqual(found("quokka bud").threads.map((thread) => thread.thread), [second]);
+  assert.deepEqual(found("?!").threads, []);
+  assert.deepEqual(ask(w, { ask: "threads", chat: note.chat, q: "quokka" }).threads, []);
+  assert.equal(found("quokka").closed_count, ask(w, fields).closed_count);
+  const elsewhere = w.made.notes.find((each) => each.chat !== note.chat);
+  assert.deepEqual(ask(w, { ...fields, chat: elsewhere.chat, q: "quokka" }).threads, []);
+  for (const thread of rest) say(thread, "numbat");
+  const all = pages(w, { ...fields, q: "numbat" }, "threads").map((thread) => thread.thread);
+  assert.deepEqual(all, rest);
 });
 
 test("a quiet thread reads closed from its closing time on, by nobody", () => {
@@ -334,6 +358,14 @@ test("attack: a thread moved to an archive copy the reader may not see is not li
   assert.equal(held.closed_count, seen.closed_count - 1);
   assert.equal(held.threads.length, held.closed_count);
   assert.ok(!JSON.stringify(held).includes("zebra") && !JSON.stringify(held).includes(copy.noteId));
+  // Its words find it for whoever may see the copy, and nobody else.
+  w.sql.exec(`UPDATE ${T.words} SET topic = 'zebra plans' WHERE rowid IN (SELECT seq FROM ${T.messages} WHERE thread = ?)`, id);
+  const zebra = (options) => ask(w, { ask: "threads", chat: live.chat, closed: true, q: "zebra" }, options).threads.map((thread) => thread.thread);
+  assert.deepEqual([zebra(), zebra({ judge })], [[id], []]);
+  // Nor by words of its own that moved, where the thread itself has not.
+  w.sql.exec(`UPDATE ${T.threads} SET archived = NULL WHERE id = ?`, id);
+  assert.deepEqual([zebra(), zebra({ judge })], [[id], []]);
+  w.sql.exec(`UPDATE ${T.threads} SET archived = ? WHERE id = ?`, copy.noteId, id);
   assert.deepEqual(ask(w, { ask: "thread", thread: id }, { judge }), { served: true, found: false });
   assert.ok(!pages(w, { ask: "search", q: "from:ada" }, "hits", { judge }).some((hit) => hit.thread === id));
 });
@@ -428,7 +460,7 @@ test("asks: every one of them, a page at a time, late first; counted once, by th
   const w = asksWorld(230);
   // One more: a thread of the made-up mail waits on the reader, with no obligation of its own.
   const counts = { you: 231, directs: 1, team: 1 };
-  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.now }), counts);
+  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.now + 48 * HOUR }), counts);
   const got = { you: [], directs: [], team: [] };
   for (let next = undefined; next !== null; ) {
     const answer = ask(w, { ask: "asks", next }, { who: PERSON });
@@ -463,4 +495,34 @@ test("a bot's new mail: after what it read, to it or to everyone, and only from 
   w.store.objects.head = () => ({ etag: "newer" });
   for (const fields of [{ ask: "new", name: "ada" }, { ask: "threads" }, { ask: "thread", thread: "t_000" }]) assert.deepEqual(ask(w, { ...fields, path }), { served: false });
   assert.equal(ask(w, { ask: "thread", thread: `${noteId}:t_000` }).thread.thread, `${noteId}:t_000`, "the page reads what the rows hold");
+});
+
+test("Needs you moves one level each day, preserves earlier recipients and stops at the top", () => {
+  const w = asksWorld(0);
+  const first = w.now - 5000;
+  const page = (who, after, judge = everything) => serveMailRowAsk(w.store, { ...who, ask: "asks" }, judge, { now: first + after, leftFirst: true });
+  const lead = { helper: "planner" };
+  const original = { userId: THEM };
+  const day = HOUR * 24;
+  assert.equal(page(lead, day - 1).directs.length, 0);
+  assert.equal(page(lead, day - 1).escalationIn, 1);
+  const one = page(lead, day).directs[0];
+  assert.deepEqual(one.escalation, ["Designer", "Planner Bot"]);
+  assert.equal(one.escalatedToMe, true);
+  assert.equal(page(PERSON, 2 * day - 1).team.length, 0);
+  const top = page(PERSON, 2 * day);
+  assert.equal(top.team.length, 1);
+  assert.deepEqual(top.team[0].escalation, ["Designer", "Planner Bot", "Chief"]);
+  assert.equal(top.team[0].ask, one.ask);
+  assert.equal(page(lead, 5 * day).directs[0].ask, one.ask);
+  assert.equal(page(original, 5 * day).you.find(x => x.ask === one.ask).escalatedToMe, false);
+  assert.equal(page(PERSON, 5 * day, nothing).team.length, 0);
+  const hidden = page(PERSON, 5 * day, { sees: ({path}) => path !== SEATS[1].path });
+  assert.equal(hidden.team[0].escalation[1], "Private position");
+  const row = w.sql.exec("SELECT id FROM ws_obligations WHERE owed_by = ?", THEM).toArray()[0];
+  obligations(w.sql).settle(row.id, { by: ME, kind: "close", at: first + 5 * day });
+  for (const who of [PERSON, lead, original]) {
+    const answer = page(who, 6 * day);
+    assert.ok(![...answer.you,...answer.directs,...answer.team].some(x => x.ask === one.ask));
+  }
 });

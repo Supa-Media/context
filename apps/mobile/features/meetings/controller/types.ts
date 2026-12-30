@@ -96,6 +96,8 @@ export interface MeetingsSnapshot {
    * lands in somebody's bucket.
    */
   captureError: string | null;
+  /** No recorder opened for this session. */
+  typedOnly?: boolean;
   /** A sticky warning that this session records only while the app stays open. */
   backgroundCaptureWarning: string | null;
   /**
@@ -140,9 +142,11 @@ export interface MeetingsSnapshot {
    * `resume.ts`.
    */
   canContinue: boolean;
+  foreignIds?: string[];
 }
 
 export interface ConfigureInput {
+  visitor?: boolean;
   workspaceId: string;
   store: KeyValueStore;
   gateway: MeetingsGateway;
@@ -158,6 +162,8 @@ export interface ConfigureInput {
    * Absent or `null`: no row, and the microphone's lines say `Speaker`.
    */
   selfName?: () => string | null;
+  /** Resolve one-tap, widget and calendar starts once, before capture. */
+  defaultDestination?: () => MeetingDestination | null;
   now?: () => number;
   randomBytes?: RandomBytes;
   /** Trailing debounce before a record is written down. */
@@ -178,6 +184,7 @@ export interface ConfigureInput {
 }
 
 export interface StartInput {
+  typedOnly?: boolean;
   title: string;
   source?: MeetingSource;
   attendees?: Attendee[];

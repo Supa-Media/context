@@ -7,8 +7,8 @@ busy workspace of about 15,000 files that was 18 to 30% of its object's computin
 
 **Decision.** The object keeps, in memory only, a numbered list of the paths that changed and of the folders that
 appeared or emptied (`apps/mcp/src/workspaceStore/treeChanges.js`). The first page of a whole list carries a marker,
-and an ask with that marker is answered with only what changed since, or with "take the whole list". Flag
-`mcp.tree-changes`; off means whole lists, for an app already holding a marker too.
+and an ask with that marker is answered with only what changed since, or with "take the whole list". Its
+flag was launched and removed on 2026-12-26 (SUPA-483), so the way back is a revert.
 
 **What records a change.** Each row reports itself where it is written (`rows.js` `originate`, `put`, `remove`): an
 ordinary save sends no notice, so the notice alone would miss it. The object's own moves are recorded from the notice,
@@ -20,6 +20,20 @@ or was trashed; another scope, names or audience than the marker's; a list trimm
 visible changes; a recording that failed; a storage transaction that rolled back after something was recorded in it; and
 any name the gateway's own check refuses. The app also takes a whole
 list every hour.
+
+**What the app holds.** A marker only once the whole list it came with has arrived, and never one from a list any page of
+which said `unsure`. It goes back only to the gateway, never to the control plane, whose own cursor never goes to the
+gateway. An ask that fails leaves the copy and the marker as they were and is made again a minute later, since a whole
+list is what a busy object can least afford. A device moves its marker on only when every note it named has been
+downloaded, or refused by the server: moved on sooner, an app closed mid-download shows an old note as current. The
+folders an answer names are taken with its marker, never before: a folder that came and went since the same marker is
+left out of the next answer. A copy walked under the other "online only" choice takes a whole list, and a run that met both choices leaves no marker. A note saved
+here before any list named it takes the marker away, and so the next list is whole: what changed since would not say when
+that note is lost. One saved while a whole list's notes were downloading, and still here at the end, keeps that list's
+marker from being taken. So does an answer saved after another moved the marker it was asked from, unless both came to
+the same one: the two may have been answered in the other order, and a note deleted between them would stay listed. A whole list taken while a marker stands is always read, never put down unread as the same list
+(`docs/decisions/app-and-console/offline-lists-held.md`), since it is what brings the next marker. A browser tab keeps its marker in
+memory, with the whole list it walked this session, and never applies changes to the names kept in `sessionStorage`.
 
 **What may not leak.**
 

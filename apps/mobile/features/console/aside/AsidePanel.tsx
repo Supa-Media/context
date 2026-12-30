@@ -5,11 +5,10 @@ import type { ApprovalsView } from "../../approvals/useApprovals";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
+import type { ResumeHere } from "./MeetingLists";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";
-import { OWN_COMPUTERS_FLAG } from "../computers/ownComputersFlag";
-import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
@@ -63,7 +62,7 @@ export function AsidePanel({
   texSeen = null,
   vault = null,
   vaultAt = null,
-  computers: computersOffered = null,
+  computers = null,
   texAt = null,
   onNewMeeting = null,
   resume = null,
@@ -131,10 +130,8 @@ export function AsidePanel({
   /** Start a meeting, from the top of the Meetings list. `null` hides the button. */
   onNewMeeting?: (() => void) | null;
   /** Carry on a meeting that just stopped, from the top of the Meetings list. `null` hides the row. */
-  resume?: { detail: string; onResume: () => void } | null;
+  resume?: ResumeHere | null;
 }) {
-  // Staff only until its flag is launched.
-  const computers = useFlagWhereConnected(OWN_COMPUTERS_FLAG) ? computersOffered : null;
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
   const waiting = approvals?.items.length ?? 0;
@@ -233,8 +230,8 @@ export function AsidePanel({
       </View>
     ) : null;
 
-  const live = useMeetingsSnapshot().live;
-  const meetingLive = live !== null;
+  const { live, typedOnly } = useMeetingsSnapshot();
+  const meetingLive = live !== null && !typedOnly;
   const setFolded = frame.setAsideFolded;
 
   /*

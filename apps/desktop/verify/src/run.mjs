@@ -10,20 +10,22 @@
  * launches are timed, and `--beside another.app` times that one in turn with it.
  * `--sound` says a meeting can be recorded here, as under
  * `linux-desk.sh` or after `mac-desk.sh`. `--messages` checks
- * that this Mac app leaves Messages alone. `--name` is what the app calls itself to the page: the
+ * that this Mac app leaves Messages alone, and with `--reads` that Context
+ * Preview is caught reading them. `--name` is what the app calls itself to the page: the
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
 import { channelsOf, Gateway, kindsOf } from "./gateway.mjs";
 import { Origin, probeBundle } from "./server.mjs";
-import { identifierOf, launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
+import { launch, memoryOf, openApp, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -206,23 +208,26 @@ const checks = {
     const gateway = await new Gateway(home.url).start();
     const on = profile();
     writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: true }));
-    const watching = spawn("log", ["stream", "--level", "debug", "--style", "compact", "--predicate", 'process == "tccd"'], { stdio: ["ignore", "pipe", "ignore"] });
-    let log = "";
-    watching.stdout.on("data", (chunk) => (log += chunk));
+    const watching = spawn("sudo", ["-n", "eslogger", "open"], { stdio: ["ignore", "pipe", "inherit"] });
+    const opened = [];
+    // The whole Mac's files go by, thousands a second.
+    createInterface({ input: watching.stdout }).on("line", (line) => line.includes(basename(shell.bundle)) && opened.push(line));
     await new Promise((resolve) => setTimeout(resolve, 3_000));
     // It looks at Messages by itself, connected or not, every ten seconds.
     const installed = openApp(shell);
     await new Promise((resolve) => setTimeout(resolve, 25_000));
     const stayed = installed.code === undefined;
     await installed.stop();
+    const between = Date.now();
     const running = openApp(shell, { profile: on, url: page("messages", { gateway: gateway.url }) });
     const seen = await home.report("messages", 90_000);
     if (seen === null) say.push(`      no report; the shell said: ${running.output.trim().slice(-600) || "nothing"}`);
     await running.stop();
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-    watching.kill();
-    const asks = judge.fullDiskAsks(log, identifierOf(shell.bundle));
-    note(judge.judgeMessages({ stayed, body: seen?.body ?? null, gateway: gateway.url, paths: gateway.paths, logged: log.split("\n").filter((each) => each.includes("msgID=")).length, asks }));
+    // For what it has seen and not yet written.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    spawnSync("sudo", ["-n", "pkill", "-x", "eslogger"]);
+    const files = { installed: judge.filesOpened(opened, shell.bundle, 0, between), connected: judge.filesOpened(opened, shell.bundle, between) };
+    note(judge.judgeMessages({ stayed, body: seen?.body ?? null, gateway: gateway.url, paths: gateway.paths, ...files, reads: flag("--reads") }));
     await gateway.stop();
   },
   /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */

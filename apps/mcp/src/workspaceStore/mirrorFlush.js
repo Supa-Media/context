@@ -23,7 +23,11 @@ const STOPPED = "stopped";
  * account's grants, and of a trash, restore, move or visibility change a person asked for, with what follows the last
  * (`objectAccessMirror.ts`, `objectRowsMirror.ts`).
  */
-const keepsRecord = ({ op, record }) => op === "dropGrantee" || ((op === "tree" || op === "access") && record?.audit !== undefined);
+const keepsRecord = ({ op, record }) => {
+  // Send unknown operations until the control plane confirms they have no other side effects.
+  if (op === "tree" || op === "access") return record?.audit !== undefined;
+  return !["wrote", "adopt", "accessPending", "narrowBases"].includes(op);
+};
 
 const defaultLog = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
 
@@ -40,7 +44,8 @@ function groupByWorkspace(items) {
 
 /** Sends one group; returns `null` when every change in it was taken or refused, else why it was not. */
 async function sendGroup(store, send, group, log, now) {
-  const stopped = store.mirror.copyStopped(group.workspaceId, now());
+  const enabled = store.skipStoppedMirror === true;
+  const stopped = enabled && store.mirror.copyStopped(group.workspaceId, now());
   const sending = stopped ? group.items.filter((item) => keepsRecord(item.change)) : group.items;
   let answer = {};
   if (sending.length > 0) {
@@ -61,9 +66,12 @@ async function sendGroup(store, send, group, log, now) {
   for (const seq of held) taken.add(seq);
   const run = typeof store.transact === "function" ? store.transact : (work) => work();
   run(() => {
-    if (skipped.some((entry) => entry.reason === STOPPED)) store.mirror.noteCopyStopped(group.workspaceId, now() + COPY_STOPPED_MS);
-    else if (applied.length > 0) store.mirror.noteCopyKept(group.workspaceId);
-    store.mirror.answered(group.items, applied, [...skipped, ...held.map((seq) => ({ seq, reason: STOPPED }))], now(), held);
+    if (enabled && skipped.some((entry) => entry.reason === STOPPED)) store.mirror.noteCopyStopped(group.workspaceId, now() + COPY_STOPPED_MS);
+    else if (enabled && applied.length > 0) store.mirror.noteCopyKept(group.workspaceId);
+    // The stopped-access log keeps restrictions across pushes. Only moves also need the short-lived path history.
+    const heldSet = new Set(held);
+    const moves = group.items.filter(({ seq, change }) => heldSet.has(seq) && change.op === "tree").map(({ seq }) => seq);
+    store.mirror.answered(group.items, applied, [...skipped, ...held.map((seq) => ({ seq, reason: STOPPED }))], now(), moves);
   });
   for (const entry of skipped) log("workspace_mirror_skipped", { seq: entry.seq, reason: entry.reason ?? null });
   if (held.length > 0) log("workspace_mirror_held", { changes: held.length });

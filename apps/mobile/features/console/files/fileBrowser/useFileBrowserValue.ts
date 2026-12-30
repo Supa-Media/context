@@ -27,6 +27,7 @@ import type { LinkedTitleValues } from "./useLinkedTitle";
 import type { ListingsValues } from "./useListings";
 import type { NoteReadsValues } from "./useNoteReads";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import type { OlderEditsValues } from "./useOlderEdits";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { BesideNoteValues } from "./useBesideNote";
 import type { PendingOpsValues } from "./usePendingOps";
@@ -40,7 +41,7 @@ import type { VisibilityValues } from "./useVisibility";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type FileBrowserValueDeps =
-  & { options: FileBrowserOptions }
+  & { options: FileBrowserOptions; loadNoteIcon: FileBrowser["loadNoteIcon"] }
   & Pick<
     BrowserStateValues,
     | "busy"
@@ -73,6 +74,7 @@ type FileBrowserValueDeps =
   & Pick<
     NoteReadsValues,
     | "conflict"
+    | "probeNotePath"
     | "readFormResponses"
     | "readRaw"
     | "retractFormResponse"
@@ -136,6 +138,7 @@ type FileBrowserValueDeps =
   >
   & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle" | "shareWithGroup">
   & Pick<PendingOpsValues, "answerOp" | "pending">
+  & Pick<OlderEditsValues, "olderEdits">
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
@@ -150,9 +153,9 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
-    linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
+    linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, paste, pending, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
+    opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
@@ -177,6 +180,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setFolderSort,
       submitForm,
       loadImage,
+      ...(offline.reachability !== "offline" && loadNoteIcon ? { loadNoteIcon } : {}),
       storeImage,
       readFormResponses,
       voteForm,
@@ -229,7 +233,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       discard,
       sync: {
         reachability: offline.reachability,
-        counts: offline.counts,
+        counts: olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts),
+        ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length, olderUnchecked: olderEdits.unchecked }),
         ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
@@ -246,6 +251,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       },
       pending,
       answerOp,
+      olderEdits,
       notice,
       unreadable,
       didntOpen,
@@ -312,6 +318,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setShareCollecting,
       setSharePreviewTitle,
       ensureListing,
+      probeNotePath,
       readRaw,
       titleEdit,
       setTitleCaret,
@@ -325,6 +332,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       focusTitle,
       submitForm,
       loadImage,
+      loadNoteIcon,
       storeImage,
       readFormResponses,
       voteForm,
@@ -376,6 +384,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       notFound,
       mirrorStatus,
       offline.counts,
+      offline.ownCounts,
+      olderEdits,
       offline.durable,
       offline.outbox,
       offline.reachability,
@@ -432,6 +442,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       collapseAll,
       useTheirs,
       ensureListing,
+      probeNotePath,
       readRaw,
       iconOf,
       setIcon,

@@ -5,7 +5,11 @@
 
 import type { BotSign } from "@context/shared/src/botSign.cjs";
 
+import type { Ends } from "./ends";
 import type { MailState } from "./held";
+
+/** What an answer said: done, or that it can't be. */
+export type Answered = "done" | "cant";
 
 /** One side of a chat: a bot or a person, and the position they hold. */
 export interface MailParty {
@@ -51,6 +55,8 @@ export interface ChatRow {
   /** Who a late chat waits on, by id. */
   waiting_on?: string | null;
   unread: boolean;
+  /** The reader muted it: nothing in it shows as new. */
+  muted?: true;
   /** How many of its open threads hold something not read; absent from a server that does not count. */
   unread_count?: number;
   /** Something the reader wrote in it was refused. */
@@ -83,8 +89,14 @@ export interface ThreadRow {
   excerpt: string;
   count: number;
   unread: boolean;
+  /** The reader muted this one. */
+  muted?: true;
   closed_by: string | null;
   reason: string | null;
+  /** The answer whoever it waits on has been sent, and may accept or ask again (SUPA-493). */
+  answer?: Answered;
+  /** How the reader may end it (`ends.ts`): null where that is somebody else's to do, absent where the read did not say. */
+  ends?: Ends | null;
   /** Something the reader wrote in it was refused. */
   refused?: boolean;
 }
@@ -101,6 +113,8 @@ export interface MessageRow {
   from: string;
   to: string;
   kind: MessageKind;
+  /** It settles what was asked. */
+  answer?: Answered;
   text: string;
   reply_to: string | null;
   app?: string | null;
@@ -136,6 +150,11 @@ export interface ThreadPage extends Paged {
 }
 
 export interface AskRow extends ChatSides {
+  /** Position labels in order, starting with the original recipient. */
+  escalation?: string[];
+  escalatedToMe?: boolean;
+  /** Older saved pages have only the source fields. */
+  interaction?: import("@context/sdk").Interaction;
   ask: string;
   /** The mail thread it was asked in; null for one asked on a page, which `note` then names. */
   thread: string | null;
@@ -144,7 +163,7 @@ export interface AskRow extends ChatSides {
   /** Which comment on that page, where one asked it. */
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
-  by?: "line" | "assignee" | null;
+  by?: "line" | "assignee" | "finished" | null;
   /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
   looked?: { name: string; why: string | null } | null;
   topic: string;
@@ -160,6 +179,8 @@ export interface AskRow extends ChatSides {
   source: "mail" | "comment" | "review";
   /** What the last message says, where whoever asked wrote it. */
   excerpt?: string;
+  /** The reader's own ask, answered: to accept, or to ask again. `from` is who answered, and the excerpt is their answer. */
+  answer?: Answered;
   /** When one the reader put off is back; null or absent for any other. */
   back_at?: string | null;
   /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
@@ -173,6 +194,7 @@ export interface AskCounts {
   closed_new?: number;
 }
 export interface AsksPage extends Paged {
+  escalationIn?: number;
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
@@ -230,6 +252,15 @@ export interface ChatAt {
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
+/** What handing a thread over answers: the chat it is in now, null where it went and the server can't say which. `open`: the old one would not close. */
+export type Handed = { ok: true; chat: string | null; open?: true; people?: PeopleMap } | { ok: false; problem: string };
+
+/** What is muted: a chat, or with `thread` that one alone. */
+export interface Muted {
+  chat: string;
+  thread?: string;
+}
+
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
@@ -245,7 +276,7 @@ export type AsksDone = { ok: true; results: AskResult[] } | { ok: false; problem
 /** The five reads and the actions. A read that fails rejects. */
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
-  threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  threads(chat: string, options?: { closed?: boolean; /** Only those whose topic or messages hold these words. */ q?: string; next?: string | null }): Promise<ThreadsPage>;
   /** The first threads of several chats in one read, by chat; one left out has to be asked for alone. */
   several(chats: readonly string[]): Promise<Readonly<Record<string, ThreadsPage>>>;
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
@@ -257,6 +288,8 @@ export interface MailApi {
   seen(thread: string, at: string): Promise<void>;
   /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
   later(asks: readonly string[], until: number | null): Promise<string | null>;
+  /** Mute a chat, or one thread of it, for this reader, or end that. Answers why it was not, or null. */
+  mute(what: Muted, on: boolean): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
   unread(thread: string): Promise<string | null>;
   /** Pin a chat to the top for this reader, or put it in a section of theirs, or take it out of either. Answers why it did not, or null. */
@@ -264,17 +297,22 @@ export interface MailApi {
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
   askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
-  start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
-  reply(mail: { thread: string; text: string }): Promise<Sent>;
+  /** `key` is this send's own id: the same one again lands nothing, so a second sender can't double a message. */
+  /** `asks` is who in a group it asks, by id: each gets a thread of their own, and with none it asks nobody. */
+  start(mail: { chat: string; topic: string; text: string; key?: string; asks?: readonly string[] }): Promise<Sent>;
+  /** `to` is who in a group it is for, and `update` that it asks nobody. `cant` answers that the reader can't do what was asked. */
+  reply(mail: { thread: string; text: string; key?: string; to?: string; update?: true; cant?: true }): Promise<Sent>;
   /** Rename a group, or change who is in it; answers the problem in words, or null when it is done. */
   group(chat: string, change: GroupChange): Promise<string | null>;
   close(thread: string): Promise<string | null>;
+  /** Hand a thread to whoever `chat` is with: a new thread there that links to this one, which then closes. */
+  hand(to: { thread: string; chat: string; name: string }): Promise<Handed>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
   /** Opens these again, at most 50, each answered for itself. */
   reopenAsks(asks: readonly string[]): Promise<AsksDone>;
-  /** Close these, at most 50, for one reason that whoever asked reads. */
-  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
+  /** Close these, at most 50, for one reason that whoever asked reads. `cant`: the reader can't do them, and they are not done. */
+  closeAsks(asks: readonly string[], reason: string, cant?: boolean): Promise<AsksDone>;
   /** Answer one where it was asked. */
   answerAsk(ask: string, text: string): Promise<AsksDone>;
 }
@@ -332,17 +370,24 @@ export interface Outgoing {
   thread: string | null;
   topic: string;
   text: string;
+  asks?: readonly string[];
+  to?: string;
+  update?: true;
   problem: string | null;
   /** Only this tab holds it, because the device is full. */
   tabOnly?: true;
+  /** What was there already that says the same, by id, as the send wrote it down (`features/offline/mailOutbox.ts`). */
+  tried?: { had: readonly string[] } | null;
   /** Where it went. */
   landed?: { thread: string; chat: string };
 }
+/** What a person wrote, as it is kept and sent. */
+export type Written = Pick<Outgoing, "chat" | "thread" | "topic" | "text" | "asks" | "to" | "update">;
 /** The messages waiting to go. Keeping one rejects when it can't go now (`online`) and the device will not hold it. */
 export interface OutboxPort {
   get(): readonly Outgoing[];
   subscribe(listener: () => void): () => void;
-  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">, online: boolean): Promise<string>;
+  add(mail: Written, online: boolean): Promise<string>;
   retry(id: string): void;
   drop(id: string): void;
   /** The page has read back one that went. */

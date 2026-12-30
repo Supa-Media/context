@@ -43,7 +43,7 @@
  */
 
 import { MAX_RESULTS } from "../query.js";
-import { searchesArchive } from "../priors.js";
+import { logsLast, searchesArchive } from "../priors.js";
 import { SEARCH_RESULT_LIMIT } from "../visible.js";
 import { liftNamed, nameMatchExpression } from "../named.js";
 import {
@@ -235,7 +235,7 @@ export async function searchProjectionEach(
     for (const answered of mine) {
       // A table that filled its cap may have had more to say. Reported rather
       // than hidden, because the count above this becomes "N+" and not "N".
-      if (answered.length >= chunkCap) truncated = true;
+      if (answered.length >= chunkCap || answered.scanCapped === true) truncated = true;
       rows.push(...answered);
     }
     // `mergeHits` is where a note becomes its best chunk and the score flips
@@ -386,7 +386,10 @@ export async function answerFromProjection(
   // any-word retry's order stands, and a name holding the workspace's own words ("book club") is no evidence.
   const named = byName && !loose ? byName.notes.filter((note) => isVisible(note.path)) : [];
   const lift = loose ? { hits: visible, lifted: 0 } : liftNamed(query, visible, named);
-  visible = lift.hits;
+  // Then the logs and the archive after every other note, each part in its order: a search's list is cut to a depth
+  // and ranked by place, so a hundred run notes quoting a project's name pushed the project off it (`priors.js`).
+  // Not where every hit is loose: there a hit's place is all that says how many of the words it holds.
+  visible = loose ? lift.hits : logsLast(lift.hits);
 
   if (visible.length === 0) {
     // A ready projection's miss is the answer: the bucket index it used to
@@ -407,6 +410,8 @@ export async function answerFromProjection(
       // With `countWords`, how often each query word is in the hit's title and best chunk, as the object counted
       // them, for one word scale across workspaces (`../sharedWords.js`).
       ...(countWords && note.words ? { words: note.words } : {}),
+      // Out of a saved code result: a stranger's words (`privacy/strangerNotes.js`).
+      ...(note.untrusted === true ? { untrusted: true } : {}),
       // No note held every word, so these hold some of them: "who left the
       // team" matching anything that says "team". Search by meaning ranks its
       // matches above hits this weak (`meaning/serve.js`, `mergeHits`).

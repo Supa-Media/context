@@ -195,7 +195,7 @@ function Order({ order, saved: justSaved, control, refocus }: { order: RunOrder;
   const editable = order.sharing && order.sharedLogins > 0;
   const rows = backups.flatMap((id) => known.filter((each) => each.id === id));
   const unused = editable ? known.filter((each) => !backups.includes(each.id)) : [];
-  const drops = dropWords(order.drops, order.environment, changed);
+  const drops = dropWords(order.drops, order.environment, changed || !order.sharing);
   const nothing = order.main.position === null && rows.length === 0;
 
   return (

@@ -43,3 +43,18 @@ export const motion = {
   /** `ease` as numbers, for `Easing.bezier(...easeBezier)`: `Easing` takes no CSS string. */
   easeBezier: [0.2, 0, 0, 1],
 } as const;
+
+/**
+ * The homepage's one opening (`features/landing/shelfScene.ts`): the drawings
+ * fly to their shelves while the tangle settles into Tex. Told once a visit,
+ * so it is slower than anything in the app.
+ */
+export const homeOpening = {
+  texMs: 1650,
+  flyMs: 1150,
+  shelfMs: 700,
+  shelfWaitMs: 600,
+  wordsMs: 800,
+  wordsWaitMs: 700,
+  fly: "cubic-bezier(.6,0,.12,1)",
+} as const;

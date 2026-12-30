@@ -41,7 +41,11 @@ export interface KeyValueStore {
    * them. Never assume it; ask, and say so on screen.
    */
   readonly durable: boolean;
+  /** A recovered value still held only for this tab, even if new writes go to disk. */
+  transient?(key: string): boolean;
   get(key: string): Promise<string | null>;
+  /** `get`, but a read that fails rejects. Absent where the store cannot tell a failed read from an empty one. */
+  getOrThrow?(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
   remove(key: string): Promise<void>;
   /** Every key this store holds, in no particular order. */

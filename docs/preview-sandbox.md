@@ -1,5 +1,14 @@
 # The preview sandbox: what is real, what is mocked, what is planned
 
+**Hosted PR previews are retired.** Build, deploy and sign-in workflows are disabled.
+The legacy gateway still requires Convex for application data. Keep it offline until
+an isolated Cloudflare sandbox can run with synthetic fixtures and no sign-in.
+Never point a preview at production. Preview cleanup remains active. Its manual
+`batch` input permanently removes the listed PR environments and storage, even
+for open PRs. Use only the approved numbers from the latest sweep.
+
+## Historical setup
+
 Every pull request from a branch in this repository gets its own live copy of
 Context, in two halves: `.github/workflows/preview-build.yml` builds the branch
 with no secret, and `.github/workflows/deploy-preview.yml` deploys that build
@@ -192,8 +201,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | --- | --- |
 | Its own Convex deployment, preview Workers and tenant-scoped Durable Objects (notes and the rest of the workspace's state) | Named `pr<N>`; the guards refuse any production or staging identifier (`packages/sandbox/src/guards.mjs`). A first deploy puts each Worker up once without its bindings to what does not exist yet (`packages/sandbox/src/bootstrap.mjs`). A gateway deploy that Cloudflare refuses while the texting assistant exists (an assistant built from an older Tex still binding a class the gateway now deletes) is tried again after the assistant is rebuilt from Tex's main |
 | Five personas, their workspaces, memberships and 41 fixture notes, in managed buckets of their own | The seed, every preview |
+| Usage source (`USAGE_WORKSPACE`) enabled for preview QA against the seeded fixture workspace `lumio` (alpha owner, fixture data only), never production's `supa`; production and staging keep their own config | `[env.preview.vars]` in `apps/mcp/wrangler.toml` (preview-only; CTO ruling, 2026-12-29) |
 | Tex answering in the app's Tex chat | Checked on every preview |
-| A fresh sign-up's starter notes (What I'm working on, People, Ask Tex): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows them | `apps/convex/functions/lib/workspaces/starters.ts` |
+| A fresh sign-up's one starter note (Start here): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows it | `apps/convex/functions/lib/workspaces/starters.ts` |
 | Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request, and only when the description has a `Tex ref:` line. Each such run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails. The wait is `scripts/tex-run.mjs`: conditional reads every 20 seconds, so an unchanged run costs no rate limit, and a GitHub rate limit is waited out; if it outlasts the ten-minute wait the run cancels itself and its report says pending, never failed, so re-run it once the limit resets; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
 | Tex's setup (`ai/production/`, `ai/agents/`) in the `context-lc` pin, copied from production once, when the pin has none. Label the pull request `refresh-tex-setup` to copy it again on each deploy after production's setup changed | `.github/workflows/deploy-preview.yml` ("Give the preview's pin Tex's setup"), `packages/sandbox/src/seed.mjs` `writeSetupNotes` |
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
@@ -202,7 +212,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Kept out of search: the router on a preview (`*.workers.dev`, `*.preview.context.lc`) and on staging answers `/robots.txt` with `Disallow: /` and puts `X-Robots-Tag: noindex` on every answer | `infra/router/src/icons.ts` `isNonProductionHost`, held by `icons.test.ts` |
 | Room for a new preview: a first deploy budgets 21 free Durable Object namespaces, less 10 with every gateway class in one (3 with four of them, 7 on the shared host) and 8 without Tex, above 20 kept for production and staging, or it stops before any Worker deploys. One such run goes at a time: the others wait, in order, with their deploy job shown as pending. A push to a finished preview does not wait, one made before the newest gateway class included | `scripts/preview-room.mjs` decides who waits; `packages/sandbox/src/namespaces.mjs check`; the sweep logs the count (`namespaces.mjs count`) |
 | Storage keys: the seeded workspaces share one Cloudflare key that opens their buckets alone, so a preview makes 1 account API token instead of 8. A workspace made later gets its own. A refusal fails the seed naming the call | `apps/convex/functions/lib/managedProvisioningFns/previewSharedKey.ts`; `packages/sandbox/src/seed.mjs` `storeStorageToken` |
-| Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
+| Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone. Tokens are revoked before buckets are emptied, and the sweep spends 5 minutes at most emptying one preview; the next sweep finishes it | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
 | How many API keys the storage account holds: each cleanup and sweep logs the total, never a key's name, id or value. A preview makes one key per workspace | `packages/sandbox/src/teardown.mjs` `keyCountLine` |
 | Why Cloudflare refused a workspace's storage: the setup step logs its status, error code and message, with names, ids and key-like text removed. A branch without this change says "not recorded by this branch" | `refusalDetail` in `lib/managedProvisioningFns/refusal.ts`; `packages/sandbox/src/seed.mjs` `publicRefusal` |
 | A pull request that merges while its preview deploys is not torn down under that run: the cleanup sweep skips a closed pull request whose deploy run is still going, and that run's last step deletes the preview, even when cancelled. Deleting its Workers mid-run failed the run on a service binding (Cloudflare code 10143). A run that finds its pull request closed (when it plans the namespaces, before the first Worker, and again before the seed) skips the rest of the deploy and ends green. If the pull request was reopened before that last step, the run fails and asks for a new push, because a green run counts as deployed. A pull request that moved to a newer commit also fails at the plan | `packages/sandbox/src/cleanup.mjs` `deployingPullRequests`; `scripts/preview-do-route.mjs` `closedPull`; `packages/sandbox/src/still-open.mjs`; the daily sweep is the backstop |
@@ -217,7 +227,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Mail in (a group chat's address) | None | Mail routing is per domain; a preview has no domain of its own |
 | Billing (Stripe) | A test Premium switch the seed turns on | No payment key on a preview |
 | The per-workspace search database (D1) and Vectorize | The workspace object's own word and meaning indexes | A preview's config may not bind D1, Vectorize or R2 (`config.mjs`); the object indexes are production's first choice anyway |
-| Its own screenshot, transcription and live-mock sandbox (`context-embed`) Workers | Staging's, shared by every preview; the sandbox's `frame-ancestors` lists `https://*.preview.context.lc` for it, though a preview's web build does not name the sandbox yet, so mocks there are still previews | One copy is enough for stateless helpers |
+| Its own screenshot, transcription and live-mock sandbox (`context-embed`) Workers | Staging's, shared by every preview; the sandbox's `frame-ancestors` lists `https://*.preview.context.lc` for it, though a preview's web build does not name the sandbox yet, so mocks there are still previews. The scripts-off HTML block's page is the pull request's own, answered by its emulators Worker, on a host apart from the app's (`packages/sandbox/src/previewStill.mjs`) | One copy is enough for stateless helpers |
 | Scheduled jobs (sweeps, backstop pushes) every 1 to 30 minutes | The same jobs, each at most hourly (`apps/convex/functions/lib/previewCrons.ts`) | A preview has nothing to sweep and its pushes are scheduled when asked; minute jobs on every open preview cost about 8,000 Convex calls a day each (Finance, 2026-12-02) |
 | The desktop and phone apps | The web app only | Native builds are separate, manual releases |
 | Google sign-in, Gmail and Calendar | The preview's own emulators (`context-emulators-pr<N>`, [packages/emulators](../packages/emulators/README.md)): connect Google as any persona; staging's Google client is never copied. The emulator's account chooser has no tick boxes: to try a partial consent, remove a scope from the chooser's hidden `scope` fields in the browser's developer tools before picking the account, and Google's answer carries only what is left | Real Google accepts only redirect addresses registered in advance, and every preview's host is new. An emulator has no such limit (Dev2, 2026-11-22: mock outside APIs in previews) |
@@ -239,6 +249,21 @@ A preview is the quick way to iterate on a code change: open the pull request as
 - Real Google accounts, Gmail or Calendar (previews get the emulators instead).
 - Any production or staging data in a preview, including the `context-lc` site (a preview's `context-lc` workspace has storage of its own, and none of the site's notes).
 - A preview of a fork's pull request: forks never get secrets.
+
+## Preview runner (SUPA-432 route 2)
+
+Only a pull request carrying the `preview-runner` label gets a preview runner: a private Worker
+`context-runner-pr<N>` plus its preview-only GitHub stand-in `context-standin-pr<N>`. It has no container,
+no cron, no public URL and no background bot features on; its config comes from main's `infra/bot-runner/wrangler.jsonc`
+template plus the pull request number and label only, never from the branch's config. The keyless preview build
+(job `preview-build.yml`) bundles the runner from the branch head with no secrets and emits a manifest; main's
+`deploy-runner` job checks out main at a pinned SHA, validates the artifact against the manifest/file allowlist,
+and deploys it, before the emulators Worker gets its generated `PREVIEW_RUNNER` binding. `GITHUB_STANDIN` and
+`QA_DRIVER=1` are added only for a labelled pull request. The QA driver route `/__qa/githubCall` is reachable
+through that binding and needs the per-preview QA secret. The route fails closed with 403 when `GITHUB_STANDIN`
+is absent. Removing the label or closing the pull request deletes the runner, its Durable Object storage and the
+stand-in (`scripts/preview-runner.mjs teardown`). The container intercept is not used and not tested on this route
+(no-container path only).
 
 ## Adding something to a preview
 

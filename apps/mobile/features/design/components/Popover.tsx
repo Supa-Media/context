@@ -52,6 +52,7 @@ export function Popover({
   maxHeight = 360,
   onDismiss,
   head,
+  foot,
   children,
   testID,
 }: {
@@ -63,6 +64,8 @@ export function Popover({
   onDismiss: () => void;
   /** Stays in sight while the rest scrolls: a search field. */
   head?: ReactNode;
+  /** Stays in sight under what scrolls: the button that does it. */
+  foot?: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
@@ -104,6 +107,7 @@ export function Popover({
           >
             {children}
           </ScrollView>
+          {foot}
         </Pressable>
       </Pressable>
     </Modal>

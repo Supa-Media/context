@@ -32,6 +32,7 @@ export interface FileContents {
   etag: string;
   /** Provider object version, retained for mirror freshness checks. */
   rawEtag?: string;
+  noteId?: string;
   /** Provider-reported last save time, when this backend supplies one. */
   updatedAt?: number;
   visibility: Visibility;
@@ -75,6 +76,7 @@ export async function readFile(
     early. A failure of this early request is caught here and the ordinary
     read below asks again, so it can never be the reason a read fails.
   */
+  store = store.oneRead?.(store) ?? store;
   const early = store.get(path).catch(() => undefined);
   const state = await loadPrivacyState(store);
   if (options.forward !== "onMiss") {
@@ -129,6 +131,7 @@ async function readVisibleFile(
   const object = asked === undefined ? await store.get(path) : asked;
   if (object === null) throw notFound();
 
+  const noteId = await store.noteIdAt?.(path);
   const described = describeFile(path, state.rules, state.overrides);
   const text = await object.text();
   // The ciphertext is returned rather than withheld: it is what is in the
@@ -154,6 +157,7 @@ async function readVisibleFile(
     path,
     text: collaboration?.text ?? text,
     etag: collaboration?.etag ?? object.etag,
+    ...(noteId ? { noteId } : {}),
     ...(collaboration ? { rawEtag: collaboration.rawEtag } : {}),
     ...(object.uploaded instanceof Date && Number.isFinite(object.uploaded.valueOf())
       ? { updatedAt: object.uploaded.valueOf() }
@@ -251,6 +255,7 @@ export async function readFiles(
     request order, a read past it is dropped as `deferred`, and a hidden path
     is refused by `canSee` before any fetch, as it always was.
   */
+  store = store.oneRead?.(store) ?? store;
   const reading = new Map<string, ReturnType<typeof readVisibleFile>>();
   for (let at = 0; at < options.paths.length; at += READ_CONCURRENCY) {
     const chunk = options.paths.slice(at, at + READ_CONCURRENCY);

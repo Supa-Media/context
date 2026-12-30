@@ -9,6 +9,34 @@ export type Need = "engine" | "machine" | "internet" | "repo" | "memory" | "conv
 
 export type Weight = "light" | "heavy";
 
+export type RunnerHealthState = "fresh" | "stale" | "offline" | "missing";
+export interface RunnerHealthReading {
+  available: boolean;
+  totalMiB: number | null;
+  availableMiB: number | null;
+  usedPercent: number | null;
+}
+export interface RunnerHealthProcess {
+  pid: number;
+  name: string;
+  cpuPercent: number | null;
+  rssMiB: number | null;
+}
+export interface RunnerHealth {
+  state: RunnerHealthState;
+  stale: boolean;
+  reason: "stale" | "offline" | "invalid_timestamp" | "missing" | null;
+  sampledAtMs: number | null;
+  receivedAtMs: number | null;
+  sampleIntervalMs: number | null;
+  units: { time: "ms"; percent: "%"; memory: "MiB"; disk: "MiB"; processRss: "MiB" };
+  available: boolean;
+  cpu: { available: boolean; percent: number | null };
+  memory: RunnerHealthReading;
+  rootDisk: RunnerHealthReading;
+  processes: { available: boolean; items: RunnerHealthProcess[] };
+}
+
 /** Null is "not known", never "no". */
 export interface Runner {
   id: string;
@@ -26,6 +54,10 @@ export interface Runner {
   room: number | null;
   freeMb: number | null;
   closed: string | null;
+  /** Optional: reported by newer computer runners only. */
+  load?: number | null;
+  freeDiskMb?: number | null;
+  health?: RunnerHealth | null;
 }
 export interface RunnerNeeds {
   machine?: boolean;

@@ -587,4 +587,3 @@ describe("the leak, at every shape the recorder actually outlives a meeting in",
     }
   });
 });
-

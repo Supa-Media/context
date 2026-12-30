@@ -5,7 +5,7 @@ import { useColors, useScheme } from "../design/theme";
 import { LANDING_CSS } from "./landingCss";
 import { darkLandingColors as darkLanding, lightLandingColors as lightLanding } from "../design/tokens/landingColors";
 import { HomeShell } from "../home/HomeShell";
-import { NotesPage } from "./NotesPage.web";
+import { ShelfPage } from "./ShelfPage.web";
 import { PageB } from "./variants.web";
 
 /**
@@ -14,8 +14,8 @@ import { PageB } from "./variants.web";
  * counted on the waitlist by its letter (`waitlist.landing`) and by the ad
  * that sent the visit (`waitlist.campaign`).
  *
- * a is the notes page: the editor, workspaces for free, and Tex linking to
- * tex.lc (Dev2, 2026-10-21, replacing the Tex page now tex.lc has its own). b is the
+ * a is the homepage: "Less chaos." over shelves of the app's own drawings
+ * (Dev2, 2026-12-30, replacing the blue page of 2026-12-27). b is the
  * page `/` showed until today, unchanged, with the map at its centre. c is
  * the console's own shell in visitor mode, the homepage every other page of
  * the website still is, so "the landing page was the app shell" is that shell
@@ -26,7 +26,7 @@ export function LandingPage({ page }: { page: Letter }) {
     // The page a visit landed on is the one its waitlist row records.
     captureLandingPage(`/${page}`);
   }, [page]);
-  if (page === "a") return <NotesPage />;
+  if (page === "a") return <ShelfPage />;
   return page === "c" ? <HomeShell /> : <PaperPage />;
 }
 

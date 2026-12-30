@@ -15,7 +15,7 @@ import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { imageSelection } from "../imageBlock";
 import { decorationsFor, isHiddenMark } from "./decorations";
-import { hiddenRangesOf, markdownShown, symbolAtoms, symbolDeletes } from "./symbols";
+import { hiddenMarksFrom, hiddenRangesOf, markdownShown, symbolAtoms, symbolDeletes } from "./symbols";
 import {
   caretInput,
   editorEngaged,
@@ -216,6 +216,7 @@ export function livePreview() {
       Backspace deletes the letter on screen — see `symbols.ts`.
     */
     symbolAtoms((state) => state.field(decorations), isHiddenMark),
+    hiddenMarksFrom((state) => state.field(decorations), isHiddenMark),
     symbolDeletes((state) => hiddenRangesOf(state.field(decorations), state.doc.length, isHiddenMark)),
   ];
 }

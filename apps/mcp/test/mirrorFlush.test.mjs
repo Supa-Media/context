@@ -4,13 +4,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { COPY_STOPPED_MS, flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 /** A store with a queue of `changes` (`[workspaceId, n]`), and a log that keeps every line. */
 function harness(changes) {
-  const store = { mirror: mirrorOutbox(durableSqlite().sql) };
+  const { sql } = durableSqlite();
+  workspaceRows(sql);
+  const store = { mirror: mirrorOutbox(sql) };
   const seqs = changes.map(([workspaceId, n]) => store.mirror.enqueue(workspaceId, { op: "wrote", record: { path: `note-${n}.md`, etag: `e${n}` }, objectAt: n }, n));
   const lines = [];
   const log = (event, fields) => lines.push({ event, ...fields });
@@ -140,6 +143,7 @@ const wrote = { op: "wrote", record: { path: "a.md" }, objectAt: 1 };
 /** A store whose control plane has just said `stopped` to one change, at 1 000. */
 async function afterStopped() {
   const { store, lines, log } = harness([["ws_a", 1]]);
+  store.skipStoppedMirror = true;
   const plane = controlPlane();
   await flushMirror(store, plane.send, log, () => 1_000);
   return { store, plane, lines, log };
@@ -163,7 +167,7 @@ test("a stopped copy is still sent what it writes a record for, and only that", 
   const visibility = queue(store, { op: "access", record: { rows: [], audit: {} }, objectAt: 1 });
   queue(store, { op: "access", record: { rows: [] }, objectAt: 1 });
   const dropped = queue(store, { op: "dropGrantee", record: { kind: "user", id: "u" }, objectAt: 1 });
-  queue(store, { op: "adopt", record: {}, objectAt: 1 });
+  queue(store, { op: "wrote", record: { path: "b" }, objectAt: 1 });
   await flushMirror(store, plane.send, () => {}, () => 2_000);
   assert.deepEqual(plane.sent[1], [audited, visibility, dropped]);
   assert.equal(store.mirror.count(), 0);
@@ -190,13 +194,22 @@ test("one workspace's stopped copy holds nothing back for another", async () => 
   assert.deepEqual(plane.sent[1], [other]);
 });
 
-test("an access change held back is still laid over a push that was on its way", async () => {
+test("by default even a stopped copy receives every change", async () => {
+  const { store } = harness([["ws_a", 1]]);
+  const plane = controlPlane();
+  await flushMirror(store, plane.send, () => {}, () => 1_000);
+  const next = queue(store, wrote);
+  await flushMirror(store, plane.send, () => {}, () => 2_000);
+  assert.deepEqual(plane.sent[1], [next]);
+});
+
+test("a held move is kept for a push in flight", async () => {
   const { store, plane } = await afterStopped();
-  const change = { op: "access", record: { rows: [{ rowId: "r" }] }, objectAt: 1 };
-  queue(store, change);
+  const moves = [{ id: "a", kind: "file", from: "before.md", to: "after.md" }];
+  queue(store, { op: "tree", record: { moves }, objectAt: 1 });
   await flushMirror(store, plane.send, () => {}, () => 20_000);
   assert.equal(plane.sent.length, 1);
-  assert.deepEqual(store.mirror.unseen(19_000), [change]);
+  assert.deepEqual(store.mirror.unseenMoves(19_000), moves);
 });
 
 test("nothing held back is settled ahead of an earlier change that was sent and not answered", async () => {

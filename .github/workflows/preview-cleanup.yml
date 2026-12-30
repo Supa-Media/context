@@ -38,10 +38,19 @@ on:
   push:
     branches: [main]
   delete:
+  # SUPA-432 route 2 teardown (T4): removing the preview-runner label deletes the preview runner at once, and
+  # closing a pull request deletes its preview and runner. The three default activity types stay listed so the
+  # workflow guard sees every pull request still checked; the job itself skips opened, synchronize and reopened.
+  pull_request:
+    types: [opened, synchronize, reopened, closed, unlabeled]
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
     inputs:
+      batch:
+        description: "Delete these exact preview numbers, including open PRs and their storage (comma-separated, up to 101). Leave pr empty."
+        type: string
+        default: ""
       pr:
         description: "Pull request number whose preview to delete. Leave empty to sweep every closed preview."
         type: string
@@ -61,11 +70,12 @@ permissions:
 jobs:
   cleanup:
     name: Delete preview resources
-    # A deleted tag is not a branch, and has no preview.
-    if: ${{ github.event_name != 'delete' || github.event.ref_type == 'branch' }}
+    # A deleted tag is not a branch, and has no preview. A pull request event only acts on close or on removal of
+    # the preview-runner label; other pull request activity does nothing.
+    if: ${{ (github.event_name != 'delete' || github.event.ref_type == 'branch') && (github.event_name != 'pull_request' || github.event.action == 'closed' || (github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
-    timeout-minutes: 30
+    timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -79,7 +89,12 @@ jobs:
       INPUT_PR: ${{ inputs.pr }}
       OWNER: ${{ github.repository_owner }}
     steps:
+      # Always main, never the pull request's own code: this job holds the Cloudflare token and only deletes
+      # previews. On a pull_request event GitHub would otherwise check out the merge commit.
       - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
 
@@ -104,18 +119,47 @@ jobs:
             node packages/sandbox/src/cleanup.mjs delete "$number" --unless-deploying
           done
 
+      - name: Delete an explicit batch of previews
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.batch != '' }}
+        env:
+          BATCH: ${{ inputs.batch }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test -z "$INPUT_PR"
+          node packages/sandbox/src/cleanup.mjs batch-numbers "$BATCH" > "$RUNNER_TEMP/targets"
+          # Stop all billable deployments first. Emptying one large bucket can take hours.
+          # Full teardown retries any failed retirement and verifies each deployment again.
+          xargs -r -n 1 -P 3 node packages/sandbox/src/cleanup.mjs retire-convex < "$RUNNER_TEMP/targets" || echo "::warning::Retrying Convex during full teardown"
+          xargs -r -n 1 -P 3 node packages/sandbox/src/cleanup.mjs delete < "$RUNNER_TEMP/targets"
+
       - name: Delete the requested preview
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' && !inputs.batch }}
         run: node packages/sandbox/src/cleanup.mjs delete "$INPUT_PR"
+
+      # SUPA-432 route 2: removing the label tears down the preview runner and its stand-in right away.
+      - name: Delete the preview runner when its label is removed
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/preview-runner.mjs teardown --pr "$PR_NUMBER"
+
+      # A closed pull request's preview (including the preview runner) is deleted now, unless its deploy is still
+      # running; that run's own last step deletes it when it ends.
+      - name: Delete a closed pull request's preview
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node packages/sandbox/src/cleanup.mjs delete "$PR_NUMBER" --unless-deploying
 
       # Every preview whose pull request is closed, and a count of the live ones
       # against the ceiling. Runs after a merge, on the daily schedule, and on a
       # dispatch that names no pull request.
       - name: Sweep for previews whose pull request is closed
-        if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
+        if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '' && !inputs.batch) }}
         run: node packages/sandbox/src/cleanup.mjs sweep
 
       # The account's real limit on previews: its Durable Object namespaces (packages/sandbox/src/namespaces.mjs).
       - name: Count Durable Object namespaces
-        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')) }}
+        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '' && !inputs.batch)) }}
         run: node packages/sandbox/src/namespaces.mjs count

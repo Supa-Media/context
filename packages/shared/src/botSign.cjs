@@ -8,14 +8,15 @@
  * runner last said (`infra/bot-runner/src/botState.js`), and, for a bot that runs outside Context, when it last checked
  * in. Everything the runner says carries its own end, so a sign nobody renews goes by itself.
  *
- * Everyone who may see the bot gets the word. Why it is so (`why`) is for its own person: the caller says whose it is.
+ * Everyone who may see the bot gets the word. Why it is so (`why`) is for the workspace's members: the caller says who is told.
  * Codes and numbers only: never an error's text, a dollar amount or a sign-in's name.
  *
  * `readBotSign` is how the app takes one from an answer or a frame, so both sides agree on the shape.
  */
 
 const { botRuntime, isPaused, presenceOf } = require("./botPresence.cjs");
-const { fallbacksOf, modelOf, runSettings, runsOnCloudflare } = require("./botRunner.cjs");
+const { fallbacksOf, modelOf, runSettings, runsOnCloudflare, runsOnComputer } = require("./botRunner.cjs");
+const { texPlaceOf, texTurnModelOf } = require("./turnModel.cjs");
 
 /** Amber for the first, red for the others. */
 const SIGN_WORDS = Object.freeze(["paused", "stopped", "offline"]);
@@ -49,12 +50,13 @@ function checksIn(props) {
 }
 
 /**
- * @param {{props: object|null, health?: object|null, checkedAt?: number|null, mine?: boolean, now: number}} bot
+ * @param {{props: object|null, health?: object|null, checkedAt?: number|null, tellWhy?: boolean, now: number}} bot
  *   `health` is what the runner last sent, as `readHealth` has it
  */
-function botSign({ props, health = null, checkedAt = null, mine = false, now }) {
+function botSign({ props, health = null, checkedAt = null, tellWhy = false, now }) {
   const managed = runsOnCloudflare(props);
-  const said = managed ? health : null;
+  // Of a bot on a computer, or on Tex, only its run is known; whether it is offline is its check-ins', as for any bot run elsewhere.
+  const said = managed ? health : runsOnComputer(props) || texPlaceOf(props) !== null ? { running: health?.running } : null;
   const live = (part) => (part && part.until > now ? part : null);
   const run = live(said?.running);
   const wrong = () => {
@@ -77,7 +79,7 @@ function botSign({ props, health = null, checkedAt = null, mine = false, now }) 
   return {
     here: managed,
     running: run !== null,
-    ...(found === null ? {} : { word: found.word, ...(mine ? { why: found.why } : {}) }),
+    ...(found === null ? {} : { word: found.word, ...(tellWhy ? { why: found.why } : {}) }),
     ...(until === null ? {} : { until }),
     ...modelsOf(props, managed, run, live(said?.backup)),
   };
@@ -86,7 +88,8 @@ function botSign({ props, health = null, checkedAt = null, mine = false, now }) 
 /** The model in use while it runs; between runs the one its card names, or its backup while the first choice rests. */
 function modelsOf(props, managed, run, resting) {
   if (!managed) {
-    const model = shortModel(props?.model);
+    // On Tex a turn may run on another model than `model:` names, and that one is who answers.
+    const model = shortModel(texTurnModelOf(props) ?? props?.model);
     return model === null ? {} : { model };
   }
   const first = shortModel(runSettings(props).model);

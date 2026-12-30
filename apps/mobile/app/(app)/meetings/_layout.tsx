@@ -29,13 +29,13 @@ import { useColors } from "../../../features/design/theme";
  * exactly when the new entry point needs it.
  *
  * **It does not install the transcription client either**, for the reason
- * above; `useTranscriptionClient` is called beside the bar, in
+ * above; `useTranscriptionClient` is called beside the pill, in
  * `app/(app)/_layout.tsx`.
  *
- * **It does not mount the recording bar.** It used to, which made a recording
- * visible on meetings screens and nowhere else; the bar is now mounted once at
+ * **It does not mount the recording pill.** It used to, which made a recording
+ * visible on meetings screens and nowhere else; the pill is mounted once at
  * `app/(app)/_layout.tsx`, above every route in the section. Mounting it in both
- * places is not belt and braces — it is two bars drawn over each other on every
+ * places is not belt and braces — it is two pills drawn over each other on every
  * screen in this section, because this layout renders *inside* that one.
  */
 export default function MeetingsLayout() {

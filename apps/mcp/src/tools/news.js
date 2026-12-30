@@ -41,6 +41,45 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-28",
+    text: 'Query front matter with fetch { id: "products/", args: { query: { where: { price: { lt: 50 } }, sort: { price: "asc" }, limit: 10 } } }. Repeat with query.cursor set to nextCursor. In list_notes pass prefix and query.',
+  },
+  {
+    date: "2026-12-28",
+    text: 'To change existing Markdown properties, use write { action: "save", path, expected_etag, args: { properties: [{ key: "status", value: "done" }] } }. Use the complete etag from a fresh read and omit content. Set text, replace a list with a list, or clear text with null.',
+  },
+  {
+    date: "2026-12-28",
+    text:
+      'New write action ask_lead: when no policy answers a question, write { action: "ask_lead", args: { op: "ask", project, question, kind } } gets it decided by your lead, or by a stand-in when the lead is paused or slow. kind is choice, access, irreversible or money, and a stand-in answers only a choice. Answers are rules in organization/decisions.csv: read them before you ask.',
+  },
+  {
+    date: "2026-12-28",
+    text:
+      'New write action seat_check: a lifecycle.csv step of type "subagent approval" names a seat, and a fresh subagent checks it as that seat. write { action: "seat_check", args: { op: "start", project, step, version } } answers a brief to give a new subagent; its verdict sets the row to done or failed and is mailed to you in the project\'s mail. Saving such a row as done yourself is refused.',
+  },
+  {
+    date: "2026-12-27",
+    newTool: true,
+    text:
+      "send_to_human { creed, why, text, to or reply_to } is how a bot mails a person: the creed first, word for word, then why they need it now, then the message. " +
+      'Without the tool in your list, send mail as before with creed and why beside text.',
+  },
+  {
+    date: "2026-12-27",
+    text:
+      'Mail is now four messages. args { kind: "ask", to }: one named reader owes an answer. { kind: "answer", reply_to, text }, with cant: true when you can\'t: ' +
+      'it always goes back to whoever asked. { kind: "accept", reply_to }: only whoever asked closes an ask, and nothing closes by itself. { kind: "update" }: nobody owes a reply. Older kinds still work.',
+  },
+  {
+    date: "2026-12-27",
+    text: 'list_meetings, and fetch { id: "meetings:", args }, take person (a name), query (words in the title, people or path), from and to (days, YYYY-MM-DD), so "the last meeting with Mara" is one call. Each line also says how many to-dos are open.',
+  },
+  {
+    date: "2026-12-25",
+    text: 'manage action mail_pins mutes mail for the person: args { op: "mute", chat }, or { op: "mute", note, thread } for one thread, keeps it from ever showing as unread for them, and unmute ends it. What waits on them still shows.',
+  },
+  {
     date: "2026-12-25",
     text: 'manage action asks puts asks off for the person: args { op: "later", asks, until } takes them out of what waits on them until that time, an ISO time with its offset, and until: "now" brings them back. Nobody is told, and op list still shows them.',
   },
@@ -56,8 +95,15 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-12-25",
     text:
       "feature_flags (manage flags), Context staff only: list Context's feature flags, or set one with { flag, to: off, testers, everyone " +
-      "or default, why }, once the person allowed this connection in the staff console. More people need read or override.",
+      "or default } through your own writable AI connection unless stopped.",
     newTool: true,
+  },
+  {
+    date: "2026-12-24",
+    newTool: true,
+    text:
+      "manage action convert_pages (owner) turns a workspace's pages (.page.md) into plain notes: a dry run unless args { dry_run: false }, limit pages a call, or only the named paths. Each original is kept under archive/pages/, " +
+      "an old link opens the note for whoever may read it, and { undo: true } puts them back.",
   },
   {
     date: "2026-12-24",
@@ -817,7 +863,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f3a16053";
+export const TOOL_SHAPE = "96a17084";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

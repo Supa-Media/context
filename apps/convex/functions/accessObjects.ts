@@ -67,6 +67,7 @@ type Tables = Partial<Record<AccessTable, unknown[]>>;
 export interface Expected {
   tables: Tables;
   skipped: number;
+  sharedSkipped?: number;
   /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
@@ -88,6 +89,7 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     return {
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
+      sharedSkipped: person.sharedToMe.skipped,
       naming: person.naming,
     };
   }
@@ -135,21 +137,26 @@ export async function compareTables(
   scope: AccessScope,
   read: () => Promise<Expected>,
   door: AccessDoor,
-  options: { recheckMs: number; wait: (ms: number) => Promise<void> },
+  options: { recheckMs: number; wait: (ms: number) => Promise<void>; textOnly?: (value: boolean) => void },
 ): Promise<TableParity[]> {
   const once = async (expected: Expected, table: AccessTable): Promise<TableParity> => {
     const mine = await accessDigest(table, expected.tables[table] ?? []);
     const theirs = await door.table(table).digest();
+    if (table === "connections") {
+      options.textOnly?.(mine.count === theirs.copied?.count && mine.sha === theirs.copied.sha);
+    }
     return { table, convex: mine.count, object: theirs.count, match: mine.count === theirs.count && mine.sha === theirs.sha };
   };
   const first = await read();
   const results: TableParity[] = [];
   for (const table of TABLES_OF[scope]) results.push(await once(first, table));
+  if (first.skipped > 0) return results.map((result) => ({ ...result, match: false }));
   if (results.every((result) => result.match)) return results;
   await options.wait(options.recheckMs);
   const again = await read();
   const settled: TableParity[] = [];
   for (const result of results) settled.push(result.match ? result : await once(again, result.table as AccessTable));
+  if (again.skipped > 0) return settled.map((result) => ({ ...result, match: false }));
   return settled;
 }
 
@@ -285,6 +292,7 @@ const parityCounts = v.object({
   notReady: v.number(),
   unreachable: v.number(),
   /** Per table: how many scopes differ there. */
+  connectionCounts: v.object({ textOnly: v.number(), moreInObject: v.number(), fewerInObject: v.number(), sameSize: v.number() }),
   tablesDiffer: v.object({ members: v.number(), invites: v.number(), reach: v.number(), sharedToMe: v.number(), connections: v.number() }),
   refused: v.optional(v.string()),
   cursor: v.string(),
@@ -293,10 +301,10 @@ const parityCounts = v.object({
 
 /** One page of the parity check over every scope not at `convex` (or one workspace's, by handle). Counts only. */
 export const parity = internalAction({
-  args: { cursor: v.optional(v.string()), only: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), only: v.optional(v.string()), refreshShared: v.optional(v.boolean()) },
   returns: parityCounts,
-  handler: async (ctx, { cursor, only }) => {
-    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
+  handler: async (ctx, { cursor, only, refreshShared }) => {
+    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, connectionCounts: { textOnly: 0, moreInObject: 0, fewerInObject: 0, sameSize: 0 }, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
     const state = await startState(ctx, cursor, only);
     if (state === "NO_WORKSPACE") return { ...counts, refused: "NO_WORKSPACE", cursor: "", done: true };
     const started = Date.now();
@@ -314,9 +322,22 @@ export const parity = internalAction({
             counts[door] += 1;
             continue;
           }
-          const tables = await compareTables(scope, async () => await expectedFor(ctx, workspaceId, scope, found.personId, Date.now()), door, { recheckMs: RECHECK_MS, wait: sleep });
-          await ctx.runMutation(internal.functions.accessObjectsRows.recordAccessParity, { workspaceId, scope, parity: { at: Date.now(), tables } });
-          for (const table of tables) if (!table.match) counts.tablesDiffer[table.table as AccessTable] += 1;
+          let complete = true;
+          let textOnly = false;
+          const tables = await compareTables(scope, async () => {
+            const source = await expectedFor(ctx, workspaceId, scope, found.personId, Date.now());
+            if (source.skipped > 0) complete = false;
+            return source;
+          }, door, { recheckMs: RECHECK_MS, wait: sleep, textOnly: (value) => { textOnly = value; } });
+          await ctx.runMutation(internal.functions.accessObjectsRows.recordAccessParity, { workspaceId, scope, parity: { at: Date.now(), tables }, refreshShared: refreshShared === true && complete });
+          for (const table of tables) {
+            if (table.match) continue;
+            counts.tablesDiffer[table.table as AccessTable] += 1;
+            if (table.table === "connections") {
+              const key = textOnly ? "textOnly" : table.object > table.convex ? "moreInObject" : table.object < table.convex ? "fewerInObject" : "sameSize";
+              counts.connectionCounts[key] += 1;
+            }
+          }
           if (tables.every((table) => table.match)) counts.clean += 1;
           else counts.differing += 1;
         } catch (error) {

@@ -37,35 +37,28 @@ export const texColors = {
 } as const;
 
 /**
- * Page a's sheet (`NotesPage.web`), the notes page: the brand's warm Paper
- * for the page, a lighter sheet for the Tex band, and a near-white card for
- * the editor and the workspaces. Light only, as page a has been since
- * 2026-10-11 (Dev: the dark version read as a different page).
+ * Page a, the homepage (`ShelfPage.web`): the app's own drawings on paper, in
+ * the brand's blue and yellow (approved by Dev2, 2026-12-30). The same in
+ * light and dark, since the paper is the page.
  */
-export const notesLandingColors = {
-  paper: "#EDE4D3",
-  sheet: "#F6F0E4",
-  card: "#FBF8F1",
-  hair: "#D9CFBC",
-  rule: "#E6DDCB",
-  /** The outline of a quieter button and the empty "New workspace" slot. */
-  line: "#B9AE97",
-  ink: "#16181C",
-  ink2: "#55534E",
-  /** Small print, still over 4.5:1 on Paper. */
-  ink3: "#625E57",
+export const homeColors = {
   blue: texColors.light.ink,
-  /** Behind a blue word: someone editing, an AI's mark. */
-  tint: "#E3E8FA",
-  /** A sign-up problem: a number or code that did not work. */
+  paper: "#FBF8F1",
+  /** A field's inside, and words on blue. */
+  white: "#FFFDF9",
+  yellow: "#FFE04A",
+  /** The pale blue a drawing is coloured in with. */
+  wash: "#C6D0F6",
+  tape: "#EADFBF",
+  ink: "#1A1714",
+  /** Small print and a field's hint. */
+  ink2: "#5A5349",
+  /** The outline of a field. */
+  hair: "rgb(20 32 112 / 0.22)",
+  /** A sign-up problem. */
   bad: "#9A2B1F",
-  /** The example workspaces' badges, beside `tint`. */
-  sage: "#CFE3D5",
-  peach: "#F4D9C6",
-  /** More grounds for the example people's drawn faces (`sketchFaces.web`). */
-  butter: "#F3E6B8",
-  lilac: "#E7D7E9",
-  sky: "#D3E5EE",
+  /** A picture taped to the page. */
+  lift: "0 0 0 1px rgb(26 23 20 / 0.1), 0 14px 34px -12px rgb(26 23 20 / 0.3)",
 } as const;
 
 /**

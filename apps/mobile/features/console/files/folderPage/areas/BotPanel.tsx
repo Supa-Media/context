@@ -25,6 +25,8 @@ import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
 import { MAIL_HOME } from "../../../mailPage/mailAddress";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
+import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
+import { ControllerPanel } from "../projects/ControllerPanel";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -41,10 +43,13 @@ import { helpersOf } from "./botHelpers";
 import { runOfCard } from "./runSetup";
 import { useBotPanelOrg, type BotPanelOrg } from "./botPanelOrg";
 import { SeatMail } from "./SeatMail";
+import { readingFor } from "./BotLogins";
 import { BotRunRows, type BotRunRowsProps, type RowAsk } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
+import { othersEnvironments } from "./othersEnvironments";
 import { useBotRun } from "./useBotRun";
+import { environmentPathOf } from "@context/shared/src/botEnvironment.cjs";
 import type { BotRunIO } from "./useBotRunIO";
 import { useNotesIn } from "./useNotesIn";
 import { startedMail } from "./refreshBot";
@@ -170,20 +175,33 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const wrong =
     asking ||
     (managed
-      ? !live.run.health.ok || (!paused && (live.place?.waiting ?? null) !== null) || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
+      ? live.run.unread === true || !live.run.health.ok || (!paused && (live.place?.waiting ?? null) !== null) || (live.run.state === "paused" && !paused) || (health?.bad === true && !paused && live.run.state !== "running")
       : managedCard && run !== undefined
         ? true
         : health !== undefined && !paused && (health.bad || health.state === "not set up" || health.state === "not checking"));
+  const environmentPath = bot.environment ? environmentPathOf(bot.card.path, bot.environment) : null;
+  const showLogins = () => {
+    showMore();
+    setAsk({ row: "logins", n: (ask?.n ?? 0) + 1 });
+  };
+  // Back from reading a note its Logins row asks about: the row is open as it was left.
+  useEffect(() => {
+    if (readingFor.slug !== bot.slug) return;
+    readingFor.slug = null;
+    showLogins();
+    // Only on arriving at this bot; what the row was left for doesn't change while its panel is up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot.slug]);
   const rows: Omit<BotRunRowsProps, "only"> | null =
     live === null || run === undefined
       ? null
-      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
+      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(source === undefined ? {} : { othersEnvironments: () => othersEnvironments(source, bot.card.path, notes) }), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, ...(me === undefined ? {} : { reader: me }), waitsForLogins: live.place?.waiting?.reason === "loginApproval", ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
     status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, computerCard ? (live?.place ?? null) : null),
     ...(wrong
-      ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
+      ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} {...(editsCaps ? { onLogins: showLogins } : {})} /> }
       : {}),
     paused,
     // Nothing reaches a bot that isn't set up, so it has no Chat until it is.
@@ -213,7 +231,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ),
   };
 
-  const view = tex === null ? base : texBotView(tex, base, { editable: editsCaps, write: writeRun, rows });
+  const view = tex === null ? base : texBotView(tex, base, { editable: editsCaps, write: writeRun, rows, onRaise: runner.raise, now: live?.run ?? null });
 
   const unreplied = waiting?.unreplied ?? 0;
   const links: PanelLink[] = [
@@ -248,6 +266,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           onHelper={openHelper ?? openMail}
           links={links}
         >
+          {source?.queryNotes === undefined || !bot.slug.trim() ? null : (
+            <ControllerPanel key={JSON.stringify([workspaceId, bot.slug])} source={source} folder={projectsFolderNow()} holder={bot.slug} />
+          )}
           {org === null ? null : <OrgSections org={org} holder={bot.name} open={openMail} />}
         </BotDetails>
       </View>
@@ -259,7 +280,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 function signOf(card: Record<string, unknown>, settings: RunSettings, mine: boolean, live: { active?: { harness: string; model: string }; run: { state: string } } | null): BotSign {
   const now = Date.now();
   const running = live?.run.state === "running" ? { model: live.active?.model ?? null, backup: live.active !== undefined && live.active.model !== settings.model, until: now + 60_000 } : null;
-  const sign = botSign({ props: { ...card, harness: settings.harness, model: settings.model }, health: { running, problem: null, backup: null, spend: null }, mine, now });
+  const sign = botSign({ props: { ...card, harness: settings.harness, model: settings.model }, health: { running, problem: null, backup: null, spend: null }, tellWhy: mine, now });
   if (live !== null && live.run.state !== "off") return sign;
   // Nothing answers for it here, so only its models are said.
   const { model, backup, first } = sign;

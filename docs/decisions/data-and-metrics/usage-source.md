@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (thirteen now) must
+- **Owners only, checked every run.** Every sheet it writes in its folder (fourteen now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -138,14 +138,34 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
 `apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
 
+## Active humans as totals alone
+
+*Proposed 2026-12-27, on Sayo's "make it so my assistant can do this stuff": a bot's run never reads private notes
+(`apps/convex/functions/lib/botRunGrants.ts`), so no cloud bot could read the company goal from `activity.csv`.*
+
+- **One row per UTC day, in `data/usage-counts/active.csv`**: `day`, `read_at`, `active` and `active_non_staff` over
+  that day and the 6 before, as the two Active humans metrics count them. No person, channel or flag.
+- **Every day the run holds activity for, reconciled each run**: a missed day or a cut export is filled or corrected by
+  the next full run, and a corrected past row (a test account dropped, a staff mark changed) is rewritten. A row whose
+  counts didn't change keeps its `read_at`, so an unchanged run writes nothing and records no audit entry.
+- **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
+- **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
+  change, and no bot gains private reading.
+- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+
+Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
+
 ## Group-chat guests who start their own chat, in the same source
 
 *Approved by the DevOps lead and the CTO, 2026-12-24 (@supa SUPA-348): whether meeting Tex in somebody else's group
 chat brings people to Tex.*
 
-- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests who tagged Tex in a
-  group that week), `own_chat` (of them, who texted Tex 1:1 from the day of their first tag that week to 7 days after
-  it) and `final` (1 once every guest has had those days in full).
+- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests whose texts made Tex
+  start working in a group that week) and `final` (1 once the 7 days after that week are over). It also wrote
+  `own_chat` until the total below replaced it.
+- **`guests` is not "guests who tagged Tex"** (corrected 2026-12-24; what is counted did not change). In a group Tex is
+  set up in, nearly every text starts a turn, tagged or not, and a turn that says nothing is still recorded. So
+  `guests` is the most who could have asked Tex something, and nothing divided by it is a conversion rate.
 - **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
   known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
   that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
@@ -159,10 +179,33 @@ chat brings people to Tex.*
   before the week is final reads as not having started a chat.
 - **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
   past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
-  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
-  not say the next run reads the rest: each run starts again from the newest chats.
+  after it are not answered, so they keep the row they had.
+- **A cut count never writes a low number** (the Growth lead, 2026-12-24). It also stops at 2,000 chats or 5,000 usage
+  rows; what is left unread can belong to any week, so then no week is answered and every row stays as it was. A cut
+  guest count alone leaves the run partial, not failed, so the other sheets are not read further back and no stuck-sync
+  notice goes out. The run does not say the next one reads the rest: each starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
+
+**How many start their own chat is one total over three weeks** (approved by the CTO and Tex Worker, with a privacy
+review before building, 2026-12-24). A week's number read `<5` every time, so it said nothing.
+
+- **One row per three weeks, in `guest-chats-3-weeks.csv`**: `start` (a Monday, UTC) and `own_chat` (different guests
+  who texted Tex 1:1 from their first day in the three weeks to 7 days after it, or `<5`). No `guests` column.
+- **Three weeks, not four**: a 1:1 turn's mark is deleted after 30 days. Three weeks and 7 days end on day 28; four
+  would end on day 35, with the first days' marks gone and nothing to say so.
+- **Written once, on day 28 or 29, on dates fixed in the code** (`FIRST_STRETCH`, then every 21 days). One missed or
+  held back is never made up. The dates are never worked out from the sheet, since the app makes a missing sheet again,
+  empty, and totals that share a day could be subtracted.
+- **The weekly sheet no longer writes `own_chat`**, because weeks shown beside a total give away the hidden ones. The
+  column is out of the source's list, not sent empty: the merge would write the blanks over the old values, which stay.
+- **No total beside a week that can't be checked or shows its own number**: none is written if `guest-chats.csv` is
+  missing or lacks one of the three weeks, if a week shows an `own_chat` of 5 or more, or if a week up to
+  `LAST_WEEKLY_OWN_CHAT` has none.
+- **Cut by a limit, no total is answered.** It runs after the weekly count, on the calls and rows that one left.
+- **What stays possible, and was accepted while the sheet is owners only:** a very high total can show that a week
+  reading `<5` was not zero, or was 4. Never who. If more people can open the sheet, or a total is shown to anyone but
+  owners, it goes back for a privacy review. So does any change to what is read.
 
 **What a simplification would cost.** Exporting the guests for the gateway to count sends phone numbers, or ids that
 stand for them, out of the control plane. Hiding small counts only in the gateway sends them out first. Tests:
@@ -308,8 +351,11 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
   comes back `partial`, not `ok`, and says so, with the columns to make it.
   This holds for every optional sheet. One removed on purpose to turn its
   count off reads "Partly synced" every hour, which is expected. Its path is still checked owners only
-  before anything is read, so a loosened path stops the source as it stops the
-  others.
+  before anything is read; for every optional sheet except `performance.csv`,
+  a loosened path stops the source as it stops the others. A loosened or
+  unreadable `performance.csv` path, present or missing, withholds only that
+  report's export and write and is reported separately, while the core sheets
+  still run and keep their full checks.
 
 **What a simplification would cost.** Counting refusals as failed in
 `calls.csv` instead would move Request errors, which counts server failures

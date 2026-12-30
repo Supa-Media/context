@@ -44,7 +44,7 @@ export declare const MAX_WORK: number;
 export declare const SIGN_WORDS: readonly SignWord[];
 export declare const WHY_KINDS: readonly WhyKind[];
 export declare const WORK_HOW: readonly BotWork["how"][];
-export declare function botSign(bot: { props: Record<string, unknown> | null | undefined; health?: BotHealthSent | null; checkedAt?: number | null; mine?: boolean; now: number }): BotSign;
+export declare function botSign(bot: { props: Record<string, unknown> | null | undefined; health?: BotHealthSent | null; checkedAt?: number | null; tellWhy?: boolean; now: number }): BotSign;
 export declare function readBotSign(value: unknown): BotSign | null;
 export declare function readHealth(value: unknown): BotHealthSent | null;
 export declare function readWork(value: unknown): BotWorkSent[] | null;

@@ -4,8 +4,8 @@ import type { RouteEntryPoint } from "./reachability";
  * The pages that open in the console's document slot over Browse as a query
  * parameter on `/console/[slug]` — the live map (`?map=1`)
  * and Trash (`?trash=1`) — and what reaches each, split out of
- * `reachability.ts` to keep that file under the size limit. (The org page is no longer here: it opens from the organization folder, Dev2
- * 2026-12-16, and `?org=1` is kept only for old links.) Spread back into
+ * `reachability.ts` to keep that file under the size limit. (The Organization app has an
+ * address of its own, `orgReachability.ts`; `?org=1` is kept only for old links.) Spread back into
  * that route's `from` list, so the guard (`__tests__/routeReachability.test.ts`)
  * reads one list as before.
  *
@@ -33,7 +33,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/map/live/route.ts",
         contains: [
-          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],
@@ -57,7 +57,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],
@@ -78,7 +78,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined, meeting: undefined })',
         ],
       },
     ],

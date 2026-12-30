@@ -98,9 +98,11 @@ import { MOVER_PAGE_PATH, handleMoverPage } from "../moves/mover.js";
 import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
 import { THREADS_BACKFILL_PATH, handleThreadsBackfill } from "./threadsBackfillDoor.js";
 import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStore/door.js";
+import { SEARCH_STORE_WIPE_PATH, handleSearchStoreWipe } from "../searchStoreDoor.js";
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
+import { RED_MAIN_PATH, handleRedMain } from "../redMain/door.js";
 import { isTexEvalPath, passToTexEval } from "./texEvalPass.js";
 import { BENCH_PATH, handleBench } from "../searchBench/route.js";
 import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
@@ -125,6 +127,8 @@ export async function route(request, env, ctx) {
     // The control plane reaching Tex's notes (`texStore/door.js`) or a workspace object (`workspaceStore/door.js`), the same way.
     if (url.pathname === TEX_STORE_PATH) return await handleTexStoreDoor(request, env);
     if (url.pathname === WORKSPACE_STORE_PATH) return await handleWorkspaceStoreDoor(request, env);
+    // The control plane wiping a deleted workspace's SearchStore copy (`searchStoreDoor.js`, SUPA-461 R4).
+    if (url.pathname === SEARCH_STORE_WIPE_PATH) return await handleSearchStoreWipe(request, env);
     // The control plane replaying a chat's old texts into its conversations (`threadsBackfillDoor.js`, the replay in Tex's Worker), the same way.
     if (url.pathname === THREADS_BACKFILL_PATH) return await handleThreadsBackfill(request, env);
     // An upload link's PUT (`notes/imageUploads.js`): no person's token and no
@@ -139,6 +143,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === CREDIT_REST_PATH) return await handleCreditRest(request, env);
     // The search Test Set (`search/testSet/door.js`): main's search workflows by GitHub OIDC, the counts to anyone.
     if (isSearchTestSetPath(url.pathname)) return await handleSearchTestSet(request, env);
+    // The mail when main's full checks fail (`redMain/door.js`): main's revert workflow, by GitHub OIDC.
+    if (url.pathname === RED_MAIN_PATH) return await handleRedMain(request, env);
     if (isTexEvalPath(url.pathname)) return await passToTexEval(request, env);
     // Shopify's privacy webhooks for Context's public app: no person's token, Shopify's signature with the app's
     // secret is the whole authority (`data/connect/shopifyApp.js`). Matched before a workspace is read off the path.
@@ -489,7 +495,7 @@ export async function route(request, env, ctx) {
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
-      if (folderNotesRoute) return handleFolderNotes(request, store, session);
+      if (folderNotesRoute) return handleFolderNotes(request, store, session, env?.CONTEXT_PROJECT_INDEX);
       if (projectListRoute) {
         // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
         store.actor = actorFor(session);

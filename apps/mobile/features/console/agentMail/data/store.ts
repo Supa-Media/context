@@ -5,11 +5,11 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import { leave, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
+import { leave, MAY_HAVE_HANDED, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
 import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
-import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, Handed, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { askKey, byTime, chatKey, messageKey, nothing, startOf, threadKey, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { learnBot } from "./botState";
@@ -314,7 +314,7 @@ export class MailStore {
       const all = deeper ? join(fresh, had.filter((each) => each.last_at !== ""), chatKey) : fresh;
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
-      this.set({ people: this.meet(page.people) });
+      this.set({ people: this.meet(page.people), ...(view === "inbox" ? { answered: true } : {}) });
       if (page.pinned !== undefined) this.setPins(quieted(page.pinned, this.shutting));
       this.setChats(view, { rows, next: deeper ? this.state.chats[view].next : page.next, loading: false });
       this.keep();
@@ -368,10 +368,12 @@ export class MailStore {
     this.set({ asks: { ...this.state.asks, loading: true, failed: false } });
     try {
       let page = await this.api.asks(more ? had.next : null);
+      const due = page.escalationIn;
       // Read again as far as it was read before, so rows somebody scrolled to or picked don't leave under them.
       const far = more || had.sections === null ? 0 : rowsOf(had.sections).length;
       while (page.next !== null && rowsOf(page).length < far && current()) page = joined(page, await this.api.asks(page.next));
       if (!current()) return;
+      if (!more) this.paced.deadline(due, () => this.readAsks());
       const old = this.state.asks.sections;
       const stay = staying(page, this.leaving);
       const put = (of: Section) => (more && old !== null ? join(old[of], stay[of], askKey) : stay[of]);
@@ -381,7 +383,10 @@ export class MailStore {
       });
       this.keep();
     } catch {
-      if (current()) this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      if (current()) {
+        if (!more) this.paced.deadline(POLL_MS, () => this.readAsks());
+        this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      }
     }
   }
 
@@ -564,11 +569,11 @@ export class MailStore {
     await this.readThread(thread, true);
     void Promise.all([this.readThreads(this.state.mail[thread]?.thread?.chat ?? chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
-  async start(chat: string, topic: string, text: string): Promise<Sent> {
-    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
+  async start(chat: string, topic: string, text: string, asks?: readonly string[]): Promise<Sent> {
+    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim(), asks }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
-  async reply(thread: string, text: string): Promise<Sent> {
-    return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
+  async reply(thread: string, text: string, { to, update, cant }: { to?: string; update?: true; cant?: true } = {}): Promise<Sent> {
+    return this.after(await this.api.reply({ thread, text: text.trim(), to, update, cant }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
   /** Marked done: it leaves the lists as it is asked for, and comes back where the server would not. Answers why not, or null. */
   async close(thread: string, chat = this.state.mail[thread]?.thread?.chat): Promise<string | null> {
@@ -583,6 +588,16 @@ export class MailStore {
     else this.shut.set(thread, { ...left, chat });
     this.moved(thread, chat);
     return problem;
+  }
+  /** Handed to whoever `to` is a chat with. Nothing moves until it is answered: the page shows what the server says of it. */
+  async hand(thread: string, to: string, name: string): Promise<Handed> {
+    const from = this.state.mail[thread]?.thread?.chat;
+    const said = await this.api.hand({ thread, chat: to, name }).catch((): Handed => ({ ok: false, problem: MAY_HAVE_HANDED }));
+    if (!said.ok) return said;
+    this.set({ people: this.meet(said.people) });
+    this.moved(thread, from);
+    if (said.chat !== null && this.state.threads[said.chat] !== undefined) void this.readThreads(said.chat);
+    return said;
   }
   private readonly moved = (thread: string, chat: string | undefined) =>
     void Promise.all([...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks(), this.readThread(thread, this.watching === thread)]);
@@ -626,8 +641,8 @@ export class MailStore {
     void this.readChats("inbox", { live: true });
   }
   /** Closed for one reason. The rows go as it is asked for, and one that would not close comes back. */
-  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
-    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  closeAsks(asks: readonly string[], reason: string, cant = false): Promise<AsksDone> {
+    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason, cant), NOT_CLOSED);
   }
   private async goingFirst(asks: readonly string[], act: (some: string[]) => Promise<AsksDone>, otherwise: string): Promise<AsksDone> {
     const { asks: left, taken } = take(this.state.asks, new Set(asks));

@@ -1,4 +1,4 @@
-import { nextRecorderState } from "@context/meetings/recorder";
+import { nextRecorderState } from "@context/recordings/recorder";
 import type { TranscriptSegment } from "../protocol";
 import type {
   CaptureOptions,

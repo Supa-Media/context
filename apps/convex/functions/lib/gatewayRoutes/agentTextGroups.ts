@@ -97,6 +97,8 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     ...(roster ?? {}),
     ...(command !== undefined ? { command } : {}),
     mint,
+    // Only Tex's own word turns email matching on (`fd.groupEmailSenders`).
+    ...(body.emailSenders === true ? { emailSenders: true } : {}),
     ...(body.routine === true ? { routine: true } : {}),
     // A routine somebody asked for (their job's report, their ask from another chat) reads their reach, as a text does.
     ...(body.routine === true && body.asked === true ? { asked: true } : {}),

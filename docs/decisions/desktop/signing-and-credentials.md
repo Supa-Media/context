@@ -164,7 +164,7 @@ author. A shell answering `version: 1` from its own constant while the page
 checks the package's is precisely the wire bug that typechecks.
 
 **Two of the five recorders do not use the shared state machine.**
-`packages/meetings/src/recorder.js` is the answer for `notesOnly`, `fake` and
+`packages/recordings/recorder.js` is the answer for `notesOnly`, `fake` and
 `desktop`; `capture/audio.ts` and `capture/audio.web.ts` still keep their own
 assignments, because a `start` whose first chunk will not open returns them to
 `idle` and the four actions cannot say that. The rule that matters — *a meeting

@@ -472,3 +472,9 @@ describe("the HTTP client refuses rather than sending an unauthenticated request
     await expect(gateway.list()).rejects.toMatchObject({ code: ERRORS.unavailable });
   });
 });
+
+test("a silent receipt survives reopening without a transcript row", () => {
+  const savedChunks = [SEED.id + "-0", "other-0"];
+  expect(parseRecord(JSON.stringify({ ...record(), savedChunks }), "ws-1")?.savedChunks).toEqual([SEED.id + "-0"]);
+  expect(parseRecord(JSON.stringify({ ...record(), session: { ...record().session, transcript: [null] } }), "ws-1")).toBeNull();
+});

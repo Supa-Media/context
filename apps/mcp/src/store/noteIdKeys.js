@@ -53,3 +53,31 @@ export function idKeyFor(noteId, path) {
   const extension = dot > 0 ? name.slice(dot).toLowerCase() : "";
   return extension === ".md" ? `notes/${noteId}.md` : `files/${noteId}${extension}`;
 }
+
+/** When a link was pressed, in the device's own milliseconds: a whole number an id can hold. Never compared with ours. */
+export function isPressTime(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value < 2 ** 48;
+}
+
+/**
+ * The same UUIDv7 for every send of one linked create. `actor` and `workspace` come from the signed-in request, never
+ * from its body. An id alone is no proof of a made note.
+ * @param {{actor: string, workspace: string, path: string, pressTime: number}} identity
+ * @returns {Promise<string>}
+ */
+export async function linkedNoteId({ actor, workspace, path, pressTime }) {
+  if (![actor, workspace, path].every((value) => typeof value === "string" && value.length > 0) || !isPressTime(pressTime)) {
+    throw new TypeError("Invalid linked create identity");
+  }
+  const input = JSON.stringify(["linked-note-create-v1", actor, workspace, path, pressTime]);
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input))).slice(0, 16);
+  let millis = pressTime;
+  for (let index = 5; index >= 0; index -= 1) {
+    bytes[index] = millis % 256;
+    millis = Math.floor(millis / 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

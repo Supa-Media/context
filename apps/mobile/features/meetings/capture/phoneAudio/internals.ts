@@ -1,7 +1,7 @@
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError, RecorderState } from "../index";
-import type { PcmFormat } from "../wav";
+import type { PcmFormat } from "@context/recordings/wav";
 
 /**
  * THE PHONE RECORDER'S PRIVATE STATE, AS THE MODULES BESIDE IT SEE IT.
@@ -18,6 +18,7 @@ import type { PcmFormat } from "../wav";
 export interface RecorderInternals {
   readonly continuous: boolean;
   readonly segmentListeners: Set<(segment: TranscriptSegment) => void>;
+  readonly localOnly: boolean;
   readonly inFlight: Set<Promise<void>>;
   readonly inFlightUris: Set<string>;
   state: RecorderState;
@@ -26,6 +27,7 @@ export interface RecorderInternals {
   rotationTimer: ReturnType<typeof setInterval> | null;
   resumeTimer: ReturnType<typeof setTimeout> | null;
   levelTimer: ReturnType<typeof setInterval> | null;
+  persistTranscript?: () => Promise<void>;
   sessionKey: string;
   owner: string;
   epoch: number;
@@ -35,6 +37,7 @@ export interface RecorderInternals {
   chunkStartedAtMs: number;
   pcmFormat: PcmFormat | null;
   pcmRead: number;
+  activeWav?: import("@context/recordings/spoolShared").ActiveWav;
   interrupted: boolean;
   interruptedAtMs: number;
   sessionWarning: RecorderError | null;

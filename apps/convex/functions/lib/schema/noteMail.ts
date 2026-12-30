@@ -25,6 +25,12 @@ export const noteMailTables = {
     /** The time (ISO) of the newest message this mailbox has read. */
     readThrough: v.optional(v.string()),
     /**
+     * On a person's own Tex's mailbox: a digest of each line its person sent it (`apps/mcp/src/mail/lineKey.js`), noted
+     * by `askTexMail` from their own token, newest last. A mail run takes its request from these lines only. Never a
+     * word of them.
+     */
+    ownerLines: v.optional(v.array(v.string())),
+    /**
      * The Tex background job whose turn joined this mailbox, when it joined from one. The gateway looks mailboxes up
      * by this to deliver new mail to that job at once. An id the job presents, `[A-Za-z0-9_-]{8,64}`, never a credential.
      */
@@ -41,6 +47,12 @@ export const noteMailTables = {
      * people are not pulled into every AI thread). The chat's own row is kept while the chat is, not its grant.
      */
     chatId: v.optional(v.id("textGroups")),
+    /**
+     * A person's Tex's mailbox for asks to an executive assistant position Tex holds for them (SUPA-254,
+     * `functions/noteMail.ts` `seatAsk`): kept apart from the "tex" a line by name reaches, so the two never share a run
+     * or a read mark. Its runs get a bounded token (`lib/controlPlane/seatRunGrants.ts`).
+     */
+    seat: v.optional(v.literal(true)),
     createdAt: v.number(),
   })
     .index("by_mailboxId", ["mailboxId"])
@@ -67,6 +79,24 @@ export const noteMailTables = {
     workspaceId: v.id("workspaces"),
     path: v.string(),
     status: v.union(v.literal("due"), v.literal("claimed")),
+    /**
+     * A run woken by an ask to a Tex-held executive assistant position (SUPA-254), never by a line to "tex" by name:
+     * claimed with a bounded token (`lib/controlPlane/seatRunGrants.ts`), and it answers only these asks, each a line
+     * by its time and signer, written by `writer`, a member checked live when the run is woken and again when claimed.
+     */
+    seat: v.optional(
+      v.object({
+        asks: v.array(
+          v.object({
+            at: v.string(),
+            from: v.string(),
+            writer: v.id("users"),
+            /** Follow-ups so far for this ask (a seat run's retries, at most 2). */
+            attempt: v.optional(v.number()),
+          }),
+        ),
+      }),
+    ),
     createdAt: v.number(),
   })
     .index("by_owner_status", ["ownerWorkspaceId", "status"])

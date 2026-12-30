@@ -46,7 +46,6 @@ test("a message is handed to Tex on that run's own grant, bound as the bot, and 
   assert.equal(call.session.actorClientId, "context_bot_runner_ledger");
   assert.equal(JSON.stringify(call.session).includes(call.grantToken), false);
   assert.deepEqual(w.seen.bound, [{ bot: "ledger", name: "Ledger" }]);
-  assert.equal(w.seen.asked.at(-1).onTex, true);
   assert.deepEqual([...w.live.keys()], [earlier.hash, call.grants[0]], "an earlier run goes on");
   const logged = said.mock.calls.map((each) => each.arguments[0]).join("\n");
   for (const secret of [call.grantToken, call.grants[0], "hello", PATH]) assert.equal(logged.includes(secret), false);
@@ -86,18 +85,11 @@ test("any answer but a plain yes to both ends that one grant, by its hash", asyn
   }
 });
 
-test("off for the bot's person, or in Tex, is today's path, with nothing minted and nothing told", async (t) => {
+test("off in Tex is today's path, with nothing minted and nothing told", async (t) => {
   quiet(t);
-  const person = gateway({ off: true });
-  assert.equal((await person.message()).answer, "today");
-  assert.equal(person.live.size + person.seen.told.length + person.seen.ended.length, 0);
   const tex = gateway({ wired: async () => ({ on: false }) });
   assert.equal((await tex.message()).answer, "today");
   assert.equal(tex.seen.asked.length, 0);
-  // A control plane from before this knows no `onTex`: the session's own flags still decide, and the grant ends.
-  const older = gateway({ flags: [] });
-  assert.equal((await older.message()).answer, "today");
-  assert.equal(older.live.size + older.seen.told.length, 0);
   const unreachable = gateway({ wired: async () => { throw new Error("lost"); } });
   assert.equal((await unreachable.message()).answer, "not_taken");
 });
@@ -127,10 +119,9 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
   for (const bad of [{ workspaceId: "../x" }, { bot: "Ledger" }, { owner: "a b" }, { message: null }]) assert.equal((await w.message(bad)).status, 400);
 });
 
-test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
+test("a bot that thinks on its person's computer is Tex's with no switch, and never beside a run there", async (t) => {
   quiet(t);
   const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
-  const on = ["bots.on-tex", "bots.own-computers", "bots.grant-per-run", "bots.turns-on-computers"];
   const at = async (flags, computers, one = card) => {
     const w = gateway({ card: one, flags });
     w.deps.computers = computers;
@@ -138,12 +129,11 @@ test("a bot that thinks on its person's computer is Tex's only while every switc
     return [answer, w.seen.told.length, w.live.size];
   };
   const idle = async () => ({ ok: true, status: { state: "idle" } });
-  for (const missing of on) assert.deepEqual(await at(on.filter((flag) => flag !== missing), idle), ["today", 0, 0], missing);
-  assert.deepEqual(await at(on, idle), ["taken", 1, 1]);
+  assert.deepEqual(await at([], idle), ["taken", 1, 1]);
   // A run its computer had going from before the bot moved, or one nobody can tell of: told again later.
-  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at(on, busy), ["not_taken", 0, 0]);
-  // A box as the bot's own engine is the runner's, whatever is on.
-  assert.deepEqual(await at(on, idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
+  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at([], busy), ["not_taken", 0, 0]);
+  // A box as the bot's own engine is the runner's.
+  assert.deepEqual(await at([], idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
 });
 
 test("a helper this bot's run started wakes it on a fresh grant, hours after the run's own grant ended", async (t) => {
@@ -221,7 +211,6 @@ test("ATTACK: only a bot's own live run says it started a helper, and never for 
     { ...run.session, actorClientId: "context_texts" },
     { ...run.session, actorClientId: "x_context_bot_runner_ledger" },
     { ...run.session, scopes: ["context:read"] },
-    { ...run.session, flags: [] },
     { ...run.session, actorUserId: undefined },
   ];
   for (const as of refusedAs) assert.equal((await run.says(started, as)).isError, true, JSON.stringify(as));
@@ -496,8 +485,7 @@ test("the box starts nothing for a bot Tex runs, waits when Tex can't be asked, 
   assert.equal(held.w.live.size, 0);
   assert.deepEqual(held.w.seen.wired, [{ run: "bot", staff: false }]);
   assert.equal((await start({ wired: async () => { throw new Error("lost"); } })).body.skip, "workspace busy");
-  // Off either way, a card on our own models reads as it did: the box has never run those.
-  assert.equal((await start({ flags: [] })).body.skip, "self-hosted");
+  // Off, a card on our own models reads as it did: the box has never run those.
   assert.equal((await start({ wired: async () => ({ on: false }) })).body.skip, "self-hosted");
   const box = await start({ harness: "claude-code" });
   assert.equal(box.body.run.model, "claude-sonnet-5-5", "Tex runs no other engine yet, so this one is still the box's");
@@ -561,4 +549,49 @@ test("through the real workspace object: new mail for a Tex bot reaches the gate
     assert.equal(hooked.length, toHook, JSON.stringify([lines, answer]));
     if (toTex === 1) assert.deepEqual([asked[0].workspaceId, asked[0].bot, asked[0].owner, asked[0].message.note], [WS, "ledger", "@nora", "bots/nora/ledger/mail/ada.md"]);
   }
+});
+
+test("only staff bot runs get an opaque stable origin and mail row id", async t => {
+  quiet(t);
+  const w = gateway();
+  const mailOriginId = "note-1:1795604400000";
+  await w.message({ mailOriginId });
+  assert.equal(w.seen.told[0].originId, undefined);
+  assert.equal(w.seen.told[0].mailOriginId, undefined);
+  const resolve = w.deps.resolve;
+  w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
+  await w.message({ mailOriginId });
+  const call = w.seen.told[1];
+  assert.equal(call.originId, call.grants[0]);
+  assert.equal(call.mailOriginId, mailOriginId);
+});
+
+test("privateOwnerMail requires the owner's verified line, own folder and private audience even on retry", async t => {
+  quiet(t);
+  const { stagePersonLine } = await import("../src/workspaceStore/personLines.js");
+  const { ownFolderName } = await import("../src/privacy/engine.js");
+  const w = gateway();
+  const resolve = w.deps.resolve;
+  w.deps.resolve = async token => ({ ...await resolve(token), workspaceKind: "personal", role: "owner",
+    grantedGroups: [ownFolderName("bots/nora/ledger")], workspaces: [{ slug: "context-lc", role: "editor" }] });
+  const TexBotGate = { fetch: async (_url, init) => serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
+  const space = await objectOf(WS, { exports: { TexBotGate } });
+  w.objects.set(WS, space);
+  const path = "bots/nora/ledger/mail/nora.md";
+  const id = "0199a000-0000-7000-8000-0000000000a1";
+  const at = new Date().toISOString();
+  const visibility = (accessVersion, value) => space.store.rows.putRules({ etag: "m." + accessVersion, accessVersion,
+    folders: [{ prefix: "bots", visibility: "team" }], notes: [{ path, visibility: value }] }, "member");
+  visibility(2, "private");
+  assert.ok(stagePersonLine(space.store.sql, { noteId: id, sender: "@nora", at, account: "u_nora" }));
+  const text = mail.appendMail("", { from: "@nora", to: "ledger", text: "Please check.", at }).changes[0].insert;
+  await space.call("ws.create", { path, noteId: id, key: "notes/" + id + ".md", text, tier: "team", at: 5 });
+  await space.settle();
+  const call = w.seen.told[0];
+  assert.equal(call?.privateOwnerMail, true);
+  assert.equal(call.message.mailProof, undefined);
+  visibility(3, "team");
+  assert.equal(await w.lost({ workspaceId: WS, botId: space.botId, lost: [{ run: call.grants[0], acted: false }] }), 200);
+  assert.equal(w.seen.told.length, 2);
+  assert.equal(w.seen.told[1].privateOwnerMail, undefined);
 });

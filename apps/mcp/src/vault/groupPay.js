@@ -15,7 +15,6 @@
  */
 
 import { TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
-import { flagOn } from "../flags.js";
 import { listAllKeysWithLegacy } from "../notes/storage.js";
 import { deleteWithLegacyFallback, getWithLegacyFallback } from "../storageLayout.js";
 import { ASKED_PREFIX } from "../tools/approvalKeys.js";
@@ -60,16 +59,6 @@ export function sameAsk(record, askedIn) {
   if (askedIn === null) return !isGroupPayAsk(record);
   return record.actor?.chat === askedIn.chat && record.actor?.taggerId === askedIn.taggerId;
 }
-
-/**
- * Whether this card pays in a group chat only behind the flag: a yes to it was always refused before SUPA-390, because
- * the question kept neither the chat nor the asker, nor, for a question in the app, the chat's groups.
- */
-export function needsFlag(meta, actor, texted) {
-  return !actorMayUse(meta, { clientId: TEXTS_GROUP_CLIENT_ID, userId: actor.userId, groups: texted ? actor.groups : [] });
-}
-
-export const payFlagOn = (actor) => flagOn(actor, "tex.group-chat-cards");
 
 /** A count of answers, and why one was refused: never whose, nor the card, shop or total. */
 export function countAnswer(texted, reason = null) {

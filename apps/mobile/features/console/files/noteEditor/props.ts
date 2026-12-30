@@ -116,6 +116,8 @@ export interface NoteEditorProps {
   folderLists?: FolderListSource;
   /** The workspace's people, by name: what a sheet's person cells offer. Absent: whoever is in the note now. */
   people?: readonly string[];
+  /** Open the sheet with a removable ID filter for this row. */
+  sheetRow?: string;
   /**
    * The title renaming the file — see `fileBrowser/useLinkedTitle.ts`. Where
    * the caret is reported to, the line drawn under the title, and a request
@@ -231,4 +233,6 @@ export interface NoteEditorProps {
    * in place of the toolbar (`trashed.tsx`). Absent for every other note.
    */
   trashed?: TrashedView;
+  /** Move this note to the trash, as its ••• does: the starter line's link. Absent for somebody who may not. */
+  onTrash?: () => void;
 }

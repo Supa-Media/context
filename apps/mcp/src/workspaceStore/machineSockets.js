@@ -22,6 +22,9 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
+import { acceptWait, unansweredEnd } from "./acceptWait.js";
+import { negotiateHealth } from "./machineHealth.js";
+import { pausesWhole } from "./machineRoom.js";
 import { rulesOf } from "./machines.js";
 import { checkKey, delivered, failures, progress, runnerAnswers, skipped } from "./nodeRuns.js";
 
@@ -40,8 +43,13 @@ export const CLOSE_GONE = 4410;
 const STEPS_KEPT = 40;
 /** The tool's last words and thinking kept on a run, for the chat's history (`machines/jobRoutes.js` `ledgerSteps`). */
 const SAID_KEPT = 30;
+/** The most runs a hello names (`machineProtocol.schema.json`). A runner keeps finished ones until a welcome clears them, so a full list may leave one out. */
+export const HELLO_RUNS = 64;
 
-const SCHEMA = [`CREATE TABLE IF NOT EXISTS ws_machine_sockets (id TEXT PRIMARY KEY, machine TEXT NOT NULL, nonce TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0, deadline INTEGER NOT NULL)`];
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS ws_machine_sockets (id TEXT PRIMARY KEY, machine TEXT NOT NULL, nonce TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0, deadline INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ws_machine_health (socket TEXT PRIMARY KEY, granted INTEGER NOT NULL)`,
+];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -84,10 +92,14 @@ export function machineHeaderOf(raw) {
  * @param {{acceptWebSocket: Function, getWebSockets: Function}} state
  * @param {{exec: Function}} sql
  * @param {ReturnType<import("./machines.js").workspaceMachines>} machines
- * @param {{now?: () => number, pair?: () => [WebSocket, WebSocket], upgraded?: (client: WebSocket) => Response, nonce?: () => string, verify?: typeof verifyEd25519, notify?: (event: object) => Promise<void> | void}} [deps]
+ * @param {{now?: () => number, pair?: () => [WebSocket, WebSocket], upgraded?: (client: WebSocket) => Response, nonce?: () => string, verify?: typeof verifyEd25519, notify?: (event: object) => Promise<void> | void, arm?: () => void, healthOn?: () => boolean}} [deps]
+ *   `arm` is told when a run was sent, so the object's alarm comes back for one nobody answers (`acceptWait.js`).
+ *   `healthOn` is the server health flag, read on each hello/frame so turning it off revokes negotiated sockets.
  */
 export function machineSockets(state, sql, machines, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
+  const healthOn = () => deps.healthOn?.() === true;
+  const healthEnabledFor = (socket) => healthOn() && healthGranted(socket);
   const now = deps.now ?? (() => Date.now());
   const pair = deps.pair ?? (() => {
     const made = new WebSocketPair();
@@ -97,6 +109,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
   const nonce = deps.nonce ?? (() => base64url(crypto.getRandomValues(new Uint8Array(32))));
   const verify = deps.verify ?? verifyEd25519;
   const answers = runnerAnswers();
+  const waits = acceptWait(sql, now);
   const notify = async (event) => {
     try {
       await deps.notify?.(event);
@@ -114,7 +127,15 @@ export function machineSockets(state, sql, machines, deps = {}) {
     }
   };
   const socketRow = (id) => all(sql.exec("SELECT id, machine, nonce, verified, deadline FROM ws_machine_sockets WHERE id = ?", id))[0] ?? null;
-  const forget = (id) => sql.exec("DELETE FROM ws_machine_sockets WHERE id = ?", id);
+  const healthGranted = (socket) => all(sql.exec("SELECT granted FROM ws_machine_health WHERE socket = ?", socket))[0]?.granted === 1;
+  const setHealthGrant = (socket, granted) => {
+    if (granted) sql.exec("INSERT INTO ws_machine_health (socket, granted) VALUES (?, 1) ON CONFLICT(socket) DO UPDATE SET granted = 1", socket);
+    else sql.exec("DELETE FROM ws_machine_health WHERE socket = ?", socket);
+  };
+  const forget = (id) => {
+    sql.exec("DELETE FROM ws_machine_sockets WHERE id = ?", id);
+    sql.exec("DELETE FROM ws_machine_health WHERE socket = ?", id);
+  };
   const send = (ws, message) => {
     try {
       ws.send(JSON.stringify(message));
@@ -151,6 +172,35 @@ export function machineSockets(state, sql, machines, deps = {}) {
     return updated;
   };
 
+  /** Whether this computer's run is over here, whatever it says of it. */
+  const endedHere = (machineId, runId) => {
+    const run = machines.run(runId);
+    return run?.machineId === machineId && run.state === "ended";
+  };
+
+  /**
+   * Takes back runs whose computer did not answer. It is not there, whatever its socket says, so the socket goes first:
+   * whoever hears that the run is over picks another place, not this one again. A runner that was only slow connects
+   * again by itself.
+   */
+  async function takeBack(runs) {
+    for (const machineId of new Set(runs.map((run) => run.machineId))) {
+      const theirs = runs.filter((run) => run.machineId === machineId);
+      const ws = socketFor(machineId);
+      if (ws !== null) {
+        // Behind the assignment on the same socket, for a computer that wakes and reads both.
+        for (const run of theirs) send(ws, { type: "cancel", runId: run.runId, reason: "superseded" });
+        forget(socketId(ws));
+        close(ws, CLOSE_REAUTH, "no answer");
+      }
+      for (const run of theirs) {
+        const { event, result } = unansweredEnd(run);
+        await runEvent(machineId, run.runId, event, { result }, "ended");
+      }
+      if (ws !== null) await notify({ kind: "offline", machineId });
+    }
+  }
+
   async function hello(ws, row, message) {
     const machine = machines.get(row.machine);
     if (!machine || message.machineId !== row.machine || !(await verify(machine.publicKey, helloSigningText(row.machine, row.nonce), message.signature))) {
@@ -170,23 +220,33 @@ export function machineSockets(state, sql, machines, deps = {}) {
       forget(otherId);
     }
     sql.exec("UPDATE ws_machine_sockets SET verified = 1 WHERE id = ?", row.id);
+    // Capability is negotiated per connection from the exact runner version; an older runner refuses an unknown field.
+    const health = negotiateHealth({ flagOn: healthOn(), runnerVersion: message.runner });
+    setHealthGrant(row.id, health);
     const seen = machines.seen(row.machine, { facts: message.facts, slotCounts: message.slots });
     // The runs both sides still hold carry on; ours it lost are ended, and its own we no longer want it cancels.
     const held = new Map(message.runs.map((reported) => [reported.runId, reported]));
     const keepRuns = [];
+    // A full list leaving a run out says nothing of it: the run is kept, and its runner asked. `unknown` still ends it as lost.
+    const asks = message.runs.length >= HELLO_RUNS && seen.facts?.runChecks === true ? [] : null;
     for (const live of machines.liveRuns(row.machine)) {
       const reported = held.get(live.runId);
       if (reported) {
         keepRuns.push(live.runId);
+        // It has it, so it took it: an `accept` lost with the last socket is not waited for (`acceptWait.js`).
         const patch = skipped(live, reported.lastStep);
         if (reported.session) patch.session = reported.session;
         if (Number.isSafeInteger(reported.lastStep)) patch.lastStep = Math.max(live.lastStep ?? 0, reported.lastStep);
-        await runEvent(row.machine, live.runId, { kind: "resumed", alive: reported.alive, session: patch.session ?? live.session ?? null }, patch);
+        await runEvent(row.machine, live.runId, { kind: "resumed", alive: reported.alive, session: patch.session ?? live.session ?? null }, { ...patch, ...(live.state === "assigned" ? progress(live, now()) : {}) }, live.state === "assigned" ? "running" : undefined);
+      } else if (asks !== null) {
+        keepRuns.push(live.runId);
+        asks.push(live.runId);
       } else {
         await runEvent(row.machine, live.runId, { kind: "result", outcome: "lost", session: live.session ?? null }, { result: { outcome: "lost", session: live.session ?? null } }, "ended");
       }
     }
-    send(ws, { type: "welcome", machineId: row.machine, name: seen.name, rules: rulesOf(seen, now()), keepRuns });
+    send(ws, { type: "welcome", machineId: row.machine, name: seen.name, rules: rulesOf(seen, now()), keepRuns, ...(health ? { healthStatusV1: true } : {}) });
+    for (const runId of asks ?? []) send(ws, { type: "checkRun", runId, askId: crypto.randomUUID() });
     // A mail-only device's recent mail again: a line sent while it was between sockets reaches it now, and one it already
     // has it keeps once by its id.
     for (const frame of machines.heldMail?.(row.machine) ?? []) send(ws, frame);
@@ -201,6 +261,8 @@ export function machineSockets(state, sql, machines, deps = {}) {
         close(ws, CLOSE_PROTOCOL, "hello twice");
         return;
       case "accept":
+        // Taken back, or stopped, before this computer said so: it is told to stop, never left to do it.
+        if (endedHere(machineId, message.runId)) return void send(ws, { type: "cancel", runId: message.runId, reason: "superseded" });
         await runEvent(machineId, message.runId, { kind: "accepted" }, progress(machines.run(message.runId), now()), "running");
         return;
       case "refuse":
@@ -227,15 +289,19 @@ export function machineSockets(state, sql, machines, deps = {}) {
       }
       case "usage": {
         const machine = machines.get(machineId);
-        if (message.planLimited === true && machine?.limits.pauseNearPlanLimit) {
+        if (message.planLimited === true && machine !== null && pausesWhole(machine)) {
           machines.seen(machineId, { pausedUntil: Number.isSafeInteger(message.planResetsAt) ? message.planResetsAt : now() + 60 * 60 * 1000 });
         }
         await runEvent(machineId, message.runId, { kind: "usage", wallMs: message.wallMs, planLimited: message.planLimited === true }, { wallMs: message.wallMs, tokens: message.tokens ?? null, ...(message.busy === true ? progress(machines.run(message.runId), now()) : {}) });
         return;
       }
       case "result": {
-        const result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
         const held = machines.run(message.runId);
+        let result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
+        // Only the cancel the gateway's own cache stop sent continues the thread as `limit`; every other end stays terminal.
+        if (result.outcome === "cancelled" && held?.cacheStopped && held.cacheStopCancel === true && !held.cacheStop) {
+          result = { ...result, outcome: "limit", session: result.session ?? held.session ?? null };
+        }
         await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(held, message.lastStep), ...failures(held, message) }, "ended");
         return;
       }
@@ -247,11 +313,13 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (message.state === "unknown") await runEvent(machineId, message.runId, { kind: "result", outcome: "lost", session: null }, { result: { outcome: "lost", session: null } }, "ended");
         answers.give(checkKey(message.runId, message.askId), message);
         return;
-      case "status":
-        machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
+      case "status": {
+        const health = message.healthV1 === undefined ? null : { ...message.healthV1, receivedAtMs: now() };
+        machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null, load: message.load ?? null, freeDiskMb: message.freeDiskMb ?? null, health }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
         // A bot waiting for a computer is tried again when one reports (`botRunner/machineRun.js`); never sent to Tex.
         await notify({ kind: "status", machineId });
         return;
+      }
       case "signInState": {
         // Only the sign-in this machine's owner started last: an old or unknown id changes nothing.
         const held = machines.get(machineId)?.signIn;
@@ -311,6 +379,14 @@ export function machineSockets(state, sql, machines, deps = {}) {
         if (parsed.message.type !== "hello") return close(ws, CLOSE_PROTOCOL, "hello first");
         return await hello(ws, row, parsed.message);
       }
+      if (healthGranted(id) && !healthOn()) {
+        // The server flag was turned off: revoke this connection's negotiation; the runner reconnects and gets a legacy welcome.
+        setHealthGrant(id, false);
+        return close(ws, CLOSE_REAUTH, "health off");
+      }
+      if (parsed.message.type === "status" && parsed.message.healthV1 !== undefined && !healthEnabledFor(id)) {
+        return close(ws, CLOSE_PROTOCOL, "health not negotiated");
+      }
       return await verified(ws, row, parsed.message);
     },
 
@@ -340,13 +416,37 @@ export function machineSockets(state, sql, machines, deps = {}) {
     /** Sends a server frame to a machine's verified socket; false when it is offline. */
     send(machineId, message) {
       const ws = socketFor(machineId);
-      return ws !== null && send(ws, message);
+      const sent = ws !== null && send(ws, message);
+      if (sent && message.type === "assign") deps.arm?.();
+      return sent;
+    },
+
+    /** When a run nobody answered for is next given up on, or null (`acceptWait.js`). */
+    wake: waits.wake,
+
+    /** Takes back every run nobody answered for in time. */
+    giveUp: () => takeBack(waits.over()),
+
+    /** A run being stopped: taken back now when its computer has been silent, else left to its runner. */
+    async stopping(runId) {
+      const run = machines.run(runId);
+      if (waits.silent(run)) await takeBack([run]);
     },
 
     /** The owner changed the rules: the runner takes them for new assignments. */
     rulesChanged(machineId) {
       const machine = machines.get(machineId);
       return machine !== null && this.send(machineId, { type: "rules", rules: rulesOf(machine, now()) });
+    },
+
+    /** Turns off every negotiated health socket at once: it must reconnect and receives a legacy welcome after that. */
+    revokeHealth() {
+      for (const ws of openSockets()) {
+        const id = socketId(ws);
+        if (!id || !healthGranted(id)) continue;
+        setHealthGrant(id, false);
+        close(ws, CLOSE_REAUTH, "health off");
+      }
     },
 
     /** Disconnected or revoked: told, closed, and not to come back. */

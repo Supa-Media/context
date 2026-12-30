@@ -26,6 +26,7 @@ import { fillLoginTool, savedLoginOn } from "../vault/agent/fillLogin.js";
 import { fillCardTool } from "../vault/agent/fillCard.js";
 import { makeLoginTool } from "../vault/agent/makeLogin.js";
 import { browserJar } from "../vault/agent/browserJar.js";
+import { browserGeneration, mayUseLogins, signOutEverywhere } from "../vault/agent/browserGeneration.js";
 import { toolError } from "./results.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 
@@ -36,12 +37,28 @@ const UNKNOWN = `unknown tool: ${VAULT_TYPE_TOOL}`;
 const CONSOLE_CLIENT_ID = "context_console";
 
 const FILLS = new Set([FILL_LOGIN_TOOL, FILL_CARD_TOOL, MAKE_LOGIN_TOOL]);
-/** Turns of a group chat that nobody there texted, as Tex's code names them (`turn`), and what each says instead of paying. */
+/**
+ * Turns nobody texted, as Tex's code names them (`turn`), and what each says instead of paying. In a group chat since
+ * part 1 of SUPA-396, and in a one-to-one chat too since part 2: work nobody was watching never fills a card, and the
+ * person pays from their own chat. `unasked` is any other turn Tex starts by itself (a reaction, a join, a form's rows).
+ */
 const OWN_TURNS = Object.freeze({
   job: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
   job_report: "I can't pay from a background job. Ask me in the chat when you're ready to pay.",
   routine: "I can't pay from a routine. Ask me in the chat when you're ready to pay.",
+  unasked: "I can't pay on my own. Ask me in the chat when you're ready to pay.",
 });
+/** Tex's clients that only run scheduled work: refused a card by their sign-in alone, whatever the call names. */
+const SCHEDULED_CLIENTS = new Set(["context_routines", "context_heartbeat", "context_dreams", "context_housekeeping"]);
+
+/** What a card call from a turn nobody texted says, or null when a person's own turn may pay. Read from the call and the sign-in, never from `arguments`. */
+function unaskedTurn(args, session) {
+  if (SCHEDULED_CLIENTS.has(session?.actorClientId)) return OWN_TURNS.routine;
+  return typeof args?.turn === "string" && Object.hasOwn(OWN_TURNS, args.turn) ? OWN_TURNS[args.turn] : null;
+}
+/** Work under way when its browser was signed out goes on signed out: a saved login is for what they ask next. */
+const NOT_THIS_WORK = "The browser was signed out while this work was under way, so it can't use or make a saved login. Go on signed out, or say the site needs signing in; saved logins work again when they next ask.";
+
 const JAR = new Set(["jar_load", "jar_save", "jar_forget"]);
 
 /** Whether the grant is one of Tex's own: the texting clients, its scheduled runs, or the app. */
@@ -51,6 +68,9 @@ export function isTexClient(store, session = null) {
 }
 
 const counted = (value) => (Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0);
+
+/** The generation a call names; one that names none is of the first. */
+const generationIn = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
 const json = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
@@ -88,13 +108,19 @@ export async function toolVaultType(store, args, options = {}) {
   // A group chat's grant with no chat kept has no jar of its own, and never another's (nor its sponsor's own).
   const chatless = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID && group === null;
 
+  const env = store?.env ?? {};
+  const binding = options.binding ?? env.SITE_SHOTS ?? null;
+  const ownBrowser = async () => (chatless ? null : await (group === null ? browserOwner(env, store?.actor?.userId) : groupBrowserOwner(env, group)).catch(() => null));
+
   if (JAR.has(what)) {
-    const jar = chatless ? null : browserJar(store, { group });
-    if (what === "jar_load") return json({ jar: jar === null ? null : await jar.load() });
+    const browser = browserGeneration(binding, await ownBrowser());
+    // Read before the jar is, and the profile after both: an answer that spans a sign-out names the earlier generation.
+    const now = what === "jar_load" ? (await browser.read())?.generation ?? null : null;
+    const jar = chatless ? null : browserJar(store, { group, generation: async () => (what === "jar_load" ? now : (await browser.read())?.generation ?? null) });
+    if (what === "jar_load") return json({ jar: jar === null ? null : await jar.load(), generation: now });
     if (jar === null) return json({ ok: false });
-    if (what === "jar_forget") return json({ ok: await jar.forget() });
-    await jar.save(args?.jar);
-    return json({ ok: true });
+    if (what === "jar_forget") return json(await signOutEverywhere({ browser, jar, profiles: store?.browserProfiles, owner: await ownBrowser() }));
+    return json({ ok: await jar.save(args?.jar, generationIn(args?.generation)) });
   }
 
   if (what === "saved_login_on") {
@@ -104,9 +130,9 @@ export async function toolVaultType(store, args, options = {}) {
   if (!FILLS.has(what)) return toolError("Pass a known do.");
   const checked = checkHandle(args?.browser);
   if (checked.error) return toolError(checked.error);
-  const env = store?.env ?? {};
   if (!(await ownsBrowser(env, store, checked.handle, group, options.session ?? null))) return toolError("Use their own browser.");
-  const browser = browserTyper(options.binding ?? env.SITE_SHOTS ?? null, checked.handle);
+  const browser = browserTyper(binding, checked.handle);
+  if (what !== FILL_CARD_TOOL && !(await mayUseLogins(browserGeneration(binding, await ownBrowser()), checked.handle))) return toolError(NOT_THIS_WORK);
   const state = args?.state && typeof args.state === "object" ? args.state : {};
   const toolArgs = args?.arguments && typeof args.arguments === "object" && !Array.isArray(args.arguments) ? args.arguments : {};
 
@@ -116,10 +142,16 @@ export async function toolVaultType(store, args, options = {}) {
     return { ...result, _meta: { vault: { used: tool.used() } } };
   }
   if (what === FILL_CARD_TOOL) {
-    // In a group chat a card is filled only in a turn somebody there started: Tex's code says when a turn is none. Read
-    // from the call itself, never from `arguments`, which are the model's.
-    const own = options.session?.actorClientId === TEXTS_GROUP_CLIENT_ID && Object.hasOwn(OWN_TURNS, args?.turn) ? OWN_TURNS[args.turn] : null;
-    if (own !== null) return { ...toolError(`This call filled nothing, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`), _meta: { vault: { used: counted(state.used) } } };
+    // A card is filled only in a turn somebody in the chat started: Tex's code says when a turn is none, and a scheduled
+    // client never is one. Checked before a question is raised or a saved yes is read. `chatPays` tells Tex the payment
+    // is the chat's to make, on this site (SUPA-396 part 2), so it can end the job and hold the page.
+    const own = unaskedTurn(args, options.session ?? null);
+    if (own !== null) {
+      return {
+        ...toolError(`This call filled nothing, and trying again here won't change it. Leave the checkout as it is and tell them: "${own}"`),
+        _meta: { vault: { used: counted(state.used), chatPays: { site: checked.handle.origin } } },
+      };
+    }
     // A texted turn's payment ask goes out with its answer: handed back for Tex's ledger to text (`vault/pay.js`).
     // `inApp`: it waits for a yes in the app instead, so Tex knows no text of theirs is one.
     const asks = args?.texted === true ? { asked: [] } : null;

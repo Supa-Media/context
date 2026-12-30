@@ -1,6 +1,7 @@
 import { APP_PANE_REACHABILITY } from "./appPaneReachability";
 import { DOCUMENT_SLOT_ENTRIES } from "./documentSlotReachability";
 import { MAIL_REACHABILITY } from "./mailReachability";
+import { ORG_REACHABILITY } from "./orgReachability";
 import { DELIBERATELY_UNREACHABLE } from "./unreachableRoutes";
 import { INSTALL_REACHABILITY } from "./installReachability";
 
@@ -447,7 +448,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
           {
             file: "features/console/vault/route.ts",
             contains: [
-              'router.setParams({ vault: "1", map: undefined, trash: undefined, settings: undefined })',
+              'router.setParams({ vault: "1", map: undefined, trash: undefined, settings: undefined, meeting: undefined })',
             ],
           },
         ],
@@ -565,6 +566,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   ...APP_PANE_REACHABILITY,
   ...INSTALL_REACHABILITY,
   ...MAIL_REACHABILITY,
+  ...ORG_REACHABILITY,
   {
     route: "/invite",
     file: "app/invite/index.tsx",
@@ -664,26 +666,22 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
       },
       {
         /*
-          No pointer control, deliberately. The switcher's Meetings opens the
-          right panel's Meetings tab at every density that has a panel, and
-          the page was a second copy of that tab — on the Mac app, a window
-          with no way out (owner, 2026-10-21).
+          No pointer control for this address. A computer has the table where a
+          note would be (`?meeting=all`, Dev, 2026-12-27), opened by See all in
+          the right panel's Meetings, and `/meetings` is only sent there.
         */
         surface:
-          "the address itself, which a pointer layout answers with the panel",
+          "the address itself, which a pointer layout answers with the table",
         navigation: [
           {
             file: "app/(app)/meetings/index.tsx",
             contains: [
-              "<Redirect href={record ? MEETINGS_RECORD_HREF : MEETINGS_PANEL_HREF} />",
+              "<Redirect href={record ? MEETINGS_RECORD_HREF : MEETINGS_ALL_HREF} />",
             ],
           },
           {
-            file: "features/console/layout/useConsoleAside.ts",
-            contains: [
-              "meetingsAskAction",
-              'else if (action === "open") showMeetings();',
-            ],
+            file: "features/console/meetingPage/useMeetingSlot.tsx",
+            contains: ["<MeetingsTable wide", "onOpenMeeting={route.openMeeting}"],
           },
         ],
         region: "screen",
@@ -691,8 +689,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
         automatic:
           "Nobody presses anything to get the page at medium or wide, and nobody " +
           "can: an old link or a typed `/meetings` redirects to the console with " +
-          "`?meetings=1`, which opens the right panel on Meetings. The page is " +
-          "drawn only where there is no panel.",
+          "`?meeting=all`, the same table where a note would be.",
       },
     ],
   },
@@ -702,30 +699,30 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
     reachable: true,
     from: [
       {
-        surface: "the recording bar, which is mounted above every route",
+        surface: "the recording pill, which is mounted above every route",
         control: {
-          file: "features/meetings/components/RecordingBar.tsx",
-          contains: ['testID="recording-bar-open"', "onPress={open}"],
+          file: "features/meetings/components/RecordingPill.tsx",
+          contains: ['testID = "recording-pill"', "onPress={onPress}"],
         },
         navigation: [
           {
-            file: "features/meetings/components/RecordingBar.tsx",
-            contains: ["router.push(meetingHref(live.session.id))"],
+            file: "features/meetings/components/RecordingPill.tsx",
+            contains: ["onOpen === undefined ? router.push(href)"],
           },
         ],
         region: "screen",
         densities: EVERY_DENSITY,
       },
       {
-        surface: "a row on the meetings list",
+        surface: "a row in the meetings table",
         control: {
-          file: "features/meetings/components/MeetingRow.tsx",
-          contains: ["onPress"],
+          file: "features/meetings/table/MeetingsTable.tsx",
+          contains: ['testID="meetings-row"', "onPress={() => open(row)}"],
         },
         navigation: [
           {
             file: "features/meetings/MeetingsListScreen.tsx",
-            contains: ["onOpen={(id) => router.push(meetingHref(id))}"],
+            contains: ["onOpenMeeting={(id) => router.push(meetingHref(id))}"],
           },
         ],
         region: "screen",

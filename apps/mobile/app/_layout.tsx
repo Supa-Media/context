@@ -1,4 +1,5 @@
-import { Slot } from "expo-router";
+import { clearReturns } from "../features/observability/timing/pagePerformance";
+import { Slot, useUnstableGlobalHref } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,6 +18,7 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { HoverLabel } from "../features/design/components/HoverLabel";
 import { listenForHoverNames } from "../features/design/hoverNames";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
@@ -30,10 +32,20 @@ import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
 import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
+import { watchConsoleManifest } from "../features/app/homeScreen";
 import { siteHostname } from "../features/site/host";
 
 /** Read once: a page does not change host. */
 const SITE_HOSTNAME = siteHostname();
+
+function ConsoleManifest() {
+  // Subscribe to query-only changes too. The browser owns the exact address.
+  const href = useUnstableGlobalHref();
+  useEffect(() => {
+    if (typeof document !== "undefined") return watchConsoleManifest(window, href);
+  }, [href]);
+  return null;
+}
 
 /**
  * Root layout for Context.
@@ -170,7 +182,10 @@ function AppGround() {
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
   // later account on the same device cannot inherit the previous user's ID.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) noteNobodySignedIn();
+    if (!isLoading && !isAuthenticated) {
+      clearReturns();
+      noteNobodySignedIn();
+    }
   }, [isAuthenticated, isLoading]);
 
   return (
@@ -201,7 +216,7 @@ function AppGround() {
           the handshake and the argument for it.
         */}
         <RootShellTitleBand />
-        <View style={{ flex: 1, minHeight: 0 }}>
+        <View testID="performance-route" style={{ flex: 1, minHeight: 0 }}>
           <ErrorBoundary>
             {/*
               A customer's domain gets the site and never the route tree, so
@@ -212,6 +227,7 @@ function AppGround() {
               <SiteRoot hostname={SITE_HOSTNAME} />
             ) : (
               <>
+                <ConsoleManifest />
                 <Slot />
                 {/* "Check it's you" for big changes, from any screen. See `features/account/emailProofGate.ts`. */}
                 <EmailProofHost />
@@ -219,6 +235,8 @@ function AppGround() {
                 <AlertTaps />
                 {/* The page-picture browser's landing page says it is drawn. See `features/renderPage/renderPass.ts`. */}
                 <RenderLanding />
+                {/* What an icon button does, while the pointer rests on it. See `features/design/hoverNames.ts`. */}
+                <HoverLabel />
               </>
             )}
           </ErrorBoundary>

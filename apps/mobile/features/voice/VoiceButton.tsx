@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type ViewProps } from "react-native";
 import { floatingStackBottom, useBottomChromeHeight } from "../app/bottomChrome";
 import { Button, PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
@@ -30,7 +30,7 @@ import type { DictationEngine } from "./engine";
  *
  * ## Why it is one control and not a toolbar
  *
- * `RecordingBar` makes the same argument for meetings and it is the reason this
+ * `RecordingPill` makes the same argument for meetings and it is the reason this
  * component answers `null` while one is running: the bar "exists to reach a
  * recording you have walked away from", it is `bottomBarHeight` tall at the
  * same floated edge, and two controls in that corner are two copies of the same
@@ -153,7 +153,7 @@ export function VoiceButton({
    */
   microphoneElsewhere?: boolean;
   /**
-   * The safe area under this edge, as `RecordingBar` takes it and for the same
+   * The safe area under this edge, as `RecordingPill` takes it and for the same
    * reason: `useSafeAreaInsets` throws outside a `SafeAreaProvider`, and this
    * component is mounted by `NoteEditor`, which several surfaces render without
    * one. Zero is right for every browser.
@@ -175,8 +175,8 @@ export function VoiceButton({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   /*
-    Stacked above whatever is already floating at this edge, exactly as
-    `RecordingBar` is and through the same two functions. A phone's console
+    Stacked above whatever is already floating at this edge, through
+    the two functions every bar at this edge uses. A phone's console
     floats its toolbar in 66pt of glass here; a fixed `bottom: 24` puts this
     over it, and a floating control over somebody else's control is a control
     that eats their presses. `AppFrame` publishes the height, this reads it.
@@ -237,13 +237,8 @@ export function VoiceButton({
   /*
     A meeting is running, so this corner is not ours.
 
-    `RecordingBar` is mounted above every route, floats at this same edge and
-    already argues the case against two of these: on its own screen it renders
-    `null` because a second copy of the same three controls would lie over the
-    first, and `zIndex` cannot arbitrate between two react-native-web stacking
-    contexts. The same is true here — and underneath the drawing rule there is a
-    physical one, which is that there is a single microphone on this machine and
-    the meeting has it.
+    There is a single microphone on this machine and the meeting has it; the
+    note's own foot is the meeting's Pause and End (`meetings/page/MeetingFoot.tsx`).
 
     Read here rather than passed in, so no caller can forget it.
   */
@@ -314,12 +309,14 @@ export function VoiceButton({
   if (meetingRunning) return null;
 
   if (live) {
+    // Keep the editor focused until the click lands. Otherwise hiding the
+    // keyboard toolbar moves Stop and Discard out from under the touch.
+    const keepCaret = Platform.OS === "web"
+      ? { onMouseDown: (event: { preventDefault(): void }) => event.preventDefault() } as unknown as ViewProps
+      : {};
     return (
       <View style={[styles.dock, { bottom }, onBar]} pointerEvents="box-none">
-        <View style={styles.capsule} testID="voice-capsule">
-          <View style={styles.liveMark}>
-            <View style={styles.liveDot} />
-          </View>
+        <View {...keepCaret} style={styles.capsule} testID="voice-capsule">
           <Text variant="mini" style={styles.liveLabel}>
             {state.name === "stopping" ? "Finishing" : "Dictating"}
           </Text>
@@ -514,22 +511,13 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       paddingRight: 8,
       paddingVertical: 8,
       minHeight: layout.minTouchTarget,
-      borderRadius: radii.pill,
+      borderRadius: radii.card,
       backgroundColor: colors.surface3,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.hintBorder,
       boxShadow: shadows.floating,
     },
-    liveMark: {
-      width: 16,
-      height: 16,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.accentDim,
-    },
-    liveDot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: colors.accent },
-    liveLabel: { color: colors.accentText, fontWeight: "600" },
+    liveLabel: { color: colors.text2, fontWeight: "600" },
     clock: { color: colors.text2, fontFamily: fonts.mono, fontSize: t.ui },
     discard: {
       width: 32,

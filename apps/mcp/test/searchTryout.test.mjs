@@ -9,6 +9,7 @@
 // (2026-12-06) searchConfigFromDraft not filling main's settings  "draftSearchOf: no search steps is null; …" fails
 
 import test from "node:test";
+import { forgetRerankScores } from "../src/search/rerank.js";
 import assert from "node:assert/strict";
 import { handleBench } from "../src/searchBench/route.js";
 import { changedSettings, draftSearchOf, searchAnswer, searchInput } from "../src/searchBench/tryout.js";
@@ -136,10 +137,30 @@ test("draftSearchOf: no search steps is null; a sound config is kept; a broken o
   const rerank = older.nodes.find((n) => n.id === "rerank");
   const mainLead = rerank.settings.leadChars;
   delete rerank.settings.leadChars;
-  rerank.settings.readLate = 1;
+  rerank.settings.rerankTop = 5;
   const kept = draftSearchOf(older).config.nodes.find((n) => n.id === "rerank").settings;
   assert.equal(kept.leadChars, mainLead);
-  assert.equal(kept.readLate, 1, "what the draft does set is kept");
+  assert.equal(kept.rerankTop, 5, "what the draft does set is kept");
+  // A Lab built before a step was retired still draws it: the draft is tried on main's steps, with what it set on them,
+  // but "Rerank" keeps main's settings, whose names meant other things on that Lab's step.
+  const before = labSearchGraph(configWith("fuse", { hits: 4 }));
+  before.nodes.push({ id: "rerankWords", label: "Rerank word hits", on: true, model: "code", graph: "search", settings: { rerankTop: 8, rerankChars: 400, waitAfterMeaning: 5000 } });
+  before.nodes.find((n) => n.id === "rerank").settings = { leadChars: 0, readLate: 0, rerankChars: 400, rerankTop: 8, rerankWeight: 1 };
+  before.nodes.find((n) => n.id === "prior").on = false;
+  before.edges = before.edges.filter((e) => e.to !== "rerank").concat({ from: "words", to: "rerankWords", mode: "uses", when: ["*"] });
+  const { config, error } = draftSearchOf(before);
+  assert.equal(error, undefined);
+  assert.deepEqual(config.edges, SEARCH_CONFIG.edges);
+  assert.deepEqual(config.nodes.map((n) => n.id), SEARCH_CONFIG.nodes.map((n) => n.id));
+  assert.equal(config.nodes.find((n) => n.id === "fuse").settings.hits, 4);
+  assert.equal(config.nodes.find((n) => n.id === "prior").on, false);
+  assert.deepEqual(changedSettings(config), ["fuse.hits"], "nothing is named as a change the person did not make");
+  const alsoBroken = { ...before, nodes: before.nodes.filter((n) => n.id !== "words") };
+  assert.match(draftSearchOf(alsoBroken).error, /no "words" step/, "from that Lab too");
+  // Any other step that is missing or unknown is still refused by name.
+  const broken = labSearchGraph();
+  broken.nodes = broken.nodes.filter((n) => n.id !== "words");
+  assert.match(draftSearchOf(broken).error, /no "words" step/);
 });
 
 test("the settings that differ from main are named per step", () => {
@@ -209,10 +230,7 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.equal(answer.query, "renewal");
   const ORDER = SEARCH_CONFIG.nodes.filter((n) => n.on).map((n) => n.id);
   const path = answer.main.steps.map((s) => s.node).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  // "Rerank word hits" runs once per workspace searched (here two), as Words calls it for each.
-  const once = [...new Set(path)];
-  assert.deepEqual(once, ORDER, "a search across workspaces runs every step that is on, fuse included");
-  assert.equal(path.filter((id) => id === "rerankWords").length, 2);
+  assert.deepEqual(path, ORDER, "a search across workspaces runs every step that is on, fuse included");
   // Each step says how many notes it handed on, so the Lab shows where notes were added and removed.
   const notes = Object.fromEntries(answer.main.steps.map((s) => [s.node, s.notes]));
   assert.equal(notes.search, undefined, "the query hands on no notes");
@@ -225,6 +243,24 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.deepEqual(answer.draft.hits.map((h) => h.key), answer.main.hits.slice(0, 2).map((h) => h.key));
   assert.deepEqual(answer.changed, ["fuse.hits"]);
   assert.equal(store.rows.length, 0, "a try-out writes no counted row, nor a timing row");
+});
+
+test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {
+  const run = async (ai) => {
+    forgetRerankScores();
+    const store = homeStore();
+    store.ai = ai;
+    return searchAnswer({ store, scope: "private", rules: [], overrides: new Map(), query: "renewal", config: configWith("rerank", { judgeModel: 1 }) });
+  };
+  const rerank = (input) => ({ response: input.contexts.map((_, id) => ({ id, score: 0.5 })) });
+  const says = (best) => ({ run: async (model, input) => (/reranker/.test(model) ? rerank(input) : { choices: [{ message: { content: JSON.stringify({ best }) } }], usage: { prompt_tokens: 50, completion_tokens: 7 } }) });
+  const picked = await run(says(2));
+  assert.equal(picked.draft.hits[0].key, picked.main.hits[1].key);
+  assert.deepEqual([picked.draft.picked.from, picked.draft.picked.input], [1, 50]);
+  assert.ok(!("picked" in picked.main));
+  assert.equal((await run(says(99))).draft.picked.skipped, "the model named no note on the list");
+  const down = await run({ run: async () => { throw new Error("down"); } });
+  assert.equal(down.draft.picked.skipped, "the list was not reread: the reranker failed");
 });
 
 test("a real search's steps still count their notes when the log cuts their long output", async () => {

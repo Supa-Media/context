@@ -147,6 +147,9 @@ export class SnapshotTypingMixin {
       // gateway said about it — the `written` event that arrives from a
       // finalize would otherwise erase the flag that came back with it.
       destination: existing?.destination ?? null,
+      ...(existing?.savedChunks ? { savedChunks: existing.savedChunks } : {}),
+      ...(existing?.localQueue ? { localQueue: existing.localQueue } : {}),
+      ...(existing?.typedOnly ? { typedOnly: true as const } : {}),
       ...(existing?.folderRejected === true ? { folderRejected: true as const } : {}),
       // Carried for `folderRejected`'s reason, and one of its own: the `end`
       // that closes an interrupted recording is itself an event through here,
@@ -191,7 +194,7 @@ export class SnapshotTypingMixin {
    *
    * A no-op when nothing changes, because `end()` clears it unconditionally in
    * a `finally` and every `set` wakes every subscriber — a notification that
-   * carries no new fact is a render of the recording bar and both meeting
+   * carries no new fact is a render of the recording pill and both meeting
    * screens for nothing.
    */
   setEnding(this: MeetingsControllerShape, meetingId: string | null): void {

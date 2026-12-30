@@ -102,8 +102,8 @@ open, and one added there is missing.
    object instead of sent back to Convex; a held set without `granters` is not served to such a reader, and the
    gateway asks Convex as before. The gateway routes that first asked this way (`/files/granted-read`, `/files/granted-list`,
    behind `shares.granted-in-objects`) had no caller and were removed with their flag (SUPA-369), and then so was
-   `/gateway/grant-reader`, the Convex route they asked (SUPA-93); the granted read through Convex asks the object now,
-   behind `shares.grants-from-object`. Tests:
+   `/gateway/grant-reader`, the Convex route they asked (SUPA-93); the granted read through Convex asks the object now.
+   Tests:
    `apps/mcp/test/grantView.test.mjs`, `apps/convex/__tests__/grantReader.test.ts`.
 4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
    adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
@@ -120,23 +120,25 @@ open, and one added there is missing.
    counts each pair `equal`, `skipped` (the object declines) or a difference by kind (`convex-only`, `object-only`,
    `path`, `kind`, `names`, `edit`). The person's facts come from `grantReader.readerOf` named by grantee, which no
    gateway route can do. Counts only. Tests: `apps/convex/__tests__/grantsParity.test.ts`.
-   *Reader switch added, flag off (2026-12-24):* `shares.grants-from-object` (no `defaultOn`, no `staff`). Where it is
-   on for every member of an object-home workspace (or `everyone`), `shares.readGrantedNote`, `writeGrantedNote` and
+   *Reader switch added (2026-12-24), launched 2026-12-26:* for an object-home workspace, `shares.readGrantedNote`, `writeGrantedNote` and
    `listGrantedFolder` take the grant from the object's `ws.grants.view` (`lib/grants/fromObject.ts` `resolveGrant`;
    the reader's addresses, blocks and reviewer status from `grantReader.readerOf`), and a listed folder's
    children from its `list` answer. `served: false` asks Convex as before; once the copy has stopped (`copyStale`) the
-   object judges whatever the flag, and `served: false` refuses. An unreachable object fails the read; it never
+   object judges alone, and `served: false` refuses. An unreachable object fails the read; it never
    answers from the copy. The Shared with me list (`outsiderGrantsFor`) and the other `guestViewOf` callers are the
    next slices. Tests: `apps/convex/__tests__/grants/grantsFromObject.test.ts`.
 
-**Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
+   *Launched for everyone (2026-12-26, SUPA-483):* the switch is gone. Every object-home workspace's grants are judged
+   by its object; `served: false` still asks Convex while the copy is kept.
+
+**Rollback.** Revert the launch: `guestViewOf` reads Convex's rows again, which stay written until
 `files.tree-copy-stopped` is on.
 
 **What a "simplification" would cost.** Reading the object's rows without the granter would reopen grants from
 people the caller blocked. Keeping the global indexes would leave `files.tree-copy-stopped` unable to turn on, since
 those indexes only exist on the copy.
 
-**Test that fails if reversed (to be added with the code).** With the flag on, an object-home grant read touches no
+**Test that fails if reversed (to be added with the code).** An object-home grant read touches no
 `nodeAccess` or `nodes` row; a grant removed in the object refuses; a grant written by a blocked account opens
 nothing; an object that cannot answer opens nothing; on a parity fixture a guest gets the same decisions as before.
 

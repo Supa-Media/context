@@ -114,6 +114,11 @@ describe("notes at the top", () => {
     expect(home.notes.map((n) => n.path)).toEqual(["about.md", "index.md", "todo.md"]);
   });
 
+  test("top-level notes with numbers are listed as a person counts", () => {
+    const notes = ["Day 10", "Day 9", "Day 1"].map((title) => ({ path: `${title}.md`, updatedAt: NOW, title, lede: null, tags: [] }));
+    expect(buildHome(input({ notes })).notes.map((n) => n.title)).toEqual(["Day 1", "Day 9", "Day 10"]);
+  });
+
   test("a tag narrows them too", () => {
     const home = buildHome(
       input({

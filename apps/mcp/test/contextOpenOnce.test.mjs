@@ -251,3 +251,15 @@ test("a held store reads the turn's search settings and held passes as they are 
   delete store.holdSearchPass;
   assert.equal(first.store.holdSearchPass, undefined);
 });
+
+// Sabotage: drop the `waitsForRerank` line in `attachContextOpener` and this fails.
+test("a bench's wait for the reranker holds in a workspace opened by name too, and is read as it stands", async () => {
+  const caller = { workspaceId: "ws_mine", grantId: "g", actorUserId: "u", actorClientId: "c", grantScopes: ["context:read"], workspaces: [{ workspaceId: "ws_w2", slug: "team-w2", kind: "shared", role: "member" }] };
+  Object.defineProperty(caller, "accessToken", { value: "fake-token" });
+  const store = { defer: () => {}, waitsForRerank: true };
+  attachContextOpener(store, caller, { env: {}, controlPlane: {}, origin: "https://example.test", openOnce: onceEach(async () => ({})), pinnedName: "@context-lc" });
+  const { store: other } = await store.openContext("@team-w2");
+  assert.equal(other.waitsForRerank, true);
+  delete store.waitsForRerank;
+  assert.equal(other.waitsForRerank, undefined);
+});

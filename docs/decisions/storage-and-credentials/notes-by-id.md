@@ -392,9 +392,9 @@ Decided by the owner, 2026-10-17: "30 days, Trash page first". Something in a
 keyed workspace's trash is erased for good 30 days after it was trashed. It was
 never automatic before; the 7 days elsewhere in this file are for old copies.
 
-- **Never silent.** The Trash page (`?trash=1`, design A in project file
-  `trash-page/`) lists what is in the trash, soonest erased first, with "Erased
-  this week" in bold red, and Restore on every row. An open trashed note says
+- **Never silent.** The Trash page (`?trash=1`; redrawn 2026-12-29, Dev2)
+  lists what is in the trash, soonest erased first, with an amber clock in its
+  last week, and Restore on every row, a phone included. An open trashed note says
   "Erased for good on <day> unless you restore it." There is no Delete forever
   (the owner, 2026-10-14).
 - **Who may open the trash (2026-12-24).** The list, an open trashed note, its

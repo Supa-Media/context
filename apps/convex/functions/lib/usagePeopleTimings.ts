@@ -1,3 +1,4 @@
+import { performanceHours, performanceWindow } from "./performanceHours";
 /**
  * The Context usage source's three timing lists, read from Workers Analytics Engine with the account's SQL API (the
  * staff stats' `CLOUDFLARE_ANALYTICS_TOKEN`), so nothing new is recorded for them and the last 90 days are there
@@ -40,6 +41,7 @@ export interface TimingsEnv {
 }
 
 export interface UsageTimings {
+  performance?: ReturnType<typeof performanceHours>;
   calls: { at: number; tool: string; ms: number; ok: boolean; client: string; weight: number }[];
   replies: { at: number; kind: "one" | "group"; seconds: number }[];
   connectors: { at: number; tool: string; action: string; ok: boolean; cause: string; client: string; surface: "mcp" | "tex"; ms: number; weight: number }[];
@@ -161,20 +163,22 @@ export function repliesOf(rows: Row[]): UsageTimings["replies"] {
 }
 
 /** All three lists since `since`. Without the token (self-hosting) all are empty, with a sentence saying why. */
-export async function usageTimings(env: TimingsEnv, since: number, fetchImpl: Fetcher = fetch): Promise<UsageTimings> {
+export async function usageTimings(env: TimingsEnv, since: number, fetchImpl: Fetcher = fetch, performanceAt?: number): Promise<UsageTimings> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN?.trim();
   const accountId = env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID?.trim();
   if (!token || !accountId || !/^[0-9a-f]{32}$/.test(accountId)) {
     return { calls: [], replies: [], connectors: [], error: "This deployment has no Cloudflare analytics token, so calls, connector calls and Tex replies aren't read" };
   }
   const queries = timingQueries(timingDatasets(env), since);
-  const [calls, replies, connectors] = await Promise.all([
+  const [calls, replies, connectors, app] = await Promise.all([
     sql(fetchImpl, token, accountId, queries.calls),
     sql(fetchImpl, token, accountId, queries.replies),
     sql(fetchImpl, token, accountId, queries.connectors),
+    performanceAt === undefined ? null : sql(fetchImpl, token, accountId, performanceWindow(performanceAt, env.APP_ENV?.trim().toLowerCase()).query),
   ]);
   const error = typeof calls === "string" ? calls : typeof replies === "string" ? replies : typeof connectors === "string" ? connectors : null;
   return {
+    ...(app !== null && performanceAt !== undefined ? { performance: performanceHours(app, performanceAt) } : {}),
     calls: typeof calls === "string" ? [] : callsOf(calls),
     replies: typeof replies === "string" ? [] : repliesOf(replies),
     connectors: typeof connectors === "string" ? [] : connectorsOf(connectors),

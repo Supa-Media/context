@@ -30,6 +30,7 @@ import { narrowNote } from "../controlPlane/noteIds.js";
 import { isPlumbing, READS_AS_CHAT, READS_AS_GUEST } from "../privacy/engine.js";
 import { HOMES } from "../workspaceStore/api.js";
 import { OBJECT_FACT_ASKS } from "../workspaceStore/facts.js";
+import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
 
 /**
  * The workspace's object could not answer now (it failed, or a change it is waiting for has not landed): try again in a
@@ -88,7 +89,26 @@ function texHomeTaken(texHome, { audience, chatHome, workspaceId }) {
  *
  * @param {{client: object|null, home?: string|null, behind?: boolean, scope: string, names: Iterable<string>, chatNames?: string[]|null, workspaceId?: string, userId?: string|null, log?: (event: string, fields: object) => void}} options
  */
-export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, log = () => {} }) {
+export function judgedOf({ scope, names, chatNames = null, userId = null, setupRead = false, seatRun = false }) {
+  const groups = [...(names ?? [])];
+  const audience = audienceOf(groups);
+  if (scope !== "private" && scope !== "team") return null;
+  if (audience === "chat" && !Array.isArray(chatNames)) return null;
+  // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
+  return {
+    scope,
+    groups,
+    audience,
+    ...(audience === "member" && typeof userId === "string" ? { userId } : {}),
+    ...(audience === "chat" ? { chatNames: [...chatNames] } : {}),
+    // Tex's setup door (`session.js` `sessionForSetup`): judged by the setup's narrowed rules, not membership.
+    ...(setupRead === true && audience === "member" ? { setupRead: true } : {}),
+    // A seat run's bounded token (SUPA-254): the object judges it as a plain team member, none of the person's groups.
+    ...(seatRun === true && audience === "member" ? { seatRun: true } : {}),
+  };
+}
+
+export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
   const groups = [...(names ?? [])];
   const audience = audienceOf(groups);
   if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team")) return null;
@@ -101,15 +121,7 @@ export function objectReader({ client, home, behind = false, scope, names, chatN
     return null;
   }
   // `userId`: who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
-  const judged = {
-    scope,
-    groups,
-    audience,
-    ...(audience === "member" && typeof userId === "string" ? { userId } : {}),
-    ...(audience === "chat" ? { chatNames: [...chatNames] } : {}),
-    // Tex's setup door (`session.js` `sessionForSetup`): judged by the setup's narrowed rules, not membership.
-    ...(setupRead === true && audience === "member" ? { setupRead: true } : {}),
-  };
+  const judged = judgedOf({ scope, names, chatNames, userId, setupRead, seatRun });
   // Behind by the object's own word: a writer that may narrow opened a mark there before it committed, and the
   // change has not landed within the object's wait (`workspaceStore/marks.js`). Every narrowing writer goes first
   // (`apps/convex/functions/lib/rowWatch/objectFirst.ts`), so nobody asks the control plane beside each read.
@@ -399,21 +411,48 @@ const GREP_CUT_OFF = "this workspace is busy, so the search did not finish. Pass
  * @returns {((request: object) => Promise<object|null>) | null}
  */
 export function objectFirstGrep(options) {
+  const split = options?.split ?? null;
+  const rollback = options?.rollback === true;
+  const routing = options?.routing === true || split !== null;
+  const busy = async () => ({ error: SEARCH_BUSY_MESSAGE });
   const reader = objectReader(options);
-  if (reader === null || typeof reader.client.grep !== "function") return null;
+  if (split !== null && typeof split.grep === "function") {
+    // Routed to SearchStore: the gateway never falls back to reading notes one by one, and every failure is busy.
+    // An object that refuses this reader (behind, or its home is not the object) fails closed busy rather than
+    // falling back note-by-note during the behind window (design.md R3/2.6).
+    if (reader === null) return busy;
+    return async (request) => {
+      const started = Date.now();
+      let answer;
+      try {
+        answer = await split.grep({ ...request });
+      } catch (error) {
+        reader.log("workspace_search_split_grep_failed", { workspaceId: reader.workspaceId, error: String(error?.message ?? error) });
+        return { error: SEARCH_BUSY_MESSAGE };
+      }
+      const served = answer?.served === true && answer.busy !== true;
+      reader.log("workspace_search_split_grep", { workspaceId: reader.workspaceId, served, indexed: served && answer.indexed === true, ...(answer?.reason ? { reason: answer.reason } : {}), ms: Date.now() - started });
+      return served ? answer : { error: SEARCH_BUSY_MESSAGE };
+    };
+  }
+  // Rollback catch-up (old indexes may be stale) and routing on a workspace whose object refuses this reader
+  // both answer busy, never the note-by-note gateway fallback (design.md 2.6/R3).
+  if (reader === null) return routing || rollback ? busy : null;
+  if (typeof reader.client.grep !== "function") return routing || rollback ? busy : null;
   const { client, workspaceId, log, judged, settledBehind } = reader;
   return async (request) => {
     const started = Date.now();
     let answer;
     try {
-      answer = await client.grep({ ...request, ...judged });
+      answer = await client.grep({ ...request, ...judged, ...(rollback ? { indexOnly: true } : {}) });
     } catch (error) {
       log("workspace_object_grep_failed", { workspaceId, error: String(error?.message ?? error) });
-      return { error: GREP_CUT_OFF };
+      return { error: rollback ? SEARCH_BUSY_MESSAGE : GREP_CUT_OFF };
     }
-    if (settledBehind(answer)) return null;
+    if (settledBehind(answer)) return rollback ? { error: SEARCH_BUSY_MESSAGE } : null;
     const served = answer?.served === true;
     log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
+    if (rollback && !served) return { error: SEARCH_BUSY_MESSAGE };
     return served ? answer : null;
   };
 }

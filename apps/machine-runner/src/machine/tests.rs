@@ -13,6 +13,87 @@ fn machine(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
     )
 }
 
+/// Health reporting needs the runner's own flag, the current connection's welcome capability, and a sample.
+#[tokio::test]
+async fn health_v1_needs_both_flags_and_the_connection_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": true}"#).unwrap();
+    let (m, _out) = machine(dir.path());
+    m.tick_health().await;
+    assert!(
+        m.health.lock().await.latest().is_none(),
+        "sampling stops while the connection has no health capability"
+    );
+    let plain = m.status().await;
+    assert!(plain.health_v1.is_none());
+    assert!(
+        plain.load.is_none(),
+        "new status fields wait for the capability"
+    );
+    assert!(plain.free_disk_mb.is_none());
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: Some(true),
+    }))
+    .await;
+    let granted = m.status().await;
+    assert!(
+        granted.health_v1.is_some(),
+        "the welcome takes the first sample"
+    );
+    assert!(granted.free_disk_mb.is_some());
+    // A welcome from an older server, without the field, turns the permission off and restores the base shape.
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: None,
+    }))
+    .await;
+    let legacy = m.status().await;
+    assert!(legacy.health_v1.is_none());
+    assert!(legacy.load.is_none());
+    assert!(legacy.free_disk_mb.is_none());
+    // The runner's own flag off sends no healthV1 even after a capable welcome.
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": false}"#).unwrap();
+    m.set_health_grant(true);
+    m.tick_health().await;
+    assert!(m.status().await.health_v1.is_none());
+}
+
+/// An old strict server rejects unknown status fields, so without its capability the status keeps the base shape.
+#[tokio::test]
+async fn a_status_without_the_capability_keeps_the_base_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _out) = machine(dir.path());
+    let value = serde_json::to_value(m.status().await).unwrap();
+    for key in ["load", "freeDiskMb", "healthV1"] {
+        assert!(
+            value.get(key).is_none(),
+            "{key} must be absent without the healthStatusV1 capability"
+        );
+    }
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: None,
+    }))
+    .await;
+    let value = serde_json::to_value(m.status().await).unwrap();
+    for key in ["load", "freeDiskMb", "healthV1"] {
+        assert!(
+            value.get(key).is_none(),
+            "{key} must stay absent for an old server"
+        );
+    }
+}
+
 /// A limit only stops new work: a run already going is not cancelled when
 /// the rule turns to `away` or `never` under it.
 #[tokio::test]
@@ -66,6 +147,14 @@ async fn never_refuses_the_next_assignment_with_rule() {
     assert!(m.inner.lock().await.running.is_empty());
 }
 
+/// What the stand-in podman was asked, a line a call. Each call writes its own file: two at once tear a shared one.
+#[cfg(unix)]
+fn asked(dir: &std::path::Path) -> String {
+    let calls = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    let calls = calls.filter(|p| p.file_stem().is_some_and(|n| n == "asked"));
+    calls.map(|p| std::fs::read_to_string(p).unwrap()).collect()
+}
+
 /// A server, and a stand-in podman that writes down what it is asked and answers as Claude Code would in a box.
 #[cfg(unix)]
 async fn server(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
@@ -73,7 +162,7 @@ async fn server(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
     let podman = dir.join("podman");
     let script = format!(
         r#"#!/bin/sh
-echo "$@" >> "{}"
+echo "$@" > "{}.$$"
 [ "$1" = run ] && echo '{{"type":"result","subtype":"success","is_error":false,"result":"from the box"}}'
 exit 0
 "#,
@@ -113,7 +202,8 @@ fn helper(dir: &std::path::Path, run_id: &str, more: serde_json::Value) -> Serve
         "brief": "b", "doneWhen": "", "grant": { "token": "t", "expiresAt": 1, "mcpUrl": "https://context.example/mcp" },
         "deadline": now_ms() + 600_000, "fromOwner": true, "network": true, "helpers": false, "computerUse": false,
         "kind": "helper", "system": "You are a helper.",
-        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" }
+        "logins": { "url": "https://mcp.example.com/machines/out", "hosts": ["api.example.com"], "claude": "sign-in", "codex": "key" },
+        "environment": { "network": "full" }
     });
     for (name, value) in more.as_object().unwrap() {
         a[name] = value.clone();
@@ -139,7 +229,7 @@ async fn a_server_starts_a_run_in_a_box_and_nowhere_else() {
         }
     };
     assert_eq!(result.answer.as_deref(), Some("from the box"), "{result:?}");
-    let asked = std::fs::read_to_string(dir.join("asked")).unwrap();
+    let asked = asked(&dir);
     let runs: Vec<&str> = asked.lines().filter(|l| l.starts_with("run ")).collect();
     assert_eq!(runs.len(), 1, "{asked}");
     assert!(
@@ -162,7 +252,7 @@ async fn a_server_refuses_a_run_no_box_can_take() {
         other => panic!("{other:?}"),
     }
     assert!(m.inner.lock().await.running.is_empty());
-    assert!(!dir.join("asked").exists());
+    assert_eq!(asked(&dir), "");
 }
 
 #[cfg(unix)]

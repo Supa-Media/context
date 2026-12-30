@@ -55,9 +55,12 @@ function pictureTexts(address: Record<string, unknown>): string[] {
 /** Every picture a page's answer carries, by its hash. */
 async function picturesIn(address: Record<string, unknown>): Promise<Map<string, { data: string; type: string; base64: string }>> {
   const found = new Map<string, { type: string; base64: string }>();
+  // Give even a small Home Screen icon a URL that iOS can fetch separately.
+  const icon = typeof address.favicon === "string" && address.images
+    ? (address.images as Record<string, unknown>)[address.favicon] : undefined;
   for (const text of pictureTexts(address)) {
     for (const match of text.matchAll(PICTURE_DATA)) {
-      if (match[0].length >= MIN_LINKED) found.set(match[0], { type: match[1]!, base64: match[2]! });
+      if (match[0] === icon || match[0].length >= MIN_LINKED) found.set(match[0], { type: match[1]!, base64: match[2]! });
     }
   }
   return new Map(

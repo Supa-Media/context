@@ -2,7 +2,7 @@
 
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
@@ -15,16 +15,18 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { layout, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useMailLook } from "./look";
 
 /** A square icon key in a bar. */
-export function Key({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+export function Key({ icon, label, expanded, onPress, testID }: { icon: IconName; label: string; /** It shows something, and whether that is showing. */ expanded?: boolean; onPress: () => void; testID?: string }) {
   const look = useMailLook();
   return (
     <Button
       kind="icon"
       size={look.compact ? "lg" : "sm"}
       label={label}
+      expanded={expanded}
       onPress={onPress}
       style={{ width: look.key, height: look.key, alignSelf: "center" }}
       icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />}
@@ -46,6 +48,13 @@ export function CloseKey({ label, onPress, testID }: { label: string; onPress: (
   return <CloseButton label={label} onPress={onPress} touch={useMailLook().compact} testID={testID} />;
 }
 
+/** Says an open topic is muted: a quiet bell, named under a pointer. */
+export function MutedMark({ size, color, style }: { size: number; color: string; style?: StyleProp<ViewStyle> }) {
+  const box = useRef<View>(null);
+  useHoverTitle(box, "Muted");
+  return <View ref={box} role="img" aria-label="Muted" style={style}><Icon name="bellOff" size={size} color={color} /></View>;
+}
+
 export function Bar({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const look = useMailLook();
   // In the phone's tabs a page's keys sit where every other page's do.
@@ -54,13 +63,13 @@ export function Bar({ children, style }: { children: ReactNode; style?: ViewStyl
 }
 
 /** Words that are waiting on somebody: the clock every waiting status has, then the words at the size around them. `more` is never cut short. */
-export function Waiting({ words, more = null, size, bold = false, open = false, whole = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; /** The one that is open: the highlighter is behind the name, not the clock. */ open?: boolean; whole?: boolean; style?: ViewStyle }) {
+export function Waiting({ words, more = null, size, bold = false, open = false, read = false, whole = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; /** The one that is open: the highlighter is behind the name, not the clock. */ open?: boolean; /** Nothing new in it: the name is as quiet as the read ones beside it. */ read?: boolean; whole?: boolean; style?: ViewStyle }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[bits.waiting, style]}>
       <StatusIcon tone="waiting" />
       <PickedName on={open} seed={`waiting:${words}`} whole={whole}>
-        <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+        <Named words={words} more={more} style={[read ? styles.read : styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
       </PickedName>
     </View>
   );
@@ -130,6 +139,7 @@ const bits = StyleSheet.create({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ink: { color: colors.text },
+    read: { color: colors.text2 },
     muted: { color: colors.muted },
     count: { color: colors.muted, fontWeight: "400" },
     head: { color: colors.text, fontWeight: "600", lineHeight: 20, marginTop: space.x3, marginBottom: space.x1 },

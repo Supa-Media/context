@@ -246,6 +246,8 @@ export function acceptsCommand(editable: boolean, command: EditorCommand): boole
  * before a list draws it (`guestExtras.ts`).
  */
 export interface WireListNote {
+  rawEtag?: string;
+  noteId?: string;
   path: string;
   updatedAt?: number;
   properties: Record<string, string | string[]>;
@@ -398,11 +400,8 @@ export type ToGuest =
     }
   | { v: number; type: "form-result"; token: string; ok: boolean; message: string }
   /**
-   * Who is commenting here: the viewer's `@handle`, or `null` where nobody
-   * can. Desired state, resent on `ready` like `suggest`. The guest signs new
-   * comments and replies with it, and with `null` a thread is read-only.
-   * `moderator` lets the viewer delete anybody's comments (a workspace
-   * owner); absent, as an older host sends it, means their own only.
+   * Who is commenting here: the viewer's `@handle`, or `null` where nobody can, and a thread is read-only. Resent on
+   * `ready`. `moderator`, a workspace owner, may delete anybody's comments; absent, their own only.
    */
   | { v: number; type: "commenter"; author: string | null; moderator?: boolean }
   /**
@@ -415,6 +414,8 @@ export type ToGuest =
   | { v: number; type: "note-ux"; on: boolean }
   /** What a screen reader calls the text box (`editorName.ts`). Desired state, resent on `ready`. */
   | { v: number; type: "note-name"; name: string }
+  /** How long the open meeting's note ran, for its folded transcript (`transcript/`); `null` for any other note. Resent on `ready`. */
+  | { v: number; type: "meeting"; length: string | null }
   /** Open this comment thread once the text holds it (`openThread.ts`); `null` drops one still waiting. */
   | { v: number; type: "thread"; thread: string | null }
   /**
@@ -608,7 +609,7 @@ export type ToHost =
    * menu. The host refuses unless its source can write (`lists.editable`),
    * and the server refuses again behind the credential barrier.
    */
-  | { v: number; type: "list-set"; token: string; path: string; key: string; value: string | null }
+  | { v: number; type: "list-set"; token: string; path: string; key: string; value: string | null; seen?: string | null; projectId?: string; displayedEtag?: string; noteId?: string }
   /**
    * The text of one CSV this note embeds (`csvEmbed/`). The host reads only a
    * `.csv` path, through the same source as a list, which holds only what
@@ -716,6 +717,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "bots",
   "note-ux",
   "note-name",
+  "meeting",
   "thread",
   "lists",
   "list-loaded",

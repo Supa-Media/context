@@ -14,6 +14,7 @@
  * `object` (the object decides).
  */
 
+import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
@@ -123,11 +124,19 @@ export const recordAccessCopy = internalMutation({
 
 /** One scope's last parity check. */
 export const recordAccessParity = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator },
+  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator, refreshShared: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, parity }) => {
+  handler: async (ctx, { workspaceId, scope, parity, refreshShared }) => {
     const record = await recordOf(ctx.db, workspaceId);
-    if (record !== null) await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
+    if (record === null) return null;
+    await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
+    // Only the derived list can be rebuilt. Never copy over the person's
+    // connections. The normal serialized push reads the latest source rows.
+    if (refreshShared && scope === "person" && record.personAccess === "object" &&
+        parity.tables.some((row) => row.table === "sharedToMe" && !row.match)) {
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: Date.now() });
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+    }
     return null;
   },
 });

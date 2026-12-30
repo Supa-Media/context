@@ -75,6 +75,7 @@ export async function harness(
     recorder?: FakeRecorder;
     gateway?: FakeGateway;
     workspaceId?: string;
+    visitor?: boolean;
     /** Where this launch's clock starts. Defaults to the fixture instant. */
     startAt?: number;
     activity?: MeetingActivityController;
@@ -90,6 +91,7 @@ export async function harness(
 
   await controller.configure({
     workspaceId: options.workspaceId ?? "ws-1",
+    visitor: options.visitor,
     store,
     gateway,
     recorder,

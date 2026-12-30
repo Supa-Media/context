@@ -15,10 +15,13 @@ import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { OneSolid, StandingButton } from "../../../design/components/SolidButton";
 import { TextLink } from "../../../design/components/TextLink";
-import { pointerType, space, touchType } from "../../../design/tokens";
+import { ViewSwitch } from "../../../design/components/ViewSwitch";
+import { layout, pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { isLive } from "../../files/folderPage/areas/botHelpers";
 import { BotHelpers } from "../../files/folderPage/areas/BotHelpers";
 import { BotLimit, BotSpend } from "../../files/folderPage/areas/BotSpend";
+import { serverFlash } from "../../files/folderPage/areas/runSetup";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
 import type { BotView } from "../ports";
@@ -83,10 +86,26 @@ export function BotDetails({
     <OneSolid>
       <View style={styles.who}>
         {face}
-        {name === null ? null : <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>}
-        {seat === "" ? null : <Text style={[styles.muted, styles.seat, { fontSize: look.sub }]} testID="bot-panel-seat">{seat}</Text>}
+        {name === null ? null : (
+          <Text role="heading" aria-level={2} style={styles.name}>
+            {name}
+          </Text>
+        )}
+        {seat === "" ? null : (
+          <Text style={[styles.muted, styles.seat, { fontSize: look.sub }]} testID="bot-panel-seat">
+            {seat}
+          </Text>
+        )}
       </View>
-      {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body name={name} sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}
+      {bot === undefined ? (
+        <View style={styles.pad}>
+          <Loading style={listInset} words="Loading" />
+        </View>
+      ) : bot === null ? (
+        <BotNow sign={sign} known={null} />
+      ) : (
+        <Body name={name} sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />
+      )}
       {children}
       <OpenLinks links={links} />
     </OneSolid>
@@ -96,7 +115,9 @@ export function BotDetails({
 export function OpenLinks({ links }: { links: readonly PanelLink[] }) {
   return links.length === 0 ? null : (
     <Section head="Open">
-      {links.map((link) => <Open key={link.label} {...link} />)}
+      {links.map((link) => (
+        <Open key={link.label} {...link} />
+      ))}
     </Section>
   );
 }
@@ -110,10 +131,24 @@ function Open({ label, onPress, testID }: { label: string; onPress: () => void; 
   );
 }
 
-function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null; sign: BotSign | undefined; bot: BotView; file: string | null; onFile: (file: OpenFile) => void; onHelper: ((path: string) => void) | undefined }) {
+function Body({
+  name,
+  sign,
+  bot,
+  file,
+  onFile,
+  onHelper,
+}: {
+  name: string | null;
+  sign: BotSign | undefined;
+  bot: BotView;
+  file: string | null;
+  onFile: (file: OpenFile) => void;
+  onHelper: ((path: string) => void) | undefined;
+}) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<"overview" | "settings" | "work">("overview");
   const [busy, setBusy] = useState<"wake" | "pause" | null>(null);
   const [woken, setWoken] = useState(false);
   // A wake is asked for once; if nothing came of it, it can be asked for again.
@@ -122,9 +157,9 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
     const timer = setTimeout(() => setWoken(false), WOKEN_MS);
     return () => clearTimeout(timer);
   }, [woken]);
-  // Whatever asks for a row under More settings (a fix in the status line) opens it.
+  // A fix in the status line can open a specific setting.
   useEffect(() => {
-    if (bot.askMore) setMore(true);
+    if (bot.askMore) setTab("settings");
   }, [bot.askMore]);
   const [problem, setProblem] = useState<string | null>(null);
   const act = async (what: "wake" | "pause", run: () => Promise<string | null>) => {
@@ -138,84 +173,171 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
   const size = look.compact ? "lg" : "md";
   const known = bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(bot.status.first === true ? ". " : ", ");
   const { run } = bot;
-  // On a computer there is no spend to limit, no mail batch and no key: its model use is the computer owner's own plan.
+  const overview = tab === "overview";
   const onComputer = run?.rows.run.runsOn === "computer";
+  const paid = run && (!onComputer || serverFlash(run.rows.run));
+  const helpers = bot.helpers ?? [];
+  const active = helpers.filter(isLive);
+  const openHelper = (helper: (typeof helpers)[number]) => (onHelper ? onHelper(helper.path) : onFile({ who: helper.task, label: "Helper", path: helper.path }));
   const words = { fontSize: look.compact ? look.row : look.sub };
   return (
     <>
       {/* What the runner last knew of a bot on Tex's system is not how it is doing now. */}
-      <BotNow sign={bot.settings === undefined ? sign : undefined} known={known} where={bot.status?.first === true ? known : null} tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined} trouble={bot.trouble}>
+      <BotNow
+        sign={bot.settings === undefined ? sign : undefined}
+        known={known}
+        where={bot.status?.first === true ? known : null}
+        tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined}
+        trouble={bot.trouble}
+      >
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
             {bot.onChat === undefined ? null : <StandingButton size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
-            {bot.onWake === undefined || bot.paused ? null : <Button kind="quiet" size={size} label={busy === "wake" || woken ? "Waking up" : "Wake now"} disabled={busy !== null || woken} onPress={() => void act("wake", bot.onWake!)} testID="bot-panel-wake" />}
-            {bot.onPause === undefined ? null : <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />}
+            {bot.onWake === undefined || bot.paused ? null : (
+              <Button
+                kind="quiet"
+                size={size}
+                label={busy === "wake" || woken ? "Waking up" : "Wake now"}
+                disabled={busy !== null || woken}
+                onPress={() => void act("wake", bot.onWake!)}
+                testID="bot-panel-wake"
+              />
+            )}
+            {bot.onPause === undefined ? null : (
+              <Button kind="quiet" size={size} label={bot.paused ? "Resume" : "Pause"} disabled={busy !== null} onPress={() => void act("pause", bot.onPause!)} testID="bot-panel-pause" />
+            )}
           </View>
         )}
-        {problem === null ? null : <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
+        {problem === null ? null : (
+          <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>
+            {problem}
+          </Text>
+        )}
       </BotNow>
-      {bot.work}
-      {bot.helpers === undefined || bot.helpers.length === 0 ? null : (
-        <Section head="Helpers" testID="bot-panel-helpers">
-          <BotHelpers helpers={bot.helpers} now={Date.now()} open={(helper) => (onHelper === undefined ? onFile({ who: helper.task, label: "Helper", path: helper.path }) : onHelper(helper.path))} selected={file} />
-        </Section>
-      )}
-      {bot.files.map((group) => (
-        <Section key={`${group.of}/${group.what}`} head={`${group.of}, ${group.what}`}>
-          {group.rows.map((row) =>
-            row.path === null ? (
-              <View key={row.label} style={[styles.row, look.compact && styles.rowTouch]}>
-                <Text style={[styles.muted, words]}>{row.label}</Text>
-                <Text style={[styles.muted, styles.value, words]}>None yet</Text>
-              </View>
-            ) : (
-              <PressRow key={row.label} accessibilityLabel={`${group.of}, ${row.label}`} selected={file === row.path} onPress={() => onFile({ who: group.of, label: row.label, path: row.path! })} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} selectedStyle={styles.on} testID={`agent-mail-file-${group.what === "the bot" ? "bot" : "seat"}-${row.label === "Memory" ? "memory" : "agent"}`}>
-                <Text style={[styles.muted, words]}>{row.label}</Text>
-                <Text numberOfLines={1} style={[styles.ink, styles.value, words]}>{isolateForDisplay(baseName(row.path))}</Text>
-              </PressRow>
-            ),
-          )}
-        </Section>
-      ))}
-      {bot.settings}
-      {run === undefined ? null : (
-        <>
-          <Section head="Settings">
-            <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "order", "model"]} names={{ model: "Model set" }} /></View>
-          </Section>
-          {onComputer ? null : (
-            <Section head="Limits">
+      <ViewSwitch
+        label="Bot panel"
+        options={[
+          { value: "overview", label: "Overview" },
+          { value: "settings", label: "Settings" },
+          { value: "work", label: "Work" },
+        ]}
+        value={tab}
+        onChange={setTab}
+        style={styles.tabs}
+        {...(look.compact ? { minOptionHeight: layout.minTouchTarget, labelSize: touchType.ui } : {})}
+        optionTestID={(value) => `bot-tab-${value}`}
+      />
+      {overview
+        ? (bot.spend ??
+          (paid && run.onRaise ? (
+            <Section head="Today">
               <View style={styles.pad}>
-                {run.onRaise === undefined ? null : <BotSpend run={run.rows.run} now={run.now} editable={run.editable} onRaise={run.onRaise} />}
-                <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
-                <BotRunRows {...run.rows} only={["batch"]} />
+                <BotSpend run={run.rows.run} now={run.now} editable={run.editable} onRaise={run.onRaise} />
               </View>
             </Section>
-          )}
-        </>
-      )}
-      {bot.facts.length === 0 ? null : (
-        <Section head="Settings">
-          {bot.facts.map((fact) => <Fact key={fact.label} label={fact.label} value={fact.value} />)}
+          ) : null))
+        : null}
+      {tab !== "settings" ? bot.work?.(overview) : null}
+      {overview && !bot.work && helpers.length > 0 ? (
+        <Section head="Recent work">
+          <Fact label="Active helpers" value={String(active.length)} />
+          <BotHelpers preview helpers={helpers} now={Date.now()} open={openHelper} selected={file} />
         </Section>
-      )}
-      {run === undefined && bot.more === undefined ? null : (
+      ) : null}
+      {tab === "work" && helpers.length > 0 ? (
+        <Section head="Helpers" testID="bot-panel-helpers">
+          <BotHelpers helpers={helpers} now={Date.now()} open={openHelper} selected={file} />
+        </Section>
+      ) : null}
+      {tab === "work" && !bot.work && !helpers.length ? <Text style={[styles.muted, styles.hint]}>No work to show.</Text> : null}
+      {overview &&
+        bot.files.map((group) => (
+          <Section key={`${group.of}/${group.what}`} head={`${group.of}, ${group.what}`}>
+            {group.rows.map((row) =>
+              row.path === null ? (
+                <View key={row.label} style={[styles.row, look.compact && styles.rowTouch]}>
+                  <Text style={[styles.muted, words]}>{row.label}</Text>
+                  <Text style={[styles.muted, styles.value, words]}>None yet</Text>
+                </View>
+              ) : (
+                <PressRow
+                  key={row.label}
+                  accessibilityLabel={`${group.of}, ${row.label}`}
+                  selected={file === row.path}
+                  onPress={() => onFile({ who: group.of, label: row.label, path: row.path! })}
+                  style={[styles.row, look.compact && styles.rowTouch]}
+                  hoverStyle={styles.hover}
+                  selectedStyle={styles.on}
+                  testID={`agent-mail-file-${group.what === "the bot" ? "bot" : "seat"}-${row.label === "Memory" ? "memory" : "agent"}`}
+                >
+                  <Text style={[styles.muted, words]}>{row.label}</Text>
+                  <Text numberOfLines={1} style={[styles.ink, styles.value, words]}>
+                    {isolateForDisplay(baseName(row.path))}
+                  </Text>
+                </PressRow>
+              ),
+            )}
+          </Section>
+        ))}
+      {tab === "settings" ? (
         <>
-          {more ? (
-            // A key's last characters are for its own person, so nobody else gets the row.
-            <Section head="More" testID="bot-panel-more-rows">
+          {bot.settings}
+          {run === undefined ? null : (
+            <>
+              <Section head="How it runs">
+                <View style={styles.pad}>
+                  <BotRunRows {...run.rows} only={["harness", "order", "model"]} names={{ model: "Model set" }} />
+                </View>
+              </Section>
+              {!paid ? null : (
+                <Section head="Limits">
+                  <View style={styles.pad}>
+                    {run.onRaise === undefined ? null : <BotSpend run={run.rows.run} now={run.now} editable={run.editable} onRaise={run.onRaise} />}
+                    <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
+                    {!onComputer ? <BotRunRows {...run.rows} only={["batch"]} /> : null}
+                  </View>
+                </Section>
+              )}
+            </>
+          )}
+          {bot.facts.length === 0 ? null : (
+            <Section head="Settings">
+              {bot.facts.map((fact) => (
+                <Fact key={fact.label} label={fact.label} value={fact.value} />
+              ))}
+            </Section>
+          )}
+          {run === undefined && bot.more === undefined ? null : (
+            <Section head="Runtime and access" testID="bot-panel-more-rows">
               <View style={styles.pad}>
-                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || onComputer ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace"]} names={{ runs_on: "Hosting" }} />}
+                {run === undefined ? null : (
+                  <BotRunRows
+                    {...run.rows}
+                    only={[
+                      "box",
+                      "helpers",
+                      "billing",
+                      ...(run.rows.readOnly === true || run.rows.mine === false || (onComputer && !serverFlash(run.rows.run)) ? [] : (["keys"] as const)),
+                      "runs_on",
+                      "computer",
+                      "environment",
+                      "workspace",
+                      "logins",
+                    ]}
+                    names={{ runs_on: "Hosting" }}
+                  />
+                )}
                 {bot.more}
               </View>
             </Section>
-          ) : null}
-          <View style={styles.section}>
-            <Open label={more ? "Fewer settings" : "More settings"} onPress={() => setMore(!more)} testID="bot-panel-more" />
-          </View>
+          )}
         </>
+      ) : null}
+      {bot.hint === undefined ? null : (
+        <Text style={[styles.muted, styles.hint]} testID="bot-panel-hint">
+          {bot.hint}
+        </Text>
       )}
-      {bot.hint === undefined ? null : <Text style={[styles.muted, styles.hint]} testID="bot-panel-hint">{bot.hint}</Text>}
     </>
   );
 }
@@ -233,7 +355,7 @@ const makeStyles = (colors: Colors) =>
     name: { marginTop: space.x3, fontSize: pointerType.h3, lineHeight: 28, fontWeight: "600", color: colors.text },
     acts: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x5, paddingTop: space.x2 },
     problem: { color: colors.warnText, paddingHorizontal: space.x5, paddingTop: space.x2 },
-    section: { paddingBottom: space.x5 },
+    tabs: { paddingHorizontal: space.x5, marginBottom: space.x4 },
     pad: { paddingHorizontal: space.x5 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },

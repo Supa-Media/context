@@ -16,6 +16,8 @@
 // 13. The direct-parent check in `texSitsFor` loosened to any depth → "a position further down" fails.
 // 14. `reader.me` dropped from `assistantsOf` → "never signed a comment" fails.
 // 10. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
+// 15. `walk` left out of the pages in `asksOf` → "looks the open asks up once" fails.
+// 16. `openAsks` in `readAsks` kept after its `now` changed → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -23,7 +25,7 @@ import { seedChart, seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { asksForPeople, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPerson.js";
+import { asksForPeople, asksOf, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPerson.js";
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
@@ -221,6 +223,32 @@ test("a held check is not ended by them, and a long list says how many more", as
   assert.ok(waits > 0, "it waited for something of its own");
 });
 
+// SUPA-476: each of up to eight pages walked every open ask again, most of what a check-in read.
+test("a list of several pages looks the open asks up once, and is the same list", async () => {
+  const w = await office({ asks: Array.from({ length: 130 }, (_, n) => [n % 59, `Ask ${n}`]) });
+  const now = w.space.clock.now;
+  const fields = { ask: "asks", userId: "acct-ada", handles: ["@ada"] };
+  const paged = [];
+  for (let next; next !== null; ) {
+    const answer = serveMailRowAsk(w.store, { ...fields, ...(next ? { next } : {}) }, SEES, { now });
+    paged.push(...answer.you);
+    next = answer.next;
+  }
+  assert.equal(paged.length, 130);
+  let walks = 0;
+  const { exec } = w.space.sql;
+  w.space.sql.exec = (query, ...binds) => ((walks += /INDEXED BY ws_obligations_asks\b/.test(query) ? 1 : 0), exec(query, ...binds));
+  const listed = asksOf(w.store, "helper", { account: "acct-ada", handle: "@ada" }, SEES, now);
+  assert.deepEqual(listed.map((each) => each.ask), paged.map((each) => each.ask));
+  assert.equal(walks, 1);
+  // Kept for one list at one moment only: another moment, or the next list, looks again.
+  const walk = {};
+  serveMailRowAsk(w.store, fields, SEES, { now, walk });
+  serveMailRowAsk(w.store, fields, SEES, { now: now + 1, walk });
+  asksOf(w.store, "helper", { account: "acct-ada", handle: "@ada" }, SEES, now);
+  assert.equal(walks, 4);
+});
+
 test("in a managed run's work list each is the person's, with how to end it, and its version holds between checks", async () => {
   const w = await office();
   const list = async () => JSON.parse(await w.check({}, { work: true }));
@@ -285,4 +313,25 @@ test("Tex in the position under theirs is their assistant whatever bot the card 
   seated("helper");
   assert.equal(listOf(w).assistant, "helper");
   assert.deepEqual(w.topics(), ["Stall colours", "Tent"], "handed back, the bot has them again");
+});
+
+test("a human step remains in their inbox without dispatching their delegate twice", async () => {
+  const w = await office();
+  const { keepOwnSteps, STEP_REQUESTS } = await import("../src/workspaceStore/ownSteps.js");
+  const noteId = "0199a000-0000-7000-8000-000000000002";
+  const path = "projects/fair/lifecycle.csv";
+  await w.space.make(noteId, path, "id,step\nv,Venue");
+  w.store.sql.exec(STEP_REQUESTS);
+  const at = w.space.clock.now;
+  const step = { id: "v", step: "Venue", type: "decision", assignee: "@ada", instructions: "Which venue should we use?" };
+  keepOwnSteps(w.store.sql, { noteId, steps: [{ step, person: "@ada", role: "owner" }], at });
+  const human = () => serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ada", handles: ["@ada"] }, SEES, { now: at }).you.find(q => q.note === path);
+  assert.equal(human().interaction.expects, "decision");
+  assert.equal(w.shown()[0].asks.length, 3);
+  const thread = "lifecycle:v";
+  w.store.areaRoutines.inbox.add({ bot: "helper", noteId, note: path, kind: "doc", from: "planner", at, ask: true, addressed: "one", thread, threadKey: thread });
+  assert.deepEqual(w.topics(), ["Stall colours", "Tent"]);
+  assert.equal(human().interaction.key, thread);
+  keepOwnSteps(w.store.sql, { noteId, steps: [], at: at + 1 });
+  assert.equal(human(), undefined);
 });

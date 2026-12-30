@@ -1,7 +1,9 @@
+import { isPastMeeting } from "../../meetings/pastMeetings";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
@@ -19,6 +21,7 @@ import { useNotesSort } from "./notesSort";
 import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 import { usePhoneShell } from "./PhoneShellContext";
 import { howLongAgo, underDay } from "./when";
+import { BusyPart } from "../../observability/timing/busy";
 
 /** The days behind this week and this month, in the mock's words; a month keeps its own name. */
 const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
@@ -52,6 +55,10 @@ export function PhoneNotes({
   onShownNotes,
   entryOf,
   bulk,
+  onMeetings,
+  onRecord,
+  countMeetings = true,
+  recording = null,
 }: {
   source: HomeSource;
   pins: readonly HomePin[];
@@ -68,6 +75,13 @@ export function PhoneNotes({
   entryOf?: (path: string) => FileEntry | null | undefined;
   /** What can be done to the notes picked; absent for somebody who may change none. */
   bulk?: (entries: readonly FileEntry[]) => BulkActions;
+  /** Every meeting, on a page of their own. */
+  onMeetings?: () => void;
+  onRecord?: () => void;
+  /** Whether the ones here are all of them, so their number is the page's. */
+  countMeetings?: boolean;
+  /** The meeting recording now, which has no note yet: it leads Today. */
+  recording?: { title: string; paused: boolean; onOpen: () => void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -122,21 +136,60 @@ export function PhoneNotes({
       testID="phone-note-row"
     />
   );
-  const empty = list.pinned.length === 0 && list.groups.length === 0;
+  // The way in is there before the first recording and while the list loads.
+  const meetingsHeld = useMemo(() => source.notes.filter((note) => isPastMeeting(note.path, note.noteType)).length, [source.notes]);
+  const meetingsRow = onMeetings !== undefined && !selecting;
+  const today = named === null && list.groups[0]?.label === "Today";
+  const recordingRow =
+    recording === null || selecting ? null : (
+      <PhoneRow mark={<Icon name="file" size={20} color={colors.muted} />} title={recording.title} end={recording.paused ? "Paused" : "Recording"} onPress={recording.onOpen} testID="phone-recording-row" />
+    );
+  const empty = recordingRow === null && list.pinned.length === 0 && list.groups.length === 0;
   return (
     <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
+      {!meetingsRow ? null : (
+        <View style={styles.meetings}>
+          <View style={styles.history}>
+            <PhoneRow
+              mark={<Icon name="calendar" size={20} />}
+              title="Meetings"
+              end={countMeetings && meetingsHeld > 0 ? String(meetingsHeld) : undefined}
+              onPress={onMeetings}
+              testID="phone-meetings-row"
+            />
+          </View>
+          {recording !== null || onRecord === undefined ? null : (
+            <Button
+              kind="quiet"
+              size="lg"
+              label="Record"
+              accessibilityLabel="Record a meeting"
+              icon={({ size }) => <Icon name="mic" size={size} />}
+              onPress={onRecord}
+              testID="phone-meeting-record"
+            />
+          )}
+        </View>
+      )}
       {list.pinned.length === 0 ? null : <PhoneSection>Pinned</PhoneSection>}
       {list.pinned.map(row(howLongAgo))}
+      {recordingRow === null || today ? null : (
+        <>
+          <PhoneSection>Today</PhoneSection>
+          {recordingRow}
+        </>
+      )}
       {named === null || named.length === 0 ? null : (
         <>
           <PhoneSection>A to Z</PhoneSection>
           {named.map(row(howLongAgo))}
         </>
       )}
-      {(named === null ? list.groups : []).map((group) => (
+      {(named === null ? list.groups : []).map((group, at) => (
         <View key={group.label}>
           <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
+          {at === 0 && today ? recordingRow : null}
           {group.notes.map(row(underDay))}
         </View>
       ))}
@@ -146,6 +199,7 @@ export function PhoneNotes({
         </Text>
       ) : (
         <View style={styles.waiting} testID="phone-notes-loading">
+          <BusyPart id="phone-notes-loading" />
           {[0, 1, 2, 3].map((at) => (
             <View key={at} style={styles.grey} />
           ))}
@@ -158,6 +212,8 @@ export function PhoneNotes({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flexGrow: 1, backgroundColor: colors.ground },
+    meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
+    history: { flex: 1, minWidth: 0 },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

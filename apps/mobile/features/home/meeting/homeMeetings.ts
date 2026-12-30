@@ -8,7 +8,7 @@ import type { MeetingsGateway } from "../../meetings/gateway";
  * long it may run, and the writer that puts it into the visitor's tab.
  *
  * The owner's ask (2026-09-28): a visitor to context.lc can record a meeting
- * to try it, and the first one makes an `inbox/meetings` folder. So the
+ * to try it, and the first one makes a `meetings` folder. So the
  * homepage points the app's one meetings controller at a writer whose bucket
  * is the tab — the notes `useLocalFileBrowser` keeps, gone on reload like
  * every other visitor edit — and everything a visitor sees while recording is
@@ -18,14 +18,8 @@ import type { MeetingsGateway } from "../../meetings/gateway";
 /** The device key the homepage's meetings are kept under, in memory only. */
 export const HOME_MEETINGS_WORKSPACE = "home";
 
-/**
- * Where a visitor's meeting goes: `inbox/meetings` in the homepage's workspace.
- *
- * Not `0-inbox/meetings`, the default in a real context: the homepage's tree is
- * the website folder, which has no PARA numbers, and the owner named the folder
- * `inbox/meetings`. It does not exist until the first meeting is written.
- */
-export const HOME_MEETINGS_FOLDER = "inbox/meetings";
+/** The first demo note creates the same folder as a signed-in recording. */
+export const HOME_MEETINGS_FOLDER = "meetings";
 
 export function homeMeetingDestination(contextSlug: string): MeetingDestination {
   return { kind: "personalInbox", contextSlug, folder: HOME_MEETINGS_FOLDER };
@@ -43,7 +37,7 @@ export const HOME_MEETING_MS = 2 * 60_000;
 
 /** Said when a demo meeting reaches its length and stops. */
 export const HOME_MEETING_STOPPED =
-  "Demo meetings stop at two minutes. Your notes and transcript are in inbox/meetings.";
+  "Demo meetings stop at two minutes. Your notes and transcript are in Meetings.";
 
 /**
  * The writer: the ordinary meeting writer, over the tab's notes.
@@ -69,7 +63,7 @@ export function homeMeetingsGateway(put: (path: string, text: string) => boolean
 
 /** A random id for this tab, which the demo transcription budget is kept by. */
 export function newVisitorId(
-  random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
+  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
 ): string {
   return Array.from(random(new Uint8Array(16)))
     .map((byte) => byte.toString(16).padStart(2, "0"))

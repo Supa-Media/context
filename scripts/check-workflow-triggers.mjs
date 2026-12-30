@@ -259,7 +259,9 @@ const EDIT_ONLY = new Set(["pr-description.yml"]);
  */
 const MERGE_CHECK_FILE = "merge-check.yml";
 const FULL_CHECKS_FILE = "full-checks.yml";
-const ON_PULL_REQUEST = new Set([MERGE_CHECK_FILE, "pr-description.yml", "ready-signal.yml"]);
+const ON_PULL_REQUEST = new Set([MERGE_CHECK_FILE, "pr-description.yml", "ready-signal.yml", "preview-cleanup.yml"]);
+/** The pull request event's teardown lane: it grades nothing, so it needs no merge_group copy. */
+const PR_TEARDOWN_ONLY = new Set(["preview-cleanup.yml"]);
 
 /** Called by the deploys, not by the full checks: they build or publish what a deploy ships. */
 const CALLED_BY_DEPLOYS = new Set([
@@ -267,9 +269,10 @@ const CALLED_BY_DEPLOYS = new Set([
   "build-web.yml",
   "health-check.yml",
   "upload-server-source-map.yml",
-  // Both by deploy-desktop.yml, which only a person starts.
+  // All by deploy-desktop.yml, which only a person starts.
   "publish-desktop-tauri.yml",
   "sign-desktop-tauri.yml",
+  "sign-desktop-tauri-preview.yml",
 ]);
 
 /**
@@ -673,7 +676,7 @@ export function analyse(files) {
     // groups. `types: [checks_requested]` is the event's only activity, and
     // it is spelled out so a later one does not start runs nobody chose.
     // pr-description.yml grades nothing (see EDIT_ONLY) and is excused.
-    const gradesPullRequests = pr && !isDeploy && !EDIT_ONLY.has(name);
+    const gradesPullRequests = pr && !isDeploy && !EDIT_ONLY.has(name) && !PR_TEARDOWN_ONLY.has(name);
     if (gradesPullRequests && !triggers.has("merge_group")) {
       fail("M", name, "runs on `pull_request` but not on `merge_group`. A required check from this workflow would never report on a merge queue's trial commit, and the queue would wait on it forever. Add `merge_group:` with `types: [checks_requested]`.");
     }

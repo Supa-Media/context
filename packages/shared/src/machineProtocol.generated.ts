@@ -74,6 +74,10 @@ export type MachineFacts = {
   runChecks?: boolean;
   /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
   sizedRuns?: boolean;
+  /** The memory this runner keeps for each run, in MB, where that is less than the most a run may use (`memoryMb`). The gateway counts its room with the same number; without it, each run is counted as the most it may use. */
+  keepsMb?: number;
+  /** This runner puts an assignment's `environment` in the run's own box and holds the run to its network rule. The gateway sends `environment` to no runner without it. */
+  environments?: boolean;
 };
 
 /** Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer. */
@@ -85,6 +89,22 @@ export type RunLogins = {
   claude?: "sign-in" | "key";
   /** The same for Codex: a ChatGPT sign-in or an API key. */
   codex?: "sign-in" | "key";
+};
+
+/** What the bot's environment asks for, from the words its owner approved. Only on a run in a box of its own (`environments`). */
+export type RunEnvironment = {
+  /** What the run may reach besides its logins' websites and Context: nothing, `hosts`, or everything. */
+  network: "none" | "allowlist" | "full";
+  /** Each a name, or `*.` and a name for everything under it. */
+  hosts?: string[];
+  /** `owner/name` on GitHub, cloned into ~/work. */
+  repos?: string[];
+  /** A bash script, run in ~/work after the repositories are there. */
+  setup?: string;
+  variables?: Array<{
+    name: string;
+    value: string;
+  }>;
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -176,6 +196,7 @@ export type Assign = {
   chat?: string;
   settings?: RunSettings;
   logins?: RunLogins;
+  environment?: RunEnvironment;
   /** What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running. */
   kind?: "job" | "bot" | "turn" | "helper";
   /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */
@@ -281,6 +302,8 @@ export type Welcome = {
   rules: Rules;
   /** Runs the runner reported in its hello that the workspace object still wants. Any other run the runner holds it cancels. */
   keepRuns: Id[];
+  /** The server offers the optional `healthV1` status readings on this connection. Sent only when the server health flag is on and the runner's exact version is on the server's allowlist; an older runner refuses a welcome field it does not know, so it stays absent for them. Absent means legacy frames only. */
+  healthStatusV1?: boolean;
 };
 
 /** The owner changed the machine's settings. Takes effect for new assignments at once; a running run keeps the rules it started with unless a cancel follows. */
@@ -419,6 +442,49 @@ export type Status = {
   freeMemoryMb: number;
   pausedUntil?: Timestamp;
   tools?: ToolFact[];
+  /** The one-minute load average. Optional: a runner that cannot read it sends none. */
+  load?: number;
+  /** Free space on the root filesystem, in MiB. Optional. */
+  freeDiskMb?: number;
+  /** Optional bounded health readings, sent only when both the runner's own health flag and the server's negotiated healthStatusV1 capability are on. Absent on legacy connections; each reading is null when it could not be collected, never zero. */
+  healthV1?: HealthV1;
+};
+
+/** One timestamped sample of the runner host's health: machine-wide CPU utilization, memory and root disk readings, and up to ten ranked process candidates. Read-only; no credentials, command lines, environment or process control. */
+export type HealthV1 = {
+  /** When the sample was taken, UTC epoch milliseconds. */
+  sampledAtMs: number;
+  /** The interval between the CPU counter snapshots this sample compares, in milliseconds. */
+  sampleIntervalMs: number;
+  /** Machine-wide CPU utilization over the sample interval, 0 to 100, or null when unavailable. Idle and iowait count as idle. */
+  cpuPercent: number | null;
+  memory: HealthMemory;
+  rootDisk: HealthRootDisk;
+  /** Up to ten potential high CPU or memory consumers, ranked by CPU then memory; null when process collection failed or is unavailable. */
+  processes: HealthProcess[] | null;
+};
+
+/** Host memory in MiB using Linux available-memory semantics. Each reading is null when collection failed; never coerced to zero. */
+export type HealthMemory = {
+  totalMiB: number | null;
+  availableMiB: number | null;
+  usedPercent: number | null;
+};
+
+/** The runner's root filesystem in MiB. Each reading is null when collection failed; never coerced to zero. */
+export type HealthRootDisk = {
+  totalMiB: number | null;
+  availableMiB: number | null;
+  usedPercent: number | null;
+};
+
+/** A bounded, sanitized process candidate: pid, short name and CPU/memory readings only. No command line, environment, credentials or process control. */
+export type HealthProcess = {
+  pid: number;
+  /** Sanitized short process name: letters, digits, dot, underscore, plus or hyphen. */
+  name: string;
+  cpuPercent: number | null;
+  rssMiB: number | null;
 };
 
 /** Where a sign-in the owner started from the app has got to: `link` carries the tool's sign-in page, `done` and `failed` end it. A fresh status follows an ending. */

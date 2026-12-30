@@ -20,9 +20,10 @@
 
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import { humanMailUrgentOn, ownerWakeSender, personSend, stageMailWake, stagePersonMail } from "./urgentMail.js";
-import { toolError, toolText } from "../results.js";
+import { toolError, toolText, writePermissionError } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
@@ -39,12 +40,13 @@ import { makeMailNote } from "./mailNoteMade.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { normalizePath } from "../../notes/paths.js";
 import { memoWho } from "../../mail/memo.js";
+import { lineKey } from "../../mail/lineKey.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
-import { AGENT_MAIL_NOTE, fileLine, rootOf, threadLineRequest } from "./mailThread.js";
+import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { HEARTBEAT_CLIENT_ID, MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
@@ -53,11 +55,15 @@ import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
-import { MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
+import { ASKS_PERSON, ESCALATION, resolutionOf, AS_SEAT, FOUR_KINDS, REPLIED_TO, fourMessagesOn, personNamed, planLine } from "./fourMessages.js";
+import { mailGuard } from "./mailGuard.js";
+import { FROM_CONTEXT, humanLine } from "./humanLine.js";
+import { AS_IS, MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
 import { sendBotGroupMail } from "./mailBotGroup.js";
+import { groupMembersOf, isGroupNote } from "../../mail/botGroups.js";
 import { sendAreaMail } from "./mailArea.js";
 import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
@@ -65,7 +71,8 @@ import { seatedBotVerdict } from "./mailSeatHint.js";
 import { joinedText } from "./mailJoinedText.js";
 import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
 export { CHECK_DEADLINE, CHECK_RHYTHM, DEVICE_MAIL_RHYTHM, JOB_MAIL_RHYTHM } from "./mailJoinedText.js";
-const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, pairCount, parseMail } = mail;
+const { isSettledNote } = mailThreads;
+const { EVERYONE, SILENT_KINDS, MAX_USED, appendMail, describeEntry, joinedNames, mailName, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
 export const MAX_ASK_WAIT_S = 120;
@@ -138,51 +145,6 @@ export async function mailboxFor(store, args, path) {
   return { mailbox };
 }
 
-/** One save's lines are a millisecond apart (`moreLines.js`), which no two sends are: they count as the one send they were. */
-const sends = (events) => events.filter((event, index) => event.kind !== "mail" || events[index - 1]?.from !== event.from || Date.parse(event.at) - Date.parse(events[index - 1].at) !== 1);
-
-/** How many lines a sender may add to a thread after a person's newest line there, whatever the hourly count: a reply, its answer and a correction. */
-const REPLIES_PER_PERSON_LINE = 3;
-
-/**
- * Whether a line answering `replyTo` is a reply a person is waiting for: it goes to them or to everyone, never to another
- * agent, a person wrote in the thread within the hour, and `from` has sent fewer than `REPLIES_PER_PERSON_LINE` there
- * since. A person's lines are the ones signed `@handle`, which `mailName` lets no agent join as, so agents alone never
- * pass the hourly count this way.
- */
-function answersPerson({ events, from, to, replyTo, now }) {
-  const root = replyTo && (to === EVERYONE || to.startsWith("@")) ? rootOf(events, replyTo) : null;
-  if (!root) return false;
-  const thread = events.filter((event) => event.kind === "mail" && (event.at === root || event.replyTo === root));
-  const newest = thread.findLastIndex((event) => event.from.startsWith("@") && event.from !== from && !SILENT_KINDS.includes(event.mailKind) && Date.parse(event.at) > now - 60 * 60_000);
-  return newest !== -1 && thread.slice(newest + 1).filter((event) => event.from === from).length < REPLIES_PER_PERSON_LINE;
-}
-
-/**
- * Whether one line may be sent, from the note's own mail: null, or why not.
- *
- * - An interrupt only from Tex's own turn (`role: "tex"`, set by the gateway
- *   from the grant, never an argument), and only to one name. A person
- *   interrupts from the app or by texting Tex; another agent's words vouch
- *   for nothing, so an agent never stops another.
- * - Loop guards: at most `MAX_PER_PAIR_PER_HOUR` lines from one sender to
- *   one recipient an hour, and asks at most `MAX_ASK_DEPTH` deep, so two
- *   agents answering or asking each other forever stop here. A reply a person
- *   is waiting for is never held by the count (`answersPerson`).
- */
-export function mailGuard({ events, from, to, mailKind, role, now, settles = false, replyTo = null }) {
-  if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
-  if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
-  // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
-  if (mailKind !== "close" && !settles && !answersPerson({ events, from, to, replyTo, now }) && pairCount(sends(events), from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
-    return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
-  }
-  if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
-    return `asks go at most ${MAX_ASK_DEPTH} deep: answer the ask you were sent, or send this as a note`;
-  }
-  return null;
-}
-
 /**
  * `write_note`'s `mail` argument: join, or send one message. A bot that holds one seat and names a note after itself in
  * another folder's mail writes in the note named for its seat (`mail/boundBot.js` `seatNoteOf`), and is told where.
@@ -238,7 +200,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   // A thread's close (`close: "t_8f2"`) or rename is a line in that thread, sent like any other (`mailThread.js`).
   const asLine = threadLineRequest(args.mail);
   if (asLine.error) return toolError(asLine.error);
-  const request = asLine.request;
+  const sentRequest = asLine.request;
+  let request = sentRequest;
   if (args.content !== undefined) return toolError("pass content or mail, not both: mail is written into the note for you");
   // Archived agent mail is a record, read-only: its threads go on in the live note (`mail/archive.js`).
   const named = normalizePath(args.path) ?? args.path;
@@ -253,14 +216,14 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     return toolSetMailMemo(store, scope, rules, overrides, args, request.read_only);
   }
   // `{ close: true, where?, reason? }`: a bot's won't-reply, which leaves its queue and writes nothing (`mailClose.js`).
-  if (isMailClose(request)) return toolCloseMail(store, scope, rules, overrides, args);
+  if (isMailClose(request)) return toolCloseMail(store, scope, rules, overrides, args, { send: (line) => mailNoteAt(store, scope, rules, overrides, line, session) });
   if (isMailFeedback(request)) return toolGiveFeedback(store, scope, rules, overrides, args);
   // `{ leave: true }`: this connection leaves the note's mail (`toolLeaveMail`).
   // `leave: false` is no leave: a client that fills every field it is shown sends it beside a join.
   if (request.leave !== undefined && request.leave !== false) return toolLeaveMail(store, scope, rules, overrides, args);
   const joining = request.join !== undefined;
   if (joining && request.text !== undefined) return toolError("mail takes join or text, not both");
-  if (!joining && typeof request.text !== "string") return toolError('mail.text is required to send; or pass mail: { join: "name" } to join');
+  if (!joining && typeof request.text !== "string" && !(request.kind === "accept" && request.text === undefined && fourMessagesOn(store.env))) return toolError('mail.text is required to send; or pass mail: { join: "name" } to join');
   // `device`: this session runs on one of the person's own computers (a cloud VM's Claude Code, `pair_device`), so its
   // mail is pushed down that computer's socket the moment it is sent. The control plane checks it is theirs and live.
   const device = request.device === undefined ? undefined : typeof request.device === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(request.device) ? request.device : null;
@@ -271,10 +234,14 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   const approval = request.approval === true;
   if (approval && (joining || (request.kind !== undefined && request.kind !== "ask"))) return toolError('mail.approval goes with text and kind "ask"');
   if (approval && (request.to === undefined || request.to === EVERYONE)) return toolError("mail.approval needs mail.to: name whose yes you need");
-  const mailKind = approval ? "ask" : request.kind === undefined ? "note" : request.kind;
+  const passedKind = approval ? "ask" : request.kind;
+  // Every line is an Ask, an Answer, an Accept or an Update (`fourMessages.js`), but where it settles by itself.
+  const four = !joining && args[AS_IS] !== true && fourMessagesOn(store.env);
+  const sentKind = passedKind === undefined || (four && FOUR_KINDS.includes(passedKind)) ? "note" : passedKind;
+  let mailKind = sentKind;
   // `close` and `topic` lines come only from `close` and `rename` (`mailThread.js`), never from a kind a caller names.
   const ownKind = asLine.request !== args.mail;
-  if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError('mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
+  if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError(fourMessagesOn(store.env) ? 'mail.kind is "ask", "answer", "accept" or "update"; pass one of those' : 'mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
   // How much of the sender's weekly usage the work it answers took, said on the line as `[used N%]` (`mail.cjs`): a bot
   // in an area with a budget says it, and the area's week is added up from it (`workspaceStore/botMail.js`).
   const used = request.used === undefined || request.used === null ? null : Number(request.used);
@@ -300,8 +267,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // outside the owner path is no longer refused: it takes the person path below, or goes as normal mail.
     if (!owner && !humanMailUrgentOn(store.env)) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
   }
+  store.actLaps?.lap("ready");
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // What the line is follows from the note as it stands, so a second try reads it again.
+    request = sentRequest;
+    mailKind = sentKind;
     // A caller that has just read it hands it on (`readAhead.js`); a note changed since is a conflict, read afresh here.
     let read = (attempt === 0 ? takeRead(store, args.path) : null) ?? (await toolReadNote(store, scope, rules, overrides, args.path));
     // An area's or a bot's mail note nobody made yet is made by its first line (`mailNoteMade.js`).
@@ -334,6 +305,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const helper = store.actor?.helper ?? null;
     const bots = helper ? [] : await boundBotsOf(store);
     let entry;
+    let plans = null; // who sends, as `fourMessages.js` takes it, for the lines that ride with this one
     // How a bot's line in agent mail was filed, for the dry run's tally and the first-retry fix rate (`mailRefusals.js`).
     let ledger = null;
     let joined = null;
@@ -349,6 +321,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const roleNotes = [];
     // An escalation past the sender's manager, whose copy goes to that manager once the line is written (`mailReachCheck.js`).
     let escalationCopy = null;
+    let refiled = false; // an archived thread's plain note, kept for everyone and delivered to nobody
 
     if (joining) {
       const name = mailName(request.join);
@@ -370,6 +343,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         return toolError(`refused: "${name}" is a bot's name here, and this connection isn't bound as that bot. If you are that bot, run manage area { bind_bot: "<your name>" } from your main chat, then try again; otherwise pick your own name`);
       }
       if (typeof store.mail?.join !== "function") return toolError("mail needs a Context account; this deployment has none, so leave mail out and write to the note instead");
+      // Joining writes a line in the note, so a note this connection only reads is refused before a mailbox is made.
+      if (store.readOnlyAt?.(path) === true) return writePermissionError("write destination");
       // From a background job's turn the mailbox is the job's, so mail reaches it the moment it is sent (`mail/deliver.js`).
       const answer = await store.mail.join(path, name, store.mailTurn?.job ?? undefined, device).catch(() => null);
       if (device !== undefined && answer?.error === "refused") {
@@ -428,7 +403,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       }
       // A repeat of a kept send answers as the first did, before any guard could refuse it as a second line.
       const prior = await priorSend(store, { path, from, key: sendKey.key, events });
-      if (prior.repeat) return signedAs(toolText(prior.repeat), from);
+      if (prior.repeat) return withSentLine(signedAs(toolText(prior.repeat), from), store, { path, at: prior.at, text: () => text });
       unkept = prior.unkept === true;
       // The board takes announcements and FYIs only, at team, with no personal data or secrets (`mailBoard.js`).
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
@@ -444,6 +419,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         const person = sides.personSide(asked);
         if (person !== null) asked = person;
       }
+      const asksPerson = args[ASKS_PERSON] ?? (four && sides === null && AGENT_MAIL_NOTE.test(path) ? personNamed(asked, { events, members: isGroupNote(path) ? groupMembersOf(parsed.body) : [] }) : null);
+      if (asksPerson !== null) asked = undefined;
       if (asked !== undefined && asked !== EVERYONE) {
         to = mailName(asked);
         const names = addressable(events);
@@ -482,15 +459,30 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         }
       }
       if (owner && to !== request.to) return toolError("refused: urgent recipient changed.");
+      const person = isPersonConnection(store, { bots, helper });
+      const own = speakingBot === null && helper === null && typeof store.actor?.userId === "string" && store.actor.clientId !== TEXTS_GROUP_CLIENT_ID;
+      const planning = { events, path, from, names: own ? speakersOf(store) : [], bot: helper ? helper.bot : (speakingBot?.bot ?? null), person };
+      plans = planning;
+      // Internal only. Recheck on every write retry, including a concurrent answer.
+      const turn = args.mail[ESCALATION];
+      const resolution = turn && ownKind && mailKind === "close" ? resolutionOf(events, path, args.mail.close, turn) : null;
+      const plan = resolution ?? (four ? await planLine(store, { ...planning, kind: passedKind, mailKind, text: request.text, to, named: asked !== undefined, replyTo, cant: request.cant === true || request.decline === true, closing: ownKind && mailKind === "close", asksPerson, asSeat: args[AS_SEAT] ?? null, repliedTo: args[REPLIED_TO] ?? null }) : null);
+      if (plan?.error) return toolError(plan.error);
+      if (plan !== null) {
+        mailKind = plan.mailKind;
+        if (plan.to !== undefined) to = plan.to;
+        request = { ...request, text: plan.text ?? request.text ?? "", kind: mailKind, ...(plan.to === undefined ? {} : { to }) };
+        if (plan.said) warnings.push(plan.said);
+      }
       // In a bot's or an area's mail (`<folder>/mail/<sender>.md`) an agent says what each answer used, every time, so
       // the week is logged and shown on every line (Dev2, 2026-11-26: "make sure you log how much usage its used and
       // showing it for sure, this is crucial"). A person's own lines carry none.
       if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
-      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true, replyTo });
+      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true || plan?.answer !== undefined || plan?.accepted === true, replyTo });
       if (refused) return toolError(refused);
-      const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
+      const unnamed = plan?.asks !== undefined ? null : unnamedAskVerdict({ mailKind, to, replyTo });
       if (unnamed?.error) return toolError(unnamed.error);
       if (unnamed?.warn) {
         warnings.push(unnamed.warn);
@@ -505,6 +497,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // A thread closed for a week is in the archive: a reply to it opens a new one with its subject (`mailArchived.js`).
       const moved = live && filed.unknown ? await archivedReply(store, scope, rules, overrides, line) : null;
       if (moved) filed = moved.filed;
+      // A bot's plain note on an archived thread would open a new one to its reader, which is an ask: it is kept for
+      // everyone instead, and delivered to nobody (SUPA-459).
+      refiled = Boolean(moved) && !filed.replyTo && bot && mailKind === "note" && request.also === undefined && !from.startsWith("@");
+      if (refiled) to = EVERYONE;
       if (moved?.said) warnings.push(moved.said);
       if (filed.refused) await recordFiled(store, { path, from, outcome: "refused" });
       if (filed.error) return toolError(filed.error);
@@ -529,13 +525,13 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       }
       // The workspace's asks policy (`asks/askPolicy.js`): an ask's thread closes, and an approval is answered, by whom it allows.
       const speaker = helper ? helper.bot : (speakingBot?.bot ?? null);
-      const notAllowed = await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
+      const notAllowed = plan?.mailKind === "close" ? null : await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
       if (notAllowed) return toolError(notAllowed);
       // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the org chart and the policy note, read now.
       const reach = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, events, root, escalation: escalation.reason });
       if (reach.error) return toolError(reach.error);
       if (reach.warn) warnings.push(reach.warn);
-      escalationCopy = reach.copy ?? null;
+      escalationCopy = reach.copy ?? plan?.copy ?? null;
       // A new line to a bot by name when the chart seats it is refused, naming its position and the call (SUPA-275,
       // `mailSeatHint.js`); with CONTEXT_MAIL_SEAT_REFUSE=off it is sent with that as a hint.
       // A private DM (`mailPrivate.js`) is the one new named line to a seated bot that goes: chosen out loud, between two bots.
@@ -552,7 +548,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (reached.warn) warnings.push(reached.warn);
         if (reached.copy && !escalationCopy) escalationCopy = reached.copy;
       }
-      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(request.approval === true ? { approval: true } : {}), ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
+      // Last, so a line that would be refused anyway is not read first: a person reads this one (`humanLine.js`).
+      const human = await humanLine(store, scope, rules, overrides, { request, bot: planning.bot, to, asks: plan?.asks, reader: plan?.reader, mailKind, root, events, fromContext: args[FROM_CONTEXT] === true || args[AS_IS] === true || isTexOwnClient(store.actor?.clientId) });
+      if (human.error) return toolError(human.error);
+      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(plan?.answer === undefined ? {} : { answer: plan.answer }), ...(plan?.accepted === true ? { accepted: true } : {}), ...(plan?.asks === undefined ? {} : { asks: plan.asks }), ...(request.approval === true && !four ? { approval: true } : {}), ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
     const at = new Date().toISOString();
@@ -561,17 +560,20 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
     // The other threads a bulk close ends in this note, in the same save (`moreLines.js`).
-    const more = joining ? null : moreMail(base, args[MORE], { request, events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
+    const more = joining ? null : await moreMail(base, args[MORE], { plan: four ? (line) => planLine(store, { ...plans, ...line }) : null, request, events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
     const next = comments.applyChanges(base, [...outcome.changes, ...(more?.changes ?? [])]);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
+    let appReplyToBot = false;
     if (!joining) {
       // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2). So is what they type
       // in the app to a position, for whichever bot holds it when the line lands (`mailUrgency.js`).
       const typed = appSigner(store, { bots, helper }) === entry.from;
       const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && (entry.to.startsWith("role:") ? typed : typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string");
+      // Reuse the resolved card. If urgent mail is off, keep the sequential path without another lookup.
+      appReplyToBot = typed && person && !!entry.replyTo && entry.to !== "tex" && !entry.to.startsWith("role:");
       const staged = stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
       // An owner's send that can't be urgent is not sent, so nothing else is staged for it first. Any other asks both at once.
       if (owner && !(await staged).staged) return toolError("Urgent delivery unavailable. No ask sent.");
@@ -579,6 +581,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (wake.warning) warnings.push(wake.warning);
       await stageMore(store, more, { path, bots, helper, speakingBot });
     }
+    store.actLaps?.lap("checks");
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: next,
@@ -592,6 +595,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
     }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
+    // A write that met another's change goes round again: its second round gets a lap of its own (step 1, SUPA-430).
+    store.actLaps?.lap(attempt === 0 ? "write" : "write_again");
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
@@ -609,9 +614,21 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       await store.mail.texSeat(path).catch(() => null);
     }
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
-    const delivered = !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
-    // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
-    const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
+    // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
+    const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
+    const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.kind === "mail" && event.at === at && event.from === entry.from), path);
+    const delivery = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind)
+      ? store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text, key: await sentKey(next, at, entry) }).catch(() => [])
+      : null;
+    // A named bot's receipt reads just that bot. Start the informational read while delivery runs,
+    // then wait for both before keeping or returning the answer. Tex depends on the actual wake result.
+    const readers = async (names) => (await store.objectMail?.readers?.(path, names)) ?? null;
+    const readerLookup = delivery && appReplyToBot && mailKind !== "ack" && !ownKind ? readers([entry.to]).catch(() => null) : null;
+    const delivered = delivery === null ? [] : await delivery;
+    const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({
+      to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, texStarted: delivered.includes("tex"),
+      personal: store.actor?.workspaceKind === "personal", readersOf: readerLookup === null ? readers : () => readerLookup,
+    });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;
     if (copied) roleNotes.push(copied);
     const sent =
@@ -627,6 +644,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     return withLanded(withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => next }), more);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
+}
+
+/** The digest of the line just written, read back as the note's parser reads it (`mail/lineKey.js`). */
+async function sentKey(noteText, at, entry) {
+  const line = parseMail(noteText).events.findLast((event) => event.kind === "mail" && event.at === at && event.from === entry.from && event.to === entry.to);
+  return line === undefined ? undefined : lineKey(line);
 }
 
 /**

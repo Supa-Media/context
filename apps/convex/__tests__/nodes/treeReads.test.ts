@@ -213,7 +213,8 @@ describe("a List reads no note", () => {
   });
 
   test("a note saved since it was parsed shows what was last parsed, and asks for a fill", () => {
-    const answer = answerFromFacts([row("a.md", { stale: true })], null);
+    const answer = answerFromFacts([row("a.md", { stale: true, factsVersion: "v1" })], null);
+    expect(answer.notes[0].rawEtag).toBe("v1");
     expect(answer.notes.map((note) => note.path)).toEqual(["a.md"]);
     expect(answer.missing).toEqual([]);
     expect(answer.fill).toBe(true);

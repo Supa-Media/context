@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { firstBack, turnsOf } from "../data/later";
 import type { HeldAsks, MailStore } from "../data/store";
+import type { Ends } from "../data/ends";
 import type { AskRow } from "../data/types";
 import type { AskActs } from "./useAskActs";
 
@@ -22,9 +23,9 @@ export function useTurns(store: MailStore, asks: HeldAsks, clock: () => number =
 
 /** Done and Later say at the page's foot what came of them; Mark as unread answers why some were not, or null. */
 export const topicActs = (store: MailStore, acts: AskActs, picks: { clear(): void }, chat: string, turns: Turns) => ({
-  onDone: (which: readonly string[]) => {
+  onDone: (which: readonly string[], how: Ends) => {
     picks.clear();
-    acts.markDone(which, chat, chat);
+    acts.markDone(which, chat, chat, how);
   },
   onUnread: async (which: readonly string[]) => {
     picks.clear();

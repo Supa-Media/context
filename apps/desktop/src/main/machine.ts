@@ -79,6 +79,8 @@ export async function createAppMachineRunner(deps: {
 
   return createMachineRunner({
     binary,
+    // Where the runner's own `service install --system` puts it (`service.rs`).
+    serviceHere: () => existsSync("/Library/LaunchDaemons/lc.context.machine.system.plist"),
     dataDir,
     consoleToken: deps.consoleToken,
     endpoint: deps.endpoint,

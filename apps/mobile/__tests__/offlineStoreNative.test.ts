@@ -81,6 +81,13 @@ describe("the native key/value store", () => {
     expect(await openStore().get("a")).toBeNull();
   });
 
+  test("a read that must know says so when it fails", async () => {
+    expect(await openStore().getOrThrow!("a")).toBe("one");
+    expect(await openStore().getOrThrow!("nothing here")).toBeNull();
+    mockBroken.getItem = true;
+    await expect(openStore().getOrThrow!("a")).rejects.toThrow();
+  });
+
   test("a removal that fails is tolerated, because stale data already has to be", async () => {
     mockBroken.removeItem = true;
     await expect(openStore().remove("a")).resolves.toBeUndefined();

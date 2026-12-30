@@ -3,9 +3,9 @@
  * Which lane a pull request is in: small, medium or large (Seyi, 2026-12-23: a one-week trial, Dec 24 to Dec 30, 2026;
  * docs/decisions/repository-and-review.md, "Small, medium and large lanes"; `@supa` SUPA-340).
  *
- *   Size: S            trips nothing on the risk list: no brief, no approval
- *   Size: M (7)        trips only item 7 (big) or 8 (no test): a half-page brief and one approval
- *   Size: L (2, 7)     trips any of items 1 to 6: the rules that already applied
+ *   Size: S            trips nothing on the risk list: no brief
+ *   Size: M (7)        trips only item 7 (big) or 8 (no test): a half-page brief and one approval of it
+ *   Size: L (2, 7)     trips any of items 1 to 6: the brief rules that already applied
  *
  * The lane is worked out from the files and lines the pull request changes, never from an opinion. The paths behind
  * items 2 to 6 are in `scripts/pr-size-paths.json`; item 1 is `isUiPath` in `pr-ui-guide.mjs`.
@@ -122,7 +122,7 @@ function selfTest() {
     ["a screen trips 1", of("apps/mobile/features/projects/ProjectRow.tsx", test).includes(1)],
     ["sign-in trips 2", of("apps/mcp/src/oauth.js", test).includes(2)],
     ["who can see what trips 2", of("apps/mcp/src/privacy/engine.js", test).includes(2)],
-    ...["grepHere", "listing", "manifest", "serve", "serveBotCheckIn", "serveComments"].map((name) => [
+    ...["grepHere", "listing", "manifest", "serve", "serveComments"].map((name) => [
       `${name}.js, which applies who can see a note, trips 2`,
       of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
     ]),
@@ -137,6 +137,18 @@ function selfTest() {
       `${name}.js, which decides or changes who can see something, trips 2`,
       of(`apps/mcp/src/workspaceStore/${name}.js`, test).join() === "2",
     ]),
+    ...["call", "operations", "tools"].map((name) => [
+      `${name}.js, which decides what ChatGPT may do and which secrets it may ask for, trips 2`,
+      of(`apps/mcp/src/mcp/chatgpt/${name}.js`, test).join() === "2",
+    ]),
+    ["ChatGPT's wording alone is an S", laneOf(of("apps/mcp/src/mcp/chatgpt/names.js", test)) === "S"],
+    ...[
+      "apps/mobile/features/console/collaboration/durable.ts", "apps/mobile/features/console/collaboration/transport.ts",
+      "apps/mobile/features/console/presence/sharedDoc.ts", "apps/mcp/src/live/noteWriteRoute.js",
+      "apps/mcp/src/live/collaborationHttp.js", "apps/mcp/src/live/collaborationInObject.js", "apps/mcp/src/live/collaborationRoute.js",
+      "apps/mcp/src/tools/notes/replaceInObject.js", "apps/mcp/src/workspaceStore/collabRead.js",
+      "apps/mcp/src/workspaceStore/collabReplace.js", "apps/mcp/src/workspaceStore/linkSave.js",
+    ].map((path) => [`${path}, part of saving or merging shared text, trips 3`, of(path, test).join() === "3"]),
     ["a schema trips 3", of("apps/convex/schema.ts", test).includes(3)],
     ["a new table trips 3", trippedItems([{ path: helper, lines: 2, text: "+  sql.exec(`CREATE TABLE x (id)`)" }, { path: test, lines: 1 }]).join() === "3"],
     ["a dependency trips 4", of("pnpm-lock.yaml").includes(4)],

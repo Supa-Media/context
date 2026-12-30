@@ -6,12 +6,15 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, settleComment, wokenFor, wokenIds } from "./workHints.mjs";
-import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { prioritizeProjects, correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
-import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
+import { changeDone, goOn } from "./keepBusy.mjs";
+import { blockerOf } from "./blockers.mjs";
+import { addToThread, carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
+import { heldIn } from "./threadWaits.mjs";
 export { STEER_NOTICE, takeSteers };
-export { correctiveHint } from "./workHints.mjs";
+export { correctiveHint, inboxCode } from "./workHints.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -94,11 +97,11 @@ const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:c
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
 // value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
 const MAX_REMAINS = 2000;
-const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];
-    if (["small", "medium", "large"].includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
+    if (SIZES.includes(size) && typeof model === "string" && SAFE_MODEL.test(model)) return model;
   } catch { /* no classes: the run's own model */ }
   return fallback;
 }
@@ -284,18 +287,13 @@ function candidates(state) {
   const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks.map((t) => wokenFor(state, t)), ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
-  return active
+  const ordered = active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+  return prioritizeProjects(ordered, isUrgent, rank);
 }
 
-function validDeadline(value) {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z)?$/.exec(value);
-  if (!match) return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
-}
 
 // Read a single atomic ledger snapshot. A changed assignment must never be
 // substituted for the version the orchestrator reviewed.
@@ -343,7 +341,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const inbox = join(dir, "inbox");
   if (action === "snapshot") {
     const now = read(file);
-    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, room: roomIn(dir, now, now.helperLimit), late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
   }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
@@ -435,6 +433,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         if (state.deliveryReviews[claim]) task.deliveryReview = true;
       }
     }
+    if (coordinating() && action !== "start") goOn(state);
     // A steer can leave the inbox while this read runs (`takeSteers`, from an unlocked `work wait`): skip it.
     const signalOf = (name) => { try { return read(join(inbox, name)); } catch { return null; } };
     for (const name of names) {
@@ -503,6 +502,15 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (action === "claimed") {
     return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
   }
+  if (action === "add") {
+    if (Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
+    const [text, ...keys] = words;
+    const rows = keys.map((each) => pending.find((task) => key(task) === each) ?? null);
+    if (rows.includes(null)) throw Error("Stale");
+    const answer = addToThread(dir, state, id, text, rows);
+    save();
+    return answer;
+  }
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
   const later = new Set(heldBack(state).map(key));
   if (overview) {
@@ -511,7 +519,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : later.has(key(t)) ? "next run" : undefined), priority: t.priority, due: t.due,
-      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
+      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread, expects: t.expects,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
       deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
       project: t.project, decision: t.decision, authority: t.authority,
@@ -543,8 +551,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];
-    // A dispatch may name each group's model class first (`work dispatch large K1 K2 + small K3`): the helper starts on
-    // that class's model (`modelClasses.cjs`). A group with none is medium.
+    // Each group may name its model class first (`dispatch large K1 K2 + small K3`, `modelClasses.cjs`); none is medium.
     const sizes = [null];
     for (const claim of [id, ...words]) {
       if (action === "dispatch" && claim === "+") {
@@ -563,10 +570,12 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
+      if (action === "dispatch" && sizes.at(-1) === "large" && !isUrgent(task) && Date.now() - state.startedAt > LAST_LARGE_DISPATCH_MS) throw Error("Late large");
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");
-    const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
+    const waits = new Set(heldIn(dir).keys());
+    const busy = new Set(held.map(([claim, job]) => job.group ?? claim).filter((group) => !waits.has(String(group)))).size;
     // A coordinator claims a row only to settle it on the spot, which takes no thread's slot.
     if (!(coordinating() && action === "claim") && busy + groups.length > state.helperLimit) throw Error("Helper limit");
     if (action === "dispatch" && lightCounted()) {
@@ -576,7 +585,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       const cap = lightCap(status, state.helperLimit);
       if (running + groups.length > cap) throw Object.assign(Error("Light full"), { hint: lightFull(status, running, cap) });
     } else if (action === "dispatch") {
-      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route)).map(([, job]) => job.group));
+      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route) && !waits.has(String(job.group))).map(([, job]) => job.group));
       const adding = groups.filter((tasks) => tasks.some(isBuild)).length;
       if (building.size + adding > buildLimit()) throw Error("Build limit");
     }
@@ -600,24 +609,22 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     const job = state.jobs[id];
     if (job.dispatch) {
       if (!existsSync(resultFile(job.group))) throw Error("Helper running");
-      if (action === "verified" && read(resultFile(job.group)).status !== "done") throw Error("Stale claim");
+      const { status, left = [] } = read(resultFile(job.group));
+      // `left`: rows it was given while it worked and did not reach before it ended (`threadMore.mjs`).
+      if (action === "verified" && (status !== "done" || left.includes(id))) throw Error("Stale claim");
     }
     if (action !== "retry" && !current.has(id)) throw Error("Stale claim");
-    if (action === "blocked") {
-      const [owner, condition, deadline, reference] = words.map(word => word.trim());
-      if (words.length !== 4 || !owner || !condition || !reference ||
-          !validDeadline(deadline)) throw Error("Blocker required");
-    }
+    const blocker = action === "blocked" ? blockerOf(words, { self: process.env.INBOX_BOT }) : null;
     const evidence = words.join(" ").trim();
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
+    if (action === "verified" && coordinating()) changeDone(dir, state, id, job, evidence);
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
     let saved = action === "verified" && route?.kind === "comment" ? await settleComment(call, id) : "";
     if (action === "blocked" && route?.kind !== "task") {
-      const deadline = words[2].trim();
-      const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
+      const { due } = blocker;
       // Overdue holds get a short cooldown. External dependencies may change
       // without a Context revision, so recheck even long holds within a day.
       const now = Date.now();
@@ -626,7 +633,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       // The blocker is kept on the ask itself in Context (its inbox row and its obligation), where the office, the
       // Owed tab and every later run read it; a newer line in the thread, or `until`, reopens it. Nothing private.
       const [taskId, version] = id.split(":");
-      const on = words[0].trim().slice(0, 80);
+      const on = blocker.on.slice(0, 80);
       const keep = async (at, task = taskId) => {
         const answer = await call({ block: { id: task, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
@@ -638,7 +645,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       try {
         saved = await keep(version);
       } catch (error) {
-        first = why(error);
+        first = why(handedOver(error));
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -654,7 +661,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
           if (!latest || (latest.id === taskId && latest.version === version)) throw Error(latest ? "Stale" : "Gone from the work list");
           saved = await keep(latest.version, latest.id);
         } catch (error) {
-          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
+          saved = ` (not saved in Context: ${first}; then ${why(handedOver(error))}; the next run will see it again)`;
         }
       }
     }
@@ -664,16 +671,6 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
   const rows = windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
   return later.size ? [...rows, { note: SHORT_RUN, heldBack: later.size }] : rows;
-}
-
-export function inboxCode(error) {
-  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 600) return "http-" + error.status;
-  if (error?.name === "TimeoutError") return "timeout";
-  if (error?.message === "Work changed") return "changed";
-  if (error?.message === "Check-in unavailable") return "unavailable";
-  if (error?.name === "TypeError" && error?.message === "fetch failed") return "network";
-  if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
-  return "unavailable";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

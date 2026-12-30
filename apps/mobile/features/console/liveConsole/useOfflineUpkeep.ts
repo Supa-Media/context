@@ -12,8 +12,8 @@ import { useMirrorStatuses } from "../../offline/mirrorStatus";
 import { mirrorActionsFor } from "./mirrorActions";
 import { useSendWaitingMail } from "./useSendWaitingMail";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
-import { treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
-import { queuedOpSender, queuedWriteSender } from "../files/queuedWrite";
+import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
+import { queuedOpSender, storedNoteReader, queuedWriteSender, linkedReader } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
 
 /**
@@ -70,7 +70,10 @@ export function useOfflineUpkeep({
       }),
     [archiveEntryAction, createDirectoryAction, moveEntryAction, trashEntryAction],
   );
-  useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo });
+  const readNoteAction = useAction(api.functions.files.readNote);
+  const readLinkedIn = useMemo(() => linkedReader(readNoteAction), [readNoteAction]);
+  const storedIn = useMemo(() => storedNoteReader(readNoteAction), [readNoteAction]);
+  useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo, read: readLinkedIn, stored: storedIn });
   // The same for shared notes: typing a closed note left on the device, in any context.
   useSendClosedNotes(MCP_ENDPOINT);
   // And mail written on Agent Mail while offline.
@@ -93,18 +96,17 @@ export function useOfflineUpkeep({
   const mintGrant = useConsoleGrant();
   const mirrorActions = useMemo(() => {
     const url = treeUrl(MCP_ENDPOINT);
+    const tokenFor = (workspaceId: string) => async (refresh: false | { rejected: string }) =>
+      (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     return {
       ...mirrorActionsFor({ syncManifestAction, readNotesAction, syncTreeChangesAction }),
       ...(url === null
         ? {}
         : {
             gatewayTree: ({ workspaceId, cursor, known }: { workspaceId: string; cursor?: string; known?: string }) =>
-              treeThroughGateway({
-                url,
-                cursor,
-                known,
-                token: async (refresh) => (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
-              }),
+              treeThroughGateway({ url, cursor, known, token: tokenFor(workspaceId) }),
+            gatewayChanges: ({ workspaceId, marker }: { workspaceId: string; marker: string }) =>
+              changesThroughGateway({ url, marker, token: tokenFor(workspaceId) }),
           }),
     };
   }, [mintGrant, readNotesAction, syncManifestAction, syncTreeChangesAction]);

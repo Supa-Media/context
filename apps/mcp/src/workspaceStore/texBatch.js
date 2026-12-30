@@ -22,6 +22,7 @@
  * what a message is and where: never its words.
  */
 
+import { threadDue, notifyThreads, privateNotifier } from "./threadNotifications.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { itemOf, waitOf } from "../botRunner/deliver.js";
 import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
@@ -57,7 +58,11 @@ const word = (value) => (typeof value === "string" && value !== "" ? value : nul
 export const placeOf = (item) => `${item?.note ?? ""}\n${item?.thread ?? ""}`;
 
 /** A kept item as a message again: mail says no kind. */
-const messageFrom = ({ type, ...item }, bot) => ({ ...item, ...(type === "mail" ? {} : { type }), bot });
+const messageFrom = ({ type, mailOriginId, mailProof, ...item }, bot) => {
+  const message = { ...item, ...(type === "mail" ? {} : { type }), bot };
+  if (mailProof) Object.defineProperty(message, "mailProof", { value: mailProof });
+  return mailOriginId ? Object.defineProperty(message, "mailOriginId", { value: mailOriginId }) : message;
+};
 
 /**
  * `open(bot, card)` is what the bot's own list shows, as `placeOf` names each, or null when it can't be read;
@@ -81,10 +86,13 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
   const itemsOf = (botId) => all(sql.exec("SELECT id, item, listed FROM ws_tex_waiting WHERE bot_id = ? ORDER BY id", botId)).map((row) => ({ id: Number(row.id), item: JSON.parse(row.item), listed: Number(row.listed) === 1 }));
 
   function keep(botId, message, card) {
-    const kept = itemOf(message);
+    const kept = itemOf(message, { keepOrigin: true });
     const item = JSON.stringify(kept);
     const listed = open(cardMailName(card), card)?.includes(placeOf(kept)) === true;
-    if (all(sql.exec("SELECT id FROM ws_tex_waiting WHERE bot_id = ? AND item = ? LIMIT 1", botId, item)).length === 0) {
+    // The legacy identity is the item without delivery metadata. The batch
+    // holds at most MAX_WAITING rows and may contain pre-upgrade items.
+    const identity = JSON.stringify(itemOf(message));
+    if (!itemsOf(botId).some(row => JSON.stringify(itemOf(row.item)) === identity)) {
       sql.exec("INSERT INTO ws_tex_waiting (bot_id, item, listed) VALUES (?, ?, ?)", botId, item, listed ? 1 : 0);
       sql.exec("DELETE FROM ws_tex_waiting WHERE bot_id = ? AND id NOT IN (SELECT id FROM ws_tex_waiting WHERE bot_id = ? ORDER BY id DESC LIMIT ?)", botId, botId, MAX_WAITING);
     }
@@ -187,16 +195,19 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
       return botId !== null && Number(rowOf(botId)?.on_tex ?? 0) === 1;
     },
 
+    threadChanged: arm,
+
     /** When the next wait ends, or null. */
     wake() {
       const next = all(sql.exec("SELECT MIN(due) AS at FROM ws_tex_batches WHERE due IS NOT NULL"))[0]?.at;
-      return Number.isSafeInteger(next) ? next : null;
+      const privateAt = threadDue(sql);
+      return Number.isSafeInteger(next) ? Math.min(next, privateAt ?? Infinity) : privateAt;
     },
 
     /** Hands over the waits that have ended, several bots at once: `[{bot, did, waited}]`. */
     async run(at = now()) {
       const ended = all(sql.exec("SELECT bot_id FROM ws_tex_batches WHERE due <= ? ORDER BY due LIMIT ?", at, MAX_ENDED));
-      const seen = await Promise.all(ended.map(({ bot_id: botId }) => end(botId)));
+      const [seen] = await Promise.all([Promise.all(ended.map(({ bot_id: botId }) => end(botId))), notifyThreads(store, at)]);
       if (seen.length > 0) console.log(JSON.stringify({ event: "tex_batch", seen }));
       return seen;
     },
@@ -237,7 +248,8 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
 }
 
 /** The workspace object's own wiring (`workspaceStore.js`): what is open is the bot's own list, at its person's clearance. */
-export function texBatchHere(store, { tell, arm }) {
+export function texBatchHere(store, { tell, arm, runnerCards, getGate }) {
+  store.notifyThread = privateNotifier({ rows: store.rows, runnerCards, getGate });
   const open = (bot, card) => {
     try {
       const reader = handleReader(store, store.commentPings, cardOwner(card), Date.now());

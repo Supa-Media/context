@@ -80,6 +80,7 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         for_bot: None,
         system: None,
         logins: None,
+        environment: None,
     }
 }
 
@@ -398,6 +399,7 @@ fn local_limits_only_narrow() {
         owner_only: true,
         allowed_commands: Some(vec!["git".into(), "rm -rf /".into(), "$(curl x)".into()]),
         when: None,
+        health_reports: false,
     };
     let e = effective(&wide, &local, 4);
     assert_eq!(e.folders, vec![s(&f.allowed)]);

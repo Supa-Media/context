@@ -255,6 +255,17 @@ test("reset drops the bot's kept workspace through its own runner, and status sa
   assert.deepEqual(calls.at(-1), { path: "/reset", body: { workspaceId: "ws-test", bot: "ledger" } });
 });
 
+test("status gives the kept days of tokens by sign-in and model, and drops what is not a count or a plain word", async () => {
+  const row = { account: "team", slot: "claude-code/account-1", model: "claude-sonnet-5-6", runs: 2, fresh: 10, cacheWrite: 90, cacheRead: 900, output: 5, usd: 0.1 };
+  const usageDays = { "2026-12-24": [row, { ...row, account: "ada @ example", model: "ada@example.test", fresh: "many", secret: "x" }], today: [row] };
+  const { call } = await world({ runner: { "/status": { state: "idle", usageDays } } });
+  const days = answer(await call({ op: "status", bot: "ledger" })).run.usageDays;
+  assert.deepEqual(Object.keys(days), ["2026-12-24"]);
+  assert.deepEqual(days["2026-12-24"][0], { ...row, hitRate: 0.9 });
+  assert.equal(days["2026-12-24"][1].model, null);
+  assert.deepEqual([days["2026-12-24"][1].account, days["2026-12-24"][1].fresh, "secret" in days["2026-12-24"][1]], [null, 0, false]);
+});
+
 test("reset: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
   const { store, call, calls } = await world({ runner: { "/reset": { ok: true, dropped: true } } });
   assert.match(said(await call({ op: "reset", bot: "money" })), /Only the bot's own person/);
@@ -870,4 +881,57 @@ test("every op the handler's own words name is allowed by the advertised schema,
   const { op } = areaToolDefinitions()[0].inputSchema.properties.bot_run.properties;
   assert.ok(named.includes("stop"));
   assert.deepEqual(named.filter((name) => !op.enum.includes(name)), []);
+});
+
+test("MCP restart checks permission before stopping, then wakes only after success", async () => {
+  const { call, calls, store } = await manualWorld({ runner: { "/stop": { ok: true, stopped: true }, "/deliver": { ok: true } } });
+  const restart = { op: "restart", bot: "ledger" };
+  for (const bad of [{ bot: "money" }, { bot: "unknown" }, { extra: true }]) assert.equal((await call({ ...restart, ...bad })).isError, true);
+  assert.equal(answer(await call(restart)).ok, true);
+  store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] });
+  for (const op of ["restart", "logins-status", "logins-withdraw"]) assert.equal((await call({ ...restart, op })).isError, true);
+  assert.deepEqual(calls.map(c => c.path).filter(p => ["/stop", "/deliver"].includes(p)), ["/stop", "/deliver"]);
+  const broken = await manualWorld({ runner: { "/stop": { ok: false } } });
+  assert.equal((await broken.call(restart)).isError, true);
+  assert.equal(broken.calls.some(c => c.path === "/deliver"), false);
+});
+
+test("environment model key handoff opens OpenRouter directly and never accepts credentials", async () => {
+  const { call } = await world();
+  const ask = { op: "key", bot: "ledger", environment: "bot-dev" };
+  const handoff = answer(await call(ask));
+  assert.equal(handoff.link, "https://app.example.com/note/@team/bots?environment=bot-dev&provider=openrouter");
+  assert.match(handoff.next, /OpenRouter/);
+  for (const changed of [{ secret: "fixture" }, { environment: "../web" }, { bot: "money" }]) {
+    assert.equal((await call({ ...ask, ...changed })).isError, true);
+  }
+  const { askOfBody } = await import("../src/botRunner/appRoute.js");
+  const save = { ...ask, billing: "openrouter-key", secret: "fixture" };
+  assert.deepEqual(askOfBody(save), save);
+  assert.equal(askOfBody({ ...save, billing: "anthropic-key" }), null);
+  assert.equal(askOfBody({ ...save, environment: "../web" }), null);
+});
+
+test("only an authorized manual wake explains what held the bot", async () => {
+  const { runAct } = await import("../src/botRunner/appRoute.js");
+  const card = CARD.replace("runs_on: cloudflare", "runs_on: computer\nsystem: tex\nharness: claude-code\ncomputer: srv\nonly_my_computers: on");
+  for (const name of ["@nora", "@kim"]) {
+    const { store, session } = await manualWorld({ name });
+    await store.put("bots/nora/ledger/about.md", card);
+    for (const [hold, words] of [["computer_away", /computer.*available/i], ["login_approval", /login approval/i],
+      ["daily_cap", /daily limit/i], ["bot_limit", /daily limit/i], ["daily_limit", /daily limit/i], ["unrecognized", /try again/i]]) {
+      let calls = 0;
+      const [body, status] = await runAct({ op: "wake", bot: "ledger" }, store, session, store.env, {
+        wakeTex: async (_, __, options) => {
+          calls++;
+          assert.equal(options.manualWake, true);
+          return { answer: "held", hold, computerFor: "private-owner" };
+        },
+      });
+      assert.equal(status, 409);
+      assert.equal(calls, name === "@nora" ? 1 : 0);
+      assert.match(body.message, name === "@nora" ? words : /Only the bot's own person/);
+      assert.doesNotMatch(body.message, /private-owner|unrecognized|raise/i);
+    }
+  }
 });

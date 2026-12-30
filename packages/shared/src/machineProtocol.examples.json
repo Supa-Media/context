@@ -26,6 +26,30 @@
                 "keepRuns": ["run_1"]
               },
               {
+                "type": "welcome",
+                "machineId": "mch_tex-devs-vm",
+                "name": "tex-devs-vm",
+                "rules": {
+                          "folders": ["/home/tex/code"],
+                          "tools": ["claude", "codex"],
+                          "limits": {
+                                      "slots": 2,
+                                      "dayMs": 14400000,
+                                      "weekMs": 72000000,
+                                      "othersDayMs": 7200000,
+                                      "othersRunsPerDay": 10,
+                                      "longestRunMs": 14400000,
+                                      "pauseNearPlanLimit": true,
+                                      "keepOneForOwner": false,
+                                      "timeZone": "America/New_York"
+                                    },
+                          "computerUse": false,
+                          "trustedRepos": ["Supa-Media/context"]
+                        },
+                "keepRuns": ["run_1"],
+                "healthStatusV1": true
+              },
+              {
                 "type": "rules",
                 "rules": {
                           "folders": ["/home/tex/code"],
@@ -80,6 +104,7 @@
                 "deadline": 1793772000000,
                 "fromOwner": true,
                 "logins": {"url": "https://mcp.example.test/machines/out", "hosts": ["api.anthropic.com", "registry.example.test"], "claude": "sign-in"},
+                "environment": {"network": "allowlist", "hosts": ["registry.npmjs.org", "*.example.test"], "repos": ["acme/site"], "setup": "npm ci", "variables": [{"name": "NODE_ENV", "value": "test"}]},
                 "network": true,
                 "helpers": false,
                 "computerUse": false
@@ -181,7 +206,8 @@
                           "helperRuns": true,
                           "messageAcks": true,
                           "runChecks": true,
-                          "sizedRuns": true
+                          "sizedRuns": true,
+                          "keepsMb": 2048
                         },
                 "slots": {"recommended": 2, "most": 4},
                 "runs": [{"runId": "run_1", "alive": false, "session": "8f0c0d7e-claude-session", "lastStep": 12}]
@@ -222,6 +248,39 @@
                 "failedCalls": [{"tool": "context", "action": "write"}, {"tool": "web"}]
               },
               {"type": "status", "ready": true, "busy": 1, "freeMemoryMb": 4200, "tools": [{"name": "claude", "installed": true, "signedIn": true}]},
+              {"type": "status", "ready": true, "busy": 1, "freeMemoryMb": 4200, "load": 0.42, "freeDiskMb": 18200, "tools": [{"name": "claude", "installed": true, "signedIn": true}]},
+              {
+                "type": "status",
+                "ready": true,
+                "busy": 1,
+                "freeMemoryMb": 4200,
+                "healthV1": {
+                            "sampledAtMs": 1793772000000,
+                            "sampleIntervalMs": 30000,
+                            "cpuPercent": 12.5,
+                            "memory": {"totalMiB": 8192, "availableMiB": 4200, "usedPercent": 48.73},
+                            "rootDisk": {"totalMiB": 51200, "availableMiB": 18200, "usedPercent": 64.45},
+                            "processes": [
+                                            {"pid": 4242, "name": "node", "cpuPercent": 8.25, "rssMiB": 512},
+                                            {"pid": 4243, "name": "python3", "cpuPercent": null, "rssMiB": null}
+                                          ]
+                          },
+                "tools": [{"name": "claude", "installed": true, "signedIn": true}]
+              },
+              {
+                "type": "status",
+                "ready": true,
+                "busy": 0,
+                "freeMemoryMb": 4200,
+                "healthV1": {
+                            "sampledAtMs": 1793772030000,
+                            "sampleIntervalMs": 30000,
+                            "cpuPercent": null,
+                            "memory": {"totalMiB": null, "availableMiB": null, "usedPercent": null},
+                            "rootDisk": {"totalMiB": null, "availableMiB": null, "usedPercent": null},
+                            "processes": null
+                          }
+              },
               {"type": "signInState", "signInId": "si_1", "tool": "claude", "state": "link", "url": "https://claude.com/cai/oauth/authorize?code=true"},
               {"type": "signInState", "signInId": "si_1", "tool": "claude", "state": "failed", "error": "That code wasn't accepted."},
               {"type": "signInState", "signInId": "si_2", "tool": "codex", "state": "link", "url": "https://auth.openai.com/codex/device", "userCode": "7K2Q-M9XFD"},

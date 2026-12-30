@@ -53,7 +53,7 @@ import {
   RECORDER_TRANSITIONS,
   isRecorderCapturing,
   nextRecorderState,
-} from "../src/recorder.js";
+} from "../../recordings/recorder.js";
 
 const ACTIONS = ["start", "pause", "resume", "stop"];
 

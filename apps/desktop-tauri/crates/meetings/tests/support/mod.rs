@@ -12,15 +12,15 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use context_connection::{Credential, Owner};
-use context_meetings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
 use context_meetings::controller::Deps;
 use context_meetings::gateway::{
     Gateway, Http, HttpReply, MeetingQueue, QueueStatus, Standing, WriteKind,
 };
-use context_meetings::permissions::{PermissionStatus, Permissions};
 use context_meetings::protocol::{Channel, MeetingDevice};
 use context_meetings::transcribe::Patience;
 use context_meetings::Event;
+use context_recordings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
+use context_recordings::permissions::{PermissionStatus, Permissions};
 use rtrb::{Producer, RingBuffer};
 use serde_json::{json, Value};
 
@@ -73,10 +73,10 @@ impl Machine {
     /// Deliver this much audio at once.
     pub fn play(&self, channel: Channel, ms: usize, loudness: f32) {
         let mut left = ms * RATE as usize / 1000;
-        let began = Instant::now();
+        let mut heard = Instant::now();
         while left > 0 {
             assert!(
-                began.elapsed() < Duration::from_secs(10),
+                heard.elapsed() < Duration::from_secs(10),
                 "nobody is listening"
             );
             let sent = self.with(channel, |sound| {
@@ -90,6 +90,9 @@ impl Machine {
                 count
             });
             left -= sent;
+            if sent > 0 {
+                heard = Instant::now();
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
     }

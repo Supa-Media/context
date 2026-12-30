@@ -16,6 +16,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { createMeaningClient } from "../../../../mcp/src/search/meaning/client.js";
 import { createRestEmbedder } from "../../../../mcp/src/search/meaning/embed.js";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../d1";
+import type { PrivacyState } from "../fileOps/privacyState";
 import { projectMeaningIndex, type MeaningPassResult } from "../fileOps/meaningProjection";
 import { MEANING_PASS_CHAIN } from "../meaningFns/rows";
 import { isRetryableMeaningError, meaningMessageFor } from "../vectorize";
@@ -108,9 +109,11 @@ export async function runMeaningPass(
   args: { workspaceId: Id<"workspaces">; scope: "private" | "team"; operation: { passes?: number } },
   store: FileStore,
   meaning: MeaningPassContext,
+  /** The access rules as they are now, read again for each pass of a run. */
+  rules: () => Promise<PrivacyState>,
 ): Promise<MeaningResult> {
   const passes = Math.max(0, Math.floor(args.operation.passes ?? 0));
-  const pass = await projectMeaningIndex(store, meaning);
+  const pass = await projectMeaningIndex(store, meaning, { rules });
   const next = (delay: number) =>
     ctx.scheduler.runAfter(delay, internal.functions.files.runFileOperation, {
       workspaceId: args.workspaceId,
@@ -146,7 +149,7 @@ export async function runMeaningPass(
         error: meaningMessageFor(pass.failure),
       });
     }
-    const { failure, failureCause: _cause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _priorities, ...counts } = pass;
+    const { failure, stuck: _left, failureCause: _cause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _priorities, ...counts } = pass;
     return { kind: "meaningProjected", ...counts, failure };
   }
 
@@ -159,8 +162,11 @@ export async function runMeaningPass(
       ready: pass.ready,
     });
   }
-  if (pass.moved && !pass.ready && passes > 0) await next(0);
-  const { failure: _none, failureCause: _noCause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _byPriority, ...counts } = pass;
+  // Not where a pass got nowhere: a note that cannot be read stays pending, and with somebody always writing every link
+  // found one new note, went on at once and listed every file again, beside the chain each five busy minutes starts
+  // (2026-12-26: up to twelve listings a minute in one workspace). The next change's catch-up tries it again.
+  if (pass.moved && !pass.ready && !pass.stuck && passes > 0) await next(0);
+  const { failure: _none, stuck: _stuck, failureCause: _noCause, failureOperation: _operation, providerCodes: _codes, probeStatus: _probe, inputChars: _chars, priorities: _byPriority, ...counts } = pass;
   return { kind: "meaningProjected", ...counts };
 }
 

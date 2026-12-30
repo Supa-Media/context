@@ -20,8 +20,9 @@ import { FILE_SAY, MOST_FILES, takeFiles, type Picked } from "../data/attachment
 import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compose";
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
+import { focusFromKeyboard } from "../../../design/focusModality";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
-import { usePhoneSpeech } from "../../../voice/phone/usePhoneSpeech";
 import { heardLine, MicKey, phoneBusyLine, phoneOverLine } from "./MicKey";
 import { Shelf } from "./Shelf";
 import { PictureShrinker } from "./PictureShrinker";
@@ -94,10 +95,10 @@ export function Composer({
     latest.current = { ...latest.current, ...next };
     onDraft(latest.current);
   };
-  const phone = usePhoneSpeech();
-  const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }), engine: phone?.engine });
+  const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }) });
+  const { phone } = dictation;
   const over = phone === null ? null : phoneOverLine(dictation, phone);
-  const heard = phone === null ? heardLine(dictation) : (phoneBusyLine(phone) ?? over);
+  const heard = phone === null ? heardLine(dictation) : (dictation.interim || phoneBusyLine(phone) || over);
   // A screen reader may not read a line for appearing. Only what comes after the microphone closed: it would hear the rest.
   useEffect(() => {
     if (over !== null) phone?.announce(over);
@@ -120,18 +121,24 @@ export function Composer({
   const held = useTakesFiles(box, takes ? add : null);
   /** Sends once every file is stored: one that is not would leave the message naming nothing. */
   const go = async (): Promise<string | null> => {
-    await Promise.all(files.map((file) => file.settled));
-    if (files.some((file) => file.state.is === "failed")) return "A file didn’t upload. Try it again, or remove it to send.";
-    const whole = { ...draft, subject: subject ? topicOf(draft) : draft.subject, words: composed(draft) };
+    const ready = latest.current;
+    const attached = ready.files ?? [];
+    await Promise.all(attached.map((file) => file.settled));
+    if (attached.some((file) => file.state.is === "failed")) return "A file didn’t upload. Try it again, or remove it to send.";
+    const whole = { ...ready, subject: subject ? topicOf(ready) : ready.subject, words: composed(ready) };
     const problem = tooLong(whole.words) ?? (await onSend(whole));
-    if (problem === null) files.forEach((file) => file.release());
+    if (problem === null) attached.forEach((file) => file.release());
     return problem;
   };
   const send = async () => {
     if (sending) return;
-    // In the phone app nothing said is on the page yet: it is typed first, to be read before it goes.
+    // On the phone, finish the phrase for review before sending.
     if (now !== null) return now === "listening" ? dictation.toggle() : undefined;
-    const lacks = missing({ subject: subject ? draft.subject : null, words: carries ? "carried" : draft.words });
+    if (dictation.settleBeforeSend(() => void sendReady())) return;
+    await sendReady();
+  };
+  const sendReady = async () => {
+    const lacks = missing({ subject: subject ? latest.current.subject : null, words: carries ? "carried" : latest.current.words });
     if (lacks !== null) {
       setSay(lacks.say === "" ? null : lacks.say);
       (lacks.field === "subject" ? subjectField : wordsField).current?.focus();
@@ -145,6 +152,9 @@ export function Composer({
     setSending(false);
     setSay(problem);
     if (!look.compact) wordsField.current?.focus();
+    // Sent from the key, or from a box that has gone now its topic is open: on to the box that is there. Not after a finger, which
+    // would bring up the phone's keyboard.
+    if (focusFromKeyboard()) keepFocus("agent-mail-words");
   };
   useEffect(() => {
     if (taken > 0 && !look.compact) wordsField.current?.focus();
@@ -218,7 +228,7 @@ export function Composer({
             {...marks}
             testID="agent-mail-words"
           />
-          <MicKey dictation={dictation} now={now} side={least} onPress={() => (phone === null || dictation.live ? dictation.toggle() : phone.ask(dictation.toggle))} testID="agent-mail-mic" />
+          <MicKey dictation={dictation} now={now} side={least} onPress={dictation.toggle} testID="agent-mail-mic" />
           <Pressable
             onPress={() => void send()}
             disabled={idle || sending}

@@ -7,7 +7,8 @@
  *   own result file, and wakes for it. Those two are signalled only when the run ended badly, so the loop may be the
  *   part that died.
  * - What it reads: `/tmp/botrun/threads.json`, written only by the helper pool, on every poll; and each thread's pull
- *   request from GitHub every `PULLS_MS`, through the run's own outbound intercept, so no token is held here.
+ *   request, and what ended threads wait on (`waits.mjs`), from GitHub every `PULLS_MS`, through the run's own outbound
+ *   intercept, so no token is held here.
  * - What it writes: one inbox item per signal, kind and ids only, never text. Everything one poll finds lands in the
  *   inbox together, so a burst is one wake. A signal the box could not take is found again by the next poll.
  * - What it keeps: `run.signals`, the last state it saw per thread, written only when that changes. Heartbeats and
@@ -21,9 +22,10 @@ import { boxOf } from "./box.js";
 import { BOT_USER, HOME, PATH, RUN_DIR } from "./container.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 import { charge, coversSignal, enqueue, ledgerFor, runCost } from "./ledger.js";
+import { LOOK_COMMAND, MAX_LOOKS, waitKey, waitOf } from "./waits.mjs";
 import { within } from "./within.js";
 
-export const SIGNALS = Object.freeze(["finished", "failed", "question", "quiet", "budget", "checks_red", "pr_merged", "exited"]);
+export const SIGNALS = Object.freeze(["finished", "failed", "question", "quiet", "budget", "checks_red", "pr_merged", "exited", "wait_passed", "wait_failed", "wait_long"]);
 /** No output, no tool call and no child process making progress for this long is quiet (`lastProgressAt`). */
 export const QUIET_MS = 10 * 60_000;
 /** A thread that stays quiet is told about again after another `QUIET_MS`, this many times in all. */
@@ -31,6 +33,7 @@ export const QUIET_TIMES = 2;
 export const PULLS_MS = 2 * 60_000;
 const READ_MS = 10_000;
 const PULLS_READ_MS = 20_000;
+const LOOKS_READ_MS = 30_000;
 const MAX_THREADS = 200;
 const MAX_PULLS = 30;
 
@@ -68,7 +71,10 @@ export function parseRead(text) {
   for (const each of raw.threads.slice(0, MAX_THREADS)) {
     if (typeof each?.id !== "string" || !ID.test(each.id) || ids.has(each.id) || !STATES.has(each.state)) continue;
     ids.add(each.id);
-    threads.push({ id: each.id, state: each.state, ended: time(each.endedAt) > 0, pull: pullOf(each.pr), progressAt: Math.max(time(each.lastProgressAt), time(each.startedAt)) });
+    const wait = waitOf(each.waits?.kind, each.waits?.which);
+    // A pull request it waits on is asked about there, not twice.
+    const pull = wait && wait.which === pullOf(each.pr) ? null : pullOf(each.pr);
+    threads.push({ id: each.id, state: each.state, ended: time(each.endedAt) > 0, pull, progressAt: Math.max(time(each.lastProgressAt), time(each.startedAt)), ...(wait && each.over !== true ? { wait } : {}) });
   }
   return { threads, usage };
 }
@@ -77,48 +83,81 @@ export function parseRead(text) {
 export function readCommand(dir = RUN_DIR) {
   const script = `const fs=require("fs");const read=f=>{try{return JSON.parse(fs.readFileSync(process.argv[1]+"/"+f,"utf8"))}catch{return null}};` +
     `const t=read("threads.json")?.threads;` +
-    `console.log(JSON.stringify({threads:Array.isArray(t)?t.map(({id,state,pr,startedAt,lastProgressAt,endedAt})=>({id,state,pr,startedAt,lastProgressAt,endedAt})):null,stats:(({usage,usageByModel})=>({usage,usageByModel}))(read("helper-stats.json")??{})}))`;
+    `console.log(JSON.stringify({threads:Array.isArray(t)?t.map(({id,state,pr,startedAt,lastProgressAt,endedAt,waits})=>({id,state,pr,startedAt,lastProgressAt,endedAt,waits,over:waits?fs.existsSync(process.argv[1]+"/thread-waits-over/"+String(id).slice(2)):undefined})):null,stats:(({usage,usageByModel})=>({usage,usageByModel}))(read("helper-stats.json")??{})}))`;
   return ["node", "-e", script, dir];
 }
 
-/** Runs in the box: what GitHub says of each pull request in PULLS. A pull request it can't read is left out. */
+/**
+ * Runs in the box: what GitHub says of each pull request in PULLS, all asked in one GraphQL question (SUPA-432: three
+ * REST calls each, every `PULLS_MS`, was a large share of the bots' allowance). Missing is unknown, never "not red":
+ * a pull request GitHub refused, errored on, or listed only part of the check suites of (none red) is left out of this
+ * round. It reads the head's check suites, not its rollup: the rollup leaves out manual runs (`Full checks`).
+ * `limit` is what the question cost and what is left, for the log.
+ */
 export async function readPulls(pulls, api, request) {
-  const get = async (path) => {
-    const response = await request(api + path, {
-      signal: AbortSignal.timeout(12_000),
-      headers: { Authorization: "Bearer placeholder-injected", Accept: "application/vnd.github+json", "User-Agent": "context-bot-runner" },
+  const nothing = { rows: [], limit: null };
+  const asked = pulls.map((pull, i) => {
+    const [repo, number] = pull.split("#");
+    const [owner, name] = repo.split("/");
+    return `p${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${Number(number)}) { merged state headRefOid ` +
+      // 20 suites (16 was the most on 120 recent heads): the question's cost grows with this number.
+      "commits(last: 1) { nodes { commit { oid status { state } checkSuites(first: 20) { pageInfo { hasNextPage } nodes { " +
+      "checkRuns(first: 1, filterBy: { checkType: LATEST, conclusions: [FAILURE, TIMED_OUT] }) { nodes { conclusion } } } } } } } } }";
+  });
+  let body;
+  try {
+    const response = await request(api + "/graphql", {
+      method: "POST",
+      signal: AbortSignal.timeout(18_000),
+      headers: { Authorization: "Bearer placeholder-injected", "Content-Type": "application/json", "User-Agent": "context-bot-runner" },
+      body: JSON.stringify({ query: `query { rateLimit { cost remaining } ${asked.join(" ")} }` }),
     });
-    if (!response.ok) throw Error("unreadable");
-    return response.json();
-  };
-  const rows = await Promise.all(pulls.map(async (pull) => {
-    try {
-      const [repo, number] = pull.split("#");
-      const { merged, state, head } = await get(`/repos/${repo}/pulls/${number}`);
-      if (merged || state !== "open") return { pull, merged: merged === true };
-      const at = `/repos/${repo}/commits/${head.sha}`;
-      const [checks, status] = await Promise.all([
-        get(at + "/check-runs?per_page=100").catch(() => ({})),
-        get(at + "/status").catch(() => ({})),
-      ]);
-      const red = (checks.check_runs ?? []).some((run) => ["failure", "timed_out"].includes(run.conclusion)) || ["failure", "error"].includes(status.state);
-      return { pull, merged: false, red: red ? head.sha : null };
-    } catch {
-      return null;
-    }
-  }));
-  return rows.filter(Boolean);
+    if (!response.ok) return nothing;
+    body = await response.json();
+  } catch {
+    return nothing;
+  }
+  const data = body?.data ?? {};
+  const limit = data.rateLimit ?? null;
+  // An error names the part of the answer it spoiled; one that names none spoils all of it.
+  const spoiled = new Set((Array.isArray(body?.errors) ? body.errors : []).map((error) => error?.path?.[0]));
+  if (spoiled.has(undefined)) return { rows: [], limit };
+  const rows = pulls.map((pull, i) => {
+    const found = spoiled.has(`p${i}`) ? null : data[`p${i}`]?.pullRequest;
+    if (!found) return null;
+    if (found.merged === true || found.state !== "OPEN") return { pull, merged: found.merged === true };
+    const commit = found.commits?.nodes?.[0]?.commit;
+    // The last listed commit can lag a push; its checks say nothing about the new head.
+    if (!commit || commit.oid !== found.headRefOid) return null;
+    const suites = commit.checkSuites;
+    const red = ["FAILURE", "ERROR"].includes(commit.status?.state) ||
+      (suites?.nodes ?? []).some((suite) => (suite?.checkRuns?.nodes ?? []).some((run) => ["FAILURE", "TIMED_OUT"].includes(run?.conclusion)));
+    if (!red && (!suites || suites.pageInfo?.hasNextPage)) return null;
+    return { pull, merged: false, red: red ? found.headRefOid : null };
+  });
+  return { rows: rows.filter(Boolean), limit };
 }
 
 export function pullsCommand() {
-  return ["node", "-e", `const __name=(t)=>t;(${readPulls.toString()})(process.env.PULLS.split("\\n"),"https://api.github.com",fetch).then((rows)=>console.log(JSON.stringify(rows)))`];
+  return ["node", "-e", `const __name=(t)=>t;(${readPulls.toString()})(process.env.PULLS.split("\\n"),"https://api.github.com",fetch).then((answer)=>console.log(JSON.stringify(answer)))`];
 }
 
-/** `pullsCommand`'s answer by pull request, checked. */
+/** `pullsCommand`'s answer by pull request, checked. What the question cost goes to the log. */
 export function parsePulls(text) {
-  const rows = parse(text);
+  const answer = parse(text);
+  const { cost, remaining } = answer?.limit ?? {};
+  if (Number.isFinite(cost) && Number.isFinite(remaining)) console.log(JSON.stringify({ worker: "bot-runner", event: "pulls_read", cost, remaining }));
+  const rows = answer?.rows;
   return new Map((Array.isArray(rows) ? rows : []).filter((row) => pullOf(row?.pull) === row?.pull && row?.pull)
     .map((row) => [row.pull, { merged: row.merged === true, red: typeof row.red === "string" && SHA.test(row.red) ? row.red : null }]));
+}
+
+/** `LOOK_COMMAND`'s answer, checked: what is over, by `waitKey`. */
+export function parseOvers(text, asked = 0) {
+  const rows = parse(text)?.over;
+  const overs = new Map((Array.isArray(rows) ? rows : []).filter((row) => typeof row?.[0] === "string" && ["passed", "failed"].includes(row[1])));
+  console.log(JSON.stringify({ worker: "bot-runner", event: "waits_read", asked, over: overs.size, ...(Array.isArray(rows) ? {} : { unread: true }) }));
+  return overs;
 }
 
 /** Puts every line of ITEMS in the inbox at once: written aside first, then moved in with one command. */
@@ -151,22 +190,24 @@ function moved(before, state) {
 /**
  * The signals `threads` make against what was `seen` before, and what is seen now. Pure. `seen.threads[id]` keeps the
  * state (`s`), a quiet spell's last progress and how often it was told (`p`, `q`), the commit whose red checks were
- * told (`red`) and a merge told (`m`). `over` is the bot past its daily limit. `ending`: the run is over, so a thread
+ * told (`red`), a merge told (`m`) and the end of its wait told (`w`). `overs` is what is over of what threads wait on. `over` is the bot past its daily limit. `ending`: the run is over, so a thread
  * still going was cut off.
  */
-export function signalsFrom({ threads, seen, pulls = new Map(), over = false, ending = false, now }) {
+export function signalsFrom({ threads, seen, pulls = new Map(), overs = new Map(), over = false, ending = false, now }) {
   const before = seen?.threads ?? {};
   const signals = [];
   const after = {};
   // A box already gone has no file to read: the threads last seen stand in for it.
   const current = threads ?? Object.entries(before).map(([id, was]) => ({ id, state: was.s, ended: was.e === 1, pull: null, progressAt: now }));
-  for (const { id, state, ended, pull, progressAt } of current) {
+  for (const { id, state, ended, pull, wait, progressAt } of current) {
     const was = before[id] ?? {};
     const is = { ...was, s: state, ...(ended ? { e: 1 } : {}) };
     if (!ended) delete is.e;
     const say = (signal) => signals.push(itemOf(signal, id, now));
     const move = moved(was.s, state);
-    if (move) say(move);
+    // A thread ending to wait for GitHub says so through its wait, not as a finished thread: its end wakes nobody.
+    const waitsNow = wait !== undefined && ended && was.e !== 1;
+    if (move && !(waitsNow && move === "finished")) say(move);
     if (ending && (state === "working" || (state === "waiting" && !ended))) say("exited");
     if (!ending && state === "working" && progressAt > 0) {
       const told = was.p === progressAt ? was.q ?? 0 : 0;
@@ -184,6 +225,11 @@ export function signalsFrom({ threads, seen, pulls = new Map(), over = false, en
     if (github?.red && was.red !== github.red) {
       is.red = github.red;
       say("checks_red");
+    }
+    const waited = wait ? overs.get(waitKey(wait)) : undefined;
+    if (waited && was.w !== 1) {
+      is.w = 1;
+      say("wait_" + waited);
     }
     after[id] = is;
   }
@@ -204,6 +250,15 @@ async function pullsFor(runner, threads, seen) {
   return parsePulls(await print(runner, pullsCommand(), { PULLS, NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA }, PULLS_READ_MS).catch(() => ""));
 }
 
+/** What is over of what ended threads wait on: each thing is asked about once, however many threads wait on it. */
+async function oversFor(runner, threads, seen) {
+  const wanted = [...new Map(threads.filter((t) => t.wait && seen?.threads?.[t.id]?.w !== 1).map((t) => [waitKey(t.wait), t.wait])).values()];
+  if (!wanted.length) return new Map();
+  const from = wanted.length > MAX_LOOKS ? Math.floor(Date.now() / PULLS_MS) * MAX_LOOKS % wanted.length : 0;
+  const LOOKS = JSON.stringify([...wanted.slice(from), ...wanted.slice(0, from)].slice(0, MAX_LOOKS));
+  return parseOvers(await print(runner, LOOK_COMMAND, { LOOKS, NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA }, LOOKS_READ_MS).catch(() => ""), wanted.length);
+}
+
 /** The bot is past its daily limit: today's finished runs and this run's finished helpers, priced as the run will be. */
 async function overLimit(runner, run, usage) {
   if (!Number.isFinite(run.limitUsd)) return false;
@@ -215,8 +270,8 @@ async function overLimit(runner, run, usage) {
 export async function sendSignals(runner, run, { checkPulls = false, now = Date.now() } = {}) {
   const { threads, usage } = parseRead(await print(runner, readCommand(), {}, READ_MS));
   if (threads === null) return [];
-  const pulls = checkPulls ? await pullsFor(runner, threads, run.signals) : new Map();
-  const { signals: all, seen } = signalsFrom({ threads, seen: run.signals, pulls, over: await overLimit(runner, run, usage), now });
+  const [pulls, overs] = checkPulls ? await Promise.all([pullsFor(runner, threads, run.signals), oversFor(runner, threads, run.signals)]) : [new Map(), new Map()];
+  const { signals: all, seen } = signalsFrom({ threads, seen: run.signals, pulls, overs, over: await overLimit(runner, run, usage), now });
   const signals = all.filter((item) => !seenInBox(item));
   if (signals.length) {
     const burst = await within(boxOf(runner.ctx).exec(burstCommand(), {

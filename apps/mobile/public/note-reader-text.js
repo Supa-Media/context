@@ -135,7 +135,7 @@
   /** What starts a block of its own right under a list item, instead of carrying its words on. */
   var STARTS = /^\s{0,3}(?:#{1,6}\s|`{3}|~{3}|>|(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$)/;
   /** Fences the app draws as something else, whose size is not known here: their room is held, never their source. */
-  var DRAWN = /^(html-preview|mermaid|form|list|csv|cast|join)$/;
+  var DRAWN = /^(html-preview|html-block|mermaid|form|list|csv|cast|join)$/;
 
   /** One line of the page. `hang` is where a list item's words start, and how much of that its marker takes. */
   function line(html, name, hang) {
@@ -291,8 +291,10 @@
           i += 1;
           continue;
         }
-        if (!item && (deep.length > 0 || (!afterBlank && !STARTS.test(source) && !isTable(lines, i)))) {
-          if (afterBlank) open = deep;
+        // A line with no indent of its own has left the item above it (`livePreview/listUnderTextGrammar.ts`).
+        var left = lead <= (deep.length > 0 ? deep[deep.length - 1].text : 0);
+        if (!item && (deep.length > 0 || (!left && !afterBlank && !STARTS.test(source) && !isTable(lines, i)))) {
+          if (afterBlank || left) open = deep;
           var at = open[open.length - 1].at;
           carry(line(escapeHtml(/^\s*/.exec(source)[0]) + inline(source.trim()), "", [at, lead / 4 + "em"]));
           i += 1;

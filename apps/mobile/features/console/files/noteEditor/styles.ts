@@ -213,6 +213,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingTop: space.x4,
     paddingBottom: space.x2,
   },
+  /** A pointer layout's side padding is the note's own gutter, added where it is drawn, because the column is centred and moves. */
+  statusRowPointer: { paddingBottom: space.x2 },
   status: { flexGrow: 1, flexShrink: 1 },
 
   conflict: {
@@ -222,8 +224,12 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   conflictActions: { flexDirection: "row", gap: 10 },
 
   /** A starter note's plain line (SUPA-205): muted words, no pill or dot. */
-  starterLine: { paddingTop: space.x2, paddingBottom: space.x1 },
-  starterLineText: { color: colors.muted },
+  // The starter note's line, as the details line it stands in for (`chips/PropertyChips.tsx`). The link wraps whole.
+  starterLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  starterLineFollowed: { paddingBottom: space.x1 },
+  starterLineText: { fontSize: t.ui, lineHeight: 20, color: colors.muted },
+  // 44 tall to a thumb, and no taller on the page.
+  starterLineLink: { fontSize: t.ui, lineHeight: 20, paddingVertical: 12, marginVertical: -12 },
   // The Ask Tex starter's one button, under its first paragraph, at the text's own start.
   starterAsk: { flexDirection: "row", paddingTop: space.x3, paddingBottom: space.x2 },
   notice: {

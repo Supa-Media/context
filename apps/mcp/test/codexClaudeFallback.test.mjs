@@ -1,6 +1,6 @@
 /**
- * A Codex bot whose card says "fallback: claude" runs on Claude Code (its `claude_model:` or Sonnet, unless
- * `fallback_model:` names another) when Codex can't start, or while Codex rests after a failed or limited run. Fake values only.
+ * A Codex bot whose card says "fallback: claude" runs on Claude Code (Claude Haiku unless the card names another
+ * Claude model) when Codex can't start, or while Codex rests after a failed or limited run. Fake values only.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -42,11 +42,11 @@ test("a Codex card with fallback: claude runs Codex first and tells the runner i
   assert.ok(own.run.secrets.some((s) => s.value.includes("synthetic-codex")));
 });
 
-test("while Codex rests, the run starts Claude Code with the bot's Claude sign-in", async () => {
+test("while Codex rests, the run starts Claude Code on Claude Haiku with the bot's Claude sign-in", async () => {
   for (const fallback of ["claude", "claude-code", "claude-haiku"]) {
     const answer = await gate({ props: { fallback }, body: { fallback: true } });
     assert.equal(answer.run?.harness, "claude-code", answer.skip);
-    assert.equal(answer.run.model, fallback === "claude-haiku" ? "claude-haiku-5-5" : "claude-sonnet-5-5");
+    assert.equal(answer.run.model, "claude-haiku-5-5");
     assert.equal(answer.run.fallback, true);
     assert.equal(answer.run.backup, undefined);
     assert.ok(answer.run.secrets.some((s) => s.value.includes("synthetic-claude")));
@@ -54,9 +54,9 @@ test("while Codex rests, the run starts Claude Code with the bot's Claude sign-i
     assert.equal(answer.run.env?.CLAUDE_CODE_OAUTH_TOKEN !== undefined, true);
     assert.equal(answer.ended, 0);
   }
-  // The card may name another Claude model; a model Claude can't run does not count.
+  // The card may name another Claude model; a model Claude can't run falls back to Haiku.
   assert.equal((await gate({ props: { fallback: "claude", fallback_model: "claude-sonnet-5-5" }, body: { fallback: true } })).run.model, "claude-sonnet-5-5");
-  assert.equal((await gate({ props: { fallback: "claude", fallback_model: "gpt-5.5" }, body: { fallback: true } })).run.model, "claude-sonnet-5-5");
+  assert.equal((await gate({ props: { fallback: "claude", fallback_model: "gpt-5.5" }, body: { fallback: true } })).run.model, "claude-haiku-5-5");
 });
 
 test("when Codex can't start (runner without Codex, or no ChatGPT sign-in), the Claude fallback starts", async () => {
@@ -65,7 +65,7 @@ test("when Codex can't start (runner without Codex, or no ChatGPT sign-in), the 
   assert.equal(noCodex.run.fallback, true);
   const noSignIn = await gate({ props: { fallback: "claude" }, noChatGPT: true });
   assert.equal(noSignIn.run?.harness, "claude-code", noSignIn.skip);
-  assert.equal(noSignIn.run.model, "claude-sonnet-5-5");
+  assert.equal(noSignIn.run.model, "claude-haiku-5-5");
 });
 
 test("resting, but no Claude sign-in: Codex still runs; Codex can't start either: the Codex reason is shown", async () => {

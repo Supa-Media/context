@@ -89,14 +89,14 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // The rest of how it runs is under More settings.
-  await press(one("bot-panel-more", container));
+  // Most of these tests exercise the Settings view.
+  if (one("bot-tab-settings", container).getAttribute("aria-selected") !== "true") await press(one("bot-tab-settings", container));
   return { container, writes };
 }
 
 
 /** The Bots page over Nora's one Cloudflare bot and any notes beside it. */
-export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
+export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; chooseMany?: (path: string, changes: PropertyChanges) => Promise<string | null>; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
   render(
     createElement(BotPanelOrgProvider, { value: options.org ?? null, children: createElement(BotsPage, {
       root: "areas",
@@ -109,7 +109,7 @@ export const page = (io: BotRunIO, options: { me?: string; props?: Record<string
       me: options.me ?? "@nora",
       faceOf: () => ({ kind: "person" as const, name: "Nora" }),
       label: (owner: string) => owner,
-      chooseMany: async () => null,
+      chooseMany: options.chooseMany ?? (async () => null),
       open: () => undefined,
       run: io,
       ...(options.read === undefined ? {} : { read: options.read }),

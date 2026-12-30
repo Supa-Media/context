@@ -23,7 +23,7 @@ test("fields count as the word index weighs them: a short note named for the que
   // workspace (title 4, file name 2.5, each normalized by its own length); the shared scale must too.
   const terms = queryTerms("Bramble logo");
   assert.deepEqual(fieldWordCounts({ title: "Bramble", path: "brand/bramble.md", body: "the logo" }, terms), {
-    tf: { logo: 1 }, len: 2, title: { tf: { bramble: 1 }, len: 1 }, name: { tf: { bramble: 1 }, len: 1 },
+    tf: { logo: 1 }, len: 2, title: { tf: { bramble: 1 }, len: 1 }, name: { tf: { bramble: 1 }, len: 2 },
   });
   const brand = { key: "brand/bramble.md", wordRank: 0, words: fieldWordCounts({ title: "Bramble", path: "resources/brand/bramble.md", body: `${"colour type spacing ".repeat(40)} logo logo` }, terms) };
   const rewrite = { key: "projects/bramble-prompt-rewrite.md", wordRank: 1, words: fieldWordCounts({ title: "Bramble prompt rewrite", path: "projects/bramble-prompt-rewrite.md", body: `bramble bramble ${"prompt ".repeat(20)} logo logo` }, terms) };

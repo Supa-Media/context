@@ -23,6 +23,10 @@ export const trashTables = {
     path: v.string(),
     /** The notes' own keys (`notes/<id>.md`, `files/<id>.<ext>`). */
     keys: v.array(v.string()),
+    /** Unconfirmed keys from the mirror, kept apart from object receipts until crash recovery. */
+    mirrorKeys: v.optional(v.array(v.string())),
+    /** The object already finished. Only delayed mirror receipts remain, independent of the folder's state. */
+    mirrorOnly: v.optional(v.literal(true)),
     /** Trash names of Markdown notes, whose collaboration history is erased with them. */
     histories: v.array(v.string()),
     claimedAt: v.number(),

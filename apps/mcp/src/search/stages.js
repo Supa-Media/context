@@ -15,8 +15,7 @@
  *   filter  answerHits        a code passage found only by meaning is not offered for a prose question; a note that
  *                             could not be read is dropped; the rest in the word search's hit shape, evidence beside it
  *
- * A row ("entry") keeps each part of its score apart (`w` word, `m` meaning, `title` evidence, `r` the reranker's
- * (`rerank.js`, after the read), `prior` the path's multiplier, `used` the opens' multiplier) so the Lab shows why a note ranks; `scoreOf` adds them in the order the merge always has.
+ * A row ("entry") keeps each part of its score apart (`w` word, `m` meaning, `title` evidence, `prior` the path's multiplier, `used` the opens' multiplier) so the Lab shows why a note ranks; `scoreOf` adds them in the order the merge always has.
  */
 import { DEFAULT_RANKING, rankingOf } from "./ranking.js";
 import { leftOutOfSearch, notePrior } from "./priors.js";
@@ -26,8 +25,8 @@ import { looksLikeCode, queryLooksLikeCode } from "./codeLike.js";
 import { DEFAULT_SEARCH_SETTINGS } from "./settings.js";
 import { openWeight } from "./opens.js";
 
-/** A row's score: word part plus title evidence, plus meaning part, plus the reranker's part, times the path prior and the opens'. */
-export const scoreOf = (entry) => ((entry.w ?? 0) + (entry.title ?? 0) + (entry.m ?? 0) + (entry.r ?? 0)) * (entry.prior ?? 1) * (entry.used ?? 1);
+/** A row's score: word part plus title evidence, plus meaning part, times the path prior and the opens'. */
+export const scoreOf = (entry) => ((entry.w ?? 0) + (entry.title ?? 0) + (entry.m ?? 0)) * (entry.prior ?? 1) * (entry.used ?? 1);
 
 /** A loose word hit meaning did not find goes last; then by score; ties keep the lists' order. */
 const weakLast = (entry) => (entry.loose && entry.meaning === null ? 1 : 0);
@@ -146,14 +145,13 @@ export function answerHits(found, entries, { keyField = "key", query = undefined
       wordRank: wordRanks.get(entry.key) ?? null,
       loose: entry.word?.loose === true,
       meaningScore: entry.meaning ? entry.meaning.score : null,
-      ...(typeof entry.rerankScore === "number" ? { rerankScore: entry.rerankScore } : {}),
       ...(entry.opens ? { opens: entry.opens } : {}),
     };
     if (entry.word) {
       const { loose: _loose, ...word } = entry.word;
       out.push({ ...word, meaningOnly: false });
     } else if (entry.read) {
-      out.push({ [keyField]: entry.key, title: entry.read.title, snippets: entry.read.snippets, meaningOnly: true });
+      out.push({ [keyField]: entry.key, title: entry.read.title, snippets: entry.read.snippets, meaningOnly: true, ...(entry.read.untrusted === true ? { untrusted: true } : {}) });
     }
   }
   const added = out.filter((hit) => hit.meaningOnly).length;

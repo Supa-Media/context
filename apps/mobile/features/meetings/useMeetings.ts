@@ -7,11 +7,13 @@ import { useReachability } from "../offline/reachability";
 import { openStore } from "../offline/store";
 import { createRecorderFor, setCaptureOffline, setTranscriptionClient } from "./capture";
 import { useWriteNote } from "../console/files/useWriteNote";
-import { createConvexGateway, readNoteThrough, writeNoteWith } from "./convexGateway";
+import { useReadNote } from "../console/files/useReadNote";
+import { createConvexGateway, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
-import { meetingWorkspaceId, type RoutableContext } from "./destination";
+import { automaticDestination, meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
 import { meetings, type MeetingsSnapshot } from "./controller";
+import { UNTITLED_MEETING } from "./session";
 
 /**
  * The wiring between the controller and React.
@@ -27,7 +29,7 @@ import { meetings, type MeetingsSnapshot } from "./controller";
  * The meetings state, from anywhere.
  *
  * `useSyncExternalStore` rather than a context, because the persistent
- * recording bar has to work on screens that know nothing about this feature and
+ * recording pill has to work on screens that know nothing about this feature and
  * under layouts this feature does not own. See `controller.ts`.
  */
 export function useMeetingsSnapshot(): MeetingsSnapshot {
@@ -36,6 +38,15 @@ export function useMeetingsSnapshot(): MeetingsSnapshot {
     meetings.getSnapshot,
     meetings.getSnapshot,
   );
+}
+
+/** What one meeting on this device is called; "New meeting" until somebody names it, as its page says. `null` for no meeting here. */
+export function useMeetingName(id: string | null): string | null {
+  const read = () => {
+    const title = id === null ? undefined : meetings.getSnapshot().records.find((each) => each.session.id === id)?.session.title;
+    return title === undefined ? null : title === UNTITLED_MEETING ? "New meeting" : title;
+  };
+  return useSyncExternalStore(meetings.subscribe, read, read);
 }
 
 /**
@@ -47,18 +58,49 @@ export function useMeetingsSnapshot(): MeetingsSnapshot {
  * backgrounding, or a cold start into a running meeting: it is computed from
  * `startedAt` and the log, never accumulated by a timer that was not running.
  *
+ * One clock for everything that asks at the same pace, so the pill and the card
+ * beside it never say two different seconds.
+ *
  * It returns `0` and starts nothing when `running` is false, so a list screen
  * with no live meeting costs no timer at all.
  */
 export function useTick(running: boolean, everyMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [running, everyMs]);
+  const [now, setNow] = useState(() => clocks.get(everyMs)?.now ?? Date.now());
+  useEffect(() => (running ? listenToClock(everyMs, setNow) : undefined), [running, everyMs]);
   return running ? now : 0;
+}
+
+interface SharedClock {
+  now: number;
+  timer: ReturnType<typeof setInterval>;
+  listeners: Set<(now: number) => void>;
+}
+
+const clocks = new Map<number, SharedClock>();
+
+function listenToClock(everyMs: number, listener: (now: number) => void): () => void {
+  let clock = clocks.get(everyMs);
+  if (clock === undefined) {
+    const started: SharedClock = {
+      now: Date.now(),
+      listeners: new Set(),
+      timer: setInterval(() => {
+        started.now = Date.now();
+        started.listeners.forEach((each) => each(started.now));
+      }, everyMs),
+    };
+    clock = started;
+    clocks.set(everyMs, clock);
+  }
+  const { listeners, timer, now } = clock;
+  listeners.add(listener);
+  listener(now);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size > 0) return;
+    clearInterval(timer);
+    clocks.delete(everyMs);
+  };
 }
 
 /**
@@ -92,7 +134,7 @@ export function platformFor(): "ios" | "android" | "web" {
  * **Where it is called is the whole of this hook.** It used to live in
  * `useMeetingsSetup`, which is mounted in `app/(app)/meetings/_layout.tsx` — the
  * layout that unmounts the moment somebody leaves `/meetings/*`, while
- * `RecordingBar` is mounted a level up precisely because a recording outlives
+ * `RecordingPill` is mounted a level up precisely because a recording outlives
  * those screens. So the install was wired to the half that does not: leave the
  * section mid-meeting and from the next chunk on `resolveTranscriber()` answered
  * `null`, and audio was recorded, base64-ed, deleted and thrown away while the
@@ -228,9 +270,9 @@ export function useMeetingsSetup(
   const reachability = useReachability();
   const snapshot = useMeetingsSnapshot();
 
-  const convex = useConvex();
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
+  const readNote = useReadNote();
 
   /*
     The list, where the gateway can read it at call time. A ref rather than a
@@ -276,34 +318,20 @@ export function useMeetingsSetup(
       meetingsWriterFor(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
-          readNote: readNoteThrough(convex as never),
+          readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, convex, writeNote, resolveWorkspaceId],
+    [options.gateway, readNote, writeNote, resolveWorkspaceId],
   );
 
-  /*
-    The recorder is built before the controller is configured, and building it
-    can take a turn of the event loop.
-
-    Only one platform needs that: inside the desktop shell, what this machine
-    can capture is *asked* over the bridge, and no screen may claim a capability
-    the shell did not report. Everywhere else `createRecorderFor` resolves with
-    exactly what `createRecorder` returned, so a phone and a browser are
-    unchanged but for the microtask.
-
-    `cancelled` is not tidiness. The effect re-runs on a context switch and on a
-    sign-out, and a probe that answered after one of those would configure the
-    controller for the workspace somebody just left — which is the one thing
-    `configure` must never be told twice about, since it is what decides whose
-    meetings are on this device.
-  */
+  // Bind the SDK to this workspace. An async capability probe can finish
+  // after sign-out or a workspace switch, so discard stale answers.
   useEffect(() => {
     if (workspaceId === null) return;
     let cancelled = false;
     void (async () => {
-      const recorder = await createRecorderFor(platformFor());
+      const recorder = await createRecorderFor(workspaceId);
       if (cancelled) return;
       await meetings.configure({
         workspaceId,
@@ -312,6 +340,10 @@ export function useMeetingsSetup(
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
         selfName: () => ownName(directory.current),
+        defaultDestination: () => {
+          const choice = automaticDestination({ contexts: directory.current });
+          return choice.kind === "destination" ? choice.destination : null;
+        },
       });
     })();
     return () => {
@@ -333,7 +365,7 @@ export function useMeetingsSetup(
 
     The recorder reads it to decide whether a chunk goes out now or waits in
     the spool (`capture/connectivity.ts` says why it must not simply send), and
-    the controller's snapshot is what the recording bar and the meeting screens
+    the controller's snapshot is what the recording pill and the meeting's page
     read to say that audio is being kept on this phone. Coming back online
     starts a drain of whatever was kept — the same trigger the offline layer
     uses for its own queues (`features/offline/useBackgroundDrain.ts`).

@@ -17,7 +17,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHRASE_BONUS, TITLE_WEIGHT, evidenceBonus, fileStem, hasPhrase, queryTerms, titleCoverage, unmarked } from "../src/search/evidence.js";
+import { PHRASE_BONUS, TITLE_WEIGHT, evidenceBonus, hasPhrase, queryTerms, titleCoverage, unmarked } from "../src/search/evidence.js";
+import { noteName } from "../src/search/noteName.js";
 import { DEFAULT_RANKING } from "../src/search/ranking.js";
 
 test("terms are the query's words in lowercase, without the one- and two-letter ones, once each", () => {
@@ -39,16 +40,17 @@ test("a word and its other forms count as one: positioning holds position, start
 });
 
 test("short words are not terms: a query of them has no coverage and no phrase", () => {
-  const hit = { key: "a/of.md", title: "Of a" };
+  const hit = { key: "x.md", title: "Of a" };
   assert.equal(titleCoverage("a of", hit), 0);
   assert.equal(evidenceBonus("a of", hit), 0);
 });
 
-test("a file name is the last path segment without its .md, so a folder name is not a file name", () => {
-  assert.equal(fileStem("@x/plans/2027-plan.md"), "2027-plan");
-  assert.equal(fileStem("notes/a.MD"), "a");
-  assert.equal(fileStem("no-extension"), "no-extension");
-  // A folder called "workers" is not in the file name, so the title is the only holder of "workers".
+test("a note's name is its folder's and its file's, never the workspace's or a folder further up", () => {
+  assert.equal(noteName("@x/plans/2027-plan.md"), "plans 2027-plan");
+  assert.equal(noteName("notes/a.MD"), "notes a");
+  assert.equal(noteName("@x/renewal.md"), "renewal");
+  assert.equal(noteName("no-extension"), "no-extension");
+  assert.equal(titleCoverage("company creed", { key: "policies/company/creed.md", title: "Creed for writing" }), 1);
   assert.equal(titleCoverage("workers", { key: "workers/comp/index.md", title: "Index" }), 0);
 });
 
@@ -103,4 +105,12 @@ test("no query is no bonus, whatever the hit holds", () => {
 test("the title weight is a fifth of a rank-0 hit and the phrase bonus half of one", () => {
   assert.equal(TITLE_WEIGHT, 1 / 305);
   assert.equal(PHRASE_BONUS, 1 / 122);
+});
+
+test("a project's note is named by its folder, and another note there only beside a word of its own", () => {
+  assert.equal(titleCoverage("instant pages project", { key: "projects/instant-pages/about.md", title: "Reopen saved project pages safely" }), 1);
+  assert.equal(titleCoverage("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), 0, "every note there holds the folder's name: it is no evidence alone");
+  assert.equal(titleCoverage("instant pages brief", { key: "projects/instant-pages/brief.md", title: "Overview" }), 1);
+  assert.equal(hasPhrase("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), false);
+  assert.equal(hasPhrase("instant pages", { key: "projects/instant-pages/about.md", title: "Reopen saved pages safely" }), true);
 });

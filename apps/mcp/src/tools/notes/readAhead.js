@@ -14,6 +14,11 @@ export function keepRead(store, path, read) {
   return read;
 }
 
+/** For a send that ended before it took its read: the next call on this store must not be handed it. */
+export function dropRead(store) {
+  if (store?.[READ]) store[READ] = null;
+}
+
 /** What was read at `path`, once, or null. */
 export function takeRead(store, path) {
   const held = store?.[READ] ?? null;

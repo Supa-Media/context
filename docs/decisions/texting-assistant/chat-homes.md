@@ -32,6 +32,7 @@ Tests: `apps/convex/__tests__/chatNotesSealed.test.ts` (Sayo's CEO and staff cha
 - **Least privilege.** When anyone in the chat has no account, the reach is empty, because nothing can say what that person may read.
 - **The home is the default, and the memory.** A call with no `context` reaches the home. Reach narrows what Tex may use beyond the home. It never decides who may open the home, which names every account in it to edit.
 - **Every turn runs the same way.** A tag, a routine's run, a check-in and a job's report all get the chat's home plus its reach. An empty reach means the home alone, never a refusal. A command is never given by someone with no account.
+- **A sender may be an Apple ID email** (2026-12-25). iMessage sends some people's group texts from their email, and those were refused, so Tex never heard them. The email answers for the one account that has confirmed it, as a number does, so its sender can do here what they can from their number. An address no account confirmed, or two hold, is nobody's: its sender is a guest. **Matched only when the turn's request says Tex's `fd.groupEmailSenders` is on** (`emailSenders`, Urkel 2026-12-25): without it every email in the chat, a member's included, is a guest's, so the setting off stops all matching with no revert. Tex passes an email only from iMessage, because an SMS can name any address as its sender. Tests: "somebody texting from an email they confirmed is themselves" and "an email that is not confirmed, or that two accounts hold, is nobody's" (`textGroupHomeOnly.test.ts`).
 - **Usage goes to whoever sent.** A tagger with no account is metered under their number. The sponsor's grant pays.
 
 ## Tex never holds the home
@@ -68,7 +69,7 @@ The messaging app's member list says who is in a chat. Tex sends it to Context w
 - The row keeps keyed hashes and times, never a number or an email, and answers are counts.
 - `look: true` answers what a list would change and changes nothing.
 
-The switch is `tex.group-roster`, on by default. Tex's side sends the lists, so turn the switch off if Tex is rolled back to a version that sends none.
+Launched for everyone on 2026-12-26 and its switch, `tex.group-roster`, removed (SUPA-483). Tex's side sends the lists, so if Tex is rolled back to a version that sends none, revert that removal and turn the switch off: a kept list that is never read again would go on deciding.
 
 ## Names
 

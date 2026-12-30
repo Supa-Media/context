@@ -36,7 +36,9 @@
  * `canSee` still filters every result before it leaves.
  */
 
+import { CODE_RESULT_TAG, isCodeResult } from "../../privacy/strangerNotes.js";
 import { extractFields } from "../indexer.js";
+import { fileNameOf, noteName } from "../noteName.js";
 
 /**
  * Characters per chunk, and the overlap between them.
@@ -78,7 +80,7 @@ export function chunkText(text, size = CHUNK_CHARS, overlap = CHUNK_OVERLAP) {
  * @param {{version: string, uploaded: string|null, visibility: "private"|"team", content: string}} note
  * @returns {{note: object, chunks: object[]}}
  */
-export function projectNote(path, note) {
+export function projectNote(path, note, { folderNames = false } = {}) {
   const { version, uploaded = null, visibility, content } = note;
   const fields = extractFields(path, content);
 
@@ -87,11 +89,15 @@ export function projectNote(path, note) {
   // hit deep in a long note still carry the note's title into the ranking, and
   // costs a few hundred bytes per chunk to do it.
   const bodies = chunkText(fields.body);
-  const tags = fields.tags.join(" ");
+  // A saved code result is a stranger's words, and a row of the index is all some answers see of it: the tag says so on
+  // every chunk, wherever the note is moved and whatever it is called (`privacy/strangerNotes.js`).
+  const tags = [...fields.tags, ...(isCodeResult(path, content) ? [CODE_RESULT_TAG] : [])].join(" ");
   // The file's own name is a heading too, so "llc formation" finds `llc-formation.md` whose first heading says
   // something else (the search revamp, 2026-11-04). The title is the first heading where there is one; the name
-  // is otherwise nowhere in the index, since `path` is UNINDEXED.
-  const name = fileNameWords(path);
+  // is otherwise nowhere in the index, since `path` is UNINDEXED. With `folderNames`, a note goes by its
+  // folder's name too (`noteName.js`): only for an index that projects a moved note again, as the workspace object's
+  // does. The search database rewrites a moved note's path alone (`follow.js`), so it would keep the old folder's name.
+  const name = folderNames ? noteName(path) : fileNameOf(path);
   const headings = name && name !== fields.title ? [name, fields.headings].filter(Boolean).join("\n") : fields.headings;
 
   const chunks = bodies.map((body, ord) => ({
@@ -115,13 +121,6 @@ export function projectNote(path, note) {
     },
     chunks,
   };
-}
-
-/** A note's file name without its extensions (`.md`, `.page.md`, `.excalidraw.md`), or `""`. */
-export function fileNameWords(path) {
-  if (typeof path !== "string") return "";
-  const base = path.slice(path.lastIndexOf("/") + 1);
-  return base.replace(/(\.(page|excalidraw))?\.md$/i, "");
 }
 
 /** The FTS table a visibility's rows live in. */
