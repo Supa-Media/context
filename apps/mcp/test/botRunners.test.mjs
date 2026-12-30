@@ -214,6 +214,9 @@ test("five of a bot's runs land on five computers, though the first has room for
   assert.deepEqual([...went].sort(), ids);
 });
 
+/** The health readings on the one `tex_bot_runners` line, as someone reading the log sees them. */
+const loggedHealth = (lines) => lines.map((line) => JSON.parse(line)).find(({ event }) => event === "tex_bot_runners").runners[0].health;
+
 test("a computer's health readings carry units and times, and missing or stale readings are not healthy", async () => {
   const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
   const now = s.m.now();
@@ -233,7 +236,10 @@ test("a computer's health readings carry units and times, and missing or stale r
       },
     },
   });
-  const fresh = byId(await s.runners())["computer:mac_a"].health;
+  const { answer, lines } = await logged(() => s.ask());
+  const fresh = byId(answer.structuredContent.runners)["computer:mac_a"].health;
+  const said = loggedHealth(lines);
+  assert.deepEqual(said, { state: "fresh", sampledAtMs: now, receivedAtMs: now, cpuPercent: 12.5, memory: { totalMiB: 8192, availableMiB: 4200, usedPercent: 48.73 }, rootDisk: { totalMiB: 51200, availableMiB: null, usedPercent: null }, processes: 1 });
   assert.equal(fresh.state, "fresh");
   assert.equal(fresh.units.processRss, "MiB");
   assert.deepEqual(fresh.cpu, { available: true, percent: 12.5 });
@@ -242,7 +248,17 @@ test("a computer's health readings carry units and times, and missing or stale r
   assert.equal(fresh.rootDisk.available, true);
   assert.equal(fresh.processes.items[0].rssMiB, 512);
   s.m.clock.at += 90_001;
-  const stale = byId(await s.runners())["computer:mac_a"].health;
+  const later = await logged(() => s.ask());
+  const stale = byId(later.answer.structuredContent.runners)["computer:mac_a"].health;
   assert.equal(stale.state, "stale");
   assert.equal(stale.cpu.percent, null);
+  const old = loggedHealth(later.lines);
+  assert.deepEqual([old.state, old.sampledAtMs, old.cpuPercent, old.memory.usedPercent, old.processes], ["stale", now, null, null, null], "an old reading is never logged as a current one");
+  assert.ok(![...lines, ...later.lines].join("\n").includes("4242"), "no process is named in the log");
+});
+
+test("a computer that never sent health readings logs none", async () => {
+  const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
+  const { lines } = await logged(() => s.ask());
+  assert.equal(loggedHealth(lines), null);
 });
