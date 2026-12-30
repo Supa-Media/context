@@ -241,6 +241,8 @@ describe("a cell whose table changes under it", () => {
 
   test.each([
     ["an edit to another cell", "A1|yes no", 9, "A2", "A2!", "A1|yes no", 9],
+    ["words put after it, past a `|` just typed,", "A1|yes no", 6, "no", "no more", "A1\\|yes no more", 7],
+    ["words put before it with a `|` just typed", "A1|yes no", 6, "A1", "X A1", "X A1\\|yes no", 9],
     ["words put before the caret by somebody else", "A1 hello", 8, "A1", "X A1", "X A1 hello", 10],
   ])("%s leaves the caret beside the characters it was beside", (_name, typed, caret, words, insert, shown, after) => {
     const doc = `top\n\n${A}\nend\n`;

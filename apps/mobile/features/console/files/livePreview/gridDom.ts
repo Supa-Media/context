@@ -340,15 +340,20 @@ export function followNote(view: EditorView, wrap: HTMLElement, cell: HTMLElemen
   if (drawn === undefined || span === null) return;
   const source = drawn.dialect.cellSource(view.state, span);
   const shown = cell.textContent ?? "";
-  // The same words, though the note writes a typed `|` as `\|`: nothing changed, and the caret is where it should be.
-  if (shown.trim() === source.trim() || (drawn.dialect.formats && encodeCellInput(shown) === source)) return;
+  // What is typed as `|` is `\|` in the note, so the two are compared, and the caret is counted, as the note has it.
+  const { formats } = drawn.dialect;
+  const written = formats ? encodeCellInput(shown) : shown;
+  if (shown.trim() === source.trim() || written === source) return;
   const caret = cellSelection(cell);
   paintSource(cell, source, drawn.dialect.cellHighlights?.(view.state, span) ?? []);
   if (caret === null) return;
   // Kept beside the characters it was beside: text that came or went before it moves it along.
   let same = 0;
-  while (same < Math.min(shown.length, source.length) && shown[same] === source[same]) same += 1;
-  const place = (at: number) => (at <= same ? at : Math.max(same, at + source.length - shown.length));
+  while (same < Math.min(written.length, source.length) && written[same] === source[same]) same += 1;
+  const place = (offset: number) => {
+    const at = formats ? encodeCellInput(`${shown.slice(0, offset)}.`).length - 1 : offset;
+    return at <= same ? at : Math.max(same, at + source.length - written.length);
+  };
   selectInCell(cell, place(caret.from), place(caret.to));
 }
 
