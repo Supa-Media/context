@@ -1,0 +1,523 @@
+import { untitledName } from "@app/console/files/untitled";
+import { useWrites } from "./writes";
+import { ensureMarkdown } from "@app/console/files/paths";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ThemeProvider } from "@app/design/theme";
+import { ConsoleFrame } from "@app/console/ConsoleFrame";
+import { BrowsePane } from "@app/console/panes/BrowsePane";
+import { useVisitorConsoleData } from "@app/home/useVisitorConsoleData";
+import { useStaticFileBrowser } from "@app/console/files/useDemoFileBrowser";
+import { setHomeView } from "@app/console/home/homeView";
+import { editorReducer, emptyEditor } from "@app/console/files/editor";
+import { knownNotePaths } from "@app/console/files/paths";
+import { localFiles } from "../web/adapter.mjs";
+import "./local.css";
+const empty = {
+  listings: {},
+  notes: Object.create(null),
+  defaultExpanded: [],
+  defaultSelection: null,
+  readOnlyReason: "This copy is read-only.",
+};
+const noop = () => {};
+const router = {
+  push: noop,
+  replace: noop,
+  setParams: noop,
+  back: noop,
+  canGoBack: () => false,
+};
+const params = {
+  openSettingsSection: null,
+  checkoutReturn: null,
+  connectAgent: null,
+};
+setHomeView("folders");
+function Workspace({ ws, request, guard }) {
+  const api = useMemo(
+    () =>
+      localFiles(
+        (command) => request("execute", { id: ws.id, command }),
+        ws.id,
+      ),
+    [ws.id, request],
+  );
+  const base = useStaticFileBrowser(empty, ws.id);
+  const [listings, setListings] = useState(Object.create(null));
+  const [selected, setSelected] = useState({ path: null, editor: emptyEditor });
+  const [expanded, setExpanded] = useState(new Set());
+  const [notice, say] = useState("");
+  const { attach, setDraft, save, send } = useWrites(
+    ws,
+    request,
+    setSelected,
+    say,
+    guard,
+  );
+  const generation = useRef(0);
+  const pages = useMemo(() => new Map(), [api]);
+  const list = useCallback(
+    (path) => {
+      if (!pages.has(path))
+        pages.set(
+          path,
+          api
+            .listFiles({ workspaceId: ws.id, path })
+            .then((page) => {
+              page.entries = page.entries.map((e) => ({
+                ...e,
+                readOnly: false,
+              }));
+              setListings((old) =>
+                Object.assign(Object.create(null), old, { [path]: page }),
+              );
+              return page;
+            })
+            .catch((e) => {
+              pages.delete(path);
+              throw e;
+            }),
+        );
+      return pages.get(path);
+    },
+    [api, pages, ws],
+  );
+  const ensureListing = useCallback(
+    (path) => {
+      list(path).catch(() => say("Couldn’t load this folder."));
+    },
+    [list],
+  );
+  useEffect(() => ensureListing(""), [ensureListing]);
+  const deselect = useCallback(() => {
+    if (guard.current) return false;
+    attach(null);
+    generation.current++;
+    setSelected({ path: null, editor: emptyEditor });
+    setHomeView("folders");
+    return true;
+  }, []);
+  const select = useCallback(
+    (path) => {
+      if (guard.current) {
+        save();
+        return false;
+      }
+      if (!path) return deselect();
+      const ticket = ++generation.current;
+      say("Opening…");
+      (async () => {
+        const dirs = path.split("/");
+        dirs.pop();
+        const ancestors = dirs.map((_, i) => dirs.slice(0, i + 1).join("/"));
+        const page = await list(dirs.join("/"));
+        const entry = page.entries.find((e) => e.path === path);
+        if (!entry) throw Error();
+        let editor = emptyEditor,
+          opened = null;
+        if (entry.kind === "folder") await list(path);
+        else {
+          const note = await api.readNote({ workspaceId: ws.id, path });
+          if (!note) throw Error();
+          opened = note;
+          editor = editorReducer(emptyEditor, {
+            type: "opened",
+            note: { ...note, readOnly: !ws.editable },
+          });
+        }
+        if (ticket !== generation.current || guard.current) return;
+        attach(opened);
+        ancestors.forEach(ensureListing);
+        setExpanded((prev) => new Set([...prev, ...ancestors]));
+        setSelected({ path, editor });
+        say("");
+      })().catch(() => {
+        if (ticket === generation.current) say("Couldn’t open this item.");
+      });
+      return true;
+    },
+    [api, deselect, list, ws, ensureListing],
+  );
+  const toggleFolder = useCallback(
+    (path) => {
+      ensureListing(path);
+      setExpanded((old) => {
+        const n = new Set(old);
+        if (n.has(path)) n.delete(path);
+        else n.add(path);
+        return n;
+      });
+    },
+    [ensureListing],
+  );
+  const search = useCallback(
+    async (text, prefix) => {
+      const rows = await api.search({ workspaceId: ws.id, text });
+      return {
+        hits: rows
+          .filter((r) => !prefix || r.path.startsWith(prefix))
+          .map((r) => ({ path: r.path, title: r.name, snippets: [] })),
+        indexMissing: false,
+        indexIncomplete: false,
+        reducedRecall: false,
+        reducedRecallNotes: [],
+      };
+    },
+    [api, ws],
+  );
+  const links = useMemo(() => knownNotePaths(listings), [listings]);
+  const make = async (folder, name, kind = "note") => {
+    if (guard.current || !ws.editable) return;
+    try {
+      let parent;
+      if (folder) {
+        parent = (await api.resolve(folder))?.id;
+        if (!parent) throw Error();
+      }
+      const node = await send({
+        op: "create",
+        parent,
+        kind,
+        name: kind === "note" ? ensureMarkdown(name) : name,
+        private: !folder,
+        markdown: kind === "note" ? "" : undefined,
+      });
+      pages.delete(folder);
+      await list(folder);
+      select(node.path);
+    } catch {
+      say("Couldn’t create this item. Check the name and try again.");
+    }
+  };
+  const reshape = async (path, name, destination) => {
+    if (!ws.editable || guard.current) return;
+    try {
+      const node = await api.resolve(path);
+      if (!node) throw Error();
+      const parent = destination ? (await api.resolve(destination))?.id : null;
+      if (destination && !parent) throw Error();
+      const expected =
+        path === selected.path && selected.editor.etag
+          ? Number(selected.editor.etag.split("-").pop())
+          : node.version;
+      const moved = await send({
+        op: "move",
+        id: node.id,
+        expected,
+        parent,
+        name: node.kind === "note" ? ensureMarkdown(name) : name,
+      });
+      const target =
+        selected.path === path || selected.path?.startsWith(path + "/")
+          ? moved.path + selected.path.slice(path.length)
+          : moved.path;
+      pages.clear();
+      api.invalidate();
+      setListings(Object.create(null));
+      setExpanded(new Set());
+      await list("");
+      select(target);
+    } catch {
+      say("Couldn’t move this item. Check for a duplicate name or reload.");
+    }
+  };
+  const unsupported = () =>
+    say("This action is unavailable in the device prototype.");
+  const files = {
+    ...base,
+    rename: (path, name) =>
+      reshape(path, name, path.split("/").slice(0, -1).join("/")),
+    move: (path, destination) =>
+      reshape(path, path.split("/").pop(), destination),
+    archive: unsupported,
+    destroy: unsupported,
+    archiveMany: unsupported,
+    destroyMany: unsupported,
+    createDrawing: unsupported,
+    duplicate: unsupported,
+    copy: unsupported,
+    cut: unsupported,
+    paste: unsupported,
+    copyTo: unsupported,
+    moveMany: unsupported,
+    copyManyTo: unsupported,
+    canEdit: ws.editable,
+    readOnlyReason: ws.editable ? undefined : base.readOnlyReason,
+    setDraft,
+    save,
+    flushAutosave: () => {
+      if (guard.current) save();
+      return guard.current;
+    },
+    createNote: make,
+    createFolder: (folder, name) => make(folder, name, "folder"),
+    createUntitled: (folder, kind) =>
+      kind === "note"
+        ? make(folder, untitledName(listings, folder, "note", new Date()))
+        : say("Only Markdown notes are available locally."),
+    listings,
+    expanded,
+    select,
+    deselect,
+    selectedPath: selected.path,
+    editor: selected.editor,
+    loading: !listings[""],
+    toggleFolder,
+    collapseAll: () => setExpanded(new Set()),
+    ensureListing,
+    linkPaths: links,
+    search,
+    openSearchResult: noop,
+    readRaw: async (path) => api.readNote({ workspaceId: ws.id, path }),
+  };
+  const ctx = {
+    id: ws.id,
+    slug:
+      ws.id === "supa"
+        ? "supa"
+        : ws.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "local",
+    displayName: ws.name,
+    role: "owner",
+    kind: "shared",
+    status: "ok",
+  };
+  const data = useVisitorConsoleData(
+    files,
+    {
+      signedIn: false,
+      signIn: noop,
+      openApp: noop,
+      linkFor: () => null,
+      copy: async () => false,
+    },
+    null,
+    undefined,
+    null,
+    ctx,
+  );
+  data.visitor = {};
+  data.viewer = { name: "Local", detail: "On this device", initial: "L" };
+  data.endpoint = "";
+  const route = useMemo(
+    () => ({
+      kind: "context",
+      slug:
+        ws.id === "supa"
+          ? "supa"
+          : ws.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "local",
+      view: "browse",
+    }),
+    [ws],
+  );
+  return (
+    <>
+      <div id="note-status" role="status">
+        {notice}
+      </div>
+      <ConsoleFrame data={data} route={route} router={router} params={params}>
+        <BrowsePane data={data} />
+      </ConsoleFrame>
+    </>
+  );
+}
+function App() {
+  const guard = useRef(false);
+  const [session, setSession] = useState(null);
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [code, setCode] = useState("");
+  const request = useMemo(() => {
+    if (!session) return null;
+    return session.request;
+  }, [session]);
+  const refresh = async (request, id) => {
+    const { owner, spaces } = await request("catalog", {});
+    const ws = spaces.find((x) => x.id === id) || spaces[0];
+    setSession({ owner, spaces, ws, request });
+    setAdding(false);
+    setError("");
+  };
+  const login = async (e) => {
+    e.preventDefault();
+    const token = e.target.elements.token.value.trim();
+    e.target.reset();
+    const call = async (op, args) => {
+      const r = await fetch("/" + op, {
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        credentials: "omit",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(args),
+      });
+      if (r.status === 401 && op !== "catalog") location.reload();
+      if (!r.ok)
+        throw Object.assign(Error("Request unavailable"), { status: r.status });
+      const data = await r.json();
+      return op === "execute" ? data.result : data;
+    };
+    try {
+      await refresh(call, "supa");
+    } catch {
+      setError("Check the access code and try again.");
+    }
+  };
+  useEffect(() => {
+    if (!session || session.owner) return;
+    let live = true;
+    const check = () =>
+      request("catalog", {}).catch(() => {
+        if (live) location.reload();
+      });
+    const timer = setInterval(check, 2000);
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [session]);
+  if (!session)
+    return (
+      <section className="local login">
+        <form onSubmit={login}>
+          <small>Context · On this device</small>
+          <h1>Open a workspace</h1>
+          <label>
+            Local access code
+            <input name="token" type="password" autoComplete="off" required />
+          </label>
+          <button>Open workspace</button>
+          <p role="alert">{error}</p>
+        </form>
+      </section>
+    );
+  const { owner, spaces, ws } = session;
+  const create = async (e) => {
+    if (guard.current) {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    try {
+      const { id } = await request("create", {
+        name: e.target.elements.workspace.value,
+      });
+      setCode("");
+      await refresh(request, id);
+    } catch {
+      setError("Choose a unique name and check the device is available.");
+    }
+  };
+  const access = async () => {
+    try {
+      const { code } = await request("access", {
+        id: ws.id,
+        allow: !ws.online,
+      });
+      setCode(code || "");
+      await refresh(request, ws.id);
+    } catch {
+      setError("Couldn’t change access. Check the device and try again.");
+    }
+  };
+  return (
+    <>
+      <div className="local bar">
+        <select
+          aria-label="Device workspaces"
+          value={ws.id}
+          onChange={(e) => {
+            if (guard.current) return;
+            setCode("");
+            setAdding(false);
+            setError("");
+            setSession({
+              ...session,
+              ws: spaces.find((x) => x.id === e.target.value),
+            });
+          }}
+        >
+          {spaces.map((w) => (
+            <option value={w.id} key={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <span>
+          {ws.online ? "Reader access on · local test" : "This device only"}
+        </span>
+        {owner && (
+          <button
+            onClick={() => {
+              setAdding(!adding);
+              setError("");
+            }}
+          >
+            ＋ New workspace
+          </button>
+        )}
+        {ws.canShare && (
+          <button onClick={access}>
+            {ws.online ? "Turn off access" : "Enable test reader"}
+          </button>
+        )}
+        <button
+          className="lock"
+          onClick={() => {
+            if (!guard.current) location.reload();
+            else setError("Finish saving before locking.");
+          }}
+        >
+          Lock
+        </button>
+      </div>
+      {adding && (
+        <form className="local bar" onSubmit={create}>
+          <input
+            aria-label="Workspace name"
+            autoFocus
+            name="workspace"
+            maxLength={48}
+            required
+            placeholder="Workspace name"
+          />
+          <button>Create on this device</button>
+          <button type="button" onClick={() => setAdding(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {code && (
+        <div className="local bar">
+          Full read access to this workspace only. Use in another local tab.
+          <input aria-label="Reader code" readOnly value={code} />
+          <button onClick={() => setCode("")}>Hide code</button>
+        </div>
+      )}
+      {error && <div role="alert">{error}</div>}
+      <div className="console">
+        <Workspace key={ws.id} ws={ws} request={request} guard={guard} />
+      </div>
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(
+  <SafeAreaProvider>
+    <ThemeProvider scheme="light">
+      <App />
+    </ThemeProvider>
+  </SafeAreaProvider>,
+);

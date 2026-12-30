@@ -87,5 +87,12 @@ export function localFiles(execute, workspaceId = "local") {
     check(id);
     return (await execute({ op: "query", text, properties })).map(entry);
   }
-  return { listFiles, readNote, readNotes, search };
+  return {
+    listFiles,
+    readNote,
+    readNotes,
+    search,
+    resolve,
+    invalidate: () => nodes.clear(),
+  };
 }
