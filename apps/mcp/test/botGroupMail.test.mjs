@@ -148,7 +148,7 @@ test("a group note takes tex as a recipient only once tex has joined its mail, a
   const addTex = await send(store, { path: GROUP, mail: { add: ["tex"] } });
   assert.equal(addTex.isError, true);
   assert.match(said(addTex), /tex is no bot with a card here/);
-  const joinedNote = withMail(await text(GROUP), { from: "tex", app: "Texts · @shyoh", kind: "joined", at: "2026-12-24T15:01:46.710Z" });
+  const joinedNote = withMail(await text(GROUP), { from: "tex", app: "Texts · @riverfixture", kind: "joined", at: "2026-12-24T15:01:46.710Z" });
   await put(GROUP, joinedNote);
   // Tex is not a member, but once it has joined the note's mail a line may go to it, as in any note.
   const joined = await send(store, { path: GROUP, mail: { text: "For Tex.", to: "tex", topic: "For Tex", used: 1 } });
