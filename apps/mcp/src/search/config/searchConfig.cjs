@@ -42,9 +42,8 @@ const SEARCH_SETTINGS_BOUNDS = Object.freeze({
   rerankTop: { min: 2, max: 50, integer: true },
   rerankWeight: { min: 0, max: 5, integer: false },
   rerankChars: { min: 100, max: 2000, integer: true },
-  readLate: { min: 0, max: 1, integer: true },
   leadChars: { min: 0, max: 2000, integer: true },
-  waitAfterMeaning: { min: 0, max: 5000, integer: true },
+  rerankWait: { min: 0, max: 5000, integer: true },
   sharedWords: { min: 0, max: 2, integer: true },
   workspaceWeight: { min: 0, max: 1, integer: false },
   openMine: { min: 0, max: 5, integer: false },
@@ -68,11 +67,10 @@ const SETTINGS_OF = Object.freeze({
   opens: Object.freeze(["openMine", "openPeople", "openAi"]),
   budget: Object.freeze(["extraNotes", "looseReads"]),
   snippets: Object.freeze(["snippetChars"]),
-  rerankWords: Object.freeze(["rerankTop", "rerankChars", "waitAfterMeaning"]),
-  rerank: Object.freeze(["rerankTop", "rerankWeight", "rerankChars", "readLate", "leadChars"]),
+  rerank: Object.freeze(["rerankTop", "rerankWeight", "rerankChars", "leadChars", "rerankWait"]),
   code: Object.freeze([]),
   answer: Object.freeze([]),
-  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "mineBoostFactor", "staffMineBoostFactor", "askerFirstPerson", "logPrior", "inboxPrior", "rerankWeight", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
+  fuse: Object.freeze(["hits", "rrfK", "loosePenalty", "titleWeight", "phraseBonus", "snippetPhraseBonus", "meaningFloor", "looseReads", "boostFactor", "mineBoostFactor", "staffMineBoostFactor", "askerFirstPerson", "logPrior", "inboxPrior", "sharedWords", "workspaceWeight", "openMine", "openPeople", "openAi"]),
 });
 
 /** The steps every search needs, which a draft may not turn off: the others are passed over when off (`config/nodes.js`). */
@@ -82,8 +80,7 @@ const NODE_KEYS = Object.freeze(["id", "label", "goal", "on", "model", "kind", "
 const EDGE_KEYS = Object.freeze(["from", "to", "mode", "when"]);
 /**
  * Search's wires wait (each step runs on the output of the ones before it, left to right), or a step uses another: it
- * calls it for one part of its work, as Words hands each workspace's hits to "Rerank word hits" the moment that
- * workspace answers (Dev2, 2026-11-21).
+ * calls it for one part of its work. No step on main uses another today.
  */
 const MODES = Object.freeze(["wait", "uses"]);
 

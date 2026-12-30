@@ -134,6 +134,10 @@ Moved to [A workspace object keeps its own word index](./search/object-word-inde
 
 Moved to [A workspace object keeps its own meaning index](./search/object-meaning-index.md).
 
+### The finished list is read once more, by path, title and opening (2026-12-30)
+
+Moved to [The finished list is read once more](./search/reread.md).
+
 ### Days, whole lines, and the pinned workspace (2026-11-05)
 
 Moved to [Days, whole lines, and the pinned workspace](./search/dates-and-lines.md).
