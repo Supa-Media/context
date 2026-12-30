@@ -25,6 +25,7 @@ import { noteVersions, supported as collaborationSupported } from "@context/coll
 import { pageToNote, notePathForPage } from "../../../../packages/shared/src/pages/toNote.cjs";
 import { freeName } from "../../../../packages/shared/src/freeName.cjs";
 import { recordChange } from "../activity/record.js";
+import { copyProblem } from "../apps/notes.js";
 import { readForwarding } from "../forwarding.js";
 import { linkBook, withAreasFollowed, withoutLinkRepairs } from "../moves/followedLinks.js";
 import { isPagePath } from "../pages.js";
@@ -34,7 +35,6 @@ import { listVisibleNoteKeys } from "../notes/visibleKeys.js";
 import { clearExactVisibilityIfAbsent } from "../moves/objects.js";
 import { archiveRoot, archiveRoots } from "../privacy/engine.js";
 import { persistExactVisibility } from "../privacy/state.js";
-import { projectIdIn } from "../projects/projectPaths.js";
 import { namesOf } from "../search/shards/listing.js";
 import { factJobs } from "../tree/facts.js";
 import { toolMoveNote } from "./moves/note.js";
@@ -165,8 +165,8 @@ async function convertOne(run, path) {
   const page = await run.open(path);
   if (page.missing || (page.path !== undefined && page.path !== path)) return left("not found");
   if (page.error) return left(page.error);
-  // The copy would hold the id too, and a project has one note.
-  if (projectIdIn(page.text) !== null) return left("it is a project's own note, and its copy would hold the same id");
+  const single = copyProblem(page.text);
+  if (single !== null) return left(single);
 
   // A copy that is this page, or that this page was already made from by a run that stopped before the move.
   const halfDone = (text) => sameButForRepairs(run, pageToNote(text).text, page.text, path, path);
