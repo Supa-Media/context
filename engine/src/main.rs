@@ -178,10 +178,11 @@ fn run(args: &[String]) -> Reply {
             }
         }
         [dir, action, path] if action == "import" || action == "export" => {
-            let result = Engine::open(dir).and_then(|mut engine| match action.as_str() {
-                "import" => engine.import_from(Path::new(path)),
-                _ => engine.export_to(Path::new(path)),
-            });
+            let result = if action == "import" {
+                Engine::open(dir).and_then(|mut engine| engine.import_from(Path::new(path)))
+            } else {
+                Engine::open_read_only(dir).and_then(|mut engine| engine.export_to(Path::new(path)))
+            };
             match result {
                 Ok(value) => (200, json!({"ok":true,"result":value})),
                 Err(err) => engine_error(err),

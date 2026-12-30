@@ -105,6 +105,18 @@ pub struct Engine {
     db: Connection,
 }
 impl Engine {
+    /// Export must never initialize an empty workspace on a mistyped path.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let db = Connection::open_with_flags(
+            path.as_ref().join("workspace.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 1 {
+            return Err(Error::Invalid("unsupported schema version".into()));
+        }
+        Ok(Self { db })
+    }
+
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         std::fs::create_dir_all(path)?;

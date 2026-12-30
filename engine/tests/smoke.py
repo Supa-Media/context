@@ -52,3 +52,8 @@ with tempfile.TemporaryDirectory() as root:
     read = json.dumps(dict(op="read", id=note))
     assert cli(root, "exec", read) == cli(root + "/copy", "exec", read)
     print("HTTP, access changes, restart and CLI snapshot round trip passed")
+
+    missing = root + "/missing"
+    backup = root + "/empty"
+    typo = subprocess.run([binary, missing, "export", backup], capture_output=True)
+    assert typo.returncode != 0 and not os.path.exists(missing) and not os.path.exists(backup)
