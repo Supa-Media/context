@@ -1,0 +1,309 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { ConvexError } from "convex/values";
+import { createRoot } from "react-dom/client";
+import type { FileBrowser } from "../features/console/files/browser";
+import type { FolderListing, OpenNote } from "../features/console/files/types";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/**
+ * Deleting a new note before its first save has reached the server (Dev2, 2026-12-30: "Some of what you typed in
+ * untitled-2026-12-30 could not be saved."). The words go to the note before the trash does, and there was no note:
+ * the read said so, the line was shown, and the delete was refused.
+ *
+ * Sabotage: return `false` at once from `firstSave` or `dropBlank` (`useNeverSaved.ts`) and their cases fail.
+ */
+
+const actions: Record<string, (args: never) => Promise<unknown>> = {};
+const bound: Record<string, (args: never) => Promise<unknown>> = {};
+
+jest.mock("convex/react", () => {
+  const { getFunctionName } = require("convex/server") as typeof import("convex/server");
+  const record = (ref: never) => {
+    const name = getFunctionName(ref);
+    bound[name] ??= (args: never) => actions[name]!(args);
+    return bound[name];
+  };
+  return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
+});
+
+import { useFileBrowser } from "../features/console/files/useFileBrowser";
+import { useTabs } from "../features/console/files/useTabs";
+
+const FOLDER = "1-projects";
+const FROM = `${FOLDER}/draft.md`;
+
+function fn(name: string): string {
+  return `functions/files:${name}`;
+}
+
+let files: Map<string, string>;
+
+function listing(path: string): FolderListing {
+  const prefix = path === "" ? "" : `${path}/`;
+  const entries = [...files.keys()]
+    .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
+    .map((key) => ({
+      kind: "file" as const,
+      path: key,
+      name: key.slice(prefix.length),
+      visibility: "private" as const,
+      inherited: "private" as const,
+      exception: false,
+      readOnly: false,
+    }));
+  const folders =
+    path === ""
+      ? [
+          {
+            kind: "folder" as unknown as "file",
+            path: FOLDER,
+            name: FOLDER,
+            visibility: "private" as const,
+            inherited: "private" as const,
+            exception: false,
+            readOnly: false,
+          },
+        ]
+      : [];
+  return { path, folderDefault: "private", truncated: false, manifestUsable: true, entries: [...entries, ...folders] };
+}
+
+function read(path: string): OpenNote {
+  const text = files.get(path);
+  if (text === undefined) throw new ConvexError({code: "FILE_NOT_FOUND", message: "That file does not exist."});
+  return {
+    path,
+    text,
+    etag: `etag:${path}`,
+    visibility: "private",
+    inherited: "private",
+    exception: false,
+    readOnly: false,
+  };
+}
+
+let browser: FileBrowser;
+/** The editor's path on every render, so a close-and-reopen cannot hide. */
+let seen: (string | null)[];
+/** Every notice drawn: one can be cleared again within a tick here, and stay up on a slow connection. */
+let said: string[] = [];
+let switchWorkspace: (id: string) => void;
+
+function mount(): () => void {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
+  let workspaceId = "w1";
+  function Probe() {
+    browser = useFileBrowser({ workspaceId, tier: "private", canEdit: true });
+    useTabs(browser, "w1");
+    seen.push(browser.editor.path);
+    if (browser.notice !== null) said.push(browser.notice);
+    return null;
+  }
+  switchWorkspace = (id) => { workspaceId = id; root.render(createElement(Probe)); };
+  act(() => {
+    root.render(createElement(Probe));
+  });
+  return () => {
+    act(() => root.unmount());
+    container.remove();
+  };
+}
+
+async function settle() {
+  await act(async () => {
+    for (let n = 0; n < 12; n += 1) await Promise.resolve();
+  });
+}
+
+async function open(path: string) {
+  await act(async () => {
+    browser.toggleFolder(FOLDER);
+  });
+  await settle();
+  await act(async () => {
+    browser.select(path);
+  });
+  await settle();
+}
+
+describe("deleting a new note its server has never heard of", () => {
+  let unmount: () => void;
+  let calls: string[];
+  let writes: ((args: { path: string; text: string; expectedEtag?: string }) => Promise<unknown>) | null;
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    localStorage.clear();
+    files = new Map([[FROM, "# draft\n"]]);
+    seen = [];
+    said = [];
+    calls = [];
+    writes = null;
+    const missing = () => new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
+    actions[fn("listFiles")] = async (args: never) => listing((args as { path: string }).path);
+    actions[fn("readNote")] = async (args: never) => read((args as { path: string }).path);
+    actions[fn("writeNote")] = async (args: never) => {
+      const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag?: string };
+      calls.push(`write ${path}`);
+      if (writes !== null) return writes({ path, text, expectedEtag });
+      if (expectedEtag === undefined && files.has(path)) throw new ConvexError({ code: "CONFLICT", message: "Changed." });
+      files.set(path, text);
+      return { kind: "written", path, etag: `etag:${path}`, bytes: text.length, conflictCheck: "conditional", forms: { created: [], occupied: [] } };
+    };
+    actions[fn("restoreTrashEntry")] = async (args: never) => {
+      const { from, to } = args as { from: string; to: string };
+      files.set(to, files.get(from)!);
+      files.delete(from);
+      return { kind: "moved", from, to, paths: [to] };
+    };
+    actions[fn("archiveEntry")] = async (args: never) => {
+      const { path } = args as { path: string };
+      calls.push(`archive ${path}`);
+      if (!files.has(path)) throw missing();
+      const to = `4-archive/${path}`;
+      files.set(to, files.get(path)!);
+      files.delete(path);
+      return { kind: "moved", from: path, to, paths: [to] };
+    };
+    actions[fn("trashEntry")] = async (args: never) => {
+      const { path } = args as { path: string };
+      calls.push(`trash ${path}`);
+      if (!files.has(path)) throw missing();
+      const to = `.context/trash/s/${path}`;
+      files.set(to, files.get(path)!);
+      files.delete(path);
+      return { kind: "moved", from: path, to, paths: [] };
+    };
+    unmount = mount();
+    await settle();
+    await open(FROM);
+  });
+  afterEach(() => {
+    act(() => unmount());
+    jest.useRealTimers();
+  });
+
+  const newNote = async () => {
+    await act(async () => { browser.createUntitled(FOLDER, "note"); });
+    await settle();
+    return browser.editor.path!;
+  };
+  const type = async (text: string) => {
+    await act(async () => { browser.setDraft(text); });
+    await settle();
+  };
+  const press = async (path: string) => {
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    await act(async () => { jest.advanceTimersByTime(3_000); });
+    await settle();
+  };
+  const rows = () => (browser.listings[FOLDER]?.entries ?? []).map((entry) => entry.path);
+
+  test("with words in it, makes it and moves it to the trash, and says nothing was lost", async () => {
+    const path = await newNote();
+    expect(path).toMatch(/untitled-/);
+    await type("# \n\nBuy milk\n");
+    await press(path);
+    expect(said).toEqual([]);
+    expect(calls).toEqual([`write ${path}`, `trash ${path}`]);
+    expect(files.get(`.context/trash/s/${path}`)).toBe("# \n\nBuy milk\n");
+    expect(rows()).toEqual([FROM]);
+    expect(browser.editor.path).toBeNull();
+  });
+
+  test("and Undo brings the words back", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    await press(path);
+    await act(async () => { browser.toasts.find((toast) => toast.undo !== undefined)!.undo!(); });
+    await settle();
+    expect(files.get(path)).toBe("# \n\nBuy milk\n");
+  });
+
+  test("with nothing written in it, only drops it: the server is not asked", async () => {
+    const path = await newNote();
+    await press(path);
+    expect(said).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(rows()).toEqual([FROM]);
+    expect(browser.editor.path).toBeNull();
+  });
+
+  test("a save that is refused leaves the note where it was, with its words, and nothing in the trash", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    writes = async () => { throw new ConvexError({ code: "CONFLICT", message: "Changed." }); };
+    await press(path);
+    expect(calls).toEqual([`write ${path}`]);
+    expect(rows()).toContain(path);
+    expect(browser.editor.path).toBe(path);
+    expect(browser.editor.draft).toBe("# \n\nBuy milk\n");
+  });
+
+  test("while its first save is on the way, waits for it and does not make it twice", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    let land!: () => void;
+    writes = ({ path: at, text }) => new Promise((done) => {
+      land = () => { files.set(at, text); done({ kind: "written", path: at, etag: `etag:${at}`, bytes: 1, conflictCheck: "conditional", forms: { created: [], occupied: [] } }); };
+    });
+    await act(async () => { void browser.save(); });
+    await settle();
+    expect(calls).toEqual([`write ${path}`]);
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    writes = null;
+    await act(async () => { land(); });
+    await settle();
+    await act(async () => { jest.advanceTimersByTime(1_000); });
+    await settle();
+    expect(said).toEqual([]);
+    expect(calls).toEqual([`write ${path}`, `trash ${path}`]);
+  });
+
+  test("archived instead, it is saved and then archived", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { browser.archive(path); });
+    await settle();
+    expect(calls).toEqual([`write ${path}`, `archive ${path}`]);
+    expect(files.get(`4-archive/${path}`)).toBe("# \n\nBuy milk\n");
+  });
+
+  test("among several, it goes with the rest", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { browser.destroyMany([FROM, path]); });
+    await settle();
+    expect(said).toEqual([]);
+    expect(calls.filter((call) => call.startsWith("trash"))).toEqual([`trash ${FROM}`, `trash ${path}`]);
+    expect(files.get(`.context/trash/s/${path}`)).toBe("# \n\nBuy milk\n");
+  });
+
+  test("left on this device by an earlier visit, it can be deleted, words and all", async () => {
+    const path = await newNote();
+    writes = async () => { throw new TypeError("Network request failed"); };
+    await type("# \n\nBuy milk\n");
+    await act(async () => { jest.advanceTimersByTime(3_000); });
+    await settle();
+    act(() => unmount());
+    writes = null;
+    calls = [];
+    said = [];
+    unmount = mount();
+    await settle();
+    await press(path);
+    expect(said).toEqual([]);
+    expect(calls).toEqual([`write ${path}`, `trash ${path}`]);
+    expect(files.get(`.context/trash/s/${path}`)).toBe("# \n\nBuy milk\n");
+  });
+});
