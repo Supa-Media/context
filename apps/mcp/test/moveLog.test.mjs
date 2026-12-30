@@ -702,6 +702,57 @@ test("a note encrypted and decrypted in place, then moved, has its links rewritt
   assert.notEqual(w.textOf(w.idAt("projects/b/n.md")), "[in](./k.md)\n");
 });
 
+test("a note moved while plaintext before it was encrypted is not left alone at decryption", async () => {
+  for (const between of ["nothing", "a repair"]) {
+    const w = await world({
+      "projects/a/n.md": "[in](./k.md)\n",
+      "projects/a/k.md": "K\n",
+      "projects/c/k.md": "not the one\n",
+      "projects/d/keep.md": "D\n",
+    });
+    const k = w.idAt("projects/a/k.md");
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+    // Both moves happen while the note is plaintext, before any repair.
+    await w.move("projects/a/n.md", "projects/c/n.md");
+    await w.move("projects/c/n.md", "projects/a/n.md");
+    if (between === "a repair") await w.repair();
+    await saveText("projects/a/n.md", sealed);
+    assert.equal(
+      Number(w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", w.keyOf(w.idAt("projects/a/n.md"))).toArray()[0]?.flag ?? 0),
+      0,
+      `${between}: encrypting a plaintext note does not leave every link alone`,
+    );
+    await saveText("projects/a/n.md", "[in](./k.md)\n");
+    assert.deepEqual(w.marks("projects/a/n.md"), [], `${between}: decryption does not leave links alone for a plaintext move`);
+    await w.move("projects/a/n.md", "projects/d/n.md");
+    await w.repair();
+    assert.equal(w.opens("projects/d/n.md")[0], k, between);
+  }
+});
+
+test("a root link in a note moved while plaintext and sealed before repair still follows its target", async () => {
+  const w = await world({
+    "projects/a/n.md": "[root](/projects/a/k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/b/k.md": "not the one\n",
+    "projects/c/keep.md": "C\n",
+    "projects/d/keep.md": "D\n",
+  });
+  const k = w.idAt("projects/a/k.md");
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  await w.move("projects/a/n.md", "projects/c/n.md");
+  await saveText("projects/c/n.md", sealed);
+  const key = w.keyOf(w.idAt("projects/c/n.md"));
+  assert.equal(Number(w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0]?.flag ?? 0), 0, "no flag 2 for a plaintext move");
+  await saveText("projects/c/n.md", "[root](/projects/a/k.md)\n");
+  assert.deepEqual(w.marks("projects/c/n.md"), [], "the root link is not left alone at decryption");
+  await w.move("projects/a/k.md", "projects/b/moved-k.md");
+  await w.repair();
+  assert.deepEqual(w.opens("projects/c/n.md"), [k]);
+});
+
 test("a plaintext save read from stored pieces numbers its links without reading the old note whole", async () => {
   const w = await world({
     "projects/a/n.md": "[in](./k.md)\n",

@@ -11,7 +11,7 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf, under } from "../moves/linkReplay.js";
+import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
@@ -208,13 +208,27 @@ function oldHead(old) {
 }
 
 /**
- * Whether the note at `key` moved after its links were numbered, according to the log: its place differs from where it
- * stood then, or a row since carried the place it stands at now (a move away and back, or through the trash, counts).
+ * Whether the note at `key` moved after its links were numbered, according to the log: a row since then carried the
+ * place it stands at now, at that place or a folder above it (its own move, or one away and back or through the
+ * trash). Asked for the place's folders alone, through the indexes, so a long log costs a lookup and not a read of
+ * every row since.
  */
-function movedSince(sql, key, since, replayNow) {
+function movedSince(sql, key, since) {
   const place = placeOf(sql, key);
-  if (place === null || replayNow().back(place, since) !== place) return true;
-  return rowsPast(sql, since).some((row) => under(place, row.from) || (typeof row.to === "string" && under(place, row.to)));
+  if (place === null) return true;
+  const folders = [];
+  for (let at = place; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) folders.push(at);
+  const marks = folders.map(() => "?").join(",");
+  const rows = all(
+    sql.exec(
+      `SELECT 1 AS hit FROM ws_move_log WHERE seq > ? AND (src IN (${marks}) OR (dst IS NOT NULL AND dst IN (${marks})))
+       UNION ALL
+       SELECT 1 AS hit FROM ws_move_lost WHERE seq > ? AND (src IN (${marks}) OR (dst IS NOT NULL AND dst IN (${marks})))
+       LIMIT 1`,
+      since, ...folders, ...folders, since, ...folders, ...folders,
+    ),
+  );
+  return rows.length > 0;
 }
 
 /** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
@@ -247,8 +261,10 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
     // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone. A note
     // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
     // A move after the seal is either still in the log or was marked on the record by the sweep (`sealedRecord`),
-    // so a repair or an emptied log in between does not lose it.
-    const moved = old !== null && (sealedOld || sealedNew) && movedSince(sql, key, held.saved, replayNow);
+    // so a repair or an emptied log in between does not lose it. Only a note already sealed before this save counts
+    // moves as moves while sealed: encrypting a plaintext note never leaves its links alone for a move it made while
+    // its text could still be read.
+    const moved = old !== null && sealedOld && movedSince(sql, key, held.saved);
     const marked = [...held.links.values()].some((state) => state.mark === true || typeof state.pin === "string");
     const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0 || marked);
     let record;

@@ -24,6 +24,11 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
+  // Asked by the place a link's note stands at now, so a move since its number is a lookup and not a read of the log.
+  "CREATE INDEX IF NOT EXISTS ws_move_log_src ON ws_move_log (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_log_dst ON ws_move_log (dst)",
+  "CREATE INDEX IF NOT EXISTS ws_move_lost_src ON ws_move_lost (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_lost_dst ON ws_move_lost (dst)",
   "CREATE TABLE IF NOT EXISTS ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
   // One note's links (`linkNumbers.js`): the number they were written at, whether they are left alone, and a version.
   "CREATE TABLE IF NOT EXISTS ws_link_notes (key TEXT PRIMARY KEY, saved INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL)",
