@@ -410,3 +410,13 @@ test("a target private only by default rules stays left alone when its owner ope
   assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](/secret/k.md)\n");
   assert.ok(w.marks("projects/b/x.md").includes("/secret/k.md"));
 });
+
+test("a target moved private after the linking note moved stays left alone after opening", async () => {
+  const w = await world({ [A]: "[k](./k.md)\n", "projects/a/k.md": "k\n", [T]: "t\n", "private/keep.md": "p\n" }, { rules: { private: "private" } });
+  await w.move(A, "projects/b/x.md");
+  await w.move("projects/a/k.md", "private/k.md");
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", private: "team" }, 6);
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](./k.md)\n");
+  assert.ok(w.marks("projects/b/x.md").includes("./k.md"));
+});

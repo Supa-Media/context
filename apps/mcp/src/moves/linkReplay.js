@@ -320,14 +320,14 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
         if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
           earlyRule = ruleAt(early.means, ownRv);
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
-            earlyVis = early.poison && earlyVis !== null ? narrowerVisibility(earlyVis, earlyRule.vis) : earlyRule.vis;
+            earlyVis = earlyVis === null ? earlyRule.vis : narrowerVisibility(earlyVis, earlyRule.vis);
           }
         }
         if (earlyRule === null && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
         if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
         if (own.seq === ownMoves[ownMoves.length - 1].seq) {
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
-            vis = early.poison && vis !== null ? narrowerVisibility(vis, earlyRule.vis) : earlyRule.vis;
+            vis = vis === null ? earlyRule.vis : narrowerVisibility(vis, earlyRule.vis);
           } else if (earlyRule === null && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
         }
       }

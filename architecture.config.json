@@ -156,7 +156,7 @@
     "infra/router/src/index.ts": "The edge router Worker entry point; crossed 700 (718 lines) by wiring the off-by-default CLEAN_URLS branch and unpublished-workspace 404 handling (SUPA-233) alongside existing site-preview and proxy handlers.",
     "apps/mcp/test/botRunMcp.test.mjs": "Single-subject MCP bot_run contract test suite; grew past 700 lines (937) adding coverage for op=live log tailing and poll heartbeats (SUPA-244).",
     "apps/mcp/src/store/idLayout.js": "The keyed-store routing layer: note lookup, put/create, revision reporting and path resolution in one wrapper; crossed 700 (701) when keyedPut/keyedCreate began reporting the stored size returned after a beforePut rewrite (SUPA-341).",
-    "apps/mcp/src/workspaceStore/rows.js": "The workspace object's tree rows, access rules and held state in one pure SQL module; crossed 700 (701) when putRules began recording member-rules visibility changes for the move log's rule 8 check (SUPA-341).",
+    "apps/mcp/src/workspaceStore/rows.js": "The workspace object's tree rows, access rules and held state in one pure SQL module; crossed 700 (702) when putRules began recording member-rules visibility changes for the move log's rule 8 check (SUPA-341).",
     "infra/bot-runner/src/runner.js": "Core bot-runner orchestration loop: one Durable Object's deliveries, polls and run ending over shared state. Sign-in, live inspection, heartbeats and coordinator signals already live in their own modules (SUPA-325).",
     "apps/mobile/features/offline/outbox.ts": "One pure reducer for the queue of writes and ops not yet in the bucket, and its stated rules; it passed 700 before this change and grew with a new note taking the next free name (SUPA-457), which is the same queue rewriting its own entries."
   },

@@ -210,11 +210,27 @@ export function recordRuleVis(sql, oldRules, newRules) {
   const newN = new Map(newRules.notes.map((n) => [n.path, n.visibility]));
   const put = (kind, path, vis, active = 1) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis, active) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis, active = excluded.active", kind, path, rv, String(vis), active);
   let narrowed = false;
-  const narrower = (before, after) => before !== undefined && before !== after && narrowerVisibility(before, after) === after;
-  for (const [path, vis] of newF) if (oldF.get(path) !== vis) { if (narrower(oldF.get(path), vis)) narrowed = true; put("folder", path, vis); }
-  for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, "private", 0);
-  for (const [path, vis] of newN) if (oldN.get(path) !== vis) { if (narrower(oldN.get(path), vis)) narrowed = true; put("note", path, vis); }
-  for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, "private", 0);
+  const oldFolders = [...oldF].map(([prefix, vis]) => ({ prefix, vis }));
+  const newFolders = [...newF].map(([prefix, vis]) => ({ prefix, vis }));
+  const oldOverrides = new Map(oldN);
+  const newOverrides = new Map(newN);
+  const changedTo = (beforeVis, afterVis) => beforeVis !== afterVis && narrowerVisibility(beforeVis, afterVis) === afterVis;
+  for (const [path, vis] of newF) if (oldF.get(path) !== vis) {
+    if (changedTo(effectiveVisibility(path, oldFolders, new Map()), effectiveVisibility(path, newFolders, new Map()))) narrowed = true;
+    put("folder", path, vis);
+  }
+  for (const path of oldF.keys()) if (!newF.has(path)) {
+    if (changedTo(effectiveVisibility(path, oldFolders, new Map()), effectiveVisibility(path, newFolders, new Map()))) narrowed = true;
+    put("folder", path, "private", 0);
+  }
+  for (const [path, vis] of newN) if (oldN.get(path) !== vis) {
+    if (changedTo(effectiveVisibility(path, oldFolders, oldOverrides), effectiveVisibility(path, newFolders, newOverrides))) narrowed = true;
+    put("note", path, vis);
+  }
+  for (const path of oldN.keys()) if (!newN.has(path)) {
+    if (changedTo(effectiveVisibility(path, oldFolders, oldOverrides), effectiveVisibility(path, newFolders, newOverrides))) narrowed = true;
+    put("note", path, "private", 0);
+  }
   return narrowed;
 }
 
@@ -520,7 +536,7 @@ export function refreshDirtyVis(sql, apply = true) {
       if (changed) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
     }
   }
-  sql.exec("DELETE FROM ws_move_dirty");
+  if (held !== null && apply) sql.exec("DELETE FROM ws_move_dirty");
 }
 
 /** `watchPush` in a storage transaction of its own. */
