@@ -180,7 +180,7 @@ export function manifestPath(mailboxSlug, folder) {
 }
 
 /**
- * The month shard a day's NEW manifest entries go to, beside the original
+ * The default month shard for new manifest entries, beside the original
  * manifest: `attachments/.manifest-<yyyy-mm>.json`.
  *
  * One manifest for a whole mailbox grew to megabytes and was rewritten whole
@@ -197,17 +197,18 @@ export function manifestShardPath(mailboxSlug, date, folder) {
   return `${base}/attachments/.manifest-${date.slice(0, 7)}.json`;
 }
 
-const SHARD_KEY = /\/attachments\/\.manifest-\d{4}-\d{2}\.json$/;
+const MONTH_ENTRIES = 512;
+const SHARD_KEY = /\/attachments\/\.manifest-\d{4}-\d{2}(-\d{2})?\.json$/;
 
-async function readManifestAt(store, key) {
+async function readManifestAt(store, key, missing = { version: 1, resolved: {}, files: {} }) {
   const object = await store.get(key);
-  if (!object) return { version: 1, resolved: {}, files: {} };
+  if (!object) return missing;
   try {
     const parsed = JSON.parse(await object.text());
     return {
       version: 1,
-      resolved: parsed && typeof parsed.resolved === "object" ? parsed.resolved : {},
-      files: parsed && typeof parsed.files === "object" ? parsed.files : {},
+      resolved: parsed && parsed.resolved && typeof parsed.resolved === "object" ? parsed.resolved : {},
+      files: parsed && parsed.files && typeof parsed.files === "object" ? parsed.files : {},
     };
   } catch {
     // A manifest that fails to parse is treated as empty rather than fatal:
@@ -230,7 +231,8 @@ async function manifestKeys(store, mailboxSlug, folder) {
     if (!listed?.truncated || !listed.cursor) break;
     cursor = listed.cursor;
   }
-  return [...keys, ...shards.sort()];
+  // A day must override its month. Without stripping the extension, "-" sorts before ".".
+  return [...keys, ...shards.sort((a, b) => a.slice(0, -5).localeCompare(b.slice(0, -5)))];
 }
 
 /**
@@ -254,19 +256,25 @@ export async function writeManifest(store, mailboxSlug, manifest, folder) {
 }
 
 /**
- * The manifest one day's render resolves against: the original plus that
- * day's month shard. `save` writes the month shard alone, holding what the
- * original does not, so a pass writes a month of entries at most.
- *
- * Other months' shards are not read: an attachment whose bytes were first
- * stored in another month is stored again for this one, once. That costs
- * one file per month for a repeated logo, and saves reading every shard on
- * every pass.
+ * Once a month holds 512 resolved attachments, leave it in place and write only
+ * the day's additions beside it. Resolved entries survive expiry, so the month
+ * stays above the threshold. Files from older days remain in the monthly base.
+ * After rollover a new duplicate on another day can cost one more stored file.
  */
 export async function openDayManifest(store, mailboxSlug, date, folder) {
-  const original = await readManifestAt(store, manifestPath(mailboxSlug, folder));
-  const shardKey = manifestShardPath(mailboxSlug, date, folder);
-  const shard = await readManifestAt(store, shardKey);
+  const base = await readManifestAt(store, manifestPath(mailboxSlug, folder));
+  const monthKey = manifestShardPath(mailboxSlug, date, folder);
+  const month = await readManifestAt(store, monthKey);
+  // An older monthly backup can have fewer entries. Keep the day's expiry records authoritative.
+  const dayKey = monthKey.replace(/\.json$/, `-${date.slice(-2)}.json`);
+  const day = await readManifestAt(store, dayKey, null);
+  const split = day !== null || Object.keys(month.resolved).length >= MONTH_ENTRIES;
+  const original = split ? {
+    resolved: { ...base.resolved, ...month.resolved },
+    files: { ...base.files, ...month.files },
+  } : base;
+  const shardKey = split ? dayKey : monthKey;
+  const shard = split ? day ?? { version: 1, resolved: {}, files: {} } : month;
   const manifest = {
     version: 1,
     resolved: { ...original.resolved, ...shard.resolved },
@@ -474,7 +482,7 @@ export async function sweepExpiredAttachments(options) {
   if (folder === null) throw new TypeError(`not an email destination folder: ${options.folder}`);
   const ownPrefix = `${folder}/attachments/`;
 
-  // Each manifest (the original and every month shard) is swept and written
+  // Each manifest (the original and every month and day shard) is swept and written
   // back on its own, and only when something in it expired.
   for (const key of await manifestKeys(options.store, options.mailboxSlug, options.folder)) {
     const manifest = await readManifestAt(options.store, key);
