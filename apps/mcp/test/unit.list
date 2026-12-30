@@ -770,6 +770,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
 test/approvalQuorum.test.mjs
 test/positionGraph.test.mjs

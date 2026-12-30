@@ -35,6 +35,10 @@ test("Projects answers for its ids, its one note, its sheet's columns and its he
   assert.equal(sections.length, 2);
   assert.match(sections[0], /projects\/x\/about\.md: no owner, builder/);
   assert.match(sections[1], /Nobody/);
+  // A team member is told of no project the workspace keeps from them.
+  const seen = async (visibility) => (await ask.healthSections(store, "team", [{ prefix: "projects/", visibility }], new Map())).join("\n");
+  assert.match(await seen("team"), /projects\/x\/about\.md: no owner/);
+  assert.doesNotMatch(await seen("private"), /projects\/x\/about\.md/);
 });
 
 test("with no app here every tool carries on as for an ordinary note", async (t) => {
