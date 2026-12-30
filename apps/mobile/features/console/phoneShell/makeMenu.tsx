@@ -8,9 +8,9 @@ export interface Makes {
   folder?: () => void;
   record?: () => void;
   photo?: () => void;
-  /** A new CSV, which only the New key offers. */
+  /** A new CSV (the corner + words it New table). */
   csv?: () => void;
-  /** A new drawing, which only a computer's corner + offers. */
+  /** A new drawing, offered by the phone's New key and a computer's corner +. */
   drawing?: () => void;
 }
 
