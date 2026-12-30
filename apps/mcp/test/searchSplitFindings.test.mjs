@@ -466,3 +466,25 @@ test("a filling workspace embeds one short pass per alarm, its groups side by si
   assert.equal(w.search.pendingEmbeddings(), 0);
   assert.equal(calls.reduce((sum, each) => sum + each, 0), 300 + 32, "no passage is embedded twice");
 });
+
+test("a refused passage is settled in the pass that meets it, though another group's call fails", async (t) => {
+  let alone = 0;
+  const ai = {
+    run: async (_model, { text }) => {
+      const words = text.join(" ");
+      if (words.includes("outage")) throw new Error("model down");
+      if (words.includes("badword")) throw new Error("3030: invalid input");
+      if (text.length === 1) alone += 1;
+      return { data: text.map(vectorFor) };
+    },
+  };
+  const w = world(t, { ai });
+  const word = { 1: "badword", 40: "outage" };
+  for (let n = 1; n <= 64; n += 1) await w.addNote(n + 100, { path: `shared/n-${n}.md`, body: `# Note ${n}\n${word[n] ?? "plain"}\n` });
+  await w.ss("ss.sync", { embed: false });
+  const first = await w.search.embedPending();
+  assert.deepEqual([first.refused, first.embedded, first.pending, first.failure], [1, 31, 32, "model"]);
+  alone = 0;
+  assert.equal((await w.search.embedPending()).failure, "model");
+  assert.equal(alone, 0, "nothing is read one by one twice");
+});

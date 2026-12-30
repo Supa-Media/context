@@ -301,8 +301,8 @@ export async function embedPendingPassages(store, limit = EMBED_PASS) {
       });
     }
     if (answers.some((answer) => answer.status === "rejected" && !isRefusedInput(answer.reason))) failure = "model";
+    // A refused group is read one by one whatever the group beside it did, or it would be refused again every pass.
     for (const row of groups.filter((_, index) => answers[index].status === "rejected" && isRefusedInput(answers[index].reason)).flat()) {
-      if (failure !== null) break;
       try {
         const [vector] = await embed([String(row.text)]);
         if (keep(row, vector)) {
