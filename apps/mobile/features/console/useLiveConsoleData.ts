@@ -116,14 +116,6 @@ export function useLiveConsoleData(
     () => ({
       workspaces: { query: api.functions.workspaces.listMyWorkspaces, args: {} },
       invitations: { query: api.functions.invitations.listMyInvitations, args: {} },
-      // Which contexts a blended search will reach. It rides in the
-      // same spec for the reason `listMyInvitations` does — Convex dedupes
-      // identical subscriptions, so the search page subscribing to it as well
-      // is not a second round trip — and it is here rather than on the page
-      // because the *navigation* needs it: "Search" is drawn only where
-      // something would answer it. A failure is `undefined`, which draws the
-      // row, which is the same direction `SearchableContextCount` argues for.
-      searchable: { query: api.functions.fastSearch.searchableContexts, args: {} },
     }),
     [],
   );
@@ -156,14 +148,6 @@ export function useLiveConsoleData(
   */
   const liveWorkspaces = usable<WorkspaceSummary[]>(workspacesResult);
   const workspaces = useRememberedContexts(liveWorkspaces) as WorkspaceSummary[] | undefined;
-  // `fastSearch.searchableContexts` answers `{ contexts }` (see
-  // `apps/convex/functions/fastSearch.ts`); this reader only ever wanted how
-  // many there are. That is now every context the person belongs to rather
-  // than the fast-search ones, which is the honest condition for drawing a
-  // Search row: the page reads whatever it is given, quickly or slowly.
-  const searchableContexts = usable<{ contexts: Array<{ workspaceId: string }> }>(
-    specResults.searchable,
-  )?.contexts.length;
   const failure =
     workspacesResult instanceof Error
       ? describeQueryFailure(workspacesResult, "your context")
@@ -443,7 +427,6 @@ export function useLiveConsoleData(
     activity,
     agents,
     chaos,
-    searchableContexts,
     graph,
     ...accountActionsFor({ leaveWorkspace, deleteAccountMutation, authActions }),
     stats: consoleStats(workspaces, notes, contexts, activeGrants),
