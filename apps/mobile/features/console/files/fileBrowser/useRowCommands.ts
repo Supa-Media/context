@@ -15,6 +15,7 @@
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useEffect, useState } from "react";
 import { toFileError } from "../browser";
+import type { FileError } from "../types";
 import { downloadNotice } from "../download";
 import { prepareArchive, prepareImageArchive } from "../prepareArchive";
 import { ExportProblem, exportName, WorkspaceExport } from "../workspaceExport";
@@ -45,6 +46,8 @@ import type { RunOperationValues } from "./useRunOperation";
 import type { FileBrowserOptions } from "./types";
 import { useDestroy } from "./useDestroy";
 import type { LeavingValues } from "./useLeaving";
+import { typedOn, type TypedOn } from "./useFollowRename";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 import { COPY_KEPT, type Opening } from "./openingNotice";
 import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 
@@ -95,7 +98,8 @@ type RowCommandsDeps =
     | "setNotice"
     | "setSelectedPath"
   >
-  & Pick<OfflineQueueValues, "listings">
+  & Pick<OfflineQueueValues, "listings" | "offlineRef">
+  & Pick<UnsavedWordsValues, "dropWords" | "keepWords">
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
@@ -116,7 +120,7 @@ const copied = (opening?: Opening) => (opening?.kept === true ? { message: COPY_
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
-    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
+    duplicateEntry, exportAccessAction, followRename, keepWords, offlineRef, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
     writeNote, archiveItems, isOffline, whenAllowed, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
@@ -149,20 +153,31 @@ export function useRowCommands(deps: RowCommandsDeps) {
    * Text typed into a note while its rename was in flight, written to it after
    * the editor had already gone on to another one — the one case `followRename`
    * cannot carry. Conditional on the version just read, as every write is.
+   *
+   * Where they can't be written they are kept and tried again (`useUnsavedWords.ts`).
    */
   const writeHeld = useCallback(
-    async (path: string, text: string) => {
+    async (path: string, text: string, typed: TypedOn): Promise<FileError | null> => {
       const epoch = workspaceGenerationRef.current.epoch;
+      const from = { workspaceId: workspaceId!, device: offlineRef.current };
+      let read: { etag: string } | null = null;
       try {
         const note = await readNote({ workspaceId: workspaceId!, path });
-        if (workspaceGenerationRef.current.epoch !== epoch || note.readOnly || note.encrypted === true || note.text === text) return;
+        if (note.readOnly || note.encrypted === true || note.text === text) return null;
+        read = note;
+        if (workspaceGenerationRef.current.epoch !== epoch) throw new Error("Another workspace is open.");
         await writeNote({ workspaceId: workspaceId!, path, text, expectedEtag: note.etag });
-      } catch {
-        if (workspaceGenerationRef.current.epoch !== epoch) return;
-        setNotice(`Some of what you typed in ${displayName(baseName(path))} could not be saved.`);
+        return null;
+      } catch (thrown) {
+        const error = toFileError(thrown);
+        await keepWords({
+          ...from, path, text, error, baseEtag: read?.etag ?? typed.etag,
+          ...(read === null ? { over: typed.over } : {}),
+        });
+        return error;
       }
     },
-    [readNote, setNotice, workspaceId, workspaceGenerationRef, writeNote],
+    [keepWords, offlineRef, readNote, workspaceId, workspaceGenerationRef, writeNote],
   );
 
   const rename = useCallback(
@@ -174,13 +189,13 @@ export function useRowCommands(deps: RowCommandsDeps) {
       if (problem !== null) return setNotice(problem);
       const was = baseName(path);
       if (viaQueue(path)) return queueMoveOf(path, to, `Renamed to ${displayName(name)}.`);
-      if (isLeaving(to)) return setNotice(`${displayName(name)} is still being moved away. Try again when it finishes.`);
+      if (isLeaving(to)) return setNotice(`${displayName(name)} is still being moved away. Try again in a moment.`);
       if (pendingCreateTo(path) !== undefined) {
-        setNotice("That note is still being created. Try again when it finishes.");
+        setNotice("That note is still being created. Try again in a moment.");
         return;
       }
       if (pendingMoveTo(path) !== undefined || renamingRef.current?.path === path) {
-        setNotice("That rename is still being confirmed. Try again when it finishes.");
+        setNotice("That rename is still being saved. Try again in a moment.");
         return;
       }
       const epoch = workspaceGenerationRef.current.epoch;
@@ -190,7 +205,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
       const perform = (from: string, destination: string, message: string, undoMessage?: string) => {
         if (!currentContext()) return;
         if (pendingMoveTo(from) !== undefined || renamingRef.current?.path === from) {
-          setNotice("That rename is still being confirmed. Try again when it finishes.");
+          setNotice("That rename is still being saved. Try again in a moment.");
           return;
         }
         const result = moveResult(from, destination);
@@ -201,6 +216,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           path: from,
           held: editorRef.current.draft !== editorRef.current.baseline ? editorRef.current.draft : null,
         } : null;
+        const typed = typedOn(editorRef.current, from, destination);
         const needsHeading = hold !== null && hold.held === null && retitled(from, destination, editorRef.current.draft) !== null;
         if (hold !== null) renamingRef.current = hold;
         const settleDraft = (committed: boolean) => {
@@ -213,7 +229,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           } else if (stillOpen && editorRef.current.status === "dirty") {
             autosave.edited(from);
           } else if (!stillOpen && held !== null) {
-            void writeHeld(committed ? destination : from, held);
+            void writeHeld(committed ? destination : from, held, typed);
           }
         };
         void run(async () => {
@@ -239,7 +255,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
         }, () => {
           if (pending.commit()) settleDraft(true);
           else if (renamingRef.current === hold) renamingRef.current = null;
-        });
+        }, { doing: "rename" });
       };
       perform(path, to, `Renamed to ${displayName(name)}.`, `Renamed back to ${displayName(was)}.`);
     },
@@ -289,7 +305,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
         const to = destination;
         drawLocally((current) => applyNoteCreate(current, to));
         beginOnlineCreate(to).commit();
-      });
+      }, { doing: "duplicate" });
       // The server picks the name; any free one beside the original asks the same question.
       const beside = planPaste(put("copy", path), parentPath(path), namesIn(listings, parentPath(path)));
       void (beside.ok ? whenCopyAllowed(path, beside.to, make, "duplicate") : make());
@@ -364,18 +380,16 @@ export function useRowCommands(deps: RowCommandsDeps) {
             const note = await readNote({ workspaceId, path });
             const { name, type } = fileDownload(path);
             const saved = saveFile(name, new TextEncoder().encode(note.text), type);
-            setNotice(
-              saved
-                ? downloadNotice("file", 1, 0)
-                : "This device cannot save a file. Open the console in a browser to download.",
-            );
+            if (saved) setNotice(downloadNotice("file", 1, 0), "done");
+            else setNotice("This device can't save a file. Open Context in a browser to download.");
             return;
           }
 
-          const result = await prepareArchive(reads, workspaceId, path, new AbortController().signal, setNotice);
-          setNotice(saveFile(downloadName(path, ".zip"), result.bytes, "application/zip")
-            ? "Sent to browser. " + result.summary + " Web images and other attachments are not included."
-            : "Open Context in a browser to download.");
+          const result = await prepareArchive(reads, workspaceId, path, new AbortController().signal, (line) => setNotice(line, "done"));
+          if (saveFile(downloadName(path, ".zip"), result.bytes, "application/zip")) {
+            setNotice(`Downloaded. ${result.summary} Web images and other attachments aren't included.`, result.partial ? "problem" : "done");
+          }
+          else setNotice("Open Context in a browser to download");
         } catch (error) {
           setNotice(error instanceof ExportProblem ? error.message : toFileError(error).message);
         }
@@ -421,9 +435,8 @@ export function useRowCommands(deps: RowCommandsDeps) {
               };
             }), { undo: true });
           },
-          drawn: true,
         };
-      }, row.refused, row.landed, { leaving: path });
+      }, row.refused, row.landed, { doing: "archive", leaving: path });
       closeWithin(path);
     },
     [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, whenAllowed, workspaceId],
@@ -455,7 +468,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           }
           await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
           return { touched: [plan.from, plan.to], ...copied(opening) };
-        }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
+        }, undoDraw, undefined, moving ? { doing: "move", leaving: plan.from } : { doing: "paste" }).then((ok) => {
           if (ok) setClipboard(afterPaste(held));
         });
       };
@@ -500,7 +513,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
       void whenCopyAllowed(plan.from, plan.to, (opening) => run(async () => {
         await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
         return { touched: [plan.from, plan.to], ...copied(opening) };
-      }));
+      }, undefined, undefined, { doing: "copy" }));
     },
     [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );

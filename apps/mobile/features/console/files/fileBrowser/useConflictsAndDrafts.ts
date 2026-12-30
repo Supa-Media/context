@@ -45,14 +45,14 @@ type ConflictsAndDraftsDeps =
   >
   & Pick<OfflineQueueValues, "offlineRef">
   & Pick<NoteReadsValues, "conflictRef">
-  & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
+  & Pick<ListingsValues, "refresh">
   & Pick<OpenNoteValues, "openNote">
   & Pick<SavingValues, "performSave">;
 
 export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
   const {
     autosave, collaborationPaths, conflictRef, dispatch, editorRef, offlineRef, openNote,
-    performSave, readNote, refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice,
+    performSave, readNote, refresh, renamingRef, saveRuns, saveTimers, setNotice,
     setSelectedPath, workspaceId, unsentCreates,
   } = deps;
 
@@ -221,7 +221,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
       autosave.cancel();
       setSelectedPath(null);
       dispatch({ type: "closed" });
-      void refresh([parentPath(path)]).catch(reportRefreshFailure);
+      void refresh([parentPath(path)]).catch(() => {});
       return;
     }
     readNote({ workspaceId, path: source })
@@ -230,7 +230,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
         dispatch({ type: "reloaded", note: { ...note, path } });
       })
       .catch((error: unknown) => setNotice(toFileError(error).message));
-  }, [autosave, readNote, refresh, reportRefreshFailure, workspaceId]);
+  }, [autosave, readNote, refresh, workspaceId]);
 
   const applyPluginNoteWrite = useCallback((write: AppliedPluginNoteWrite) => {
     const current = editorRef.current;
@@ -414,12 +414,10 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
     [],
   );
 
-  const dismissNotice = useCallback(() => setNotice(null), []);
 
   return {
     discardLocalCopies, encryptedElsewhere, resolveWith, useTheirs, applyPluginNoteWrite, keepMine,
     discard, setDraft, setCollaborationOwned, setCollaborationDraft, setCollaborationState,
-    dismissNotice,
   };
 }
 

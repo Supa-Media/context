@@ -4,8 +4,6 @@ import { useSetupConnections } from "../../../agentSetup/useSetupConnections";
 import { View } from "react-native";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
-import { TextLink } from "../../../design/components/TextLink";
-import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import type { FileBrowser } from "../../files/browser";
@@ -22,7 +20,6 @@ import type { BrowseNoticeState } from "./useBrowseNotices";
 import { sharedWelcome } from "../../sharedWelcome";
 import { SharedWelcomeCard } from "./SharedWelcomeCard";
 import { MainFoldersNotice } from "./MainFoldersNotice";
-import { NO_BUCKET_NOTICE, isNoBucketNotice } from "./noBucketNotice";
 
 function PersonalWelcome({ data, children }: {
   data: ConsoleData;
@@ -50,9 +47,6 @@ export function BrowseNotices({
   introVisible,
   intro,
   introAnswer,
-  noBucket,
-  moveNotices,
-  setDismissedMoves,
   storageMigration,
   missingFolders,
   onNote = false,
@@ -73,9 +67,6 @@ export function BrowseNotices({
   introVisible: boolean;
   intro: BrowseNoticeState["intro"];
   introAnswer: BrowseNoticeState["introAnswer"];
-  noBucket: boolean;
-  moveNotices: BrowseNoticeState["moveNotices"];
-  setDismissedMoves: BrowseNoticeState["setDismissedMoves"];
   storageMigration: BrowseNoticeState["storageMigration"];
   missingFolders: BrowseNoticeState["missingFolders"];
 }) {
@@ -169,126 +160,10 @@ export function BrowseNotices({
 
       {personal ? <PersonalWelcome data={data}>{band}</PersonalWelcome> : band()}
 
-      {noBucket || isNoBucketNotice(files.notice) ? (
-        /*
-          ONE notice for a context with no bucket, whichever way we learned it.
-
-          There used to be two, stacked: this card, from the binding being
-          `null`, and the generic notice below carrying the server's
-          STORAGE_NOT_CONNECTED refusal with a "Dismiss" under it. Same fact,
-          said twice, and the second one's only control put the fact aside
-          rather than fixing it. So the refusal's sentence is the one shown,
-          and the control is the fix. `browseNoticeActions.test.ts` pins that
-          exactly one is drawn.
-        */
-        <View style={[styles.notice, styles.noticeWarn]} testID="browse-no-bucket">
-          <Text variant="hint" style={styles.noticeWarnText}>
-            {NO_BUCKET_NOTICE}
-          </Text>
-          {onOpenSettings ? (
-            <Button
-              label="Connect a bucket"
-              /*
-                Called in a lambda, and with the section it means.
-
-                `onPress={onOpenSettings}` read as a tidy pass-through and was
-                a dead button: React Native hands a press handler its
-                `GestureResponderEvent`, `onOpenSettings` takes an optional
-                *section key*, so the event arrived as the section and the
-                route was asked for `?settings=[object Object]` — which
-                resolves to nothing. `browseNoticeActions.test.ts` presses it
-                and asserts what it was called with.
-
-                `storage` rather than nothing: the button says "Connect a
-                bucket", and opening settings at Overview to go hunting for
-                the Storage section is the same defect one screen further on.
-              */
-              onPress={() => onOpenSettings("storage")}
-              style={styles.dismiss}
-              testID="browse-connect-storage"
-            />
-          ) : null}
-        </View>
-      ) : null}
-
-      {moveNotices.map((move) => (
-        <View
-          key={move.id}
-          style={[styles.noticeInline, styles.noticeWarn]}
-          testID={`browse-context-move-${move.id}`}
-        >
-          <StatusWords tone="waiting" style={styles.moveWords}>
-            {move.text}
-          </StatusWords>
-          {/*
-            Links on the sentence's own line, not buttons stacked under it: a
-            move's notice is a status line, and two full buttons below a
-            paragraph made a one-line fact the tallest thing in the band.
-          */}
-          {move.resumable ? (
-            <TextLink
-              label="Try again"
-              onPress={() => files.resumeContextMove(move.id)}
-              disabled={files.busy}
-              testID={`browse-context-move-resume-${move.id}`}
-            />
-          ) : null}
-          <TextLink
-            /*
-              "Not now" on a failure partway, because that is what the press
-              does: its notice carries the single control that can finish
-              it, so putting it aside is for the session. A failure that
-              carried nothing, like a finished move, is answered for good
-              (`dismissContextMove`), so it says "Dismiss".
-            */
-            label={move.dismissLabel}
-            /*
-              Both halves, and neither is the other's fallback. The server
-              is where a durable answer lives — the row is listable for a
-              day and reaches every device this person signs in on — but the
-              query behind `files.contextMoves` does not turn around inside
-              the press, and a notice that sits there for a beat after being
-              dismissed is a button that looks broken. So the local set
-              hides it now and the mutation, where it applies, keeps it
-              hidden. Called unconditionally: which statuses are answerable
-              is the server's rule, and a second copy of it here is a second
-              thing to keep in step.
-            */
-            onPress={() => {
-              setDismissedMoves((current) => new Set([...current, move.id]));
-              files.dismissContextMove(move.id);
-            }}
-            testID={`browse-context-move-dismiss-${move.id}`}
-          />
-        </View>
-      ))}
-
-      {files.notice !== null && !isNoBucketNotice(files.notice) ? (
-        <View style={[styles.notice, styles.noticeWarn]}>
-          <Text variant="hint" role="status" style={styles.noticeWarnText}>
-            {files.notice}
-          </Text>
-          {/*
-            Also in a lambda, for the reason the button above gives: this one
-            takes no arguments so the press event was harmless, and the next
-            person to give it a parameter would inherit a silent bug rather
-            than a failing test.
-          */}
-          <Button
-            label="Dismiss"
-            onPress={() => files.dismissNotice()}
-            style={styles.dismiss}
-            testID="browse-dismiss-notice"
-          />
-        </View>
-      ) : null}
-
       {/*
-        Last, and the only line here that is an *offer* rather than a report.
-
-        No wash: the warn colours in this band mean "something is wrong and it
-        is yours to fix", and nothing is wrong. It is the hint treatment the
-        tier line uses, with two buttons — one to run it, one to stop being
+        Offers, and nothing that went wrong: that is the quiet line at the foot
+        of the page (`quietLines.ts`), and missing storage is the page's own
+        (`Empty`). It is the hint treatment the tier line uses, with two buttons — one to run it, one to stop being
         asked — and the dialog behind the first is the same one both entry
         points raise.
       */}

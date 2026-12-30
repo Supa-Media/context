@@ -313,6 +313,8 @@ export function buildOfflineNotesApi({
     },
 
     keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
+    unsentDrafts: async () =>
+      workspaceId === null || !maySend(store) ? [] : (await draftsWithWords(store, workspace)).filter((draft) => draft.unsent === true),
     draftPaths: async () => {
       if (workspaceId === null || !maySend(store)) return [];
       const drafts = await draftsWithWords(store, workspace);
@@ -363,6 +365,19 @@ export function buildOfflineNotesApi({
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);
+    },
+    keepUnsent: async (draft) => {
+      if (workspaceId === null || !typing()) return null;
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path).catch(() => null));
+      // The note's draft holds all that was typed, which can be more than the save that failed was carrying.
+      const more = there !== null && there.text !== draft.text && there.unsent !== true;
+      if (more && there.baseEtag !== draft.baseEtag) return null;
+      const kept: Draft = { ...draft, text: more ? there.text : draft.text, unsent: true };
+      if (mine !== null && draftPending.current === mine) draftPending.current = kept;
+      await putDraft(store, workspace, kept).catch(() => {});
+      return kept.text;
     },
     storeDraft: async (draft) => {
       // Refused rather than skipped: the caller removes the other copy once this answers.

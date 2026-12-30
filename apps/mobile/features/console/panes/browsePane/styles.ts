@@ -127,11 +127,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   notice: {
     gap: 10,
   },
-  noticeWarn: {},
   /** One folder of the main folders band: its icon, then its words. */
   noticeLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
-  moveWords: { alignSelf: "center" },
-  noticeWarnText: { color: colors.warnText },
   dismiss: { alignSelf: "flex-start" },
   /**
    * Two buttons under a notice rather than one.
@@ -141,19 +138,6 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * is wider than a 390pt phone's notice at its own padding.
    */
   noticeActions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
-  /**
-   * A move's line: the sentence and its controls on one row, wrapping under it
-   * on a phone. A move notice is a status line, not a card, so its controls
-   * are links beside the text rather than buttons stacked below it.
-   */
-  noticeInline: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.x3,
-    rowGap: space.x1,
-  },
-
   empty: { padding: space.x6, gap: space.x2, maxWidth: 520 },
   emptyLine: { marginTop: 2 },
 });

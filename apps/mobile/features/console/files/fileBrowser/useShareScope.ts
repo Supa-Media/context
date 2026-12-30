@@ -15,6 +15,7 @@
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useRef } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { lineName } from "../quietLines";
 import type { NoteShare } from "../shares";
 import { type NoteScope, scopeOf, stepsTo } from "../scope";
 import { createPressQueue, type PressContext } from "../pressQueue";
@@ -106,7 +107,7 @@ export function useShareScope(deps: ShareScopeDeps) {
         }
         await setNoteGroupAction({ workspaceId: workspaceId!, path, group });
         return { touched: [path] };
-      });
+      }, undefined, undefined, { doing: "share" });
     },
     [run, setFolderGroupAction, setNoteGroupAction, workspaceId],
   );
@@ -155,8 +156,7 @@ export function useShareScope(deps: ShareScopeDeps) {
         const current = findEntry(listingsRef.current, path)?.visibility;
         if (current !== undefined && scopeGuard(current) === "group") {
           setNotice(
-            `${path} is shared with ${current}, which this control cannot change. ` +
-              "Use the group settings for this context.",
+            `${lineName(path)} is shared with ${current}. Change that in its group settings.`,
           );
           return undefined;
         }

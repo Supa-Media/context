@@ -20,7 +20,6 @@ import type { ConflictCheck, FileError } from "../types";
 import { SAVE_TIMEOUT_MS, autosaves } from "../editor";
 import { isMarkdown, parentPath } from "../paths";
 import { isUntitled } from "../untitled";
-import { draftIsKept } from "./copy";
 import { isBlankNewNote } from "./unsentNotes";
 import { storeUnderFreeName } from "./keptNew";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -29,6 +28,7 @@ import type { ListingsValues } from "./useListings";
 import type { NoteReadsValues } from "./useNoteReads";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { TrashedNoteValues } from "./useTrashedNote";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 
 type SavingDeps =
   & Pick<FileActionsValues, "workspaceId" | "writeNote">
@@ -45,22 +45,22 @@ type SavingDeps =
     | "saveLedger"
     | "saveRuns"
     | "saveTimers"
-    | "setNotice"
     | "setSelectedPath"
     | "unsentCreates"
   >
   & Pick<OfflineQueueValues, "announceSaved" | "offlineRef" | "readShared">
-  & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
+  & Pick<ListingsValues, "refresh">
   & Pick<NoteReadsValues, "readRaw">
-  & Pick<TrashedNoteValues, "trashedRef">;
+  & Pick<TrashedNoteValues, "trashedRef">
+  & Pick<UnsavedWordsValues, "keepWords" | "saveAgainRef" | "wentOn" | "wordsSaved">;
 
 /** Refused saves of one drawing merged in a row before the person is asked. */
 const MAX_DRAWING_MERGES = 5;
 
 export function useSaving(deps: SavingDeps) {
   const {
-    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, offlineRef, openRun, saveLedger,
-    refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice, workspaceId, writeNote, trashedRef,
+    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, keepWords, offlineRef, saveAgainRef, wentOn, wordsSaved, openRun, saveLedger,
+    refresh, renamingRef, saveRuns, saveTimers, workspaceId, writeNote, trashedRef,
     setSelectedPath, unsentCreates, readRaw, readShared,
   } = deps;
   // For the one retry below that saves again under another name.
@@ -228,6 +228,7 @@ export function useSaving(deps: SavingDeps) {
       const offline = offlineRef.current;
       // The open this text was typed in; see `afterLanding`.
       const session = typedIn ?? openRun.current;
+      const from = { workspaceId, device: offline };
       /*
         Whatever the timer was holding for this note is being written now, by
         this call. Leaving it armed would spend a second request writing the
@@ -325,6 +326,7 @@ export function useSaving(deps: SavingDeps) {
           saveTimers.current.delete(path);
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
+          const newest = owed.current.get(path)?.text ?? text;
           owed.current.delete(path);
           if (firstSave !== undefined) firstSave.sending = false;
           gaveUp = true;
@@ -336,12 +338,8 @@ export function useSaving(deps: SavingDeps) {
           // A timeout for a note that is no longer on screen has no editor to
           // put into `error`, and the reducer would put the *other* note there.
           // See the failure branch below for the whole argument.
-          if (editorRef.current.path !== path) {
-            setNotice(
-              `${path} is still waiting on your bucket, so we stopped waiting. We don't know whether that save landed. ${draftIsKept(offlineRef.current.durable)}`,
-            );
-            return;
-          }
+          if (wentOn(path)) void keepWords({ ...from, path, text: newest, baseEtag: expectedEtag, error: null });
+          if (editorRef.current.path !== path) return;
           dispatch({ type: "saveTimedOut" });
         }, SAVE_TIMEOUT_MS),
       );
@@ -378,10 +376,11 @@ export function useSaving(deps: SavingDeps) {
             saveLedger.landed(path, { base: expectedEtag, etag: result.etag, text });
             saveLedger.settleAbandoned(path);
             offlineRef.current.rememberBody({ path, text, etag: result.etag });
+            wordsSaved(workspaceId, path, text);
             announceSaved({ path, etag: result.etag });
             if (expectedEtag === null) joinLiveSync(path, result.etag);
             afterLanding({ path, text, expectedEtag, session, late: true }, result);
-            void refresh([parentPath(path)]).catch(reportRefreshFailure);
+            void refresh([parentPath(path)]).catch(() => {});
             return;
           }
           settle();
@@ -400,6 +399,7 @@ export function useSaving(deps: SavingDeps) {
           saveLedger.landed(path, { base: expectedEtag, etag: result.etag, text });
           saveLedger.settleAbandoned(path);
           offlineRef.current.rememberBody({ path, text, etag: result.etag });
+          wordsSaved(workspaceId, path, text);
           // A new note's first save was its create: it is an ordinary note now.
           const created = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
           if (created !== undefined) {
@@ -436,7 +436,7 @@ export function useSaving(deps: SavingDeps) {
           */
           if (expectedEtag === null) joinLiveSync(path, result.etag);
           afterLanding({ path, text, expectedEtag, session, late: false }, result);
-          void refresh([parentPath(path)]).catch(reportRefreshFailure);
+          void refresh([parentPath(path)]).catch(() => {});
           // A save held while this one was out goes now, on top of the version this one made.
           const next = owed.current.get(path);
           owed.current.delete(path);
@@ -446,6 +446,7 @@ export function useSaving(deps: SavingDeps) {
         .catch((error: unknown) => {
           if (saveRuns.current.get(path) !== mine) return;
           settle();
+          const newest = owed.current.get(path)?.text ?? text;
           owed.current.delete(path);
           trackEvent("note_save_result", { result: "failed" });
           let failure = toFileError(error);
@@ -492,8 +493,8 @@ export function useSaving(deps: SavingDeps) {
                 if (moved.stored) device.forgetDraft(moved.to);
               }
               if (!same) return;
+              if (wentOn(path)) void keepWords({ ...from, path, text: newest, baseEtag: null, error: taken });
               if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: taken });
-              else setNotice(`${path} could not be saved: ${taken.message} ${draftIsKept(offlineRef.current.durable)}`);
             });
             return;
           }
@@ -513,8 +514,8 @@ export function useSaving(deps: SavingDeps) {
           if (failure.code === "CONFLICT" && expectedEtag !== null) {
             const refused = failure;
             const refuse = (error: FileError) => {
+              if (wentOn(path)) void keepWords({ ...from, path, text: newest, baseEtag: expectedEtag, error });
               if (editorRef.current.path === path) dispatch({ type: "saveFailed", error });
-              else setNotice(`${path} could not be saved: ${error.message} ${draftIsKept(offlineRef.current.durable)}`);
             };
             const again = (etag: string) => {
               const shown = editorRef.current;
@@ -545,7 +546,7 @@ export function useSaving(deps: SavingDeps) {
               return;
             }
           }
-          if (editorRef.current.path !== path) {
+          if (wentOn(path)) {
             /*
               Same rule, and this direction is worse: `saveFailed` would put
               whatever note is open now into `conflict` or `error`, over a
@@ -553,15 +554,11 @@ export function useSaving(deps: SavingDeps) {
               `conflictEtag`, so the wrong note would be offered somebody
               else's version to merge with.
 
-              It is not swallowed. The draft is on the device and comes back
-              when the note is reopened (`restoreFor` — as a conflict if the
-              bucket has moved on), so the notice says which note and where its
-              text is rather than implying it is gone.
+              It is not swallowed: the words are kept, saved again, and said
+              to be unsaved if that does not work (`useUnsavedWords.ts`).
             */
-            setNotice(
-              `${path} could not be saved: ${failure.message} ${draftIsKept(offlineRef.current.durable)}`,
-            );
-            return;
+            void keepWords({ ...from, path, text: newest, baseEtag: expectedEtag, error: failure });
+            if (editorRef.current.path !== path) return;
           }
           /*
             **Two people drawing together is not a conflict.**
@@ -614,9 +611,10 @@ export function useSaving(deps: SavingDeps) {
           dispatch({ type: "saveFailed", error: failure });
         });
     },
-    [announceSaved, autosave, readRaw, refresh, reportRefreshFailure, workspaceId, writeNote],
+    [announceSaved, autosave, readRaw, refresh, workspaceId, writeNote],
   );
   performSaveRef.current = performSave;
+  saveAgainRef.current = performSave;
 
   /**
    * Write the open note.

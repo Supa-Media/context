@@ -245,13 +245,13 @@ describe("opening the tree down to a selected note", () => {
 });
 
 describe("a save whose parent listing is then refused", () => {
-  test("the save stands, and the refusal is still reported", async () => {
+  test("the save stands, and the list is left to its next read", async () => {
     /*
       The fourth site. `save` reloads the parent folder so a newly created note
       appears in the tree, and fires it with `void` because the save has
       already succeeded and nothing is waiting on the reload. A refusal there
-      used to be silent — the note saved, the tree stale, and no sentence
-      anywhere. The editor keeps its saved state; only `notice` changes.
+      says nothing: the note is saved, and the list reads itself again
+      (Dev2, 2026-12-30). It must still be caught.
     */
     unmount = mount();
     await settle();
@@ -281,7 +281,7 @@ describe("a save whose parent listing is then refused", () => {
     await settle();
 
     expect(browser.editor.status).toBe("saved");
-    expect(browser.notice).toBe(DENIED);
+    expect(browser.notice).toBeNull();
     expect(unhandled).toEqual([]);
   });
 });

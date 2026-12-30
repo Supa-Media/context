@@ -485,7 +485,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
         (`UnsentCreate.retarget`).
       */
       if (kind !== "drawing" && offlineRef.current.reachability !== "offline") {
-        void refresh([folder]).catch(reportRefreshFailure);
+        void refresh([folder]).catch(() => {});
         return start(listings);
       }
       void refresh([folder])

@@ -4,7 +4,7 @@ import { toFileError } from "../browser";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { raceTimeout } from "../../storage/timeout";
 import { findEntry, foldersToRefresh } from "../tree";
-import { NEEDS_CONNECTION, STALE_LISTING_MESSAGE, TIMED_OUT_MESSAGE } from "./copy";
+import { needsConnection, timedOut, type Doing } from "./copy";
 import { parentPath } from "../paths";
 import { OPERATION_TIMEOUT_MS } from "./timing";
 import type { FileBrowserOptions } from "./types";
@@ -21,10 +21,8 @@ type OperationResult = {
   /** The brush drawing in front of that line (`quietIcons.ts`). */
   icon?: ToastSpec["icon"];
   undo?: () => void;
-  /** What only partly happened. Stays until dismissed, because the rest is the person's to do. */
+  /** What only partly happened. */
   problem?: string;
-  /** The change is already on screen, so a listing that did not reload leaves nothing out of date to warn about. */
-  drawn?: boolean;
 };
 interface RunOptions {
   /**
@@ -34,6 +32,8 @@ interface RunOptions {
    * unless the fresh listing still has it.
    */
   leaving?: string;
+  /** What this is, for the line that says it can't be done offline or is taking too long. */
+  doing?: Doing;
   /** Says the refusal itself, in place of the notice line. Not called when `leaving` was simply already gone. */
   failed?: () => void;
 }
@@ -84,7 +84,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     }
     if (offlineRef.current.reachability === "offline") {
       setToasts([]);
-      setNotice(NEEDS_CONNECTION);
+      setNotice(needsConnection(how.doing));
       revert?.();
       return false;
     }
@@ -107,7 +107,7 @@ export function useRunOperation(deps: RunOperationDeps) {
     if (settled.kind === "timeout") {
       if (ownsChrome()) {
         setBusy(false);
-        setNotice(TIMED_OUT_MESSAGE);
+        setNotice(timedOut(how.doing));
       }
       // Unknown is not failure. Keep the caller's autosave hold and pending
       // overlay until this very operation eventually commits or rejects.
@@ -137,10 +137,10 @@ export function useRunOperation(deps: RunOperationDeps) {
     onCommitted?.();
     if (workspaceId !== null) requestMirrorRefresh(workspaceId, { own: true });
     if (ownsChrome()) setBusy(false);
-    // Follow editor identity on commit. Confirmation is bounded background
-    // work, and its failure can only qualify the listing, never the mutation.
+    // Follow editor identity on commit. Confirmation is background work: the
+    // change is already drawn, so a listing that did not reload says nothing.
     void (async () => {
-      const reloaded = await raceTimeout(refresh(foldersToRefresh(result.touched, {
+      await raceTimeout(refresh(foldersToRefresh(result.touched, {
         cascadeFrom: result.cascadeFrom,
         loaded: Object.keys(listingsRef.current),
       })), {
@@ -149,9 +149,9 @@ export function useRunOperation(deps: RunOperationDeps) {
         cancel: (handle) => clearTimeout(handle),
       });
       if (!ownsChrome()) return;
-      const stale = reloaded.kind !== "value" || reloaded.value.servedFromCache;
-      setNotice(result.problem ?? said ?? (stale && result.drawn !== true ? STALE_LISTING_MESSAGE : null));
-      if (result.message !== undefined && (!stale || result.drawn === true)) {
+      if (result.problem !== undefined) setNotice(result.problem);
+      else setNotice(said, "done");
+      if (result.message !== undefined) {
         nextToastId.current += 1;
         setToasts([{
           id: `op-${nextToastId.current}`, message: result.message,

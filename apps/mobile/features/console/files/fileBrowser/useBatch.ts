@@ -116,8 +116,8 @@ export function useBatch(deps: BatchDeps) {
             const name = folderLabel(baseName(at));
             setNotice(
               !folder && etag === null
-                ? `${name} is not on this device, so it cannot be changed offline. Nothing was changed.`
-                : `${name} has a change waiting to sync. Nothing was changed; try again once it has synced.`,
+                ? `You're offline, and ${name} isn't on this device. Nothing was changed.`
+                : `${name} has a change waiting to sync. Nothing was changed.`,
             );
             return;
           }
@@ -196,7 +196,7 @@ export function useBatch(deps: BatchDeps) {
           const touched: string[] = [];
           const inverses: (() => Promise<unknown>)[] = [];
           const back: { from: string; to: string }[] = [];
-          const settled = () => ({ touched, ...(options.landed === undefined ? {} : { drawn: true }) });
+          const settled = () => ({ touched });
           for (const [index, step] of steps.entries()) {
             try {
               const done = await step.work();

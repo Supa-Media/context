@@ -91,7 +91,7 @@ export function useShares(deps: SharesDeps) {
       if (!mayShare || workspaceId === null) return false;
       try {
         await work();
-        if (done !== null) setNotice(done);
+        if (done !== null) setNotice(done, "done");
         return true;
       } catch (error) {
         setNotice(toFileError(error).message);

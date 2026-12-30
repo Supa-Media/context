@@ -17,8 +17,8 @@
  */
 import { useCallback, useRef, useState } from "react";
 import type { ToastSpec } from "../../../design/components/Toast";
-import { baseName, displayName, isMarkdown, opensAsDocument, parentPath } from "../paths";
-import { folderLabel } from "./copy";
+import { isMarkdown, parentPath } from "../paths";
+import { lineName } from "../quietLines";
 import type { LeftNote } from "../browser/supportingTypes";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
@@ -36,11 +36,7 @@ type LeavingDeps =
   & Pick<RunOperationValues, "run">
   & Pick<TrashedNoteValues, "lookUpTrashed">;
 
-/** The name the line gives something: a note's without its extension, a folder's without its sort number. */
-export function lineName(path: string): string {
-  const name = baseName(path);
-  return opensAsDocument(path) ? displayName(name) : folderLabel(name);
-}
+export { lineName };
 
 export function useLeaving(deps: LeavingDeps) {
   const {
@@ -116,7 +112,7 @@ export function useLeaving(deps: LeavingDeps) {
       const done = run(
         async () => {
           trash = await where();
-          if (trash === NEVER_LEFT) return { touched: [path], drawn: true };
+          if (trash === NEVER_LEFT) return { touched: [path] };
           trash ??= isMarkdown(path) ? ((await lookUpTrashed(path))?.trash ?? null) : null;
           if (trash === null) throw new Error("The trash does not hold it.");
           await restoreTrashEntry({ workspaceId: workspaceId!, from: trash, to: path });
@@ -128,6 +124,7 @@ export function useLeaving(deps: LeavingDeps) {
           returned(path, open);
         },
         {
+          doing: "restore",
           failed: () => {
             const again = trash;
             quietLine({

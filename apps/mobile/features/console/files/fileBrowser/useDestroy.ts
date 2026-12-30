@@ -14,6 +14,8 @@ import type { FileBrowserOptions } from "./types";
 import { NEVER_LEFT, lineName, type LeavingValues } from "./useLeaving";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
+import { typedOn, type WriteHeld } from "./useFollowRename";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 
 type DestroyDeps =
   & { options: FileBrowserOptions }
@@ -23,14 +25,15 @@ type DestroyDeps =
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
   & Pick<QueuedOpsValues, "viaQueue">
   & Pick<RunOperationValues, "run">
+  & Pick<UnsavedWordsValues, "dropWords">
   & {
     /** Writes text to a note that is not open, against the version it reads first (`useRowCommands`). */
-    writeHeld: (path: string, text: string) => Promise<void>;
+    writeHeld: WriteHeld;
   };
 
 export function useDestroy(deps: DestroyDeps) {
   const {
-    bringBack, collaborationPaths, drawRemoval, editorRef, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
+    bringBack, collaborationPaths, drawRemoval, dropWords, editorRef, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
     viaQueue, workspaceId, writeHeld,
   } = deps;
   const destroyRef = useRef<(path: string) => void>(() => {});
@@ -47,7 +50,7 @@ export function useDestroy(deps: DestroyDeps) {
       const shown = editorRef.current;
       const typed = shown.path !== null && (shown.path === path || shown.path.startsWith(`${path}/`)) && !shown.readOnly &&
           (shown.status === "dirty" || shown.status === "saving") && !collaborationPaths.current.has(shown.path)
-        ? { path: shown.path, text: shown.draft }
+        ? { path: shown.path, text: shown.draft, on: typedOn(shown, shown.path, shown.path) }
         : null;
       const open = leave([path]);
       const row = drawRemoval(path);
@@ -56,13 +59,19 @@ export function useDestroy(deps: DestroyDeps) {
       let undone = false;
       const landed = run(
         async () => {
-          if (typed !== null) await writeHeld(typed.path, typed.text);
+          const unwritten = typed === null ? null : await writeHeld(typed.path, typed.text, typed.on);
+          // The words stay with the note, which comes back with them. One that is gone already is the trash's to answer.
+          if (unwritten !== null && unwritten.code !== "FILE_NOT_FOUND") throw new Error("The words could not be saved first.");
           trash = (await trashEntry({ workspaceId, path })).to;
-          return { touched: [path, trash], drawn: true };
+          return { touched: [path, trash] };
         },
         row.refused,
-        row.landed,
+        () => {
+          row.landed();
+          dropWords(path);
+        },
         {
+          doing: "delete",
           leaving: path,
           failed: () => {
             refused = true;
@@ -90,7 +99,7 @@ export function useDestroy(deps: DestroyDeps) {
         },
       });
     },
-    [bringBack, collaborationPaths, drawRemoval, editorRef, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
+    [bringBack, collaborationPaths, drawRemoval, dropWords, editorRef, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
   );
   destroyRef.current = destroy;
   return destroy;

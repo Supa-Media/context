@@ -58,7 +58,7 @@ export function useQueuedOps(deps: QueuedOpsDeps) {
                   afterUndo?.();
                   return;
                 }
-                setNotice("That has already gone to your bucket, so it cannot be undone here.");
+                setNotice("That is already saved, so it can't be undone here");
               },
             }),
       },

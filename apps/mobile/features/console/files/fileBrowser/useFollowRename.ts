@@ -7,8 +7,25 @@
    that arrive through `deps`, so the rule can't see they are stable. */
 import { useCallback, type MutableRefObject } from "react";
 import { raceTimeout } from "../../storage/timeout";
+import type { FileError } from "../types";
+import type { EditorState } from "../editor";
+import { retitled } from "../linkedTitle";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
+
+/** Writes words to a note no longer on screen. Answers what stopped it, or `null` once they are in the note. */
+export type WriteHeld = (path: string, text: string, typed: TypedOn) => Promise<FileError | null>;
+
+/** What words were typed on: the version, and what the note said, with its heading as a rename may since have made it. */
+export interface TypedOn {
+  etag: string | null;
+  over: readonly string[];
+}
+
+export function typedOn(shown: Pick<EditorState, "etag" | "baseline">, from: string, to: string): TypedOn {
+  const heading = retitled(from, to, shown.baseline);
+  return { etag: shown.etag, over: heading === null ? [shown.baseline] : [shown.baseline, heading] };
+}
 
 type FollowRenameDeps =
   & Pick<FileActionsValues, "workspaceId" | "workspaceGenerationRef">
@@ -37,7 +54,7 @@ export function useFollowRename(deps: FollowRenameDeps) {
    * as a second note at the old name, and vanished from the one on screen.
    */
   return useCallback(
-    (from: string, to: string, prepare?: () => Promise<void>, onLeave?: (path: string, text: string) => Promise<void>): void => {
+    (from: string, to: string, prepare?: () => Promise<void>, onLeave?: WriteHeld): void => {
       if (workspaceId === null || editorRef.current.path !== from) return;
       const shown = editorRef.current;
       /*
@@ -50,7 +67,7 @@ export function useFollowRename(deps: FollowRenameDeps) {
       if (next !== null && next !== from && next !== to && selectedPathRef.current === next) {
         editorRef.current = { ...shown, path: to };
         dispatch({ type: "renamed", from, to });
-        if (shown.draft !== shown.baseline) void onLeave?.(to, shown.draft);
+        if (shown.draft !== shown.baseline) void onLeave?.(to, shown.draft, typedOn(shown, from, to));
         return;
       }
       const epoch = workspaceGenerationRef.current.epoch;
@@ -87,7 +104,7 @@ export function useFollowRename(deps: FollowRenameDeps) {
           if (workspaceGenerationRef.current.epoch === epoch) {
             if (renamingRef.current === hold) renamingRef.current = null;
             if (editorRef.current.path === to && editorRef.current.status === "dirty") autosave.edited(to);
-            else if (editorRef.current.path !== to && hold.held !== null) void onLeave?.(to, hold.held);
+            else if (editorRef.current.path !== to && hold.held !== null) void onLeave?.(to, hold.held, typedOn(shown, from, to));
           }
         }
       })();

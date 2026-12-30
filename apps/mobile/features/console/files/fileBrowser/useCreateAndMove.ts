@@ -420,7 +420,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
           return {
             ...result,
             touched: [path, landed],
-            ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
+            ...(result.cascadeFrom === undefined ? {} : { cascadeFrom: landed }),
             message: movedTo(landed),
             // `moveEntry` is its own inverse — the same action with the ends
             // swapped — so this is the real operation and not a re-derivation of
@@ -438,6 +438,8 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
                     return { ...back, message: `Moved back to ${folderLabel(from)}.` };
                   },
                   undoUndo,
+                  undefined,
+                  { doing: "move" },
                 ).then((ok) => {
                   if (ok && followsBack && selectedPathRef.current === landed) select(path);
                   return ok;
@@ -445,7 +447,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
               }, { undo: true });
             },
           };
-        }, undoDraw, undefined, { leaving: path }).then((ok) => {
+        }, undoDraw, undefined, { doing: "move", leaving: path }).then((ok) => {
           if (ok && follows && selectedPathRef.current === path) select(landed);
           return ok;
         });

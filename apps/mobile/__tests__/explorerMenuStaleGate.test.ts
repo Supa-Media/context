@@ -122,7 +122,6 @@ function browser(canSetVisibility: boolean): FileBrowser {
     resolveWith: noop,
     discard: noop,
     notice: null,
-    dismissNotice: noop,
     toasts: [],
     dismissToast: noop,
     // Stable across renders on purpose: `null` is what the context-switch reset
@@ -143,7 +142,6 @@ function browser(canSetVisibility: boolean): FileBrowser {
     moveToContext: noop,
     contextMoves: [],
     resumeContextMove: noop,
-    dismissContextMove: noop,
     duplicate: noop,
     download: noop,
     canDownload: true,

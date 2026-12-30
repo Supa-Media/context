@@ -92,6 +92,7 @@ export interface Draft {
   baseEtag: string | null;
   savedAt: number;
   took?: string; // see `oldDraft.ts`
+  unsent?: true; // a save of these words failed after their note was left (`useUnsavedWords.ts`)
 }
 
 function decode<T>(raw: string | null): Cached<T> | null {
@@ -248,6 +249,7 @@ export async function getDraft(
       baseEtag: parsed.baseEtag,
       savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
       ...(typeof parsed.took === "string" ? { took: parsed.took } : {}),
+      ...(parsed.unsent === true ? { unsent: true as const } : {}),
     };
   } catch {
     return null;

@@ -62,7 +62,6 @@ import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
 import { OlderEditsFixture } from "./OlderEditsFixture";
-import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
@@ -283,7 +282,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
   if (first(params.screen) === "comment-card") return <CommentCardFixture />;
   // The notice band's lines for a move into another workspace. See its own header.
-  if (first(params.screen) === "move-notice") return <MoveNoticeFixture at={first(params.at)} />;
   if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;
   if (first(params.screen) === "dialogs") return <DialogsFixture at={first(params.at)} />;
   // The shared Pill and TextField and their moved callers. See its own header.

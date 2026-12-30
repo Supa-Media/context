@@ -37,6 +37,8 @@ import { useTrashedNote } from "./fileBrowser/useTrashedNote";
 import { useBesideNote } from "./fileBrowser/useBesideNote";
 import { useRunOperation } from "./fileBrowser/useRunOperation";
 import { useSaving } from "./fileBrowser/useSaving";
+import { useStayingLine } from "./fileBrowser/useStayingLine";
+import { useUnsavedWords } from "./fileBrowser/useUnsavedWords";
 import { useConflictsAndDrafts } from "./fileBrowser/useConflictsAndDrafts";
 import { useQueuedOps } from "./fileBrowser/useQueuedOps";
 import { useOpeningNotice } from "./fileBrowser/useOpeningNotice";
@@ -56,7 +58,6 @@ import { useLinkedTitle } from "./fileBrowser/useLinkedTitle";
 import { useFolderJobs } from "./fileBrowser/useFolderJobs";
 import { useFileBrowserValue } from "./fileBrowser/useFileBrowserValue";
 
-export { draftIsKept } from "./fileBrowser/copy";
 export { INSTANT_OPEN_MS, OPERATION_TIMEOUT_MS } from "./fileBrowser/timing";
 
 /*
@@ -98,7 +99,9 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   // The peek's loan of the editor; its `select` and `deselect` replace the ones above for every part after.
   const withBeside = { ...withTrashed, ...useBesideNote(withTrashed) };
   const withRunOperation = { ...withBeside, ...useRunOperation(withBeside) };
-  const withSaving = { ...withRunOperation, ...useSaving(withRunOperation) };
+  // Words whose save failed after their note was left: kept, and saved again.
+  const withUnsavedWords = { ...withRunOperation, ...useUnsavedWords(withRunOperation) };
+  const withSaving = { ...withUnsavedWords, ...useSaving(withUnsavedWords) };
   const withConflictsAndDrafts = { ...withSaving, ...useConflictsAndDrafts(withSaving) };
   const withQueuedOps = { ...withConflictsAndDrafts, ...useQueuedOps(withConflictsAndDrafts) };
   // Asked before a copy, a move or an archive that would let somebody new open something.
@@ -120,7 +123,7 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withFolderJobs = { ...withLinkedTitle, ...useFolderJobs(withLinkedTitle) };
   // A top-level folder that still draws nothing is given an icon from its name, once.
   useRootIcons(withFolderJobs);
-  return useFileBrowserValue(withFolderJobs);
+  return useFileBrowserValue({ ...withFolderJobs, ...useStayingLine(withFolderJobs) });
 }
 
 /** Exported for the editor's unsaved-changes guard in the pane. */

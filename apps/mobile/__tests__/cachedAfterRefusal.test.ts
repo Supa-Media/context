@@ -572,11 +572,9 @@ describe("the folder tree when the bucket could not be reached", () => {
     await settle();
 
     expect(JSON.stringify(browser.listings)).toContain("pay.md");
-    // A listing off the device is the tree as it was *before* the rename, so
-    // `run` withholds the undo toast and says the list is stale. The fallback
-    // is not silent; it is just not a refusal.
-    expect(browser.notice).toContain("did not reload");
-    expect(browser.toasts).toEqual([]);
+    // The rename worked, so that is what is said, with its Undo. The old list corrects itself on the next read.
+    expect(browser.notice).toBeNull();
+    expect(browser.toasts).toMatchObject([{ message: "Renamed to renamed.", undo: expect.any(Function) }]);
   });
 
   test("a reload refused with a code nobody has seen before does not", async () => {

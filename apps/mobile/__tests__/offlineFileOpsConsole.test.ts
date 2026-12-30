@@ -534,6 +534,6 @@ describe("what a known-offline device does not do", () => {
     await settle();
     expect(calls).toEqual([]);
     expect(browser.busy).toBe(false);
-    expect(browser.notice).toMatch(/You are offline, so that was not done/);
+    expect(browser.notice).toMatch(/^You're offline\. .* needs a connection\.$/);
   });
 });
