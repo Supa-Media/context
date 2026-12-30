@@ -31,6 +31,7 @@ import { findName } from "../nameClaims";
 import { shareStillStands } from "../shares/standing";
 import { getMembership } from "../workspaceAuth";
 import { nodeAt } from "../nodes/paths";
+import { copyStale } from "../nodes/treeCopyStop";
 
 /**
  * Strings, not `v.id`, on purpose: a malformed id would otherwise fail the
@@ -93,6 +94,8 @@ export async function resolveReportTarget(
       if (target.noteId.length === 0 || target.noteId.length > MAX_TOKEN) return UNRESOLVED;
       const workspaceId = ctx.db.normalizeId("workspaces", target.workspaceId);
       if (workspaceId === null) return UNRESOLVED;
+      // A stopped (or marked stale) copy cannot name a grant to report or block (SUPA-93).
+      if (await copyStale(ctx, workspaceId)) return UNRESOLVED;
       // Re-derived from the live rows, exactly as @shared lists it: a revoked grant, a member, a stranger and a
       // note id from another workspace are all the one UNRESOLVED.
       const grant = (await outsiderGrantsFor(ctx, userId)).find(
