@@ -227,3 +227,15 @@ check each fail it.
   note shared by name to the app. `apps/mcp/test/accessContract.test.mjs` pins the token format and
   the write order; the person object's tests pin the tampered-token refusal,
   cross-tenant isolation and revocation on the next request.
+
+## Shared with me read marker (SUPA-93)
+
+The personal workspace object stores the last visit in its own metadata, separate from the shared rows replaced by
+snapshot pushes. The existing Shared with me flag and person access home select the object path. The access socket
+serves `shared_seen` and accepts `mark_shared_seen` only for the pinned person. The object uses its own clock and
+only advances the mark. Marking an inbox read never changes a grant or makes an item visible.
+
+Until the first object mark, the app reads the previous Convex timestamp so an upgrade preserves unread status.
+Afterward, a served marker needs no Convex query or mutation. With the flag off, no personal workspace, or a socket
+that does not serve the topic within two seconds, the app falls back to the old marker. The two stores do not
+mirror each other. A legacy device or a rollback may therefore show an old unread dot until the next visit.

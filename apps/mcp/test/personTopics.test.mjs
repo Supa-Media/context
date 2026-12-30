@@ -230,7 +230,7 @@ test("a mirror that keeps failing answers copy_behind after three tries, and the
 
 /* ----------------------------------- sockets ----------------------------------- */
 
-function socketWorld(store, { mirror = async () => {} } = {}) {
+function socketWorld(store, { mirror = async () => {}, schedule = () => {} } = {}) {
   const accepted = [];
   const state = {
     acceptWebSocket: (ws) => accepted.push(ws),
@@ -239,7 +239,7 @@ function socketWorld(store, { mirror = async () => {} } = {}) {
   const access = accessSockets(state, durableSql(), {
     now: () => NOW,
     pair: () => [fakeSocket(), fakeSocket()],
-    schedule: () => {},
+    schedule,
     upgraded: (client) => ({ status: 101, webSocket: client }),
   });
   watchPerson(store, access, { mirror });
@@ -309,4 +309,52 @@ test("a person's workspace sockets elsewhere are not this object's: the workspac
   const { open } = socketWorld(store);
   const ws = open({ side: "workspace", userId: "uBob", scope: "team", role: "member" });
   assert.equal(ws.closed, null, "admit on the person tables lets the workspace side through");
+});
+
+test("the pinned person's Shared marker survives restart, ignores client clocks and never goes backwards", { skip }, async () => {
+  const sql = durableSql();
+  const person = personRows(sql);
+  person.pin("uAlice");
+  let clock = NOW;
+  const { topics, ops } = personAccessTopics({ person }, { now: () => clock });
+  const alice = reader("uAlice");
+  assert.equal(topics.shared_seen.served(), false);
+  await expectCode(ops.mark_shared_seen(alice, {}), "not_served");
+  person.setHome(ACCESS_HOMES.OBJECT);
+  assert.deepEqual(topics.shared_seen.rows(alice), { workspaceId: "wpA", seenAt: null });
+  for (const other of [reader("uBob"), reader("uAlice", { side: "workspace" })]) {
+    await expectCode(ops.mark_shared_seen(other, {}), "forbidden");
+  }
+  await ops.mark_shared_seen(alice, { seenAt: NOW + 1000, userId: "uBob" });
+  clock--;
+  await ops.mark_shared_seen(alice, {});
+  assert.equal(personRows(sql).sharedSeenAt(), NOW);
+  person.setHome(ACCESS_HOMES.CONVEX);
+  assert.equal(topics.shared_seen.served(), false);
+  await expectCode(ops.mark_shared_seen(alice, {}), "not_served");
+});
+
+test("marking Shared seen updates both devices without changing the inbox list", { skip }, async () => {
+  const { access, open } = socketWorld(aliceObject(), { schedule: queueMicrotask });
+  await Promise.resolve(); // Drain provider registration before a socket subscribes.
+  const first = open();
+  const second = open();
+  for (const ws of [first, second]) {
+    await access.message(ws, JSON.stringify({ t: "sub", topics: ["shared_seen", "shared_to_me"] }));
+    assert.deepEqual(ws.sent[0], { t: "rows", topic: "shared_seen", rows: { workspaceId: "wpA", seenAt: null } });
+  }
+  const updates = [first, second].map(ws => new Promise(resolve => {
+    const send = ws.send.bind(ws);
+    ws.send = (frame) => {
+      send(frame);
+      if (ws.sent.at(-1).topic === "shared_seen") resolve();
+    };
+  }));
+  await access.message(first, JSON.stringify({ t: "op", id: "mark", op: "mark_shared_seen" }));
+  await Promise.all(updates);
+  for (const ws of [first, second]) {
+    assert.equal(ws.sent.at(-1).topic, "shared_seen");
+    assert.ok(ws.sent.at(-1).rows.seenAt > 0);
+    assert.equal(ws.sent.filter(frame => frame.topic === "shared_to_me").length, 1);
+  }
 });

@@ -34,6 +34,7 @@ import {
   retierWordPassages,
   wordTierKeyForPath,
 } from "./searchStoreOps.js";
+import { scheduleRefresh } from "./searchRefresh.js";
 import { searchStoreServing } from "./searchSplitFlags.js";
 import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
@@ -59,9 +60,7 @@ export { AUTHORIZE_ROUNDS, AUTHORIZE_ROUND_SIZE, DEFAULT_PAGE, MAX_SHADOW_CANDID
 export const SYNC_PAGES_PER_CALL = 20;
 /** Alarm retry backoff on a pass that made no progress: 30 s doubling to 5 min. */
 const ALARM_BASE_MS = 30_000; const ALARM_MAX_MS = 5 * 60_000;
-
 export const SHADOW_MODES = Object.freeze(["grep", "word", "meaning"]);
-
 const encoder = new TextEncoder();
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -225,6 +224,7 @@ export class SearchStore {
     return await this.exclusive(async () => {
       // The wipe PR 3's deleteWorkspaceCascade calls must work even with shadow off, so deleted text never stays behind.
       if (op === "ss.wipe") return Response.json(this.wipe());
+      if (op === "ss.freshen") return await scheduleRefresh(this, workspaceId);
       if (op === "ss.grep" || op === "ss.word" || op === "ss.meaning") {
         if (!searchStoreServing(this.env)) return Response.json({ ...busyAnswer(op.slice(3), "split_off"), served: false, busy: true });
         this.ensure();

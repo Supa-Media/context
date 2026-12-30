@@ -39,14 +39,6 @@ export function personalWorkspaceId(workspaces: readonly { workspaceId: string; 
 const NO_QUERIES: RequestForQueries = {};
 const LIST_QUERY: RequestForQueries = { list: { query: api.functions.shares.listSharedWithMe, args: {} } };
 const WORKSPACES_QUERY: RequestForQueries = { workspaces: { query: api.functions.workspaces.listMyWorkspaces, args: {} } };
-const SEEN_QUERY: RequestForQueries = { seenAt: { query: api.functions.sharedInbox.sharedSeenAt, args: {} } };
-
-/** When the reader last opened @shared: `null` = never, `undefined` = not known (loading, or the read failed). */
-export function useSharedSeenAt(): number | null | undefined {
-  const answer: unknown = useQueries(useSharedPaused() ? NO_QUERIES : SEEN_QUERY).seenAt;
-  return answer instanceof Error ? undefined : (answer as number | null | undefined);
-}
-
 /** What the list answered: its rows, `undefined` while loading, or the failure. */
 type Listed = SharedItem[] | Error | undefined;
 
@@ -88,10 +80,12 @@ function useListed(ask: () => Promise<unknown>) {
     };
   }, [request]);
 
-  return { live, combined: request && fetched?.request === request ? fetched.items : undefined };
+  return { personal: on && asked === undefined ? undefined : personal, live, combined: request && fetched?.request === request ? fetched.items : undefined };
 }
 
 export interface SharedList {
+  /** Undefined while locating the personal object, null if no object is selected. */
+  personal: string | null | undefined;
   /** The rows with their titles; `undefined` while they load, or when the list failed. */
   items: SharedItem[] | undefined;
   /** The badge sees the same checked rows as the list. */
@@ -102,7 +96,7 @@ export interface SharedList {
 
 export function useSharedWithMe(): SharedList {
   const action = useAction(api.functions.sharedTitles.now);
-  const { live: answer, combined } = useListed(() => action({ list: true }));
+  const { personal, live: answer, combined } = useListed(() => action({ list: true }));
   const failed = answer instanceof Error;
   const items = failed ? undefined : answer;
   // Held in a ref so the ask follows the notes listed, not the identity of the function handed back.
@@ -152,5 +146,5 @@ export function useSharedWithMe(): SharedList {
     const checked = items.filter(item => item.kind !== "grant" || allowed.has(item.workspaceId + "/" + item.noteId));
     return withObjectTitles(checked, titles);
   }, [combined, items, notes, settled, titles, allowed]);
-  return { items: rows, listed: rows, failed, retry: retryShared };
+  return { personal, items: rows, listed: rows, failed, retry: retryShared };
 }

@@ -30,6 +30,7 @@ export function searchStoreClient(env, workspaceId, reader) {
   return {
     reader,
     available: true,
+    freshen: () => ask("ss.freshen"),
     grep: (request = {}) => ask("ss.grep", withReader(request)),
     word: (request = {}) => ask("ss.word", withReader(request)),
     meaning: (request = {}) => ask("ss.meaning", withReader(request)),

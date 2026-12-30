@@ -175,6 +175,7 @@ convex:
   - 'apps/mcp/src/projects/**'
   - 'apps/mcp/src/queryExtensions.js'
   - 'apps/mcp/src/search/**'
+  - 'apps/mcp/src/searchRefresh.js'
   - 'apps/mcp/src/searchSplitFlags.js'
   - 'apps/mcp/src/searchStore.js'
   - 'apps/mcp/src/searchStoreClient.js'
