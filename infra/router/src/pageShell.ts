@@ -9,7 +9,7 @@
  */
 
 const LOOK = "/static/public";
-const LOOK_FILE = /^\/static\/public\/(?:(?:style|narrow)\.css|page\.js|art\/[a-z0-9-]+\.svg)$/;
+const LOOK_FILE = /^\/static\/public\/(?:(?:style|narrow|compare)\.css|page\.js|art\/[a-z0-9-]+\.svg)$/;
 /** The faces the pages are set in, and the sheets that name them. */
 const FACE_FILE = /^\/(?:libron\.css|context-fonts\.css|(?:Libron|InstrumentSans|JetBrainsMono)-[A-Za-z-]+\.woff2)$/;
 
@@ -23,6 +23,9 @@ export const PAGE_STYLES =
   '<link rel="stylesheet" href="/libron.css">\n' +
   `<link rel="stylesheet" href="${LOOK}/style.css">\n` +
   `<link rel="stylesheet" href="${LOOK}/narrow.css" media="(max-width: 1100px)">`;
+
+/** The table of a comparison, and its links on `/guides`: only the pages that draw them load it. */
+export const COMPARE_STYLES = `<link rel="stylesheet" href="${LOOK}/compare.css">`;
 
 export const PAGE_NAV =
   '<nav class="nav" aria-label="Context"><a class="brand" href="/" aria-label="Context">Context<i aria-hidden="true"></i></a>' +
@@ -46,18 +49,20 @@ export interface PageParts {
   head: string;
   /** From `<main>` to `</main>`. */
   main: string;
+  /** A stylesheet only this page needs, after the shared ones. */
+  styles?: string;
   /** `blue` carries the bar on the page's blue top. */
   tone?: "blue";
 }
 
-export function pageHtml({ head, main, tone }: PageParts): string {
+export function pageHtml({ head, main, styles, tone }: PageParts): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${head}
-${PAGE_STYLES}
+${PAGE_STYLES}${styles ? `\n${styles}` : ""}
 <script src="${LOOK}/page.js" defer></script>
 </head>
 <body${tone === undefined ? "" : ` class="${tone}"`}>

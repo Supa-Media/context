@@ -93,9 +93,9 @@ function webPage(type: "WebPage" | "CollectionPage", url: string, name: string, 
   return { "@type": type, "@id": `${url}#webpage`, url, name, description, isPartOf: PART_OF_SITE };
 }
 
-/** Where a page sits: under Guides, or straight under the homepage when its path is somewhere else (`/compare/…`). */
+/** Where a page sits: under Guides, which also lists the comparisons, or straight under the homepage. */
 function guideTrail(name: string, path: string): JsonLd {
-  const underGuides = path.startsWith(`${GUIDES_PATH}/`) || path === MCP_PAGE_PATH || path === SHARED_MEMORY_PATH;
+  const underGuides = path.startsWith(`${GUIDES_PATH}/`) || path.startsWith("/compare/") || path === MCP_PAGE_PATH || path === SHARED_MEMORY_PATH;
   return breadcrumbJsonLd(underGuides ? [["Guides", GUIDES_PATH], [name, path]] : [[name, path]]);
 }
 

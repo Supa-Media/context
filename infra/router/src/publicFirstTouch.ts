@@ -7,7 +7,7 @@ if(old && typeof old==='object' && !Array.isArray(old))return;
 const url=new URL(location.href), own=['context.lc','www.context.lc','tex.lc','www.tex.lc','staging.context.lc','tex-staging.context.lc',url.hostname.toLowerCase()];
 const clean=v=>typeof v==='string'?(v.replace(/[\\u0000-\\u001f\\u007f]/g,'').trim().toLowerCase().slice(0,100).trim()||undefined):undefined;
 let referrer;try{if(document.referrer.length<=2048){const r=new URL(document.referrer);if((r.protocol==='http:'||r.protocol==='https:')&&r.hostname&&!own.includes(r.hostname.toLowerCase())&&r.origin.length<=100)referrer=r.origin.toLowerCase()}}catch{}
-const segments=['a','b','c','tex','text','texts','invite','s','note','authorize','connect','signin','waitlist','download','privacy','terms','support','preview','data','guides','writing'];
+const segments=['a','b','c','tex','text','texts','invite','s','note','authorize','connect','signin','waitlist','download','privacy','terms','support','preview','data','guides','compare','writing'];
 const segment=url.pathname.split(/[/?#]/)[1].toLowerCase();
 const touch={referrer,source:clean(url.searchParams.get('utm_source')),medium:clean(url.searchParams.get('utm_medium')),ref:clean(url.searchParams.get('ref')),path:!segment?'/':segments.includes(segment)?'/'+segment:'/other'};
 localStorage.setItem(key,JSON.stringify(touch));
