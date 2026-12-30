@@ -103,7 +103,7 @@ const MAX_VALUE = 1024 * 1024;
 /** The largest picture, kept-file or conversation record: a kept file is at most 10 MB as base64, a picture record 16M characters, a conversation 8M. */
 const MAX_BIG_VALUE = 24 * 1024 * 1024;
 const MAX_CURSOR = 4096;
-const ARGUMENTS = new Set(["op", "key", "value", "prefix", "limit", "cursor"]);
+const ARGUMENTS = new Set(["op", "key", "value", "prefix", "limit", "cursor", "versioned", "ifVersion"]);
 
 const ok = (data) => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data });
 
@@ -188,7 +188,15 @@ export async function toolTexState(store, args, session) {
   const given = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const extra = Object.keys(given).find((name) => !ARGUMENTS.has(name));
   if (extra !== undefined) return toolError(`${TEX_STATE_TOOL} takes no ${extra}: leave it out, then try again.`);
-  const { op, key, value, prefix, limit, cursor } = given;
+  const { op, key, value, prefix, limit, cursor, versioned, ifVersion } = given;
+  const conditional = Object.prototype.hasOwnProperty.call(given, "ifVersion");
+  const nudgeKey = ".context/agent/nudges.json";
+  if ((versioned !== undefined && (versioned !== true || op !== "get" || key !== nudgeKey)) ||
+      (conditional && (op !== "put" || key !== nudgeKey || !(ifVersion === null || (typeof ifVersion === "string" && ifVersion.length > 0))))) {
+    return toolError(`${TEX_STATE_TOOL} conditional access is only available for the nudge record.`);
+  }
+  // An older writer must not overwrite or remove a newer nudge record.
+  if (key === nudgeKey && ((op === "put" && !conditional) || op === "delete")) return toolError(`${TEX_STATE_TOOL} requires a conditional write for the nudge record.`);
   const kept = sessionKey(session, op, key);
   if (kept === null) return toolError(`${TEX_STATE_TOOL} keeps nothing for this connection: connect to your own personal workspace, then try again.`);
   if (op === "list") return list(store, { prefix, limit, cursor });
@@ -196,6 +204,10 @@ export async function toolTexState(store, args, session) {
   if (!stateKeyAllowed(op, key)) return toolError(`${TEX_STATE_TOOL} cannot ${op} that key: use one of Tex's own plumbing keys.`);
   if (op === "get") {
     const object = await store.get(kept);
+    if (versioned === true) {
+      if (object && (typeof object.etag !== "string" || !object.etag)) return toolError(`${TEX_STATE_TOOL} cannot safely version this record.`);
+      return ok(object ? { found: true, text: await object.text(), version: object.etag } : { found: false, text: null, version: null });
+    }
     return ok(object ? { found: true, text: await object.text() } : { found: false, text: null });
   }
   if (op === "delete") {
@@ -204,6 +216,11 @@ export async function toolTexState(store, args, session) {
   }
   const most = maxValueOf(key);
   if (typeof value !== "string" || value.length > most) return toolError(`${TEX_STATE_TOOL} puts only a string of at most ${most} characters: pass a shorter string.`);
+  if (conditional) {
+    if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return toolError(`${TEX_STATE_TOOL} store does not support conditional writes.`);
+    const saved = await store.put(kept, value, { onlyIf: ifVersion === null ? { absent: true } : { etagMatches: ifVersion } });
+    return ok(saved ? { done: true } : { done: false, conflict: true });
+  }
   await store.put(kept, value);
   return ok({ done: true });
 }
