@@ -23,7 +23,7 @@ import { isIndexableNote } from "../search/indexable.js";
 import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
-import { fileNameOf, noteName } from "../search/noteName.js";
+import { fileNameOf, indexName, noteName } from "../search/noteName.js";
 import { isLog } from "../search/priors.js";
 import { searchesArchive } from "../search/priors.js";
 import { parsedRules } from "./parsedRules.js";
@@ -242,29 +242,33 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
   };
 
   /**
-   * Give the notes indexed before 2026-12-30 their folder's name (`search/noteName.js`), a few on every call and
-   * in place, so no note is read again and no search waits for a rebuild. Only a note's first chunk is written: it is
+   * Give the notes indexed before 2026-12-30 the names of their folders (`indexName`, `search/noteName.js`), a few on
+   * every call and in place, so no note is read again and no search waits for a rebuild. Only a note's first chunk is written: it is
    * the one the name search reads, and one chunk a note bounds what a search spends here however long the note is. The
    * rest follow when the note is next edited. A log or an archived note is left for its next edit too: they outnumber
-   * the rest and rank after it. Its place is kept in `names_by_folder`; "done" once every held path has been looked at.
+   * the rest and rank after it. Its place is kept in `names_by_path`; "done" once every held path has been looked at.
+   * Of the notes the pass before it reached (`names_by_folder`, the nearest folder alone), only the deeper ones are
+   * written: the others already have the name they get here.
    */
   const nameByFolder = () => {
-    const from = meta("names_by_folder") ?? "";
+    const from = meta("names_by_path") ?? "";
     if (from === "done") return;
+    const before = meta("names_by_folder") ?? "";
+    const had = (path) => (before === "done" || path <= before ? noteName(path) : fileNameOf(path));
     const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
-    const unnamed = paths.filter((path) => noteName(path) !== fileNameOf(path) && !isLog(path));
+    const unnamed = paths.filter((path) => indexName(path) !== had(path) && !isLog(path));
     for (const path of unnamed.slice(0, NAME_WRITES)) nameFirstChunk(path);
-    if (unnamed.length > NAME_WRITES) setMeta("names_by_folder", unnamed[NAME_WRITES - 1]);
-    else setMeta("names_by_folder", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
+    if (unnamed.length > NAME_WRITES) setMeta("names_by_path", unnamed[NAME_WRITES - 1]);
+    else setMeta("names_by_path", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
   };
   const nameFirstChunk = (path) => {
     for (const { tbl, id } of heldChunks(path)) {
       const chunk = all(sql.exec(`SELECT ord, headings FROM ${tbl} WHERE rowid = ?`, id))[0];
       if (chunk === undefined || Number(chunk.ord) !== 0) continue;
       const lines = (chunk.headings ?? "").split("\n");
-      if (lines[0] === noteName(path)) return;
-      const rest = lines[0] === fileNameOf(path) ? lines.slice(1) : lines;
-      sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [noteName(path), ...rest].filter(Boolean).join("\n"), id);
+      if (lines[0] === indexName(path)) return;
+      const rest = [fileNameOf(path), noteName(path)].includes(lines[0]) ? lines.slice(1) : lines;
+      sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [indexName(path), ...rest].filter(Boolean).join("\n"), id);
       return;
     }
   };
