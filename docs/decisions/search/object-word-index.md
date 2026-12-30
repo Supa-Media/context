@@ -125,8 +125,8 @@ the right one came first for 27. What led the misses, and what each rule does:
 - **A word only in the folder's name lost the note.** A search asks every word, and `policies/company/creed.md` says
   "company" nowhere, so "company creed" never found it; `projects/instant-pages/about.md` was named "about". Every
   note now goes by the folder it is in and its file (`search/noteName.js`), in the object's word index, the name
-  search, the shared word scale and the title evidence. Only the nearest folder: the whole path scored no better. The
-  search database does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a
+  search, the shared word scale and the title evidence. The word
+  index goes further (below). The search database does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a
   private folder's old name would stay in a row the team can search. A folder's name never lifts its notes alone
   (`nameFor`, `search/evidence.js`, read by the name search and the title evidence): it counts for the note that
   stands for the folder, or beside a word of the note's own. Otherwise "book club november host" was ten notes from
@@ -154,3 +154,21 @@ empties every workspace's index and sends its searches to the search database un
 (`searchWordsRevamp.test.mjs`), "a bot's runs, sessions and reviews are logs…" (`searchPriors.test.mjs`), and "the
 note whose name is what was asked leads…" and the checks after it (`searchProjection/named.test.mjs`), and "a folder's
 name alone never lifts its notes…" (`workspaceSearchIndex.test.mjs`).
+
+### Every folder but the top one (2026-12-30)
+
+The word index and the shared word scale file a note under every folder above it except the top one (`indexName`,
+`search/noteName.js`), not only the nearest. A note in `areas/bible-study/luke/` was missing from "bible study on luke",
+because the note says "study" nowhere and the folder that does is two above it. The top folder is left out because it
+sorts a workspace rather than naming anything: with it, every note under `bots/` answers to "bots". The name search and
+the title evidence still weigh the nearest folder alone, so a far folder finds a note but does not lift it.
+
+Measured offline over the same copy: 80 queries made of the last two folder names of 80 random deep folders found a note
+of that folder first 50 times, up from 45, and in the first twelve 65 times, up from 59. The 90 questions written for the
+audit did not change. The whole path, top folder included, lost one of them. Notes already indexed are renamed the same
+way as before, eight a call, with their place in `names_by_path`.
+
+**What a simplification would cost:** using `noteName` here again loses those notes; adding the top folder ranks every
+note of a large folder for its name. **Tests:** "a note is found by a folder two above it…" and "an index already named by
+the nearest folder…" (`workspaceSearchIndex.test.mjs`), and "the word index files a note under every folder…"
+(`searchWordsRevamp.test.mjs`).

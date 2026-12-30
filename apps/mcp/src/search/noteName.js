@@ -29,6 +29,18 @@ export function noteName(path) {
   return [folderOf(path), fileNameOf(path)].filter(Boolean).join(" ");
 }
 
+/**
+ * The words the word index files a note under: its name, after every folder above it but the top one. Someone looking
+ * for `areas/bible-study/luke/luke-4.md` says "bible study on luke", and no word of the note says "study". The top
+ * folder sorts a workspace (`projects/`, `areas/`, `bots/`) and names nothing, so it is left out.
+ */
+export function indexName(path) {
+  if (typeof path !== "string") return "";
+  const folders = path.split("/").slice(0, -1);
+  if (folders[0]?.startsWith("@")) folders.shift();
+  return [...folders.slice(1, -1), noteName(path)].filter(Boolean).join(" ");
+}
+
 /** The name that is the note's own: its file's, or its folder's for the note that stands for it (`about.md`, `index.md`, `README.md`). */
 export function ownName(path) {
   const name = fileNameOf(path);

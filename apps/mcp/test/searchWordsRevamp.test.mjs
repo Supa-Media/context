@@ -18,7 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { projectNote, upsertStatements } from "../src/search/d1/project.js";
-import { fileNameOf, noteName, ownName } from "../src/search/noteName.js";
+import { fileNameOf, indexName, noteName, ownName } from "../src/search/noteName.js";
 import { mergeHits, searchParams, searchSql, toMatchExpression, toRelaxedMatchExpression, toTypingMatchExpression } from "../src/search/d1/query.js";
 import { wordForms } from "../src/search/d1/wordForms.js";
 import { LOG_PRIOR, notePrior } from "../src/search/priors.js";
@@ -131,4 +131,12 @@ test("a note goes by its folder's name and its file's; a workspace's front page 
   assert.equal(headings({ folderNames: true }), "instant-pages about");
   // The search database moves a note by its path alone (`follow.js`), so a private folder's name must never be in its rows.
   assert.equal(headings(), "about");
+});
+
+test("the word index files a note under every folder above it but the top one", () => {
+  assert.equal(indexName("areas/health/bible-study/luke/luke-4.md"), "health bible-study luke luke-4");
+  assert.equal(indexName("projects/instant-pages/about.md"), "instant-pages about", "the top folder sorts, it does not name");
+  assert.equal(indexName("projects/plan.md"), "projects plan");
+  assert.equal(indexName("index.md"), "index");
+  assert.equal(indexName("@wedding/areas/venue/quotes/barn.md"), "venue quotes barn", "a workspace is not a folder");
 });
