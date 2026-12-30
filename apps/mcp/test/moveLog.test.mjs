@@ -540,6 +540,146 @@ test("a note encrypted when it moved, with the log emptied alone before decrypti
   assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n");
 });
 
+test("a sealed note re-saved while still sealed after a move is still left alone when decrypted", async () => {
+  for (const between of ["nothing", "a repair"]) {
+    const w = await world({
+      "projects/a/n.md": "[in](./k.md)\n",
+      "projects/a/k.md": "K\n",
+      "projects/c/k.md": "not the one\n",
+      "projects/d/keep.md": "D\n",
+    });
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+    await saveText("projects/a/n.md", sealed);
+    await w.move("projects/a/n.md", "projects/c/n.md");
+    if (between === "a repair") await w.repair();
+    // Re-wrapping or re-saving the note while it stays sealed advances its saved number past the move.
+    await saveText("projects/c/n.md", sealed.replace("opaque-ciphertext", "rewrapped-ciphertext"));
+    await saveText("projects/c/n.md", "[in](./k.md)\n");
+    assert.deepEqual(w.marks("projects/c/n.md"), ["./k.md"], `${between}: decrypted links are left alone after the sealed re-save`);
+    await w.move("projects/c/n.md", "projects/d/n.md");
+    await w.repair();
+    assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n", between);
+  }
+});
+
+test("a note decrypted after a move keeps its leave-alone marks across a later re-encrypt and decrypt", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/c/k.md": "not the one\n",
+    "projects/d/keep.md": "D\n",
+  });
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  await saveText("projects/a/n.md", sealed);
+  await w.move("projects/a/n.md", "projects/c/n.md");
+  await saveText("projects/c/n.md", "[in](./k.md)\n");
+  assert.deepEqual(w.marks("projects/c/n.md"), ["./k.md"], "moved-while-sealed links are left alone on decryption");
+  // Encrypted again, then decrypted in place: the leave-alone mark stays on the link it named.
+  await saveText("projects/c/n.md", sealed);
+  await saveText("projects/c/n.md", "[in](./k.md)\n");
+  assert.deepEqual(w.marks("projects/c/n.md"), ["./k.md"], "the leave-alone mark survives re-encrypt and decrypt");
+  await w.move("projects/c/n.md", "projects/d/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n");
+});
+
+test("a sealed note moved away and back, or through the trash, while sealed is left alone at decryption", async () => {
+  for (const via of ["moved away and back", "trash and restore"]) {
+    const w = await world({
+      "projects/a/n.md": "[in](./k.md)\n",
+      "projects/a/k.md": "K\n",
+      "projects/c/k.md": "not the one\n",
+      "projects/d/keep.md": "D\n",
+    });
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+    await saveText("projects/a/n.md", sealed);
+    if (via === "moved away and back") {
+      await w.move("projects/a/n.md", "projects/c/n.md");
+      await w.move("projects/c/n.md", "projects/a/n.md");
+    } else {
+      const trashed = await w.trash("projects/a/n.md");
+      await w.restore(trashed, "projects/a/n.md");
+    }
+    await saveText("projects/a/n.md", "[in](./k.md)\n");
+    assert.deepEqual(w.marks("projects/a/n.md"), ["./k.md"], `${via}: decrypted links are left alone`);
+    await w.move("projects/a/n.md", "projects/d/n.md");
+    await w.repair();
+    assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n", via);
+  }
+});
+
+test("a sealed note whose front matter ends past the head read is still decrypted as sealed", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/c/k.md": "not the one\n",
+    "projects/d/keep.md": "D\n",
+  });
+  // Front matter longer than the 65,536-byte head read, so the closing fence is only in the whole note.
+  const sealed = `---\ncontext_encryption: v1\n${"x".repeat(66_000)}\n---\n\n\`\`\`context-encrypted\n"opaque-ciphertext"\n\`\`\`\n`;
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  await saveText("projects/a/n.md", sealed);
+  await w.move("projects/a/n.md", "projects/c/n.md");
+  await saveText("projects/c/n.md", "[in](./k.md)\n");
+  assert.deepEqual(w.marks("projects/c/n.md"), ["./k.md"], "large-front-matter sealed links are left alone at decryption");
+  await w.move("projects/c/n.md", "projects/d/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n");
+});
+
+test("a sealed note's held flag 1 survives an encrypted save and leaves only relative links alone at decryption", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md) [root](/projects/a/k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+    "projects/b/keep.md": "B\n",
+  });
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  await saveText(path, sealed);
+  // What the log's start leaves on a note whose move it cannot place (`prepareMoveLog`).
+  w.raw.sql.exec("UPDATE ws_link_notes SET flag = 1 WHERE key = ?", key);
+  await saveText(path, sealed.replace("opaque-ciphertext", "rewrapped-ciphertext"));
+  assert.equal(Number(w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0]?.flag ?? 0), 1, "the sealed save keeps flag 1");
+  await saveText(path, "[in](./k.md) [root](/projects/a/k.md)\n");
+  assert.equal(Number(w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0]?.flag ?? 0), 1, "decryption keeps flag 1");
+  assert.deepEqual(w.marks(path), []);
+  await w.move(path, "projects/b/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/b/n.md")), "[in](./k.md) [root](/projects/a/k.md)\n", "the relative link is left alone");
+});
+
+test("a sealed note's held flag 2 survives an encrypted save and leaves every link alone at decryption", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md) [root](/projects/a/k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+    "projects/b/keep.md": "B\n",
+    "projects/c/k.md": "not the one\n",
+    "projects/d/keep.md": "D\n",
+  });
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  await saveText(path, sealed);
+  w.raw.sql.exec("UPDATE ws_link_notes SET flag = 2 WHERE key = ?", key);
+  await saveText(path, sealed.replace("opaque-ciphertext", "rewrapped-ciphertext"));
+  assert.equal(Number(w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0]?.flag ?? 0), 2, "the sealed save keeps flag 2");
+  await saveText(path, "[in](./k.md) [root](/projects/a/k.md)\n");
+  assert.deepEqual(w.marks(path), ["./k.md", "/projects/a/k.md"], "decryption leaves every link alone");
+  await w.move(path, "projects/d/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md) [root](/projects/a/k.md)\n");
+});
+
 test("a note encrypted and decrypted in place, then moved, has its links rewritten", async () => {
   const w = await world({
     "projects/a/n.md": "[in](./k.md)\n",

@@ -11,7 +11,7 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf } from "../moves/linkReplay.js";
+import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf, under } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
@@ -159,17 +159,33 @@ export function recordAfterSave({ held, before, after, tip, coming, elsewhere })
 
 /**
  * What a note's record becomes when its text is decrypted after it moved while sealed: every link it holds is left alone
- * (`linkState`), or only its relative ones where the record still carried that flag.
+ * (`linkState`), or only its relative ones where the record still carried that flag. Leave-alone marks and pins kept
+ * before it was sealed stay on the links they named.
  */
-function recordAfterUnseal(text, tip, flag = 0) {
-  const now = linkCounts(text);
-  const outcomes = new Map([...now.keys()].map((key) => [key, flag === 1 ? linkState({ saved: tip, flag, links: new Map() }, key) : { mark: true }]));
-  return recordOf(outcomes, flag === 1 ? 1 : 0, tip);
+function recordAfterUnseal(text, tip, held, moved) {
+  const flag = !moved && held.flag === 1 ? 1 : 0;
+  const note = { saved: tip, flag, links: new Map() };
+  const outcomes = new Map();
+  for (const key of linkCounts(text).keys()) {
+    const own = held.links.get(key);
+    if (moved || held.flag === 2 || own?.mark === true) outcomes.set(key, { mark: true });
+    else if (typeof own?.pin === "string") outcomes.set(key, own);
+    else outcomes.set(key, linkState(note, key));
+  }
+  return recordOf(outcomes, flag, tip);
 }
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
-/** Whether a note whose first bytes are `head` is sealed. */
-const sealedHead = (head) => isEncryptedNote(decode(head));
+/**
+ * Whether the note beginning with `head` is sealed. `isEncryptedNote` needs the front matter's closing fence, so when
+ * `head` starts one that does not close within it, `whole` is read instead.
+ */
+function sealedHead(head, whole) {
+  const text = decode(head);
+  const start = text.startsWith("\ufeff") ? 1 : 0;
+  if (text.slice(start).startsWith("---") && text.indexOf("\n---", start + 3) < 0) return isEncryptedNote(decode(whole()));
+  return isEncryptedNote(text);
+}
 /** The first `HEAD_BYTES` of a stored object, read a piece at a time: enough for front matter, never the whole note. */
 function oldHead(old) {
   if (old.pieces === 0) return new Uint8Array(0);
@@ -191,10 +207,14 @@ function oldHead(old) {
   return head;
 }
 
-/** Whether the note at `key` moved after its links were numbered, according to the log. */
+/**
+ * Whether the note at `key` moved after its links were numbered, according to the log: its place differs from where it
+ * stood then, or a row since carried the place it stands at now (a move away and back, or through the trash, counts).
+ */
 function movedSince(sql, key, since, replayNow) {
   const place = placeOf(sql, key);
-  return place === null || replayNow().back(place, since) !== place;
+  if (place === null || replayNow().back(place, since) !== place) return true;
+  return rowsPast(sql, since).some((row) => under(place, row.from) || (typeof row.to === "string" && under(place, row.to)));
 }
 
 /** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
@@ -219,8 +239,8 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
       },
     };
     // A read that fails here is caught by `beforePut`: the note's links are left alone and the save still lands.
-    const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES));
-    const sealedOld = old !== null && sealedHead(oldHead(old));
+    const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES), () => bytes);
+    const sealedOld = old !== null && sealedHead(oldHead(old), () => old.whole());
     let decodedNew = null;
     const after = () => (sealedNew ? "" : (decodedNew ??= decode(bytes)));
     // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
@@ -228,11 +248,17 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
     // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
     // A move after the seal is either still in the log or was marked on the record by the sweep (`sealedRecord`),
     // so a repair or an emptied log in between does not lose it.
-    const moved = sealedOld && !sealedNew && movedSince(sql, key, held.saved, replayNow);
-    const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0);
+    const moved = old !== null && (sealedOld || sealedNew) && movedSince(sql, key, held.saved, replayNow);
+    const marked = [...held.links.values()].some((state) => state.mark === true || typeof state.pin === "string");
+    const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0 || marked);
     let record;
-    if (sealedNew) record = { saved: tip, flag: held.flag, links: new Map() };
-    else if (unsealed) record = recordAfterUnseal(after(), tip, moved || held.flag === 2 ? 0 : 1);
+    if (sealedNew) {
+      // Links stay inside the ciphertext while it is sealed: a move made since they were numbered cannot be followed
+      // there, so keep the note's links left alone for a later decryption even as this save advances `saved` past it.
+      // Leave-alone marks and pins already kept stay too.
+      const keep = new Map([...held.links].filter(([, state]) => state.mark === true || typeof state.pin === "string"));
+      record = { saved: tip, flag: moved ? 2 : held.flag, links: moved ? new Map() : keep };
+    } else if (unsealed) record = recordAfterUnseal(after(), tip, held, moved);
     else {
       const edit = old === null ? null : editOfBytes(old, bytes);
       record = edit === null ? null : recordAfterEdit({ ...save, edit });

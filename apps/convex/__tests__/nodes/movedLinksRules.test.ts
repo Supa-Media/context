@@ -113,12 +113,12 @@ describe("the repair of links that are paths", () => {
     expect(calls.settled).toHaveLength(3);
   });
 
-  test("an encrypted note has no links to follow", async () => {
+  test("an encrypted note has no links to follow and is settled with every link left alone", async () => {
     const sealed = note("b/x.md", "---\ncontext_encryption: v1\n---\n\n```context-encrypted\nAAAA\n```\n\n[y](./y.md)\n");
     const { links, calls } = object([sealed]);
     await repair(links);
     expect(calls.saved).toEqual([]);
-    expect(calls.settled[0]!.record.links).toEqual([]);
+    expect(calls.settled[0]!.record).toMatchObject({ flag: 2, links: [] });
   });
 });
 
