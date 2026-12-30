@@ -1,8 +1,16 @@
 # The Rust desktop app
 
 One Tauri window on the hosted console, a menu bar, and the native work behind
-`window.desktop`. It is being built to replace `apps/desktop` (Electron), which
-stays the shipped app until this one is proven.
+`window.desktop`. The public Mac release has used this shell since the Rust rollout.
+The Electron launcher under `engine/local/console/desktop` is a development harness.
+
+## Workspaces on this Mac
+
+In a packaged build, open **Context → Workspaces on This Mac…**. Name a workspace, then create it or import a private copy of a trusted `workspace.sqlite` from Context Engine. The picker never edits the source. Open the account menu at the foot of the explorer to switch or create workspaces. Settings shows storage and access. The right rail offers Search and notes with `type: meeting`.
+
+Each Mac user owns a local catalog under `~/Library/Application Support/lc.context.desktop/device-workspaces/`. Anyone using that Mac account can read it, even after signing out of Context. Files are plaintext. Quit Context after saves finish, then back up that entire folder, including SQLite sidecars. Cloud sync, sharing, recordings and attachment import are unavailable inside the device window. The hosted console stays separate.
+
+`packaging/build-mac.sh` builds the offline assets and includes them as signed resources. The app links Context Engine directly. The device window has its own capability and a fixed local origin, with no HTTP listener, Python process or cloud fallback. The signing workflow checks creation, writing and reading in a new disposable profile before a build can be published.
 
 ```sh
 cd apps/desktop-tauri

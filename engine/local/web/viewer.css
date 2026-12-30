@@ -1,0 +1,164 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: #fffdf9;
+  color: #1a1714;
+  font:
+    15px/1.5 "Instrument Sans",
+    system-ui,
+    sans-serif;
+}
+header,
+nav,
+#find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  padding: 12px 24px;
+  border-bottom: 1px solid #ded9ce;
+  height: 64px;
+  color: #655f57;
+}
+strong,
+h1 {
+  font-family: Libron, Georgia, serif;
+  color: #1a1714;
+}
+strong {
+  font-size: 23px;
+  margin-right: 8px;
+}
+h1 {
+  font-size: 32px;
+  line-height: 40px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#lock {
+  margin-left: auto;
+  background: none;
+  border: 1px solid #ded9ce;
+  color: inherit;
+}
+#unlock {
+  max-width: 440px;
+  margin: 12vh auto;
+  padding: 24px;
+}
+input,
+button {
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+}
+input {
+  border: 1px solid #bbb5ac;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+}
+#token {
+  margin: 8px 0 16px;
+}
+button {
+  background: #2a45cf;
+  border: 0;
+  color: #fffdf9;
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(0.9);
+}
+main {
+  display: grid;
+  grid-template-columns: clamp(300px, 30vw, 440px) 1fr;
+  height: calc(100dvh - 64px);
+}
+aside,
+article {
+  overflow: auto;
+  padding: 24px;
+}
+aside {
+  border-right: 1px solid #ded9ce;
+}
+nav {
+  flex-wrap: wrap;
+  margin: 16px 0;
+  gap: 4px;
+}
+nav button,
+#items button {
+  background: none;
+  text-align: left;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  color: #3b5bdb;
+  border-radius: 6px;
+}
+#items button {
+  display: block;
+  color: inherit;
+  width: 100%;
+  padding-block: 5px;
+}
+#items button:hover,
+nav button:hover {
+  background: #f4f1ea;
+}
+#items button[aria-current] {
+  background: #dae4ff;
+}
+article {
+  background: #fbf8f1;
+  padding-top: 48px;
+}
+article > * {
+  max-width: 640px;
+  margin-inline: auto;
+}
+#body {
+  font:
+    16px/24px Libron,
+    Georgia,
+    serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#path,
+#message {
+  color: #655f57;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#message {
+  margin: 0;
+  padding-inline: 24px;
+}
+@media (max-width: 700px) {
+  main {
+    display: block;
+  }
+  aside {
+    max-height: 42dvh;
+    border-bottom: 1px solid #ded9ce;
+  }
+  article {
+    min-height: 52dvh;
+  }
+  aside,
+  article {
+    padding: 20px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+}
