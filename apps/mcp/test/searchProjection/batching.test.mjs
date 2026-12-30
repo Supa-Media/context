@@ -33,7 +33,35 @@ function noteStatements(path, content) {
   );
 }
 
+import { withIdLayout } from "../../src/store/idLayout.js";
+
 export async function runBatchingChecks(check) {
+  {
+    const backend = createD1Backend();
+    const client = createD1Client(DESCRIPTOR, { fetchImpl: (u, i) => backend.handle(u, i) });
+    const key = n => "notes/0199a000-0000-7000-8000-" + String(n).padStart(12, "0") + ".md";
+    const census = new Map([["a.md", "v1"], ["b.md", "v2"]]);
+    const bodies = noteStore({ [key(1)]: "first", [key(2)]: "second" });
+    const calls = [];
+    const unexpected = () => { throw Error("unexpected write"); };
+    const store = withIdLayout(bodies, {
+      lookup: unexpected, wrote: unexpected, adopt: unexpected, removed: unexpected,
+      lookupRead: async paths => {
+        calls.push(paths);
+        return { keyed: true, notes: Object.fromEntries(paths.map(path => [
+          path, { state: "keyed", key: key(path === "a.md" ? 1 : 2), etag: census.get(path) },
+        ])) };
+      },
+    });
+    const result = await projectPass(store, client, {
+      census, visibilityOf: path => path === "a.md" ? "private" : "team", budget: createSearchBudget(200),
+    });
+    check("a search window asks once for both keys, then reads each body", result.projected === 2 &&
+      calls.length === 1 && calls[0].length === 2 && bodies.reads.length === 2);
+    check("the private note never enters the team index", backend.rows("SELECT count(*) AS n FROM notes_team_fts")[0].n === 1);
+    backend.close();
+  }
+
   {
     const backend = createD1Backend();
     const client = createD1Client(DESCRIPTOR, { fetchImpl: (u, i) => backend.handle(u, i) });

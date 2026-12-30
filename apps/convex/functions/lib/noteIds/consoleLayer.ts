@@ -36,7 +36,7 @@ export type ConsoleIdLayoutHooks = {
 };
 
 type ReadRoute = {
-  routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows">;
+  routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
   args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
   moves: Promise<readonly unknown[]>;
@@ -44,13 +44,16 @@ type ReadRoute = {
 
 /** A user's note opens, after the job and website path lenses. The object's own reader
  * judges each path. A miss is final, including a private note and a revoked share.
- * Writes and service operations use the original lookup to place creates and chat homes. */
+ * The private projection uses a separate workspace-wide metadata call, never the viewer lookup.
+ * Writes and other service operations use the original lookup to place creates and chat homes. */
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
   const { args, routing, readiness, moves } = route;
-  if (!args.actorUserId || (args.operation.kind !== "read" && args.operation.kind !== "readMany")) return ordinary;
-  const { lookupRows } = routing;
-  if (routing.home !== "object" || !lookupRows || readiness.notesHome !== "object" ||
+  const indexing = args.operation.kind === "projectIndex" && args.scope === "private" &&
+    args.actorUserId === undefined && !args.grantedNames?.length;
+  if (!indexing && (!args.actorUserId || (args.operation.kind !== "read" && args.operation.kind !== "readMany"))) return ordinary;
+  const { lookupRows, indexKeys } = routing;
+  if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
       readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
   const groups = [...clearanceOf(args.scope, args.grantedNames).names];
   if (groups.includes(READS_AS_CHAT)) return guarded;
@@ -60,7 +63,9 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
     if ((await moves).length) return guarded(paths);
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
     const busy = () => new Error("Workspace is updating. Try again shortly.");
-    const answer = await lookupRows({ ...reader, paths }) as { behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    const answer = (indexing ? await indexKeys!(paths) : await lookupRows({ ...reader, paths })) as
+      { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    if (indexing && answer?.served !== true) throw busy();
     const rows = answer?.rows;
     if (answer?.behind || !Array.isArray(rows) || rows.length !== paths.length) throw busy();
     const notes = new Map<string, unknown>();

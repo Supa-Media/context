@@ -279,3 +279,37 @@ describe("signed-in reads from the authoritative object", () => {
     expect(chat.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);
   });
 });
+
+test("only an internal private search projection uses the object's index keys", async () => {
+  const calls: string[][] = [];
+  const old: unknown[] = [];
+  const ctx = { runQuery: async (_fn: unknown, request: unknown) => {
+    old.push(request);
+    return { keyed: true, notes: [], texHomes: [] };
+  } } as unknown as ActionCtx;
+  const key = "notes/01905000-0000-7000-8000-000000000001.md";
+  let behind = false;
+  const indexKeys = async (paths: string[]) => {
+    calls.push(paths);
+    return { served: true, behind, rows: paths.map(path => ({ path, found: true, key, kind: "file", etag: "v2" })) };
+  };
+  const hooks = (args: { scope: "team" | "private"; actorUserId?: Id<"users">; grantedNames?: string[] }, moving = false) =>
+    consoleIdLayoutHooks(ctx, "ws" as Id<"workspaces">, {
+      args: { ...args, operation: { kind: "projectIndex" } },
+      readiness: { notesHome: "object", notesBackfilledAt: 1 },
+      routing: { home: "object", indexKeys, lookupRows: async () => { throw new Error("unexpected viewer"); } },
+      moves: Promise.resolve(moving ? [{}] : []),
+    });
+  const service = hooks({ scope: "private" });
+  expect((await service.lookupRead(["a.md", "b.md"])).notes["a.md"]).toMatchObject({ key });
+  behind = true;
+  await expect(service.lookupRead(["a.md"])).rejects.toThrow("Workspace is updating");
+  expect(old).toEqual([]);
+  await hooks({ scope: "team" }).lookupRead(["a.md"]);
+  await hooks({ scope: "private", actorUserId: "viewer" as Id<"users"> }).lookupRead(["a.md"]);
+  await hooks({ scope: "private", grantedNames: ["staff"] }).lookupRead(["a.md"]);
+  await hooks({ scope: "private" }, true).lookupRead(["a.md"]);
+  await service.lookup(["a.md"]);
+  expect(calls).toEqual([["a.md", "b.md"], ["a.md"]]);
+  expect(old).toHaveLength(5);
+});

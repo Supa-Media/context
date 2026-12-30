@@ -512,6 +512,25 @@ export async function projectPass(
       return "done";
     };
 
+    // Prime only identities that the version probe says need a read. Each
+    // body still goes through projectOne's budget and visibility checks. The
+    // read view and its answers expire with this window, including on retry.
+    if (typeof store.oneRead === "function" && cap > 1 && afford(1)) {
+      const changed = window.filter(path => stored.get(path) !== paths.get(path)).slice(0, Math.min(100, cap));
+      if (changed.length > 1) {
+        const view = store.oneRead(store);
+        if (typeof view.prime === "function") {
+          try {
+            await view.prime(changed);
+            store = view;
+          } catch {
+            // A rejected batch must not poison the individual reads. Use the
+            // same store and reader, with no cached identities.
+          }
+        }
+      }
+    }
+
     // The recent edits first: this is what makes the projection current rather
     // than merely complete.
     for (const path of touched) {
