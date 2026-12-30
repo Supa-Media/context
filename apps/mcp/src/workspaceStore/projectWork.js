@@ -1,12 +1,13 @@
-import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
+const projectSize = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
 // All of these facts asks run synchronously on one object. A request may use
 // both the index and its fallback. They share one allocation, including work
 // for hidden rows. The rolling SQL meter separately charges completed work.
-const reads = new Set(["projectIds", "projectIdFind", "projectList", "projectSheetsHeld", "projectIndexParity", "areaProjects"]);
+const reads = new Set(["workspaceIndex", "projectIds", "projectIdFind", "projectList", "projectSheetsHeld", "projectIndexParity", "areaProjects"]);
 export function projectOperation(fields) {
-  if (fields.ask === "projectIdNext" || (fields.ask === "projectIds" && fields.lifecyclePass === true)) return "projectWrites";
-  if (reads.has(fields.ask) || (fields.ask === "props" && fields.projectList === true)) return "projects";
+  if (fields.ask === "projectIdNext" || (fields.ask === "projectIds" && fields.lifecyclePass === true)) return { op: "maintenance", app: "projects", batch: fields.ask === "projectIds" };
+  if (reads.has(fields.ask) || (fields.ask === "props" && fields.projectList === true)) return { op: "indexes", app: fields.ask === "workspaceIndex" ? fields.app : "projects" };
   return null;
 }
 
@@ -23,11 +24,11 @@ export function projectWork(sql, objects) {
     active = { repairs: 2_000, bytes: 16 * 1024 * 1024, links: { left: 4_000 }, scanRows: 20000 };
     try {
       const answer = work();
-      let remaining = PROJECT_BYTES;
-      const { projects, props, ...other } = answer;
+      let remaining = INDEX_BYTES;
+      const { projects, props, notes, ...other } = answer;
       remaining -= projectSize(other) + 16;
       if (remaining < 0) throw new ProjectLimit();
-      for (const row of projects ?? props ?? []) {
+      for (const row of projects ?? props ?? notes ?? []) {
         if ((remaining -= projectSize(row) + 1) < 0) throw new ProjectLimit();
       }
       return answer;

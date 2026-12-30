@@ -58,9 +58,9 @@ test("the bot that asked closes its own too, one on a person included", async ()
   assert.deepEqual(w.woken, []);
 });
 
-test("never: an approval, a person's own line, an ask made since, one naming an open project, or somebody else's", async () => {
+test("never: a person's own line, an ask made since, one naming an open project, or somebody else's", async () => {
   const w = await office(
-    [ask("ORG-1 yes", { approval: true }), ask("ORG-1 broke", { hours: 0 }), ask("ORG-1 and ORG-2"), ask("ORG-9 notes")],
+    [ask("ORG-1 broke", { hours: 0 }), ask("ORG-1 and ORG-2"), ask("ORG-9 notes")],
     { others: { [PAIR]: [ask("ORG-1 mine", { from: "@nora", to: "role:pos-2" })] } },
   );
   await w.checkIn("kim", "atlas");
@@ -125,4 +125,13 @@ test("more than ten close on one check-in, so the rest are not listed to the bot
   const w = await office(Array.from({ length: 14 }, (_, i) => ask(`ORG-1 note ${i}`, { hours: 4 + i })));
   await w.checkIn("kim", "birch", { work: true });
   assert.deepEqual(Object.values(w.states()), Array(14).fill("closed"));
+});
+
+test("withdraw old approval requests without a vote or wake, even in four-message mode", async () => {
+  const w = await office([ask("ORG-1 yes", { approval: true }), ask("ORG-2 brief", { approval: true }), ask("ORG-3 new approval", { approval: true, hours: 0 })],
+    { projects: { "ORG-1": "finished", "ORG-2": "backlog", "ORG-3": "parked" }, settings: { CONTEXT_FOUR_MESSAGES: "on" } });
+  await w.checkIn("kim", "atlas");
+  assert.deepEqual(w.states(), { "ORG-1 yes": "closed", "ORG-2 brief": "closed", "ORG-3 new approval": "waiting" });
+  assert.match(w.textAt(BOTS), /Closed without an answer: Withdrawn/);
+  assert.deepEqual(w.woken, []);
 });

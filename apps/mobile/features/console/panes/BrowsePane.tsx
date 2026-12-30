@@ -49,6 +49,7 @@ import {
   subscribePageCache,
 } from "../files/folderPage/pageCache";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
+import { projectList } from "../plugins/appViews";
 import { appInstalled } from "../plugins/contextPlugins";
 import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
@@ -254,7 +255,7 @@ export function BrowsePane({
     target !== null &&
     target.kind === "folder" &&
     classifyCommsPath(target.path) === null &&
-    (!inProjectsNow(target.path) || appInstalled(data.contextPlugins, "projects")) &&
+    (!inProjectsNow(target.path) || (projectList !== undefined && appInstalled(data.contextPlugins, projectList.app))) &&
     !folderPageReady(folderLists, target.path);
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {

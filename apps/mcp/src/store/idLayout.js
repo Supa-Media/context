@@ -564,7 +564,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
   if (typeof store.replaceInObject === "function") {
     wrapped.replaceInObject = async (path, input) => {
       if (!mirroredPath(path)) return null;
-      const [{ expectedEtag, text, onlyCurrent, unseen, propertySurface, projectMaintenance }, ask] = remembered(input);
+      const [{ expectedEtag, text, onlyCurrent, unseen, propertySurface, maintenanceApp }, ask] = remembered(input);
       const { entry } = await resolveWith(ask, path);
       if (!keyedEntry(entry) || typeof entry.noteId !== "string") return null;
       const answer = await store.replaceInObject({
@@ -573,7 +573,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
         noteId: entry.noteId,
         ...(typeof entry.legacyEtag === "string" ? { legacyEtag: entry.legacyEtag, rowEtag: entry.etag } : {}),
         expectedEtag, text,
-        ...(propertySurface ? { propertySurface } : {}), ...(projectMaintenance === true ? { projectMaintenance: true } : {}),
+        ...(propertySurface ? { propertySurface } : {}), ...(maintenanceApp ? { maintenanceApp } : {}),
         ...(onlyCurrent === false ? { onlyCurrent: false } : {}), ...(unseen === true ? { unseen: true } : {}),
         // The version report would go to the object anyway (`objectLookup.js` `wrote`): it is recorded in this call.
         ...(wrote.inObject === true ? { record: { at: now() } } : {}),

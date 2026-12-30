@@ -194,7 +194,7 @@ export async function runProtocolBasicsChecks() {
   // 72 with `mail_archive`, the owner's archive of agent mail (`tools/mailArchive.js`).
   // 73 with `data_sync`, starting or reading a Fetch from a URL source's sync for an owner or editor (`tools/dataSync.js`).
   // 74 with `manage_members`, an owner managing a shared workspace's members (`tools/members.js`).
-  // 75 with `project_ids`, the owner's numbering of every project (`tools/projectIds.js`).
+  // 75 with `project_ids`, the owner's numbering of every project (`projects/actions/number.js`).
   // 76 with `manage_username`, the person changing their own username from their own chat with Tex (`tools/username.js`).
   // 77 with `asks`, the asks waiting on someone with facts to sort them by (`tools/asks.js`).
   // 78 with `mail_pins`, the chats a person pinned in Agent Mail (`tools/mailPins.js`).

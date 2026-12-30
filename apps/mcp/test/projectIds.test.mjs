@@ -1,5 +1,5 @@
 /**
- * Stable project ids in the gateway (`projects/projectIds.js`, `projects/projectPaths.js`, `tools/projectIds.js`;
+ * Stable project ids in the gateway (`projects/projectIds.js`, `projects/projectPaths.js`, `projects/actions/number.js`;
  * docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07): the backfill numbers every project with no id, oldest
  * first, writing one `id:` line and nothing else, and logs its count; a save gives a new project its id and keeps an
  * existing one's.
@@ -19,7 +19,7 @@ import { test } from "node:test";
 import { readDocument } from "@context/collaboration";
 import { fillProjectIdsPage, projectIdForWrite, stampProjectIdAfterSave } from "../src/projects/projectIds.js";
 import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/projectPaths.js";
-import { toolProjectIds } from "../src/tools/projectIds.js";
+import { toolProjectIds } from "../src/projects/actions/number.js";
 
 function memoryStore({ projects = [], props = {} } = {}) {
   const objects = new Map();
@@ -376,11 +376,11 @@ test("the app numbering merge uses the same budget and cannot bypass a declined 
   const put = await store.put(path, text);
   let tagged;
   store.replaceInObject = async (_, options) => {
-    tagged = options.projectMaintenance;
+    tagged = options.maintenanceApp;
     return { served: false };
   };
   assert.equal(await stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null), "skipped");
-  assert.equal(tagged, true);
+  assert.equal(tagged, "projects");
   assert.equal((await readDocument(store, path)).text, text);
 });
 

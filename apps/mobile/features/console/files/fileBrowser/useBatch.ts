@@ -49,7 +49,7 @@ type BatchDeps =
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<CreateAndMoveValues, "drawMove" | "move" | "moveResult">
-  & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy">
+  & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy" | "dropBlank" | "firstSave">
   & Pick<LeavingValues, "leave" | "reopen">
   & Pick<OpeningNoticeValues, "archiveItems" | "isOffline" | "whenAllowed">;
 
@@ -58,7 +58,7 @@ type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" |
 
 export function useBatch(deps: BatchDeps) {
   const {
-    archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, leave, listings, move,
+    archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, dropBlank, firstSave, leave, listings, move,
     moveEntry, moveResult, offlineRef, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
@@ -358,17 +358,21 @@ export function useBatch(deps: BatchDeps) {
   );
 
   const archiveManyNow = useCallback(
-    (paths: readonly string[]) => {
-      slideAway(paths);
+    (picked: readonly string[]) => {
+      slideAway(picked);
+      const paths = picked.filter((path) => viaQueue(path) || !dropBlank(path, () => closeIfWithin([path])));
+      if (paths.length === 0) return;
       if (paths.some(viaQueue)) {
         return queueMany(paths.map((path) => ({ kind: "archive", path })), `Archived ${countOf(paths.length)}.`);
       }
+      const saves = paths.map(firstSave);
       const rows = paths.map(drawRemoval);
       runBatch(
-        paths.map((path) => ({
+        paths.map((path, index) => ({
           name: folderLabel(baseName(path)),
           removing: path,
           work: async () => {
+            await saves[index]!();
             const result = await archiveEntry({ workspaceId: workspaceId!, path });
             return {
               touched: [path, result.to],
@@ -384,7 +388,7 @@ export function useBatch(deps: BatchDeps) {
       );
       closeIfWithin(paths);
     },
-    [archiveEntry, closeIfWithin, drawRemoval, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
+    [archiveEntry, closeIfWithin, drawRemoval, dropBlank, firstSave, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
   );
 
   /** `told`: what the archive dialog has already said about who will newly be able to open them. */
@@ -465,7 +469,9 @@ export function useBatch(deps: BatchDeps) {
   );
 
   const destroyMany = useCallback(
-    (paths: readonly string[]) => {
+    (picked: readonly string[]) => {
+      // A new note nobody wrote in has nothing to move: it is dropped, and the rest go.
+      const paths = picked.length === 1 ? picked : picked.filter((path) => viaQueue(path) || !dropBlank(path, () => leave([path])));
       if (paths.length === 1) return destroy(paths[0]!);
       if (paths.length === 0) return;
       if (paths.some(viaQueue)) {
@@ -476,14 +482,16 @@ export function useBatch(deps: BatchDeps) {
         a single delete's does (`useLeaving`). Its own step refused, or Undo,
         opens it again where it was.
       */
+      const saves = paths.map(firstSave);
       const open = leave(paths);
       const holding = open === null ? undefined : paths.find((path) => open === path || open.startsWith(`${path}/`));
       const rows = paths.map(drawRemoval);
       runBatch(
-        paths.map((path) => ({
+        paths.map((path, index) => ({
           name: folderLabel(baseName(path)),
           removing: path,
           work: async () => {
+            await saves[index]!();
             const result = await trashEntry({ workspaceId: workspaceId!, path });
             return {
               touched: [path, result.to],
@@ -509,7 +517,7 @@ export function useBatch(deps: BatchDeps) {
         },
       );
     },
-    [destroy, drawRemoval, leave, queueMany, reopen, restoreTrashEntry, runBatch, trashEntry, viaQueue, workspaceId],
+    [destroy, drawRemoval, dropBlank, firstSave, leave, queueMany, reopen, restoreTrashEntry, runBatch, trashEntry, viaQueue, workspaceId],
   );
 
   return { moveMany, copyManyTo, archiveMany, restoreMany, destroyMany };

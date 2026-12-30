@@ -17,6 +17,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
+import { readNote, readNotes } from "@context/sdk/operations";
 import { ConvexError } from "convex/values";
 import type { Visibility } from "./types";
 
@@ -43,6 +44,10 @@ export interface GatewayNoteRead {
 
 /** `POST /files/read` on the gateway that serves `mcpEndpoint`, addressed to `slug` when known, or `null`. */
 export function noteReadUrl(mcpEndpoint: string, slug: string | null): string | null {
+  return readUrl(mcpEndpoint, slug, readNote.path);
+}
+
+function readUrl(mcpEndpoint: string, slug: string | null, route: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(mcpEndpoint);
@@ -51,7 +56,7 @@ export function noteReadUrl(mcpEndpoint: string, slug: string | null): string | 
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
   const named = typeof slug === "string" && /^[a-z0-9][a-z0-9-]*$/.test(slug) ? `/@${slug}` : "";
-  return `${parsed.origin}${named}/files/read`;
+  return `${parsed.origin}${named}${route}`;
 }
 
 /** The gateway's answer, or `null` for a body this build cannot read. */
@@ -105,19 +110,23 @@ async function inTurn<T>(run: () => Promise<T>): Promise<T> {
 
 const unavailable = () => new ConvexError({ code: "STORAGE_UNSAFE", message: NOTE_READ_UNAVAILABLE });
 
+type ReadTransport = {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+};
+type SingleRead = ReadTransport & {
+  path: string;
+  peek?: boolean;
+  background?: boolean;
+};
+
 /**
  * One open through the gateway with the console grant: refused once, re-minted once, never a loop. `null` means "ask
  * the control plane"; anything else is the answer or the error to act on.
  */
-export function readNoteThroughGateway(options: {
-  url: string;
-  token: (refresh: false | { rejected: string }) => Promise<string>;
-  path: string;
-  peek?: boolean;
-  background?: boolean;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-}): Promise<GatewayNoteRead | null> {
+export function readNoteThroughGateway(options: SingleRead): Promise<GatewayNoteRead | null> {
   // Only a peek is shared: it starts nothing and counts nothing, so two of them are the same read. An open is never merged.
   if (options.peek && options.background) return Promise.reject(new TypeError("Choose one read mode."));
   if (options.peek !== true) return inTurn(() => readOnce(options));
@@ -129,26 +138,38 @@ export function readNoteThroughGateway(options: {
   return started;
 }
 
-async function readOnce(options: {
-  url: string;
-  token: (refresh: false | { rejected: string }) => Promise<string>;
-  path: string;
-  /** A look at the words only (a folder page's description): no editing history started, no open counted. */
-  peek?: boolean;
-  background?: boolean;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-}): Promise<GatewayNoteRead | null> {
+type GatewayAnswer = { status: number; body: unknown };
+type SignedRead = (path: string, request: object) => Promise<GatewayAnswer | null>;
+
+// Keep the host's workspace address, grant refresh and timeout outside the SDK.
+// Invalid gateway inputs follow the same handoff as an HTTP 400. A transport
+// rejection must propagate, so catch synchronous validation only.
+function withReadTransport(
+  options: ReadTransport,
+  invoke: (send: SignedRead) => Promise<GatewayAnswer | null>,
+): Promise<GatewayAnswer | null> {
+  try {
+    return invoke((_path, request) => sendRead(options, request));
+  } catch (error) {
+    if (error instanceof TypeError) return Promise.resolve(null);
+    throw error;
+  }
+}
+
+async function sendRead(
+  options: ReadTransport,
+  request: object,
+): Promise<GatewayAnswer | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
-  const send = async (token: string): Promise<{ status: number; body: unknown }> => {
+  const send = async (token: string): Promise<GatewayAnswer> => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
     const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_NOTE_READ_TIMEOUT_MS);
     try {
       const response = await doFetch(options.url, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ path: options.path, ...(options.peek ? { peek: true } : {}), ...(options.background ? { background: true } : {}) }),
+        body: JSON.stringify(request),
         ...(abort === null ? {} : { signal: abort.signal }),
       });
       const body = await response.json().catch(() => null);
@@ -178,6 +199,14 @@ async function readOnce(options: {
     }
     answer = await send(token);
   }
+  return answer;
+}
+
+async function readOnce(options: SingleRead): Promise<GatewayNoteRead | null> {
+  const answer = await withReadTransport(options, send => readNote.call(send, {
+    path: options.path, peek: options.peek, background: options.background,
+  }));
+  if (!answer) return null;
   if (answer.status === 200) {
     const note = readNoteAnswer(answer.body);
     if (note === null) throw unavailable();
@@ -190,8 +219,7 @@ async function readOnce(options: {
 
 /** `POST /files/read-many` on the gateway that serves `mcpEndpoint`, addressed to `slug` when known, or `null`. */
 export function noteReadManyUrl(mcpEndpoint: string, slug: string | null): string | null {
-  const one = noteReadUrl(mcpEndpoint, slug);
-  return one === null ? null : `${one}-many`;
+  return readUrl(mcpEndpoint, slug, readNotes.path);
 }
 
 /** One path of a batch, in the shape `files.readNotes` answers (`BatchRead` in `lib/fileOps.ts`). */
@@ -206,55 +234,13 @@ export type GatewayBatchRead =
  * the control plane is still asked for (a picture, a Tex note, a note this reader may not open: the gateway answers
  * those alike). A network failure throws, as a Convex call that never came back does.
  */
-export async function readNotesThroughGateway(options: {
-  url: string;
-  token: (refresh: false | { rejected: string }) => Promise<string>;
+export async function readNotesThroughGateway(options: ReadTransport & {
   paths: string[];
   /** The Markdown as stored, without the editing history: what a folder List and the offline copy's retry read. */
   plain?: boolean;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
 }): Promise<{ read: GatewayBatchRead[]; notServed: string[] } | null> {
-  const doFetch = options.fetchImpl ?? globalThis.fetch;
-  if (typeof doFetch !== "function") return null;
-  const send = async (token: string): Promise<{ status: number; body: unknown }> => {
-    const abort = typeof AbortController === "function" ? new AbortController() : null;
-    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_NOTE_READ_TIMEOUT_MS);
-    try {
-      const response = await doFetch(options.url, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify(options.plain === true ? { paths: options.paths, plain: true } : { paths: options.paths }),
-        ...(abort === null ? {} : { signal: abort.signal }),
-      });
-      const body = await response.json().catch(() => null);
-      if (abort?.signal.aborted) throw new TypeError("Network request failed");
-      return { status: response.status, body };
-    } catch {
-      // The reason is dropped: an error here can carry the address.
-      throw new TypeError("Network request failed");
-    } finally {
-      clearTimeout(deadline);
-    }
-  };
-
-  let token: string;
-  try {
-    token = await options.token(false);
-  } catch {
-    return null;
-  }
-  // No grant to send: the control plane, which signs in its own way.
-  if (typeof token !== "string" || token === "") return null;
-  let answer = await send(token);
-  if (answer.status === 401) {
-    try {
-      token = await options.token({ rejected: token });
-    } catch {
-      return null;
-    }
-    answer = await send(token);
-  }
+  const answer = await withReadTransport(options, send => readNotes.call(send, { paths: options.paths, plain: options.plain }));
+  if (!answer) return null;
   // Too many batches this minute: a failure like a dropped connection, so the caller stops and comes back later rather
   // than sending the same reads through the control plane.
   if (answer.status === 429) throw new TypeError("Network request failed");

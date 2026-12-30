@@ -323,13 +323,14 @@ export async function serveCollabReplace(store, fields) {
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
   const replace = (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true });
-  if (fields.projectMaintenance === true && store.sdkBudget) {
-    return store.sdkBudget.save("mcp", measure => serveInObject(store, fields, replace, { measure }), true);
+  if (fields.maintenanceApp && store.sdkBudget) {
+    return store.sdkBudget.save("mcp", measure => serveInObject(store, fields, replace, { measure }), "maintenance", fields.maintenanceApp);
   }
   if (fields.propertySurface && store.sdkBudget) {
     return store.sdkBudget.save(fields.propertySurface, measure =>
       serveInObject(store, fields, replace, { measure }));
   }
+  if (store.sdkBudget) return store.sdkBudget.save("other", measure => serveInObject(store, fields, replace, { measure }), "replace");
   return await serveInObject(store, fields, replace);
 }
 

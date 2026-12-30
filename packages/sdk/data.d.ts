@@ -132,3 +132,23 @@ export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInpu
 export * from "./interactions.js";
 
 export { createReadBudget, readNoteRows, type ReadBudget, type ReadLimits } from "./readNoteRows.js";
+
+type NoteRead<Input, Body, MCP> = {
+  readonly id: string;
+  readonly path: string;
+  readonly agent: { family: "fetch"; name: string; tool: string };
+  request(input: Input): Body;
+  call<T>(send: (path: string, body: Body) => T, input: Input): T;
+  mcp(input: MCP): { name: "fetch"; arguments: { id: string; args?: { paths: string[] } } };
+};
+export const readNote: NoteRead<
+  { path: string; peek?: boolean; background?: boolean },
+  { path: string; peek?: true; background?: true },
+  { path: string }
+>;
+export const readNotes: NoteRead<
+  { paths: readonly string[]; plain?: boolean },
+  { paths: string[]; plain?: true },
+  { paths: readonly string[] }
+>;
+export { readFolderDirectory } from "./noteDirectory.js";

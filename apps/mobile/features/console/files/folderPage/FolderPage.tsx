@@ -25,7 +25,7 @@
  */
 
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
-import { appInstalled } from "../../plugins/contextPlugins";
+import { installedView, projectAppId, projectList } from "../../plugins/appViews";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
@@ -144,14 +144,16 @@ const NO_NOTES: readonly ListNote[] = [];
 /** A redesign lane's width at rest, as the approved mock draws it. */
 const LANE_WANT = 300;
 
+const folderViews = { [projectAppId]: { list: ActiveFolderPage } };
+
 export function FolderPage(props: Parameters<typeof ActiveFolderPage>[0]) {
   const data = useOptionalConsoleData();
   // The ordinary files stay reachable even with the app removed. Never mount
   // the project reader, sheet subscriptions or actions for this folder.
-  if (isProjectsFolder(props.folder) && !appInstalled(data?.contextPlugins, "projects")) {
-    return <FilesOnly {...props} />;
-  }
-  return <ActiveFolderPage {...props} />;
+  const Page = isProjectsFolder(props.folder)
+    ? installedView(data?.contextPlugins, projectList, folderViews) ?? FilesOnly
+    : ActiveFolderPage;
+  return <Page {...props} />;
 }
 
 function FilesOnly({ fallbackTitle, icon, compact, titleActions, rule, files }: Parameters<typeof ActiveFolderPage>[0]) {

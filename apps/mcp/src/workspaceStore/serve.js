@@ -26,6 +26,7 @@ import { isIndexCall, serveIndex } from "./serveIndexes.js";
 import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { projectOperation } from "./projectWork.js";
+import { admitAction } from "./sdkBudget.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
@@ -250,9 +251,9 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
-  const op = projectOperation(fields);
-  if (op && store.sdkBudget) {
-    return store.sdkBudget.query(op, fields.surface, () => readFacts(store, fields), { app: "projects", lifecyclePass: fields.lifecyclePass === true });
+  const admission = projectOperation(fields);
+  if (admission && store.sdkBudget) {
+    return store.sdkBudget.query(admission.op, fields.surface, () => readFacts(store, fields), admission);
   }
   return readFacts(store, fields);
 }
@@ -264,7 +265,7 @@ function readFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
@@ -568,6 +569,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
+        if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {
           return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
         }
@@ -669,6 +671,24 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
           const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
+        }));
+      }
+      case "ws.rows.indexKeys": {
+        // Service-only, like ws.rows.files. The projection has no member identity.
+        // Return only identities, never bodies or the permission rules themselves.
+        const { paths } = fields;
+        if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_READ_IDS ||
+            paths.some(path => typeof path !== "string" || !path || path.length > 1024)) {
+          throw new WorkspaceRowRefused("invalid projection paths");
+        }
+        return Response.json(await settledAnswer(store, () => {
+          if (rows.home() !== HOMES.OBJECT || rows.backfilledAt() === null) return { served: false };
+          return { served: true, rows: paths.map(path => {
+            const row = rows.byPath(path);
+            if (!row) return { path, found: false };
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+              key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
+          }) };
         }));
       }
       case "ws.rows.files":

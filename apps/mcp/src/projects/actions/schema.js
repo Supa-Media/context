@@ -1,4 +1,4 @@
-/** The stable project ids backfill. See `tools/projectIds.js`. */
+/** The stable project ids backfill. See `projects/actions/number.js`. */
 export function projectIdsToolDefinitions() {
   return [
     {
