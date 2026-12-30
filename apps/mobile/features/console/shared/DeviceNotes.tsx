@@ -8,7 +8,7 @@ import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { EmptyState } from "../../design/components/EmptyState";
 import { ListGroup, ListRow } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
-import { FlowButton, FlowField, FlowNote, FlowPage } from "../../flow/Flow";
+import { FlowButton, FlowField, FlowFoot, FlowNote, FlowPage } from "../../flow/Flow";
 import { DeviceEditor, type Draft } from "./DeviceEditor";
 import { deviceSource, type DeviceAnswer, type DeviceCommand } from "./deviceSource";
 
@@ -270,7 +270,7 @@ function Reader({ source, workspace, onBack, visible }: { visible: boolean; sour
             ))}
           </ListGroup>
           {!shown.entries.length ? <FlowNote>{page.command.op === "query" ? "No matches." : "Nothing shared here yet."}</FlowNote> : null}
-          {shown.entries.length > limit ? <FlowButton label="Show more" onPress={() => setLimit((n) => n + 50)} /> : null}
+          {shown.entries.length > limit ? <FlowFoot><FlowButton label="Show more" onPress={() => setLimit((n) => n + 50)} /></FlowFoot> : null}
         </>
       ) : null}
       {shown?.kind === "note" ? (

@@ -228,7 +228,7 @@ function Destination({ source, shareId, done }: { source: Source; shareId: strin
               <ListRow key={entry.id} title={isolateForDisplay(entry.name)} icon="folder" onPress={() => setTrail([...trail, entry])} />
             ))}
           </ListGroup>
-          {current ? <FlowButton label="Choose this folder" onPress={() => done(current)} /> : null}
+          {current ? <FlowFoot><FlowButton label="Choose this folder" onPress={() => done(current)} /></FlowFoot> : null}
         </>
       ) : (
         <FlowNote>{folders === null ? "Couldn’t open this folder. Go back and try again." : "Connecting…"}</FlowNote>
