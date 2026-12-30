@@ -11,6 +11,7 @@ const mockOpen = jest.fn<() => Promise<void>>();
 const mockBack = jest.fn();
 const mockMutation = jest.fn();
 const mockAvailability = jest.fn();
+const shell = { platform: "macos", app: "context-desktop" };
 let mockBridge: object | null;
 
 jest.mock("@context/desktop-bridge", () => ({
@@ -57,12 +58,16 @@ test.each([null, { shell: { platform: "macos" } }, { shell: { platform: "windows
 );
 
 test("defaults to Cloud and leaves naming to the local window on This Mac", async () => {
-  render({ shell: { platform: "macos" }, openLocalWorkspaces: mockOpen });
-  expect(find("workspace-location-cloud")?.getAttribute("aria-checked")).toBe("true");
-  expect(find("workspace-display-name")).not.toBeNull();
+  render({ shell, openLocalWorkspaces: mockOpen });
+  expect(container.textContent).toContain("Where should your notes live?");
+  expect((find("workspace-location-cloud") as HTMLInputElement).checked).toBe(true);
+  expect(find("workspace-display-name")).toBeNull();
   await press("workspace-location-mac");
   expect(container.textContent).not.toMatch(/shared workspace|Username|1 of /i);
-  expect(container.querySelector("input")).toBeNull();
+  expect(container.querySelector("input[type=text]")).toBeNull();
+  expect(container.textContent).toContain("Read and edit them offline");
+  expect(container.textContent).toContain("Sharing isn’t available yet");
+  expect(container.textContent).toContain("awake and online with Context open");
   expect(find("workspace-name-submit")).toBeNull();
   mockOpen.mockResolvedValueOnce(undefined);
   await press("workspace-local-open");
@@ -73,13 +78,15 @@ test("defaults to Cloud and leaves naming to the local window on This Mac", asyn
 });
 
 test("a failed handoff stays local and lets the person switch back", async () => {
-  render({ shell: { platform: "macos" }, openLocalWorkspaces: mockOpen });
+  render({ shell, openLocalWorkspaces: mockOpen });
+  await press("workspace-location-continue");
   act(() => {
     const input = find("workspace-display-name");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Cloud draft");
     input!.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(mockAvailability).toHaveBeenCalled();
+  await press("workspace-new-back");
   mockAvailability.mockClear();
   await press("workspace-location-mac");
   mockOpen.mockRejectedValueOnce(new Error("unavailable"));
@@ -90,7 +97,34 @@ test("a failed handoff stays local and lets the person switch back", async () =>
   expect(mockOpen.mock.calls).toEqual([[]]);
   expect(mockMutation).not.toHaveBeenCalled();
   await press("workspace-location-cloud");
+  await press("workspace-location-continue");
   expect((find("workspace-display-name") as HTMLInputElement).value).toBe("Cloud draft");
   expect(find("workspace-slug")).not.toBeNull();
   expect(container.textContent).not.toContain("Try again");
+});
+
+test("a browser on a Mac starts on the cloud form without a picker", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "platform");
+  Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+  try {
+    render(null);
+    expect(find("workspace-display-name")).not.toBeNull();
+    expect(container.textContent).not.toMatch(/This Mac|Where should your notes live/);
+    expect(container.querySelector('input[type="radio"]')).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(navigator, "platform", original);
+    else Reflect.deleteProperty(navigator, "platform");
+  }
+});
+
+test("a sharing-capable Mac explains exactly when others can connect", async () => {
+  render({ shell, openLocalWorkspaces: mockOpen, deviceSharing: true });
+  expect(container.textContent).not.toContain("Others can read");
+  await press("workspace-location-mac");
+  expect(container.textContent).toContain(
+    "Others can read what you share only while this Mac is awake, online, and running Context. You can always work offline.",
+  );
+  expect(container.textContent).not.toContain("Sharing isn’t available yet");
+  expect(mockMutation).not.toHaveBeenCalled();
+  expect(mockAvailability).not.toHaveBeenCalled();
 });
