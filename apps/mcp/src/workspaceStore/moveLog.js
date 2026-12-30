@@ -98,7 +98,7 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   const started = moveLogKept(sql);
   // A log started before this change has no history of what it emptied: until the log next starts, a move missing
   // from its rows is not proof it never held it (`history` 0 makes the repair fall back to the queue time and start).
-  const hadHistory = all(sql.exec("SELECT 1 AS hit FROM sqlite_master WHERE type = 'table' AND name = 'ws_move_old' LIMIT 1")).length > 0;
+  const hadHistory = hasTable(sql, "ws_move_old");
   for (const statement of TABLES) sql.exec(statement);
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);
