@@ -19,6 +19,7 @@ import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import { keyAtPath } from "./files/keyedNotes.helpers";
 import { asUser, copyTree, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { setHome, world } from "./workspaceObjectWorld.helpers";
 
 afterEach(() => {
@@ -73,6 +74,24 @@ async function objectHomeWorkspace() {
   };
   return { ...w, backend, bucket, inObject };
 }
+
+test("turning an app off or on is told to the workspace's object, which can't read the switch", { timeout: 60_000 }, async () => {
+  const f = await objectHomeWorkspace();
+  await f.env.WORKSPACE_STORE.get(`workspace:${f.workspaceId}`).fetch(new Request("https://workspace-store.internal/ask")).catch(() => null);
+  const held = f.stores.get(`workspace:${f.workspaceId}`)!;
+  held.rows.setHome("object");
+  Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
+  const turn = (enabled: boolean) =>
+    asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-app-projects", enabled });
+  const isOff = () => {
+    const sql = held.sql as { exec: (query: string) => { toArray: () => { is_off: number }[] } };
+    return sql.exec("SELECT is_off FROM ws_app_switches WHERE app = 'projects'").toArray()[0]?.is_off;
+  };
+  await turn(false);
+  expect(isOff()).toBe(1);
+  await turn(true);
+  expect(isOff()).toBe(0);
+});
 
 describe("the app's note writes in a workspace read from its object", { timeout: 60_000 }, () => {
   test("a new note's text is in the object, with the bucket's backup copy beside it", async () => {

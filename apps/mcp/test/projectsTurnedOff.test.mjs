@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { workspaceClient } from "../src/workspaceStore/api.js";
+import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { ENABLEMENT_KEY, readEnablement, setPluginEnabled } from "../src/plugins/enablement.js";
 
 let inWorld = null;
@@ -201,4 +202,26 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     const bare = (await w.read("projects/bare/about.md")).match(/^etag: (\S+)/m)[1];
     await w.write({ path: "projects/bare/about.md", content: project("Bare, again"), expected_etag: bare });
     assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
+  }));
+
+test("the object learns the switch from whoever next reads it, one turned off before included, and a bad file tells it nothing", { skip }, () =>
+  inSwitched({}, async (w) => {
+    const isOn = () => appsOff(w.store.sql).isOn("projects");
+    const real = Date.now;
+    let ahead = 0;
+    Date.now = () => real() + ahead;
+    // Each a quarter of an hour on: the file is read behind an orient at most every ten minutes.
+    const oriented = async () => { ahead += 15 * 60_000; await w.tool("orient", {}); await w.settled(); return isOn(); };
+    try {
+      // Off in the file, and nobody told the object: a workspace turned off before the object kept this.
+      await w.turn(false);
+      assert.equal(isOn(), true);
+      assert.equal(await oriented(), false);
+      await w.raw("{ not json");
+      assert.equal(await oriented(), false);
+      await w.raw("");
+      assert.equal(await oriented(), true);
+    } finally {
+      Date.now = real;
+    }
   }));

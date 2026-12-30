@@ -61,10 +61,11 @@ const STEPS = {
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
-  "off: open a project": { read: 50, written: 0, says: /turned off/ },
-  // Turned off, Projects should add nothing here or to the next one. Today both do its work all the same.
+  // Two of them keep what the object is told: that Projects is off.
+  "off: open a project": { read: 60, written: 5, says: /turned off/ },
+  // Turned off, an edit still keeps the project's ID and its lifecycle's history.
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
-  "off: the stall alerts": { read: 5_500, written: 10, says: /^3 told/ },
+  "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
 };
 
 const WORKER = `

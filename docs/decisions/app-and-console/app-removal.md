@@ -44,9 +44,14 @@ date the gateway, the console and the SDK itself all failed to build without
   carries on from there. The counter never goes down. The index can miss a
   number while it is first being built, or while about 2,000 changed notes wait
   for it; `project_ids` counts what slips by.
-- **Stall alerts still run while Projects is off.** They run inside the
-  workspace object, which cannot read the switch: that file is in the bucket.
-  This is the next change, and the app's own text says so until then.
+- **The workspace object is told which apps are off.** It runs an app's timed
+  work and cannot read the switch, a file in the bucket. The console tells it
+  when a switch changes, and the gateway tells it again when it reads the file
+  for a tool list or, at most every ten minutes, behind an `orient`, which corrects a failed call and covers a
+  workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
+  Until told, an app counts as on. With Projects off, stall alerts and the index
+  reads behind them stop; who holds a project is still answered. A step that
+  fell due before Projects was turned back on never alerts.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
