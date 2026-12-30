@@ -79,7 +79,7 @@ export interface CollaborationTransport {
    * refused, so the shared cache replaces it once rather than on every call.
    */
   mint: (rejected?: string) => Promise<string>;
-  request: (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }) => Promise<CollaborationResponse>;
+  request: (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string } }) => Promise<CollaborationResponse>;
 }
 
 export interface DurableControllerOptions {
@@ -639,11 +639,7 @@ export class DurableCollaborationController {
       }
       const response = await this.send({
         path: this.options.path,
-        replacement: {
-          expectedEtag: expectedBaseEtag,
-          text,
-          ...(recovery.offline === true && recovery.adopt === undefined ? { unseen: true } : {}),
-        },
+        replacement: { expectedEtag: expectedBaseEtag, text },
       });
       if (this.stopped || this.statusState === "revoked") return;
       if (response.documentId !== documentId) {
