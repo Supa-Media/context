@@ -383,6 +383,15 @@ class_name = "SearchStore"
 tag = "v19-search-store"
 new_sqlite_classes = ["SearchStore"]
 
+# Short-lived per-workspace batches of dashboard counters. No durable data.
+[[durable_objects.bindings]]
+name = "USAGE_BATCH"
+class_name = "UsageBatch"
+
+[[migrations]]
+tag = "v20-usage-batch"
+new_sqlite_classes = ["UsageBatch"]
+
 # Where each Tex turn's time went (src/agent/turnStages.js): numbers, a kind
 # and an outcome per turn, never words, a person or a workspace. Read with the
 # account's Analytics Engine SQL API (`SELECT ... FROM tex_timing`). The code
@@ -689,26 +698,21 @@ CONTEXT_TEX_INBOX = "off"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
-
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"
-
 [[env.staging.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
 [[env.staging.durable_objects.bindings]]
 name = "BOT_STORE"
 class_name = "BotStore"
-
 [[env.staging.durable_objects.bindings]]
 name = "WORKSPACE_STORE"
 class_name = "WorkspaceStore"
-
 [[env.staging.durable_objects.bindings]]
 name = "LIVE_TICKET"
 class_name = "LiveTicket"
-
 [[env.staging.durable_objects.bindings]]
 name = "GMAIL_PUSH_MAILBOX"
 class_name = "GmailPushMailbox"
@@ -720,36 +724,32 @@ class_name = "GmailPushMailbox"
 name = "TEX_CHAT"
 class_name = "TexChat"
 script_name = "context-agent-staging"
-
 [[env.staging.durable_objects.bindings]]
 name = "TEX_JOB"
 class_name = "TexJob"
 script_name = "context-agent-staging"
-
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"
-
 [[env.staging.durable_objects.bindings]]
 name = "CREDIT_REST"
 class_name = "CreditRest"
 script_name = "context-agent-staging"
-
 [[env.staging.durable_objects.bindings]]
 name = "DATA_SYNC"
 class_name = "DataSync"
-
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_TEST_SET"
 class_name = "SearchTestSet"
-
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
-
 [[env.staging.durable_objects.bindings]]
 name = "SEARCH_STORE"
 class_name = "SearchStore"
+[[env.staging.durable_objects.bindings]]
+name = "USAGE_BATCH"
+class_name = "UsageBatch"
 
 [[env.staging.analytics_engine_datasets]]
 binding = "TEX_TIMING"
@@ -830,6 +830,7 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+DISABLE_GATEWAY_COUNTERS = "1"
 # Preview QA only (docs/decisions/data-and-metrics/usage-source.md): the usage source names the seeded fixture workspace Lumio (alpha owner, fixture data only), never `supa`.
 USAGE_WORKSPACE = "lumio"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
@@ -891,26 +892,21 @@ CONTEXT_TEX_INBOX = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
 CONTEXT_PROJECT_INDEX = "serve"
-
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
 class_name = "PresenceRoom"
-
 [[env.preview.durable_objects.bindings]]
 name = "TEX_STORE"
 class_name = "TexStore"
 [[env.preview.durable_objects.bindings]]
 name = "BOT_STORE"
 class_name = "BotStore"
-
 [[env.preview.durable_objects.bindings]]
 name = "WORKSPACE_STORE"
 class_name = "WorkspaceStore"
-
 [[env.preview.durable_objects.bindings]]
 name = "LIVE_TICKET"
 class_name = "LiveTicket"
-
 [[env.preview.durable_objects.bindings]]
 name = "GMAIL_PUSH_MAILBOX"
 class_name = "GmailPushMailbox"
@@ -921,26 +917,24 @@ class_name = "GmailPushMailbox"
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_QUALITY_KEY"
 class_name = "SearchQualityKey"
-
 [[env.preview.durable_objects.bindings]]
 name = "CREDIT_REST"
 class_name = "CreditRest"
-
 [[env.preview.durable_objects.bindings]]
 name = "DATA_SYNC"
 class_name = "DataSync"
-
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_TEST_SET"
 class_name = "SearchTestSet"
-
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_BENCH"
 class_name = "SearchBench"
-
 [[env.preview.durable_objects.bindings]]
 name = "SEARCH_STORE"
 class_name = "SearchStore"
+[[env.preview.durable_objects.bindings]]
+name = "USAGE_BATCH"
+class_name = "UsageBatch"
 
 # Analytics Engine datasets, each the staging name with `_preview` in place of `_staging`.
 [[env.preview.analytics_engine_datasets]]
