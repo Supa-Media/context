@@ -6,21 +6,20 @@ import { baseName, displayName, displayPath } from "../paths";
 import { namesIn } from "../tree";
 import type { Listings } from "./types";
 
-/**
- * Where the draft for a note nobody is looking at actually is.
- *
- * Said out loud because the alternative is a notice about a save that did not
- * land and no answer to "so where is what I typed". It is on the device — and
- * how much that is worth depends on whether the store is durable, exactly as
- * the queued-save message does: a browser refusing `localStorage` gives a copy
- * that lives as long as the tab, and telling somebody it is kept there would
- * be a durability claim the console cannot make.
- */
-export function draftIsKept(durable: boolean): string {
-  return durable
-    ? "Its draft is kept on this device — open the note to try again."
-    : "Its draft is held for this session — open the note to try again. Closing the app loses it.";
-}
+/** What an operation is, where the line about it names it. */
+export type Doing = "archive" | "copy" | "delete" | "duplicate" | "move" | "paste" | "rename" | "restore" | "share";
+
+const DOING: Record<Doing, { ing: string; noun: string }> = {
+  archive: { ing: "Archiving", noun: "archive" },
+  copy: { ing: "Copying", noun: "copy" },
+  delete: { ing: "Deleting", noun: "delete" },
+  duplicate: { ing: "Duplicating", noun: "copy" },
+  move: { ing: "Moving", noun: "move" },
+  paste: { ing: "Pasting", noun: "paste" },
+  rename: { ing: "Renaming", noun: "rename" },
+  restore: { ing: "Restoring", noun: "restore" },
+  share: { ing: "Sharing", noun: "change" },
+};
 
 /**
  * What to say when we stopped waiting.
@@ -28,42 +27,34 @@ export function draftIsKept(durable: boolean): string {
  * It does not claim the operation failed, because we do not know: the request
  * may have landed and only the answer was lost. Saying "try again" here is how
  * somebody retries a rename that already succeeded and gets told the name is
- * taken — so the sentence points at the list instead.
+ * taken, so the sentence points at the folder instead.
  */
-export const TIMED_OUT_MESSAGE =
-  "That is taking too long, so we stopped waiting. It may still have gone through — check the list before trying it again.";
+export function timedOut(doing?: Doing): string {
+  return `That ${doing === undefined ? "change" : DOING[doing].noun} may not have finished. Check ${doing === "share" ? "it" : "the folder"} first.`;
+}
 
 /**
- * The mutation worked; reloading the listing afterwards did not.
- *
- * Reported separately from a failure because they are opposite facts. Folding
- * the two together is what told somebody a successful rename "did not work",
- * and the retry they were invited to make then failed on the duplicate name.
- */
-/**
- * An operation that cannot wait for a connection, asked for without one — a
+ * An operation that cannot wait for a connection, asked for without one: a
  * duplicate, a paste, a visibility change. Said at once, because saying it
  * after the operation timeout would be "we do not know" about a request that
  * was never made.
  */
-export const NEEDS_CONNECTION =
-  "You are offline, so that was not done. It needs a connection — new notes, renames, moves, archiving and deleting are the things that can wait for one.";
+export function needsConnection(doing?: Doing): string {
+  return `You're offline. ${doing === undefined ? "That" : DOING[doing].ing} needs a connection.`;
+}
 
 /** A name the offline queue is holding for something else. See `claimedPaths`. */
 export function claimedMessage(name: string): string {
-  return `${name} has a change waiting to sync. Choose another name, or use this one once it has synced.`;
+  return `${name} has a change waiting to sync. Choose another name.`;
 }
 
 /** A folder op the queue cannot take yet: it would nest with another folder's op still waiting, or land on a held name. */
 export const FOLDER_WAITING =
-  "Another folder change here is still waiting to sync. Try this once it has synced.";
+  "Another folder change is still waiting to sync. Try again after it.";
 
 /** A note whose version this device does not hold. */
 export const NOT_ON_DEVICE =
-  "This note is not on this device, so it cannot be changed offline. Open it once with a connection and try again.";
-
-export const STALE_LISTING_MESSAGE =
-  "That worked, but the file list did not reload. What you see may be out of date.";
+  "You're offline, and this note isn't on this device.";
 
 /**
  * A folder, as it should read in the middle of a sentence.
@@ -101,9 +92,14 @@ export function countOf(count: number): string {
   return count === 1 ? "1 item" : `${count} items`;
 }
 
-/** "That folder already has a …" — checked here so it costs no round trip. */
+/** "an idea", "a roadmap". */
+function articled(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** "This folder already has a …" — checked here so it costs no round trip. */
 export function collision(listings: Listings, folder: string, name: string): string | null {
   return namesIn(listings, folder).has(name)
-    ? `There is already something called ${displayName(name)} there.`
+    ? `This folder already has ${articled(displayName(name))}`
     : null;
 }

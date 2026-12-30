@@ -20,7 +20,6 @@ import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
 import { templateCandidates } from "../../projects/lifecycleOnCreate.js";
-import { projectRootsOf } from "../../projects/projectIds.js";
 import { lifecycleGraph } from "../../projects/graphSteps.js";
 import { graphReview, cellOf, FAILS_BEFORE_LEAD, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../../projects/seatSteps.js";
 import { columnNamed } from "../../sheets/cells.js";
@@ -81,9 +80,7 @@ async function noteOf(access, version) {
 
 /** The project's sheet and the seat's row the call names: `{path, folder, sheet, row, etag, seat}` or `{error}`. */
 async function stepOf(access, { project, step }) {
-  const [store] = access;
-  const roots = await projectRootsOf(store).catch(() => ["projects"]);
-  const folder = project.includes("/") ? project : `${roots.includes("projects") ? "projects" : (roots[0] ?? "projects")}/${project}`;
+  const folder = project.includes("/") ? project : `projects/${project}`;
   const path = `${folder}/lifecycle.csv`;
   // The verdict is mailed in the project's own mail, which only a project's folder has.
   if (projectMail.projectOfMailNote(projectMail.projectMailPath(folder)) === null) return { error: `${folder} is no project folder: pass the folder that holds its about.md and lifecycle.csv.` };

@@ -131,9 +131,7 @@ export function useListings(deps: ListingsDeps) {
    * **It answers whether anything came off the device, and callers have to use
    * that.** A tree redrawn from a cached listing is not a reloaded tree: it is
    * the same picture as before, and if an operation has just changed the bucket
-   * it is a picture that is now wrong. `run` turns that into the same "the file
-   * list did not reload" line a failed refresh has always produced, because it
-   * is the same fact. Swallowing it would put the console back in the state it
+   * it is a picture that is now wrong. `run` reads the list again. Swallowing it would put the console back in the state it
    * already learned not to be in — showing somebody a listing it has no reason
    * to believe.
    */
@@ -250,10 +248,9 @@ export function useListings(deps: ListingsDeps) {
    * exactly what the refusal withheld. Making that guarantee stronger without
    * catching here would have made the silence the common case.
    *
-   * The server's own sentence is what goes on screen rather than `run`'s
-   * `STALE_LISTING_MESSAGE`: these are not operations whose result needs
-   * qualifying, they *are* the thing that failed, and "the file list did not
-   * reload" says less than the refusal it is standing in for.
+   * Only for a folder somebody asked to see. A list reloaded in the background,
+   * after a save or a change already on screen, fails without a word (Dev2,
+   * 2026-12-30): there is nothing for the person to do about it.
    */
   const reportRefreshFailure = useCallback((error: unknown) => {
     if (isCurrent()) setNotice(toFileError(error).message);
@@ -399,7 +396,7 @@ export function useListings(deps: ListingsDeps) {
           if (cancelled || !isCurrent()) return;
           if (cached === null) {
             setNotice(
-              "You are offline and nothing from this context is on this device yet. Open it once with a connection.",
+              "You're offline, and nothing from this workspace is on this device yet. Open it once with a connection.",
             );
             return;
           }

@@ -32,6 +32,13 @@ test("an approval reaches a project's step only through the app binding", () => 
   assert.deepEqual(users, ["apps/bindings/decisions.js"]);
 });
 
+// Its own check of a step is still kept with the other tools. This list only shrinks.
+test("the gateway's tools ask Projects about a note only through the app binding", () => {
+  assert.deepEqual(between("tools/", "projects/"), ["tools/notes/seatCheck.js"]);
+  assert.deepEqual(between("orient/", "projects/"), []);
+  assert.deepEqual(between("queryExtensions.js", "projects/"), []);
+});
+
 // Position numbers and the ask_lead sheet's check still run inside Projects' save hooks. This list only shrinks.
 test("Projects reaches into another app's folder only from its save hooks and the offline rehearsal", () => {
   const owned = ["organization/", "approvals/", "areas/", "asks/"];

@@ -1,7 +1,6 @@
 import { useExportVisible } from "../../settings/DownloadRow";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FileBrowser } from "../../files/browser";
-import { contextMoveNotices } from "../../files/contextMoveNotice";
 import {
   storageMigrationWorthOffering,
   useStorageLayoutObservation,
@@ -10,6 +9,7 @@ import {
 import type { ConsoleData, selectedContext } from "../../types";
 import { contextIntro, useContextIntro } from "../../contextIntro";
 import { contextSetupFor, setupPromptVisible } from "../../setup";
+import { isNoBucketNotice } from "./noBucketNotice";
 import { useFoldersComing } from "../../useFoldersComing";
 import { useInAppMessage } from "../../../messages/useInAppMessage";
 import { missingFoldersEligible } from "../../files/mainFolderOffers";
@@ -21,9 +21,9 @@ export type LayingOut = "writing" | "done" | null;
 export const LAYOUT_LANDED_MS = 2500;
 
 /**
- * What the band above the note has to say, and whether it has anything: the
- * missing bucket, the broken manifest, the setup offer, the intro sentence,
- * moves into other contexts and the storage-layout offer.
+ * What the band above the note has to offer, and whether it has anything: the
+ * setup offer, the intro sentence, a download and the storage-layout offer. What
+ * went wrong is never said here (`quietLines.ts`).
  */
 export function useBrowseNotices({
   data,
@@ -50,7 +50,7 @@ export function useBrowseNotices({
     banner offered to connect a bucket that was already connected on every
     refresh.
   */
-  const noBucket = data.storage === null;
+  const noStorage = data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice));
   /*
     THE CONTEXT NOBODY FINISHED SETTING UP.
 
@@ -260,40 +260,17 @@ export function useBrowseNotices({
   const introVisible =
     !quiet && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
 
-  /*
-    MOVES INTO ANOTHER CONTEXT, WHICH FINISH AFTER THE PRESS THAT STARTED THEM.
-
-    Every other operation reports itself by the tree changing while somebody
-    watches. This one can still stop minutes later, in a scheduled action on a
-    server, with nothing on this device involved, so a move that failed or left
-    something behind gets a line here. One under way, or done, says nothing.
-
-    Dismissal is per move, and it is written down: a finished row stays
-    listable for a day, so a set that lived only here meant the same line on
-    every launch until it aged out — a Dismiss button that worked until you
-    closed the app. The durable half is `dismissContextMove`; this set is what
-    covers the round trip.
-  */
-  const [dismissedMoves, setDismissedMoves] = useState<ReadonlySet<string>>(new Set());
-  const moveNotices = useMemo(
-    () => contextMoveNotices(files.contextMoves, dismissedMoves),
-    [files.contextMoves, dismissedMoves],
-  );
-
   const notesVisible = useExportVisible(files.workspaceExport);
   const imagesVisible = useExportVisible(files.imageExport);
   const hasNotice =
     notesVisible || imagesVisible ||
     introVisible ||
     setupPromptVisible(setup) ||
-    noBucket ||
-    files.notice !== null ||
-    moveNotices.length > 0 ||
     missingFolders.visible ||
     storageMigration.visible;
 
   return {
-    noBucket,
+    noStorage,
     setup,
     layingOut,
     storageMigration,
@@ -301,8 +278,6 @@ export function useBrowseNotices({
     intro,
     introAnswer,
     introVisible,
-    setDismissedMoves,
-    moveNotices,
     hasNotice,
   };
 }

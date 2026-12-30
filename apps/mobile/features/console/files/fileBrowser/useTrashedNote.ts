@@ -37,13 +37,13 @@ export const TRASHED_TEXT_UNAVAILABLE = "This note is in the trash. Restore it t
 
 type TrashedNoteDeps =
   & Pick<FileActionsValues, "restoreTrashEntry" | "workspaceId" | "workspaceGenerationRef">
-  & Pick<BrowserStateValues, "autosave" | "dispatch" | "editor" | "setNotice">
+  & Pick<BrowserStateValues, "autosave" | "dispatch" | "editor" | "setNotice" | "unsayNotice">
   & Pick<ListingsValues, "refresh">
   & Pick<OpenNoteValues, "openMissing" | "openNote">;
 
 export function useTrashedNote(deps: TrashedNoteDeps) {
   const {
-    autosave, dispatch, editor, openMissing, openNote, refresh, restoreTrashEntry, setNotice, workspaceId,
+    autosave, dispatch, editor, openMissing, openNote, refresh, restoreTrashEntry, setNotice, unsayNotice, workspaceId,
     workspaceGenerationRef,
   } = deps;
   const convex = useConvex();
@@ -118,7 +118,7 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
         });
         if (workspaceGenerationRef.current.epoch !== epoch || trashedRef.current !== shown) return;
         markTrashed(null);
-        setNotice((said) => (said === TRASHED_TEXT_UNAVAILABLE ? null : said));
+        unsayNotice(TRASHED_TEXT_UNAVAILABLE);
         // Read it back where it is now, keeping anything typed before it went.
         void openNote(shown.path, shown.path);
       } catch (error) {
@@ -127,7 +127,7 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
         if (workspaceGenerationRef.current.epoch === epoch) setRestoring(false);
       }
     })();
-  }, [markTrashed, openNote, refresh, restoreTrashEntry, restoringTrashed, setNotice, workspaceId, workspaceGenerationRef]);
+  }, [markTrashed, openNote, refresh, restoreTrashEntry, restoringTrashed, setNotice, unsayNotice, workspaceId, workspaceGenerationRef]);
 
   /*
     A note opened by an address that outlived it: in the trash, it opens
