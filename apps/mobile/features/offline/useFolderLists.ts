@@ -9,6 +9,7 @@ import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { announceBucketWrite } from "../console/files/bucketWrites";
+import { readWorkspaceImage } from "../console/files/readWorkspaceImage";
 import { dataUrlFor } from "../console/files/imageBytes";
 import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
@@ -164,7 +165,9 @@ export function useFolderLists(
     const readPicture = async (notePath: string, leaf: string) => {
       if (offline.current) return keptLogo(tier, workspaceId, leaf);
       try {
-        const read = await convex.action(api.functions.files.readNoteImage, { workspaceId: id, notePath, leaf });
+        const read = await readWorkspaceImage(MCP_ENDPOINT, gatewayToken, notePath, leaf, () =>
+          convex.action(api.functions.files.readNoteImage, { workspaceId: id, notePath, leaf }),
+        );
         const src = dataUrlFor(read.bytes, read.contentType);
         keepLogo(tier, workspaceId, leaf, src);
         return src;

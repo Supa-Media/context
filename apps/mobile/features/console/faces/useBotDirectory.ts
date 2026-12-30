@@ -127,6 +127,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
         if (bot.leaf === "") continue;
         const read = async () => {
           try {
+            if (source.readPicture) return await source.readPicture(bot.path, bot.leaf);
             const image = await readNoteImage({ workspaceId: workspaceId as Id<"workspaces">, notePath: bot.path, leaf: bot.leaf });
             return dataUrlFor(image.bytes, image.contentType);
           } catch {

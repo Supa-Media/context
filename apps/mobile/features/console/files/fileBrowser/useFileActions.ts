@@ -24,6 +24,7 @@ import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
+import { readWorkspaceImage } from "../readWorkspaceImage";
 import { gatewayNoteIcon } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
@@ -164,7 +165,17 @@ export function useFileActions(deps: FileActionsDeps) {
   const loadNoteIcon = useMemo(() => workspaceId === null ? undefined : gatewayNoteIcon(
     MCP_ENDPOINT, async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
   ), [workspaceId, mintGrant]);
-  const readNoteImageAction = useAction(api.functions.files.readNoteImage);
+  const legacyImage = useAction(api.functions.files.readNoteImage);
+  const readNoteImageAction = useCallback<typeof legacyImage>(
+    (args) => readWorkspaceImage(
+      MCP_ENDPOINT,
+      async (refresh) => (await mintGrant({ workspaceId: args.workspaceId }, refresh)).accessToken,
+      args.notePath,
+      args.leaf,
+      () => legacyImage(args),
+    ),
+    [legacyImage, mintGrant],
+  );
   const readRemoteImageAction = useAction(api.functions.files.readRemoteImage);
   const readEmojiAction = useAction(api.functions.emoji.read);
   /**

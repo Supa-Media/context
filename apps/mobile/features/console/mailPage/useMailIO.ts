@@ -4,6 +4,7 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
+import { readWorkspaceImage } from "../files/readWorkspaceImage";
 import { dataUrlFor } from "../files/imageBytes";
 import { useWriteNote } from "../files/useWriteNote";
 import { useReadNote } from "../files/useReadNote";
@@ -29,7 +30,13 @@ export function useMailIO(workspaceId: string): MailNoteIO {
       // A bot's logo, named on its card: read through the card, which is its gate, as the bots page reads it.
       picture: async (notePath, leaf) => {
         try {
-          const read = await readNoteImage({ workspaceId: id, notePath, leaf });
+          const read = await readWorkspaceImage(
+            MCP_ENDPOINT,
+            async (refresh) => (await grant.current({ workspaceId: id }, refresh)).accessToken,
+            notePath,
+            leaf,
+            () => readNoteImage({ workspaceId: id, notePath, leaf }),
+          );
           return dataUrlFor(read.bytes, read.contentType);
         } catch {
           return null;
