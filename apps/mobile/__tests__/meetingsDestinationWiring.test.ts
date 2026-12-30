@@ -5,7 +5,7 @@ import { fakeGateway } from "../features/meetings/fakeGateway";
 import { fakeRecorder } from "../features/meetings/capture/fake";
 import { loadMeetings } from "../features/meetings/local";
 import { destinationKey } from "../features/meetings/keys";
-import { createHttpGateway } from "../features/meetings/gateway";
+import { createHttpGateway, finalizeBody } from "../features/meetings/gateway";
 import type { MeetingDestination } from "../features/meetings/destination";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { ERRORS, PROTOCOL_VERSION, type MeetingDevice } from "../features/meetings/protocol";
@@ -558,4 +558,8 @@ test("a one-tap start pins the private folder even if the default later moves", 
     await settle();
     expect(controller.getSnapshot().records.find(r => r.session.id === id)?.destination).toEqual(MY_OWN_INBOX);
   } finally { controller.reset(); }
+});
+
+test("a queued personal HTTP finalize overrides its old Inbox address", () => {
+  expect(finalizeBody(MY_OWN_INBOX, sessionNamed("mtg_x")).folder).toBe("meetings");
 });

@@ -30,6 +30,7 @@ export type FileErrorCode =
   | "PRIVACY_MANIFEST_INVALID"
   /** A reset was asked for on a manifest that parses. Refused, not a no-op. */
   | "PRIVACY_MANIFEST_USABLE"
+  | "MEETING_PRIVACY_REQUIRED"
   | "PRIVACY_MANIFEST_BUSY"
   | "CONTENT_TOO_LARGE"
   /** `readFiles` was asked for more paths than one call may name. */

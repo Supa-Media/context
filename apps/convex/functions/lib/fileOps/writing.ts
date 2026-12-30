@@ -9,7 +9,8 @@ import { isPressTime } from "../../../../mcp/src/store/noteIdKeys.js";
 import { propertyEdit } from "../../../../../packages/sdk/index.js";
 import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
-import { PRIVACY_KEY, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
+import { isFiledRecording } from "../../../../../packages/meetings/src/note.js";
+import { PRIVACY_KEY, effectiveVisibility, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
 import { type Clearance } from "../clearance";
 import {
   eligible as collaborationEligible,
@@ -187,6 +188,12 @@ export async function writeFile(
   }
 
   const existing = await store.get(path);
+  // A private owner can write to shared folders. A new recording must never inherit that audience.
+  if (existing === null && isFiledRecording(path, options.text) &&
+      (state.invalid || visibilityOf(path, state.rules) !== "private" ||
+        effectiveVisibility(path, state.rules, state.overrides) !== "private")) {
+    throw new FileOpError("MEETING_PRIVACY_REQUIRED", "Check sharing for Meetings and its month folder. Both must be private.");
+  }
   if (options.onlyCurrent && store.capabilities?.conditionalWrite !== true) {
     throw new FileOpError("STORAGE_UNSAFE", "This storage cannot check the note version during a cell edit. Open the note to edit it.");
   }

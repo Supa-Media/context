@@ -225,13 +225,11 @@ async function oneDevice(ctx, device) {
       if (await page.getByTestId("text-tex-handoff").isVisible().catch(() => false)) return true;
       if (!named && (await page.getByTestId("welcome-name").isVisible().catch(() => false))) {
         await page.getByTestId("welcome-name").fill(who.handle);
-        await pause(1_500);
+        await page.getByTestId("welcome-name-free").waitFor({ timeout: 10_000 }).catch(() => undefined);
         await page.getByTestId("welcome-name-submit").click().catch(() => undefined);
         named = true;
         return false;
       }
-      const heard = page.locator('[data-testid^="welcome-heard-"]').first();
-      if (await heard.isVisible().catch(() => false)) await heard.click().catch(() => undefined);
       const confirm = page.getByTestId("managed-confirm-continue");
       if (await confirm.isVisible().catch(() => false)) await confirm.click().catch(() => undefined);
       return false;

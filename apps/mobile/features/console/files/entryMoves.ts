@@ -3,7 +3,7 @@ import { toFileError } from "./browser";
 import type { ObjectMoved, ObjectMoveTarget } from "./objectFileOps";
 
 /**
- * One move, archive, trash or restore: the workspace's object first, through the gateway, and the Convex action where
+ * One move, copy, archive, trash or restore: the workspace's object first, through the gateway, and the Convex action where
  * the object leaves it there.
  *
  * Convex's copy of the file tree is stopped (`files.tree-copy-stopped`), so its "that file does not exist" about a note

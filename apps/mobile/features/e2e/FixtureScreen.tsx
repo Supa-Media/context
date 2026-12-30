@@ -137,7 +137,7 @@ export interface FixtureParams {
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
   screen?: string | string[];
-  /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
+  /** `screen=heard`: `0` draws the username page without the question; an answer draws it picked. */
   heard?: string | string[];
   /** `one-sign-in`: which step, `welcome` (the default), `code`, `code-wrong` or `name`. */
   step?: string | string[];
@@ -401,8 +401,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     `/welcome` needs a session and a deployment, and the three screens behind
     that step are all layouts — the one class jsdom cannot check.
   */
-  // The handle screen with "How did you hear about us?" under Claim; `heard=0` draws it without the row.
-  if (first(params.screen) === "heard") return <HeardFixture shown={first(params.heard) !== "0"} />;
+  // The handle screen with "How did you hear about us?" above Continue; `HeardFixture` lists its states.
+  if (first(params.screen) === "heard") return <HeardFixture heard={first(params.heard)} state={first(params.state)} />;
 
   // The one sign-in (step 3 of the sign-in redo), for shots beside the sign-in sketch.
   if (first(params.screen) === "one-sign-in") return <OneSignInFixture step={first(params.step)} />;

@@ -107,8 +107,8 @@ const FLAGS = Object.freeze({
   "files.copy-into-shared": {
     guarded: true,
     label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
+    added: "2026-12-30",
+    expires: "2027-01-06",
     defaultOn: true,
   },
   "files.tree-copy-stopped": {
@@ -179,8 +179,8 @@ const FLAGS = Object.freeze({
   "notes.linked-create": {
     label: "Keep a link's new note",
     description: "Pressing a link to a missing note keeps the save on the device until it is stored, so leaving or reloading still makes the note, once. Off by default: a workspace not yet on its object waits instead of saving.",
-    added: "2026-12-26",
-    expires: "2027-01-02",
+    added: "2026-12-28",
+    expires: "2027-01-04",
     defaultOn: false,
   },
   "urls.clean-urls": {
@@ -291,8 +291,8 @@ const FLAGS = Object.freeze({
   "app.quiet-note-bar": {
     label: "The phone's bars redraw only on a change",
     description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
-    added: "2026-12-25",
-    expires: "2027-01-01",
+    added: "2026-12-30",
+    expires: "2027-01-06",
   },
   "app.browser-copy": {
     guarded: true,
@@ -306,12 +306,12 @@ const FLAGS = Object.freeze({
     staff: true,
   },
   // On by default and guarded, so it can be turned off if needed (SUPA-486).
-  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
+  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-28", expires: "2027-01-04", defaultOn: true },
   "files.offline-single-send": {
     label: "Offline changes are sent once",
     description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
-    added: "2026-12-26",
-    expires: "2027-01-02",
+    added: "2026-12-28",
+    expires: "2027-01-04",
     defaultOn: false,
   },
   "app.folder-read-queue": {

@@ -9,7 +9,6 @@ import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { announceBucketWrite } from "../console/files/bucketWrites";
-import { dataUrlFor } from "../console/files/imageBytes";
 import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
@@ -26,6 +25,7 @@ import { visibilityTierForRole } from "../console/visibility";
 import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
 import { useReadNote } from "../console/files/useReadNote";
+import { useReadNoteImage } from "../console/files/useReadNoteImage";
 import { useReadNotes } from "../console/files/useReadNotes";
 
 /**
@@ -94,6 +94,7 @@ export function useFolderLists(
   const tier = visibilityTierForRole(role);
   const readNote = useReadNote({ background: true });
   const readNotes = useReadNotes();
+  const readNoteImage = useReadNoteImage((args) => convex.action(api.functions.files.readNoteImage, args));
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
   // Read at load time, not render time, so going offline does not rebuild the source.
   const reachability = useReachability();
@@ -210,14 +211,9 @@ export function useFolderLists(
     // Kept on this device too, and drawn from there at once next time (`keptLogos.ts`); offline, the kept copy answers.
     const readPicture = async (notePath: string, leaf: string) => {
       if (offline.current) return keptLogo(tier, workspaceId, leaf);
-      try {
-        const read = await convex.action(api.functions.files.readNoteImage, { workspaceId: id, notePath, leaf });
-        const src = dataUrlFor(read.bytes, read.contentType);
-        keepLogo(tier, workspaceId, leaf, src);
-        return src;
-      } catch {
-        return null;
-      }
+      const src = await readNoteImage(id, notePath, leaf);
+      if (src !== null) keepLogo(tier, workspaceId, leaf, src);
+      return src;
     };
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
@@ -263,5 +259,5 @@ export function useFolderLists(
           })
         )?.value ?? null,
     };
-  }, [workspaceId, tier, canEdit, readNote, readNotes, folderNotes, writeNote, convex, queueOn]);
+  }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex, queueOn]);
 }

@@ -372,13 +372,13 @@ describe("copies and duplicates through the gateway", () => {
     await expect(objectDuplicate(target(), { path: "a.md" })).resolves.toBeNull();
   });
 
-  test("a workspace the object does not serve returns null without calling fetch", async () => {
+  test("the gateway is asked with the live tree's socket closed too, and its `not_object` hands the copy to Convex", async () => {
+    // Skipped, a copy of a new note went to Convex while the socket reconnected and was told it does not exist.
     setObjectServes(WS, false);
-    const t = target();
-    await expect(objectCopy(t, { from: "a.md", to: "b.md" })).resolves.toBeNull();
-    await expect(objectDuplicate(t, { path: "a.md" })).resolves.toBeNull();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-    expect(t.mint).not.toHaveBeenCalled();
+    replies = [{ status: 200, body: { kind: "moved", from: "a.md", to: "b.md", paths: ["b.md"] } }, { status: 409, body: { error: "not_object" } }];
+    await expect(objectCopy(target(), { from: "a.md", to: "b.md" })).resolves.toMatchObject({ to: "b.md" });
+    await expect(objectDuplicate(target(), { path: "a.md" })).resolves.toBeNull();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 });
 
