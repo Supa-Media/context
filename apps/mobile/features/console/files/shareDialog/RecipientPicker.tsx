@@ -113,6 +113,7 @@ export function RecipientPicker({
 
   return (
     <View style={{ gap: 22 }}>
+      <Text variant="eyebrow">Share with</Text>
       <FieldBox
         label="Share with"
         answered={picked !== null}

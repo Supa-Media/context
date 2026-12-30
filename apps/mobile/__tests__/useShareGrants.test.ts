@@ -270,6 +270,8 @@ test("an owner cannot mint a legacy share before a list, during refresh or after
   });
   render(true, PATH);
   expect(field()).toBeNull();
+  expect(document.body.textContent).not.toContain("General access");
+  expect(document.body.textContent).not.toContain("Copy link");
   mockAskAnswers.set(ASK + "#2", { served: true, list: list("pat@example.test") });
   render(true, "second.md");
   await settle();
@@ -283,10 +285,14 @@ test("an owner cannot mint a legacy share before a list, during refresh or after
   expect(asksOf(SAVE)).toBe(1);
   expect(asksOf(ASK)).toBe(3);
   expect(field()).toBeNull();
+  expect(document.body.textContent).not.toContain("General access");
+  expect(document.body.textContent).not.toContain("Copy link");
   mockAskAnswers.set(ASK, { served: true, list: null });
   render(true, "third.md");
   await settle();
   expect(field()).toBeNull();
+  expect(document.body.textContent).not.toContain("General access");
+  expect(document.body.textContent).not.toContain("Copy link");
   expect(onShare).not.toHaveBeenCalled();
   render(false, "third.md");
   expect(field()).not.toBeNull();
