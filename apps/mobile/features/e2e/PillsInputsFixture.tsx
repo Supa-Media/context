@@ -12,7 +12,7 @@ import { NewFolderForm } from "../console/files/NewFolderForm";
 import { TagsSheet } from "../console/files/TagsSheet";
 import { RoutineEditor } from "../console/files/folderPage/areas/RoutineEditor";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
-import { HEARD_CHOICES, HeardFieldView } from "../onboarding/steps/HeardField";
+import { HEARD_CHOICES, HeardFieldView } from "../onboarding/steps/HeardChips";
 import { ToastHost } from "../design/components/Toast";
 
 /**

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NameStep } from "./steps/NameStep";
-import { HeardFieldView, type Answer } from "./steps/HeardField";
+import { HeardFieldView, type Answer } from "./steps/HeardChips";
 import { nameStatus } from "./name";
 import type { OnboardingController } from "./useOnboarding";
 

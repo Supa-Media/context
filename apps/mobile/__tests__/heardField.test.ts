@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 /**
- * "How did you hear about us?" on the username page (`features/onboarding/steps/HeardField.tsx`; boards
+ * "How did you hear about us?" on the username page (`features/onboarding/steps/HeardChips.tsx`; boards
  * `signup-channel-chip/c1.png`, `c2.png`). The server half is `apps/convex/__tests__/signupChannels.test.ts`.
  *
  * Sabotage record (temporary local edits, reverted):
@@ -35,7 +35,7 @@ jest.mock("../features/auth/firstTouch", () => ({
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { HeardField } = require("../features/onboarding/steps/HeardField") as typeof import("../features/onboarding/steps/HeardField");
+const { HeardField } = require("../features/onboarding/steps/HeardChips") as typeof import("../features/onboarding/steps/HeardField");
 
 /** The open menu's rows, drawn over the page. */
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')];

@@ -12,6 +12,8 @@ import { useSignupChannel } from "../../auth/useSignupChannel";
  * Optional: an answer is recorded as the account's sign-up channel (`signupChannels.heard`) as it is picked, and can
  * be changed or taken back; skipping it changes nothing.
  *
+ * The file keeps its first name, from when the answers were chips: `scripts/sdk-legacy.json` lists it by path.
+ *
  * Shown only when nothing said where the person came from: this browser saw no
  * referrer, utm or ref, and the server has no channel but `direct` for the
  * account (`signupChannels.heardAsk`).

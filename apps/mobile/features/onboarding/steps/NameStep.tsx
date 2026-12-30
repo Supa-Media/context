@@ -10,7 +10,7 @@ import { useColors, useThemedStyles } from "../../design/theme";
 import { OneSignInFrame, makeOneSignInStyles } from "../../auth/oneSignIn/OneSignInFrame";
 import { nameFeedback, rejectionFeedback, NAME_MAX_LENGTH, NAME_MIN_LENGTH } from "../name";
 import type { OnboardingController } from "../useOnboarding";
-import { HeardField } from "./HeardField";
+import { HeardField } from "./HeardChips";
 
 /** Continue pressed with nothing typed. */
 export const USERNAME_EMPTY = "Type the username you want.";

@@ -11,7 +11,7 @@ import { NameStep, USERNAME_EMPTY } from "../features/onboarding/steps/NameStep"
 // "How did you hear about us?" reads the account from the server; its own screen test is `heardField.test.ts`.
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
-jest.mock("../features/onboarding/steps/HeardField", () => ({ HeardField: () => null }));
+jest.mock("../features/onboarding/steps/HeardChips", () => ({ HeardField: () => null }));
 import { ForkStep, type ForkOffer } from "../features/onboarding/redesign/ForkStep";
 import { PaymentStep } from "../features/onboarding/redesign/PaymentStep";
 import { PointAtBucket } from "../features/onboarding/steps/PointAtBucket";
