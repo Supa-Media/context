@@ -1,14 +1,14 @@
 import { baseName, displayName, folderLabel, parentPath } from "../files/paths";
 
 /**
- * The Trash page's words and groups (design A, Dev2 2026-10-17, project file
- * `trash-page/`): what goes soonest first, under "Erased this week", in bold
- * red; the rest under "Later". The server decides the date
- * (`functions/trash.ts`); this only says it.
+ * The Trash page's words and order (Dev2, 2026-12-29, replacing design A of
+ * 2026-10-17): one list, what goes soonest first, with an amber clock in its
+ * last week. The server decides the date (`functions/trash.ts`); this only
+ * says it.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
-/** Erased within this many days: grouped first, and said in bold red. */
+/** Erased within this many days: said beside an amber clock. */
 export const SOON_DAYS = 7;
 
 /** What `trash.listTrash` answers for one thing in the trash. */
@@ -60,34 +60,36 @@ export function fromLabel(path: string): string | null {
   return `from ${parent.split("/").map((segment) => folderLabel(segment) || segment).join(" / ")}`;
 }
 
-/** "You deleted it", "@ana deleted it", "Deleted" when nobody is named. */
-export function byLine(item: Pick<TrashItem, "byYou" | "byName">): string {
-  if (item.byYou) return "You deleted it";
-  return item.byName === null ? "Deleted" : `${item.byName} deleted it`;
+/**
+ * Who deleted it and where it was, after how long it has: "deleted by you from projects / hiring". A folder says
+ * how many notes went with it first: "12 notes, deleted by Ana".
+ */
+export function deletedLine(item: Pick<TrashItem, "path" | "kind" | "notes" | "byYou" | "byName">): string {
+  const by = item.byYou ? "deleted by you" : item.byName === null ? "deleted" : `deleted by ${item.byName}`;
+  const said = [by, fromLabel(item.path)].filter(Boolean).join(" ");
+  return item.kind === "folder" ? `${trashCopy.notes(item.notes)}, ${said}` : said;
 }
 
-export interface TrashGroups {
-  soon: TrashItem[];
-  later: TrashItem[];
+/** "back in projects / hiring", or "back in the workspace" for something that had no folder. */
+export function backLabel(path: string): string {
+  return fromLabel(path)?.replace(/^from/, "back in") ?? "back in the workspace";
 }
 
-/** Soonest erased first in each group. */
-export function groupTrash(items: readonly TrashItem[], now: number): TrashGroups {
-  const sorted = [...items].sort((a, b) => a.eraseAt - b.eraseAt || a.path.localeCompare(b.path));
-  return {
-    soon: sorted.filter((item) => erasedSoon(item.eraseAt, now)),
-    later: sorted.filter((item) => !erasedSoon(item.eraseAt, now)),
-  };
+/** The same words opening a line of their own, as they do on a phone. */
+export function sentence(words: string): string {
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+/** Soonest erased first. */
+export function soonestFirst(items: readonly TrashItem[]): TrashItem[] {
+  return [...items].sort((a, b) => a.eraseAt - b.eraseAt || a.path.localeCompare(b.path));
 }
 
 export const trashCopy = {
   heading: "Trash",
-  lede: (days: number) => `Deleted notes and folders wait here for ${days} days, then they are `,
-  ledeBold: "erased for good",
-  ledeEnd: ". Restore puts one back.",
-  soon: "Erased this week",
-  later: "Later",
-  empty: "Nothing is in the trash.",
+  lede: (days: number) => `Deleted notes and folders stay here for ${days} days, then they are erased.`,
+  empty: "Trash is empty",
+  emptyDetail: (days: number) => `Deleted notes and folders stay here for ${days} days.`,
   unavailable: "The trash can't be listed right now. Try again in a moment.",
   restore: "Restore",
   restoring: "Restoring…",

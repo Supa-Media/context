@@ -295,7 +295,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "sheet") return <SheetFixture />;
   if (first(params.screen) === "older-edits") return <OlderEditsFixture at={first(params.at)} />;
   // The shared Banner and its callers. See its own header.
-  if (first(params.screen) === "trash") return <TrashFixture />;
+  if (first(params.screen) === "trash") return <TrashFixture empty={first(params.at) === "empty"} />;
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;

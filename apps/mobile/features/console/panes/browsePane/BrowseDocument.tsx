@@ -358,7 +358,7 @@ export function BrowseDocument({
         The Trash page (`?trash=1`), where a note would be: the tree stays
         beside it, and opening a trashed note shows it read-only with Restore.
       */
-      <DocumentPage>
+      <DocumentPage measure="note">
         <TrashPage
           workspaceId={trashRoute.workspaceId}
           compact={compact}
