@@ -8,7 +8,7 @@
 
 import type { ViewStyle } from "react-native";
 import type { MenuItem } from "../../console/files/menu";
-import { space } from "../tokens";
+import { space } from "../tokens/spacing";
 import { menuIcon } from "./menuIcons";
 import { MARGIN, type Box, type Anchor } from "./popoverPlacement";
 

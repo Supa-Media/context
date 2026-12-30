@@ -1,5 +1,7 @@
 import { Platform } from "react-native";
-import { pointerType } from "./typeScale";
+import { leading, pointerType, touchType, type TypeScale } from "./typeScale";
+
+export { leading, touchType, type TypeScale };
 
 /**
  * Font families.
@@ -205,21 +207,6 @@ export const castKeyboardType = {
   pop: 30,
 } as const;
 
-export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
-
-export const touchType: TypeScale = {
-  label: 11,
-  meta: 12,
-  ui: 16,
-  lede: 16,
-  body: 17,
-  h3: 20,
-  h2: 22,
-  title: 28,
-  noteTitle: 28,
-  display: 46,
-};
-
 /**
  * The scale for a density.
  *
@@ -239,9 +226,3 @@ export function tracking(fontSize: number, em: number): number {
   return fontSize * em;
 }
 
-/**
- * CSS `line-height: 1.55` is a multiplier; RN wants points.
- */
-export function leading(fontSize: number, multiple: number): number {
-  return Math.round(fontSize * multiple * 100) / 100;
-}

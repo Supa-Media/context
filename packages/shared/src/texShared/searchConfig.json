@@ -94,26 +94,6 @@
       ]
     },
     {
-      "id": "rerankWords",
-      "label": "Rerank word hits",
-      "goal": "Ranks: each workspace’s first word hits (rerankTop, rerankChars of each) read beside the query by the cross-encoder one call per workspace, sent by Words the moment that workspace answers, while the others and Meaning still run, so its time hides behind theirs; each hit keeps its score for Rerank, which then reads it no more. Never adds or drops a note.",
-      "on": true,
-      "model": "code",
-      "icon": "star",
-      "file": "apps/mcp/src/search/rerank.js",
-      "x": 480,
-      "y": -270,
-      "settings": { "rerankTop": 8, "rerankChars": 400, "waitAfterMeaning": 5000 },
-      "inSchema": [
-        { "name": "query", "type": "text" },
-        { "name": "workspace", "type": "text" },
-        { "name": "found", "type": "object" }
-      ],
-      "outSchema": [
-        { "name": "found", "type": "object" }
-      ]
-    },
-    {
       "id": "meaning",
       "label": "Meaning",
       "goal": "Nominates: the nearest passages to the query's embedding (embedded once per search) in every workspace at once, at least minScore close. Only notes the person may see; never plumbing or a search probe.",
@@ -429,36 +409,6 @@
       ]
     },
     {
-      "id": "rerank",
-      "label": "Rerank",
-      "goal": "Ranks: each workspace’s first rows (rerankTop, rerankChars of each) read beside the query by a cross-encoder, every workspace in one call; a row Rerank word hits already scored is not read again, and with readLate 0 the rest keep their places unread (no call here). With leadChars above 0 each row is read as its note’s title, its first leadChars characters, then its matched snippet, and read again even if Rerank word hits scored it. Each adds a part for its place (rerankWeight, as one more reciprocal-rank list, under the path prior) and keeps the model’s score, which Rank across workspaces ranks together. Never adds or drops a note. Off on main until a Lab draft shows it helps.",
-      "on": true,
-      "model": "code",
-      "icon": "star",
-      "file": "apps/mcp/src/search/rerank.js",
-      "x": 2880,
-      "y": 0,
-      "settings": { "leadChars": 0, "readLate": 0, "rerankChars": 400, "rerankTop": 8, "rerankWeight": 1 },
-      "inSchema": [
-        { "name": "query", "type": "text" },
-        { "name": "prefix", "type": "text" },
-        { "name": "several", "type": "yesno" },
-        { "name": "boost", "type": "text", "optional": true },
-        { "name": "askerFirstPerson", "type": "yesno", "optional": true },
-        { "name": "workspaces", "type": "list" },
-        { "name": "unreached", "type": "ids" }
-      ],
-      "outSchema": [
-        { "name": "query", "type": "text" },
-        { "name": "prefix", "type": "text" },
-        { "name": "several", "type": "yesno" },
-        { "name": "boost", "type": "text", "optional": true },
-        { "name": "askerFirstPerson", "type": "yesno", "optional": true },
-        { "name": "workspaces", "type": "list" },
-        { "name": "unreached", "type": "ids" }
-      ]
-    },
-    {
       "id": "code",
       "label": "Drop code passages",
       "goal": "Filters: a code passage found only by meaning is not offered for a question in prose (one workspace; across several, Merge across workspaces does it), and a note that could not be read is dropped.",
@@ -466,7 +416,7 @@
       "model": "code",
       "icon": "trash",
       "file": "apps/mcp/src/search/stages.js answerHits",
-      "x": 3120,
+      "x": 2880,
       "y": 0,
       "settings": {},
       "inSchema": [
@@ -498,7 +448,7 @@
       "model": "code",
       "icon": "wire",
       "file": "apps/mcp/src/search/config/nodes.js · tools/search.js",
-      "x": 3360,
+      "x": 3240,
       "y": 110,
       "settings": {
         "boostFactor": 1.2,
@@ -515,7 +465,6 @@
         "rrfK": 60,
         "snippetPhraseBonus": 0,
         "titleWeight": 0.003278688524590164,
-        "rerankWeight": 1,
         "sharedWords": 2,
         "workspaceWeight": 0,
         "openMine": 0.3,
@@ -533,7 +482,42 @@
         { "name": "to", "type": "text", "optional": true }
       ],
       "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "boost", "type": "text", "optional": true },
         { "name": "answer", "type": "object" }
+      ]
+    },
+    {
+      "id": "rerank",
+      "label": "Rerank",
+      "goal": "Ranks: the first rerankTop notes of the finished list read beside the query by a cross-encoder in one call, each as its path, its title, the first leadChars characters of its note and its matched snippet, rerankChars in all. A note climbs rerankWeight places for each unit its log-odds of answering are higher, so near-equal notes keep their order. Past rerankWait ms the list goes on as it was. Never adds or drops a note.",
+      "on": true,
+      "model": "code",
+      "icon": "star",
+      "file": "apps/mcp/src/search/rerank.js",
+      "x": 3600,
+      "y": 0,
+      "settings": { "leadChars": 500, "rerankChars": 900, "rerankTop": 12, "rerankWait": 1500, "rerankWeight": 1 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text", "optional": true },
+        { "name": "several", "type": "yesno", "optional": true },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "askerFirstPerson", "type": "yesno", "optional": true },
+        { "name": "workspaces", "type": "list", "optional": true },
+        { "name": "unreached", "type": "ids", "optional": true },
+        { "name": "to", "type": "text", "optional": true },
+        { "name": "answer", "type": "object", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text", "optional": true },
+        { "name": "prefix", "type": "text", "optional": true },
+        { "name": "several", "type": "yesno", "optional": true },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "askerFirstPerson", "type": "yesno", "optional": true },
+        { "name": "workspaces", "type": "list", "optional": true },
+        { "name": "unreached", "type": "ids", "optional": true },
+        { "name": "answer", "type": "object", "optional": true }
       ]
     },
     {
@@ -544,7 +528,7 @@
       "model": "code",
       "icon": "send",
       "file": "apps/mcp/src/search/config/nodes.js answerStep",
-      "x": 3600,
+      "x": 3840,
       "y": 0,
       "settings": {},
       "inSchema": [
@@ -580,12 +564,6 @@
       "from": "open",
       "to": "meaning",
       "mode": "wait",
-      "when": ["*"]
-    },
-    {
-      "from": "words",
-      "to": "rerankWords",
-      "mode": "uses",
       "when": ["*"]
     },
     {
@@ -650,12 +628,6 @@
     },
     {
       "from": "snippets",
-      "to": "rerank",
-      "mode": "wait",
-      "when": ["*"]
-    },
-    {
-      "from": "rerank",
       "to": "code",
       "mode": "wait",
       "when": ["*"]
@@ -668,12 +640,18 @@
     },
     {
       "from": "code",
-      "to": "answer",
+      "to": "rerank",
       "mode": "wait",
       "when": ["one"]
     },
     {
       "from": "fuse",
+      "to": "rerank",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "rerank",
       "to": "answer",
       "mode": "wait",
       "when": ["*"]
