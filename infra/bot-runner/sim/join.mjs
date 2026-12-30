@@ -1,5 +1,5 @@
 /**
- * The policy simulator (`apps/mcp/src/projects/orgSim`) and the runner simulator, joined (asked for by Dev,
+ * The policy simulator (`apps/mcp/src/organization/orgSim`) and the runner simulator, joined (asked for by Dev,
  * 2026-12-23: "changes in policy affect how many asks / mail messages affect projects finished and the quality").
  *
  * Each knows half. The policy simulator runs projects through the real approval code and says who is asked what and
