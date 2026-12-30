@@ -25,11 +25,18 @@ const HOUSEKEEPING_CLIENT_ID = "context_housekeeping";
 const ROUTINES_CLIENT_ID = "context_routines";
 
 /**
+ * Tex in a note's comments (Dev2, 2026-12-30). The run is on the Context app's grant, and no grant is minted for this
+ * id: the gateway puts it on a call that is part of the turn it opened for the person's ask
+ * (`apps/mcp/src/tools/noteRunTurn.js`), so what Tex does there is Tex's and never the person's own hand.
+ */
+const NOTE_RUN_CLIENT_ID = "context_note_run";
+
+/**
  * Tex's own clients: the only connections that may speak in note mail under a roster name (`tex`, `advisor`), joined
  * or not. A client's registered name is text it asserted and never one of these; an AI client that called
  * itself "Tex" signed as the person's Tex and held their Tex's seat on the note.
  */
-const TEX_OWN_CLIENT_IDS = Object.freeze([TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID, DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID, ROUTINES_CLIENT_ID]);
+const TEX_OWN_CLIENT_IDS = Object.freeze([TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID, DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID, ROUTINES_CLIENT_ID, NOTE_RUN_CLIENT_ID]);
 
 /** The names on every job note besides its jobs (in Tex's repository): Tex and the advisor. */
 const MAIL_ROSTER_NAMES = Object.freeze(["tex", "advisor"]);
@@ -47,6 +54,7 @@ module.exports = {
   HEARTBEAT_CLIENT_ID,
   HOUSEKEEPING_CLIENT_ID,
   ROUTINES_CLIENT_ID,
+  NOTE_RUN_CLIENT_ID,
   TEX_OWN_CLIENT_IDS,
   MAIL_ROSTER_NAMES,
   isTexOwnClient,

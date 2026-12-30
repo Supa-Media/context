@@ -1,6 +1,6 @@
 /**
- * Tex in a note's comments writes, and nothing else on the app's own grant does (`src/tools/noteRunTurn.js`, the
- * exception in `src/http/texMcpReadOnly.js`). The run is asked at the real route (`POST /tex/note-run`) with a stand-in
+ * Tex in a note's comments writes, and nothing else on the app's own grant does (`src/tools/noteRunTurn.js`,
+ * past the refusal in `src/http/texMcpReadOnly.js`). The run is asked at the real route (`POST /tex/note-run`) with a stand-in
  * Tex Worker that keeps what it was handed, and its calls go through the real door (`TexMcp`), one by one and batched.
  *
  * The attacks are what a Tex Worker, or a model steering it, could send on that grant: no turn, a made-up one, one it
@@ -11,14 +11,16 @@
  *
  * Run as temporary local edits and reverted (2026-12-30).
  *
- *   any turn name lets a write through (`texMcpWriteRefusalFor`)
+ *   any turn name lets a write through (`noteRunSession`)
  *     → "no other name writes", "a name spent as an own run" and "a batch follows the same rule" fail
  *   `noteRunMayWrite` without the window → those with a turn Tex opened, and "keeps its own window", fail
  *   without the owner check → "keeps its own window" fails (the door's own turn check still refuses the call after it)
  *   without the own-run check, or the kept `complete` → "no other name writes", "a name spent as an own run" fail
  *   `saveTurn` dropping `noteRun` → "a run asked in a comment makes the note" fails on its write after a saved read
- *   the test chat check dropped from `texMcpWriteRefusalFor` → "no other name writes" fails
+ *   the test chat check dropped from `texMcpWriteRefusal` → "no other name writes" fails
  *   the note's own words not recorded when the turn opens → "judged on the ask" fails
+ *   `noteRunSession` keeping the app's client → "never the person's own hand" and "an email a run asks for" fail
+ *   the note run's client on an action too → "a run's name lends them nothing" fails
  *   the batch without the refusal → "a batch follows the same rule" fails
  */
 
@@ -26,9 +28,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import worker, { TexMcp } from "../src/index.js";
-import { TEX_MCP_ACTION_PATH, TEX_MCP_BATCH_PATH, TEX_MCP_CALL_PATH } from "../src/http/texMcpDoor.js";
+import { serveTexMcp, TEX_MCP_ACTION_PATH, TEX_MCP_BATCH_PATH, TEX_MCP_CALL_PATH } from "../src/http/texMcpDoor.js";
 import { BATCH_METHOD } from "../../../packages/shared/src/texContract/doorBatch.cjs";
-import { noteRunMayWrite, openNoteRunTurn, NOTE_RUN_WRITES_MS } from "../src/tools/noteRunTurn.js";
+import { NOTE_RUN_CLIENT_NAME, noteRunMayWrite, noteRunSession, openNoteRunTurn, NOTE_RUN_WRITES_MS } from "../src/tools/noteRunTurn.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -104,6 +106,7 @@ const words = (result) => (result?.content ?? []).map((part) => part.text ?? "")
 
 let restore = [];
 let mine;
+let stub;
 let pinned;
 let readsOnly;
 before(async () => {
@@ -111,6 +114,7 @@ before(async () => {
   restore.push(s3.install());
   const controlPlane = createControlPlaneStub();
   restore.push(controlPlane.install());
+  stub = controlPlane;
   controlPlane.serveTreesFrom(null, { s3 });
   controlPlane.addWorkspace("ws_nrun_mine", "nrunner", storage("nrun-mine"));
   controlPlane.addWorkspace("ws_nrun_pinned", "context-lc", storage("nrun-pinned"), { kind: "shared" });
@@ -253,7 +257,7 @@ test("the turn is judged on the ask, never the thread, and keeps its own window"
     get: async (key) => (puts.has(key) ? { text: async () => puts.get(key), etag: "e1" } : null),
     put: async (key, body) => (puts.has(key) ? null : (puts.set(key, body), { etag: "e1" })),
   };
-  const session = { actorUserId: "user_a", grantId: "grant_a", workspaceId: "ws_a" };
+  const session = { actorUserId: "user_a", actorClientId: "context_console", grantId: "grant_a", workspaceId: "ws_a" };
   const now = Date.now();
   const turn = await openNoteRunTurn(store, session, "Make a note", { path: "a.md", note: "# A\n" }, { now });
   const record = JSON.parse(puts.get(keptAt(turn)));
@@ -269,11 +273,71 @@ test("the turn is judged on the ask, never the thread, and keeps its own window"
 });
 
 test("a turn that cannot be kept is never handed over", async () => {
-  const session = { actorUserId: "user_a", grantId: "grant_a", workspaceId: "ws_a" };
+  const session = { actorUserId: "user_a", actorClientId: "context_console", grantId: "grant_a", workspaceId: "ws_a" };
   const read = { path: "a.md", note: "" };
   assert.equal(await openNoteRunTurn({ put: async () => { throw new Error("down"); } }, session, "Make a note", read), null);
   assert.equal(await openNoteRunTurn({ put: async () => null }, session, "Make a note", read), null);
   assert.equal(await openNoteRunTurn({}, session, "Make a note", read), null);
   assert.equal(await openNoteRunTurn({ put: async () => ({}) }, { ...session, grantId: null }, "Make a note", read), null);
   assert.equal(await noteRunMayWrite({ get: async () => { throw new Error("down"); } }, session, { turn: "nr_whatever_1" }), false);
+});
+
+/** The app's own door for what waits on the person's yes. */
+async function approvals(method, body = undefined) {
+  const { ctx, settle } = createWorkerCtx();
+  const response = await worker.fetch(
+    new Request("https://mcp.context.lc/approvals", { method, headers: { Authorization: `Bearer ${CONSOLE_TOKEN}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }),
+    env,
+    ctx,
+  );
+  const answer = await response.json();
+  await settle();
+  return answer;
+}
+
+test("what a run does is Tex's, never the person's own hand", async () => {
+  const run = await askInNote("Tell the team, and keep a note of it");
+  await call(CONSOLE_TOKEN, "write_note", { path: "notes/told.md", content: "# Told\n" }, { legacy: true, turn: run.turn });
+  const audits = [...mine.entries()].filter(([key]) => key.startsWith(".context/audit/")).map(([, value]) => value.body);
+  const told = audits.find((line) => line.includes("notes/told.md"));
+  assert.match(told, /context_note_run/, "the change log says Tex made it");
+  assert.doesNotMatch(told, /context_console/);
+  const mail = await call(CONSOLE_TOKEN, "write", { action: "mail", path: "todo.md", args: { to: "everyone", kind: "note", topic: "The plan", text: "The plan is ready.", used: 1 } }, { turn: run.turn });
+  assert.notEqual(mail.isError, true, words(mail));
+  assert.match(mine.get("todo.md").body, /Z tex \(Tex in a note · @nrunner\) to everyone/, "from Tex, for the person, never from the person");
+});
+
+test("an email a run asks for is held, and only the person's yes in the app sends it", async () => {
+  stub.flags.emailSender = "nrunner@gmail.example";
+  const run = await askInNote("Email Ana that the plan is ready");
+  const sent = () => stub.emailCalls.filter((entry) => entry.check !== true).length;
+  const held = await call(CONSOLE_TOKEN, "send_email", { to: ["ana@example.com"], subject: "The plan", body: "The plan is ready." }, { legacy: true, turn: run.turn });
+  assert.equal(held.isError, true, words(held));
+  assert.doesNotMatch(words(held), /not allowed to send email/);
+  assert.equal(sent(), 0, "nothing went out");
+  const waiting = (await approvals("GET")).approvals;
+  assert.equal(waiting.length, 1, JSON.stringify(waiting));
+  assert.equal(waiting[0].client, NOTE_RUN_CLIENT_NAME);
+  const yes = await approvals("POST", { id: waiting[0].id, action: "approve" });
+  assert.equal(sent(), 1, JSON.stringify(yes));
+});
+
+test("Tex's own actions stay the app's: a run's name lends them nothing", async () => {
+  const run = await askInNote("Make a note");
+  const session = { actorUserId: "user_a", actorClientId: "context_console", grantId: "grant_a", workspaceId: "ws_a" };
+  assert.equal(await noteRunSession({ get: async () => null }, session, { turn: run.turn }), session, "a name that is not theirs changes nothing");
+  const asked = [];
+  const { ctx, settle } = createWorkerCtx();
+  await serveTexMcp(
+    new Request(`https://context-mcp.binding${TEX_MCP_ACTION_PATH}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${CONSOLE_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "tex_asks", arguments: {}, _meta: { turn: run.turn } } }),
+    }),
+    env,
+    ctx,
+    { tools: { action: async (_params, _store, as) => (asked.push(as.actorClientId), { content: [] }) } },
+  );
+  await settle();
+  assert.deepEqual(asked, ["context_console"]);
 });

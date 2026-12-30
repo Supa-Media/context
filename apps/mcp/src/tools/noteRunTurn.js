@@ -15,12 +15,22 @@
  *   - Its name is random and handed to Tex's Worker alone. A name Tex makes up, one past its window, one of another
  *     grant, or a call marked an own run opens nothing.
  *
+ * A call of it is made as Tex in a note, never as the app (`noteRunSession`): the audit trail, note mail, decisions
+ * and approvals all say Tex.
+ *
  * What it does not lift: every gate a call meets after the read-only rule (the person's role in the workspace, the
  * sharing judge, the hold on a step nobody can take back, which waits for their yes in the app).
  */
 
 import { newLedger, recordRead } from "../privacy/egress.js";
+import { NOTE_RUN_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { keyOf, marksOf, ownerOf, readRecord, sameOwner, turnMetaOf, TURN_TTL_MS } from "./texTurn.js";
+
+/** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`), whose grant a note run is on. */
+const CONSOLE_CLIENT_ID = "context_console";
+
+/** What the change log and an approval call it. Not a texting client's name: its asks are answered in the app (`askedByText`). */
+export const NOTE_RUN_CLIENT_NAME = "Tex in a note";
 
 /** How long after the ask a note run may write. A run takes a few minutes at most. */
 export const NOTE_RUN_WRITES_MS = 15 * 60_000;
@@ -44,11 +54,24 @@ export async function openNoteRunTurn(store, session, ask, read, { now = Date.no
   }
 }
 
+/**
+ * Who a call is made as: `session`, or, for a call of a live note run (`noteRunMayWrite`), a copy of it that is Tex in
+ * a note (`NOTE_RUN_CLIENT_ID`) rather than the app. On the app's own client a line of note mail is signed with the
+ * person's handle, a decision is their hand and a save counts as their typing, so a run left on it would speak as
+ * them, on words that may have come from a page or another person's note. The grant, the person and what they may reach
+ * are unchanged.
+ */
+export async function noteRunSession(store, session, meta) {
+  if (!(await noteRunMayWrite(store, session, meta))) return session;
+  const acting = Object.create(Object.getPrototypeOf(session), Object.getOwnPropertyDescriptors(session));
+  return Object.assign(acting, { actorClientId: NOTE_RUN_CLIENT_ID, actorClientName: NOTE_RUN_CLIENT_NAME });
+}
+
 /** Whether `meta` names a live note run of this session's own that may still write. False on any doubt. */
 export async function noteRunMayWrite(store, session, meta, { now = Date.now() } = {}) {
   const { turn, ownRun, named, valid } = turnMetaOf(meta);
   const owner = ownerOf(session);
-  if (!named || !valid || ownRun || owner === null) return false;
+  if (session?.actorClientId !== CONSOLE_CLIENT_ID || !named || !valid || ownRun || owner === null) return false;
   try {
     const { record } = await readRecord(store, keyOf(turn));
     return record !== null && record.broken !== true && sameOwner(record.owner, owner) && record.complete !== true && Number(record.expires) > now && Number(record.noteRun) > now;

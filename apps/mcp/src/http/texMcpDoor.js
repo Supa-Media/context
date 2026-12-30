@@ -71,8 +71,9 @@ import { isGroupSession, logStagingGroup, stagingGroupCheckFailed, stagingLabGro
 import { isStagingDeveloperBotToolsList, isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
+import { noteRunSession } from "../tools/noteRunTurn.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpTestChatActionRefusal, texMcpWriteRefusalFor } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { addressChatHomeWhenNamed } from "../tools/texChatHome.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -162,7 +163,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   // A Tex client's session, kept a minute per token for the door's next call; its binding opened per request as
   // before (`texDoorSessions.js`).
   const controlPlane = doorControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), env, sessions);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane, env));
+  let session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane, env));
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
@@ -204,6 +205,9 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   prefetchNamedContexts(session, namedContextsIn(call.body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) return mcp.done(store);
+  // A tool call of a run in a note's comments is Tex's, never the app's (`tools/noteRunTurn.js`). An action never is.
+  const asker = session;
+  if (path === TEX_MCP_CALL_PATH) session = await noteRunSession(store, session, call.meta);
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
   // Who acts, on every record a call raises (a held ask's `actor`, which only its own person may arm or settle), as
   // `/mcp` names it (`mcp/handlers.js`): a hold raised here with no actor matched nobody's yes.
@@ -226,7 +230,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   }
   // The app's own grant, and a Lab test chat's turn on any grant, only read here (`texMcpReadOnly.js`): a write is
   // refused before anything is routed.
-  const readOnly = await texMcpWriteRefusalFor(call.params, store, session, { legacy: call.legacy, meta: call.meta });
+  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy, meta: call.meta });
   if (readOnly !== null) return answer(readOnly);
   const developer = stagingDeveloperRefusal(call.params, store, session, { legacy: call.legacy });
   if (developer !== null) return answer(developer);
@@ -263,7 +267,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
     ...(turn ? raisedSince(turn.egress.ledger, before) : {}),
   };
   // A note link's key, signed here with this deployment's secret, which Tex's Worker never holds (`texDoorPreview.js`).
-  const preview = await previewMarkFor(call.params, result, session, { env: workerEnv, contexts: store.contexts });
+  const preview = await previewMarkFor(call.params, result, asker, { env: workerEnv, contexts: store.contexts });
   if (preview !== null) marks.preview = preview;
   return answer(Object.keys(marks).length > 0 ? { ...result, _meta: { ...(result?._meta ?? {}), ...marks } } : result);
 }
@@ -282,13 +286,15 @@ async function serveBatch(request, { workerEnv, env, ctx, mcp, session, controlP
   prefetchNamedContexts(session, namedContextsIn(batch.calls.filter((entry) => entry.kind === "call").map((entry) => ({ method: "tools/call", params: entry.params }))), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) return mcp.done(store);
-  equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
-  store.actor = stampedActor(actorFor(session), deployment);
-  store.contexts = contextsFor(session);
+  // Its tool calls are Tex's when they are a note run's, as a single call's are; its actions stay the app's.
+  const acting = batch.calls.some((entry) => entry.kind === "call") ? await noteRunSession(store, session, batch.meta) : session;
+  equip(mcp.watch(store), { session: acting, env, controlPlane, ctx, request, origin, openOnce, mcp });
+  store.actor = stampedActor(actorFor(acting), deployment);
+  store.contexts = contextsFor(acting);
   // A group chat's `@context-lc` is its own home in a batch too, whichever entry names it.
   addressChatHomeWhenNamed(store);
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  const door = { tools, store, session, env, workerEnv, controlPlane, token, mcp };
+  const door = { tools, store, session, acting, env, workerEnv, controlPlane, token, mcp };
   if (batch.stream) return streamedBatch(batch, door, ctx);
   const answers = await answerBatch(batch, door);
   return mcp.done(Response.json({ jsonrpc: "2.0", id: batch.id, result: { answers } }));

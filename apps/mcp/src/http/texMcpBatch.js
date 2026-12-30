@@ -38,7 +38,7 @@ import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpTestChatActionRefusal, texMcpWriteRefusalFor } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
 import { stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -98,15 +98,15 @@ function entryOf(entry) {
 
 /**
  * The batch's turn, opened once, and `one`, which answers one entry on the request's one store. `door` is what the
- * single path hands its call: `{ tools, store, session, env, workerEnv, controlPlane, token, mcp }`.
+ * single path hands its call: `{ tools, store, session, env, workerEnv, controlPlane, token, mcp }`, and `acting`, who its tool calls are made as.
  */
-async function openBatch(batch, { tools, store, session, env, workerEnv, controlPlane, token, mcp }) {
+async function openBatch(batch, { tools, store, session, acting = session, env, workerEnv, controlPlane, token, mcp }) {
   const { calls, meta } = batch;
   const toolCalls = calls.some((entry) => entry.kind === "call");
   // The turn once for the batch, only when a tool call is in it, as a lone action or list opens none.
-  const turn = toolCalls ? await mcp.step("turn", () => openTurnFor(store, session, meta, { door: { controlPlane, token } })) : null;
-  if (turn && !turn.refused) session.egress = turn.egress;
-  const mailLines = turn && !turn.refused ? armDoorMailChecker(session, env, turn, store, meta) : () => Promise.resolve();
+  const turn = toolCalls ? await mcp.step("turn", () => openTurnFor(store, acting, meta, { door: { controlPlane, token } })) : null;
+  if (turn && !turn.refused) session.egress = acting.egress = turn.egress;
+  const mailLines = turn && !turn.refused ? armDoorMailChecker(acting, env, turn, store, meta) : () => Promise.resolve();
   store.mailTurn = mailTurnFromMeta(meta, session);
   store.searchSettings = narrowSearchSettings(store.searchSettings, meta?.search);
 
@@ -122,14 +122,14 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
       }
       // An outside service's call goes alone, so its outcome is one request's (`connectorCalls.js`).
       if (connectorOf(callOf({ method: "tools/call", params: entry.params })) !== null) return entryError(400, NOT_BATCHED);
-      const readOnly = await texMcpWriteRefusalFor(entry.params, store, session, { legacy: entry.legacy, meta });
+      const readOnly = texMcpWriteRefusal(entry.params, store, acting, { legacy: entry.legacy, meta });
       if (readOnly !== null) return { result: readOnly };
-      const developer = stagingDeveloperRefusal(entry.params, store, session, { legacy: entry.legacy });
+      const developer = stagingDeveloperRefusal(entry.params, store, acting, { legacy: entry.legacy });
       if (developer !== null) return { result: developer };
-      const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(entry.params, store, session, { legacy: entry.legacy }));
+      const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(entry.params, store, acting, { legacy: entry.legacy }));
       if (homeOnly !== null) return { result: homeOnly };
       if (turn?.refused) return { result: turn.refused };
-      const result = await mcp.step("answer", () => tools.call(entry.params, store, session, entry.legacy ? { legacy: true } : undefined));
+      const result = await mcp.step("answer", () => tools.call(entry.params, store, acting, entry.legacy ? { legacy: true } : undefined));
       const marks = activityHintOf(result)?.created === true ? { created: true } : {};
       const preview = await previewMarkFor(entry.params, result, session, { env: workerEnv, contexts: store.contexts });
       if (preview !== null) marks.preview = preview;
