@@ -117,7 +117,11 @@ export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, ope
   }
   let finished: boolean;
   try {
-    finished = await ctx.runMutation(internal.functions.accessTakeAway.finish, { id });
+    const signOut = plan.steps.find((step) => step.scope === "person" && step.phones && "signIn" in step.phones);
+    finished = await ctx.runMutation(internal.functions.accessTakeAway.finish, {
+      id,
+      ...(signOut?.scope === "person" ? { signedOutIds: signOut.grantIds as Id<"oauthGrants">[] } : {}),
+    });
   } catch {
     // The objects took it and Convex did not: tried again like any other failure, or the entry would wait for ever.
     console.error(JSON.stringify({ event: "access_take_away_finish_failed", takeAwayId: id }));
@@ -162,9 +166,9 @@ export const retried = internalMutationAfterTakeAway({
  * pushed as usual (`internalMutationAfterTakeAway`).
  */
 export const finish = internalMutationAfterTakeAway({
-  args: { id: v.id("accessTakeAways") },
+  args: { id: v.id("accessTakeAways"), signedOutIds: v.optional(v.array(v.id("oauthGrants"))) },
   returns: v.boolean(),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id, signedOutIds }) => {
     const job = await ctx.db.get(id);
     if (job === null) return true;
     if (job.kind === "ungroup") {
@@ -176,7 +180,7 @@ export const finish = internalMutationAfterTakeAway({
     // A fold or a rename is already in Convex: the objects were all that was owed.
     if (job.kind === "fold" || job.kind === "rename") return true;
     if (job.kind === "signout") {
-      await finishSignedOut(ctx, job);
+      await finishSignedOut(ctx, job, signedOutIds);
       return true;
     }
     if (job.kind === "connection") {

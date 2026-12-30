@@ -84,7 +84,9 @@ export async function keepConnection(
     kept = false;
   }
   if (kept) return;
-  await ctx.runMutation(internal.functions.accessMirror.apply, {
+  const failedMintHash = (row as { tokenHash?: unknown } | null)?.tokenHash;
+  if (typeof failedMintHash === "string") await ctx.runMutation(internal.functions.accessMirror.apply, {
+    failedMintHash,
     workspaceId: personalWorkspaceId,
     change: { op: "revoke_connection", grantId: String(grantId), at: Date.now(), by: String(userId) },
   });
