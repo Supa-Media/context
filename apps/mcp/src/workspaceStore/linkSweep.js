@@ -191,6 +191,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null } = {}) {
       if (busy() || !current()) return { behind: true };
       const found = of === null ? scan(Math.max(1, Math.min(PAGE_NOTES, limit)), new Set(skip)) : { notes: notesAt(of), more: false, done: false };
+      const rulesVersion = rules()?.accessVersion ?? null;
       const stamp = { tip: stateOf(sql, "seq"), base: stateOf(sql, "base"), losses: stateOf(sql, "losses"), started: stateOf(sql, "startedAt") };
       const moved = rowsPast(sql, since ?? stamp.base);
       if (found.done && holdsRows()) empty(false);
@@ -204,7 +205,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         oldest = Math.min(oldest, record.saved, ...[...record.links.values()].filter((state) => !state.mark).map((state) => state.since));
         notes.push({ key, path, etag: objects.head(key).etag, rev: record.rev, record: recordToWire(record), text });
       }
-      return { ...stamp, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
+      return { ...stamp, rulesVersion, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
     },
 
     /**
@@ -275,7 +276,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
             : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since), reach)
-          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach }).record;
+          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null }).record;
         writeRecord(sql, key, next);
       }
       if (found.done) empty(true);

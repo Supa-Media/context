@@ -263,7 +263,7 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
       };
     }
     const live = (path) => all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", path)).length > 0;
-    const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach });
+    const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach, rulesVersion: held?.accessVersion ?? null });
     return { record: settled.record, bytes: settled.text === null ? null : new TextEncoder().encode(settled.text) };
   };
   const step = (key, bytes, old) => {

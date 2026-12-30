@@ -15,7 +15,7 @@ type Fields = { skip?: string[]; since?: number; of?: string[]; [name: string]: 
 type Note = { key: string; path: string; etag: string; rev: number; record: { saved: number; flag: number; links: [string, unknown][] }; text: string };
 
 const RULES: PrivacyState = { rules: ["a", "b", "c", "d", "e", "p"].map((prefix) => ({ prefix, vis: "team" as const })), overrides: new Map(), text: null, etag: null, invalid: false };
-const row = (seq: number, from: string, to: string | null, vis?: string, rv?: number): MoveRow => ({ seq, from, to, lost: false, vis: vis ?? null, rv: rv ?? null });
+const row = (seq: number, from: string, to: string | null, vis: string | null = "team", rv?: number, visMap?: Record<string, string>): MoveRow => ({ seq, from, to, lost: false, vis, rv: rv ?? null, visMap: visMap ?? null });
 const note = (path: string, text: string, more: Partial<Note> = {}): Note => ({ key: `notes/${path.replace(/\W/g, "-")}.md`, path, etag: "e1", rev: 0, record: { saved: 0, flag: 0, links: [] }, text, ...more });
 /** `x.md` went from `a` to `b`, and its link means the note it left behind. */
 const MOVED = [row(1, "a/x.md", "b/x.md")];
@@ -81,6 +81,23 @@ describe("the repair of links that are paths", () => {
     expect(await repair(links)).toMatchObject({ notes: 1, links: 1, failed: 0 });
     expect(calls.saved.map(({ text }) => text)).toEqual(["[y](a/y.md) [z](a/z.md)", "[y](./y.md) [z](a/z.md)"]);
     expect((calls.saved[1]!.record as Note["record"]).links).toEqual([["i./y.md", { mark: true }]]);
+  });
+
+  test("a private child carried in a moved folder's row stays unreachable after the folder opens", async () => {
+    const held = note("projects/x.md", "[k](/projects/p/secret/k.md)");
+    const moved = row(1, "projects/p", "projects/q", "team", 1, { "secret/k.md": "private" });
+    const { links, calls } = object([held], { rows: [moved] });
+    await repair(links);
+    expect(calls.saved).toEqual([]);
+    expect(calls.settled[0]!.record.links).toEqual([["i/projects/p/secret/k.md", { mark: true }]]);
+  });
+
+  test("a row written before visibility was kept fails closed", async () => {
+    const held = note("b/x.md", "[y](/a/y.md)");
+    const { links, calls } = object([held], { rows: [row(1, "a/y.md", "b/y.md", null)] });
+    await repair(links);
+    expect(calls.saved).toEqual([]);
+    expect(calls.settled[0]!.record.links).toEqual([["i/a/y.md", { mark: true }]]);
   });
 
   test("a target that no longer stands is left alone", async () => {

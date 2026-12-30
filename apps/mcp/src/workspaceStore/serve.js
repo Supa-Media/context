@@ -64,7 +64,7 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
+import { clearVisDirty, loggedPush, loggedRows, loggedSnapshot, moveLogKept, pendingVisFrom, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
@@ -552,7 +552,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
           const access = accessOfPush(store, fields, rules, before);
-          updateMoveVis(store.sql, beforeSeq + 1);
+          const hasRules = Object.keys(fields.rules ?? {}).length > 0;
+          const pending = moveLogKept(store.sql) ? pendingVisFrom(store.sql) : null;
+          if (hasRules && pending !== null) {
+            updateMoveVis(store.sql, Math.min(pending, beforeSeq + 1));
+            clearVisDirty(store.sql);
+          } else updateMoveVis(store.sql, beforeSeq + 1);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });

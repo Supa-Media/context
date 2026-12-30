@@ -128,9 +128,14 @@ export function moveReplay(rows) {
         if (next === null) return { at, vis, rv };
         if (next.lost) return { at: UNSURE, vis, rv };
         if (next.to === null) return { at: null, vis, rv };
-        // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on.
-        if (typeof next.vis === "string" && next.vis !== "" && !under(next.to, TRASH)) {
-          vis = next.vis;
+        // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on. A folder row
+        // may keep a narrower per-suffix visibility for a note it carried (`visMap`); a row with none known (`null`,
+        // e.g. written before vis was kept) fails closed.
+        if (!under(next.to, TRASH)) {
+          const map = next.visMap && typeof next.visMap === "object" ? next.visMap : null;
+          const suffix = at.slice(next.from.length).replace(/^\/+/, "");
+          const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : next.vis;
+          vis = typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown";
           rv = next.rv ?? null;
         }
         at = next.to + at.slice(next.from.length);
@@ -243,7 +248,7 @@ export function rootedTarget(link, place, path) {
  * Answers `{text, changed, record, targets}`: the new text or `null`, how many links it changed, the note's record from
  * now on, and the paths it now names. A mark wins over everything else said of the same text.
  */
-export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true }) {
+export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true, rulesVersion = null }) {
   const outcomes = new Map();
   const say = (key, outcome) => {
     const held = outcomes.get(key);
@@ -266,10 +271,12 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     if (trashed || under(means, TRASH)) return { since: tip, pin: means };
     if (means === now) return { since: tip };
     // A move of this note itself under newer rules than the target's last move is judged by those rules: its owner
-    // had opened the target before moving the note (rule 8).
+    // had opened the target before moving the note (rule 8). The rules must not be newer still (an opening after the
+    // note's move, or any later access change, keeps the target unreachable).
     if (vis !== null && carried.rv !== null && typeof replay.lastMove === "function") {
       const own = replay.lastMove(place, state.since);
-      if (own !== null && own.rv !== null && own.rv > carried.rv) vis = null;
+      const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || own?.rv === null || own?.rv === undefined || own.rv >= rulesVersion;
+      if (own !== null && own.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
     }
     if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
     return { since: tip, to: means, ...(vis === null ? {} : { vis }) };

@@ -19,7 +19,7 @@ import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
 import { moveReplay, readerReaches, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 
-export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean; vis?: string | null; rv?: number | null };
+export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean; vis?: string | null; rv?: number | null; visMap?: Record<string, string> | null };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
 type WaitingNote = { key: string; path: string; etag: string; rev: number; record: Wire; text: string };
 type Waiting =
@@ -130,6 +130,7 @@ export async function repairMovedLinks(
         tip,
         live,
         rewrite: sees(note.path),
+        rulesVersion: page.rulesVersion ?? null,
         // Never to a name some of the note's own readers could not open (`reachableRenames`).
         reaches: (path: string, seen?: unknown) => !blocked.has(path) && canReach(note.path, path, seen),
       });

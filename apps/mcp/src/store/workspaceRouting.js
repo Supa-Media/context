@@ -268,15 +268,29 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const written = await routed.primary.put(key, bytes, putOptions);
       if (written !== null) {
         // A save's `beforePut` may rewrite what is stored (a note's links as it is decrypted): mirror and prune the
-        // bytes that actually landed, not the caller's original text.
+        // bytes that actually landed, not the caller's original text. If those bytes cannot be read back, mirror
+        // nothing rather than the stale submitted bytes (or resurrect a concurrent delete in the backup).
         let stored = bytes;
+        let readable = true;
         if (written.replaced === true) {
-          const landed = await routed.primary.get(key).catch(() => null);
-          if (landed !== null && landed !== undefined) stored = new Uint8Array(await landed.arrayBuffer());
+          readable = false;
+          try {
+            const landed = await routed.primary.get(key);
+            if (landed === null || landed === undefined) {
+              log("workspace_replaced_readback_missing", { workspaceId, key });
+            } else {
+              stored = new Uint8Array(await landed.arrayBuffer());
+              readable = true;
+            }
+          } catch (error) {
+            log("workspace_replaced_readback_failed", { workspaceId, key, error: String(error?.message ?? error) });
+          }
         }
-        await mirror("put", key, () => routed.secondary.put(key, stored, plainOptions(options)));
-        const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
-        if (documentId !== null) await pruneAndSweep(key, documentId, stored);
+        if (readable) {
+          await mirror("put", key, () => routed.secondary.put(key, stored, plainOptions(options)));
+          const documentId = routed.home === HOMES.OBJECT ? documentStateId(key) : null;
+          if (documentId !== null) await pruneAndSweep(key, documentId, stored);
+        }
       }
       return written;
     };

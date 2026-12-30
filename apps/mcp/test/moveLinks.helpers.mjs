@@ -152,7 +152,7 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
           };
           const plan = (live) => isEncryptedNote(note.text)
             ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since), reach), targets: [] }
-            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach });
+            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });
           await between(note);

@@ -16,14 +16,14 @@
  */
 
 import { OLD_COPIES, TRASH, under } from "../moves/linkReplay.js";
-import { effectiveVisibility } from "../privacy/engine.js";
+import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
 import { hasTable } from "./hasTable.js";
 import { parsedRules } from "./parsedRules.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 const TABLES = [
-  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER)",
+  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
   // The rows the log has emptied: kept only so a repair can tell a move the log held and emptied from one made before
@@ -67,12 +67,18 @@ export const bumpState = (sql, name) => {
 export function rowsPast(sql, since, limit = -1) {
   const found = all(
     sql.exec(
-      `SELECT seq, src, dst, lost, vis, rv FROM ws_move_log WHERE seq > ?
-       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
+      `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
       since, since, limit,
     ),
   );
-  return found.map((row) => ({ seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv) }));
+  return found.map((row) => {
+    let visMap = null;
+    if (typeof row.vis_map === "string") {
+      try { visMap = JSON.parse(row.vis_map); } catch { visMap = null; }
+    }
+    return { seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv), visMap };
+  });
 }
 
 /** Leave every link now in the live notes at or under `path` alone: the relative ones (1), or all of them (2). */
@@ -108,6 +114,7 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   // An object that kept the log before `vis` was added gets the column here; SQLite refuses a second one.
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis TEXT"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN rv INTEGER"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);
     return true;
@@ -141,11 +148,26 @@ function memberRules(sql) {
 
 /** What `to` is read by now and which rules version said it, or `null` where unknown (the trash and old copies). */
 function destinationInfo(sql, to, held = memberRules(sql)) {
-  if (typeof to !== "string" || to === "" || held === null || under(to, TRASH) || under(to, OLD_COPIES)) return { vis: null, rv: null };
+  if (typeof to !== "string" || to === "" || held === null || under(to, TRASH) || under(to, OLD_COPIES)) return { vis: null, rv: null, visMap: null };
   try {
-    return { vis: effectiveVisibility(to, held.rules, held.overrides), rv: held.accessVersion };
+    const vis = effectiveVisibility(to, held.rules, held.overrides);
+    // A folder row reports the folder's visibility, and the narrower visibility of any live note it carried whose
+    // own rule is narrower (a private child in a team folder): a pinned target carries its suffix to that note.
+    let visMap = null;
+    const kind = all(sql.exec("SELECT kind FROM ws_rows WHERE path = ? AND gone = 0 LIMIT 1", to))[0]?.kind;
+    if (kind === "folder") {
+      const files = all(sql.exec(`SELECT r.path AS path FROM ws_rows r WHERE ${LIVE_NOTES_AT}`, to, to, to));
+      for (const file of files) {
+        if (typeof file.path !== "string" || file.path === to) continue;
+        const child = effectiveVisibility(file.path, held.rules, held.overrides);
+        if (child === vis || narrowerVisibility(vis, child) !== child) continue;
+        visMap ??= {};
+        visMap[file.path.slice(to.length + 1)] = child;
+      }
+    }
+    return { vis, rv: held.accessVersion, visMap };
   } catch {
-    return { vis: null, rv: null };
+    return { vis: null, rv: null, visMap: null };
   }
 }
 
@@ -160,17 +182,17 @@ export function updateMoveVis(sql, fromSeq = 0) {
   const held = memberRules(sql);
   if (held === null) return;
   for (const row of all(sql.exec("SELECT seq, dst FROM ws_move_log WHERE seq >= ? AND dst IS NOT NULL", fromSeq))) {
-    const { vis, rv } = destinationInfo(sql, row.dst, held);
-    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ? WHERE seq = ?", vis, rv, Number(row.seq));
+    const { vis, rv, visMap } = destinationInfo(sql, row.dst, held);
+    sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, visMap === null ? null : JSON.stringify(visMap), Number(row.seq));
   }
 }
 
 /** Write one row, or, where the log will not take it, a lost one beside it. Never fails the change it describes. */
-function write(sql, { from, to, lost = false, at, vis = null, rv = null }) {
+function write(sql, { from, to, lost = false, at, vis = null, rv = null, visMap = null }) {
   let seq = 0;
   try {
     seq = bumpState(sql, "seq");
-    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv) VALUES (?, ?, ?, ?, ?, ?, ?)", seq, from, to, lost ? 1 : 0, at, vis, rv);
+    sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv, vis_map) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", seq, from, to, lost ? 1 : 0, at, vis, rv, visMap === null ? null : JSON.stringify(visMap));
     if (lost) bumpState(sql, "losses");
   } catch (error) {
     try {
@@ -199,8 +221,8 @@ export function logMove(sql, { from, to, at }) {
     return 0;
   }
   const dest = gone ? null : to;
-  const { vis, rv } = destinationInfo(sql, dest);
-  return write(sql, { from, to: dest, at, vis, rv });
+  const { vis, rv, visMap } = destinationInfo(sql, dest);
+  return write(sql, { from, to: dest, at, vis, rv, visMap });
 }
 
 /** A change between two places that could not be put in order. */
@@ -351,14 +373,38 @@ export function watchPush(sql, { rows: pushed, removed: taken, now = Date.now() 
 }
 
 const inOne = (store, work) => (typeof store.transact === "function" ? store.transact(work) : work());
+/** Mark the log rows from `beforeSeq` on as written before their final rules arrived (a rows push whose rules follow). */
+export function markVisDirty(sql, beforeSeq) {
+  if (!moveLogKept(sql) || stateOf(sql, "seq") <= beforeSeq) return;
+  const held = stateOf(sql, "vis_dirty");
+  const from = beforeSeq + 1;
+  setState(sql, "vis_dirty", held === 0 ? from : Math.min(held, from));
+}
+export const pendingVisFrom = (sql) => {
+  const held = stateOf(sql, "vis_dirty");
+  return held > 0 ? held : null;
+};
+export const clearVisDirty = (sql) => setState(sql, "vis_dirty", 0);
+
 /** `watchPush` in a storage transaction of its own. */
-export const loggedPush = (store, change, work) => inOne(store, () => watchPush(store.sql, change, work));
+export const loggedPush = (store, change, work) =>
+  inOne(store, () => {
+    const before = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
+    const result = watchPush(store.sql, change, work);
+    markVisDirty(store.sql, before);
+    return result;
+  });
 /** The store's rows, with a `put` that is logged. */
 export const loggedRows = (store) =>
   Object.assign(Object.create(store.rows), { put: (rows) => loggedPush(store, { rows }, () => store.rows.put(rows)) });
 /** A page of a whole copy only waits its turn, and the last one swaps every row; a page to merge is a push. */
 export const loggedSnapshot = (store, { rows, last, mode }, work) =>
-  inOne(store, () => (last === true && mode !== "merge" ? watchSnapshot(store.sql, {}, work) : watchPush(store.sql, { rows: mode === "merge" ? rows : [] }, work)));
+  inOne(store, () => {
+    const before = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
+    const result = last === true && mode !== "merge" ? watchSnapshot(store.sql, {}, work) : watchPush(store.sql, { rows: mode === "merge" ? rows : [] }, work);
+    markVisDirty(store.sql, before);
+    return result;
+  });
 
 /** Run `work`, which swaps in a whole copy of the rows, and log the places that differ. */
 export function watchSnapshot(sql, { now = Date.now() } = {}, work) {

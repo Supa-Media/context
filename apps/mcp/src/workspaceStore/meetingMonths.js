@@ -3,6 +3,7 @@ import { PENDING_TTL_MS } from "./accessRows.js";
 import { commitAccess, judgingSet, keepRules } from "./accessWrite.js";
 import { treeOps } from "./treeOps.js";
 import { treeChange } from "./treeWrites.js";
+import { updateMoveVis } from "./moveLog.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 
 const refused = code => ({ answer: { ok: false, code }, narrows: false });
@@ -34,9 +35,11 @@ export function meetingMonths(ctx, { dryRun, configured }) {
   const answer = { ok: true, files: dryRun ? plan.moves.length : batch.length,
     changed: !configured || !held?.role || pin || moving || batch.length > 0, more: !dryRun && plan.moves.length > batch.length };
   if (dryRun || !answer.changed) return { answer, narrows: false };
+  let firstMoveSeq = 0;
   function move(from, to) {
     const result = ops.move({ from, to, now: ctx.now, meetingsPath: legacy });
     if (!result.ok) throw new WriteOpRefused("meeting move refused");
+    if (result.logSeq > 0 && (firstMoveSeq === 0 || result.logSeq < firstMoveSeq)) firstMoveSeq = result.logSeq;
     changes.push(treeChange(result.moved, result.folders, result.removed, null, false));
   }
   if (plan.create) {
@@ -50,5 +53,6 @@ export function meetingMonths(ctx, { dryRun, configured }) {
   if (held && !held.role) ctx.rows.arrange(held.id, { role: "meetings" });
   for (const { from, to } of batch) move(from, to);
   keepRules(ctx, ctx.access.set().version);
+  if (firstMoveSeq > 0) updateMoveVis(ctx.sql, firstMoveSeq);
   return { answer, changes, narrows: false, rules: true };
 }
