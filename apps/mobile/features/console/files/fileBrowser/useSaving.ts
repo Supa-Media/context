@@ -375,7 +375,7 @@ export function useSaving(deps: SavingDeps) {
               has been asked of it since.
             */
             if (!gaveUp) return;
-            if (unsentCreates.current.get(path) === firstSave) unsentCreates.current.delete(path);
+            if (unsentCreates.current.get(path) === firstSave && !inFlight.current.has(path)) unsentCreates.current.delete(path);
             if (firstSave !== undefined) firstSave.storedAt = result.etag;
             saveLedger.landed(path, { base: expectedEtag, etag: result.etag, text });
             saveLedger.settleAbandoned(path);

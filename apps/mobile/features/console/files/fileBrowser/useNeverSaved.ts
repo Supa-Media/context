@@ -33,11 +33,11 @@ export function useNeverSaved(deps: NeverSavedDeps) {
   const rows = useRef(keptNotes);
   rows.current = keptNotes;
 
-  /** Drop the new note open at `path` if nobody wrote in it. Answers whether that was all there was to do. */
+  /** Drop the new note open at `path` if nobody wrote in it and no save of it went out. Answers whether that was all there was to do. */
   const dropBlank = useCallback((path: string, close: () => void = () => {}): boolean => {
     const unsent = unsentCreates.current.get(path);
     const shown = editorRef.current;
-    if (unsent === undefined || unsent.sending === true || shown.path !== path || shown.etag !== null || !isBlankNewNote(path, shown.draft)) return false;
+    if (unsent === undefined || unsent.sending === true || unsent.sent !== undefined || shown.path !== path || shown.etag !== null || !isBlankNewNote(path, shown.draft)) return false;
     close();
     unsentCreates.current.delete(path);
     unsent.discard();

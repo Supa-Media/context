@@ -561,4 +561,60 @@ describe("deleting a new note its server has never heard of", () => {
     await wait(1_000);
     expect(calls.filter((call) => call.startsWith("trash"))).toEqual([`trash ${path}`]);
   });
+
+  test.each(["destroy", "archive"] as const)("emptied after a save whose answer was lost, %s takes the one that was stored", async (does) => {
+    const path = await newNote();
+    writes = async ({ path: at, text }) => { files.set(at, text); throw new TypeError("Network request failed"); };
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    writes = null;
+    await type("# \n\n");
+    await act(async () => { browser[does](path); });
+    await settle();
+    await wait(1_000);
+    expect(files.has(path)).toBe(false);
+    expect(calls.some((call) => call.startsWith(does === "destroy" ? "trash" : "archive"))).toBe(true);
+  });
+
+  test("a first save landing behind its own retry leaves nothing to choose between", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    await wait(31_000);
+    await type("# \n\nBuy milk and eggs\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await land(0);
+    writes = null;
+    await land(1);
+    await wait(3_000);
+    expect(browser.editor.status).toBe("saved");
+    expect([...files.values()]).toContain("# \n\nBuy milk and eggs\n");
+  });
+
+  test.each([["fails", true], ["is slow", false]])("words kept back for one workspace never reach another's drafts, when the retry %s", async (_, fails) => {
+    const path = await newNote();
+    writes = async ({ path: at, text }) => { files.set(at, text); throw new TypeError("Network request failed"); };
+    await type("# \n\nFirst workspace\n");
+    await wait(3_000);
+    await type("# \n\nFirst workspace and more\n");
+    let refuse!: () => void;
+    writes = () => new Promise((_done, no) => { refuse = () => no(conflict()); });
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    await act(async () => { switchWorkspace("w2"); });
+    await settle();
+    await open(FROM);
+    await wait(3_000);
+    await type("# draft\nSecond workspace\n");
+    await wait(700);
+    writes = fails ? async () => { throw new TypeError("Network request failed"); } : () => new Promise(() => {});
+    await act(async () => { refuse(); });
+    await settle();
+    await wait(2_000);
+    const drafts = Object.entries({ ...localStorage }).filter(([, value]) => String(value).includes("First workspace"));
+    expect(drafts.filter(([key]) => key.includes("w2"))).toEqual([]);
+    expect(drafts.filter(([key, value]) => key.includes("w1") && String(value).includes("and more")).length).toBeGreaterThan(0);
+  });
 });
