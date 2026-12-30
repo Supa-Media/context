@@ -449,6 +449,7 @@ test/datePropertiesWrite.test.mjs
 test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
+test/projectCosts.workerd.test.mjs
 test/projectIndex.test.mjs
 test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
