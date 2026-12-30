@@ -18,6 +18,7 @@
  */
 
 import { SNIPPET_CLOSE, SNIPPET_OPEN } from "./d1/query.js";
+import { noteName } from "./noteName.js";
 import { FILLER_WORDS, stem } from "./text.js";
 import { DEFAULT_RANKING } from "./ranking.js";
 
@@ -76,11 +77,8 @@ export function queryTerms(query) {
   return [...new Set(words(query).filter((word) => word.length >= MIN_TERM_LENGTH && !FILLER_WORDS.has(word)))];
 }
 
-/** A hit's file name without its folders and its `.md`. A key may carry `@name/` in front, which is a folder too. */
-export function fileStem(key) {
-  const name = String(key ?? "").split("/").pop() ?? "";
-  return name.replace(/\.md$/i, "");
-}
+/** The name a hit goes by (`noteName.js`). A key may carry `@name/` in front, which is a workspace, not a folder. */
+export const fileStem = (key) => noteName(String(key ?? ""));
 
 /**
  * The share of the query's terms that the hit's title or file name holds, from
