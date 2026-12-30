@@ -26,6 +26,7 @@ import { isIndexCall, serveIndex } from "./serveIndexes.js";
 import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { projectOperation } from "./projectWork.js";
+import { admitAction } from "./sdkBudget.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
@@ -250,9 +251,9 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
-  const op = projectOperation(fields);
-  if (op && store.sdkBudget) {
-    return store.sdkBudget.query(op, fields.surface, () => readFacts(store, fields), { app: "projects", lifecyclePass: fields.lifecyclePass === true });
+  const admission = projectOperation(fields);
+  if (admission && store.sdkBudget) {
+    return store.sdkBudget.query(admission.op, fields.surface, () => readFacts(store, fields), admission);
   }
   return readFacts(store, fields);
 }
@@ -264,7 +265,7 @@ function readFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
@@ -568,6 +569,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
+        if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {
           return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
         }

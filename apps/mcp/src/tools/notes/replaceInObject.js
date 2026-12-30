@@ -16,15 +16,15 @@ export async function replaceNoteText(store, path, input) {
     let threw = false;
     try {
       answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text,
-        ...(input.projectMaintenance ? { projectMaintenance: true } : {}) });
+        ...(input.maintenanceApp ? { maintenanceApp: input.maintenanceApp } : {}) });
     } catch {
       answer = null;
       threw = true;
     }
     // A maintenance pass must not retry an unconfirmed write through an
     // unmetered engine. The next explicit pass reads the current version.
-    if (input.projectMaintenance && (!answer?.served || (!answer.error && !answer.result))) {
-      throw new CollaborationError("WRITE_BUDGET_EXCEEDED", "Project maintenance could not confirm this save.");
+    if (input.maintenanceApp && (!answer?.served || (!answer.error && !answer.result))) {
+      throw new CollaborationError("WRITE_BUDGET_EXCEEDED", "App maintenance could not confirm this save.");
     }
     // Every save that leaves the object runs the editing engine here, holding the note's whole history in the
     // gateway isolate: said by why, never the path (`projects/context-mcp-memory`, 2026-12-05).

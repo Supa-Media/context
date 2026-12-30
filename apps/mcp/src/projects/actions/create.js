@@ -12,13 +12,13 @@
  * answered with its path and id, and nothing is written. A single-note project archived earlier is answered the same.
  */
 
-import { toolError, toolText } from "../results.js";
-import { toolWriteNote } from "./write.js";
+import { toolError, toolText } from "../../tools/results.js";
+import { toolWriteNote } from "../../tools/notes/write.js";
 import { noteProperties } from "../../lists/properties.js";
 import { isResting } from "../../workspaceStore/projectSteps.js";
 import { takenInTree } from "../../tree/names.js";
 import { canSee } from "../../privacy/engine.js";
-import { hasNoInbox } from "../../projects/assigneeInbox.js";
+import { hasNoInbox } from "../assigneeInbox.js";
 import { FRONT_NOTES } from "../../lists/grammar.js";
 import {
   readOpenProject as readFields, projectAboutNote as aboutNote, projectPaths,

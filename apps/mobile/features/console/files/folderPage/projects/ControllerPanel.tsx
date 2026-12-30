@@ -15,7 +15,7 @@ import { Text } from "../../../../design/components/Text";
 import { type Colors, useThemedStyles } from "../../../../design/theme";
 import type { FolderListSource } from "../../listBlock/model";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
-import { appInstalled } from "../../../plugins/contextPlugins";
+import { installedView, projectAppId, projectController } from "../../../plugins/appViews";
 
 interface Props {
   source?: FolderListSource | null;
@@ -44,10 +44,13 @@ function applies(row: Pick<ControllerSnapshot["rows"][number], "properties" | "p
   return first?.trim().toLowerCase() === holder.trim().toLowerCase();
 }
 
+const controllerViews = { [projectAppId]: { controller: Disclosure } };
+
 export function ControllerPanel(props: Props) {
   const data = useOptionalConsoleData();
-  if (!props.source?.queryNotes || !appInstalled(data?.contextPlugins, "projects")) return null;
-  return <Disclosure key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
+  const Panel = installedView(data?.contextPlugins, projectController, controllerViews);
+  if (!props.source?.queryNotes || !Panel) return null;
+  return <Panel key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
 }
 
 function Disclosure({ source, project, folder = "projects", holder, inherited, targets }: Props & { source: FolderListSource }) {

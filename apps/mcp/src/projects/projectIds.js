@@ -22,7 +22,8 @@ import { setNoteProperty } from "../lists.js";
 import { noteProperties } from "../lists/properties.js";
 import { isEncryptedNote } from "../encryption.js";
 import { factJobs } from "../tree/facts.js";
-import { replaceNoteText } from "../tools/notes/replaceInObject.js";
+import { conditionalNotes } from "../apps/atomic.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 import { newProjectLines, withOwner, projectFieldsApply, writeLifecycleBeside } from "./lifecycleOnCreate.js";
 import { effectiveVisibility } from "../privacy/engine.js";
@@ -196,7 +197,7 @@ export function stampProjectIdAfterSave(store, path, committed, before, access =
       // A new project (`lifecycleOnCreate.js`): a blank owner is the person saving, in the same merge.
       const fresh = kept === null && projectFieldsApply(path);
       const text = fresh ? withOwner(numbered, store?.actor?.name) : numbered;
-      const result = await replaceNoteText(store, path, { projectMaintenance: true, expectedEtag: current.etag, onlyCurrent: true, text });
+      const result = await conditionalNotes(store, projectsApp).replace(path, current.etag, text);
       await announceCommittedToPresence(store, path, result);
       said(store, "project_id_given", { by: kept === null ? "app" : "app_kept", ...(n === null ? {} : { n }) });
       if (fresh && access !== null) await newProjectLines(store, path, { ...access, content: text });
@@ -269,7 +270,7 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
         result.skipped += 1;
         continue;
       }
-      const saved = await replaceNoteText(store, project.path, { projectMaintenance: true, expectedEtag: current.etag, onlyCurrent: true, text });
+      const saved = await conditionalNotes(store, projectsApp).replace(project.path, current.etag, text);
       result.numbered += 1;
       await announceCommittedToPresence(store, project.path, saved).catch(() => null);
       // Its lifecycle too, where the owner's pass can judge access (`lifecycleOnCreate.js`): the id-giving save's copy.
