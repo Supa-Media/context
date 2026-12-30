@@ -127,6 +127,7 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
       sql.exec("DELETE FROM ws_login_nonces WHERE at < ?", now() - 3 * LOGIN_SKEW_MS);
       // On old objects wait for a quiet interval. Never copy, discard or shorten the life of a live nonce.
       // This is synchronous with expiry and insertion. A rollback reads the very same names and columns.
+      // full-scan-ok: LIMIT 1 reads at most the first index entry on a legacy table to prove it is empty.
       if (hasRowId && sql.exec("SELECT 1 FROM ws_login_nonces LIMIT 1").toArray().length === 0) {
         sql.exec("DROP TABLE ws_login_nonces");
         for (const statement of NONCES) sql.exec(statement);
