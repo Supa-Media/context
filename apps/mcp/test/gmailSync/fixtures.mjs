@@ -22,7 +22,7 @@ export function createMemoryStore({ conditionalWrite = true } = {}) {
   const objects = new Map();
   let nextEtag = 1;
   return {
-    capabilities: { conditionalWrite },
+    capabilities: { conditionalWrite, conditionalCreate: conditionalWrite },
     async get(key) {
       const object = objects.get(key);
       if (!object) return null;
@@ -30,6 +30,7 @@ export function createMemoryStore({ conditionalWrite = true } = {}) {
     },
     async put(key, value, options) {
       const existing = objects.get(key);
+      if (conditionalWrite && options?.onlyIf?.absent && existing) return null;
       if (conditionalWrite && options?.onlyIf?.etagMatches !== undefined) {
         const expected = options.onlyIf.etagMatches;
         if (!existing || existing.etag !== expected) return null;
