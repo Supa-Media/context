@@ -234,12 +234,18 @@ export function nameWordPassages(store, { limit = WORD_RETIER_ROWS, bytes = WORD
       return { done: true };
     }
     const rowId = String(row.row_id);
-    // Passed before it is indexed: a note that cannot be indexed waits for its next edit and never holds up the rest.
+    // Passed before it is indexed: a note that cannot be indexed keeps its old words until its next edit and never holds up the rest.
     store.setMeta("word_names_after", rowId);
     const text = row.word_tier === null ? null : store.noteText(rowId, row.text, row.chunked);
     if (text === null) continue;
     used += text.length;
-    indexWordChunks(store.sql, rowId, String(row.path), text, String(row.word_tier));
+    const index = () => indexWordChunks(store.sql, rowId, String(row.path), text, String(row.word_tier));
+    try {
+      // All or nothing: a note whose index fails keeps the words it had.
+      store.state.storage.transactionSync(index);
+    } catch {
+      continue;
+    }
   }
   return { done: false };
 }

@@ -415,3 +415,24 @@ test("a copy made before it held folder names is given them from the alarm, and 
   assert.deepEqual(await keys("reading luke"), [last]);
   assert.deepEqual(index(), whole, "each note once, in its own tier's table, as a new copy has it");
 });
+
+test("a note that cannot be named keeps the words it had, and the rest are named", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/quay/one.md", body: "# One\nlantern\n" });
+  await w.addNote(2, { path: "shared/quay/two.md", body: "# Two\nbanana\n" });
+  const keys = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits.map((hit) => hit.key);
+  assert.deepEqual(await keys("lantern"), ["shared/quay/one.md"]);
+  w.search.sql.exec("UPDATE ss_word_team SET headings = 'x'");
+  w.search.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names'");
+  const { sql } = w.search;
+  w.search.sql = {
+    exec: (query, ...bound) => {
+      if (query.startsWith("INSERT INTO ss_word_team") && bound[0] === "shared/quay/one.md") throw new Error("disk");
+      return sql.exec(query, ...bound);
+    },
+  };
+  await w.search.alarm();
+  w.search.sql = sql;
+  assert.deepEqual(await keys("lantern"), ["shared/quay/one.md"]);
+  assert.deepEqual(await keys("quay banana"), ["shared/quay/two.md"]);
+});
