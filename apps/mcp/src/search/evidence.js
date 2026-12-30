@@ -62,7 +62,7 @@ export function unmarked(text) {
 }
 
 /** Lowercased runs of letters and digits. Anything else separates words, so "2027-plan" reads as "2027 plan". */
-function words(text) {
+export function words(text) {
   return String(text ?? "")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)

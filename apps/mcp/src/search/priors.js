@@ -52,6 +52,12 @@ function isBotLog(segments) {
   return isLog(3) || (isLog(2) && !["about.md", "rules.md", "mail"].includes(segments[3].toLowerCase()));
 }
 
+/** `hits` with the logs and archived notes (`notePrior` below 1) after the rest, each part in its order. */
+export function logsLast(hits, ranking = DEFAULT_RANKING) {
+  const low = (hit) => notePrior(hit.key ?? hit.path, ranking) < 1;
+  return hits.some(low) ? [...hits.filter((hit) => !low(hit)), ...hits.filter(low)] : hits;
+}
+
 /** The search-probe folder: benchmark tool notes whose fingerprint equals a query. */
 const SEARCH_PROBE_FOLDER = "search-probes";
 

@@ -1,12 +1,12 @@
 /**
- * The name a person calls a note by, from its path.
+ * The name a person calls a note by, from its path: its folder's name and its file's.
  *
- * It is the file's own name, except for the note that stands for its folder (`about.md`, `index.md`, `README.md`):
- * nobody calls `projects/instant-pages/about.md` "about", they call it "instant pages", so its folder's name comes
- * first. The word index, the name search and the title evidence all read names here, so they cannot disagree.
+ * Nobody calls `projects/instant-pages/about.md` "about", or `policies/company/creed.md` only "creed": they say
+ * "instant pages" and "company creed". The word index asks every word of a query, so a word that was only in the
+ * folder's name lost the note. The word index, the name search and the title evidence all read names here, so they
+ * cannot disagree.
  *
- * Why (the search audit, 2026-12-29): on 53 questions about our own notes the right one came first for 27, and many of
- * the misses were a project's `about.md` whose heading said something other than the project's name.
+ * Why (the search audit, 2026-12-29): on 53 questions about our own notes the right one came first for 27.
  */
 
 const FOLDER_NOTE = /^(about|index|readme)$/i;
@@ -18,15 +18,19 @@ export function fileNameOf(path) {
   return base.replace(/(\.(page|excalidraw))?\.md$/i, "");
 }
 
-/** Whether the note at `path` stands for the folder it is in. A workspace's own front page (no folder, or only `@name/`) does not. */
-export function isFolderNote(path) {
-  if (!FOLDER_NOTE.test(fileNameOf(path))) return false;
-  const folder = path.split("/").at(-2);
-  return Boolean(folder) && !folder.startsWith("@");
+/** The folder a note is directly in, or `""` at the top of a workspace (`@name/` is a workspace, not a folder). */
+function folderOf(path) {
+  const folder = typeof path === "string" ? (path.split("/").at(-2) ?? "") : "";
+  return folder.startsWith("@") ? "" : folder;
 }
 
-/** The words a note is named by: `instant-pages about` for `projects/instant-pages/about.md`, else the file name. */
+/** The words a note is named by: `company creed` for `policies/company/creed.md`; a note in no folder, its file name. */
 export function noteName(path) {
+  return [folderOf(path), fileNameOf(path)].filter(Boolean).join(" ");
+}
+
+/** The name that is the note's own: its file's, or its folder's for the note that stands for it (`about.md`, `index.md`, `README.md`). */
+export function ownName(path) {
   const name = fileNameOf(path);
-  return isFolderNote(path) ? `${path.split("/").at(-2)} ${name}` : name;
+  return FOLDER_NOTE.test(name) ? folderOf(path) || name : name;
 }

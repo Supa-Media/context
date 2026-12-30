@@ -18,7 +18,9 @@
  * loose one: its name is the evidence.
  */
 
-import { titleCoverage, queryTerms } from "./evidence.js";
+import { titleCoverage, queryTerms, words } from "./evidence.js";
+import { ownName } from "./noteName.js";
+import { stem } from "./text.js";
 import { toNameMatchExpression } from "./d1/query.js";
 
 /** The fewest content words a name must hold to be lifted. One shared word is what every hit has already. */
@@ -55,8 +57,20 @@ export function namedShare(query, hit) {
 }
 
 /**
+ * How closely a note's own name (`ownName`) is what the query says, from 0.5 to 1: half, and half the share of the
+ * name's words the query holds. "code guide" is `code-guide.md` before `code-guide-review-2081-round-two.md`,
+ * whose name says both words and more the person did not. Short words and bare numbers are not counted.
+ */
+function closeness(query, path) {
+  const own = words(ownName(path)).filter((word) => word.length > 2 && !/^\d+$/.test(word));
+  if (own.length === 0) return 0.5;
+  const asked = new Set(queryTerms(query).map(stem));
+  return 0.5 + (0.5 * own.filter((word) => asked.has(stem(word))).length) / own.length;
+}
+
+/**
  * The word hits with the named ones in front: every hit of `hits` (in order) or of `named` (in order, not already
- * in `hits`) whose name answers the query, most of the words first, then the rest of `hits` as they were. A hit is
+ * in `hits`) whose name answers the query, most of the words and the closest name first (`closeness`), then the rest of `hits` as they were. A hit is
  * one of `hits` or `named` exactly as given, so a note's best passage stays its snippet.
  *
  * @template {{path: string, title?: string}} T
@@ -69,7 +83,7 @@ export function liftNamed(query, hits, named) {
   const seen = new Set(hits.map((hit) => hit.path));
   const candidates = [...hits, ...named.filter((hit) => !seen.has(hit.path))];
   const lifted = candidates
-    .map((hit, order) => ({ hit, order, share: namedShare(query, hit) }))
+    .map((hit, order) => ({ hit, order, share: namedShare(query, hit) * closeness(query, hit.key ?? hit.path) }))
     .filter((entry) => entry.share > 0)
     .sort((a, b) => b.share - a.share || a.order - b.order);
   if (lifted.length === 0) return { hits, lifted: 0 };

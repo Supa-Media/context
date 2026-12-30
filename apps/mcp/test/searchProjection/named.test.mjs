@@ -12,6 +12,8 @@
  *   NAMED_MIN_TERMS lowered to 1                        → "one shared word is not a name match" and four `oneTrip` checks fail
  *   names lifted where no note held every word          → nothing here fails (the order is the same in this corpus);
  *                                                          the search benchmark's q54 ("book club snack rules") does
+ *   `closeness` answering 1 for every name              → "the note whose name is what was asked leads…" fails
+ *   `logsLast` returning the hits unchanged             → "a bot's runs come after every other note…" fails
  */
 
 import { DESCRIPTOR, answerFromProjection, createD1Backend, createD1Client, createSearchBudget, noteStore, projectPass } from "./fixtures.mjs";
@@ -64,4 +66,23 @@ export async function runNamedChecks(check) {
   const sent = backend.requests.slice(before).map((request) => request.sql ?? "").join("\n");
   check("a long note asks the name search once: the name search reads first chunks alone", /\{title headings\}/.test(sent) === false && /ord = 0/.test(sent));
   backend.close();
+  await runCloseNameChecks(check);
+}
+
+/** The closest name first, and logs after every other note (the test-bench runs of 2026-12-30). */
+async function runCloseNameChecks(check) {
+  const says = "The code review guide says what a review reads.";
+  const notes = {
+    "engineering/code-guide.md": `# How we write code\n\n${says}\n`,
+    "projects/lanes/code-guide-review-2081-round-two-findings.md": `# Code guide review, round two findings\n\n${says} ${says}\n`,
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, n) => [`bots/ada/forge/helpers/code-guide-${n}.md`, `# Code guide run ${n}\n\n${says} ${says} ${says}\n`])),
+  };
+  const backend = createD1Backend();
+  const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
+  await projectPass(noteStore(notes), client, { census: new Map(Object.keys(notes).map((path) => [path, "v1"])), visibilityOf: () => "team", budget: createSearchBudget(400) });
+  const answer = await answerFromProjection(client, { query: "code guide", tier: "team", isVisible: () => true, missIsAnswer: true });
+  const paths = answer.hits.map((hit) => hit.key);
+  backend.close();
+  check("the note whose name is what was asked leads one whose name says more besides", paths.indexOf("engineering/code-guide.md") === 0);
+  check("a bot's runs come after every other note, though their titles hold the whole query", paths.length > 2 && paths.slice(0, 2).every((path) => !path.startsWith("bots/")) && paths.slice(2).every((path) => path.startsWith("bots/")));
 }

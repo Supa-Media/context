@@ -23,7 +23,8 @@ import { isIndexableNote } from "../search/indexable.js";
 import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
-import { fileNameOf, isFolderNote, noteName } from "../search/noteName.js";
+import { fileNameOf, noteName } from "../search/noteName.js";
+import { notePrior } from "../search/priors.js";
 import { searchesArchive } from "../search/priors.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -65,9 +66,9 @@ const MAX_ASKS = 8;
 const MAX_STAT_TERMS = 24;
 /** Rows one query may ask for (the gateway's `CHUNK_FETCH_CAP` is well under it). */
 const MAX_LIMIT = 500;
-/** Held paths looked at, and folder notes renamed, by one call of `nameFolderNotes`. */
+/** Held paths looked at, and notes renamed, by one call of `nameByFolder`. */
 const NAME_LOOKS = 500;
-const NAME_WRITES = 8;
+const NAME_WRITES = 32;
 /** Longest match expression or prefix taken. */
 const MAX_TEXT = 4096;
 
@@ -241,20 +242,20 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
   };
 
   /**
-   * Give the folder notes indexed before 2026-12-29 their folder's name (`search/noteName.js`), a few on every call and
+   * Give the notes indexed before 2026-12-30 their folder's name (`search/noteName.js`), a few on every call and
    * in place, so no note is read again and no search waits for a rebuild. Only a note's first chunk is written: it is
    * the one the name search reads, and one chunk a note bounds what a search spends here however long the note is. The
-   * rest follow when the note is next edited. Its place is kept in `folder_names`; "done" once every held path has
-   * been looked at.
+   * rest follow when the note is next edited. A log or an archived note is left for its next edit too: they outnumber
+   * the rest and rank after it. Its place is kept in `names_by_folder`; "done" once every held path has been looked at.
    */
-  const nameFolderNotes = () => {
-    const from = meta("folder_names") ?? "";
+  const nameByFolder = () => {
+    const from = meta("names_by_folder") ?? "";
     if (from === "done") return;
     const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
-    const folderNotes = paths.filter(isFolderNote);
-    for (const path of folderNotes.slice(0, NAME_WRITES)) nameFirstChunk(path);
-    if (folderNotes.length > NAME_WRITES) setMeta("folder_names", folderNotes[NAME_WRITES - 1]);
-    else setMeta("folder_names", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
+    const unnamed = paths.filter((path) => noteName(path) !== fileNameOf(path) && notePrior(path) === 1);
+    for (const path of unnamed.slice(0, NAME_WRITES)) nameFirstChunk(path);
+    if (unnamed.length > NAME_WRITES) setMeta("names_by_folder", unnamed[NAME_WRITES - 1]);
+    else setMeta("names_by_folder", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
   };
   const nameFirstChunk = (path) => {
     for (const { tbl, id } of heldChunks(path)) {
@@ -274,7 +275,7 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
    */
   const catchUp = ({ rows: maxRows, bytes, whole = false }) => {
     schema();
-    nameFolderNotes();
+    nameByFolder();
     const held = rows.rules("member");
     if (held === null) return null;
     const stamp = JSON.stringify([held.accessVersion ?? null, held.etag ?? null]);

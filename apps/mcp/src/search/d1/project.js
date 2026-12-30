@@ -94,7 +94,7 @@ export function projectNote(path, note, { folderNames = false } = {}) {
   const tags = [...fields.tags, ...(isCodeResult(path, content) ? [CODE_RESULT_TAG] : [])].join(" ");
   // The file's own name is a heading too, so "llc formation" finds `llc-formation.md` whose first heading says
   // something else (the search revamp, 2026-11-04). The title is the first heading where there is one; the name
-  // is otherwise nowhere in the index, since `path` is UNINDEXED. With `folderNames`, a folder's own note goes by its
+  // is otherwise nowhere in the index, since `path` is UNINDEXED. With `folderNames`, a note goes by its
   // folder's name too (`noteName.js`): only for an index that projects a moved note again, as the workspace object's
   // does. The search database rewrites a moved note's path alone (`follow.js`), so it would keep the old folder's name.
   const name = folderNames ? noteName(path) : fileNameOf(path);

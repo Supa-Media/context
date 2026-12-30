@@ -117,25 +117,32 @@ Reversing this means deleting `searchIndex.js` and `objectSearch.js`, or setting
 `apps/mcp/test/workspaceSearchIndex.test.mjs` fails if the tiers, the text triggers, the text budget, the refusals or
 the live `canSee` filter go.
 
-## A folder's own note goes by its folder's name, and a bot's runs are logs
+## A note goes by its folder's name too, and logs come last
 
-Decided 2026-12-29, from the search audit Dev2 asked for: of 53 questions about our own notes, the right one came first
-for 27. Two causes led the misses.
+Decided 2026-12-29 and widened 2026-12-30, from the search audit Dev2 asked for: of 53 questions about our own notes,
+the right one came first for 27. What led the misses, and what each rule does:
 
-- **`projects/instant-pages/about.md` was named "about".** Only the file's name and first heading were searched, so a
-  project whose heading says something else could not be found by its name. `about.md`, `index.md` and `README.md` now go
-  by their folder's name as well (`search/noteName.js`), in the object's word index, the name search, the shared word
-  scale and the title evidence. A workspace's own front page has no folder and keeps its file name. The search database
-  does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a private folder's
-  old name would stay in a row the team can search.
-- **Bots' run notes ranked as ordinary notes.** `bots/<owner>/<bot>/helpers|sessions|reviews/` quote the names of the
-  notes they worked on, so a project's name found the runs. They now take the same `logPrior` as saved chats
-  (`search/priors.js`). A bot's card, rules and mail do not.
+- **A word only in the folder's name lost the note.** A search asks every word, and `policies/company/creed.md` says
+  "company" nowhere, so "company creed" never found it; `projects/instant-pages/about.md` was named "about". Every note
+  now goes by the folder it is in and its file (`search/noteName.js`), in the object's word index, the name search, the
+  shared word scale and the title evidence. Only the nearest folder: the whole path scored no better. The search
+  database does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a private
+  folder's old name would stay in a row the team can search.
+- **A long name that holds the words beat the name that is the words.** Among notes named with the query, the closest
+  name leads (`closeness`, `search/named.js`): "code guide" is `code-guide.md` before `code-guide-review-2081.md`.
+- **Logs took the places.** `bots/<owner>/<bot>/helpers|sessions|reviews/` quote the names of the notes they worked on.
+  They take the same `logPrior` as saved chats (a bot's card, rules and mail do not), and the word hits now list logs
+  and archived notes after every other note (`logsLast`, `search/priors.js`). The prior alone was too late: a list is
+  cut to a depth and scored by place, so a hundred runs above a project's note had already pushed it down.
 
-Notes already indexed get their folder's name in place: each search or build looks at a few held paths
-(`nameFolderNotes`, `workspaceStore/searchIndex.js`), writes the first chunk of at most eight, reads no note and leaves
-nothing waiting. **What a simplification
-would cost:** raising `LAYOUT` instead empties every workspace's index and sends its searches to the search database until
-it is built again. **Tests:** "a folder's own note indexed before folder names counted…" (`workspaceSearchIndex.test.mjs`),
-"a folder's own note goes by its folder's name…" (`searchWordsRevamp.test.mjs`) and "a bot's runs, sessions and reviews
-are logs…" (`searchPriors.test.mjs`).
+Measured offline over a copy of those notes with this code, right note first: 36 to 45 of 50 questions on words alone,
+and level (16 to 15 of 36) on questions written from note bodies with the paths hidden. The Enterprise RAG questions
+are unchanged (229 of 343) and the hard set rises from 31 to 34 of 42.
+
+Notes already indexed get their name in place: each search or build looks at a few held paths (`nameByFolder`,
+`workspaceStore/searchIndex.js`), writes the first chunk of at most 32, reads no note and leaves nothing waiting. Logs
+and archived notes wait for their next edit. **What a simplification would cost:** raising `LAYOUT` instead empties
+every workspace's index and sends its searches to the search database until it is built again. **Tests:** "notes are
+named thirty-two a call…" (`workspaceSearchIndex.test.mjs`), "a note goes by its folder's name and its file's…"
+(`searchWordsRevamp.test.mjs`), "a bot's runs, sessions and reviews are logs…" (`searchPriors.test.mjs`), and "the note
+whose name is what was asked leads…" and "a bot's runs come after every other note…" (`searchProjection/named.test.mjs`).
