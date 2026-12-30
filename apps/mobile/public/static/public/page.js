@@ -42,33 +42,21 @@
     fromAddress();
   }
 
-  // The pile of papers sorts itself into a row, as the page opens and again on a tap. Reduced motion keeps the row.
+  // The papers straighten into their row as the page opens, once. Reduced motion keeps the row.
   const pile = document.querySelector(".pile");
   if (pile && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
-    const mess = [[-26, -30, -38], [38, 34, 24], [-46, 20, -17], [14, -38, 52], [-20, 40, -29], [44, -14, 33], [-8, 10, -11], [30, -34, 19]];
-    let running = [];
-    const sort = () => {
-      for (const animation of running) animation.cancel();
-      const pages = [...pile.children].filter((page) => page.offsetWidth > 0);
-      if (pages.length === 0) return;
-      const middle = pile.clientWidth / 2;
-      const width = pages[0].offsetWidth;
-      running = pages.map((page, i) => {
-        const [x, y, turn] = mess[i];
-        const across = middle + (i - (pages.length - 1) / 2) * width * 0.46 + (x / 100) * width - (page.offsetLeft + width / 2);
-        const from = `translate(${across}px,${(y / 100) * width}px) rotate(${turn}deg)`;
-        return page.animate(
-          [
-            { transform: from, easing: "linear", offset: 0 },
-            { transform: from, easing: "cubic-bezier(.2,0,0,1)", offset: 0.36 },
-            { transform: "none", offset: 1 },
-          ],
-          { duration: 1900, delay: i * 70, fill: "backwards" },
-        );
+    const loose = [-9, 7, -5, 10, -8, 6, -6, 8];
+    const straighten = () => {
+      [...pile.children].forEach((page, i) => {
+        page.animate([{ transform: `translateY(${i % 2 === 0 ? 10 : -8}px) rotate(${loose[i]}deg)` }, { transform: "none" }], {
+          duration: 700,
+          delay: 200 + i * 30,
+          easing: "cubic-bezier(.2,0,0,1)",
+          fill: "backwards",
+        });
       });
     };
-    Promise.all([...pile.children].map((page) => page.decode().catch(() => {}))).then(sort);
-    pile.onclick = sort;
+    Promise.all([...pile.children].map((page) => page.decode().catch(() => {}))).then(straighten);
   }
 
   // "In this guide" marks the part being read.
