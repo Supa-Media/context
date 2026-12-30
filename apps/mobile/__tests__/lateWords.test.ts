@@ -8,7 +8,7 @@ import { Compartment, StateEffect } from "@codemirror/state";
 import * as Y from "yjs";
 import { mount, viewIn } from "./liveEditorMount/fixtures";
 import { bindSharedDocument } from "../features/console/files/liveEditorWeb/sharedBinding";
-import { withLateWords } from "../features/console/files/liveEditorWeb/lateWords";
+import { heldSince, withLateWords } from "../features/console/files/liveEditorWeb/lateWords";
 
 const BASE = "# Trip\nold line\none two";
 
@@ -373,7 +373,8 @@ describe("seeded randomized property tests for the late-words delta merge (SUPA-
   }
 
   test("each typed word appears once and the arriving peer text is kept in order", () => {
-    for (let seed = 1; seed <= 120; seed += 1) {
+    // Seeds beyond the first 120 include 200, 1847 and 2660, which failed before the check 5 fixes.
+    for (let seed = 1; seed <= 3000; seed += 1) {
       const { base, shown, incoming, typed, ptok } = buildCase(seed);
       const answered = withLateWords({ shown, incoming, own: [base], agreed: base });
       const result = answered?.text ?? incoming;
@@ -413,7 +414,8 @@ describe("seeded randomized property tests for the late-words delta merge (SUPA-
       m.unmount();
       return both;
     }
-    for (let seed = 301; seed <= 324; seed += 1) {
+    const seeds = [...Array.from({ length: 60 }, (_, i) => 301 + i), 200, 1847, 2660];
+    for (const seed of seeds) {
       const { base, shown, incoming, typed } = buildCase(seed);
       const joined = bind(incoming, shown, base);
       const typedWords = wordsOf(typed);
@@ -477,5 +479,212 @@ describe("adversarial cases for the deterministic delta rule (SUPA-455)", () => 
     const base = "# Trip\none two";
     const result = check("# Trip\none   two", "# Trip\none two\npeer", [], base);
     expect(wordsOf(result)).toEqual(["Trip", "one", "two", "peer"]);
+  });
+});
+
+
+describe("CTO-seat typing-review check 5 F1: replacements and whitespace tokens keep their paired delete (SUPA-455)", () => {
+  const late = (shown: string, incoming: string, since: string) => withLateWords({ shown, incoming, own: [since], agreed: since })?.text ?? incoming;
+
+  test("mid-word typing already in the room keeps every peer letter and line", () => {
+    const since = "beta pack\n";
+    const shown = "beta pxack\n";
+    expect(late(shown, "beta pxack\npe63\n", since)).toBe("beta pxack\npe63\n");
+    expect(late(shown, "beta pxack\npack\n", since)).toBe("beta pxack\npack\n");
+    expect(late(shown, "beta pxack\ntoday\n", since)).toBe("beta pxack\ntoday\n");
+    expect(late(shown, "beta pack\npe63\n", since)).toBe("beta pxack\npe63\n");
+  });
+
+  test("a letter typed at the end of a word is not dropped when the room already has it", () => {
+    expect(late("call Samm", "please call Samm", "call Sam")).toBe("please call Samm");
+  });
+
+  test("a leading space, tab or spaces on a typed new line keeps the line breaks", () => {
+    for (const ws of [" ", "\t", "  "]) {
+      const shown = `hello\n${ws}world`;
+      expect(late(shown, `hello\n${ws}world\npeer\n`, "hello\n")).toBe(`hello\n${ws}world\npeer\n`);
+      expect(late(shown, `hello\n${ws}world and more\npeer\n`, "hello\n")).toBe(`hello\n${ws}world and more\npeer\n`);
+    }
+  });
+
+  test("binding a live room with a typed replacement or new line keeps the room text whole", () => {
+    function bind(roomText: string, mine: string, saved: string) {
+      const m = mount({ value: mine, editable: true, notePath: "inbox/trip.md" });
+      const view = viewIn(m.container);
+      const collab = new Compartment();
+      view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
+      const doc = new Y.Doc();
+      const text = doc.getText("note");
+      text.insert(0, roomText);
+      bindSharedDocument({
+        view: { current: view }, collab: { current: collab }, bound: { current: null }, bindIfWaiting: { current: null },
+        latestValue: { current: mine }, settledRef: { current: true }, reported: { current: [mine] }, savedText: { current: saved },
+        presence: { shared: { doc, text } } as never,
+      });
+      const both = { room: text.toString(), shown: view.state.doc.toString() };
+      m.unmount();
+      return both;
+    }
+    expect(bind("beta pxack\npe63\n", "beta pxack\n", "beta pack\n")).toEqual({
+      room: "beta pxack\npe63\n",
+      shown: "beta pxack\npe63\n",
+    });
+    expect(bind("hello\n world\npeer\n", "hello\n world", "hello\n")).toEqual({
+      room: "hello\n world\npeer\n",
+      shown: "hello\n world\npeer\n",
+    });
+  });
+});
+
+describe("CTO-seat typing-review check 5 F2: a typed paste over WORD_LIMIT is not duplicated (SUPA-455)", () => {
+  const since = `${Array.from({ length: 20 }, (_, i) => `w${i}`).join(" ")}\n`;
+  const paste = `${Array.from({ length: 520 }, (_, i) => `t${i}`).join(" ")}\n`;
+  const shown = since + paste;
+  const late = (incoming: string) => withLateWords({ shown, incoming, own: [since], agreed: since })?.text ?? incoming;
+  const countOf = (text: string, word: string): number => (text.match(new RegExp(`\\b${word}\\b`, "g")) ?? []).length;
+
+  test("peer prepends to the room that already holds the whole paste, and every word stays once", () => {
+    const incoming = "PEER " + shown;
+    const result = late(incoming);
+    expect(result).toBe(incoming);
+    expect(result.length).toBe(incoming.length);
+    expect(countOf(result, "t260")).toBe(1);
+  });
+
+  test("peer appends, prepends and appends, or changes a word before the paste", () => {
+    for (const incoming of [
+      `${shown} PEER\n`,
+      `PEER ${shown} TAIL\n`,
+      `PEER ${since.replace("w0", "w0X")}${paste}`,
+      `${since.replace("w0", "w0X")}${paste}`,
+    ]) {
+      const result = late(incoming);
+      expect(result).toBe(incoming);
+      expect(countOf(result, "t0")).toBe(1);
+      expect(countOf(result, "t519")).toBe(1);
+      expect(countOf(result, "t260")).toBe(1);
+    }
+  });
+
+  test("binding a room with the large paste beside the peer's words keeps it once", () => {
+    const incoming = "PEER " + shown;
+    const m = mount({ value: shown, editable: true, notePath: "inbox/trip.md" });
+    const view = viewIn(m.container);
+    const collab = new Compartment();
+    view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
+    const doc = new Y.Doc();
+    const text = doc.getText("note");
+    text.insert(0, incoming);
+    bindSharedDocument({
+      view: { current: view }, collab: { current: collab }, bound: { current: null }, bindIfWaiting: { current: null },
+      latestValue: { current: shown }, settledRef: { current: true }, reported: { current: [shown] }, savedText: { current: since },
+      presence: { shared: { doc, text } } as never,
+    });
+    expect(text.toString()).toBe(incoming);
+    expect(view.state.doc.toString()).toBe(incoming);
+    m.unmount();
+  });
+});
+
+describe("seeded property tests with replacements, whitespace tokens and pastes, exercising heldSince (SUPA-455)", () => {
+  function rng(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const wordsOf = (text: string): string[] => text.match(/[A-Za-z0-9]+/g) ?? [];
+  const countOf = (text: string, word: string): number => wordsOf(text).filter((w) => w === word).length;
+  const WORDS = ["alpha", "beta", "gamma", "delta", "pack", "book", "done", "old", "call", "the", "office"];
+
+  function buildCase(seed: number) {
+    const rand = rng(seed * 7919 + 13);
+    const pick = <T,>(list: T[]): T => list[Math.floor(rand() * list.length)]!;
+    const victim = `vic${seed}`;
+    const lines = [
+      `${Array.from({ length: 2 + Math.floor(rand() * 2) }, () => pick(WORDS)).join(" ")} ${victim} ${pick(WORDS)}`,
+      Array.from({ length: 2 + Math.floor(rand() * 3) }, () => pick(WORDS)).join(" "),
+    ];
+    if (rand() < 0.5) lines.push("");
+    const sep = rand() < 0.2 ? "\r\n" : "\n";
+    const base = lines.join(sep) + (rand() < 0.8 ? sep : "");
+    const typedKind = seed % 12 === 0 ? "large-paste" : pick(["midword", "replace", "whitespace-leading", "whitespace-change"]);
+    const tok = (k: number) => `ty${seed}e${k}`;
+    let shown = base;
+    let typedNew: string[] = [];
+    let oldVictim: string | null = null;
+    if (typedKind === "midword") {
+      const newVictim = `v${tok(1)}i${victim}t`;
+      shown = base.replace(victim, newVictim);
+      typedNew = [newVictim];
+      oldVictim = victim;
+    } else if (typedKind === "replace") {
+      const newVictim = `w${tok(1)}`;
+      shown = base.replace(victim, newVictim);
+      typedNew = [newVictim];
+      oldVictim = victim;
+    } else if (typedKind === "whitespace-leading") {
+      const ws = pick([" ", "\t", "  ", "\n ", "\n\t"]);
+      const head = base.indexOf(victim);
+      const atWord = base.slice(0, head).lastIndexOf(" ") + 1;
+      shown = base.slice(0, atWord) + `${tok(1)}${ws}` + base.slice(atWord);
+      typedNew = [tok(1)];
+    } else if (typedKind === "whitespace-change") {
+      const ws = pick(["\t", "  ", "\n"]);
+      const pos = base.indexOf(victim);
+      let wsStart = pos;
+      while (wsStart > 0 && /\s/.test(base[wsStart - 1]!)) wsStart -= 1;
+      shown = base.slice(0, wsStart) + ws + tok(1) + " " + base.slice(pos);
+      typedNew = [tok(1)];
+    } else {
+      const pasteWords = Array.from({ length: 515 }, (_, i) => `lt${seed}w${i}`);
+      shown = base + (base.endsWith(sep) ? "" : sep) + pasteWords.join(" ") + "\n";
+      typedNew = pasteWords;
+    }
+    const ptok = `pe${seed}p1`;
+    const peerKind = pick(["echo-prepend", "echo-append", "echo-line", "disjoint-append"]);
+    let incoming = base;
+    if (peerKind === "echo-prepend") incoming = `pe${seed}p0 ` + shown;
+    else if (peerKind === "echo-append") incoming = shown + (shown.endsWith(sep) ? "" : sep) + `${ptok}${sep}`;
+    else if (peerKind === "echo-line") incoming = `${ptok}${sep}${shown}`;
+    else incoming = `${base}${base.endsWith(sep) ? "" : sep}${ptok}${sep}`;
+    return { base, shown, incoming, typedKind, typedNew, oldVictim, ptok, peerKind };
+  }
+
+  test("replacements, whitespace-token changes and pastes keep typed words once, keep peer words in order, and exercise the hold path", () => {
+    const heldByKind: Record<string, number> = {};
+    const kinds = ["midword", "replace", "whitespace-leading", "whitespace-change", "large-paste"];
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const c = buildCase(seed);
+      const held = heldSince(c.base, c.shown, c.incoming);
+      if (held !== c.base) heldByKind[c.typedKind] = (heldByKind[c.typedKind] ?? 0) + 1;
+      const answered = withLateWords({ shown: c.shown, incoming: c.incoming, own: [c.base], agreed: c.base });
+      const result = answered?.text ?? c.incoming;
+      const checked = c.typedKind === "large-paste" ? [c.typedNew[0]!, c.typedNew.at(-1)!] : c.typedNew;
+      for (const w of checked) expect({ seed, w, n: countOf(result, w) }).toEqual({ seed, w, n: 1 });
+      if (c.peerKind !== "disjoint-append") {
+        expect({ seed, kind: c.typedKind, peer: c.peerKind, words: wordsOf(result) }).toEqual({
+          seed,
+          kind: c.typedKind,
+          peer: c.peerKind,
+          words: wordsOf(c.incoming),
+        });
+      } else {
+        expect({ seed, peer: countOf(result, c.ptok) }).toEqual({ seed, peer: 1 });
+        if (c.oldVictim) expect({ seed, old: countOf(result, c.oldVictim) }).toEqual({ seed, old: 0 });
+        expect({
+          seed,
+          words: wordsOf(result).filter((w) => !c.typedNew.includes(w) && w !== c.ptok),
+        }).toEqual({
+          seed,
+          words: wordsOf(c.incoming).filter((w) => w !== c.oldVictim && w !== c.ptok),
+        });
+      }
+    }
+    for (const kind of kinds) expect(heldByKind[kind] ?? 0).toBeGreaterThan(0);
   });
 });
