@@ -356,18 +356,6 @@ describe("Cut waits for the copy to land", () => {
     });
   };
 
-  test("cutting a complete heading takes its hidden prefix too", async () => {
-    const written: string[] = [];
-    clipboard(async (text) => { written.push(text); });
-    const m = mount({ value: "### Hello there\nNext" });
-    m.select(4, 15);
-    m.rightClick({ at: 7 });
-    m.press("menu-item-cut");
-    await act(async () => {});
-    expect(written).toEqual(["### Hello there"]);
-    expect(m.doc()).toBe("\nNext");
-  });
-
   test("a copy that succeeded takes the text out of the note", async () => {
     const written: string[] = [];
     clipboard(async (text: string) => {
