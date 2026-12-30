@@ -3,6 +3,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import { type ActionCtx, type MutationCtx, type QueryCtx } from "../../../_generated/server";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
+import type { FolderNumbersPlan } from "../nodes/folderNumbers";
 import { copyRowOf } from "../noteIds/state";
 import { treeServesNow } from "../nodes/listing";
 import { liveRowsDoing, folderJobsOf } from "../nodes/folderJobs";
@@ -89,8 +90,9 @@ export async function migrateMeetings(ctx: ActionCtx, dryRun: boolean, cursor?: 
     })) ?? review;
   for (const workspaceId of page.workspaceIds) {
     try {
-      const current: { home: string; configured: boolean } | null = await ctx.runQuery(internal.functions.folderNumbers.plan, { workspaceId, meetingMonths: true });
+      const current: Awaited<ReturnType<typeof meetingTarget>> | FolderNumbersPlan = await ctx.runQuery(internal.functions.folderNumbers.plan, { workspaceId, meetingMonths: true });
       if (!current) { totals.skipped++; continue; }
+      if (!("home" in current)) { totals.failed++; continue; }
       if (current.home === "dual") { totals.review++; continue; }
       const object = current.home === "object" ? consoleWorkspaceClient(ctx, workspaceId) : null;
       if (current.home === "object" && !object) { totals.failed++; continue; }

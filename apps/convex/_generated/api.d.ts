@@ -269,6 +269,7 @@ import type * as functions_mailHealth from "../functions/mailHealth.js";
 import type * as functions_builtinModel from "../functions/builtinModel.js";
 import type * as functions_meetingSummary from "../functions/meetingSummary.js";
 import type * as functions_meetingCalendar from "../functions/meetingCalendar.js";
+import type * as functions_folderNumbers from "../functions/folderNumbers.js";
 import type * as functions_meetingPreferences from "../functions/meetingPreferences.js";
 import type * as functions_agentTurnMarks from "../functions/agentTurnMarks.js";
 import type * as functions_agentTurns from "../functions/agentTurns.js";
@@ -583,6 +584,7 @@ declare const fullApi: ApiFromModules<{
   "functions/builtinModel": typeof functions_builtinModel;
   "functions/meetingSummary": typeof functions_meetingSummary;
   "functions/meetingCalendar": typeof functions_meetingCalendar;
+  "functions/folderNumbers": typeof functions_folderNumbers;
   "functions/meetingPreferences": typeof functions_meetingPreferences;
   "functions/agentTurnMarks": typeof functions_agentTurnMarks;
   "functions/agentTurns": typeof functions_agentTurns;
