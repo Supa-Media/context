@@ -342,8 +342,8 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  // Only pruning and signed-in reads consume this overlay. Writes already resolve moves inside their own lookup.
-  const movesLookup = args.operation.kind === "pruneIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
+  // Pruning, search projection and signed-in reads need the move overlay. Writes resolve their own moves.
+  const movesLookup = args.operation.kind === "pruneIndex" || args.operation.kind === "projectIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
     ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
 
   let credential: GatewayCredential | null;

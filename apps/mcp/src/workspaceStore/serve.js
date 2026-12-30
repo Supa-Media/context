@@ -673,6 +673,24 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
         }));
       }
+      case "ws.rows.indexKeys": {
+        // Service-only, like ws.rows.files. The projection has no member identity.
+        // Return only identities, never bodies or the permission rules themselves.
+        const { paths } = fields;
+        if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_READ_IDS ||
+            paths.some(path => typeof path !== "string" || !path || path.length > 1024)) {
+          throw new WorkspaceRowRefused("invalid projection paths");
+        }
+        return Response.json(await settledAnswer(store, () => {
+          if (rows.home() !== HOMES.OBJECT || rows.backfilledAt() === null) return { served: false };
+          return { served: true, rows: paths.map(path => {
+            const row = rows.byPath(path);
+            if (!row) return { path, found: false };
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+              key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
+          }) };
+        }));
+      }
       case "ws.rows.files":
         // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
         // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
