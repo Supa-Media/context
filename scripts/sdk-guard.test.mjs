@@ -233,7 +233,7 @@ test("invalid exact read requests do not send, and MCP never interprets a local 
   assert.throws(() => readNotes.call(send, { paths: [] }), TypeError);
   assert.throws(() => readNotes.call(send, { paths: Array(READ_MANY_PATHS + 1).fill(path) }), TypeError);
   assert.equal(readNotes.request({ paths: Array(READ_MANY_PATHS).fill(path) }).paths.length, READ_MANY_PATHS);
-  for (const bad of ["@other/a.md", "calendar:folder.md", "a.md#b.md", "a/"]) {
+  for (const bad of ["@other/a.md", "a.MD", "calendar:folder.md", "a.md#b.md", "a/"]) {
     assert.throws(() => readNote.mcp({ path: bad }), TypeError);
     assert.throws(() => readNotes.mcp({ paths: [bad] }), TypeError);
   }
