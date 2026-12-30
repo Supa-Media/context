@@ -806,6 +806,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * the note would be choosing which note vouches for the image.
    */
   loadImage(target: string): Promise<string | null>;
+  /** An online icon read is scoped to the addressed note, even during a side peek. */
+  loadNoteIcon?(note: string, leaf: string): Promise<string | null>;
 
   /** Store a pasted image, and answer with the key to embed or why not. */
   storeImage(image: {
