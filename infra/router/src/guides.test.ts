@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { LLMS_TEXT } from "./agentPrimer";
 import { GUIDE_PAGES } from "./guides";
 import { publicPageFor, publicPageResponse } from "./publicPages";
 import { route } from "./route";
@@ -27,6 +28,10 @@ describe("the guides", () => {
       ["/guides/mcp-configuration", "How to connect one set of notes to every AI tool you use"],
       ["/guides/zero-curation", "How to stop re-explaining your project to every AI"],
     ]);
+  });
+
+  it("are all in the index an agent reads", () => {
+    for (const { path } of GUIDE_PAGES) expect(LLMS_TEXT).toContain(`${path}.md)`);
   });
 
   it.each(["/guides/claude", "/guides/claude-code/x", "/guides/zero-curation/x", "/guides/zero-curation.md/"])(

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { privacyContent, termsContent } from '../apps/mobile/features/legal/content.ts';
+import { documents, render } from './build-public-privacy.mjs';
 
 const decode = text => text.replace(/&(amp|lt|gt|quot|#39);/g, (_, entity) => ({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"})[entity]);
 for (const [slug, content] of [['privacy', privacyContent], ['terms', termsContent]]) {
@@ -16,5 +17,12 @@ for (const [slug, content] of [['privacy', privacyContent], ['terms', termsConte
     assert.ok(html.includes(content.updated));
     assert.doesNotMatch(html, /<script|<iframe|<input/i);
     assert.doesNotMatch(html, /noindex/i);
+  });
+}
+
+for (const document of documents) {
+  test(`the public ${document.slug} page is what the generator writes now, bar and footer included`, async () => {
+    const html = await readFile(new URL(`../apps/mobile/public/legal/${document.slug}/index.html`, import.meta.url), 'utf8');
+    assert.equal(html, render(document), 'Run: node scripts/build-public-privacy.mjs');
   });
 }
