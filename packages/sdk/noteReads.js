@@ -1,5 +1,6 @@
 // Exact content reads are distinct from listing a folder's generated table.
 // The host supplies the signed-in transport and interprets gateway handoffs.
+import { isNotePath, takesExactOverride } from "../shared/src/fileKinds.cjs";
 import { normalizePath } from "../shared/src/texContract/notePath.cjs";
 
 function pathOf(value) {
@@ -26,7 +27,7 @@ function batch({ paths, plain = false }) {
 // MCP fetch ids can also name other workspaces, sections and tools. Only
 // plain Markdown addresses are equivalent on both transports.
 function markdown(path) {
-  if (normalizePath(path) !== path || !path.endsWith(".md") || /^@|[:#]/.test(path)) {
+  if (normalizePath(path) !== path || !isNotePath(path) || !takesExactOverride(path) || /^@|[:#]/.test(path)) {
     throw new TypeError("Expected a local Markdown note");
   }
   return path;

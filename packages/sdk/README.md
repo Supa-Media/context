@@ -89,6 +89,24 @@ input. The SDK selects the driver. The app shows partial text, commits final
 phrases to the active draft and waits for completion before sending.
 See [message dictation](../recordings/README.md#message-dictation).
 
+## Read a note by path
+
+Use the signed-in workspace transport for one note or a batch of up to 50 paths.
+The host handles grants, timeouts, response validation and explicit gateway handoffs.
+The operations keep no completed answers.
+
+```js
+import { readNote, readNotes } from "@context/sdk/operations"
+
+const opened = await readNote.call(send, { path: "team/plan.md" })
+const batch = await readNotes.call(send, { paths: ["team/a.md", "team/b.md"], plain: true })
+```
+
+Use `peek: true` for a preview or `background: true` for an edit without a read
+receipt. Choose only one. A batch with `plain: true` requests stored Markdown.
+For MCP, use `readNote.mcp({ path })` or `readNotes.mcp({ paths })` with local
+Markdown addresses. MCP uses its own read semantics and rejects app-only modes.
+
 ## Query a folder
 
 Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.

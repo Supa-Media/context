@@ -44,6 +44,10 @@ export interface GatewayNoteRead {
 
 /** `POST /files/read` on the gateway that serves `mcpEndpoint`, addressed to `slug` when known, or `null`. */
 export function noteReadUrl(mcpEndpoint: string, slug: string | null): string | null {
+  return readUrl(mcpEndpoint, slug, readNote.path);
+}
+
+function readUrl(mcpEndpoint: string, slug: string | null, route: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(mcpEndpoint);
@@ -52,7 +56,7 @@ export function noteReadUrl(mcpEndpoint: string, slug: string | null): string | 
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
   const named = typeof slug === "string" && /^[a-z0-9][a-z0-9-]*$/.test(slug) ? `/@${slug}` : "";
-  return `${parsed.origin}${named}${readNote.path}`;
+  return `${parsed.origin}${named}${route}`;
 }
 
 /** The gateway's answer, or `null` for a body this build cannot read. */
@@ -215,8 +219,7 @@ async function readOnce(options: SingleRead): Promise<GatewayNoteRead | null> {
 
 /** `POST /files/read-many` on the gateway that serves `mcpEndpoint`, addressed to `slug` when known, or `null`. */
 export function noteReadManyUrl(mcpEndpoint: string, slug: string | null): string | null {
-  const one = noteReadUrl(mcpEndpoint, slug);
-  return one === null ? null : one.slice(0, -readNote.path.length) + readNotes.path;
+  return readUrl(mcpEndpoint, slug, readNotes.path);
 }
 
 /** One path of a batch, in the shape `files.readNotes` answers (`BatchRead` in `lib/fileOps.ts`). */

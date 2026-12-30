@@ -36,7 +36,7 @@ beforeEach(() => {
   mockGrant.mockClear();
   mockLegacy.mockReset().mockResolvedValue(page);
   send.mockReset();
-  globalThis.fetch = send;
+  globalThis.fetch = send as unknown as typeof fetch;
   root = createRoot(document.createElement("div"));
 });
 afterEach(async () => {
@@ -81,4 +81,26 @@ test("a legacy workspace keeps all pages on its original store after explicit ha
   expect(await open()).toMatchObject({ kind: "ready", catalog: { skills: [{ title: "Hello" }] } });
   expect(send).toHaveBeenCalledTimes(1);
   expect(mockLegacy).toHaveBeenLastCalledWith({ workspaceId: "w", folder: "ai", subfolders: true, cursor: "older" });
+});
+
+test.each([401, 403, 503])("a gateway failure (%i) does not query another copy", async (status) => {
+  send.mockResolvedValue(response(status, {}));
+  expect((await open()).kind).toBe("failed");
+  expect(send).toHaveBeenCalledTimes(status === 401 ? 2 : 1);
+  expect(mockLegacy).not.toHaveBeenCalled();
+});
+
+test("a missing initial grant can use the existing authenticated reader", async () => {
+  mockGrant.mockRejectedValueOnce(new Error("grant unavailable"));
+  expect((await open()).kind).toBe("ready");
+  expect(send).not.toHaveBeenCalled();
+  expect(mockLegacy).toHaveBeenCalledTimes(1);
+});
+
+test("a long directory stays explicitly truncated at 40 pages", async () => {
+  let cursor = 0;
+  send.mockImplementation(async () => response(200, { ...page, cursor: String(++cursor) }));
+  expect(await open()).toMatchObject({ kind: "ready", truncated: true });
+  expect(send).toHaveBeenCalledTimes(40);
+  expect(mockLegacy).not.toHaveBeenCalled();
 });
