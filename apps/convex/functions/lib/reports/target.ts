@@ -9,7 +9,12 @@
  *  - a share: `shareStillStands`, the one predicate every share channel uses;
  *  - a grant (a note or folder shared with the caller by name, from a
  *    workspace they are not in): `outsiderGrantsFor`, the one @shared lists
- *    them with, so a grant the list would not show does not resolve;
+ *    them with, so a grant the list would not show does not resolve. A
+ *    stopped or persistently marked copy (`copyStale`) resolves no grant: this
+ *    runs in a mutation, which cannot ask the workspace object (`resolveGrant`
+ *    is an action), so it fails closed. Interim narrowing (SUPA-93): a valid
+ *    object-side grant cannot be reported or blocked by id until this reader
+ *    moves to the object;
  *  - an invitation: `invitationForCaller`, the one `acceptInvitation` uses;
  *  - a workspace note: the caller's own membership;
  *  - a public page: a share link through `shareStillStands`, or a website by
@@ -31,6 +36,7 @@ import { findName } from "../nameClaims";
 import { shareStillStands } from "../shares/standing";
 import { getMembership } from "../workspaceAuth";
 import { nodeAt } from "../nodes/paths";
+import { copyStale } from "../nodes/treeCopyStop";
 
 /**
  * Strings, not `v.id`, on purpose: a malformed id would otherwise fail the
@@ -93,6 +99,9 @@ export async function resolveReportTarget(
       if (target.noteId.length === 0 || target.noteId.length > MAX_TOKEN) return UNRESOLVED;
       const workspaceId = ctx.db.normalizeId("workspaces", target.workspaceId);
       if (workspaceId === null) return UNRESOLVED;
+      // Deliberate interim fail-closed narrowing (SUPA-93): this mutation cannot ask the workspace object, so a
+      // stopped (or marked stale) copy names no grant to report or block, even a valid object-side one.
+      if (await copyStale(ctx, workspaceId)) return UNRESOLVED;
       // Re-derived from the live rows, exactly as @shared lists it: a revoked grant, a member, a stranger and a
       // note id from another workspace are all the one UNRESOLVED.
       const grant = (await outsiderGrantsFor(ctx, userId)).find(
