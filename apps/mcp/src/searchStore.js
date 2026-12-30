@@ -1,6 +1,5 @@
 /**
  * `SearchStore` (`search:<workspaceId>`): one SQLite Durable Object per workspace for the search split
- * (SUPA-461 PR 2, design.md sections 2.2-2.5, rollout step 3 "SearchStore shadow").
  *
  * It keeps a full copy of the workspace's note text (chunked for notes over `NOTE_INLINE_BYTES`), a
  * copied-rules snapshot for candidate pre-filtering (R1), and the word, grep (trigram) and meaning index
@@ -9,9 +8,7 @@
  * pieces via `ws.search.read.piece`. It never decides who may see a result: every candidate it finds is
  * judged by `WorkspaceStore`'s `ws.search.authorize` before a page, a cursor or a count is built (B1/R1).
  *
- * Shadow only: every op answers `served: false, shadow: false` unless `CONTEXT_SEARCH_SPLIT_SHADOW` is on (off by default)
- * and `WorkspaceStore` keeps the outbox (`CONTEXT_SEARCH_OUTBOX = "on"`, off by default). Nothing routes a search
- * here; routing is PR 3, which brings its own feature flag.
+ * Shadow and live search use separate switches (SUPA-461). Erasure stays available with both off.
  *
  * The text copy follows `WorkspaceStore`'s rules: an encrypted body is never stored, indexed or matched, and a
  * trashed, erased, deleted or wiped note's text and index rows are removed.
@@ -627,12 +624,10 @@ export class SearchStore {
     return { served: true, stale, behind, missing, orphanIndexRows, encryptedWithText, clean: stale === 0 && behind === 0 && missing === 0 && orphanIndexRows === 0 && encryptedWithText === 0 };
   }
 
-  // ---------------------------------------------------------------- query
-
   /**
    * One shadow search (design.md R1/R2): take the outbox head when the request starts, catch up to it,
-   * refresh copied rules, pre-filter candidates BEFORE applying the 400 cap, then authorize in bounded
-   * rounds BEFORE cutting the page. Page, cursor and counts come only from authorized rows, and a capped
+   * refresh copied rules, pre-filter candidates BEFORE applying the 400 cap, then authorize the batch
+   * BEFORE cutting the page. Page, cursor and counts come only from authorized rows, and a capped
    * candidate list never answers as complete.
    */
   async shadow(workspaceId, fields) {

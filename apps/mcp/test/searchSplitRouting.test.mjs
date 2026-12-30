@@ -1,9 +1,4 @@
-// SUPA-461 PR 3: SearchStore routing for grep, word and meaning searches.
-// Covers: off-by-default routing flag and workspace list; routed grep/word/meaning served only after
-// ws.search.authorize before page/cursor/counts; hidden notes never returned, counted or allowed to crowd a page;
-// busy is never "no matches" and never a cursor naming a hidden note; save-then-search finds a new note; encrypted
-// notes counted, never quoted; meaning-only busy keeps word results; rollback answers busy instead of the gateway's
-// note-by-note/scan fallbacks; and routed grep never falls back note-by-note.
+// SUPA-461 search routing, permission checks, paging, rollback and parity.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -149,7 +144,6 @@ test("routing flags are off by default, cover named workspaces, and SearchStore 
   assert.equal(searchRollbackOn({}), false);
   assert.equal(searchRollbackOn({ CONTEXT_SEARCH_SPLIT_ROLLBACK: "on" }), true);
   assert.equal(searchShadowOn({ CONTEXT_SEARCH_SPLIT_SHADOW: "on", CONTEXT_SEARCH_OUTBOX: "on" }), true);
-  // Routing alone turns the outbox on and is served without setting CONTEXT_SEARCH_OUTBOX (review fix: M5).
   assert.equal(searchServeConfigured({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), true);
   assert.equal(searchStoreServing({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), true);
   assert.equal(searchOutboxMode({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), "on");
@@ -215,7 +209,6 @@ test("routed grep busy is never no matches and never a hidden cursor when author
   assert.deepEqual(answer.notes ?? [], []);
   assert.equal(answer.cursor, null);
 
-  // Bounded authorize rounds spent with no visible row: busy, never empty "no matches", never a hidden cursor.
   for (let n = 10; n < 460; n += 1) await w.addNote(n, { path: `shared/n-${String(n).padStart(3, "0")}.md`, body: "needle hidden" });
   w.search.workspace = async (workspaceId, op, fields) => {
     if (op === "ws.search.authorize") return { served: true, authorized: [], encrypted: [] };
