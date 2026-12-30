@@ -30,7 +30,7 @@ type WritesAndImagesDeps =
   & Pick<
     FileActionsValues,
     | "imageCache"
-    | "readNoteImageAction"
+    | "readNoteImage"
     | "readRemoteImageAction"
     | "readEmojiAction"
     | "storeNoteImageAction"
@@ -42,7 +42,7 @@ type WritesAndImagesDeps =
 
 export function useWritesAndImages(deps: WritesAndImagesDeps) {
   const {
-    editorRef, imageCache, readEmojiAction, readNoteImageAction, readRemoteImageAction, shownNotePath, storeNoteImageAction,
+    editorRef, imageCache, readEmojiAction, readNoteImage, readRemoteImageAction, shownNotePath, storeNoteImageAction,
     submitFormAction, workspaceId, writeNote,
   } = deps;
 
@@ -132,17 +132,16 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
           address. The server fetches it for a note this viewer can see that
           names it, and hands back bytes like any stored image.
         */
-        const read = isRemoteImageTarget(target)
-          ? await readRemoteImageAction({ workspaceId, notePath, url: target })
-          : await readNoteImageAction({ workspaceId, notePath, leaf: target });
-        const src = dataUrlFor(read.bytes, read.contentType);
-        imageCache.current.set(cacheKey, src);
+        const src = isRemoteImageTarget(target)
+          ? await readRemoteImageAction({ workspaceId, notePath, url: target }).then((read) => dataUrlFor(read.bytes, read.contentType))
+          : await readNoteImage(workspaceId, notePath, target);
+        if (src !== null) imageCache.current.set(cacheKey, src);
         return src;
       } catch {
         return null;
       }
     },
-    [workspaceId, readNoteImageAction, readRemoteImageAction, readEmojiAction],
+    [workspaceId, readNoteImage, readRemoteImageAction, readEmojiAction],
   );
 
   /**
