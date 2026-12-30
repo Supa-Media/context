@@ -74,7 +74,7 @@ pub(super) fn serve(http: Server, mut socket: WebSocket<TcpStream>, session: Ses
             deny(req, 401);
             continue;
         };
-        let allowed = || session.lock().unwrap().as_ref() == Some(&grant);
+        let allowed = || session.allowed(crate::ACTOR, &grant);
         if !allowed() {
             deny(req, 403);
             continue;

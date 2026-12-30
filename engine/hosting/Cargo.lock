@@ -80,11 +80,11 @@ dependencies = [
 name = "context-host-preview"
 version = "0.1.0"
 dependencies = [
- "context-engine",
  "serde_json",
  "tiny_http",
  "tungstenite",
  "uuid",
+ "workspace-host",
 ]
 
 [[package]]
@@ -694,6 +694,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "workspace-host"
+version = "0.1.0"
+dependencies = [
+ "context-engine",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

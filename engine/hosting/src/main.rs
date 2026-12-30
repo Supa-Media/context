@@ -1,46 +1,33 @@
 //! Local relay for exercising the device host without a cloud registration.
 //! The host opens the only database handle, read-only, and dials out.
 mod relay;
-use context_engine::Role;
-use context_engine::{Command, Engine, Error};
-use serde_json::{json, Value};
 use std::{
     io::{self, BufRead},
     net::{TcpListener, TcpStream},
-    sync::{Arc, Mutex},
     thread,
 };
 use tungstenite::{Message, WebSocket};
 use uuid::Uuid;
+use workspace_host::{Consent as Session, Host, Request};
 
-type Session = Arc<Mutex<Option<String>>>;
+// Synthetic identities are confined to this in-process relay.
+const ACTOR: &str = "local-reader";
+const MACHINE: &str = "local-machine";
+const WORKSPACE: &str = "local-workspace";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-fn read(engine: &mut Engine, input: &str) -> (u16, Value) {
-    let Ok(command) = serde_json::from_str::<Command>(input) else {
-        return (400, Value::Null);
-    };
-    match command {
-        Command::List { .. } | Command::Read { .. } => (),
-        Command::Query { ref text, .. } if text.as_ref().is_some_and(|s| !s.trim().is_empty()) => {}
-        _ => return (403, Value::Null),
-    }
-    match engine.execute(Role::Guest, command) {
-        Ok(value) => (200, json!({"result":value})),
-        Err(Error::NotFound | Error::Forbidden) => (404, Value::Null),
-        Err(_) => (400, Value::Null),
-    }
-}
-
-fn host(mut socket: WebSocket<TcpStream>, mut engine: Engine, session: Session) -> Result<()> {
+fn host(mut socket: WebSocket<TcpStream>, mut engine: Host, session: Session) -> Result<()> {
     while let Message::Text(frame) = socket.read()? {
         let (grant, body) = frame.split_once('\n').ok_or("invalid request")?;
-        let allowed = || session.lock().unwrap().as_deref() == Some(grant);
-        let (status, data) = if allowed() {
-            read(&mut engine, body)
-        } else {
-            (403, Value::Null)
-        };
+        let allowed = || session.allowed(ACTOR, grant);
+        let (status, data) = engine.handle(Request {
+            request_id: &Uuid::new_v4().to_string(),
+            actor: ACTOR,
+            machine: MACHINE,
+            workspace: WORKSPACE,
+            grant,
+            command: body,
+        });
         let response = serde_json::to_string(&data)?;
         let reply = if !allowed() {
             "403\nnull".into()
@@ -58,8 +45,7 @@ fn run() -> Result<()> {
     let path = std::env::args_os()
         .nth(1)
         .ok_or("pass a trusted workspace directory")?;
-    let engine = Engine::open_read_only(path)?;
-    let session = Session::default();
+    let (engine, session) = Host::open(path, MACHINE, WORKSPACE)?;
     // Both ends live in this test process. Pin the exact local peer before
     // upgrading and close the ephemeral pairing listener immediately.
     let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -84,12 +70,11 @@ fn run() -> Result<()> {
     for line in io::stdin().lock().lines() {
         match line?.trim() {
             "on" => {
-                let code = Uuid::new_v4().simple().to_string();
-                *session.lock().unwrap() = Some(code.clone());
+                let code = session.approve(ACTOR).ok_or("host disconnected")?;
                 println!("Reader code {code}");
             }
             "off" => {
-                *session.lock().unwrap() = None;
+                session.revoke();
                 println!("Off");
             }
             "quit" => break,
