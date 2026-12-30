@@ -230,10 +230,10 @@ guest pass door needs a live Tex guest chat and a real number, so
 
 ### Starter notes, live
 
-**Actions → Starter notes (staging)** checks SUPA-205's three starter notes. With
+**Actions → Starter notes (staging)** checks SUPA-205's starter notes. With
 real mail on the same inbox, it makes a web sign-up (first touch `/`) and a Tex
 sign-up (first touch `/texts`, channel `tex`), lays each out as the welcome
-screens do, and reads the root: each has "What I'm working on", "People" and
+screens do, and reads the root: each has "Start here", "What I'm working on", "People" and
 "Ask Tex" in its own approved words. It then saves the Tex sign-up's `tex/about.md`
 through the gateway's `write` tool with stand-in lines of every source: only the
 person's own (`you said so`, `from your texts`) may fill the starters. After an

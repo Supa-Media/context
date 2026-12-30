@@ -1,10 +1,11 @@
 "use strict";
 
 /**
- * The three starter notes a new personal workspace opens with, behind the `notes.starter-notes` flag
- * (SUPA-205; brief: @supa projects/context-starter-notes/brief.md).
+ * The starter notes a new personal workspace opens with (SUPA-205; brief: @supa
+ * projects/context-starter-notes/brief.md): "Start here", which says what the space and its five folders are for
+ * (asked for by Dev2, 2026-12-29), and the three to write in.
  *
- * The words are Sayo's, approved 2026-12-09 1:26 PM ET: change none of them here without a new yes.
+ * The three's words are Sayo's, approved 2026-12-09 1:26 PM ET: change none of them here without a new yes.
  * A web sign-up gets the plain three; a Tex sign-up gets the same three in Tex's words, and the gateway fills
  * "What I'm working on" and "People" from that person's own about note once Tex has one (`fillStarter`).
  *
@@ -25,12 +26,14 @@ const STARTER_FLAG = "notes.starter-notes";
 const STARTER_KEY = "starter";
 const STARTER_KINDS = Object.freeze(["web", "tex"]);
 
+const WELCOME = "Start here";
 const WORK = "What I'm working on";
 const PEOPLE = "People";
 const ASK = "Ask Tex";
 
-/** The three, in the order the file list shows them. `path` is the note's key at the workspace's root. */
+/** In the order they are laid down. `path` is the note's key at the workspace's root. */
 const STARTERS = Object.freeze([
+  Object.freeze({ id: "welcome", title: WELCOME, path: `${WELCOME}.md` }),
   Object.freeze({ id: "work", title: WORK, path: `${WORK}.md` }),
   Object.freeze({ id: "people", title: PEOPLE, path: `${PEOPLE}.md` }),
   Object.freeze({ id: "ask", title: ASK, path: `${ASK}.md` }),
@@ -38,15 +41,39 @@ const STARTERS = Object.freeze([
 
 /** The status line under each starter's title. */
 const STATUS = Object.freeze({
-  web: Object.freeze({ work: "Starter note", people: "Starter note", ask: "Starter note" }),
+  web: Object.freeze({ welcome: "Starter note", work: "Starter note", people: "Starter note", ask: "Starter note" }),
   tex: Object.freeze({
+    welcome: "Starter note",
     work: "Starter note · from your chats with Tex",
     people: "Starter note · from your chats with Tex",
     ask: "Starter note",
   }),
 });
 
-/** Each starter's first line, exactly as approved. Links name the other starters by title. */
+/**
+ * "Start here", the same for every sign-up. It names the five standard folders as the sidebar draws them, so it is
+ * laid only beside that layout (`starterFiles`). Short on purpose: a new person reads it once and trashes it.
+ */
+const WELCOME_BODY = `This is your space for notes: what you are working on, the people you know, and anything you want to remember. The AI apps you connect can read it, so you don't have to explain yourself each time. Notes are private until you share them.
+
+## Your folders
+
+- **Inbox**: anything new you haven't sorted yet.
+- **Projects**: work with an end, like a trip or a launch.
+- **Areas**: things you keep up, like health, family or money.
+- **Resources**: things to look up later, like recipes or guides.
+- **Archive**: what you've finished.
+
+## Where to begin
+
+Make a note with what is on your plate this week, one line each. Then ask Tex about it.
+
+## When you're done
+
+This note is only here to help you start. Edit it or move it to trash any time.
+`;
+
+/** The first line of each of the three, exactly as approved. Links name the other starters by title. */
 const FIRST_LINE = Object.freeze({
   web: Object.freeze({
     work: "Put what is on your plate this week here, one line each. Tex reads this note when you ask it something.",
@@ -91,6 +118,7 @@ function cleanItem(text) {
  */
 function renderStarter(id, kind, items = []) {
   if (!STARTER_KINDS.includes(kind)) throw new Error(`unknown starter kind: ${kind}`);
+  if (id === "welcome") return `${frontMatter(kind)}${WELCOME_BODY}`;
   const first = FIRST_LINE[kind][id];
   if (first === undefined) throw new Error(`unknown starter: ${id}`);
   const lines = items.map(cleanItem).filter((line) => line !== "").slice(0, MAX_FILL_LINES);
@@ -100,9 +128,12 @@ function renderStarter(id, kind, items = []) {
   return `${frontMatter(kind)}${body.join("\n").replace(/\n+$/, "")}\n`;
 }
 
-/** All three for a sign-up kind, with no facts: what a new workspace is laid out with. */
-function starterFiles(kind) {
-  return STARTERS.map((starter) => ({ key: starter.path, body: renderStarter(starter.id, kind) }));
+/**
+ * Every starter for a sign-up kind, with no facts: what a new workspace is laid out with. A layout of the person's
+ * own folders gets no "Start here", which would describe folders that are not there.
+ */
+function starterFiles(kind, { standardFolders }) {
+  return STARTERS.filter((starter) => standardFolders || starter.id !== "welcome").map((starter) => ({ key: starter.path, body: renderStarter(starter.id, kind) }));
 }
 
 /** The starter kind a note's text carries in its front matter (`web` or `tex`), or null for any other note. Any line ends. */
@@ -117,7 +148,7 @@ function starterKindOf(raw) {
   return kind !== undefined && STARTER_KINDS.includes(kind) ? kind : null;
 }
 
-/** Which starter `path` is (`work`, `people`, `ask`), or null. Only the root paths count. */
+/** Which starter `path` is (`welcome`, `work`, `people`, `ask`), or null. Only the root paths count. */
 function starterIdOf(path) {
   return STARTERS.find((starter) => starter.path === path)?.id ?? null;
 }

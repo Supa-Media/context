@@ -1,11 +1,11 @@
 /**
- * The three starter notes on a fresh workspace (SUPA-205), live against staging with real mail.
+ * The starter notes on a fresh workspace (SUPA-205), live against staging with real mail.
  *
  * Runs from `.github/workflows/starter-notes-staging.yml`. Staging lays the starters for every fresh sign-up
  * (`lib/workspaces/starters.ts`), so two new accounts made through real mailed codes, each laid out the way the
  * welcome screens do it (createWorkspace, startFreeManaged, applyStructure para), must hold:
- *  1. a web sign-up (first touch `/`): "What I'm working on", "People" and "Ask Tex" at the root, in the web words;
- *  2. a Tex sign-up (first touch `/texts`, channel `tex`): the same three in Tex's words; then, after an about-note
+ *  1. a web sign-up (first touch `/`): "Start here", "What I'm working on", "People" and "Ask Tex" at the root, in the web words;
+ *  2. a Tex sign-up (first touch `/texts`, channel `tex`): the same notes, the three in Tex's words; then, after an about-note
  *     save through the gateway's `write` tool (the path Tex saves it by), "What I'm working on" and "People" hold
  *     only the lines marked as the person's own words (you said so, from your texts), nothing Tex noticed and
  *     nothing somebody else said;
