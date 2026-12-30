@@ -412,18 +412,12 @@ function mergeLateWords(since: string, shown: string, incoming: string): string 
       }
       continue;
     }
-    // Both edited the same word. Keep changes on separate letters of that word together, e.g.
-    // old -> new and old -> older become newer. Conflicting whole words stay separate.
+    // At this point neither version contains the other. If both rewrote the same
+    // word, keep the two whole alternatives. Splicing their letters could invent
+    // a third word or number (e.g. two edits of 1 to 10 and 15 became 105).
     const peer = hunks.find((h) => h.from === a && h.to === b);
-    const original = since.slice(a, b);
-    if (peer && /^\S+$/.test(original) && /^\S+$/.test(typed) && /^\S+$/.test(peer.text)) {
-      const local = textEdits(original, typed);
-      const remote = textEdits(original, peer.text);
-      const removed = (edits: typeof local) => edits.some((edit) => edit.kind === "delete");
-      const result = removed(local) && removed(remote)
-        ? typed + " " + peer.text
-        : mergeTyping(original, remote, local, true).text;
-      add(peer.mappedStart, peer.text.length, result);
+    if (peer && /^\S+$/.test(since.slice(a, b)) && /^\S+$/.test(typed) && /^\S+$/.test(peer.text)) {
+      add(peer.mappedStart, 0, typed + " ");
       continue;
     }
     const overlaps = hunks.some((h) => h.from < b && h.to > a && !(h.from === a && h.to === a));

@@ -32,10 +32,18 @@ describe("edits to words already handed to the room", () => {
     expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call new big office\n");
   });
 
-  test("concurrent changes to different parts of a word both survive", () => {
-    const agreed = "call old office\n";
-    const incoming = "call older office\n";
-    const shown = "call new office\n";
-    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call newer office\n");
+  test.each([
+    ["1", "10", "15"],
+    ["1", "15", "10"],
+    ["old", "oldest", "older"],
+    ["old", "new", "older"],
+    ["cat", "cart", "cast"],
+    ["5", "15", "50"],
+    ["β", "αβ", "γβ"],
+  ])("competing edits to %s retain both complete variants %s and %s", (before, local, peer) => {
+    const agreed = `value ${before} here\n`;
+    const shown = `value ${local} here\n`;
+    const incoming = `value ${peer} here\n`;
+    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe(`value ${local} ${peer} here\n`);
   });
 });
