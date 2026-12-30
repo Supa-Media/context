@@ -152,3 +152,56 @@ describe("the app's store and the id switch", () => {
     expect(store.bytesOf(storageKey!)).toBeNull();
   });
 });
+
+describe("the console's parallel reads", () => {
+  function fixture(failPath?: string) {
+    const batches: string[][] = [];
+    const ctx = {
+      runQuery: async (_fn: unknown, { paths }: { paths: string[] }) => {
+        batches.push(paths);
+        if (failPath && paths.includes(failPath)) throw new Error("lookup failed");
+        return {
+          keyed: true,
+          notes: paths.filter((path) => path.endsWith(".md")).map((path) => ({ path })),
+          texHomes: paths.filter((path) => path === "__proto__").map((path) => ({ path, owner: "tex" })),
+        };
+      },
+    } as unknown as ActionCtx;
+    return { batches, ...consoleIdLayoutHooks(ctx, "test" as Id<"workspaces">) };
+  }
+
+  test("parallel paths share one query, each reader sees only its own answer, and a later read starts fresh", async () => {
+    const { batches, lookupRead, lookup } = fixture();
+    const a = lookupRead(["a.md"]);
+    const home = lookupRead(["__proto__"]);
+    const again = lookupRead(["a.md"]);
+    const missing = lookupRead(["missing"]);
+    await Promise.resolve();
+    const later = lookupRead(["a.md"]);
+    const writeProbe = lookup(["a.md"]);
+    const note = { keyed: true, notes: { "a.md": { path: "a.md" } }, texHomes: {} };
+    expect(await Promise.all([a, home, again, missing, later, writeProbe])).toEqual([
+      note,
+      { keyed: true, notes: {}, texHomes: { ["__proto__"]: "tex" } },
+      note,
+      { keyed: true, notes: {}, texHomes: {} },
+      note,
+      note,
+    ]);
+    expect(batches).toEqual([["a.md", "__proto__", "missing"], ["a.md"], ["a.md"]]);
+  });
+
+  test("a failed path still throws, without refusing its siblings", async () => {
+    const { lookupRead } = fixture("bad.md");
+    await Promise.all([
+      expect(lookupRead(["bad.md"])).rejects.toThrow("lookup failed"),
+      expect(lookupRead(["good.md"])).resolves.toMatchObject({ notes: { "good.md": { path: "good.md" } } }),
+    ]);
+  });
+
+  test("fan-out is bounded per query", async () => {
+    const { batches, lookupRead } = fixture();
+    await Promise.all(Array.from({ length: 65 }, (_, i) => lookupRead([i + ".md"])));
+    expect(batches.map((batch) => batch.length)).toEqual([32, 32, 1]);
+  });
+});
