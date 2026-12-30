@@ -251,6 +251,7 @@ const { StyleSheet, View } = require("react-native") as {
 };
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
 const { ErrorScreen } = require("../features/app/ErrorBoundary") as typeof import("../features/app/ErrorBoundary");
+const { SharedEntryContext } = require("../features/console/shared/SharedInboxHost") as typeof import("../features/console/shared/SharedInboxHost");
 const { SharedPane } = require("../features/console/shared/SharedPane") as typeof import("../features/console/shared/SharedPane");
 const { SharedSidebar } = require("../features/console/shared/SharedSidebar") as typeof import("../features/console/shared/SharedSidebar");
 const { SharedGrantView } = require("../features/console/shared/SharedGrantView") as typeof import("../features/console/shared/SharedGrantView");
@@ -348,7 +349,13 @@ async function board(
 ): Promise<void> {
   for (const viewport of VIEWPORTS) {
     Object.assign(mockShots, fakeDefaults(), fake);
-    await mount(node(viewport), viewport);
+    const value = {
+      unseen: 0,
+      items: mockShots.items instanceof Error ? undefined : mockShots.items as never,
+      seenAt: mockShots.seenAt,
+      onRetry: mockShots.items instanceof Error ? () => {} : undefined,
+    };
+    await mount(createElement(SharedEntryContext.Provider, { value }, node(viewport)), viewport);
     await act(async () => {});
     write(`${name}-${viewport.name}`, viewport.width, viewport.height);
     await act(async () => root!.unmount());

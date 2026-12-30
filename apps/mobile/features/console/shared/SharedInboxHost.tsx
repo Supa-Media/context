@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { createContext, useEffect, type Dispatch, type SetStateAction } from "react";
 
 import { unseenCount, type SharedItem } from "./sharedInbox";
 import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
@@ -13,7 +13,11 @@ export interface SharedEntry {
   items?: SharedItem[];
   /** `null` = never opened, `undefined` = loading. */
   seenAt?: number | null;
+  onRetry?: () => void;
 }
+
+/** The page reads the same snapshot as the sidebar. Actions run once per hook instance. */
+export const SharedEntryContext = createContext<SharedEntry>({ unseen: 0 });
 
 /**
  * The part of @shared's menu row that talks to the server, mounted only while
@@ -22,12 +26,14 @@ export interface SharedEntry {
  * request to the control plane, and a hook cannot be skipped conditionally.
  * It draws nothing and reports the row's dot upward.
  */
-export function SharedInboxHost({ onEntry }: { onEntry: (entry: SharedEntry) => void }) {
-  const { items, listed } = useSharedWithMe();
+export function SharedInboxHost({ onEntry }: { onEntry: Dispatch<SetStateAction<SharedEntry>> }) {
+  const { items, listed, failed, retry } = useSharedWithMe();
   const seenAt = useSharedSeenAt();
   const unseen = unseenCount(listed, seenAt);
   useEffect(() => {
-    onEntry({ unseen, items, seenAt });
-  }, [unseen, items, seenAt, onEntry]);
+    onEntry({ unseen, items, seenAt, onRetry: failed ? retry : undefined });
+  }, [unseen, items, seenAt, failed, retry, onEntry]);
+  // Keep the menu dot when closed, but never mount a new page with old rows or mark them seen.
+  useEffect(() => () => onEntry(({ unseen }) => ({ unseen })), [onEntry]);
   return null;
 }

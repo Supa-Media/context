@@ -114,3 +114,14 @@ test("only owned personal contexts subscribe to Google connections", () => {
   expect(spec["google:mine"].args).toEqual({ workspaceId: mine.workspaceId });
   expect(perWorkspaceQueries([{ ...mine, role: "editor" }])["google:mine"]).toBeUndefined();
 });
+
+test("ordinary browsing skips every workspace grant list and keeps the other subscriptions", () => {
+  const workspaces = ["personal", "shared"].map(kind => ({
+    workspaceId: kind as WorkspaceSummary["workspaceId"], slug: kind, displayName: kind, kind, role: "owner",
+  }));
+  const browsing = perWorkspaceQueries(workspaces, false);
+  expect(Object.keys(browsing).sort()).toEqual(["google:personal", "storage:personal", "storage:shared"]);
+  const settings = perWorkspaceQueries(workspaces, true);
+  expect(settings["grants:shared"].args).toEqual({ workspaceId: "shared", activeOnly: true });
+  expect(settings["grants:personal"].args).toEqual({ workspaceId: "personal", activeOnly: true });
+});
