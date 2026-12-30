@@ -4,7 +4,7 @@ import type { RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
 import { INTERRUPTED, MIC_REVOKED } from "./messages";
 import type { Chunks } from "./chunks";
-import type { Device } from "./device";
+import type { Device } from "@context/recordings/expo/device";
 import type { Rotation } from "./rotation";
 
 /** How often an interrupted session tries to get the microphone back. */

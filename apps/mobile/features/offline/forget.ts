@@ -307,7 +307,7 @@ async function clearEverything(): Promise<ForgetResult> {
     recorder or a drain still running writes nothing back behind it, and what it
     answers is a re-count, not a hope.
   */
-  const audio = forgetSpooledAudio();
+  const audio = await forgetSpooledAudio();
   try {
     // Through the mail store, which also holds what the device had no room for.
     const store = everyCopy(openMailStore());
@@ -340,7 +340,9 @@ async function clearEverything(): Promise<ForgetResult> {
       it did not, and the header was right. Cleared and verified explicitly,
       like the page above, rather than trusted to `ownedKeys`.
     */
-    await forgetAllMeetings(store);
+    // A mail write can fall back to RAM. A native queue handle must stay
+    // durable until confirmed deletion, and a failed read must be visible.
+    await forgetAllMeetings(everyCopy(openStore()));
     /*
       And the agent-setup guide's record, for the first of those two reasons.
 

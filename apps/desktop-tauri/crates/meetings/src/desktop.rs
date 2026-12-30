@@ -413,7 +413,11 @@ impl CaptureService for Meetings {
                 .map(|session| session.title)
                 .or_else(|| seen.and_then(|seen| seen.result.suggested_title)),
             degraded,
-            detection_enabled: self.settings.get().detection_enabled,
+            detection_enabled: if cfg!(target_os = "macos") {
+                self.settings.get().watch_calls()
+            } else {
+                self.settings.get().detection_enabled
+            },
         }
     }
 
@@ -424,7 +428,13 @@ impl CaptureService for Meetings {
     async fn set_detection_enabled(&self, enabled: bool) -> Answer<()> {
         // The recorder hears about it from the settings.
         self.settings
-            .update(|settings| settings.detection_enabled = enabled)
+            .update(|settings| {
+                if cfg!(target_os = "macos") {
+                    settings.set_watch_calls(enabled);
+                } else {
+                    settings.detection_enabled = enabled;
+                }
+            })
             .map_err(|_| "That choice could not be saved on this computer.".into())
     }
 }

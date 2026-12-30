@@ -117,8 +117,6 @@ export {
   the rule into a preference.
 */
 export {
-  audioRecorder,
-  createRecorder,
   createRecorderFor,
   fakeRecorder,
   fakeSegment,

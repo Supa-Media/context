@@ -564,7 +564,7 @@ mod tests {
             let set: Vec<_> = cmd.as_std().get_envs().collect();
             assert_eq!(set.len(), 1);
             assert_eq!(set[0].0.to_str(), Some(environment::BOT_LEAVE_FULL_RUNS));
-            let want = if given == Some("1") { "1" } else { "0" };
+            let want = if given == Some("0") { "0" } else { "1" };
             assert_eq!(set[0].1.and_then(|value| value.to_str()), Some(want));
         }
     }

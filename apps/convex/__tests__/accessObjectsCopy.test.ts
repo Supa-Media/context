@@ -230,6 +230,13 @@ describe("pure helpers", () => {
 describe("compareTables", () => {
   const expected = (members: unknown[]): Expected => ({ tables: { members, invites: [] }, skipped: 0 });
 
+  test("a partial source cannot authorize a switch even with equal digests", async () => {
+    const { door } = fakeDoor({ members: [], invites: [] });
+    const read = async () => ({ ...expected([]), skipped: 1 });
+    const results = await compareTables("workspace", read, door, { recheckMs: 0, wait: vi.fn() });
+    expect(results.every((table) => !table.match)).toBe(true);
+  });
+
   test("equal rows: every table matches and the wait is never called", async () => {
     const rows = [memberRow("u1"), memberRow("u2")];
     const { door } = fakeDoor({ members: rows, invites: [] });

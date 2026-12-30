@@ -56,7 +56,12 @@ export async function handleAppTimings(request, env, session) {
   if (!PLATFORMS.has(body?.platform) || !Array.isArray(body.timings) || body.timings.length > MAX_TIMINGS) return json({ error: "invalid_request" }, 400);
   const points = body.timings.map((timing) => timingPoint(timing, body.platform)).filter((point) => point !== null);
   try {
-    if (typeof env?.CALL_COUNTS?.writeDataPoint === "function") for (const point of points) env.CALL_COUNTS.writeDataPoint(point);
+    if (typeof env?.CALL_COUNTS?.writeDataPoint === "function") for (const point of points) {
+      // The receiving gateway release, never a value from the client.
+      const version = env.CF_VERSION_METADATA?.id;
+      if (typeof version === "string" && /^[a-f0-9-]{36}$/.test(version)) point.blobs.push(version);
+      env.CALL_COUNTS.writeDataPoint(point);
+    }
   } catch {
     // Logging a timing never fails anything.
   }

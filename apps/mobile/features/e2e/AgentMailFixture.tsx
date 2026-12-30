@@ -44,6 +44,8 @@ export function AgentMailFixture({ at }: { at?: string }) {
   return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }
 
+/** `&slow=1` with `at=files`: a file never finishes going up. */
+const SLOW = typeof location !== "undefined" && new URLSearchParams(location.search).get("slow") === "1";
 const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
 const groupsMail = () => fakeMail({ threads: GROUP_THREADS, named: GROUP_PEOPLE, directs: GROUP_DIRECTS, groups: FAKE_GROUPS });
@@ -83,7 +85,7 @@ function OnePage({ at }: { at?: string }) {
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}), ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}), ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: SLOW ? 600_000 : 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>

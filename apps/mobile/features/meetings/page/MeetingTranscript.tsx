@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useWindowDimensions, Pressable, StyleSheet, View } from "react-native";
 
+import { densityFor } from "../../app/density";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
-import { fonts, layout, space, touchType } from "../../design/tokens";
+import { fonts, layout, space, pointerType, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useMeetingPreview } from "../capture";
 import { clock, duration } from "../format";
 import { transcriptIncompleteLine } from "../keptAudio";
 import type { MeetingRecord } from "../record";
@@ -21,22 +23,27 @@ export function MeetingTranscript({ record, live }: { record: MeetingRecord; liv
   const snapshot = useMeetingsSnapshot();
   const [open, setOpen] = useState(false);
   const segments = record.session.transcript;
+  const preview = useMeetingPreview(live ? record.session.id : "");
   // Sound still on this device means these words are not the whole meeting yet.
   const incomplete = transcriptIncompleteLine(snapshot.audio[record.session.id]);
+  const wide = densityFor(useWindowDimensions().width) !== "compact";
   const offset = record.continues?.offsetMs ?? 0;
+  const latest = segments.reduce((end, segment) => Math.max(end, segment.endMs), 0);
+  const progress = preview ? "Transcribing…" : snapshot.audio[record.session.id]?.waiting ? (snapshot.offline ? "Waiting for connection" : "Transcribing…") :
+    segments.length === 0 ? (snapshot.captureError ? "No transcript yet" : "Waiting for speech") : `Through ${clock(offset + latest)}`;
   return (
     <View style={styles.wrap}>
       <Pressable
         onPress={() => setOpen((was) => !was)}
         role="button"
-        accessibilityLabel={open ? "Hide the transcript" : "Show the transcript"}
+        accessibilityLabel={`${open ? "Hide" : "Show"} the transcript${live ? `, ${progress}` : ""}`}
         aria-expanded={open}
         style={({ pressed }) => [styles.head, pressed && styles.pressed]}
         testID="meeting-transcript-toggle"
       >
         <Icon name={open ? "chevronDown" : "chevronRight"} size={16} color={useColors().text} />
-        <Text style={styles.name}>Transcript</Text>
-        <Text style={styles.quiet}>{live ? "So far" : duration(recordedSoFarMs(record))}</Text>
+        <Text style={[styles.name, wide && styles.nameWide]}>Transcript</Text>
+        <Text style={styles.quiet}>{live ? progress : duration(recordedSoFarMs(record))}</Text>
       </Pressable>
       {!open ? null : (
         <View style={styles.turns} testID="meeting-transcript">
@@ -45,8 +52,8 @@ export function MeetingTranscript({ record, live }: { record: MeetingRecord; liv
               {incomplete}
             </Text>
           )}
-          {segments.length === 0 && incomplete === null ? (
-            <Text style={styles.quiet}>{live ? "Nothing said yet." : "Nothing was transcribed for this meeting."}</Text>
+          {segments.length === 0 && !preview && incomplete === null ? (
+            <Text style={styles.quiet}>{live ? "No transcript yet." : "Nothing was transcribed for this meeting."}</Text>
           ) : null}
           {segments.map((segment) => (
             <View key={segment.id}>
@@ -54,9 +61,10 @@ export function MeetingTranscript({ record, live }: { record: MeetingRecord; liv
                 {segment.speaker === null ? null : <Text style={styles.who}>{`${segment.speaker}  `}</Text>}
                 {clock(offset + segment.startMs)}
               </Text>
-              <Text style={styles.words}>{segment.text}</Text>
+              <Text style={[styles.words, wide && styles.wordsWide]}>{segment.text}</Text>
             </View>
           ))}
+          {preview ? <Text style={[styles.words, wide && styles.wordsWide, styles.preview]} testID="meeting-transcript-preview">{preview}</Text> : null}
         </View>
       )}
     </View>
@@ -69,6 +77,9 @@ const makeStyles = (colors: Colors) =>
     head: { minHeight: layout.minTouchTarget + space.x2, flexDirection: "row", alignItems: "center", gap: 10 },
     pressed: { opacity: 0.6 },
     name: { flex: 1, fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 22, fontWeight: "600", color: colors.text },
+    nameWide: { fontSize: pointerType.ui },
+    preview: { color: colors.muted },
+    wordsWide: { fontSize: pointerType.body, lineHeight: 24 },
     quiet: { fontFamily: fonts.body, fontSize: layout.phoneRowMeta, lineHeight: 20, fontVariant: ["tabular-nums"], color: colors.muted },
     who: { fontFamily: fonts.body, fontSize: layout.phoneRowMeta, fontWeight: "600", color: colors.text },
     turns: { gap: space.x4, paddingTop: space.x1, paddingBottom: space.x4 },

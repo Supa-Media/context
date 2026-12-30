@@ -17,11 +17,9 @@
 # rather than falling back to this one. Until that variable is pointed here,
 # production is deployed by hand — and this is the config a self-hoster runs
 # `wrangler deploy` against.
-
 name = "context-mcp"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
-
 # Run beside the workspace objects (placed `enam`) and the control plane, not at the caller's edge (decided by the
 # owner, 2026-11-04; docs/decisions/gateway-protocol/gateway-placement.md). A note read makes about four trips to
 # its workspace object, each 25 to 60 ms from the edge and a few ms from here. Staging inherits it.
@@ -61,6 +59,8 @@ CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
+# SUPA-316: status.healthV1 (allowlist runner 0.3.4 only); unset/anything else off; clear for rollback
+CONTEXT_HEALTH_REPORTING = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
 # The workspaces the bots' GitHub App is for (docs/bot-github-app.md): the SHA-256 of each one's id, split on commas.
@@ -831,6 +831,8 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+# Preview QA only (docs/decisions/data-and-metrics/usage-source.md): the usage source names the seeded fixture workspace Lumio (alpha owner, fixture data only), never `supa`.
+USAGE_WORKSPACE = "lumio"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
@@ -842,9 +844,7 @@ CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
-# Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
-# the preview's Tex Worker, as staging's do. Browser Use is left off: a
-# preview does not spend a paid outside browser.
+# Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in the preview's Tex Worker, as staging's do. Browser Use is left off: a preview does not spend a paid outside browser.
 SIMULATOR = "on"
 SHARING_JUDGE = "on"
 HANDBACK_JUDGE = "on"

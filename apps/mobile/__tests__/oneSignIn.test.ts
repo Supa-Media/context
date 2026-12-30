@@ -405,7 +405,23 @@ describe("where it lands", () => {
       displayName: "nora-q",
       kind: "personal",
     });
-    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/authorize?request_id=abc");
+    // The new workspace has nowhere to keep notes: the first run's storage step comes first, then the link.
+    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new&next=%2Fauthorize%3Frequest_id%3Dabc");
+  });
+
+  test("a new name goes through setup before Tex, even when the list shows the workspace first", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    mockAnswers.set(WORKSPACES, []);
+    const view = mount(LoginGate);
+    await view.type("login-contact", "nora@example.com");
+    await view.press("login-submit");
+    mockAuthenticated = true;
+    await view.type("login-code", "123456");
+    expect(view.byId("one-sign-in-name")).not.toBeNull();
+    mockAnswers.set(WORKSPACES, HAS_HANDLE);
+    await act(async () => view.rerender());
+    expect((landAfterSignIn as jest.Mock).mock.calls).toHaveLength(1);
+    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new");
   });
 });
 

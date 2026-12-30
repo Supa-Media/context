@@ -32,6 +32,7 @@ import { runSummaryChecks } from "./summary.test.mjs";
 import { runTranscriptChecks } from "./transcript.test.mjs";
 
 import * as index from "../src/index.js";
+import * as recordingSDK from "../../recordings/index.js";
 import { readFileSync } from "node:fs";
 
 import {
@@ -247,6 +248,11 @@ for (const [property, exported] of [
 check("isMeetingId refuses the ambiguous letters", !isMeetingId(`mtg_${"i".repeat(20)}`) && !isMeetingId(`mtg_${"l".repeat(20)}`));
 check("...and anything of the wrong length", !isMeetingId(`mtg_${"a".repeat(19)}`) && !isMeetingId(`mtg_${"a".repeat(21)}`));
 
+for (const name of ["nextRecorderState", "isRecorderCapturing", "RECORDER_TRANSITIONS", "chunkIdFor", "segmentIdFor"]) {
+  check(`recording SDK exports ${name}`, recordingSDK[name] !== undefined);
+  check(`recording callers use the SDK for ${name}`, !(name in index));
+}
+
 // -- the public surface
 //
 // One import for the Worker, for Metro and for Electron; anything missing here
@@ -265,9 +271,6 @@ for (const name of [
   "splitTranscript",
   "detect",
   "nextDetectorState",
-  "nextRecorderState",
-  "isRecorderCapturing",
-  "RECORDER_TRANSITIONS",
   "buildEnhancementRequest",
   "applyEnhancement",
   "PROTOCOL_VERSION",

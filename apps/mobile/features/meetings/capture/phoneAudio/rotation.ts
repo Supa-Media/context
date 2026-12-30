@@ -1,7 +1,7 @@
-import { SEGMENT_MS } from "../segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { meterLevel, publishRecorderLevel } from "../level";
 import type { RecorderInternals } from "./internals";
-import { MAX_SLICE_MS } from "./recordingFormat";
+import { MAX_SLICE_MS } from "@context/recordings/expo/recordingFormat";
 import type { Chunks } from "./chunks";
 
 /**
@@ -62,7 +62,7 @@ export function createRotation(
           await openChunk();
         }
       });
-    }, SEGMENT_MS);
+    }, rec.localOnly ? 3000 : SEGMENT_MS);
   }
 
   /**

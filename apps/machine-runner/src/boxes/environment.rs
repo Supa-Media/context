@@ -59,12 +59,12 @@ printf '%s' "${how:-ok
 }" > "$at/prepared.part" && mv "$at/prepared.part" "$at/prepared"
 "#;
 
-/// The runner's own BOT_LEAVE_FULL_RUNS: only the value `"1"` turns it on; absent or anything else is `"0"`.
+/// The runner's own BOT_LEAVE_FULL_RUNS: only the value `"0"` turns it off; otherwise leave full runs to CI.
 pub fn leave_full_runs_of(value: Option<&str>) -> &'static str {
-    if value == Some("1") {
-        "1"
-    } else {
+    if value == Some("0") {
         "0"
+    } else {
+        "1"
     }
 }
 
@@ -223,12 +223,12 @@ mod tests {
             serde_json::from_value(json!({ "network": "none", "variables": variables })).unwrap()
         };
         for (runner, want) in [
-            (None, "0"),
+            (None, "1"),
             (Some("0"), "0"),
             (Some("1"), "1"),
-            (Some("true"), "0"),
-            (Some(" 1"), "0"),
-            (Some(""), "0"),
+            (Some("true"), "1"),
+            (Some(" 1"), "1"),
+            (Some(""), "1"),
         ] {
             for note_value in [None, Some("0"), Some("1")] {
                 let applied = with_leave_full_runs(&note(note_value), runner);

@@ -72,8 +72,9 @@ export function DeleteAccountCard({
         <RowDetail testID="delete-account-explanation">
           <RowNote>
             This erases your account, your personal workspace and any workspace only you own, with every note in them.
-            People you invited to those lose access. Notes in a bucket of your own stay there, and your name is free for
-            somebody else to claim. Anything on this device that hasn't been sent or saved is deleted too.
+            The download has your notes and sheets only. Images and attachments are not included. People you invited to
+            those lose access. Notes in a bucket of your own stay there, and your name is free for somebody else to
+            claim. Anything on this device that hasn't been sent or saved is deleted too.
           </RowNote>
           {others.map((workspace) => (
             <SettingsRow

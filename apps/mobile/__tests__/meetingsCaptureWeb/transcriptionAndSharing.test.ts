@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { CAPTURE_MESSAGES, audioRecorder } from "../../features/meetings/capture/audio.web";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import {
   FakeStream,
   FakeStreamDestination,

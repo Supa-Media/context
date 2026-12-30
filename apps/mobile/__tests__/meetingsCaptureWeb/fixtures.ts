@@ -3,6 +3,7 @@
  */
 
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
+import { setAudioSpool } from "../../features/meetings/capture/spool";
 import { jest } from "@jest/globals";
 import type { MeetingRecorder, RecorderError } from "../../features/meetings/capture";
 import { audioRecorder } from "../../features/meetings/capture/audio.web";
@@ -204,6 +205,7 @@ export class FakeBlob {
 export const realBlob = globalThis.Blob;
 
 export class FakeTrack extends EventTarget {
+  onended?: () => void;
   stopped = false;
   /*
     A share is a video track with an audio track beside it — never audio alone,
@@ -226,6 +228,7 @@ export class FakeTrack extends EventTarget {
   end(): void {
     this.stopped = true;
     this.dispatchEvent(new Event("ended"));
+    this.onended?.();
   }
 }
 
@@ -554,6 +557,7 @@ export async function advance(ms: number): Promise<void> {
 
 /** The `beforeEach` every file in this folder runs. */
 export function resetWebBrowser(): void {
+  setAudioSpool(null); // No site storage unless a test supplies it.
   jest.useFakeTimers();
   jest.setSystemTime(SESSION_START);
   webState.supportedTypes = ["audio/webm;codecs=opus", "audio/webm"];
@@ -581,6 +585,7 @@ export function resetWebBrowser(): void {
 export function teardownWebBrowser(): void {
   setTranscriber(null);
   setTranscriptionConsent(null);
+  setAudioSpool(undefined);
   jest.useRealTimers();
   removeMediaRecorder();
   removeGetUserMedia();

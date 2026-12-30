@@ -65,15 +65,17 @@ export function WelcomeScreen() {
     `resume=storage` is the sign-in gate's (`resume.ts`): an owner whose
     personal workspace never got storage. It re-enters at the fork — the step
     that asks where notes live — rather than at a storage step whose route
-    they never chose.
+    they never chose. `resume=new` enters there too, for somebody who has just
+    picked their name on the sign-in page (`afterNamePickedHref`).
   */
   const fromLogin = resumeParam === "storage" && checkout === null;
+  const fresh = resumeParam === "new" && checkout === null;
   const resume =
     resumeParam === "structure"
       ? "structure"
       : checkout !== null
         ? "storage"
-        : fromLogin
+        : fromLogin || fresh
           ? "fork"
           : undefined;
   const resuming = resume !== undefined;
@@ -116,8 +118,9 @@ export function WelcomeScreen() {
     /*
       A fresh run on the web ends in a first text to Tex when its flag is on
       (`textTex.ts`, `onboarding.text-tex`); a resumed run goes straight back.
+      A name picked at sign-in is still a fresh run.
     */
-    if (!resuming) return <WelcomeEnd next={next} done={done} />;
+    if (!resuming || fresh) return <WelcomeEnd next={next} done={done} />;
     return <Redirect href={done} />;
   }
 

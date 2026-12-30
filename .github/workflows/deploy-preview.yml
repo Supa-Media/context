@@ -59,11 +59,11 @@ concurrency:
 permissions:
   contents: read
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   resolve:
     name: Find the pull request and choose what to deploy
-    # Only a successful build of a branch of this repository, pushed or dispatched here.
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
+    if: ${{ false && (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 8
     environment: preview
@@ -241,7 +241,7 @@ jobs:
   deploy:
     name: Deploy preview ${{ needs.resolve.outputs.pr }}
     needs: [resolve, build-runner, deploy-runner]
-    if: ${{ always() && needs.resolve.outputs.has_pr == 'true' && ((needs['build-runner'].result == 'skipped' && needs['deploy-runner'].result == 'skipped') || needs['deploy-runner'].result == 'success') }}
+    if: ${{ false && (always() && needs.resolve.outputs.has_pr == 'true' && ((needs['build-runner'].result == 'skipped' && needs['deploy-runner'].result == 'skipped') || needs['deploy-runner'].result == 'success')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     # `queue: max` keeps up to 100 runs waiting, in order. Without it GitHub keeps one and cancels the others. A run
@@ -949,7 +949,7 @@ jobs:
   # SUPA-432 route 2: keyless runner build (PR head, no secrets), then a separate main-pinned deploy job. Label-only.
   build-runner:
     needs: resolve
-    if: ${{ needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes' }}
+    if: ${{ false && (needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes') }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions: { contents: read }
     env: { PR: "${{ needs.resolve.outputs.pr }}" }
@@ -962,12 +962,12 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, package-manager-cache: false }
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node .main-template/scripts/preview-runner.mjs build --pr "$PR" --out "$RUNNER_TEMP/preview-runner-build" --template .main-template/infra/bot-runner/wrangler.jsonc --source infra/bot-runner/src/index.js
+      - run: node .main-template/scripts/preview-runner.mjs build --pr "$PR" --out "$RUNNER_TEMP/preview-runner-build" --template "$GITHUB_WORKSPACE/.main-template/infra/bot-runner/wrangler.jsonc" --source "$GITHUB_WORKSPACE/infra/bot-runner/src/index.js"
       - uses: actions/upload-artifact@v4
         with: { name: preview-runner-build, path: "${{ runner.temp }}/preview-runner-build/", retention-days: 3, if-no-files-found: error }
   deploy-runner:
     needs: [resolve, build-runner]
-    if: ${{ needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes' }}
+    if: ${{ false && (needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes') }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     concurrency: { group: "preview-runner-${{ needs.resolve.outputs.pr }}", cancel-in-progress: true }
@@ -989,7 +989,7 @@ jobs:
       - run: node scripts/preview-runner.mjs prepare --pr "$PR" --dir "$RUNNER_TEMP/preview-runner-build" --out-dir "$RUNNER_TEMP/preview-runner-config"
       - name: Deploy the preview-only GitHub stand-in
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
-        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy infra/preview-standin/index.mjs --no-bundle --config "$RUNNER_TEMP/preview-runner-config/standin.wrangler.json" --env preview --name "context-standin-pr$PR" --message "Preview stand-in pr$PR $HEAD_SHA"
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy "$GITHUB_WORKSPACE/infra/preview-standin/index.mjs" --no-bundle --config "$RUNNER_TEMP/preview-runner-config/standin.wrangler.json" --env preview --name "context-standin-pr$PR" --message "Preview stand-in pr$PR $HEAD_SHA"
       - name: Deploy the preview runner
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
         run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy "$RUNNER_TEMP/preview-runner-build/worker.js" --no-bundle --config "$RUNNER_TEMP/preview-runner-config/runner.wrangler.json" --env preview --name "context-runner-pr$PR" --message "Preview runner pr$PR $HEAD_SHA"

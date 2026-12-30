@@ -101,6 +101,17 @@ describe("a page's pictures at their own addresses", () => {
     expect(new Uint8Array(await (await visit(photo)).arrayBuffer())).toEqual(bytes(7));
   });
 
+  it("serves even a tiny page favicon at its own address", async () => {
+    const address = { ...PAGE, favicon: "icon.png", images: { "icon.png": ICON } };
+    answers.acme = () => Response.json({ revision, cacheable: true, address });
+    const page = await (await visit(`${ASK}&pictures=linked`)).json() as typeof address;
+    const url = page.images["icon.png"];
+    expect(url).toMatch(/^\/_site\/picture\/acme\/[a-f0-9]{64}\.png/);
+    const icon = await visit(`https://context.lc${url}`);
+    expect(icon.headers.get("Content-Type")).toBe("image/png");
+    expect(btoa(String.fromCharCode(...new Uint8Array(await icon.arrayBuffer())))).toBe(ICON.split(",")[1]);
+  });
+
   it("keeps emoji and tiny pictures in the page", async () => {
     const { page } = await linkedPage();
     expect(page.emoji.wave).toBe(ICON);

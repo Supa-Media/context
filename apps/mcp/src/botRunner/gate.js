@@ -586,11 +586,11 @@ function log(fields) {
 
 // A single opt-in. Pin the authenticated workspace, validated owner, bot and card together with
 // a one-use marker. The public build contains no names. The marker alone grants nothing.
-const TRIAL_SCOPE = "205e241901270af2e886b80fa186de448631867be0a4acffaa00b10ea7e3f175";
+const TRIAL_SCOPE = "b4b24ef1a893b404661aa9eba3bd01defd50a81d77a8e22d1fb0583c34b5b851";
 export async function trialFor({ session, body, card, unified, now }, scope = TRIAL_SCOPE) {
   const p = card?.props;
   const until = Date.UTC(2026, 11, 30, 12);
-  if (!Number.isSafeInteger(now) || now < until - 86400000 || now >= until ||
+  if (!Number.isSafeInteger(now) || now < Date.UTC(2026, 11, 29, 19, 12) || now >= until ||
       unified !== true || body.helper || !session.workspaceId || session.workspaceId !== body.workspaceId ||
       !session.workspaceSlug || !body.bot || !body.owner || !card?.mine ||
       p?.runs_on !== "cloudflare" || p.system !== "runner" || p.only_my_computers !== "on" ||
@@ -599,5 +599,5 @@ export async function trialFor({ session, body, card, unified, now }, scope = TR
   if (card.owner?.replace(/^@/, "") !== owner) return null;
   const identity = [session.workspaceSlug, owner, body.bot, card.path, p.checkout_trial];
   if (await sha256Hex(JSON.stringify(identity)) !== scope) return null;
-  return { workspaceId: session.workspaceId, owner, bot: body.bot, until };
+  return { workspaceId: session.workspaceId, owner, bot: body.bot, until, approval: 2 };
 }

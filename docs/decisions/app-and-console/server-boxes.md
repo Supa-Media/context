@@ -36,10 +36,10 @@ bots; what differs is `service install --system --server`, which root writes in 
   never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
   script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
 - **The leave-full-runs switch comes from the runner** (`boxes/environment.rs`, `boxes.rs`, `guard.rs`): every boxed run
-  gets `BOT_LEAVE_FULL_RUNS` from the server runner's own service environment, normalized so only `"1"` enables it and
-  anything else or absent is `"0"`. It replaces any note variable of that name and leaves every other variable
+  gets `BOT_LEAVE_FULL_RUNS` from the server runner's own service environment, defaulting to `"1"`.
+  Only an explicit `"0"` disables it. It replaces any note variable of that name and leaves every other variable
   unchanged. `guard` forwards only that variable from the root service environment to the worker's cleared environment,
-  never to the keeper. It is off by default.
+  never to the keeper.
 - **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
   way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
   only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.
@@ -107,8 +107,9 @@ Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`,
 full checks.
 
 How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
-running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
-have to send it.
+running then, and `freeMb` on every `tex_bot_runners` line. A newer runner on a server that advertises the capability
+reports its one-minute processor load and free disk, and with its own `healthReports` opt-in bounded CPU, memory,
+root-disk and top-process readings through the `healthV1` status view; both flags default off (SUPA-316).
 
 ## One full plan never stops the server
 

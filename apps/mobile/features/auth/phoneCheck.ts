@@ -10,12 +10,10 @@ export type SendStatus = "sent" | "invalid_phone" | "taken" | "too_many" | "fail
 export type ConfirmStatus = "confirmed" | "joined" | "wrong" | "taken" | "too_many" | "failed" | "has_account";
 
 export const PHONE_CHECK_TITLE = "Add your phone number";
-export const PHONE_CHECK_WHY =
-  "We text you a code. It's how you'll sign in";
-/** The same step for someone who may skip it (Dev2, 2026-10-29: "Ask, but let them skip"). */
-export const PHONE_CHECK_WHY_SKIPPABLE =
-  "We text you a code. Lets you sign in if you lose your email";
-export const PHONE_CHECK_LATER = "You can add a phone any time in Settings › Account.";
+/** Why it is asked, in one line (Dev2, 2026-12-29). A confirmed number is one Tex answers and one that signs in. */
+export const PHONE_CHECK_WHY = "So you can text Tex, and sign in without your email.";
+/** The button pressed over an empty field. */
+export const PHONE_CHECK_EMPTY = "Enter your phone number.";
 
 /** After "joined": this email went onto the account the number already had. */
 export const JOINED_TITLE = "Welcome back.";
@@ -55,6 +53,11 @@ export function sendError(status: SendStatus): string | null {
     case "failed":
       return FAILED;
   }
+}
+
+/** Whether a refused send is about the number typed, which then has a red edge, and not about the texting. */
+export function refusesNumber(status: SendStatus): boolean {
+  return status === "invalid_phone" || status === "taken" || status === "has_account";
 }
 
 export function confirmError(status: ConfirmStatus): string | null {

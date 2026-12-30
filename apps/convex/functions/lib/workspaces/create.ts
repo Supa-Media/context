@@ -101,6 +101,7 @@ export async function createWorkspaceHandler(
     displayName,
     createdBy: userId,
     kind: args.kind,
+    ...(args.kind === "personal" && { meetingsSetupPending: true }),
     structureTemplate: args.structureTemplate ?? "para",
     createdAt: now,
     updatedAt: now,

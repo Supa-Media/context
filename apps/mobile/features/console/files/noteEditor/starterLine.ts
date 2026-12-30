@@ -12,12 +12,12 @@ import { properties } from "../frontmatter";
 /**
  * The plain line a starter note reads (SUPA-205).
  *
- * A new workspace opens on three starter notes instead of a blank page
- * (`packages/shared/src/starterNotes.cjs`, which lays them down and holds their
- * words). Each carries `starter: web` (the plain three a web sign-up gets) or
- * `starter: tex` (filled from that person's own chats with Tex). The reader says
- * which in one muted line of words: no pill, no dot, no pop-up (UI guide sections
- * 3 and 7; the approved mock is in the brief, projects/context-starter-notes/brief.md).
+ * A new workspace opens on "Start here" instead of a blank page, and older ones
+ * on three more notes (`packages/shared/src/starterNotes.cjs`, which lays the
+ * note down and holds the words). Each carries `starter: web` or, for a Tex
+ * sign-up, `starter: tex`. The reader says so in one muted line under the title,
+ * with what can be done about it: no pill, no dot, no pop-up (UI guide sections 3
+ * and 7; mock: @supa projects/context-onboarding-polish, Dev2, 2026-12-29).
  *
  * The words are the shared module's `STATUS`, by kind and by which starter the
  * note is. A starter moved or renamed is still a starter; it reads the kind's
@@ -25,6 +25,10 @@ import { properties } from "../frontmatter";
  * Any other value, or none, draws nothing.
  */
 export const STARTER_KEY = SHARED_STARTER_KEY;
+
+/** What somebody who can edit the note reads after the line's own words, and the link that ends it. */
+export const STARTER_OFFER = " · Edit it or\u00a0";
+export const STARTER_TRASH = "move it to trash";
 
 function starterKind(frontmatter: string): StarterKind | null {
   const row = properties(frontmatter).find((property) => property.key === STARTER_KEY);

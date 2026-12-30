@@ -87,7 +87,7 @@ test("turning it off stops a recording still waiting to be sent, before the acco
   await settle();
   await show();
   await press("dictation-consent-switch");
-  expect(mockDone).toEqual(["recording stopped", "withdrawTranscription dictation"]);
+  expect(mockDone).toEqual(["recording stopped", "microphone closed", "withdrawTranscription dictation"]);
   expect(heard.said).toEqual(["ended"]);
   // The account was not told, and the row says so.
   expect(find("dictation-consent-unsaved")).not.toBeNull();

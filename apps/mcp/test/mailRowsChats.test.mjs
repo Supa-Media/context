@@ -419,7 +419,7 @@ test("every thread that waits on the reader, a direct or the team is in Asks and
   const answer = w.ask({ ask: "asks" });
   assert.deepEqual(topicsOf(answer), [["One", "Two"], ["Five", "Four", "Three"], ["Six"]], "Five waits on the direct since the reader answered them");
   assert.deepEqual(answer.counts, { you: 2, directs: 3, team: 1 });
-  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.space.clock.now }), answer.counts, "the number on the rail is the page's");
+  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.space.clock.now + 48 * 3600000 }), answer.counts, "the number on the rail is the page's");
   const waiting = w.list("inbox").flatMap((chat) => w.ask({ ask: "threads", chat: chat.chat }).threads).filter((each) => each.waiting_on === "pos-1").map((each) => each.thread).sort();
   assert.deepEqual(answer.you.map((each) => each.thread).sort(), waiting, "just the threads that say so");
   assert.deepEqual(answer.you.map(({ from, waiting_on: on, source }) => [from, on, source]), [["planner", "pos-1", "mail"], ["planner", "pos-1", "mail"]]);
@@ -547,7 +547,7 @@ test("a bot's update leaves the thread waiting on it and says so, until it answe
     const w = await office({ [pair]: note(lines) });
     const [thread] = w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads;
     const opened = w.ask({ ask: "thread", thread: thread.thread }).thread;
-    const ask = serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now, leftFirst: true }).directs[0];
+    const ask = serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now + 86400000, leftFirst: true }).directs[0];
     return [thread.waiting_on, thread.progress, opened.progress, ask?.progress];
   };
   assert.deepEqual(await read(asked), ["pos-2", undefined, undefined, undefined]);
@@ -585,7 +585,7 @@ test("assignment and comment interactions retain their own words independent of 
   const deps = { rows, objects, inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
   assigneeRoutesWatch(w.store.sql, { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
   docAsksWatch(w.store.sql, { ...deps, bots: () => ({ cardOfMail: (name) => CARDS.find((each) => each.slug === name) ?? null }) }).sync(idOf(2), true);
-  const page = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true });
+  const page = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now + 86400000, leftFirst: true });
   const { you, directs } = page();
   assert.deepEqual([you[0].interaction.body, you[0].interaction.source], [request, "project"]);
   assert.equal(you[0].interaction.expects, "decision", "the requested answer overrides ambiguous wording");

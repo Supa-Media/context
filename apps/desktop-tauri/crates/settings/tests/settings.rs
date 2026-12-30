@@ -76,3 +76,14 @@ fn changes_are_written_privately_and_announced() {
             .machine_enabled
     );
 }
+
+#[test]
+fn new_mac_watches_for_calls_without_enabling_capture_or_automation() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SettingsStore::open(dir.path());
+    assert!(store.get().watch_calls());
+    assert!(!store.get().capture_enabled && !store.get().detection_enabled);
+    store.update(|s| s.set_watch_calls(false)).unwrap();
+    assert!(!SettingsStore::open(dir.path()).get().watch_calls());
+    assert!(!Settings::normalize(&json!({"version":1,"detectionEnabled":false})).watch_calls());
+}

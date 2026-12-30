@@ -65,6 +65,11 @@ function shortNote() {
 }
 
 export function runMissingPartChecks(check) {
+  const local = renderMeetingNote({ ...whole(), transcription: "on-device" }, { now: NOW });
+  const fallback = missingMeetingPart(local, whole());
+  check("a cloud fallback with no new words updates the existing disclosure",
+    fallback?.session.transcript.length === 0 &&
+    parseMeetingNote(continueMeetingNote(local, fallback, { now: NOW })).frontmatter.transcription === "cloud");
   const note = shortNote();
   const part = missingMeetingPart(note, whole());
 

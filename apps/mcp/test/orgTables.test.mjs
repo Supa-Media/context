@@ -252,3 +252,60 @@ test("tables made before `names` get it, and their areas read whole", async () =
   orgChartFacts(fresh, w.raw.objects, "on", "on");
   assert.deepEqual(orgAreasAsk(fresh, () => true).areas.map(({ area, position }) => [area, position]), [["infra", "cto"], ["infra/ci", "pos-3"], ["unheld", null]]);
 });
+
+// SUPA-476: the positions, areas and area metrics tables checked against the notes (`src/workspaceStore/orgRowsCheck.js`).
+// Sabotage, confirmed (applied, run, named case failing, reverted): `Object.is(norm(...))` made always true in
+// `compareOrgRows` → "a changed column is counted" fails; `due.set` dropped → "one check per interval" fails.
+test("the tables are compared with the notes: a changed, a missing and a metric row are counted by column, never named", async () => {
+  const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
+  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
+  const { ORG_CHECK_EVERY_MS } = await import("../src/workspaceStore/orgRowsCheck.js");
+  const w = await world();
+  same(w, "before the check");
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try {
+    checkOrgRows(w.sql, 1_000);
+    assert.deepEqual(orgParityOf(w.plain), { same: 1, differ: 0 }, "the tables match the notes");
+    checkOrgRows(w.sql, 1_001);
+    assert.deepEqual(orgParityOf(w.plain), { same: 1, differ: 0 }, "not again inside the interval");
+
+    w.plain.exec("UPDATE ws_org_positions SET actor = 'mallory' WHERE id = 'pos-3'");
+    w.plain.exec("UPDATE ws_org_metrics SET metric = 'Secret' WHERE metric = 'Deploys' AND n = 1");
+    w.plain.exec("DELETE FROM ws_org_areas WHERE area = 'unheld'");
+    checkOrgRows(w.sql, 1_000 + ORG_CHECK_EVERY_MS);
+  } finally {
+    console.log = log;
+  }
+  assert.deepEqual(orgParityOf(w.plain), { same: 1, differ: 1 }, "one check, one difference");
+  const logged = JSON.parse(lines.filter((line) => line.includes("org_table_check")).at(-1));
+  assert.equal(logged.event, "org_table_check");
+  assert.equal(logged.differ, 4, "four rows differ: a position, a metric, and an area and its metrics that are gone");
+  assert.deepEqual(logged.columns, { "positions.actor": 1, "metrics.metric": 1, "areas.row": 1, "metrics.row": 1 });
+  for (const text of ["mallory", "forge", "Secret", "unheld", "pos-3", "organization/", "areas/"]) {
+    assert.ok(!lines.some((line) => line.includes(text)), `the log names nothing of a note: ${text}`);
+  }
+});
+
+test("a check is skipped while the tables are behind the notes, and never throws into a read", async () => {
+  const { checkOrgRows } = await import("../src/workspaceStore/orgChart.js");
+  const { orgParityOf } = await import("../src/workspaceStore/orgRowsCheck.js");
+  const w = await world();
+  same(w, "built");
+  w.plain.exec("UPDATE ws_org_state SET stale = 1 WHERE id = 1");
+  checkOrgRows(w.sql, 5_000_000);
+  assert.deepEqual(orgParityOf(w.plain), { same: 0, differ: 0 }, "behind: nothing counted");
+  w.plain.exec("UPDATE ws_org_state SET stale = 0 WHERE id = 1");
+  w.plain.exec("DROP TABLE ws_org_metrics");
+  const logs = [];
+  const log = console.log;
+  console.log = (line) => logs.push(String(line));
+  try {
+    checkOrgRows(w.sql, 9_000_000);
+  } finally {
+    console.log = log;
+  }
+  assert.deepEqual(orgParityOf(w.plain), { same: 0, differ: 0 }, "a failed check counts nothing");
+  assert.ok(logs.some((line) => line.includes("org_table_check_failed")));
+});

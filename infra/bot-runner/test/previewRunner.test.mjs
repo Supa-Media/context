@@ -20,6 +20,7 @@ import {
   sha256Hex,
 } from "../../../scripts/lib/previewRunnerTrust.mjs";
 import { deleteRunnerPreview, cloudflareApi } from "../../../scripts/lib/previewRunnerTeardown.mjs";
+import { resolveWorkspacePath } from "../../../scripts/preview-runner.mjs";
 
 const REPO = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, REPO), "utf8");
@@ -217,6 +218,24 @@ test("T1: the runner deploy job has one checkout of main pinned by SHA and never
   assert.match(deploy, /config\.mjs render .*--preview-runner/);
 });
 
+test("the preview runner build and stand-in deploy do not depend on cwd for relative paths", () => {
+  // A relative path is resolved from the workspace root, never from the cwd of `pnpm --dir apps/mcp exec`.
+  assert.equal(resolveWorkspacePath("infra/bot-runner/src/index.js", "/workspace"), "/workspace/infra/bot-runner/src/index.js");
+  assert.equal(resolveWorkspacePath("/abs/source.js", "/workspace"), "/abs/source.js");
+  const script = read("scripts/preview-runner.mjs");
+  assert.match(script, /const source = resolveWorkspacePath\(args\.source \?\? "infra\/bot-runner\/src\/index\.js"\);/);
+  const deploy = read(".github/workflows/deploy-preview.yml");
+  const job = (name) => {
+    const match = new RegExp("\\n {2}" + name + ":\\n([\\s\\S]*?)(?=\\n {2}[A-Za-z0-9_-]+:\\n|$)").exec(deploy);
+    assert.ok(match, name + " job exists");
+    return match[1];
+  };
+  assert.match(job("build-runner"), /--source "\$GITHUB_WORKSPACE\/infra\/bot-runner\/src\/index\.js"/);
+  assert.match(job("build-runner"), /--template "\$GITHUB_WORKSPACE\/\.main-template\/infra\/bot-runner\/wrangler\.jsonc"/);
+  assert.match(job("deploy-runner"), /wrangler deploy "\$GITHUB_WORKSPACE\/infra\/preview-standin\/index\.mjs"/);
+  assert.doesNotMatch(job("deploy-runner"), /wrangler deploy infra\/preview-standin/);
+});
+
 test("T5: production and staging configs carry no QA route, no GITHUB_STANDIN and no QA_DRIVER", () => {
   const runnerText = read("infra/bot-runner/wrangler.jsonc");
   const root = parseJsonc(runnerText);
@@ -239,14 +258,14 @@ test("T5: production and staging configs carry no QA route, no GITHUB_STANDIN an
   }
 });
 
-test("T5: BOT_LEAVE_FULL_RUNS is off in production, staging and preview, and preview validation rejects it on", () => {
+test("T5: BOT_LEAVE_FULL_RUNS is on in production, off in staging and preview, and preview validation rejects it on", () => {
   for (const [name, section] of [
     ["production", runnerTemplate],
     ["staging", runnerTemplate.env?.staging],
     ["preview", runnerTemplate.env?.preview],
   ]) {
     assert.ok(section, `${name} section exists`);
-    assert.equal(section.vars?.BOT_LEAVE_FULL_RUNS, "0", `${name} BOT_LEAVE_FULL_RUNS`);
+    assert.equal(section.vars?.BOT_LEAVE_FULL_RUNS, name === "production" ? "1" : "0", `${name} BOT_LEAVE_FULL_RUNS`);
   }
   assert.ok(BACKGROUND_VARS.includes("BOT_LEAVE_FULL_RUNS"));
   const config = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true })).env.preview;

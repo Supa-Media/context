@@ -51,7 +51,7 @@ function CloudTranscriptionSettingsLive() {
     // and it stays off, across a restart too, until the account agrees or
     // Allow is pressed here.
     withdrawHereFor(answer!.account);
-    forgetSpooledAudio();
+    void forgetSpooledAudio("cloud");
     setBusy(true);
     setProblem(false);
     withdraw({})

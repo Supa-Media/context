@@ -1,20 +1,7 @@
+import * as capture from "../../features/meetings/capture";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { createRecorder } from "../../features/meetings/capture";
-/**
- * `createRecorder` (`capture/index.ts`) resolves its own `"./audio"` import
- * the same ambiguous way this line does — and `jest.config.js` resolves that
- * to `audio.web.ts`, not `audio.ts`, for the reason the file header explains.
- * So "the one function everything above capture/ calls agrees" cannot honestly
- * assert a capability value: under this suite, `createRecorder` is reaching
- * `audio.web.ts`'s notes-only fallback for "ios" and "android" alike, which a
- * real native (Metro) bundle never does. What it *can* honestly assert is
- * delegation — that `createRecorder` is a passthrough to whatever `audioRecorder`
- * this same ambiguous path resolves to, not a second implementation — and that
- * survives the resolver quirk because both sides of the comparison hit it.
- */
-import { audioRecorder as ambiguouslyResolvedAudioRecorder } from "../../features/meetings/capture/audio";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
 import type { RecorderError } from "../../features/meetings/capture";
 import {
@@ -250,10 +237,10 @@ describe("android", () => {
     await recorder.stop();
   });
 
-  test("the one function everything above capture/ calls agrees", () => {
-    expect(createRecorder("android").capability).toEqual(
-      ambiguouslyResolvedAudioRecorder("android").capability,
-    );
+  test("the production capture surface has no platform selector", () => {
+    expect(capture.createRecorderFor).toBeInstanceOf(Function);
+    expect(capture).not.toHaveProperty("createRecorder");
+    expect(capture).not.toHaveProperty("audioRecorder");
   });
 
   /**

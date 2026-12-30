@@ -48,6 +48,6 @@ export function meetingFacts(record: MeetingRecord, { live, now, locale }: { liv
 export function noteFacts(markdown: string, now: number, locale?: string): string | null {
   const kept = noteProperties(markdown) as Record<string, string | string[] | undefined>;
   if (kept.type !== "meeting" || typeof kept.started !== "string") return null;
-  const length = typeof kept.duration === "string" ? parseDuration(kept.duration) : 0;
+  const length = parseDuration(kept.duration, kept["duration-ms"]);
   return [startedLine(kept.started, now, locale), length > 0 ? duration(length) : "", peopleLine(meetingPeople(kept.attendees))].filter(Boolean).join(" · ") || null;
 }

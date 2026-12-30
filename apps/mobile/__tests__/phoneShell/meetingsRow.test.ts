@@ -2,13 +2,7 @@
  * @jest-environment jsdom
  */
 
-/**
- * Every meeting is one row from the phone's Home, the first thing under Pinned
- * (the mock approved on 2026-12-27). Nobody who has never had one is shown it.
- *
- * SABOTAGE: drawing the row whenever `onMeetings` is given fails the last test.
- */
-
+/** Meetings stays in reach before the first meeting. Record uses the same action as New. */
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -45,8 +39,25 @@ test("no number where the page lists more than are here", () => {
   expect(home(TWO, { onMeetings: () => {}, countMeetings: false })!.textContent).toBe("Meetings");
 });
 
-test("and no row for somebody with no meetings, or with no page to open", () => {
-  expect(home(["groceries.md"], { onMeetings: () => {} })).toBeNull();
+test("first meeting starts from Home without opening history or showing an empty count", () => {
+  const record = jest.fn();
+  const history = jest.fn();
+  const row = home([], { onMeetings: history, onRecord: record })!;
+  expect(row.textContent).toBe("Meetings");
+  expect(document.body.textContent).not.toContain("Pinned");
+  act(() => document.querySelector<HTMLElement>('[data-testid="phone-meeting-record"]')!.click());
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(history).not.toHaveBeenCalled();
+  act(() => row.click());
+  expect(history).toHaveBeenCalledTimes(1);
+});
+
+test("a recording has no second Record button", () => {
+  home([], { onMeetings: jest.fn(), onRecord: jest.fn(), recording: { title: "Planning", paused: true, onOpen: jest.fn() } });
+  expect(document.querySelector('[data-testid="phone-meeting-record"]')).toBeNull();
+});
+
+test("no row without a page to open", () => {
   expect(home(TWO)).toBeNull();
 });
 
@@ -58,4 +69,16 @@ test("the meeting recording now leads Today, even with nothing else written toda
   expect(document.body.textContent).toContain("TodayPricing");
   act(() => row.click());
   expect(opened).toBe(1);
+});
+
+test("the count includes a meeting filed away from Meetings by its front matter", () => {
+  const source = {
+    notes: [
+      { path: "projects/launch.md", title: "Launch", noteType: "meeting", lede: null, tags: [] },
+      { path: "projects/tasks.md", title: "Tasks", noteType: "list", lede: null, tags: [] },
+    ],
+    folders: ["projects"],
+    shared: new Set(),
+  };
+  expect(home([], { onMeetings: jest.fn(), source })?.getAttribute("aria-label")).toBe("Meetings, 1");
 });

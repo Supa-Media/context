@@ -19,7 +19,7 @@
  * Kept in Durable Object storage as `warm: {id, until, shape}`. No Cloudflare import, so it is tested in node with the
  * container mocked (`test/warm.test.mjs`).
  */
-import { registerEgress } from "./egressPlan.js";
+import { registerEgress, withGithubProps } from "./egressPlan.js";
 import { boxIsCurrent, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 
@@ -56,7 +56,7 @@ async function exitOf(container, command) {
  * then destroys it as before, and logs why). `kept` is `keepWorkspace`'s answer: a workspace that wasn't swept clean
  * is never kept warm.
  */
-export async function park(container, storage, run, kept, now = Date.now()) {
+export async function park(container, storage, run, kept, now = Date.now(), github = {}) {
   const minutes = warmMinutesOf(run?.warmMinutes);
   const no = (why) => ({ parked: false, why });
   if (minutes === 0) return no("off");
@@ -65,7 +65,8 @@ export async function park(container, storage, run, kept, now = Date.now()) {
   try {
     if ((await exitOf(container, killCommand())) !== 0) return no("processes_left");
     for (const host of Array.isArray(run.injectHosts) ? run.injectHosts : []) {
-      container.route({ kind: "allow", protocol: "https", host, props: { host, protocol: "https" } });
+      const allow = { kind: "allow", protocol: "https", host, props: { host, protocol: "https" } };
+      container.route(withGithubProps(allow, github));
     }
     const id = crypto.randomUUID();
     if ((await exitOf(container, markerCommand(id))) !== 0) return no("marker");
@@ -82,13 +83,13 @@ export async function park(container, storage, run, kept, now = Date.now()) {
  * Opens the run's box: the warm one when it may take this run, otherwise as a cold run does (any running box
  * destroyed first, since intercepts are registered before a start). `{restored, warm, note}`.
  */
-export async function openBox(container, storage, plan, instance, now = Date.now()) {
+export async function openBox(container, storage, plan, instance, now = Date.now(), github = {}) {
   const warm = (await storage.get("warm")) ?? null;
   await storage.delete("warm");
   if (container.running && warm !== null && warm.until > now && warm.shape === shapeOf(plan, instance) && (await boxIsCurrent(container, storage))) {
     try {
       if ((await exitOf(container, checkCommand(warm.id))) === 0) {
-        registerEgress(container, plan);
+        registerEgress(container, plan, github);
         return { restored: true, warm: true, note: null };
       }
     } catch {
@@ -97,7 +98,7 @@ export async function openBox(container, storage, plan, instance, now = Date.now
   }
   if (container.running) await container.destroy().catch(() => null);
   if (container.running) throw Error("Previous container still running");
-  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, plan) });
+  const opened = await openWorkspace(container, storage, { enableInternet: plan.enableInternet, instance, beforeStart: async () => registerEgress(container, plan, github) });
   return { ...opened, warm: false };
 }
 

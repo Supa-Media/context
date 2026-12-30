@@ -13,6 +13,7 @@ import { isUnsaved } from "./files/editor";
 import { roomPathOf } from "./files/noteEditor/trashed";
 import { BrowsePane } from "./panes/BrowsePane";
 import { useNoteRoom } from "./presence/useNoteRoom";
+import { useConsoleIcon } from "./useConsoleIcon";
 import { SETTINGS_HOME, type SettingsSectionKey } from "./settings/sections";
 import { selectedContext, type ConsoleData } from "./types";
 import { visibilityTierForRole } from "./visibility";
@@ -27,6 +28,11 @@ export function BrowseScreen({ data, slug, note, anchor }: {
 }) {
   const router = useRouter();
   const viewedContext = selectedContext(data);
+  // Wait for the file browser and address to agree before showing a private icon.
+  const { files } = data;
+  const selected = note && note === files.selectedPath && viewedContext?.slug === slug && files.contextId === viewedContext.id
+    ? note : null;
+  useConsoleIcon(selected ? files.iconOf(selected) : null, selected, files);
 
   /*
     Who else has this note open.

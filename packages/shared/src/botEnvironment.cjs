@@ -30,7 +30,7 @@
  * Pure and dependency-free: the gateway, the runner and the app load it.
  */
 
-const { scrubSecrets } = require("./botTranscript.cjs");
+const { scrubSecrets } = require("./botScrub.cjs");
 
 const NETWORKS = Object.freeze(["none", "allowlist", "full"]);
 const DEFAULT_NETWORK = "allowlist";

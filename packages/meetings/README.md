@@ -30,7 +30,7 @@ library are available on all three; nothing else is.
 | `transcript.js` | Segment merging, validation, and grouping fragments into readable turns. |
 | `paths.js` | Where the note lands in the bucket. |
 | `note.js` | Rendering and parsing the one Markdown file a meeting becomes. |
-| `recorder.js` | **What the device is doing** — the recorder's own four states, shared by five implementations in two processes. Not the meeting's state machine; see the file header for why those are two. |
+| `@context/recordings/recorder` | **What the device is doing** — the recorder's own four states, shared by five implementations in two processes. Not the meeting's state machine; see the file header for why those are two. |
 | `detect.js` | Whether the person is in a meeting right now, from platform-agnostic signals. |
 | `enhance.js` | Building the enhancement request. Model-agnostic; sends nothing. |
 | `index.js` | The public surface. |
@@ -57,7 +57,7 @@ their first occurrence and `## Transcript` its last, so a user who types
 
 **Tenancy is bucket-level, never prefix-level.** A note lives at
 `<folder>/YYYY-MM-DD-<slug>-<shortId>.md`, where `<folder>` is `MEETINGS_FOLDER`
-(`0-inbox/meetings`) unless the person recording named another one — and there is
+(`meetings`) unless the person recording named another one — and there is
 nothing between the two: a meeting is dumped straight into the folder it was
 filed into, because the filename already starts with its date. See
 `normalizeMeetingFolder`, and
@@ -104,3 +104,19 @@ down in the file headers.
 
 Fixtures use obviously fake values (`example.test`, "Attendee One"). This
 repository is public; nothing real goes in a test.
+
+
+## Reading meetings from another app
+
+The host supplies a signed-in transport. Read a single folder with
+`queryMeetingPage(createDataClient(send), "meetings", cursor)` from
+`@context/meetings/directory` and `@context/sdk`. Use the returned
+`nextCursor` until it is null. The numeric `duration-ms` field supports
+Data API comparisons. Older notes still have the human-readable `duration`.
+
+For a workspace-wide list, pass the SDK's `readNoteDirectory` a function
+that reads a page of `/files/folder-notes` with the workspace grant.
+Pass `(path, props) => isPastMeeting(path, props.type)` as the second
+argument, then call `meetingsFromNotes(rows, { id, slug })`. This includes
+notes moved outside Meetings and dated notes from older releases. An
+incomplete result should not replace a complete cached directory.

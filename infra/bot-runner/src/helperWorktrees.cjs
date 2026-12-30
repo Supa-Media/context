@@ -53,4 +53,24 @@ function ownWorktreeAgents(agents) {
   } catch { return agents; }
 }
 
-module.exports = { BRANCH_RULE, DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };
+// Shared boundary: the supervisor speaks only this vocabulary. Never forward a path,
+// a command, an exception or even an arbitrary string from the sandbox.
+const supervisorReasons = new Set([
+  ...CLEANUP_CHECKS, "worktree-stale", "worktree-setup", "worktree-cleanup", "worktree-group",
+  "worktree-unmeasured", "worktree-disk-limit", "expired", "helper-failed", "snapshot-error",
+  "tool-failed", "lease-missing", "lease-revoked", "lease-expired", "lease-invalid", "lease-read",
+  "prepare-failed", "prepare-missing", "stats-write", "registration-missing", "registration-lost",
+  "duplicate-root", "registration-probe", "root-remains", "registration-remains", "cleanup-probe",
+  "admitted-no-output", "admission-socket", "admission-pid", "admission-cwd", "admission-probe", "helper-json",
+  "helper-event", "helper-error", "helper-result", "tool-id", "tool-unmatched", "spawn-failed",
+  "helper-killed", "helper-exit", "helper-empty", "helper-unfinished", "supervisor-blocked",
+]);
+const supervisorReason = reason => supervisorReasons.has(reason) ? reason : "supervisor-blocked";
+function blockTrial(stats, reason) {
+  if (!stats.trial || stats.trial.blocked) return;
+  stats.trial.blocked = true;
+  stats.trialReason = supervisorReason(reason);
+  console.log(JSON.stringify({event:"checkout_trial_blocked", reason:stats.trialReason}));
+}
+
+module.exports = { supervisorCodes: Object.freeze([...supervisorReasons]), blockTrial, supervisorReason, BRANCH_RULE, DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };

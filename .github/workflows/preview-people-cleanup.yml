@@ -36,10 +36,11 @@ concurrency:
   group: preview-people-cleanup
   cancel-in-progress: false
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   cleanup:
     name: Free keys held by finished made-up people
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: ${{ false && (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     environment: preview
     timeout-minutes: 90

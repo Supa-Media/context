@@ -20,6 +20,8 @@ export type ExplorerProps = {
    * column then ends at the counts line exactly as it did before.
    */
   workspaces?: ReactNode;
+  /** The workspace's first folders are being written: an empty tree says nothing yet (`BuildTreeOptions`). */
+  settingUp?: boolean;
   /** The selected context is a personal workspace. Asked by "Add a folder" (`AddFolderSheet`). */
   personal?: boolean;
   /** The New menu offers "Data source…" in an owner or editor's workspace (`dataSourceOffered`, `dataSource.ts`). */

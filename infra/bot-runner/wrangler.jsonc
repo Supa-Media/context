@@ -52,8 +52,7 @@
   // SUPA-473: KEEP_BUSY starts a coordinator's free threads on work it left, and sends it straight on to a project's next
   // change (src/keepBusy.mjs). "0" turns both off. THREAD_MORE lets a running thread be given more, so one keeps a project (src/threadMore.mjs).
   // THREAD_WAITS lets a thread end while GitHub is all it waits for, and be reopened when that is over (src/waits.mjs).
-  // SUPA-520: BOT_LEAVE_FULL_RUNS is the leave-full-runs switch; only "1" turns it on and a note value cannot override it. Off here.
-  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1", "THREAD_WAITS": "1", "HELPER_WORKTREES": "0", "BOT_LEAVE_FULL_RUNS": "0" },
+  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1", "THREAD_WAITS": "1", "HELPER_WORKTREES": "0", "GITHUB_READ_CACHE": "1", "GITHUB_CALL_RESERVE": "log", "BOT_LEAVE_FULL_RUNS": "1" },
   // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
   "triggers": { "crons": ["17 13 * * *"] },
   "observability": { "enabled": true },
@@ -79,7 +78,7 @@
       },
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
       "triggers": { "crons": ["17 13 * * *"] },
-      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1", "THREAD_WAITS": "1", "HELPER_WORKTREES": "0", "BOT_LEAVE_FULL_RUNS": "0" }
+      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1", "THREAD_WAITS": "1", "HELPER_WORKTREES": "0", "GITHUB_READ_CACHE": "1", "GITHUB_CALL_RESERVE": "log", "BOT_LEAVE_FULL_RUNS": "0" }
     },
     // Preview runner (SUPA-432 route 2): inert unless a pull request carries the `preview-runner` label.
     // Every background bot feature is off, there is no cron, no container, and no GitHub token. The generated
