@@ -21,7 +21,7 @@ import { editorExtensions } from "../features/console/files/editorSetup";
 import { addToThread, commentUi, commentableSelection, comments, commentsParsed, removeFromThread, sendComment, startComment } from "../features/console/files/comments/extension";
 import { texEditFor } from "../features/console/files/comments/tex/edit";
 import { cellRangeOf, planCommentedCellEdit, textForCell } from "../features/console/files/livePreview/cellComments";
-import { selectInCell } from "../features/console/files/livePreview/gridDom";
+import { cellSelection, selectInCell } from "../features/console/files/livePreview/gridDom";
 
 const DOC = "# Script\n\n| Time | Voice |\n| --- | --- |\n| 0:08 | One's in a chat with **Claude**. |\n| 0:15 | a \\| b |\n\nafter\n";
 
@@ -237,6 +237,22 @@ describe("a cell whose table changes under it", () => {
     now.focus();
     type(now, `${now.textContent}x`);
     expect(view.state.doc.toString()).toMatch(/\| B1x \| (A2|B2) \|/);
+  });
+
+  test.each([
+    ["an edit to another cell", "A1|yes no", 9, "A2", "A2!", "A1|yes no", 9],
+    ["words put before the caret by somebody else", "A1 hello", 8, "A1", "X A1", "X A1 hello", 10],
+  ])("%s leaves the caret beside the characters it was beside", (_name, typed, caret, words, insert, shown, after) => {
+    const doc = `top\n\n${A}\nend\n`;
+    const view = mount(doc);
+    const cell = cellOf(view, 0, 0);
+    cell.focus();
+    type(cell, typed);
+    selectInCell(cell, caret, caret);
+    const from = view.state.doc.toString().lastIndexOf(words);
+    view.dispatch({ changes: { from, to: from + words.length, insert } });
+    expect(cell.textContent).toBe(shown);
+    expect(cellSelection(cell)).toEqual({ from: after, to: after });
   });
 
   test("a csv block that takes another's place is not written over either", () => {

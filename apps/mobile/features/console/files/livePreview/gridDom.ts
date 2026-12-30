@@ -10,7 +10,7 @@
 
 import type { TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { CellSpan, TableRegion } from "../tableEdit";
+import { encodeCellInput, type CellSpan, type TableRegion } from "../tableEdit";
 import type { GridDialect } from "./gridDialect";
 import type { CellAlign, CellRun, TableGrid } from "./tableModel";
 import type { CommentHighlight } from "../comments/state";
@@ -339,10 +339,17 @@ export function followNote(view: EditorView, wrap: HTMLElement, cell: HTMLElemen
   const span = cellSpanNow(view, wrap, row, column);
   if (drawn === undefined || span === null) return;
   const source = drawn.dialect.cellSource(view.state, span);
-  if ((cell.textContent ?? "").trim() === source.trim()) return;
+  const shown = cell.textContent ?? "";
+  // The same words, though the note writes a typed `|` as `\|`: nothing changed, and the caret is where it should be.
+  if (shown.trim() === source.trim() || (drawn.dialect.formats && encodeCellInput(shown) === source)) return;
   const caret = cellSelection(cell);
   paintSource(cell, source, drawn.dialect.cellHighlights?.(view.state, span) ?? []);
-  if (caret !== null) selectInCell(cell, caret.from, caret.to);
+  if (caret === null) return;
+  // Kept beside the characters it was beside: text that came or went before it moves it along.
+  let same = 0;
+  while (same < Math.min(shown.length, source.length) && shown[same] === source[same]) same += 1;
+  const place = (at: number) => (at <= same ? at : Math.max(same, at + source.length - shown.length));
+  selectInCell(cell, place(caret.from), place(caret.to));
 }
 
 /**
