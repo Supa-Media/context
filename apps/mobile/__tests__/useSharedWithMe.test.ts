@@ -6,7 +6,7 @@
  * `shares.shared-with-me-in-objects` flag, the rows come from one non-live ask per change of the person's object's
  * `shared_to_me` rows, and fall back to the live query whenever that path is not served.
  *
- * Sabotage (temporary local edits, reverted): `withoutHiddenGrants` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
+ * Sabotage (temporary local edits, reverted): `the grant filter` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
  * shown over the list's own" fails. `signal` ignoring the flag (`on` forced true) → "flag off" fails.
  */
 
@@ -165,11 +165,24 @@ afterEach(() => {
 describe("@shared's titles from the workspace objects", () => {
   test("a grant the object judging its workspace refuses is left out; shares and other grants stay", async () => {
     mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("kept", "Kept"), grant("taken", "Taken")]);
-    mockAnswers.set(TITLES, { titles: [], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
+    mockAnswers.set(TITLES, { titles: [], allowed: [{ workspaceId: "ws_b", noteId: "kept" }], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
     mount();
     await settle();
     expect(titlesOf()).toEqual(["Plan", "Kept"]);
   });
+
+  test.each([new Error("offline"), "never", [], { titles: [], hidden: [], allowed: [] }])(
+    "unchecked grants stay out of the list and badge on fallback %#", async (reply) => {
+      jest.useFakeTimers();
+      mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("taken", "Taken")]);
+      mockAnswers.set(TITLES, reply);
+      mount();
+      await settle();
+      act(() => jest.advanceTimersByTime(TITLE_WAIT_MS));
+      expect(titlesOf()).toEqual(["Plan"]);
+      expect(mockLast?.listed).toEqual(seen);
+    },
+  );
 
   test("the object's title is shown over the list's own, and the rows wait for it", async () => {
     mockAnswers.set(LIST, [share("plan.md", null), share("old.md", "Old")]);

@@ -50,25 +50,22 @@ export const titleAsks = internalQuery({
 /** Each titled note's title as its workspace object reads it now; a note it does not answer for is left out. */
 export const now = action({
   args: { hidden: v.optional(v.literal(true)), list: v.optional(v.literal(true)) },
-  returns: v.union(v.object({ items: listSharedWithMeReturns }), v.array(titleValidator), v.object({ titles: v.array(titleValidator), hidden: v.array(grantValidator) })),
-  handler: async (ctx, { hidden, list }): Promise<Title[] | { titles: Title[]; hidden: ListedGrant[] } | { items: Items }> => {
+  returns: v.union(v.object({ items: listSharedWithMeReturns }), v.array(titleValidator), v.object({ titles: v.array(titleValidator), hidden: v.array(grantValidator), allowed: v.array(grantValidator) })),
+  handler: async (ctx, { hidden, list }): Promise<Title[] | { titles: Title[]; hidden: ListedGrant[]; allowed: ListedGrant[] } | { items: Items }> => {
     // A personal object change needs the same list and the same checks as
     // title lookup. Build both from one authenticated snapshot.
-    const userId = hidden || list ? await requireAuthId(ctx) : null;
-    const args = list ? { grants: true, list: true } as const : hidden ? { grants: true } as const : {};
+    const userId = await requireAuthId(ctx);
     const answer: TitleAsk[] | { asks: TitleAsk[]; grants: ListedGrant[]; items?: Items } =
-      await ctx.runQuery(internal.functions.sharedTitles.titleAsks, args);
-    const asks = Array.isArray(answer) ? answer : answer.asks;
-    const denied = userId !== null && !Array.isArray(answer) ? await grantsTheObjectsRefuse(ctx, userId, answer.grants) : [];
+      await ctx.runQuery(internal.functions.sharedTitles.titleAsks, { grants: true, list: true });
+    if (Array.isArray(answer) || !answer.items) throw new Error("Missing shared list");
+    const { asks, grants } = answer;
+    const denied = await grantsTheObjectsRefuse(ctx, userId, grants);
     const refused = new Set(denied.map(g => g.workspaceId + "/" + g.noteId));
-    const items = list && !Array.isArray(answer)
-      ? answer.items?.filter(item => item.kind !== "grant" || !refused.has(item.workspaceId + "/" + item.noteId))
-      : undefined;
-    if (list && !items) throw new Error("Missing shared list");
-    const visible = items && new Set(items.map(item => item.workspaceId + "/" + item.entryPath));
+    const items = answer.items.filter(item => item.kind !== "grant" || !refused.has(item.workspaceId + "/" + item.noteId));
+    const visible = new Set(items.map(item => item.workspaceId + "/" + item.entryPath));
     const byWorkspace = new Map<Id<"workspaces">, string[]>();
     for (const ask of asks) {
-      if (visible && !visible.has(ask.workspaceId + "/" + ask.path)) continue;
+      if (!visible.has(ask.workspaceId + "/" + ask.path)) continue;
       byWorkspace.set(ask.workspaceId, [...(byWorkspace.get(ask.workspaceId) ?? []), ask.path]);
     }
     const titles: Title[] = [];
@@ -80,13 +77,14 @@ export const now = action({
         if (title !== null) titles.push({ workspaceId, entryPath: path, title });
       }
     }
-    if (items) {
+    if (list) {
       const byPath = new Map(titles.map(t => [t.workspaceId + "/" + t.entryPath, t.title]));
       return { items: items.map(item => {
         const title = byPath.get(item.workspaceId + "/" + item.entryPath);
         return title === undefined ? item : { ...item, title };
       }) };
     }
-    return hidden ? { titles, hidden: denied } : titles;
+    const allowed = grants.filter(g => !refused.has(g.workspaceId + "/" + g.noteId));
+    return hidden ? { titles, hidden: denied, allowed } : titles;
   },
 });

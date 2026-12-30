@@ -23,7 +23,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../flags/useFlag";
 import { useObjectAccess } from "../../access/useObjectAccess";
 import { retryShared, useSharedPaused } from "./sharedRetry";
-import { withObjectTitles, withoutHiddenGrants, type HiddenGrant, type ObjectTitle, type SharedItem } from "./sharedInbox";
+import { withObjectTitles, type ObjectTitle, type SharedItem } from "./sharedInbox";
 
 /** Longest the rows wait for their titles before showing the list's own. */
 export const TITLE_WAIT_MS = 2_000;
@@ -94,7 +94,7 @@ function useListed(ask: () => Promise<unknown>) {
 export interface SharedList {
   /** The rows with their titles; `undefined` while they load, or when the list failed. */
   items: SharedItem[] | undefined;
-  /** The rows before their titles are asked for, which is all the "something new" mark needs. */
+  /** The badge sees the same checked rows as the list. */
   listed: SharedItem[] | undefined;
   failed: boolean;
   retry: () => void;
@@ -115,22 +115,24 @@ export function useSharedWithMe(): SharedList {
   ]));
   const notes = useMemo(() => keys === null ? null : { keys }, [keys]);
   const [titles, setTitles] = useState<ObjectTitle[]>([]);
-  const [hidden, setHidden] = useState<HiddenGrant[]>([]);
+  const [allowed, setAllowed] = useState(new Set<string>());
   const [settled, setSettled] = useState<typeof notes>(null);
 
   useEffect(() => {
     if (notes === null) return;
     let current = true;
     setTitles([]);
-    setHidden([]);
+    setAllowed(new Set());
     const wait = setTimeout(() => current && setSettled(notes), TITLE_WAIT_MS);
     ask.current({ hidden: true })
       .then((answer) => {
         if (!current) return;
-        // An older server answers the titles alone.
-        const shaped = answer as ObjectTitle[] | { titles: ObjectTitle[]; hidden: HiddenGrant[] };
-        setTitles(Array.isArray(shaped) ? shaped : shaped.titles);
-        setHidden(Array.isArray(shaped) ? [] : shaped.hidden);
+        // An omitted or unchecked grant must stay out even if the live list lags a revocation.
+        if (Array.isArray(answer)) setTitles(answer);
+        else if ("titles" in answer) {
+          setTitles(answer.titles);
+          setAllowed(new Set((answer.allowed ?? []).map(g => g.workspaceId + "/" + g.noteId)));
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -143,9 +145,12 @@ export function useSharedWithMe(): SharedList {
     };
   }, [notes]);
 
-  const titled = useMemo(
-    () => (items === undefined || !notes || notes !== settled ? undefined : withObjectTitles(withoutHiddenGrants(items, hidden), titles)),
-    [items, notes, settled, titles, hidden],
-  );
-  return { items: combined ?? (items?.length === 0 ? items : titled), listed: combined ?? items, failed, retry: retryShared };
+  const rows = useMemo(() => {
+    if (combined !== undefined) return combined;
+    if (!items?.length) return items;
+    if (notes !== settled) return undefined;
+    const checked = items.filter(item => item.kind !== "grant" || allowed.has(item.workspaceId + "/" + item.noteId));
+    return withObjectTitles(checked, titles);
+  }, [combined, items, notes, settled, titles, allowed]);
+  return { items: rows, listed: rows, failed, retry: retryShared };
 }
