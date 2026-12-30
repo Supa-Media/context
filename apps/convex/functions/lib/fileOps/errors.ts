@@ -14,6 +14,12 @@ export type FileErrorCode =
   | "FILE_NOT_FOUND"
   | "PATH_INVALID"
   | "DESTINATION_EXISTS"
+  /** The copy would have to be private to owners, and the caller isn't one; or it is out of a group chat's folder. */
+  | "COPY_NOT_ALLOWED"
+  /** Its mover, who isn't an owner, would lose what they move. */
+  | "MOVE_NOT_ALLOWED"
+  /** It would open to somebody new, and its mover may only view the folder it is in. */
+  | "MOVE_VIEW_ONLY"
   | "CONFLICT"
   /** A link's new note was already made by an earlier send of the same press. Says nothing about the note. */
   | "LINKED_REPEAT"

@@ -6,6 +6,11 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../../flags/useFlag";
 import { grantProblem, type GrantList, type GrantWrite } from "./grants";
 
+/** The existing share-list transport serves the share dialog and the folder action notice. */
+export function useShareListNow() {
+  return useAction(api.functions.nodesAccessObjects.shareListNow);
+}
+
 /** The flag that moves the list to the workspace's object (`packages/shared/src/texShared/flags.cjs`). */
 export const SHARE_CARDS_FROM_OBJECTS_FLAG = "files.share-cards-in-objects";
 
@@ -42,7 +47,7 @@ export function useShareGrants(workspaceId: string | null, path: string): ShareG
   const [saves, setSaves] = useState(0);
   const [served, setServed] = useState<Served | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const askNow = useAction(api.functions.nodesAccessObjects.shareListNow);
+  const askNow = useShareListNow();
   // Held in a ref so the ask follows the path and the saves, not the identity of the function handed back.
   const ask = useRef(askNow);
   ask.current = askNow;

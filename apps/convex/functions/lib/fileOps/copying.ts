@@ -22,20 +22,21 @@ import { objectBody } from "./objectBody";
 import { namesInUse, duplicateName } from "./folders";
 import { keysUnder, isFolder } from "./walk";
 import { createAbsent, filesInTree } from "./treeChecks";
-import { assertDestinationsVisible } from "./moveRules";
 import type { MoveResult } from "./moving";
-import { copyPrivacy } from "./privacyRewrite";
+import { planCopyAccess } from "./copyAccess";
+import { copyPrivacy, copyTierWriter } from "./privacyRewrite";
 
 /**
  * Copy a file or folder to an explicit destination — the "paste" half of
  * copy/paste.
  *
- * The exception travels with the copy: two files with identical content should
- * not have different visibility because one of them was pasted.
+ * A copy follows its new folder, except where `copyAccess.ts` keeps it private or
+ * refuses it. That is decided for the whole copy before anything is written, and where
+ * the access rules are the tree's rows a private copy is made private before its text.
  */
 export async function copyPath(
   store: FileStore,
-  options: { from: string; to: string; clearance: Clearance },
+  options: { from: string; to: string; clearance: Clearance; intoShared?: boolean },
 ): Promise<MoveResult> {
   const from = requirePath(options.from);
   const to = requirePath(options.to);
@@ -55,8 +56,7 @@ export async function copyPath(
   if (!canSee(from, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
 
   const sourceIsFolder = await isFolder(store, from);
-  // `copyPrivacy` only ever writes a per-note exception, never a folder rule,
-  // so a partial copy has nothing to get wrong and `filtered` is not needed.
+  // What this caller cannot see is left out and never mentioned, here or in the answer (Torvalds, 2026-12-24).
   const sources = sourceIsFolder
     ? (await keysUnder(store, from, options.clearance, state.rules, state.overrides)).keys
     : [from];
@@ -67,11 +67,9 @@ export async function copyPath(
     destination: sourceIsFolder ? `${to}${key.slice(from.length)}` : to,
   }));
 
-  assertDestinationsVisible(
-    pairs.map((pair) => pair.destination),
-    options.clearance,
-    state.rules,
-    state.overrides,
+  const plan = planCopyAccess(
+    { from, to, folder: sourceIsFolder, pairs, clearance: options.clearance, intoShared: options.intoShared === true },
+    state,
   );
 
   // Asked of the tree at once (`treeChecks.ts`); the write below is the truth
@@ -99,13 +97,23 @@ export async function copyPath(
     }
   }
 
+  // In a file-ruled store the rules file is rewritten after the copy instead (`copyPrivacy`).
+  const onRows = state.text === null && !state.invalid;
+  // Reserve every restriction before creating anything. On a refusal we cannot safely
+  // roll back by name, as another writer may already have changed an earlier copy.
+  if (onRows) {
+    const close = copyTierWriter(store);
+    for (const folder of plan.folders) await close(folder, { folder: true });
+    for (const pair of pairs) if (plan.files.has(pair.destination)) await close(pair.destination);
+  }
+
   const copied: { from: string; to: string }[] = [];
   for (const pair of pairs) {
     const object = await store.get(pair.source);
     if (object === null) throw notFound();
     if (!pair.source.toLowerCase().endsWith(".md")) {
       const { body, contentType } = await objectBody(pair.source, object);
-      await store.put(pair.destination, body, contentType === undefined ? {} : { contentType });
+      await createAbsent(store, pair.destination, body, contentType === undefined ? {} : { contentType });
       continue;
     }
     const sourceText = await object.text();
@@ -122,17 +130,19 @@ export async function copyPath(
     } catch (error) {
       // A name the tree had not heard of yet: what was copied keeps the
       // visibility its source had, so a private note is not left on a wider rule.
-      if (copied.length > 0) await copyPrivacy(store, copied, null);
+      if (!onRows && copied.length > 0) await copyPrivacy(store, copied, null);
       throw error;
     }
     copied.push({ from: pair.source, to: pair.destination });
   }
 
-  await copyPrivacy(
-    store,
-    pairs.map((pair) => ({ from: pair.source, to: pair.destination })),
-    sourceIsFolder ? { from, to } : null,
-  );
+  if (!onRows) {
+    await copyPrivacy(
+      store,
+      pairs.map((pair) => ({ from: pair.source, to: pair.destination })),
+      sourceIsFolder ? { from, to } : null,
+    );
+  }
 
   return { from, to, paths: pairs.map((pair) => pair.destination) };
 }
@@ -140,7 +150,7 @@ export async function copyPath(
 /** Copy beside itself under a free "… copy" name. */
 export async function duplicatePath(
   store: FileStore,
-  options: { path: string; clearance: Clearance },
+  options: { path: string; clearance: Clearance; intoShared?: boolean },
 ): Promise<MoveResult> {
   const path = requirePath(options.path);
   const parent = parentOf(path);
@@ -180,5 +190,5 @@ export async function duplicatePath(
   // overclaim this file has already made once.
   const taken = await namesInUse(store, parent);
   const destination = joinPath(parent, duplicateName(baseName(path), taken));
-  return await copyPath(store, { from: path, to: destination, clearance: options.clearance });
+  return await copyPath(store, { from: path, to: destination, clearance: options.clearance, intoShared: options.intoShared });
 }

@@ -237,6 +237,13 @@ describe("restore through the gateway", () => {
 });
 
 describe("moves through the gateway", () => {
+  test("a move the gateway refuses says why, and is not sent to Convex", async () => {
+    replies = [{ status: 403, body: { error: "move_not_allowed" } }];
+    const error = await refusalOf(objectMove(target(), { from: "1-projects/a.md", to: "2-areas/a.md" }));
+    expect(error.data).toMatchObject({ code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." });
+    expect(sent).toHaveLength(1);
+  });
+
   test("a 200 returns the moved result, posted to /files/move with the expected etag", async () => {
     const moved = { kind: "moved", from: "1-projects/a.md", to: "1-projects/b.md", paths: ["1-projects/b.md"], etag: "e2" };
     replies = [{ status: 200, body: moved }];

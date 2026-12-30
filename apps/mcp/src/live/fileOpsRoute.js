@@ -38,6 +38,8 @@ const REFUSALS = new Map([
   ["TAKEN", [409, "taken"]],
   ["ARCHIVE_STAYS", [409, "protected"]],
   ["BUILT_IN_ARCHIVED", [409, "protected"]],
+  ["MOVE_NOT_ALLOWED", [403, "move_not_allowed"]],
+  ["MOVE_VIEW_ONLY", [403, "move_view_only"]],
   ["UNKEYED", [409, "not_object"]],
   ["INVALID", [400, "invalid_path"]],
   // A move the control plane decides (a folder doing a job, a name twinned by case, access not yet decided here): the

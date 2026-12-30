@@ -30,6 +30,12 @@ import { toolError, toolText } from "../results.js";
 /** A destination something already holds, in the control plane's words; `archive.js` asks the next numbered name. */
 export const TAKEN_REFUSAL = "conflict: destination already exists";
 
+/** The refusals over who could open it, for an archive, whose person never named a place to move to. */
+export const ARCHIVE_REFUSALS = {
+  MOVE_NOT_ALLOWED: "You can't archive this, because some people in the Archive can't open it. Ask an owner to archive it.",
+  MOVE_VIEW_ONLY: "You can't archive this, because you can only view the folder it's in.",
+};
+
 /** The object's refusals, in the words the control plane's move uses. */
 const REFUSALS = new Map([
   ["NOT_FOUND", "not found"],
@@ -39,7 +45,11 @@ const REFUSALS = new Map([
   ["ARCHIVE_STAYS", "that folder stays where it is"],
   ["BUILT_IN_ARCHIVED", "that folder stays where it is"],
   ["INVALID", "invalid path"],
+  ["MOVE_NOT_ALLOWED", "You can't move this here, because some people here can't open it."],
+  ["MOVE_VIEW_ONLY", "You can't move this, because you can only view the folder it's in."],
 ]);
+
+const refusalWords = (code, archiving) => (archiving ? ARCHIVE_REFUSALS[code] : undefined) ?? REFUSALS.get(code);
 
 /**
  * A batch call that threw: it may have committed before its answer was lost, so the list is never walked again one
@@ -117,7 +127,8 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   if (answer?.ok !== true) {
     const item = Number.isInteger(answer?.index) ? items[answer.index] : undefined;
     const worded = item === undefined || typeof onCode !== "function" ? undefined : onCode(answer?.code, item);
-    const refusal = worded ?? (REFUSALS.has(answer?.code) ? toolError(REFUSALS.get(answer.code)) : undefined);
+    const words = refusalWords(answer?.code, item?.archive !== undefined);
+    const refusal = worded ?? (words === undefined ? undefined : toolError(words));
     if (refusal === undefined || item === undefined) {
       reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null, batch: items.length });
       return null;
@@ -238,7 +249,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
     // A code only the caller can word (an archive's `NO_ARCHIVE`, `ARCHIVED`, `HIDDEN_DESTINATION`).
     const worded = typeof onCode === "function" ? onCode(answer?.code) : undefined;
     if (worded !== undefined) return worded;
-    const refusal = REFUSALS.get(answer?.code);
+    const refusal = refusalWords(answer?.code, archive !== undefined);
     if (refusal !== undefined) return toolError(refusal);
     // `DEFER`, `UNKEYED` and anything else the object did not decide: nothing moved, so the control plane decides.
     reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null });
