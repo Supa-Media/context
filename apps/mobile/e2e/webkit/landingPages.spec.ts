@@ -106,15 +106,15 @@ test("words whose faces come late during the opening still get shelves measured 
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator(".sp[data-opening=play]")).toBeVisible({ timeout: 15_000 });
   hold = false;
-  const floor = () => page.locator(".sp").evaluate((el) => [...el.querySelectorAll<SVGElement>(".sp-shelf")].map((shelf) => shelf.style.top).join());
+  const floor = (tab: Page) => tab.locator(".sp").evaluate((el) => [...el.querySelectorAll<SVGElement>(".sp-shelf")].map((shelf) => shelf.style.top).join());
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator(".sp-front ellipse")).toHaveCount(2, { timeout: 5_000 });
-  await page.waitForTimeout(200);
-  const late = await floor();
-  await page.reload();
-  await expect(page.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
-  await page.evaluate(() => document.fonts.ready);
-  expect(late).toBe(await floor());
+  // In another tab of the visit the opening is over, so its shelves are measured once, with every face there.
+  const settled = await page.context().newPage();
+  await settled.addInitScript(() => sessionStorage.setItem("context-home-opened", "1"));
+  await settled.goto("/");
+  await expect(settled.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
+  await settled.evaluate(() => document.fonts.ready);
+  await expect.poll(() => floor(page), { timeout: 5_000 }).toBe(await floor(settled));
 });
 
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {

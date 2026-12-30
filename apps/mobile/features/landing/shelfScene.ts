@@ -378,12 +378,16 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     else settle();
   };
   const patience = setTimeout(begin, FACES_WAIT_MS);
-  void document.fonts?.ready.then(() => {
-    if (!begun) return begin();
-    if (gone) return;
+  const faces = document.fonts as FontFaceSet | undefined;
+  const facesCame = () => {
+    if (!begun) return;
     facesLate = true;
     if (!playing) settle();
-  });
+  };
+  faces?.addEventListener?.("loadingdone", facesCame);
+  // Measuring the words is what makes the browser ask for their faces: before it, `ready` has nothing to wait for.
+  void page.offsetHeight;
+  void faces?.ready.then(begin);
 
   return () => {
     gone = true;
@@ -391,6 +395,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     cancelAnimationFrame(frame);
     for (const kind of SKIPS) window.removeEventListener(kind, skip);
     window.removeEventListener("resize", resized);
+    faces?.removeEventListener?.("loadingdone", facesCame);
     clear();
   };
 }
