@@ -33,6 +33,11 @@ screens are `appReads.ts`, `appItems.ts` and `appViews.ts` in
 Projects folder (`lifecycleNoInbox.ts`), which has to become an SDK action
 before that folder goes.
 
+New Projects screens live in `packages/projects/screens` and reach the console
+through `plugins/bundledApps.ts`, one page at a time: each page is rebuilt or
+moved there and its old file deleted. "Next action" and "Project controller"
+(`Checks.tsx`) were the first.
+
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
   screen, and the screens import the reads, so the modules would load in a loop.

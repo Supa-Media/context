@@ -7,7 +7,7 @@ import type { NotePage } from "@context/sdk";
 import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
 import type { ConsoleData } from "../features/console/types";
 import { AppChecks } from "../features/console/files/folderPage/appHost/AppChecks";
-import { ControllerPanel } from "../features/console/files/folderPage/projects/ControllerPanel";
+import { ProjectChecks } from "../features/console/plugins/bundledApps";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 import { ORG_HOME } from "../features/console/orgApp/orgAddress";
 import { OrgSide } from "../features/console/orgApp/OrgSide";
@@ -147,7 +147,7 @@ test("only the query speaks for its own rows, and the index adds other visible p
       { ...indexed("scratch.md", "Just a task", 5), properties: { id: "42", title: "Just a task", assignee: "pipeline" } },
     ],
   };
-  const container = await render(createElement(ControllerPanel, { source, holder: "pipeline" }));
+  const container = await render(createElement(ProjectChecks, { source, holder: "pipeline" }));
   await press(one("project-controller-toggle", container));
   expect(container.textContent).toContain("Delivery 0");
   expect(container.textContent).toContain("Other folder");
@@ -157,7 +157,7 @@ test("only the query speaks for its own rows, and the index adds other visible p
 
 test.each(["launch.md", "projects/mobile/index.md"])("individual checks use the exact indexed path for %s", async (project) => {
   const source = { ...projects(), loadProjects: async () => [indexed(project, "Selected record", 1), indexed("elsewhere.md", "Another record", 2)] };
-  const container = await render(createElement(ControllerPanel, { source, project }));
+  const container = await render(createElement(ProjectChecks, { source, project }));
   expect(source.queryNotes).not.toHaveBeenCalled();
   expect(container.textContent).toContain("Selected record");
   expect(container.textContent).not.toContain("Another record");
@@ -171,7 +171,7 @@ test.each(["incomplete_properties", "access_denied"])("a query error of %s only 
     },
     loadProjects: jest.fn(async () => [indexed("projects/launch/about.md", "Available record", 1)]),
   };
-  const container = await render(createElement(ControllerPanel, { source, project: "projects/launch/about.md" }));
+  const container = await render(createElement(ProjectChecks, { source, project: "projects/launch/about.md" }));
   if (message === "incomplete_properties") {
     expect(container.textContent).toContain("Partial index");
     expect(container.textContent).toContain("Available record");
@@ -197,7 +197,7 @@ test("a burst of mirror changes discards the stale snapshot and shares one fresh
       return () => {};
     },
   };
-  const container = await render(createElement(ControllerPanel, { source, project: "projects/item-0/about.md" }));
+  const container = await render(createElement(ProjectChecks, { source, project: "projects/item-0/about.md" }));
   await act(async () => {
     signal();
     signal();
@@ -215,7 +215,7 @@ test("chart resolves an unassigned active project, never a future one", async ()
     properties: { id:"ACME-"+(i+1), status, title:"Assigned "+i, builder:["unknown","pipeline"], assignee:"unassigned" },
   }));
   const source = { ...projects(), queryNotes: async ():Promise<NotePage> => ({kind:"noteQuery",rows:notes,nextCursor:null}) };
-  const container = await render(createElement(ControllerPanel, {source,holder:"pipeline",inherited:new Set(notes.map(n=>n.path))}));
+  const container = await render(createElement(ProjectChecks, {source,holder:"pipeline",inherited:new Set(notes.map(n=>n.path))}));
   await press(one("project-controller-toggle",container));
   expect(container.textContent).toContain("Assigned 0");
   expect(container.textContent).not.toContain("Assigned 1");
@@ -225,7 +225,7 @@ test("chart resolves an unassigned active project, never a future one", async ()
 test("expanding the last batch retains keyboard focus and lets readers collapse it", async () => {
   const rows = Array.from({length:6},(_,i)=>indexed("projects/item-"+i+".md","Delivery "+i,i+1));
   const source = { ...projects(), queryNotes: async ():Promise<NotePage> => ({kind:"noteQuery",rows,nextCursor:null}) };
-  const container = await render(createElement(ControllerPanel,{source}));
+  const container = await render(createElement(ProjectChecks,{source}));
   await press(one("project-controller-toggle",container));
   const control = container.querySelector<HTMLElement>('[aria-label="Show more (1)"]')!;
   await act(async () => { control.focus(); });
@@ -260,6 +260,6 @@ test("a continuously changing controller can request only one immediate follow-u
       return () => {};
     },
   };
-  await render(createElement(ControllerPanel, { source, project: "projects/item-0/about.md" }));
+  await render(createElement(ProjectChecks, { source, project: "projects/item-0/about.md" }));
   expect(calls).toBe(2);
 });
