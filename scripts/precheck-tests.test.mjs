@@ -589,3 +589,14 @@ test("no second TypeScript at the root, where it takes over the tsc that the pro
   const compilers = Object.entries({ ...dependencies, ...devDependencies }).filter(([name, spec]) => name === "typescript" || /^npm:typescript@/.test(spec));
   assert.deepEqual(compilers.map(([name]) => name), ["typescript"]);
 });
+
+test("the engine lane keeps the app check on mixed changes and follows the WorkspaceStore suite", async () => {
+  const { engineLane } = await import("./precheck-engine.mjs");
+  assert.deepEqual(engineLane([]), { run: false, only: false });
+  assert.deepEqual(engineLane(["engine/src/lib.rs", "engine/Cargo.lock"]), { run: true, only: true });
+  for (const other of ["apps/mobile/index.ts", "scripts/precheck.mjs", "engine-old/Cargo.toml", ".github/workflows/merge-check.yml"]) {
+    assert.deepEqual(engineLane(["engine/src/lib.rs", other]), { run: true, only: false });
+  }
+  assert.deepEqual(engineLane(["apps/mcp/test/workspaceStore.test.mjs"]), { run: true, only: false });
+  assert.deepEqual(engineLane(["apps/mobile/index.ts"]), { run: false, only: false });
+});

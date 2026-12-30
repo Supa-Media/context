@@ -1,0 +1,306 @@
+//! Local, single-workspace Context engine. All transports use Command.
+mod index;
+mod tree;
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("invalid request: {0}")]
+    Invalid(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("not found")]
+    NotFound,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("database operation failed")]
+    Database(#[from] rusqlite::Error),
+    #[error("workspace I/O failed")]
+    Io(#[from] std::io::Error),
+}
+impl Error {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Invalid(_) => "invalid",
+            Self::Conflict(_) => "conflict",
+            Self::NotFound => "not_found",
+            Self::Forbidden => "forbidden",
+            _ => "internal",
+        }
+    }
+}
+pub type Result<T> = std::result::Result<T, Error>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Owner,
+    Guest,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Node {
+    pub id: String,
+    pub parent: Option<String>,
+    pub name: String,
+    pub kind: String,
+    pub version: i64,
+    pub private: bool,
+    pub path: String,
+}
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Command {
+    Create {
+        parent: Option<String>,
+        name: String,
+        kind: String,
+        #[serde(default)]
+        private: bool,
+        markdown: Option<String>,
+    },
+    List {
+        parent: Option<String>,
+    },
+    Read {
+        id: String,
+    },
+    Save {
+        id: String,
+        expected: i64,
+        markdown: String,
+    },
+    Patch {
+        id: String,
+        expected: i64,
+        properties: Value,
+    },
+    Move {
+        id: String,
+        expected: i64,
+        parent: Option<String>,
+        name: String,
+    },
+    Delete {
+        id: String,
+        expected: i64,
+    },
+    History {
+        id: String,
+    },
+    Restore {
+        id: String,
+        expected: i64,
+        revision: i64,
+    },
+    Query {
+        text: Option<String>,
+        #[serde(default)]
+        properties: Value,
+        folder: Option<String>,
+    },
+    Reindex,
+}
+pub struct Engine {
+    db: Connection,
+}
+impl Engine {
+    /// Export must never initialize an empty workspace on a mistyped path.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let db = Connection::open_with_flags(
+            path.as_ref().join("workspace.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 1 {
+            return Err(Error::Invalid("unsupported schema version".into()));
+        }
+        Ok(Self { db })
+    }
+
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path)?;
+        let mut db = Connection::open(path.join("workspace.sqlite"))?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.execute_batch(
+            "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
+        )?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let schema: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if !matches!(schema, 0 | 1) {
+            return Err(Error::Invalid("unsupported schema version".into()));
+        }
+        tree::init(&tx)?;
+        index::init(&tx)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS revisions (
+ id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+ version INTEGER NOT NULL, markdown TEXT NOT NULL,
+ PRIMARY KEY(id,version)) WITHOUT ROWID;
+ PRAGMA user_version=1;",
+        )?;
+        tx.commit()?;
+        Ok(Self { db })
+    }
+
+    pub fn execute(&mut self, role: Role, command: Command) -> Result<Value> {
+        use Command::*;
+        let read = matches!(command, List { .. } | Read { .. } | Query { .. });
+        if role == Role::Guest && !read {
+            return Err(Error::Forbidden);
+        }
+        let tx = self.db.transaction_with_behavior(if read {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        })?;
+        let db = &*tx;
+        let result = match command {
+            Create {
+                parent,
+                name,
+                kind,
+                private,
+                markdown,
+            } => {
+                if kind == "folder" && markdown.is_some() {
+                    return Err(Error::Invalid("folders cannot hold Markdown".into()));
+                }
+                let n = tree::create(db, parent.as_deref(), &name, &kind, private)?;
+                if kind == "note" {
+                    record(db, &n, markdown.as_deref().unwrap_or_default())?;
+                }
+                json!(n)
+            }
+            List { parent } => json!(tree::list(db, parent.as_deref(), role)?),
+            Read { id } => {
+                let n = tree::get(db, &id, role)?;
+                let markdown = if n.kind == "note" {
+                    Some(body(db, &id, None)?)
+                } else {
+                    None
+                };
+                json!({"node":n,"markdown":markdown})
+            }
+            Save {
+                id,
+                expected,
+                markdown,
+            } => edit(db, &id, expected, || Ok(markdown))?,
+            Patch {
+                id,
+                expected,
+                properties,
+            } => edit(db, &id, expected, || {
+                index::patch(&body(db, &id, None)?, &properties)
+            })?,
+            Restore {
+                id,
+                expected,
+                revision,
+            } => edit(db, &id, expected, || body(db, &id, Some(revision)))?,
+            Move {
+                id,
+                parent,
+                name,
+                expected,
+            } => json!(tree::relocate(db, &id, parent.as_deref(), &name, expected)?),
+            Delete { id, expected } => {
+                tree::remove(db, &id, expected)?;
+                index::remove(db, &id)?;
+                json!({"deleted":id})
+            }
+            History { id } => {
+                note(db, &id)?;
+                let mut stmt =
+                    db.prepare("SELECT version FROM revisions WHERE id=? ORDER BY version DESC")?;
+                let revisions = stmt
+                    .query_map([id], |r| r.get::<_, i64>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                json!(revisions)
+            }
+            Query {
+                text,
+                properties,
+                folder,
+            } => {
+                let prefix = folder
+                    .map(|id| {
+                        let node = tree::get(db, &id, role)?;
+                        if node.kind != "folder" {
+                            return Err(Error::Invalid("expected a folder".into()));
+                        }
+                        Ok(format!("{}/", node.path))
+                    })
+                    .transpose()?;
+                let mut nodes = Vec::new();
+                for id in index::query(db, text.as_deref(), &properties)? {
+                    match tree::get(db, &id, role) {
+                        Ok(n) if prefix.as_ref().is_none_or(|p| n.path.starts_with(p)) => {
+                            nodes.push(n)
+                        }
+                        Ok(_) | Err(Error::NotFound) => (),
+                        Err(e) => return Err(e),
+                    }
+                }
+                nodes.sort_by(|a, b| a.path.cmp(&b.path));
+                json!(nodes)
+            }
+            Reindex => {
+                db.execute_batch("DELETE FROM note_text; DELETE FROM indexed_notes;")?;
+                let mut stmt = db.prepare("SELECT id FROM nodes WHERE kind='note'")?;
+                let mut count = 0;
+                for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
+                    let id = id?;
+                    index::import(db, &id, &body(db, &id, None)?)?;
+                    count += 1;
+                }
+                json!({"indexed":count})
+            }
+        };
+        tx.commit()?;
+        Ok(result)
+    }
+}
+
+fn note(db: &Connection, id: &str) -> Result<Node> {
+    let n = tree::get(db, id, Role::Owner)?;
+    if n.kind != "note" {
+        return Err(Error::Invalid("expected a note".into()));
+    }
+    Ok(n)
+}
+fn body(db: &Connection, id: &str, version: Option<i64>) -> Result<String> {
+    db.query_row("SELECT markdown FROM revisions WHERE id=?1 AND (?2 IS NULL OR version=?2) ORDER BY version DESC LIMIT 1",params![id,version],|r|r.get(0)).optional()?.ok_or(Error::NotFound)
+}
+fn record(db: &Connection, n: &Node, markdown: &str) -> Result<()> {
+    insert_revision(db, n, markdown)?;
+    index::update(db, &n.id, markdown)
+}
+fn insert_revision(db: &Connection, n: &Node, markdown: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO revisions(id,version,markdown) VALUES(?,?,?)",
+        params![n.id, n.version, markdown],
+    )?;
+    Ok(())
+}
+fn edit(
+    db: &Connection,
+    id: &str,
+    expected: i64,
+    content: impl FnOnce() -> Result<String>,
+) -> Result<Value> {
+    let mut n = note(db, id)?;
+    if expected != n.version {
+        return Err(Error::Conflict("stale version".into()));
+    }
+    let markdown = content()?;
+    db.execute("UPDATE nodes SET version=version+1 WHERE id=?", [id])?;
+    n.version += 1;
+    record(db, &n, &markdown)?;
+    Ok(json!(n))
+}
+mod snapshot;
+
+#[cfg(feature = "parity")]
+pub mod compat;
