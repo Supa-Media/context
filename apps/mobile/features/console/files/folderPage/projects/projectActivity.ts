@@ -1,20 +1,18 @@
 import { useEffect, useState } from "react";
-import type { BotRunIO } from "../areas/useBotRunIO";
-import type { WorkItem } from "../areas/botWork";
-import type { FolderItem } from "../model";
-import { cardSlug } from "../areas/seat";
+import { cardSlug } from "@context/shared/src/areaRoutines.cjs";
+import { assigneeOf, type ReadWork } from "@context/sdk/folder";
+import type { ProjectItem } from "./projectItem";
 import { lifecycleAt, lifecyclePathOf } from "./lifecycle";
-import { assigneeOf } from "../taskProps";
 
-type Thread = Pick<WorkItem, "task" | "state" | "lastProgressAt" | "endedAt">;
+type Thread = Extract<Awaited<ReturnType<ReadWork>>, { items: unknown }>["items"][number];
 type Snapshot = { at: number; threads: Thread[] };
-type Read = BotRunIO["work"];
+type Read = ReadWork | undefined;
 const POLL = 30000;
 const RECENT = 5 * 60000;
-const botOf = (item: FolderItem) => (assigneeOf(item.properties) ? cardSlug(assigneeOf(item.properties)!) : "");
-const closed = (item: FolderItem) => /^(finished|done|closed|completed)$/i.test(item.status) || item.projectWork?.stage === "Finished";
+const botOf = (item: ProjectItem) => (assigneeOf(item.properties) ? cardSlug(assigneeOf(item.properties)!) : "");
+const closed = (item: ProjectItem) => /^(finished|done|closed|completed)$/i.test(item.status) || item.projectWork?.stage === "Finished";
 
-export function activityOf(item: FolderItem, snapshot: Snapshot | undefined, now: number) {
+export function activityOf(item: ProjectItem, snapshot: Snapshot | undefined, now: number) {
   if (closed(item)) return "Finished";
   if (!snapshot || now - snapshot.at > POLL * 2 || now < snapshot.at) return "Unknown";
   const prefix = item.path.replace(/\/$/, "");
@@ -61,7 +59,7 @@ export function stepTime(clocks: readonly StepClock[] | undefined, now: number) 
 }
 
 /** One read per assignee, shared across all priorities. Keep only activity facts. */
-export function useProjectActivity(items: readonly FolderItem[], read: Read) {
+export function useProjectActivity(items: readonly ProjectItem[], read: Read) {
   const key = [
     ...new Set(
       items
@@ -111,7 +109,7 @@ export function useProjectActivity(items: readonly FolderItem[], read: Read) {
       clearInterval(timer);
     };
   }, [key, read, items.length]);
-  return (item: FolderItem) => ({
+  return (item: ProjectItem) => ({
     activity: activityOf(item, cache && cache.read === read && cache.key === key ? cache.data.get(botOf(item)) : undefined, now),
     timing: stepTime(item.projectWork?.clocks, now),
   });

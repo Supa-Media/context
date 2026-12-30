@@ -3,9 +3,8 @@ import { afterEach, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { folderItems } from "../features/console/files/folderPage/model";
-import {
-  forgetViews, rememberedView, rememberView, rememberedFocus, rememberFocus, rememberedProjectsLook,
-} from "../features/console/files/folderPage/viewMemory";
+import { forgetViews, rememberedView, rememberView } from "../features/console/files/folderPage/viewMemory";
+import { forgetProjectViews, rememberedFocus, rememberedProjectsLook, rememberFocus } from "../features/console/files/folderPage/projects/viewPreferences";
 import { useProjectsPage } from "../features/console/files/folderPage/projects/useProjectsPage";
 import { useProjectFocus } from "../features/console/files/folderPage/projects/useProjectFocus";
 import { LEADS_CHART, LEADS_FILES } from "../features/e2e/projects/leadsSeed";
@@ -15,6 +14,7 @@ import { projectsStore } from "../features/e2e/projects/projectsStore";
 
 afterEach(() => {
   forgetViews();
+  forgetProjectViews();
   localStorage.clear();
 });
 
@@ -33,6 +33,7 @@ test("legacy view and focus keys keep working until a person changes the selecti
   expect(JSON.parse(localStorage.getItem(view)!)).toEqual({ version: 1, value: "areas" });
   expect(JSON.parse(localStorage.getItem(focus)!)).toEqual({ version: 1, value: ["second"] });
   forgetViews();
+  forgetProjectViews();
   expect(rememberedFocus("one", "projects")).toEqual(["second"]);
   expect(rememberedView("one", "projects")).toBe("areas");
 });

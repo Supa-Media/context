@@ -11,6 +11,8 @@ const path = require("node:path");
   gets the SDK's own file, which has no exports and throws.
 */
 const HOST_MODULES = {
+  "@context/sdk/folder": path.join(__dirname, "features", "sdk", "folder.ts"),
+  "@context/sdk/folder/parts": path.join(__dirname, "features", "sdk", "folderParts.ts"),
   "@context/sdk/screens": path.join(__dirname, "features", "sdk", "screens.ts"),
 };
 

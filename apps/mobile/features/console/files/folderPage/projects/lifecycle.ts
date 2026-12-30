@@ -12,6 +12,7 @@
  * (`approveStep`); agents edit the same file as any note.
  */
 
+import type { NoInbox } from "@context/sdk/folder";
 import { lifecycleGraph, marker, reviewEvidence } from "@context/shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "@context/shared/src/sheetCsv.cjs";
 
@@ -549,12 +550,6 @@ export function lifecycleAt(when: Date): string {
 function serialize(rows: readonly (readonly string[])[]): string {
   const cell = (value: string) => (/[",\n\r]|^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
   return `${rows.map((cells) => cells.map(cell).join(",")).join("\n")}\n`;
-}
-
-/** One name an open step waits on that reaches no inbox, as the gateway lists it (`/files/lifecycle-unknown`, SUPA-201). */
-export interface NoInbox {
-  readonly step: string;
-  readonly name: string;
 }
 
 /**

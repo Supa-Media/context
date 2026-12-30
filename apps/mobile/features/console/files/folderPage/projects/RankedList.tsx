@@ -21,7 +21,8 @@
  * place of the mock's Updated: Dev2, 2026-12-26) and Links (the pull requests the project's `prs:` line names).
  */
 
-import type { FolderListSource } from "../../listBlock/model";
+import { areaTag, assigneeOf, baseName, ownerLabel, ownersOf, priorityOf, priorityWord, type Face, type FileEntry, type FolderItem, type FolderListSource, type OwnerWords } from "@context/sdk/folder";
+import { FolderRow, GroupHead, useCardDrag, useColumnDrop, useRowDrop } from "@context/sdk/folder/parts";
 import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -46,14 +47,6 @@ import {
   type Sorted,
   type StatusTone,
 } from "@context/sdk/screens";
-import type { FileEntry } from "../../types";
-import { baseName } from "../../paths";
-import { FolderRow } from "../../FolderRow";
-import { GroupHead } from "../Board";
-import { useCardDrag, useRowDrop, useColumnDrop } from "../boardDrag";
-import type { Face } from "../Glyphs";
-import { ownerLabel, type OwnerChoice } from "../items";
-import type { FolderItem } from "../model";
 import {
   areaLabelOf,
   filterProjects,
@@ -77,8 +70,6 @@ import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, MID_NAME_MIN, RANKED_COLUMNS, RankedLinks, RankedTrail, type ListDensity } from "./RankedTrail";
-import { assigneeOf, ownersOf, priorityOf, priorityWord } from "../taskProps";
-import { projectAreaTag } from "../areas/areaProjects";
 import { useCardLifecycle, type CardLifecycle } from "./CardSteps";
 import { cardStatus } from "./cardStatus";
 
@@ -118,7 +109,7 @@ export interface RankedListProps {
   readonly filter: ProjectFilter;
   readonly onState: (next: { by: ProjectGroupBy; filter: ProjectFilter }) => void;
   readonly now: number;
-  readonly owners?: OwnerChoice;
+  readonly owners?: OwnerWords;
   readonly faceOf?: (owner: string) => Face;
   /** Whether this somebody may write: a drop and a write are offered only then. */
   readonly canWrite: boolean;
@@ -424,7 +415,7 @@ function writeOf(group: ProjectGroup<FolderItem>, by: ProjectGroupBy): string | 
   if (by === "status") return group.key === "" ? null : group.key;
   if (by === "owner") return group.key === "" ? null : group.label;
   if (group.label === NO_AREA) return null;
-  return projectAreaTag(group.items[0]?.properties ?? {}, null)?.folder ?? null;
+  return areaTag(group.items[0]?.properties ?? {}, null)?.folder ?? null;
 }
 
 /** A row the listing does not hold (a note read ahead of the listing): drawn as a plain note or folder. */
@@ -504,7 +495,7 @@ function RankedRow({
   open: boolean;
   canWrite: boolean;
   faceOf: ((owner: string) => Face) | undefined;
-  owners: OwnerChoice | undefined;
+  owners: OwnerWords | undefined;
   onOpen: (item: FolderItem) => void;
   onDrop: (path: string) => void;
 }) {

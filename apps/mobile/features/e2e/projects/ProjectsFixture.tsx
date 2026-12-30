@@ -35,8 +35,7 @@ import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
 import { barRoomFor } from "../../console/phoneShell/barRoom";
 import { usePhoneShell } from "../../console/phoneShell/PhoneShellContext";
 import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "./leadsSeed";
-import type { LeadChart } from "../../console/files/folderPage/projects/projectLeads";
-import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
+import type { LeadChart, SheetHost } from "@context/sdk/folder";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
@@ -194,7 +193,7 @@ export function ProjectsFixture({
         : undefined,
     [comments, member, store],
   );
-  const lifecycleHost = useMemo<ProjectLifecycleHost | undefined>(
+  const lifecycleHost = useMemo<SheetHost | undefined>(
     () =>
       lifecycle
         ? {

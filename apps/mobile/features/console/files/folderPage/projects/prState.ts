@@ -31,7 +31,7 @@
  */
 
 import { useEffect, useState } from "react";
-import type { PropertyValue } from "../../listBlock/model";
+import type { PropertyValue } from "@context/sdk/folder";
 
 export type PrState = "open" | "draft" | "held" | "merged" | "staging" | "live" | "closed" | "unknown";
 
