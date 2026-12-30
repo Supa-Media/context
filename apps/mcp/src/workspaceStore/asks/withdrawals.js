@@ -18,7 +18,8 @@ export function delegates(sql, chart, now, change = null) {
     return { ok: true, on: true, bot: to };
   }
   const allowed = [];
-  for (const row of sql.exec("SELECT person, seat, assistant, bot FROM ws_ask_delegates").toArray()) {
+  const people = seats.filter(s => s.kind === "human" && s.actor).map(s => s.actor);
+  for (const row of sql.exec("SELECT person, seat, assistant, bot FROM ws_ask_delegates WHERE person IN (SELECT value FROM json_each(?))", JSON.stringify(people)).toArray()) {
     const seat = seats.find(s => s.id === row.seat && s.kind === "human" && s.actor === row.person && !s.tex);
     const ea = seat && current(seat);
     if (ea && ea.id === row.assistant && ea.actor === row.bot) allowed.push({ seat: row.seat, bot: row.bot });
