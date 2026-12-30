@@ -130,6 +130,12 @@ test("a sign-up mistake is said on a card over the drawings, and moves nothing",
   await expect(said).toContainText("you@example.com");
   expect(await said.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   expect(await place()).toBe(before);
+  // One line round the field, and it is the red one, while the caret is still in it.
+  const lines = await page.locator(".sp-one .tp-row").evaluate((el) => {
+    const { borderTopColor, outlineColor } = getComputedStyle(el);
+    return [borderTopColor, outlineColor, getComputedStyle(document.querySelector(".sp-one .tp-err")!).color];
+  });
+  expect(new Set(lines).size).toBe(1);
 });
 
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {

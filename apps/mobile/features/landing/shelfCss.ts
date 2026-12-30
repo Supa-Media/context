@@ -83,10 +83,10 @@ export const SHELF_CSS = `
 .sp-sign .tp-in[data-step=email]{position:relative;flex-flow:row wrap;justify-content:center;align-items:center;gap:8px 18px;width:auto;max-width:none;padding:0;background:none;box-shadow:none}
 .sp-sign [data-step=email] .tp-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sp-sign [data-step=email] .tp-row{width:380px;height:56px;padding:5px;gap:0;border:1px solid var(--hair);border-radius:${radii.popup}px;background:var(--card)}
-.sp-sign [data-step=email] .tp-row:has(input:focus){border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.sp-sign [data-step=email] .tp-row:has(input:focus){border-color:var(--blue);outline:2px solid var(--blue);outline-offset:-2px}
 .sp-sign [data-step=email] .tp-field{height:100%;padding:0 12px;border:0;background:none}
 .sp-sign [data-step=email] .tp-go{height:100%}
-.sp-sign [data-step=email] .tp-row:has([data-bad]){border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.sp-sign [data-step=email] .tp-row:has([data-bad] input){border-color:var(--bad);outline-color:var(--bad)}
 .sp-sign [data-step=email] .tp-err{flex-basis:100%;max-width:380px;padding:0 16px;font-size:${t.small}px}
 .sp-four .sp-sign [data-step=email]:has(.tp-err){max-width:420px}
 /* Over the drawings, not into them: the shelves are measured from the bottom of the form. */
