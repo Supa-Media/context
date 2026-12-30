@@ -18,6 +18,7 @@
  *    string renderer cannot catch those.
  */
 const { boxedTestWorkers, refuseWholeSuite, testWorkers } = require("../../scripts/test-workers.cjs");
+const { HOST_MODULES } = require("./sdkHost");
 
 // Jest's workers load this file too, with their own arguments.
 if (process.argv[1]?.endsWith("jest.js")) refuseWholeSuite(process.argv.slice(2), "pnpm exec jest __tests__/<file>");
@@ -54,7 +55,12 @@ module.exports = {
   // no transform, and it renders real DOM with the real text in it — which is
   // what lets a test assert that a screen does *not* show somebody a capture
   // address for a name the field is rejecting.
-  moduleNameMapper: { "^react-native$": "react-native-web", "\\.png$": "<rootDir>/jest.image.js" },
+  moduleNameMapper: {
+    "^react-native$": "react-native-web",
+    "\\.png$": "<rootDir>/jest.image.js",
+    // The controls an app package draws with, as Metro resolves them (`sdkHost.js`).
+    ...Object.fromEntries(Object.entries(HOST_MODULES).map(([name, file]) => [`^${name}$`, file])),
+  },
   /**
    * Resolve `.web.ts` / `.web.tsx` ahead of the bare extension, the way Metro
    * does when it bundles for the browser.

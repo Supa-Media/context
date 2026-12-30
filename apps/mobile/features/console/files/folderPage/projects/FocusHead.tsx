@@ -6,15 +6,20 @@
 
 import { Fragment, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { BackButton } from "../../../../design/components/BackButton";
-import { FocusRing } from "../../../../design/components/FocusRing";
-import { Icon } from "../../../../design/components/Icon";
-import { Menu } from "../../../../design/components/Menu";
-import { PageTitle } from "../../../../design/components/PageTitle";
-import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { Text } from "../../../../design/components/Text";
-import { pointerType, radii, space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import {
+  BackButton,
+  FocusRing,
+  Icon,
+  Menu,
+  PageTitle,
+  pointerType,
+  radii,
+  space,
+  Text,
+  useThemedStyles,
+  type Anchor,
+  type Colors,
+} from "@context/sdk/screens";
 import { HolderFace } from "../../../orgApp/HolderFace";
 import type { ProjectFocus } from "./useProjectFocus";
 

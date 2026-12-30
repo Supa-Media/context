@@ -56,6 +56,16 @@ const binding = catalog.folder("team")
 
 `catalog.settings` supplies the existing Plugins screen. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
 
+### Draw a screen
+
+Import controls, colours and spacing from `@context/sdk/screens`. An app's screen imports nothing from the host.
+
+```tsx
+import { ListGroup, ListRow, space, useThemedStyles } from "@context/sdk/screens"
+```
+
+The [contract](screens/index.d.ts) lists what is there. The host supplies the code by pointing its bundler at its own controls, so this path works in a screen and throws in plain Node. The console's list is [sdkHost.js](../../apps/mobile/sdkHost.js). Before adding a control, check that a second app needs it too.
+
 ### Upgrade an installation
 
 `installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.

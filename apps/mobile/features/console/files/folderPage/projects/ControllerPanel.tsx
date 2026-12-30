@@ -2,17 +2,22 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { readController, groupFor, type ControllerSnapshot } from "@context/projects/controller";
-import { Icon } from "../../../../design/components/Icon";
-import { Loading } from "../../../../design/components/Loading";
-import { StatusWords } from "../../../../design/components/StatusWords";
-import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
-import { PressRow } from "../../../../design/components/PressRow";
-import { areasType, layout, space } from "../../../../design/tokens";
+import {
+  areasType,
+  Icon,
+  layout,
+  Loading,
+  PressRow,
+  space,
+  StatusWords,
+  SwipeChoice,
+  Text,
+  useThemedStyles,
+  type Colors,
+} from "@context/sdk/screens";
 import { archiveFolderNow } from "../../jobIcons/jobFoldersNow";
 import { assigneeOf } from "../taskProps";
 import { isProjectId } from "./projectIds";
-import { Text } from "../../../../design/components/Text";
-import { type Colors, useThemedStyles } from "../../../../design/theme";
 import type { FolderListSource } from "../../listBlock/model";
 import { useOptionalConsoleData } from "../../../ConsoleDataContext";
 import { installedView, projectAppId, projectController } from "../../../plugins/appViews";
