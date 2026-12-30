@@ -381,16 +381,19 @@ interface OpenResult {
   settled: boolean;
 }
 
-async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: number, target = fixture.target): Promise<OpenResult> {
+type Device = "mobile" | "desktop";
+
+async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: number, target = fixture.target, device: Device = "desktop"): Promise<OpenResult> {
   forgetPageCache();
   const queue = createFolderReadQueue({ enabled });
   const recorder = newRecorder();
   const source = makeSource(fixture, queue, recorder, { latencyMs });
   const stop = source.subscribe?.(() => {});
-  // What the workspace listing starts as soon as it renders (BrowsePane).
+  // What the workspace listing starts as soon as it renders (BrowsePane): both surfaces preload Areas; only the compact
+  // (mobile) surface preloads the shown listing's front notes. Each device is measured on its own profile.
   preloadProjects(source, "projects", { priority: "readAhead" });
   preloadAreas(source, "organization/areas", { priority: "readAhead" });
-  preloadFronts(source, ["projects", "organization/areas", "bots"], { priority: "readAhead" });
+  if (device === "mobile") preloadFronts(source, ["projects", "organization/areas", "bots"], { priority: "readAhead" });
   for (const folder of ["bots", "organization/areas/bots", "organization/areas/people"]) {
     void readFolder(source, folder, false, { priority: "readAhead" }).catch(() => {});
   }
@@ -410,10 +413,10 @@ async function openTarget(fixture: Fixture, enabled: boolean, latencyMs: number,
 }
 
 describe("folder open fixtures (SUPA-528)", () => {
-  test("large fixture: lower peak and no duplicate in-flight reads, same visible rows, within budget", async () => {
+  test.each(["mobile", "desktop"] as const)("large fixture on %s: lower peak and no duplicate in-flight reads, same visible rows, within budget", async (device) => {
     const fixture = buildFixture(true);
-    const baseline = await openTarget(fixture, false, 12);
-    const candidate = await openTarget(fixture, true, 12);
+    const baseline = await openTarget(fixture, false, 12, fixture.target, device);
+    const candidate = await openTarget(fixture, true, 12, fixture.target, device);
     expect(candidate.peak).toBeLessThan(baseline.peak);
     expect(candidate.peak).toBeLessThanOrEqual(FOLDER_READ_LIMIT);
     expect(candidate.duplicatePeak).toBeLessThan(baseline.duplicatePeak);
@@ -429,7 +432,7 @@ describe("folder open fixtures (SUPA-528)", () => {
     // Median and p95 over three opens on the large fixture (fresh source and cache each time).
     const timings: number[] = [];
     for (const target of ["projects/project-0", "projects/project-1", "projects/project-2"]) {
-      const run = await openTarget(fixture, true, 12, target);
+      const run = await openTarget(fixture, true, 12, target, device);
       expect(run.complete).toBe(true);
       timings.push(run.openMs);
     }
@@ -440,10 +443,10 @@ describe("folder open fixtures (SUPA-528)", () => {
     expect(p95).toBeLessThanOrEqual(2_000);
   });
 
-  test("small fixture: same visible rows and within the latency budget", async () => {
+  test.each(["mobile", "desktop"] as const)("small fixture on %s: same visible rows and within the latency budget", async (device) => {
     const fixture = buildFixture(false);
-    const baseline = await openTarget(fixture, false, 12);
-    const candidate = await openTarget(fixture, true, 12);
+    const baseline = await openTarget(fixture, false, 12, fixture.target, device);
+    const candidate = await openTarget(fixture, true, 12, fixture.target, device);
     expect(candidate.paths).toEqual(baseline.paths);
     expect(candidate.complete).toBe(true);
     expect(candidate.settled).toBe(true);
