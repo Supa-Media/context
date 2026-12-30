@@ -816,6 +816,7 @@ export const markWorkspaceActivity = internalMutation({
      * private — so an older caller can only ever under-report.
      */
     teamVisible: v.optional(v.boolean()),
+    searchScheduled: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => await markWorkspaceActivityHandler(ctx, args),

@@ -639,3 +639,18 @@ describe("a console search", () => {
     expect((await row(t, workspaceId))?.status).toBe("ready");
   });
 });
+
+test("only a confirmed search alarm with a stopped object copy replaces the activity job, never the stamp", async () => {
+  for (const [home, stopped, scheduled] of [
+    ["object", true, true], ["object", true, false], ["object", false, true], ["dual", true, true],
+  ] as const) {
+    const { t, workspaceId } = await workspace({ status: "ready" });
+    await t.run(ctx => ctx.db.insert("workspaceObjectHomes", {
+      workspaceId, home, since: 1, ...(stopped ? { treeCopyStoppedAt: 1 } : {}),
+    }));
+    const at = Date.now();
+    await t.mutation(internal.functions.files.markWorkspaceActivity, { workspaceId, at, searchScheduled: scheduled });
+    expect(await queued(t, "runFileOperation")).toHaveLength(home === "object" && stopped && scheduled ? 0 : 1);
+    expect(await t.run(ctx => ctx.db.query("workspaceActivity").first())).toMatchObject({ workspaceId, activityAt: at });
+  }
+});

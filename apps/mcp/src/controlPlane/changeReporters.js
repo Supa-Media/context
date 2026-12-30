@@ -5,6 +5,7 @@
  * through `reportTreeTouch`.
  */
 
+import { scheduleSearch } from "../searchRefresh.js";
 import { syncRoutineAlarms } from "../texStore/routineAlarm.js";
 import { actorSeedOf, searchActorHash, searchHitHash, searchQualityKeyOf, searchTimingFields } from "../search/quality.js";
 
@@ -79,7 +80,9 @@ export function attachChangeReporters(store, workspaceId, controlPlane, { readLe
     }
   };
   store.reportActivity = (teamVisible) => {
-    const send = controlPlane.reportActivity(workspaceId, teamVisible === true).catch(() => {});
+    const send = scheduleSearch(store, workspaceId)
+      .then(scheduled => controlPlane.reportActivity(workspaceId, teamVisible === true, scheduled))
+      .catch(() => {});
     if (typeof store.defer !== "function") return;
     try {
       store.defer(send);
