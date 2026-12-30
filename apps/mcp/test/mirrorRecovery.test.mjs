@@ -117,3 +117,16 @@ test("missing access provenance and oversized tombstone or overlay sets are refu
   }
   assert.deepEqual(await ask(), { served: false });
 });
+
+test("diagnostic refusals disclose only a fixed category and never compare partial snapshots", async () => {
+  const { store, copy } = await world();
+  const data = { ...copy, explain: true };
+  const check = (overrides, reason) => assert.deepEqual(mirrorInventory({ ...store, ...overrides }, data), { served: false, reason });
+  check({ marks: { behind: () => true } }, "behind");
+  check({ mirror: { pending: () => [{}] } }, "outbox");
+  check({ access: { set: () => null } }, "noAccessSet");
+  check({ access: { set: () => { throw new Error("private data"); } } }, "invalidSnapshot");
+  check({ access: { set: () => ({}), chatHomes: () => ({}) } }, "objectAccess");
+  data.access = { ...copy.access, dated: false };
+  check({}, "copyAccess");
+});
