@@ -233,6 +233,10 @@ describe("the push", () => {
     const id = await t.run((ctx) => ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach", "sharedToMe"], at: 1 }));
     expect(await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [id], now: 2, retryShared: true })).toBe(false);
     expect(await outbox(t)).toEqual([{ workspaceId, tables: ["sharedToMe"] }]);
+    const retry = await t.run((ctx) => ctx.db.query("accessObjectOutbox").unique());
+    expect(retry?.sharedRetry).toBe("waiting");
+    await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [retry!._id], now: 3, retryShared: true });
+    expect(await t.query(internal.functions.accessObjectPush.stale, { before: 100 })).toEqual([]);
     const door = fakeDoor();
     expect(await t.action(async (ctx) => await drainOnce(ctx, workspaceId, door.open))).toBe("done");
     expect(door.writes.map(({ table }) => table)).toEqual(["sharedToMe"]);

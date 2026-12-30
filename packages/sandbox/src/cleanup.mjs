@@ -39,7 +39,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { previewKeyProject, deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { findConvexPreview, previewKeyProject, deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
 import { deleteRunnerPreview } from "../../../scripts/lib/previewRunnerTeardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
@@ -448,6 +448,12 @@ export function batchNumbers(value) {
 async function main(argv) {
   const env = process.env;
   const [command, value, flag] = argv;
+  if (command === "retire-convex") {
+    if (batchNumbers(value).length !== 1) throw new Error("Expected one preview number");
+    await deleteConvexPreview(env.CONVEX_DEPLOY_KEY, value);
+    if (await findConvexPreview(env.CONVEX_DEPLOY_KEY, "pr" + value)) throw new Error("Convex preview still present: " + value);
+    return;
+  }
   if (command === "batch-numbers") {
     if (!previewKeyProject(env.CONVEX_DEPLOY_KEY)) throw new Error("Batch cleanup requires the preview deploy key");
     console.log(batchNumbers(value).join("\n"));

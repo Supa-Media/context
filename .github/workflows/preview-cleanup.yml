@@ -128,6 +128,9 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test -z "$INPUT_PR"
           node packages/sandbox/src/cleanup.mjs batch-numbers "$BATCH" > "$RUNNER_TEMP/targets"
+          # Stop all billable deployments first. Emptying one large bucket can take hours.
+          # Full teardown retries any failed retirement and verifies each deployment again.
+          xargs -r -n 1 -P 3 node packages/sandbox/src/cleanup.mjs retire-convex < "$RUNNER_TEMP/targets" || echo "::warning::Retrying Convex during full teardown"
           xargs -r -n 1 -P 3 node packages/sandbox/src/cleanup.mjs delete < "$RUNNER_TEMP/targets"
 
       - name: Delete the requested preview

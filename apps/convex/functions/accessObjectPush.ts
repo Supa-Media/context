@@ -88,9 +88,13 @@ export const ack = internalMutation({
       await ctx.db.insert("accessObjectOutbox", { workspaceId: owed, tables: ["grantFacts"], at: now });
       await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId: owed });
     }
+    let retried = false;
     for (const id of entryIds) {
       const entry = await ctx.db.get(id);
-      if (entry !== null && entry.workspaceId === workspaceId) await ctx.db.delete(id);
+      if (entry !== null && entry.workspaceId === workspaceId) {
+        if (entry.sharedRetry) retried = true;
+        await ctx.db.delete(id);
+      }
     }
     const next = await ctx.db
       .query("accessObjectOutbox")
@@ -103,8 +107,8 @@ export const ack = internalMutation({
     if (retryShared) {
       // Keep only the incomplete table outstanding and release the lease.
       // Let the scheduled retry pick it up instead of spinning in this drain.
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now });
-      await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now, sharedRetry: retried ? "parked" : "waiting" });
+      if (!retried || next !== null) await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
     }
     if (next === null || retryShared) {
       if (held !== null) await ctx.db.delete(held._id);
@@ -141,7 +145,7 @@ export const stale = internalQuery({
   handler: async (ctx, { before }) => {
     const found = new Set<Id<"workspaces">>();
     for await (const entry of ctx.db.query("accessObjectOutbox")) {
-      if (entry.at >= before) continue;
+      if (entry.sharedRetry === "parked" || entry.at >= before) continue;
       found.add(entry.workspaceId);
       if (found.size >= SWEEP_LIMIT) break;
     }
