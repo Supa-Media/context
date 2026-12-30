@@ -5,8 +5,9 @@
  * the guest rules, the live node) is compared with the object's (`ws.grants.view`, `apps/mcp/src/workspaceStore/
  * grantView.js`) for the same person and the same row. Nothing is written anywhere.
  *
- * A workspace whose copy has stopped (`copyStale`) is `skipped:copy-stale`: Convex's guest view refuses on purpose
- * from the stale copy, so comparing it against the object would count a false `object-only` difference.
+ * A workspace whose copy has stopped (`copyStale`, read through the existing copy-stale probe `jobPaths.carry` with no
+ * paths) is `skipped:copy-stale`: Convex's guest view refuses on purpose from the stale copy, so comparing it against
+ * the object would count a false `object-only` difference.
  *
  * Counts only: the report names no path, no name, no address and no account. The workflow's log is public.
  */
@@ -99,8 +100,9 @@ export function granteesOf(access: Pick<ObjectAccessSet, "rows">): Map<string, {
  */
 export async function compareGrants(ctx: ActionCtx, workspaceId: Id<"workspaces">, access: Pick<ObjectAccessSet, "rows">): Promise<string> {
   // Convex's guest view refuses a stale copy on purpose (`authorizeGrant`): skip rather than report the object's
-  // valid grants as `object-only` differences.
-  if (await ctx.runQuery(internal.functions.workspaceObjectAccessParity.grantsCopyStale, { workspaceId })) return "skipped:copy-stale";
+  // valid grants as `object-only` differences. `jobPaths.carry` with no paths is the existing copy-stale probe
+  // (`arrangeInObject.ts`, `builtInFolders.ts`): it answers `{stopped: true}` while the copy is stale.
+  if (!Array.isArray(await ctx.runQuery(internal.functions.jobPaths.carry, { workspaceId, paths: [] }))) return "skipped:copy-stale";
   const counts = emptyCounts();
   const grantees = granteesOf(access);
   const pairs = new Map<Id<"users">, { reader: { emails: string[]; blocked: string[]; reviewer: boolean }; tokens: Set<string> }>();
