@@ -435,7 +435,7 @@ export async function googleAct(ask, store, session, env, card, person) {
         text: note.body, props: p, target: { harness: "antigravity", model, billing: shared.ANTIGRAVITY_SIGN_IN, shared: true },
         sharedOnly, store, bot, environment: facts.environment, logins: facts.logins, env, session,
       });
-      return ok({ state: "connected", revision, model, models: result.models, quota: result.quota, testId, billing: shared.ANTIGRAVITY_SIGN_IN, ...meta });
+      return ok({ state: "connected", revision, model, models: result.models, ...(facts.environment.payer === null ? { quota: result.quota } : {}), testId, billing: shared.ANTIGRAVITY_SIGN_IN, ...meta });
     }
   }
   if (!entry) return refuse("Connect Google Antigravity first.");

@@ -124,4 +124,18 @@ describe("the Harness fixture route", () => {
     await waitFor(container, (box) => (box.textContent ?? "").includes(shown), shown);
     if (hidden !== null) expect(container.textContent).not.toContain(hidden);
   }, 15000);
+
+  test("legacy state shows the real default Claude model (Haiku 5.5), not Sonnet 5.5", async () => {
+    const container = await open("/e2e-fixture?screen=bot-harness&bot=architect&harness=legacy&connect=codex");
+    await settings(container);
+    const choice = container.querySelector<HTMLElement>('[data-testid="managed-choice-claude-code"] [role="radio"], [data-testid="managed-choice-claude-code"] [role="button"], [data-testid="managed-choice-claude-code"] button, [data-testid="managed-choice-claude-code"] [tabindex]');
+    expect(choice).not.toBeNull();
+    await act(async () => {
+      choice!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      choice!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      choice!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await waitFor(container, (box) => (box.textContent ?? "").includes("with Claude Haiku 5.5."), "Claude Haiku 5.5");
+    expect(container.textContent).not.toContain("with Claude Sonnet 5.5.");
+  }, 15000);
 });

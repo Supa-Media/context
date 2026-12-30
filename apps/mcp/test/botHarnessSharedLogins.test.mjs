@@ -594,13 +594,34 @@ test("API-key status does not read the shared environment under the flag", async
   assert.equal(google.status, 200, JSON.stringify(google.body));
 });
 
-test("subscription cards keep a saved key-backed claude_model for previous under the flag", async () => {
-  const { app } = await world({ card: cardOf("harness: codex", "model: gpt-5.4", "claude_model: z-ai/glm-5.4", "claude_billing: openrouter-key") });
-  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+test("subscription cards keep a saved key-backed claude_model for previous and get a valid shared Claude target", async () => {
+  const codex = await world({ card: cardOf("harness: codex", "model: gpt-5.4", "claude_model: z-ai/glm-5.4", "claude_billing: openrouter-key") });
+  const status = (await codex.app({ op: "status", bot: "ledger", harness: "codex" })).body;
   assert.equal(status.previous, "z-ai/glm-5.4");
+  assert.equal(status.claudeTarget, "claude-haiku-5-5");
+  assert.ok(status.shared.claude.models.includes("claude-haiku-5-5"));
+  const tested = await codex.app({ op: "test", bot: "ledger", harness: "claude-code", model: status.claudeTarget });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  const switched = await codex.app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(noteProperties(await codex.text()).model, "claude-haiku-5-5");
+
   const google = await world({ card: cardOf("harness: antigravity", "model: gemini-4-neon-medium", "claude_model: deepseek/deepseek-v4.1-flash-1214", "claude_billing: openrouter-key") });
   const googleStatus = (await google.app({ op: "status", bot: "ledger", harness: "antigravity" })).body;
   assert.equal(googleStatus.previous, "deepseek/deepseek-v4.1-flash-1214");
+  assert.equal(googleStatus.claudeTarget, "claude-haiku-5-5");
+  assert.ok(googleStatus.shared.claude.models.includes("claude-haiku-5-5"));
+});
+
+test("shared Google test omits a colleague environment's quota snapshot", async () => {
+  const colleague = await world({ card: cardOf("environment: ade/web"), shared: false, colleague: { note: "present" } });
+  const tested = await colleague.app({ op: "test", bot: "ledger", harness: "antigravity", model: "gemini-4-neon-medium" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.equal(Object.hasOwn(tested.body, "quota"), false);
+  const own = await world();
+  const ownTest = await own.app({ op: "test", bot: "ledger", harness: "antigravity", model: "gemini-4-neon-medium" });
+  assert.equal(ownTest.status, 200, JSON.stringify(ownTest.body));
+  assert.ok(Array.isArray(ownTest.body.quota));
 });
 
 test("with the flag off, a Codex card without claude_model still has no previous Claude model", async () => {

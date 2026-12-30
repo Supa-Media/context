@@ -115,6 +115,8 @@ describe("Harness on shared logins", () => {
     expect(one("managed-error", container).textContent).toBe("This bot’s setup changed. Check the current provider, then test again.");
     expect(one("managed-model-gpt-5.4-mini", container).getAttribute("aria-checked")).toBe("true");
     expect(one("managed-apply", container).textContent).toBe("Test connection");
+    expect(strip(container.textContent)).not.toContain("Uses the shared ChatGPT logins");
+    expect(strip(container.textContent)).not.toContain("Testing uses a small amount");
   });
 
   test("a passed test draws a numbered list in the app's text with Cancel beside Use, no raw ol or li", async () => {
@@ -262,5 +264,64 @@ describe("Harness on shared logins", () => {
     });
     expect(one("managed-done").textContent).toBe("Codex · GPT-5.4 on the next run.");
     expect(one("managed-close").textContent).toBe("Done");
+  });
+});
+
+describe("Harness review fixes", () => {
+  test("a saved key-backed previous gets the shared Claude target and tests that Anthropic model", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", claude_model: "z-ai/glm-5.4", claude_billing: "openrouter-key" });
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null, models: ["claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"] }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: false, codex: false, google: false };
+    const tested: string[] = [];
+    const { container } = await panel({ props: { ...CARD, harness: "codex", model: "gpt-5.4", claude_model: "z-ai/glm-5.4", claude_billing: "openrouter-key", environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current, previous: "z-ai/glm-5.4", claudeTarget: "claude-haiku-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") {
+        tested.push(String(data.model));
+        return { testId: "demo", revision: "r1", tries: [{ id: "claude", name: "Claude Code", harness: "claude-code", model: data.model }, { id: "codex", name: "Codex", harness: "codex" }], cardHadFallbacks: true, sharedOnly: true, oldMain: "codex", newMain: "claude" };
+      }
+      return { ok: true, current: runSettings({ ...CARD, harness: "claude-code", model: "claude-haiku-5-5", billing: "subscription" }) };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    await choose(container, "claude-code");
+    expect(strip(container.textContent)).toContain("with Claude Haiku 5.5.");
+    expect(one("managed-apply").textContent).toBe("Test connection");
+    await press(one("managed-apply", container));
+    expect(tested).toEqual(["claude-haiku-5-5"]);
+    expect(one("managed-try-claude").textContent).toBe("Claude Code · Claude Haiku 5.5");
+  });
+
+  test("a save warning is shown for shared and legacy saves", async () => {
+    const warning = "Saved. The runner couldn’t confirm the handoff. Check its activity.";
+    // Shared save.
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings(CARD);
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null, models: ["claude-haiku-5-5"] }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: false, codex: false, google: false };
+    const sharedPanel = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current, previous: "claude-sonnet-5-5", claudeTarget: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return { testId: "demo", revision: "r1", tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }, { id: "claude", name: "Claude Code", harness: "claude-code" }], cardHadFallbacks: true, sharedOnly: true, oldMain: "claude", newMain: "codex" };
+      return { ok: true, current: runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", billing: "subscription" }), warning };
+    } } });
+    await press(one("bot-run-row-harness", sharedPanel.container));
+    await press(one("managed-apply", sharedPanel.container));
+    await press(one("managed-apply", sharedPanel.container));
+    expect(one("managed-done", sharedPanel.container).textContent).toBe(warning);
+
+    // Legacy own-sign-in save.
+    const legacyCurrent = runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", billing: "subscription" });
+    const legacyPanel = await panel({ props: { ...CARD, harness: "codex", model: "gpt-5.4" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: true, current: legacyCurrent, previous: "claude-sonnet-5-5" };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return { testId: "demo", revision: "r1" };
+      return { ok: true, current: legacyCurrent, warning };
+    } } });
+    await press(one("bot-run-row-harness", legacyPanel.container));
+    expect(one("managed-apply", legacyPanel.container).textContent).toBe("Test connection");
+    await press(one("managed-apply", legacyPanel.container));
+    await press(one("managed-apply", legacyPanel.container));
+    expect(strip(legacyPanel.container.textContent)).toContain(warning);
   });
 });

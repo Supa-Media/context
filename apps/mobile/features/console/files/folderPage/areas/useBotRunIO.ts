@@ -66,6 +66,8 @@ export interface SetupAnswer {
   own?: { readonly claude: boolean; readonly codex: boolean; readonly google: boolean };
   environment?: string | null;
   canChange?: boolean;
+  /** SUPA-361 shared mode: the Anthropic model a switch to shared Claude uses (status.previous stays exact). */
+  claudeTarget?: string;
   /** What a passed test will try on the next run, main first. */
   tries?: readonly TestedProvider[];
   cardHadFallbacks?: boolean;

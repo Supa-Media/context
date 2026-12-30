@@ -7,6 +7,7 @@ import { SolidButton } from "../../../../design/components/SolidButton";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
+import { useColors } from "../../../../design/theme";
 import { densityFor } from "../../../../app/frame";
 import { Note, OptionRows, Ways } from "./RunParts";
 import type { ManagedSetup, SetupAnswer, TestedProvider } from "./useBotRunIO";
@@ -29,6 +30,7 @@ export function ManagedHarness({
   onOpenEnvironmentRow?: () => void;
 }) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
+  const colors = useColors();
   const [target, pick] = useState<"codex" | "claude-code" | "antigravity">(run.harness === "antigravity" ? "antigravity" : "codex");
   const [info, setInfo] = useState<SetupAnswer>({});
   const [login, setLogin] = useState<SetupAnswer>();
@@ -50,7 +52,7 @@ export function ManagedHarness({
   const ownHere = sharedMode ? info.own?.[providerId] === true : false;
   const codex = target === "codex";
   const current = info.current ?? run;
-  const chosen = codex ? model : target === "claude-code" ? (sharedMode ? model || info.previous : info.previous) : sharedMode && !ownHere ? model : undefined;
+  const chosen = codex ? model : target === "claude-code" ? (sharedMode ? model || info.claudeTarget || info.previous : info.previous) : sharedMode && !ownHere ? model : undefined;
   const size = compact ? "lg" : "sm";
   // The approved mock draws every control at 44px or more, on desktop and phone alike.
   const controlSize = sharedMode ? "lg" : size;
@@ -91,7 +93,14 @@ export function ManagedHarness({
       const rows = list ?? [];
       return rows.includes(saved.model) && saved.harness === "codex" ? saved.model : rows[0] ?? "";
     }
-    if (which === "claude-code") return status.previous ?? (saved.harness === "claude-code" ? saved.model : "");
+    if (which === "claude-code") {
+      const rows = status.shared?.claude?.models ?? [];
+      const wanted = status.claudeTarget ?? status.previous ?? (saved.harness === "claude-code" ? saved.model : "");
+      if (rows.length === 0) return wanted;
+      if (rows.includes(wanted)) return wanted;
+      const prev = status.previous ?? "";
+      return rows.includes(prev) ? prev : rows[0] ?? wanted;
+    }
     const rows = status.shared?.google?.models ?? [];
     return rows.includes(saved.model) && saved.harness === "antigravity" ? saved.model : rows[0] ?? "";
   }
@@ -212,9 +221,10 @@ export function ManagedHarness({
       onSaved(answer.current);
       setInfo((prev) => ({ ...prev, current: answer.current }));
       setDone(
-        sharedMode
-          ? displayName(answer.current.harness) + " · " + labelOf(answer.current.model) + " on the next run."
-          : HARNESS_LABEL[answer.current.harness] + " · " + labelOf(answer.current.model) + " on the next run.",
+        answer.warning ??
+          (sharedMode
+            ? displayName(answer.current.harness) + " · " + labelOf(answer.current.model) + " on the next run."
+            : HARNESS_LABEL[answer.current.harness] + " · " + labelOf(answer.current.model) + " on the next run."),
       );
     }
   }
@@ -288,14 +298,20 @@ export function ManagedHarness({
       {extra}
     </View>
   );
+  const sharedNote = (children: ReactNode, testID?: string) => (
+    <Text variant="tree" {...(testID === undefined ? {} : { testID })}>
+      {children}
+    </Text>
+  );
+  const noteFor = (shared: boolean, children: ReactNode) => (shared ? sharedNote(children) : <Note>{children}</Note>);
 
   const header = (showCurrent: boolean) =>
     showCurrent ? (
-      <Note>
-        {info.active
+      sharedNote(
+        info.active
           ? "Running now · " + labelOf(info.active.model)
-          : "Current · " + displayName(current.harness) + " · " + labelOf(current.model)}
-      </Note>
+          : "Current · " + displayName(current.harness) + " · " + labelOf(current.model),
+      )
     ) : null;
 
   const targetCount = info.shared?.[providerId]?.count ?? 0;
@@ -308,22 +324,24 @@ export function ManagedHarness({
   const pickerLabel = providerId === "google" ? "Model" : "OpenAI model";
   const pickerOptions = pickerRows.map((id) => ({ id, label: providerId === "google" ? id : labelOf(id) }));
 
-  const sharedTargetBlock = () => {
+  const sharedTargetBlock = (showNotes = true) => {
     const env = info.environment ?? "its environment";
     if (targetCount === 0) {
-      return <Note>{`No shared ${sharedNameOf(providerId)} login in ${env} yet.`}</Note>;
+      return showNotes ? sharedNote(`No shared ${sharedNameOf(providerId)} login in ${env} yet.`) : null;
     }
     return (
       <>
-        <Note>
-          {providerId === "codex"
-            ? `Uses the shared ChatGPT logins in ${env} (${targetCount}).`
-            : providerId === "claude"
-              ? `Uses the shared Claude logins in ${env} (${targetCount}), with ${labelOf(info.previous ?? chosen ?? "")}.`
-              : `Uses the shared Google logins in ${env} (${targetCount}). AI credit overages are off.`}
-        </Note>
+        {showNotes ? (
+          sharedNote(
+            providerId === "codex"
+              ? `Uses the shared ChatGPT logins in ${env} (${targetCount}).`
+              : providerId === "claude"
+                ? `Uses the shared Claude logins in ${env} (${targetCount}), with ${labelOf(chosen || info.claudeTarget || info.previous || "")}.`
+                : `Uses the shared Google logins in ${env} (${targetCount}). AI credit overages are off.`,
+          )
+        ) : null}
         {providerId === "codex" && codexList === null ? (
-          <Note>Checking available models…</Note>
+          sharedNote("Checking available models…")
         ) : providerId === "codex" && pickerRows.length === 0 ? (
           <TextLink label="Retry models" onPress={() => void fetchCodexModels(info)} testID="managed-retry-models" />
         ) : providerId === "claude" ? null : pickerRows.length > 0 ? (
@@ -340,14 +358,14 @@ export function ManagedHarness({
             }}
           />
         ) : providerId === "google" ? (
-          <Note>No Google model to pick yet.</Note>
+          sharedNote("No Google model to pick yet.")
         ) : null}
-        {providerId === "google" ? null : (
-          <Note>
-            {providerId === "codex"
+        {providerId === "google" || !showNotes ? null : (
+          sharedNote(
+            providerId === "codex"
               ? "Testing uses a small amount of a shared ChatGPT plan."
-              : "Testing uses a small amount of a shared Claude plan."}
-          </Note>
+              : "Testing uses a small amount of a shared Claude plan.",
+          )
         )}
       </>
     );
@@ -366,12 +384,12 @@ export function ManagedHarness({
     ) : codex ? (
       !info.connected ? (
         <>
-          <Note>Use your ChatGPT plan. Enable device login in ChatGPT security settings first.</Note>
+          {noteFor(shared, "Use your ChatGPT plan. Enable device login in ChatGPT security settings first.")}
           {shared ? null : action("Sign in with ChatGPT", start)}
         </>
       ) : (
         <>
-          <Note>ChatGPT connected</Note>
+          {noteFor(shared, "ChatGPT connected")}
           {(codexList ?? models).length ? (
             <OptionRows
               options={(codexList ?? models).map((id) => ({ id, label: labelOf(id) }))}
@@ -394,11 +412,12 @@ export function ManagedHarness({
         </>
       )
     ) : (
-      <Note>
-        {current.harness === "claude-code"
+      noteFor(
+        shared,
+        current.harness === "claude-code"
           ? "Already using Claude Code."
-          : "Restore " + labelOf(info.previous ?? "Claude Code") + " with the previous account."}
-      </Note>
+          : "Restore " + labelOf(info.previous ?? "Claude Code") + " with the previous account.",
+      )
     );
 
   const testBlock = () => {
@@ -427,19 +446,19 @@ export function ManagedHarness({
     return (
       <>
         {rows === null ? (
-          <Text variant="treeMeta" role="status" testID="managed-passed">
+          <Text variant="tree" role="status" testID="managed-passed">
             Test passed.
           </Text>
         ) : (
           <>
-            <Text variant="treeMeta" role="status" testID="managed-passed">
+            <Text variant="tree" role="status" testID="managed-passed">
               Test passed. From the next run, this bot tries:
             </Text>
             <View role="list" testID="managed-tries" style={{ gap: space.x1 }}>
               {rows.map((row, index) => (
                 <View key={row.id} role="listitem" style={{ flexDirection: "row", alignItems: "baseline", gap: space.x2 }}>
-                  <Text variant="treeMeta">{`${index + 1}.`}</Text>
-                  <Text variant="treeMeta" testID={`managed-try-${row.id}`}>
+                  <Text variant="tree">{`${index + 1}.`}</Text>
+                  <Text variant="tree" testID={`managed-try-${row.id}`}>
                     {index === 0 && row.model ? `${row.name} · ${labelOf(row.model)}` : row.name}
                   </Text>
                 </View>
@@ -448,17 +467,17 @@ export function ManagedHarness({
           </>
         )}
         {rows !== null && differentMain && test?.cardHadFallbacks === false && test?.sharedOnly === true ? (
-          <Text variant="treeMeta" testID="managed-backup-note">
+          <Text variant="tree" testID="managed-backup-note">
             {`${displayName(test.oldMain)} becomes the backup: if ${displayName(test.newMain)} can’t run, this bot tries it next.`}
           </Text>
         ) : null}
         {rows !== null && rows.length === 1 && differentMain && test?.cardHadFallbacks === false && test?.sharedOnly === false ? (
-          <Text variant="treeMeta" testID="managed-backup-note">
+          <Text variant="tree" testID="managed-backup-note" style={{ color: colors.text }}>
             {`No backups. ${displayName(test.oldMain)} will no longer be one, so if ${displayName(test.newMain)} can’t run, this bot has nothing else to try.`}
           </Text>
         ) : null}
         {usesSharedPlan ? (
-          <Text variant="treeMeta" testID="managed-plan-note">
+          <Text variant="tree" testID="managed-plan-note">
             {`Its work will count against the shared ${planOf(providerId)} plans first.`}
           </Text>
         ) : null}
@@ -491,7 +510,7 @@ export function ManagedHarness({
     if (done) {
       return (
         <>
-          <Text variant="treeMeta" role="status" testID="managed-done">
+          <Text variant="tree" role="status" testID="managed-done">
             {done}
           </Text>
           {bar(<SolidButton testID="managed-close" size={controlSize} label="Done" onPress={close} />)}
@@ -503,7 +522,7 @@ export function ManagedHarness({
       return (
         <>
           {header(true)}
-          <Text variant="treeMeta" role="status" testID="managed-busy">
+          <Text variant="tree" role="status" testID="managed-busy">
             {busy}
           </Text>
         </>
@@ -515,7 +534,7 @@ export function ManagedHarness({
         <>
           {header(true)}
           <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
-          <Text variant="treeMeta" role="status" testID="managed-busy">
+          <Text variant="tree" role="status" testID="managed-busy">
             {busy}
           </Text>
           {bar(null, cancelButton())}
@@ -526,7 +545,7 @@ export function ManagedHarness({
       return (
         <>
           {header(true)}
-          <Note>Disconnect ChatGPT for this bot? Any current run can finish. Future Codex runs will wait.</Note>
+          {sharedNote("Disconnect ChatGPT for this bot? Any current run can finish. Future Codex runs will wait.")}
           {bar(primaryButton("Disconnect ChatGPT", disconnect, true), cancelButton())}
         </>
       );
@@ -535,7 +554,7 @@ export function ManagedHarness({
       return (
         <>
           {header(true)}
-          <Note>Enter this code on OpenAI’s device page. Keep it private.</Note>
+          {sharedNote("Enter this code on OpenAI’s device page. Keep it private.")}
           <Text variant="body" selectable>
             {login.code}
           </Text>
@@ -558,12 +577,12 @@ export function ManagedHarness({
         {header(true)}
         <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
         {errorWords ? (
-          <Text variant="tree" role="alert" testID="managed-error">
+          <Text variant="tree" role="alert" testID="managed-error" style={{ color: colors.text }}>
             {errorWords}
           </Text>
         ) : null}
         {busy ? (
-          <Text variant="treeMeta" role="status" testID="managed-busy">
+          <Text variant="tree" role="status" testID="managed-busy">
             {busy}
           </Text>
         ) : null}
@@ -579,7 +598,7 @@ export function ManagedHarness({
           </>
         ) : (
           <>
-            {retryAt !== undefined ? null : ownHere ? ownTargetBlock(true) : sharedTargetBlock()}
+            {retryAt !== undefined ? null : ownHere ? ownTargetBlock(true) : sharedTargetBlock(errorWords === "")}
             {bar(primary ? primaryButton(primary.label, primary.onPress, primary.danger === true, primary.testID) : null, cancelButton())}
             {retryAt === undefined && !ownHere && targetCount === 0 && providerId === "codex" ? (
               <TextLink label="Sign in for this bot only" onPress={start} testID="managed-own-signin" />

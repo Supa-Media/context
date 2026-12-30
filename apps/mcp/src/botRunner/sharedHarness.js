@@ -35,7 +35,9 @@ import { vaultFor, withPayer } from "./workspaceEnvironments.js";
 import { providerSteps, savedLogins } from "../botOrder/chain.js";
 
 const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
-const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL } = botRunner;
+const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, MODELS, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL } = botRunner;
+/** The Anthropic models every shared Claude plan can run (the same catalogue the gateway offers own sign-ins). */
+export const CLAUDE_PLAN_MODELS = Object.freeze(MODELS.filter((model) => model.provider === "anthropic").map((model) => model.id));
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHARED_FLAG = "bots.shared-harness";
 
@@ -119,7 +121,7 @@ export function sharedStatusOf({ props, environment, logins }) {
       count: accounts.length,
       healthy,
       nextAt,
-      ...(provider === "google" ? { models: googleModelsOf(accounts) } : {}),
+      ...(provider === "google" ? { models: googleModelsOf(accounts) } : provider === "claude" ? { models: CLAUDE_PLAN_MODELS } : {}),
     };
   }
   const own = {
@@ -132,6 +134,7 @@ export function sharedStatusOf({ props, environment, logins }) {
     own,
     environment: environment?.label ?? null,
     canChange: canChangeOf(props, logins),
+    claudeTarget: claudeModelFor(props),
   };
 }
 

@@ -273,14 +273,16 @@ const PROVIDER_OF_HARNESS: Record<string, "claude" | "codex" | "google"> = { "cl
 const HARNESS_OF_PROVIDER: Record<string, string> = { claude: "claude-code", codex: "codex", google: "antigravity" };
 const PROVIDER_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", google: "Google" };
 const fixtureUuid = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000");
+const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
 
 /** Shared counts and own sign-ins for the chosen `?harness=` state, in the gateway's `bot_run` status shape. */
 function fixtureLogins(state: string): { shared: Record<string, { count: number; healthy: number; nextAt: number | null; models?: string[] }>; own: { claude: boolean; codex: boolean; google: boolean } } {
   const google = { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] };
-  if (state === "own") return { shared: { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: true, codex: true, google: false } };
-  if (state === "no-login") return { shared: { claude: { count: 1, healthy: 1, nextAt: null }, codex: { count: 0, healthy: 0, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
-  if (state === "limit") return { shared: { claude: { count: 1, healthy: 1, nextAt: null }, codex: { count: 1, healthy: 0, nextAt: Date.now() + 3 * 60 * 60_000 }, google }, own: { claude: false, codex: false, google: false } };
-  return { shared: { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
+  const claude2 = { count: 2, healthy: 2, nextAt: null, models: CLAUDE_MODELS };
+  if (state === "own") return { shared: { claude: claude2, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: true, codex: true, google: false } };
+  if (state === "no-login") return { shared: { claude: { count: 1, healthy: 1, nextAt: null, models: CLAUDE_MODELS }, codex: { count: 0, healthy: 0, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
+  if (state === "limit") return { shared: { claude: { count: 1, healthy: 1, nextAt: null, models: CLAUDE_MODELS }, codex: { count: 1, healthy: 0, nextAt: Date.now() + 3 * 60 * 60_000 }, google }, own: { claude: false, codex: false, google: false } };
+  return { shared: { claude: claude2, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
 }
 
 function fixtureBackups(harness: string, props: Record<string, unknown>): string[] {
@@ -302,7 +304,7 @@ function setupFixture(): ManagedSetup {
   const logins = fixtureLogins(state);
   const models = ["gpt-5.4", "gpt-5.4-mini"];
   const googleModels = logins.shared.google.models ?? ["gemini-4-neon-medium"];
-  const previousOf = () => (current.harness !== "claude-code" ? String(props.claude_model ?? "claude-sonnet-5-5") : current.model);
+  const previousOf = () => (current.harness !== "claude-code" ? String(props.claude_model ?? "claude-haiku-5-5") : current.model);
   const isShared = state !== "api-key" && current.billing === "subscription";
   const preview = (harness: string, model: string) => {
     const target = PROVIDER_OF_HARNESS[harness] ?? "codex";
@@ -324,12 +326,13 @@ function setupFixture(): ManagedSetup {
       if (!isShared) return { revision, current, active: null, connected: false, previous: previousOf(), state: "disconnected", lastError: null } as unknown as SetupAnswer;
       return {
         revision, current, active: null, connected: logins.own.codex === true, previous: previousOf(), state: logins.own.codex ? "connected" : "disconnected", lastError: null,
-        shared: logins.shared, own: logins.own, environment: "web-app", canChange: true,
+        shared: logins.shared, own: logins.own, environment: "web-app", canChange: true, claudeTarget: previousOf(),
       } as unknown as SetupAnswer;
     }
     if (a.op === "models") {
       if (state === "limit") return { error: "The shared ChatGPT logins have hit their limits.", retryAt: logins.shared.codex.nextAt ?? Date.now() + 3 * 60 * 60_000 };
       if (a.harness === "antigravity") return { state: "connected", revision, model: a.model, models: googleModels.map((id) => ({ id })), billing: "subscription" } as unknown as SetupAnswer;
+      if (a.harness === "claude-code") return { models: CLAUDE_MODELS } as unknown as SetupAnswer;
       return { models } as unknown as SetupAnswer;
     }
     if (a.op === "test") {
