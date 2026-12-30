@@ -97,6 +97,7 @@ const EMPTIED: ReadonlySet<string> = new Set([
   "Underline",
   "InlineCode",
   "Link",
+  "Escape",
 ]);
 
 /**

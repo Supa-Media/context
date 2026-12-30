@@ -21,7 +21,8 @@ import { keepStyles } from "./keepStyles";
 import { blockAt, inCode, itemAt, itemReader, quoteWords, wordsStart } from "./lineOpening";
 import { countsUp, itemLine, renumber, shiftItems, type ItemLine } from "./listLines";
 import { lineChanges, listText } from "./listText";
-import { caretLine, edit, enterAnywhere, leaveQuote, outerQuote, softBreak } from "./enterKeys";
+import { caretLine } from "./closeStyles";
+import { edit, enterAnywhere, leaveQuote, outerQuote, softBreak } from "./enterKeys";
 
 /* ---------------------------------- lists --------------------------------- */
 

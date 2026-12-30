@@ -22,6 +22,8 @@ import type { SyntaxNode } from "@lezer/common";
 import { hiddenMarksIn, symbolsHidden } from "../livePreview/symbols";
 import { frontmatterRange } from "../livePreview/frontmatter";
 import { blockAround } from "../markerToggle";
+import { stylesAt } from "./caretPlace";
+import { closedStyles } from "./closeStyles";
 import { wordsStart } from "./lineOpening";
 import { readsAs, unitsOf, writeLetters, type Letter, type Piece } from "./inlineStyles";
 
@@ -40,7 +42,7 @@ interface Construct extends Piece {
   readonly bare: string | null;
 }
 
-const WITH_MARKS = new Set(["StrongEmphasis", "Emphasis", "Strikethrough", "Highlight", "Underline", "InlineCode", "Link"]);
+const WITH_MARKS = new Set(["StrongEmphasis", "Emphasis", "Strikethrough", "Highlight", "Underline", "InlineCode", "Link", "Escape"]);
 
 function constructsIn(state: EditorState, from: number, to: number): Construct[] {
   const wiki: Construct[] = [];
@@ -200,7 +202,7 @@ function writtenNear(
   return { text, at: [...units.slice(0, head).map((unit) => unit.from), ...near.at.map((at) => low + at), ...rest.map((unit) => unit.from)] };
 }
 
-function mended(state: EditorState, from: number, to: number, insert: string): TransactionSpec | null {
+function mended(state: EditorState, from: number, to: number, insert: string, pasting = false): TransactionSpec | null {
   const edit = visibleEdit(state, from, to, insert);
   const spec = [...edit.changes, ...(insert === "" ? [] : [{ from: edit.at, insert }])];
   const set = ChangeSet.of(spec, state.doc.length);
@@ -234,8 +236,10 @@ function mended(state: EditorState, from: number, to: number, insert: string): T
     const next = units.find((unit) => unit.from + block.start >= edit.at && !removed(unit));
     // A letter typed over others takes the first one's style; one between two styles takes the first.
     const style = replaced !== undefined ? replaced.style : near !== undefined && near.style !== null && set.mapPos(edit.at, -1) > block.start ? near.style : (next?.style ?? 0);
+    // What is pasted has styles of its own, on top of those it goes into.
+    if (pasting) for (const unit of unitsOf(insert)) letters.push({ text: unit.text, style: unit.style | style });
     // By UTF-16 unit, as `unitsOf` reads: half an emoji is a letter there.
-    for (const char of insert.split("")) letters.push({ text: char, style: edit.at === from && from === to && insert.trim() !== "" ? null : style });
+    else    for (const char of insert.split("")) letters.push({ text: char, style: edit.at === from && from === to && insert.trim() !== "" ? null : style });
     typed = letters.length;
   };
   for (const unit of units) {
@@ -301,12 +305,44 @@ function letterRange(state: EditorState, from: number, to: number, typing: boole
   return range;
 }
 
+/**
+ * `from`…`to` deleted where one end is among words and the other in code or a
+ * table: the words' end is settled by its letters, the other as characters.
+ */
+function halfLiteral(state: EditorState, from: number, to: number): TransactionSpec {
+  const plain = { changes: { from, to }, selection: { anchor: from } };
+  const first = literal(state, to);
+  if (first === literal(state, from)) return plain;
+  let words: SyntaxNode | null = syntaxTree(state).resolveInner(first ? from : to, first ? 1 : -1);
+  while (words !== null && !/^(Paragraph|Task|ATXHeading\d)$/.test(words.name)) words = words.parent;
+  if (words === null) return plain;
+  const [start, end] = first ? [from, words.to] : [words.from, to];
+  if (start < from || end > to) return plain;
+  const near = state.update({ ...(mended(state, start, end, "") ?? { changes: { from: start, to: end } }), filter: false });
+  const rest = near.state.update({ changes: first ? { from: near.changes.mapPos(end, 1), to: near.changes.mapPos(to, 1) } : { from, to: start }, filter: false });
+  return { changes: near.changes.compose(rest.changes), selection: { anchor: first ? rest.changes.mapPos(near.state.selection.main.head) : from } };
+}
+
+/** Marks in a pasted line, which cannot sit as they are among words already in bold. */
+const MARKED = /\*\*|==|~~/;
+
+/** Pasted lines, on their own between the two halves of the bold or the link it goes into; `null` when it goes into neither. */
+function pastedApart(state: EditorState, from: number, to: number, insert: string): TransactionSpec | null {
+  const removal = from === to ? { selection: { anchor: from } } : (mended(state, from, to, "") ?? { changes: { from, to }, selection: { anchor: from } });
+  const gone = state.update({ ...removal, filter: false });
+  const closed = closedStyles(gone.state, "keep");
+  if (closed === null && from === to) return null;
+  const split = gone.state.update({ ...closed, filter: false });
+  const at = split.state.selection.main.head;
+  const put = split.state.update({ changes: { from: at, insert }, filter: false });
+  return { changes: gone.changes.compose(split.changes).compose(put.changes), selection: { anchor: at + insert.length } };
+}
+
 /** The single selection deleted as `byLetters` would, for Enter to go on from; `null` with nothing selected. */
 export function withoutSelection(state: EditorState): TransactionSpec | null {
   const { main, ranges } = state.selection;
   if (main.empty || ranges.length !== 1) return null;
-  const plain = { changes: { from: main.from, to: main.to }, selection: { anchor: main.from } };
-  if (literal(state, main.from) || literal(state, main.to)) return plain;
+  if (literal(state, main.from) || literal(state, main.to)) return halfLiteral(state, main.from, main.to);
   const { from, to } = letterRange(state, main.from, main.to, false);
   return mended(state, from, to, "") ?? { changes: { from, to }, selection: { anchor: from } };
 }
@@ -321,14 +357,28 @@ const byLetters = EditorState.transactionFilter.of((transaction: Transaction) =>
   const [part] = parts;
   if (part === undefined || parts.length !== 1) return transaction;
   const { insert } = part;
+  const settled = (spec: TransactionSpec): TransactionSpec => ({ ...spec, userEvent: eventOf(transaction), scrollIntoView: true });
+  const [fromLiteral, toLiteral] = [literal(state, part.from), literal(state, part.to)];
+  const pasting = transaction.isUserEvent("input.paste");
+  if (pasting && insert.includes("\n") && !fromLiteral && !toLiteral) {
+    const apart = pastedApart(state, part.from, part.to, insert);
+    return apart === null ? transaction : settled(apart);
+  }
   // A letter typed where nothing is selected changes no style, unless it lands against a mark: `,**x` is stars.
-  if (part.from === part.to && !(typing && (/^[ \t]$/.test(insert) || (/^[^\s*_~=`[\]<>\\]$/.test(insert) && /[*_~=]/.test(state.sliceDoc(Math.max(0, part.from - 1), part.from + 1)))))) return transaction;
-  if (literal(state, part.from) || literal(state, part.to)) return transaction;
+  const marked = pasting && MARKED.test(insert) && stylesAt(state, part.from).length > 0;
+  if (part.from === part.to && !marked && !(typing && (/^[ \t]$/.test(insert) || (/^[^\s*_~=`[\]<>\\]$/.test(insert) && /[*_~=]/.test(state.sliceDoc(Math.max(0, part.from - 1), part.from + 1)))))) return transaction;
+  if (fromLiteral !== toLiteral) {
+    const gone = halfLiteral(state, part.from, part.to);
+    const cut = state.update({ ...gone, filter: false });
+    const at = cut.state.selection.main.head;
+    return settled({ changes: cut.changes.compose(cut.state.changes({ from: at, insert })), selection: { anchor: at + insert.length } });
+  }
+  if (fromLiteral) return transaction;
   const { from, to } = letterRange(state, part.from, part.to, typing);
   const as = from === part.from && to === part.to ? null : { changes: { from, to, insert }, selection: { anchor: from + insert.length } };
-  const spec = mended(state, from, to, insert) ?? as;
+  const spec = mended(state, from, to, insert, pasting) ?? as;
   if (spec === null) return transaction;
-  return { ...spec, userEvent: eventOf(transaction), scrollIntoView: true };
+  return settled(spec);
 });
 
 const EVENTS = ["delete.cut", "delete.backward", "delete.forward", "delete.selection", "delete", "input.paste", "input.type"];

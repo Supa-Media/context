@@ -425,3 +425,78 @@ test("Bold is pressed twice over anything and the note is as it was", () => {
   const back = planToggle(once.toString(), plan.range, "~~", "~~");
   expect(ChangeSet.of(back.changes, once.length).apply(once).toString()).toBe(doc);
 });
+
+describe("escaped marks, pasted lines and selections into code", () => {
+  const paste = (view: EditorView, text: string) => {
+    const { from, to } = view.state.selection.main;
+    view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.paste" });
+  };
+  const cut = (view: EditorView) => {
+    const { from, to } = view.state.selection.main;
+    view.dispatch({ changes: { from, to }, userEvent: "delete.cut" });
+  };
+
+  test("an escaped star goes with its backslash", () => {
+    let view = mount("**a |b\\*| c**");
+    cut(view);
+    expect(view.state.doc.toString()).toBe("**a  c**");
+    view = mount("**a |\\*b| c**");
+    type(view, "x");
+    expect(shown(view)).toBe("**a x| c**");
+    view = mount("**a |\\*b| c**");
+    press(view, "Enter");
+    expect(shown(view)).toBe("**a**\n|**c**");
+    view = mount("a \\*| c");
+    press(view, "Backspace");
+    expect(shown(view)).toBe("a | c");
+    view = mount("a |\\_\\_init");
+    press(view, "Delete");
+    expect(shown(view)).toBe("a |\\_init");
+  });
+
+  test.each([
+    ["**a|b** c", "X\n\nY", "**a**X\n\nY|**b** c"],
+    ["**a |b** c", "X\nY", "**a** X\nY|**b** c"],
+    ["**ab|** c", "X\n\nY", "**ab**X\n\nY| c"],
+    ["a **b|c** d| e", "X\n\nY", "a **b**X\n\nY| e"],
+    ["a **b|c** d| e", "**X** y", "a **bX y|** e"],
+    ["[[a|b]] c", "X\nY", "[[ab]]X\nY| c"],
+    ["**a|b** c", "X", "**aX|b** c"],
+    ["**a|b** c", "x ==y==", "**ax ==y==|b** c"],
+    ["x |one| y", "5 * 6 and **b**", "x 5 * 6 and **b**| y"],
+    ["a| c", "**X**\nY", "a**X**\nY| c"],
+  ])("%s with %j pasted", (before, text, after) => {
+    const view = mount(before);
+    paste(view, text);
+    expect(shown(view)).toBe(after);
+    undo(view);
+    expect(view.state.doc.toString()).toBe(before.replace(/\|/g, ""));
+  });
+
+  test("bold words selected on into code are still bold", () => {
+    const doc = "**a|b** x\n\n```\nc|d\n```";
+    let view = mount(doc);
+    cut(view);
+    expect(shown(view)).toBe("**a|**d\n```");
+    view = mount(doc);
+    type(view, "x");
+    expect(shown(view)).toBe("**ax|**d\n```");
+    view = mount(doc);
+    press(view, "Enter");
+    expect(shown(view)).toBe("**a**\n|d\n```");
+    view = mount("```\nc|d\n```\n\nx **a|b** y");
+    cut(view);
+    expect(shown(view)).toBe("```\nc|**b** y");
+  });
+
+  test("Enter over all of an item's words is the next item, not the end of the list", () => {
+    const view = mount("1. a\n2. |one|\n3. b");
+    press(view, "Enter");
+    expect(shown(view)).toBe("1. a\n2. \n3. |\n4. b");
+    const last = mount("- |one|");
+    press(last, "Enter");
+    expect(shown(last)).toBe("- \n- |");
+    press(last, "Enter");
+    expect(shown(last)).not.toContain("- |");
+  });
+});
