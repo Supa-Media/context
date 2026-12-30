@@ -35,7 +35,7 @@ jest.mock("../features/auth/firstTouch", () => ({
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { HeardField } = require("../features/onboarding/steps/HeardChips") as typeof import("../features/onboarding/steps/HeardField");
+const { HeardField } = require("../features/onboarding/steps/HeardChips") as typeof import("../features/onboarding/steps/HeardChips");
 
 /** The open menu's rows, drawn over the page. */
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
