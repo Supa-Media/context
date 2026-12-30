@@ -25,6 +25,8 @@ export interface KeptNewNotes {
   names: (folder: string) => string[] | null;
   /** The same, read now. Answers with what was last known when the read fails: a new note still opens. */
   readNames: (folder: string) => Promise<string[]>;
+  /** Read the rows again: words left this device with no note open for it to show in. */
+  again: () => void;
 }
 
 /** What storage holds under a kept note's path: nothing of ours, part of our words, or all there is to do is done. */
@@ -163,6 +165,8 @@ export function useKeptNewNotes(deps: {
     await again();
   }, [readKept, reconcile, workspaceId]);
 
+  const again = useCallback(() => void reread().catch(() => {}), [reread]);
+
   // Again after the draft's own debounce, which is when a change just made reaches the device.
   useEffect(() => {
     if (!ready) return;
@@ -193,5 +197,5 @@ export function useKeptNewNotes(deps: {
     };
   }, [ready, readKept, reread]);
 
-  return useMemo(() => ({ rows, names, readNames }), [rows, names, readNames]);
+  return useMemo(() => ({ rows, names, readNames, again }), [rows, names, readNames, again]);
 }

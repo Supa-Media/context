@@ -26,7 +26,7 @@ import type { CacheScope } from "./keys";
 import type { VisibilityTier } from "../console/visibility";
 import type { OpenNote, Visibility } from "../console/files/types";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./offlineNotes/contract";
-import { buildOfflineNotesApi } from "./offlineNotes/api";
+import { draftHome, buildOfflineNotesApi } from "./offlineNotes/api";
 import { rememberCreatedCopy, rememberOpDoneCopy, rememberSentCopy } from "./offlineNotes/deviceCopies";
 import { drainLiveQueue } from "./offlineNotes/drain";
 import { applyPass } from "./offlineNotes/applyPass";
@@ -223,7 +223,11 @@ export function useOfflineNotes(options: {
   const moved = useCallback(
     (from: string, to: string) => {
       const pending = draftPending.current;
-      if (pending !== null && pending.path === from && !pending.baseEtag) draftPending.current = { ...pending, path: to };
+      if (pending !== null && pending.path === from && !pending.baseEtag) {
+        draftPending.current = { ...pending, path: to };
+        const home = draftHome.get(pending);
+        if (home !== undefined) draftHome.set(draftPending.current, home);
+      }
       const id = workspaceId;
       if (id !== null) {
         void moveNewDraft(store, id, from, to, mine).catch(() => {});
@@ -384,7 +388,7 @@ export function useOfflineNotes(options: {
         draftTimer.current = null;
         const latest = draftPending.current;
         draftPending.current = null;
-        const at = workspaceRef.current;
+        const at = (latest === null ? undefined : draftHome.get(latest)) ?? workspaceRef.current;
         if (latest !== null && at !== null && typing()) void putDraft(store, at, latest).catch(() => {});
       }
     },
