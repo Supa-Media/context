@@ -1,3 +1,4 @@
+import { EMPTY_QUERY_SPEC } from "./querySpec";
 import { personalGrants } from "@context/sdk/personalGrants";
 import { useObjectAccess } from "../access/useObjectAccess";
 import { personalId, personalLists } from "./liveConsole/personalLists";
@@ -177,7 +178,7 @@ export function useLiveConsoleData(
   const needsChecks = snapshot !== undefined;
   const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {
     checks: { query: api.functions.workspaces.listMyWorkspaces, args: { connectionChecks: true } },
-  } : {}, [needsChecks]);
+  } : EMPTY_QUERY_SPEC, [needsChecks]);
   const { checks } = useQueries(checkSpec);
   const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(checks), snapshot);
   const checking = !!personal && (topic.pending || (needsChecks && checks === undefined));
