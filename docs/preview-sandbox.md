@@ -1,5 +1,14 @@
 # The preview sandbox: what is real, what is mocked, what is planned
 
+**Hosted PR previews are retired.** Build, deploy and sign-in workflows are disabled.
+The legacy gateway still requires Convex for application data. Keep it offline until
+an isolated Cloudflare sandbox can run with synthetic fixtures and no sign-in.
+Never point a preview at production. Preview cleanup remains active. Its manual
+`batch` input permanently removes the listed PR environments and storage, even
+for open PRs. Use only the approved numbers from the latest sweep.
+
+## Historical setup
+
 Every pull request from a branch in this repository gets its own live copy of
 Context, in two halves: `.github/workflows/preview-build.yml` builds the branch
 with no secret, and `.github/workflows/deploy-preview.yml` deploys that build

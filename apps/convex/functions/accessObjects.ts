@@ -67,6 +67,7 @@ type Tables = Partial<Record<AccessTable, unknown[]>>;
 export interface Expected {
   tables: Tables;
   skipped: number;
+  sharedSkipped?: number;
   /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
@@ -88,6 +89,7 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     return {
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
+      sharedSkipped: person.sharedToMe.skipped,
       naming: person.naming,
     };
   }
@@ -148,11 +150,13 @@ export async function compareTables(
   const first = await read();
   const results: TableParity[] = [];
   for (const table of TABLES_OF[scope]) results.push(await once(first, table));
+  if (first.skipped > 0) return results.map((result) => ({ ...result, match: false }));
   if (results.every((result) => result.match)) return results;
   await options.wait(options.recheckMs);
   const again = await read();
   const settled: TableParity[] = [];
   for (const result of results) settled.push(result.match ? result : await once(again, result.table as AccessTable));
+  if (again.skipped > 0) return settled.map((result) => ({ ...result, match: false }));
   return settled;
 }
 

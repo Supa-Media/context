@@ -39,7 +39,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { previewKeyProject, deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
 import { deleteRunnerPreview } from "../../../scripts/lib/previewRunnerTeardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
@@ -359,7 +359,9 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
     const left = await deletePreview(env, n, { log, runWrangler, api, tokenApi, fetchImpl, emptyMs: SWEEP_EMPTY_MS, now, onUnfinished: () => unfinished.add(n) });
     leftovers.push(...left.map((line) => `#${n}: ${line}`));
   }
-  const live = [...previews].filter((n) => open.has(n)).length;
+  const active = [...previews].filter((n) => open.has(n));
+  const live = active.length;
+  log("Live preview numbers: " + active.join(","));
   // The account's real limit is its Durable Object namespaces, counted by namespaces.mjs after the sweep.
   const later = unfinished.size > 0 ? `; ${unfinished.size} left for the next sweep` : "";
   log(`${live} live preview(s); ${closed.size - skipped.length - unfinished.size} closed preview(s) cleaned up${later}.`);
@@ -434,9 +436,23 @@ export async function openPullRequestNumbers(token, repo, { fetchImpl = fetch } 
   throw new Error(`Open pull requests have more than ${MAX_PAGES} pages; nothing was swept.`);
 }
 
+/** Validate every target before starting any deletion. No ranges, wildcards or implicit sweep. */
+export function batchNumbers(value) {
+  const numbers = (value ?? "").split(",");
+  if (numbers.length > 101 || numbers.some((n) => !/^[1-9][0-9]{0,6}$/.test(n)) || new Set(numbers).size !== numbers.length) {
+    throw new Error("Expected up to 101 distinct comma-separated pull request numbers");
+  }
+  return numbers;
+}
+
 async function main(argv) {
   const env = process.env;
   const [command, value, flag] = argv;
+  if (command === "batch-numbers") {
+    if (!previewKeyProject(env.CONVEX_DEPLOY_KEY)) throw new Error("Batch cleanup requires the preview deploy key");
+    console.log(batchNumbers(value).join("\n"));
+    return;
+  }
   if (command === "delete") {
     const usage = "usage: cleanup.mjs delete <pull request number> [--unless-deploying]";
     if (!/^[1-9][0-9]{0,6}$/.test(value ?? "")) throw new Error(usage);

@@ -47,6 +47,10 @@ on:
     - cron: "23 5 * * *"
   workflow_dispatch:
     inputs:
+      batch:
+        description: "Delete these exact preview numbers, including open PRs and their storage (comma-separated, up to 101). Leave pr empty."
+        type: string
+        default: ""
       pr:
         description: "Pull request number whose preview to delete. Leave empty to sweep every closed preview."
         type: string
@@ -71,7 +75,7 @@ jobs:
     if: ${{ (github.event_name != 'delete' || github.event.ref_type == 'branch') && (github.event_name != 'pull_request' || github.event.action == 'closed' || (github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
-    timeout-minutes: 30
+    timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -115,8 +119,19 @@ jobs:
             node packages/sandbox/src/cleanup.mjs delete "$number" --unless-deploying
           done
 
+      - name: Delete an explicit batch of previews
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.batch != '' }}
+        env:
+          BATCH: ${{ inputs.batch }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test -z "$INPUT_PR"
+          node packages/sandbox/src/cleanup.mjs batch-numbers "$BATCH" > "$RUNNER_TEMP/targets"
+          xargs -r -n 1 -P 3 node packages/sandbox/src/cleanup.mjs delete < "$RUNNER_TEMP/targets"
+
       - name: Delete the requested preview
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' && !inputs.batch }}
         run: node packages/sandbox/src/cleanup.mjs delete "$INPUT_PR"
 
       # SUPA-432 route 2: removing the label tears down the preview runner and its stand-in right away.
@@ -138,10 +153,10 @@ jobs:
       # against the ceiling. Runs after a merge, on the daily schedule, and on a
       # dispatch that names no pull request.
       - name: Sweep for previews whose pull request is closed
-        if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
+        if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '' && !inputs.batch) }}
         run: node packages/sandbox/src/cleanup.mjs sweep
 
       # The account's real limit on previews: its Durable Object namespaces (packages/sandbox/src/namespaces.mjs).
       - name: Count Durable Object namespaces
-        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')) }}
+        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '' && !inputs.batch)) }}
         run: node packages/sandbox/src/namespaces.mjs count

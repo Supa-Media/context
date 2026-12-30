@@ -58,7 +58,7 @@ jobs:
           cursor=""
           page=0
           refused=""
-          total='{"scopes":0,"clean":0,"differing":0,"notReady":0,"unreachable":0,"tablesDiffer":{"members":0,"invites":0,"reach":0,"sharedToMe":0,"connections":0}}'
+          total='{"scopes":0,"clean":0,"differing":0,"notReady":0,"unreachable":0,"connectionCounts":{"textOnly": 0, "moreInObject": 0, "fewerInObject": 0, "sameSize": 0},"tablesDiffer":{"members":0,"invites":0,"reach":0,"sharedToMe":0,"connections":0}}'
           while :; do
             page=$((page + 1))
             args='{}'
@@ -74,6 +74,12 @@ jobs:
               differing: ($a.differing + $b.differing),
               notReady: ($a.notReady + $b.notReady),
               unreachable: ($a.unreachable + $b.unreachable),
+              connectionCounts: {
+                textOnly: ($a.connectionCounts.textOnly + ($b.connectionCounts.textOnly // 0)),
+                moreInObject: ($a.connectionCounts.moreInObject + ($b.connectionCounts.moreInObject // 0)),
+                fewerInObject: ($a.connectionCounts.fewerInObject + ($b.connectionCounts.fewerInObject // 0)),
+                sameSize: ($a.connectionCounts.sameSize + ($b.connectionCounts.sameSize // 0))
+              },
               tablesDiffer: {
                 members: ($a.tablesDiffer.members + $b.tablesDiffer.members),
                 invites: ($a.tablesDiffer.invites + $b.tablesDiffer.invites),
