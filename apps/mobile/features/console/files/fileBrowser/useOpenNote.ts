@@ -82,7 +82,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     saveLedger, options,
   } = deps;
   /** Words shown in a note that were found under the name it was opened by, until `useUnsavedWords` makes them its own. */
-  const openedWith = useRef<{ path: string; to: string; draft: Draft | null } | null>(null);
+  const openedWith = useRef<{ path: string; to: string; draft: Draft } | null>(null);
   /** Words the sync record holds for a note this person may write: shown at once, over a copy or a late read (SUPA-368). */
   const canEditRef = useRef(options.canEdit);
   canEditRef.current = options.canEdit;
@@ -424,7 +424,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // Words another note left waiting under a name are not put over the typing this one was given it with.
         const shown = pending === undefined && draft?.unsent === true ? carried ?? restored : restored ?? carried;
         dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: shown ?? kept.restored });
-        openedWith.current = forwardedTo === null || draft !== null || pending !== undefined || (left !== null && shown !== restored) ? null : { path, to: forwardedTo, draft: left };
+        openedWith.current = left === null || forwardedTo === null || shown !== restored || pending !== undefined ? null : { path, to: forwardedTo, draft: left };
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
         trackEvent("note_opened", { cached: fromCache });

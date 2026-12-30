@@ -48,10 +48,6 @@ export interface FailedSave {
 
 interface Kept extends FailedSave {
   tries: number;
-  /** Somebody else moved the note out of this name, which still leads to it: nothing done to the name here is done to these. */
-  away?: boolean;
-  /** The name they had before a folder over it was renamed or moved, until a read finds the note at the new one. */
-  was?: string;
   /** Retrying can't fix it: the note moved on, or the save was refused for good. */
   stuck: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -139,16 +135,14 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     if (one.moved === true) {
       const now = await readRaw(path);
       if (kept.current.get(path) !== one || !wentOn(path)) return;
-      if (now === null && (await strayed(one))) return;
-      if (kept.current.get(path) !== one || !wentOn(path)) return;
       if (now === null) return void keepWords({ ...one, error: null });
       if (now.path !== path) return elsewhere(one);
       if (now.text === one.text) {
         device.forgetDraft(path);
         return release(path);
       }
-      if (now.etag !== one.baseEtag && one.over?.includes(now.text) !== true) return void keepWords({ ...one, error: { code: "CONFLICT", message: "", currentEtag: now.etag } });
-      kept.current.set(path, { ...one, baseEtag: now.etag, moved: false, was: undefined });
+      if (one.over?.includes(now.text) !== true) return void keepWords({ ...one, error: { code: "CONFLICT", message: "", currentEtag: now.etag } });
+      kept.current.set(path, { ...one, baseEtag: now.etag, moved: false });
       return saveAgainRef.current(path, one.text, now.etag);
     }
     // The queue has this note under another name, or as a create of its own: the words go with it.
@@ -177,23 +171,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
    */
   const elsewhere = (one: Kept) => {
     one.stuck = true;
-    one.away = true;
     draw();
-  };
-
-  /** Not where its folder went: somebody else may have taken the note out first, and only its old name leads to it. */
-  const strayed = async (one: Kept): Promise<boolean> => {
-    if (one.was === undefined) return false;
-    const old = await readRaw(one.was);
-    if (old === null || old.path === one.was || old.path === one.path) return false;
-    if (kept.current.get(one.path) !== one || kept.current.has(one.was)) return false;
-    const back: Kept = { ...one, path: one.was, was: undefined };
-    release(one.path);
-    kept.current.set(back.path, back);
-    elsewhere(back);
-    await one.device.keepUnsent({ path: back.path, text: back.text, baseEtag: back.baseEtag, savedAt: Date.now() });
-    one.device.forgetDraft(one.path);
-    return true;
   };
 
   /** A save of a note that is not on screen failed: keep its words, and save them again. Answers once they are on the device. */
@@ -312,11 +290,6 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       openedWith.current = null;
       if (adopted !== null && adopted.to === settled) {
         const { path, draft } = adopted;
-        if (draft === null) {
-          // Nothing was on the device: the note has them, or it is locked, and a locked note's words are not kept there.
-          if (editor.encrypted === true || kept.current.get(path)?.text === editor.baseline) release(path);
-          return;
-        }
         release(path);
         offlineRef.current.rememberDraft({ path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() });
         offlineRef.current.forgetDraft(path);
@@ -333,7 +306,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
    */
   const moveWords = useCallback((from: string, to: string) => {
     for (const one of [...kept.current.values()]) {
-      if (one.away === true || !within(one.path, from)) continue;
+      if (!within(one.path, from)) continue;
       const { device } = one;
       const path = rekeyPath(one.path, from, to)!;
       const shown = editorRef.current;
@@ -353,7 +326,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       release(one.path);
       // Its heading may have followed its name.
       const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
-      void keepWords({ ...one, path, error: null, ...(one.path === from ? {} : { was: one.was ?? one.path, moved: true }), ...(over === undefined ? {} : { over, moved: true }) }).then(() => device.forgetDraft(one.path));
+      void keepWords({ ...one, path, error: null, ...(over === undefined ? {} : { over, moved: true }) }).then(() => device.forgetDraft(one.path));
     }
   }, [keepWords, release, schedule]);
 
@@ -385,7 +358,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     turns.current += 1;
     gone.current.push({ from, to, turn: turns.current });
     if (to !== null) return moveWords(from, to);
-    for (const one of [...kept.current.values()]) if (one.away !== true && within(one.path, from)) letGo(one);
+    for (const one of [...kept.current.values()]) if (within(one.path, from)) letGo(one);
   };
 
   const moveEntry = useCallback<typeof moveOnServer>((args) => whileLeaving(args.from, async () => {
@@ -407,16 +380,11 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         // Its version can have moved on with nobody else's words in it: a rename, or this device's own save landing unheard.
         const now = await readRaw(one.path);
         if (now === null) {
-          if (await strayed(one)) return false;
           if ((await probeNotePath(one.path)).kind === "missing") return false;
           throw new Error("The note could not be read.");
         }
         if (now.text === one.text) return true;
-        if (now.path !== one.path) {
-          elsewhere(one);
-          return false;
-        }
-        if ((now.etag === base ? refused : one.over?.includes(now.text) !== true)) return false;
+        if (now.path !== one.path || (now.etag === base ? refused : one.over?.includes(now.text) !== true)) return false;
         base = now.etag;
       }
       try {
@@ -457,7 +425,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   /** The queue is about to move or delete `path`: words waiting in it are queued ahead of that. */
   const queueWords = useCallback((path: string) => {
     for (const one of [...kept.current.values()]) {
-      if (one.away === true || !within(one.path, path)) continue;
+      if (!within(one.path, path)) continue;
       const device = offlineRef.current;
       device.queueSave({ path: one.path, text: one.text, baseEtag: one.baseEtag });
       device.forgetDraft(one.path);
