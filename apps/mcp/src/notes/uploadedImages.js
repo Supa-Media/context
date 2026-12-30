@@ -286,7 +286,7 @@ function rewriteCodeReferences(content, byName, embedded) {
   }
   // A note icon belongs only in frontmatter. Leave a matching example in
   // prose or code alone, and never append the icon below the note.
-  const front = /^---\r?\n[\s\S]*?\n---(?=\r?\n|$)/.exec(next);
+  const front = /^---\r?\n(?:[^\n]*\n)*?---(?=\r?\n|$)/.exec(next);
   if (front) {
     const header = front[0].replace(/^favicon:([^\r\n]*)/m, (line, value) => {
       const name = value.trim().replace(/^(["'])(.*)\1$/, "$2").trim();

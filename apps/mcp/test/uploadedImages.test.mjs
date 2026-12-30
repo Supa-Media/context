@@ -67,6 +67,13 @@ export async function runUploadedImageChecks() {
   });
   check("a note favicon uses the stored leaf without appending a picture or replacing the preview",
     !iconNote.isError && (await noteText(iconPath)) === `---\nimage: cover.jpg\nfavicon: "${leaf}"\n---\n# Weekly\n`);
+  const examplePath = "1-projects/portable/example.md";
+  const example = "---\n---\nfavicon: icon.png\n---";
+  await call("priv-token", "write_note", {
+    path: examplePath, content: example, images: [{ name: "icon.png", data: PNG_B64 }],
+  });
+  check("favicon examples outside frontmatter leave ordinary attachment handling alone",
+    (await noteText(examplePath)) === `${example}\n\n![[${leaf}]]\n`);
   // A client that sends every field it is shown, the unused ones as "" (a Grok bot's logo, 2026-11-25).
   const blanks = await call("priv-token", "write_note", {
     path: "1-projects/portable/blank-fields.md",
