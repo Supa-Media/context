@@ -1,21 +1,21 @@
 /** The open topic's •••, over the page's own store. */
 
+import type { Aside } from "../data/aside";
 import { STILL_OPEN } from "../data/closing";
 import { endsOfOpen } from "../data/ends";
 import { waitingId } from "../data/outgoing";
 import { shownName } from "../data/names";
 import { MUTED, quietActs, UNMUTED } from "../data/quiet";
 import type { MailStore } from "../data/store";
-import type { AskRow, MailParty } from "../data/types";
+import type { MailParty } from "../data/types";
 import type { MailPorts } from "../ports";
 import { TopicMenu } from "./TopicMenu";
 import type { AskActs } from "./useAskActs";
 
-export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }: {
+export function OpenTopicMenu({ ports, store, acts, open, yours, onGone }: {
   ports: Pick<MailPorts, "api" | "me" | "chatWith" | "offline">;
   store: MailStore;
   acts: AskActs;
-  turns: ReadonlyMap<string, AskRow>;
   open: { thread: string; chat: string; parties: readonly MailParty[] };
   yours: ReadonlySet<string>;
   /** Back to the list: a topic left open would be read again at once. */
@@ -23,7 +23,10 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
 }) {
   const { thread, chat } = open;
   const state = store.get();
-  const ask = turns.get(thread) ?? state.asks.sections?.later.find((each) => each.thread === thread) ?? null;
+  const held = state.mail[thread]?.thread ?? null;
+  // Any open topic can be put aside, whoever it waits on: it changes for the reader alone.
+  const to = held === null || held.state === "closed" || waitingId(thread) !== null ? undefined : store.asides.of(chat, thread);
+  const put = (next: Aside) => acts.aside([thread], next, chat);
   const row = state.threads[chat]?.open.rows?.some((each) => each.thread === thread) === true;
   const muted = state.mail[thread]?.thread?.muted === true;
   const mute = (on: boolean, undo: boolean) =>
@@ -35,7 +38,9 @@ export function OpenTopicMenu({ ports, store, acts, turns, open, yours, onGone }
       me={ports.me}
       inIt={open.parties}
       yours={yours}
-      later={ask === null ? null : { back: ask.back_at ?? null, now: acts.now, onPut: (until) => acts.later([ask], until, chat) }}
+      later={to === undefined || to === "reply" ? null : { back: to === null ? null : new Date(to).toISOString(), now: acts.now, onPut: put }}
+      archived={to === "reply"}
+      onArchive={to === undefined ? null : to === "reply" ? () => put(null) : () => (put("reply"), onGone())}
       onHand={ports.offline || endsOfOpen(state.mail[thread]?.thread ?? null) === null || waitingId(thread) !== null ? null : async (to) => {
         const said = await store.hand(thread, ports.chatWith(to.id), shownName(to).slice(0, 80));
         return !said.ok ? { problem: said.problem } : said.open === true ? { kept: STILL_OPEN(shownName(to)) } : null;

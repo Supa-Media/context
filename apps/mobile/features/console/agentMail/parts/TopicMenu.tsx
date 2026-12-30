@@ -1,4 +1,4 @@
-/** What else can be done to the open topic, in the ••• beside Mark done: hand it over, put it off, mark it unread. */
+/** What else can be done to the open topic, in the ••• beside Mark done: hand it over, put it off, archive it, mark it unread. */
 
 import { useState } from "react";
 import { View } from "react-native";
@@ -17,16 +17,19 @@ import { useMailLook } from "./look";
 import { HandOver, type HandedOver } from "./HandOver";
 import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
 
-type Item = "hand" | "later" | "unread" | "mute" | LaterItem;
+type Item = "hand" | "later" | "archive" | "unread" | "mute" | LaterItem;
 
-export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, onUnread, muted, onMute }: {
+export function TopicMenu({ topic, api, me, inIt, yours, later, archived, onArchive, onHand, onLate, onUnread, muted, onMute }: {
   topic: string;
   api: MailApi;
   me: string;
   inIt: readonly MailParty[];
   yours: ReadonlySet<string>;
-  /** Putting it off, where it is the reader's turn. */
+  /** Putting it off; null where it is done or archived. */
   later: { /** When it is back, for one put off already. */ back: string | null; now: () => number; onPut: (until: number | null) => void } | null;
+  archived: boolean;
+  /** Archives it for the reader, or brings it back; null where it is done. */
+  onArchive: (() => void) | null;
   /** Null where nothing can be sent now. */
   onHand: ((to: MailParty) => Promise<HandedOver>) | null;
   onLate: (words: string) => void;
@@ -46,6 +49,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
   const items = (): MenuItem<Item>[] => [
     ...(onHand === null ? [] : [{ id: "hand" as const, label: "Hand to someone", leading: <Icon name="share" size={16} />, testID: "agent-mail-topic-hand" }]),
     ...(later === null ? [] : [{ id: "later" as const, label: "Remind me later", leading: <Icon name="clock" size={16} />, items: laterItems(later.back !== null, later.now()), testID: "agent-mail-topic-later" }]),
+    ...(onArchive === null ? [] : [{ id: "archive" as const, label: archived ? "Bring back" : "Archive", leading: <Icon name={archived ? "undo" : "archive"} size={16} />, testID: "agent-mail-topic-archive" }]),
     ...(onUnread === null ? [] : [{ id: "unread" as const, label: "Mark as unread", leading: <Icon name="mail" size={16} />, testID: "agent-mail-topic-unread" }]),
     ...(onMute === null ? [] : [{ id: "mute" as const, label: muted ? "Unmute" : "Mute", leading: <Icon name={muted ? "bell" : "bellOff"} size={16} />, testID: "agent-mail-topic-mute" }]),
   ];
@@ -63,6 +67,7 @@ export function TopicMenu({ topic, api, me, inIt, yours, later, onHand, onLate, 
             if (id === "hand") setHand(menu);
             else if (id === "unread") onUnread?.();
             else if (id === "mute") onMute?.();
+            else if (id === "archive") onArchive?.();
             else if (id === "custom") setWhen(menu);
             else if (id !== "later") later?.onPut(untilOf(id, later.now()));
           }}

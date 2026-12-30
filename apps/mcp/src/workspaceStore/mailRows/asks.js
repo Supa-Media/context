@@ -30,7 +30,7 @@ import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE, seqOf } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
-import { isLater, putOff, setLater } from "./later.js";
+import { isLater, putOff, setAside, setLater } from "./later.js";
 import { progressOf } from "./progress.js";
 import { spoken } from "./words.js";
 import { chainNames, inboxQueue } from "./escalations.js";
@@ -124,14 +124,14 @@ function openAsks(ctx, now) {
     // Tex has it (`../texInbox.js`): on its person's list for Tex to go through, and not on their page until it is theirs.
     const tex = section === 0 && row.handled_by === TEX && reader.texSeats.size > 0;
     if (tex && ctx.withTex !== true) continue;
-    found.push({ ref: row.ref, section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
+    found.push({ ref: row.ref, ...(row.source === "mail" ? { thread: `${row.note_id}:${row.thread}` } : {}), section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
   }
   const waits = openWaits(ctx, now).filter((wait) => !(wait.section === 0 && asked.has(`${wait.id}|you`)) && !(wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)));
   const settled = settledIn(ctx, waits);
   for (const wait of waits) {
     if (settled(wait)) continue;
     const path = store.rows.byNoteId(wait.noteId)?.path ?? null;
-    if (path !== null) found.push({ ref: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
+    if (path !== null) found.push({ ref: wait.id, thread: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
   }
   for (const each of found) each.left = 1;
   if (ctx.leftFirst === true) {
@@ -146,13 +146,16 @@ const askId = (ref) => (typeof ref === "number" ? refOf(ref) : `wait-${ref}`);
 
 /**
  * On the page (`ctx.page`), what the reader put off is taken out of what waits on them, soonest back first. One asked
- * again since it was put off waits as any other.
+ * again since it was put off waits as any other. One whose thread they archived still waits: only a time takes it out.
  */
 function apart(ctx, found, now) {
   if (ctx.page !== true) return { found, later: [] };
   const off = putOff(ctx.sql, ctx.reader.person, now);
-  if (off.size === 0) return { found, later: [] };
+  const asides = ctx.asides();
+  if (off.size === 0 && asides.size === 0) return { found, later: [] };
   const backAt = (each) => {
+    const whole = each.section === 0 && each.thread !== undefined ? asides.get(each.thread) : undefined;
+    if (whole !== undefined && !whole.archived && !whole.due) return whole.until;
     const put = each.section === 0 ? off.get(askId(each.ref)) : undefined;
     return put !== undefined && each.at <= put.at ? put.until : null;
   };
@@ -167,8 +170,10 @@ function apart(ctx, found, now) {
 export function putAsksOff(ctx, { asks, until }) {
   const { person } = ctx.reader;
   if (person === null || !isLater({ asks, until }, ctx.now)) return { served: true, ok: false, error: "invalid" };
-  const mine = new Set(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => askId(each.ref)));
+  const mine = new Map(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => [askId(each.ref), each.thread]));
   if (!asks.every((ask) => mine.has(ask))) return { served: true, ok: false, error: "not_found" };
+  const threads = asks.flatMap((ask) => mine.get(ask) ?? []);
+  if (threads.length > 0) setAside(ctx.sql, person, threads, null, ctx.now);
   setLater(ctx.sql, person, asks, until, ctx.now);
   return { served: true, ok: true };
 }

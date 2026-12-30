@@ -1,11 +1,12 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import type { Aside } from "../data/aside";
 import { backWords } from "../data/later";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
@@ -14,6 +15,7 @@ import { waitingId } from "../data/outgoing";
 import { doneGroup, mineGroups, orderAsks, orderLater, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
 import { endsOfAsk, endsOfThread, type Ends } from "../data/ends";
 import { FIRST_ROWS, useRows } from "../data/useRows";
+import { DOUBLE_MS } from "../data/useDoublePress";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
@@ -55,7 +57,7 @@ export function TopicRows({
   onUnread,
   turns,
   clock,
-  onLater,
+  onAside,
   onRetry,
 }: Shape & {
   chat: ChatThreads | undefined;
@@ -85,8 +87,8 @@ export function TopicRows({
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
   clock: () => number;
-  /** Puts these off until then, or with null brings them back. The line at the foot says so, with Undo. */
-  onLater: (threads: readonly string[], until: number | null) => void;
+  /** Puts these off until then, archives them, or with null brings them back, for the reader alone. The line at the foot says so, with Undo. */
+  onAside: (threads: readonly string[], to: Aside) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -121,17 +123,27 @@ export function TopicRows({
   const [when, setWhen] = useState<{ threads: readonly string[]; bar: boolean } | null>(null);
   const put = (which: readonly string[], until: number | null) => {
     setWhen(null);
-    onLater(which, until);
+    onAside(which, until);
+  };
+  /** When one put off is back: its ask says so first, then the topic itself. */
+  const backOf = (row: ThreadRow | undefined): string | null => (row === undefined || row.archived === true ? null : turns.has(row.thread) ? (turns.get(row.thread)!.back_at ?? null) : (row.back_at ?? null));
+  const backAt = (thread: string) => backOf(threads?.find((each) => each.thread === thread));
+  const archivedAt = useRef(0);
+  /** The next row comes under the pointer as this one goes, so a double press archives one. */
+  const archive = (which: readonly string[]) => {
+    if (Date.now() - archivedAt.current < DOUBLE_MS) return;
+    archivedAt.current = Date.now();
+    onAside(which, "reply");
   };
   const laterOf = (which: readonly string[], bar: boolean) => ({
-    off: which.every((each) => turns.get(each)?.back_at != null),
+    off: which.every((each) => backAt(each) !== null),
     now: clock,
     onPut: (until: number | null) => put(which, until),
     onWhen: () => setWhen({ threads: which, bar }),
   });
   const whenBox = (which: readonly string[]) => (
     <View style={styles.when}>
-      <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
+      <WhenBox lead={false} back={which.length === 1 ? backAt(which[0]!) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
     </View>
   );
   const unread = async (which: readonly string[]) => {
@@ -140,16 +152,17 @@ export function TopicRows({
     setProblem(await onUnread(which));
   };
   const line = (row: ThreadRow) => {
-    const turn = turns.get(row.thread);
-    const back = row.state === "closed" ? null : (turn?.back_at ?? null);
+    const back = row.state === "closed" ? null : backOf(row);
+    // One the reader archived is with the done ones, and as quiet.
+    const quiet = row.state === "closed" || row.archived === true;
     const said = threadLine(row, me, { ...people, ...find.people }, two);
     const { words, waiting } = back === null ? said : { words: backWords(back, now), waiting: false };
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
-    const fresh = row.unread && row.state !== "closed";
+    const fresh = row.unread && !quiet;
     const label = [row.topic, words, time, fresh ? "New mail" : null, row.muted === true ? "Muted" : null].filter(Boolean).join(". ");
-    if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} muted={row.muted === true} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
-    const mine = back === null && row.waiting_on === me && row.state !== "closed" && row.refused !== true;
+    if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} muted={row.muted === true} time={time} on={open === row.thread} quiet={quiet} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
+    const mine = back === null && row.waiting_on === me && !quiet && row.refused !== true;
     const drawn = (
       <TopicRow
         key={row.thread}
@@ -162,17 +175,19 @@ export function TopicRows({
         fresh={fresh}
         mine={mine}
         muted={row.muted === true}
-        done={row.state === "closed" || waitingId(row.thread) !== null}
+        done={quiet || waitingId(row.thread) !== null}
         picked={picks.picked.has(row.thread)}
         picking={picks.picked.size > 0}
         label={label}
-        onPress={() => (picks.picked.size > 0 && row.state !== "closed" ? picks.pick(row.thread) : onThread(row))}
+        onPress={() => (picks.picked.size > 0 && !quiet ? picks.pick(row.thread) : onThread(row))}
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
         onDone={() => done([row.thread])}
         ends={endsOfThread(row) === "cant" ? null : (endsOfThread(row) as Exclude<Ends, "cant"> | null)}
         onUnread={() => void unread([row.thread])}
-        later={turn === undefined ? null : laterOf([row.thread], false)}
+        later={laterOf([row.thread], false)}
+        onArchive={() => archive([row.thread])}
+        onBack={row.archived === true ? () => onAside([row.thread], null) : null}
       />
     );
     return when !== null && !when.bar && when.threads[0] === row.thread ? <Fragment key={row.thread}>{drawn}{whenBox(when.threads)}</Fragment> : drawn;
@@ -187,8 +202,10 @@ export function TopicRows({
   }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
-  const ordered = orderThreads(threads, (thread) => turns.get(thread)?.back_at != null);
-  const foundNone = find.rows?.length === 0 && !find.loading && !find.failed;
+  const ordered = orderThreads(threads, (each) => backOf(each) !== null);
+  // One just brought back leaves what was found too.
+  const found = find.rows?.filter((row) => row.archived !== true || !threads.some((each) => each.thread === row.thread)) ?? null;
+  const foundNone = found?.length === 0 && !find.loading && !find.failed;
   const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>
@@ -204,14 +221,15 @@ export function TopicRows({
         onClear={picks.clear}
         onDone={[...picks.picked].every((each) => [null, "cant"].includes(endsOf(each))) ? undefined : () => done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
-        later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
+        later={laterOf([...picks.picked], true)}
+        onArchive={() => archive([...picks.picked])}
         problem={problem}
         find={closedShown && count > 0 ? find : null}
       />
       {when?.bar === true && when.threads.some((each) => picks.picked.has(each)) ? whenBox([...picks.picked]) : null}
       {closedShown ? (
         <>
-          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (find.rows ?? chat?.closed.rows ?? []).map((row, at, rows) => {
+          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (found ?? chat?.closed.rows ?? []).map((row, at, rows) => {
             const group = doneGroup(row.last_at, now);
             const led = at === 0 || doneGroup(rows[at - 1]!.last_at, now) !== group;
             return (
@@ -222,7 +240,7 @@ export function TopicRows({
             );
           })}
           {/* Always there while searching, so a screen reader hears it change: what was found is seen, and nothing found is said to everyone. */}
-          {find.on ? <Text role="status" style={foundNone ? [styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }] : styles.heard} testID="agent-mail-done-status">{foundNone ? `Nothing holds “${find.q.trim()}”` : find.rows === null || find.loading || find.failed ? "" : `${find.rows.length} found${find.whole ? "" : " so far"}`}</Text> : null}
+          {find.on ? <Text role="status" style={foundNone ? [styles.muted, styles.nothing, narrow ? styles.nothingNarrow : styles.inset, { fontSize: look.sub }] : styles.heard} testID="agent-mail-done-status">{foundNone ? `Nothing holds “${find.q.trim()}”` : found === null || find.loading || find.failed ? "" : `${found.length} found${find.whole ? "" : " so far"}`}</Text> : null}
           {find.failed || find.stuck ? <DidNotLoad what={find.failed ? "That search" : "The rest"} retry={find.retry} /> : find.rows !== null || find.loading ? (find.loading ? <Loading style={listInset} words="Searching" /> : null) : chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : (

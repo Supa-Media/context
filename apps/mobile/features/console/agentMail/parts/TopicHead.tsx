@@ -1,6 +1,6 @@
 /**
  * Over a chat's topics: Open and Done, as an inbox and its archive (Dev, 2026-12-24). While topics are picked it is
- * the bar that says how many and marks them done or unread, or puts them off, together.
+ * the bar that says how many and marks them done or unread, puts them off, or archives them, together.
  */
 
 import { useLayoutEffect, useRef, useState } from "react";
@@ -44,8 +44,9 @@ export interface TopicHeadProps {
   onDone?: () => void;
   /** Absent where nothing picked has been read, so there is nothing to mark. */
   onUnread?: () => void;
-  /** Putting them off, where each is the reader's turn. */
-  later?: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
+  /** Putting them off. */
+  later: Pick<LaterKeyProps, "off" | "now" | "onPut" | "onWhen">;
+  onArchive: () => void;
   /** Why the last ones were not, or null. */
   problem: string | null;
   /** The field that finds a done topic; null on Open, and where nothing is done. */
@@ -54,7 +55,7 @@ export interface TopicHeadProps {
 
 const FIND = "Search done topics";
 
-export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, problem, find }: TopicHeadProps) {
+export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, onClear, onDone, onUnread, later, onArchive, problem, find }: TopicHeadProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [focused, setFocused] = useState(false);
@@ -77,13 +78,14 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
   );
   return (
     <View>
-      <View style={[styles.head, look.compact && styles.headTouch]} role={picked > 0 ? "group" : undefined} aria-label={picked > 0 ? `${picked} selected` : undefined} testID="agent-mail-topics-head">
+      <View style={[styles.head, picked > 0 && styles.bar, look.compact && styles.headTouch]} role={picked > 0 ? "group" : undefined} aria-label={picked > 0 ? `${picked} selected` : undefined} testID="agent-mail-topics-head">
         {box}
         {picked > 0 ? (
           <>
             <Text role="status" style={[styles.count, { fontSize: look.row }]}>{`${picked} selected`}</Text>
             {onDone === undefined ? null : <Button kind="quiet" size="sm" label="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />}
-            {later === undefined ? null : <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />}
+            <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />
+            <Button kind="quiet" size="sm" label="Archive" onPress={onArchive} icon={({ color }) => <Icon name="archive" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-archive" />
             {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
             <TextLink label="Clear" onPress={() => (onClear(), keepFocus("agent-mail-topics-all", "agent-mail-topics-tab-open"))} testID="agent-mail-topics-clear" />
           </>
@@ -129,6 +131,8 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 40, paddingHorizontal: space.x3 },
+    /** Its keys have room of their own around their words. */
+    bar: { gap: space.x2 },
     headTouch: { minHeight: 48, paddingHorizontal: 0 },
     box: { height: 32, justifyContent: "center", outlineStyle: "none" } as never,
     room: { width: BOX },

@@ -8,6 +8,7 @@ import { asksInOrder, mineGroups, orderThreads, pageName } from "../data/words";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { keepFocus } from "./keepFocus";
 export type Section = keyof ReturnType<typeof mineGroups> | "directs" | "team";
+import { NOT_ASIDE, type Aside } from "../data/aside";
 import { backWords } from "../data/later";
 import { END_WORDS, endsOfAsk, PLAIN_REASON, type Ends } from "../data/ends";
 import type { AskResult, AskRow } from "../data/types";
@@ -41,8 +42,10 @@ export interface AskActs {
   problem(ask: string, kind: AskKind): string | null;
   /** Does it: the row goes at once, and comes back with its box open if it would not. `asker` is who is told, by name, or null. */
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
-  /** Puts these off until then, or with null brings them back. They move at once, and back if they would not. Done from a chat, `chat` is its key: no row of this list is next, and the line is that chat's. */
-  later(asks: readonly AskRow[], until: number | null, chat?: string | null): void;
+  /** Puts one off until then, or with null brings them back. It moves at once, and back if it would not. */
+  later(ask: AskRow, until: number | null): void;
+  /** Puts these topics of `chat` off until then, archives them (`reply`), or with null brings them back, for the reader alone. They move at once, and back, with why in `notDone`, if they would not. */
+  aside(threads: readonly string[], to: Aside, chat: string): void;
   /** Ends these topics of `chat` as the reader may (`ends.ts`): done, accepted or taken back. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
   markDone(threads: readonly string[], chat: string, from: string | null, how?: Ends): void;
   /** The same for one ask of the list that has no topic in mail, such as one asked in a comment. */
@@ -110,7 +113,10 @@ function nextTo(store: MailStore, threads: readonly string[], chat: string, from
     const asked = sections === null ? undefined : asksInOrder(sections).find((each) => each.thread === threads[0]);
     return asked === undefined ? null : rowAfter(store, asked.ask);
   }
-  const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);
+  const held = store.get().threads[chat];
+  // The topics it leaves are those on Open, or on Done.
+  const open = held?.open.rows?.some((each) => threads.includes(each.thread)) !== false;
+  const rows = open ? orderThreads(held?.open.rows ?? [], (each) => each.back_at !== undefined) : (held?.closed.rows ?? []);
   const last = rows.findIndex((each) => each.thread === threads[threads.length - 1]);
   return [...rows.slice(last + 1), ...rows.slice(0, Math.max(last, 0)).reverse()].find((each) => !threads.includes(each.thread))?.thread ?? TABS;
 }
@@ -119,6 +125,14 @@ function nextTo(store: MailStore, threads: readonly string[], chat: string, from
 function onward(to: string | null, setNext: (next: AskActs["next"]) => void): void {
   if (to !== null) setNext({ ask: to, from: null });
   else if (focusFromKeyboard()) keepFocus("agent-mail-to-closed", "agent-mail-asks");
+}
+
+/** What is said of topics put aside, or brought back: `moved` where they went to Done or came from it. */
+function asideWords(to: readonly Aside[], moved: boolean, now: number): string {
+  const [first] = to;
+  if (first === "reply") return to.length === 1 ? "Archived." : `${to.length} archived.`;
+  if (moved) return to.length === 1 ? "Back in Open." : `${to.length} back in Open.`;
+  return typeof first === "number" ? backWords(new Date(first).toISOString(), now) : "Reminder removed.";
 }
 
 /** Why it did not happen, after what did not: the plain "try again" is not said twice over. */
@@ -231,17 +245,35 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
         setSaid({ words: `${MANY[how].did(closed)} ${PLAIN_REASON[how] === undefined && results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim(), closed: how === "done" ? closedIn(results) : [] });
       });
     },
-    later: (asks, until, chat = null) => {
-      const move = (to: (ask: AskRow) => number | null, back?: () => void) => {
-        const first = to(asks[0]!);
-        if (chat === null) {
-          setAt(null);
-          setNext({ ask: rowAfter(store, asks[0]!.ask) ?? asks[0]!.ask, from: null });
-        }
-        setSaid({ words: first === null ? "Back in Needs you." : backWords(new Date(first).toISOString(), now()), back, chat });
-        for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}`, chat }));
+    later: (ask, until) => {
+      const move = (to: number | null, back?: () => void) => {
+        setAt(null);
+        setNext({ ask: rowAfter(store, ask.ask) ?? ask.ask, from: null });
+        setSaid({ words: to === null ? "Back in Needs you." : backWords(new Date(to).toISOString(), now()), back });
+        void store.asides.putOff(ask.ask, to).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}` }));
       };
-      move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
+      move(until, () => move(ask.back_at == null ? null : Date.parse(ask.back_at)));
+    },
+    aside: (threads, to, chat) => {
+      const was = new Map(threads.map((thread) => [thread, store.asides.of(chat, thread)]));
+      // Those that go to Done, or come from it.
+      const gone = threads.filter((thread) => (to === "reply") !== (was.get(thread) === "reply"));
+      const { threads: lists, mail } = store.get();
+      const topic = [...(lists[chat]?.open.rows ?? []), ...(lists[chat]?.closed.rows ?? [])].find((each) => each.thread === threads[0])?.topic ?? mail[threads[0]!]?.thread?.topic ?? "It";
+      const move = (which: ReadonlyMap<string, Aside>, back?: () => void, undoing = false) => {
+        // One that stays in its list keeps the keyboard, and one an undo returned has it.
+        if (gone.length > 0 && focusFromKeyboard()) onward(undoing ? gone[0]! : nextTo(store, gone, chat, chat), setNext);
+        const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat };
+        setSaid(line);
+        const how = which.get(threads[0]!);
+        void store.asides.put(chat, which).then((problem) => {
+          if (problem === null) return;
+          setSaid((now) => (now === line ? null : now));
+          const [one, many] = how === "reply" ? ["isn’t archived", "aren’t archived"] : how === null ? ["isn’t back", "aren’t back"] : ["isn’t put off", "aren’t put off"];
+          setNotDone((had) => [...had, `${which.size === 1 ? `“${topic}” ${one}` : `${which.size} topics ${many}`}${because(problem, NOT_ASIDE)}`]);
+        });
+      };
+      move(new Map(threads.map((thread) => [thread, to])), to === null ? undefined : () => move(was, undefined, true));
     },
     markDone: (threads, chat, from, how = "done") => {
       const rows = orderThreads(store.get().threads[chat]?.open.rows ?? []);
