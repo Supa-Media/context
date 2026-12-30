@@ -21,11 +21,11 @@ export const TREE_PAGES_KEPT = 32;
 export const TREE_ROWS_KEPT = 8000;
 
 /** SQLite's count of rows changed on this connection, or null when it cannot be read. */
-function changeCount(sql) {
+export function changeCount(sql) {
   try {
     const row = sql.exec("SELECT total_changes() AS n").toArray()[0];
-    const n = Number(row?.n);
-    return Number.isFinite(n) ? n : null;
+    const n = row?.n;
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
   } catch {
     return null;
   }

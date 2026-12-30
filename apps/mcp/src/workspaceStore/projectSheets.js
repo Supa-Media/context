@@ -199,6 +199,22 @@ export function projectSheets({ sql, now = Date.now }) {
     if (row === null) return { etag: "", text: null };
     const kept = all(sql.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
     if (kept === undefined || kept.etag !== row.etag) return { etag: null, text: null };
+    return readOwn(kept);
+  }
+
+  // Query pages have already read each allowed sheet version in this turn.
+  // Fetch only their text and compare against those versions at the caller.
+  function ownPage(paths) {
+    if (!paths.length) return new Map();
+    schema();
+    const found = all(sql.exec(
+      "SELECT path, etag, blank, sealed, steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))",
+      JSON.stringify(paths),
+    ));
+    return new Map(found.map(row => [row.path, readOwn(row)]));
+  }
+
+  function readOwn(kept) {
     if (Number(kept.blank) === 1 || Number(kept.sealed) === 1) return { etag: kept.etag, text: null };
     try {
       const { version, text } = JSON.parse(kept.steps);
@@ -286,5 +302,5 @@ export function projectSheets({ sql, now = Date.now }) {
     treeChanged({ paths: null });
   }
 
-  return { saved, lifecycleOf, own, versions, stale, treeChanged, forget };
+  return { saved, lifecycleOf, own, ownPage, versions, stale, treeChanged, forget };
 }

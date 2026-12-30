@@ -75,11 +75,12 @@ test("warm prices use indexed key batches without opening Markdown bodies", asyn
   const exec = sql.exec.bind(sql);
   const plans = [];
   sql.exec = (statement, ...args) => {
-    plans.push(exec("EXPLAIN QUERY PLAN " + statement, ...args).toArray().map(row => row.detail));
+    if (!statement.includes("total_changes")) plans.push(exec("EXPLAIN QUERY PLAN " + statement, ...args).toArray().map(row => row.detail));
     return exec(statement, ...args);
   };
   objects.get = () => assert.fail("read a body");
-  const { page } = await ask(query);
+  // A new predicate forces a fresh plan on already parsed facts.
+  const { page } = await ask({ ...query, where: { price: { gt: 0 } } });
   assert.deepEqual(page.rows.map(r => r.properties.price), Array.from({ length: 10 }, (_, i) => String(i + 1)));
   assert.equal(plans.length, 9);
   for (const plan of plans.slice(0, -1)) {
@@ -289,4 +290,223 @@ test("a legacy meeting extension is reflected in numeric filters and projections
   ]);
   const result = await ask({ where: { "duration-ms": { gte: 2000000 } }, select: ["duration-ms"] });
   assert.deepEqual(result.page.rows.map(row => row.properties), [{ "duration-ms": "2040000" }]);
+});
+
+test("2,000 rows in 80 pages visit candidates once and fetch only each page's properties", async () => {
+  const { manifestPage } = await import("../src/workspaceStore/manifest.js");
+  const { rows, sql, objects, facts } = await setup(Array.from({ length: 2000 }, (_, i) => doc("price: " + (2000 - i))));
+  assert.ok(facts.linkIndexCurrent());
+  objects.get = () => assert.fail("opened Markdown while paging a warm folder");
+  const judge = { clearance: { scope: "private", names: new Set() }, parsed: { rules: [], overrides: new Map() }, sees: yes };
+  const client = {
+    rows: { manifest: fields => manifestPage(rows, fields, judge) },
+    facts: fields => facts.queryNotes(fields, yes, yes),
+  };
+  const store = { objectReading: { scope: "private", names: [], home: "object", client } };
+  const exec = sql.exec.bind(sql);
+  const changes = () => exec("SELECT total_changes() AS n").toArray()[0].n;
+  const before = changes();
+  let inspected = 0, projected = 0, calls = 0;
+  sql.exec = (statement, ...args) => {
+    const result = exec(statement, ...args);
+    calls++;
+    if (statement.includes("FROM ws_rows")) inspected += result.toArray().length;
+    if (statement.includes("FROM ws_facts")) projected += result.toArray().length;
+    return result;
+  };
+  let cursor;
+  for (let page = 0; page < 80; page++) {
+    const result = await runNoteQuery(store, "private", folder, {
+      where: { price: { gt: 0 } }, sort: { price: "asc" }, select: ["price"], limit: 25, cursor,
+    }, judge.parsed);
+    assert.deepEqual(result.rows?.map(row => Number(row.properties.price)), Array.from({length: 25}, (_, i) => page * 25 + i + 1));
+    cursor = result.nextCursor;
+    assert.equal(cursor === null, page === 79);
+    if (!page) {
+      assert.equal(inspected, 4000); // One manifest and one keyed fact pass.
+      inspected = 0;
+      calls = 0;
+    }
+  }
+  assert.equal(inspected, 0, "continuations reread the folder");
+  assert.equal(projected, 2000);
+  assert.ok(calls <= 79 * 4, "more than four statements per continuation: " + calls);
+  assert.equal(changes(), before);
+});
+
+test("a warm query checks access and identities again, including changes outside the visible page", async () => {
+  const { ask, objects, candidates, sql } = await setup([doc("price: 1"), doc("price: 2"), doc("price: 3")]);
+  const options = { where: { price: { gt: 0 } }, limit: 1 };
+  const { page } = await ask(options);
+  const more = { ...options, cursor: page.nextCursor };
+  assert.deepEqual((await ask(more)).page.rows.map(r => r.noteId), [id(1)]);
+  assert.equal((await ask(more, path => path !== candidate(2).path)).served, false);
+  assert.equal((await ask(more, yes, candidates.slice(0, 2))).error, "stale_cursor");
+  assert.equal((await ask(more, yes, [candidate(0), candidate(1), { ...candidate(2), noteId: id(3) }])).served, false);
+  assert.equal((await ask({ ...more, select: [] })).error, "stale_cursor");
+  assert.deepEqual((await ask(more)).page.rows.map(r => r.noteId), [id(1)]);
+  await objects.put(key(2), doc("price: 0"));
+  assert.equal((await ask(more)).error, "stale_cursor");
+  const exec = sql.exec.bind(sql);
+  sql.exec = (statement, ...args) => {
+    if (statement.includes("total_changes")) throw Error("counter unavailable");
+    return exec(statement, ...args);
+  };
+  const current = (await ask(options)).page.nextCursor;
+  assert.deepEqual((await ask({ ...options, cursor: current })).page.rows.map(r => r.noteId), [id(1)]);
+  await objects.put(key(1), doc("price: 0"));
+  assert.equal((await ask({ ...options, cursor: current })).error, "stale_cursor");
+});
+
+test("aggregates use all matching visible rows, skip non-numbers, and never materialize result pages", async () => {
+  const { ask, candidates } = await setup([
+    doc("price: 10\ntype: book"), doc("price: -2\ntype: book"), doc("price: 3kg\ntype: book"),
+    doc("price: 100\ntype: tool"), doc("context_encryption: v1\ntype: book\nprice: 100"), doc("price: 500\ntype: book"),
+  ]);
+  for (const [op, value] of Object.entries({ count: 3, sum: 8, avg: 4, min: -2, max: 10 })) {
+    const aggregate = op === "count" ? { op } : { op, field: "price" };
+    const result = await ask({ where: { type: "book" }, aggregate }, yes, candidates.slice(0, -1));
+    assert.deepEqual(result.page, { kind: "noteQuery", rows: [], nextCursor: null, aggregate: value });
+    const empty = await ask({ where: { type: "absent" }, aggregate });
+    assert.equal(empty.page.aggregate, ["count", "sum"].includes(op) ? 0 : null);
+  }
+  const overflow = await setup([doc("n: 1e308"), doc("n: 1e308")]);
+  assert.equal((await overflow.ask({ aggregate: { op: "sum", field: "n" } })).error, "aggregate_overflow");
+});
+
+test("query manifest entries are rejudged, including after a rolled back row and a later committed move", async () => {
+  const { manifestPage } = await import("../src/workspaceStore/manifest.js");
+  const { rows, sql, ask } = await setup([doc("price: 1"), doc("price: 2")]);
+  const judge = { clearance: { scope: "private", names: new Set() }, parsed: { rules: [], overrides: new Map() } };
+  const paths = (sees = yes) => manifestPage(rows, { folder, depth: 1, queryStamp: true }, { ...judge, sees }).entries.map(r => r.path);
+  const [a, b] = [candidate(0).path, candidate(1).path];
+  assert.deepEqual(paths(), [a, b]);
+  assert.deepEqual(paths(r => r.path !== b), [a]);
+  const query = { limit: 1 };
+  const cursor = (await ask(query)).page.nextCursor;
+  const move = path => rows.put([{ id: "1", noteId: id(1), path, kind: "file", at: 2 }]);
+  sql.exec("SAVEPOINT move");
+  move("products/rolled-back.md");
+  assert.deepEqual(paths(), [a, "products/rolled-back.md"]);
+  sql.exec("ROLLBACK TO move");
+  sql.exec("RELEASE move");
+  assert.deepEqual((await ask({ ...query, cursor })).page.rows.map(row => row.path), [b]);
+  move("products/committed.md");
+  assert.deepEqual(paths(), [a, "products/committed.md"]);
+  assert.equal((await ask({ ...query, cursor })).served, false);
+});
+
+test("exhausting the manifest budget is explicit and an authorized empty folder aggregates without a facts call", async () => {
+  const privacy = { rules: [], overrides: new Map() };
+  const client = {
+    rows: { manifest: async fields => {
+      assert.equal(fields.surface, "mcp");
+      return { error: "query_budget_exceeded" };
+    } },
+    facts: async () => assert.fail("unnecessary facts call"),
+  };
+  const store = { objectReading: { scope: "team", names: [], home: "object", client } };
+  const ask = aggregate => runNoteQuery(store, "team", folder, { aggregate }, privacy);
+  assert.deepEqual(await ask({ op: "count" }), { error: "query_budget_exceeded" });
+  client.rows.manifest = async () => ({ served: true, entries: [], cursor: null });
+  assert.equal((await ask({ op: "count" })).aggregate, 0);
+  assert.equal((await ask({ op: "min", field: "price" })).aggregate, null);
+});
+
+test("cold retries resume the unfinished batch and invalidate progress on a body change", async () => {
+  const { ask, sql, objects } = await setup(Array.from({ length: 500 }, (_, i) => doc("price: " + i)));
+  const exec = sql.exec.bind(sql);
+  let inspected = 0;
+  sql.exec = (statement, ...args) => {
+    const result = exec(statement, ...args);
+    if (statement.includes("LEFT JOIN ws_facts")) inspected += result.toArray().length;
+    return result;
+  };
+  const sum = { aggregate: { op: "sum", field: "price" } };
+  for (let run = 0; run < 4; run++) assert.deepEqual(await ask(sum), { served: true, error: "retry_query" });
+  assert.equal((await ask(sum)).page.aggregate, 124750);
+  assert.ok(inspected <= 500 + 4 * 64, "cold retry read " + inspected + " candidates");
+
+  sql.exec("UPDATE ws_facts SET etag = ''");
+  const options = { sort: { price: "desc" }, limit: 1 };
+  assert.equal((await ask(options)).error, "retry_query");
+  await objects.put(key(0), doc("price: 1000"));
+  let page;
+  for (let run = 0; run < 5 && !page; run++) page = (await ask(options)).page;
+  assert.equal(page.rows[0].noteId, id(0));
+  assert.equal(page.rows[0].properties.price, "1000");
+});
+
+test("the initial manifest bounds raw rows and extra front lookups without exposing a partial page", async () => {
+  const { manifestPage, MANIFEST_PAGE_ENTRIES } = await import("../src/workspaceStore/manifest.js");
+  const { rows } = await setup(Array(12).fill(doc("name: test")));
+  assert.equal(rows.filesWithin("products/", 1, null, 11), null);
+  assert.equal(rows.filesWithin("products/", 1, null, 12).length, 12);
+  const deep = ["0.md", "1.md", "2.md", "3.md", "about.md"];
+  rows.put(deep.map((name, i) => ({
+    id: "d" + i, path: "shelf/a/" + name, noteId: id(90 + i), kind: "file", at: 1,
+  })));
+  assert.equal(rows.filesWithin("shelf/", 1, null, 4), null);
+  assert.ok(rows.filesWithin("shelf/", 1, null, 10).some(row => row.path === "shelf/a/about.md"));
+  rows.filesWithin = (prefix, depth, after, budget) => {
+    assert.equal(budget, MANIFEST_PAGE_ENTRIES);
+    return null;
+  };
+  const read = scope => manifestPage(rows, { folder, depth: 1, queryStamp: true }, {
+    clearance: { scope, names: new Set() }, parsed: { rules: [], overrides: new Map() }, sees: yes,
+  });
+  assert.deepEqual(read("private"), { served: true, error: "query_budget_exceeded" });
+  assert.deepEqual(read("team"), { served: true, entries: [], cursor: null });
+});
+
+test("explicit path references use the authorized sources' link index, including after a body edit", async () => {
+  const linksTo = "people/ada.md";
+  const { ids, objects, ask, candidates } = await setup([
+    doc("status: done") + " [Ada](../people/ada.md)",
+    doc("status: open") + " [[people/ada]]",
+    doc("status: open") + " [[ada]]",
+    doc("status: open") + " [[people/bob]]",
+  ]);
+  assert.deepEqual(await ids({ linksTo }), [id(0), id(1)]);
+  assert.deepEqual(await ids({ linksTo, where: { status: "open" } }), [id(1)]);
+  assert.equal((await ask({ linksTo, aggregate: { op: "count" } })).page.aggregate, 2);
+  assert.equal((await ask({ linksTo }, () => false)).served, false);
+  const first = await ask({ linksTo, limit: 1 });
+  assert.equal((await ask({ linksTo: "people/bob.md", cursor: first.page.nextCursor })).error, "stale_cursor");
+  assert.deepEqual((await ask({ linksTo }, yes, candidates.slice(1))).page.rows.map(r => r.noteId), [id(1)]);
+  await objects.put(key(1), doc("status: done"));
+  assert.deepEqual(await ids({ linksTo }), [id(0)]);
+});
+
+test("a diagnosis page reads permitted current sheet text in batches", async () => {
+  const { ask, sql, rows, facts, candidates } = await setup(Array(64).fill(doc("status: active")));
+  const text = "id,step,state,estimate_min\nt,Build,active,30";
+  for (const [i, row] of candidates.entries()) {
+    const path = row.path.replace(/\.md$/, ".lifecycle.csv");
+    rows.put([{ id: "sheet" + i, noteId: id(100 + i), kind: "file", path, at: 10, etag: "v1" }]);
+    facts.projectSheetSaved({ path, etag: "v1", text });
+    row.sheetVisible = true;
+  }
+  const options = { diagnose: true, select: [], limit: 32 };
+  const sees = path => path !== "products/33.lifecycle.csv";
+  const { page } = await ask(options, sees);
+  const exec = sql.exec.bind(sql);
+  let calls = 0;
+  sql.exec = (statement, ...args) => {
+    calls++;
+    assert.ok(!JSON.stringify(args).includes("products/33.lifecycle.csv"));
+    return exec(statement, ...args);
+  };
+  const next = await ask({ ...options, cursor: page.nextCursor }, sees);
+  assert.equal(next.page.rows[0].diagnosis.total, 30);
+  assert.equal(next.page.rows[1].diagnosis.state, "unavailable");
+  assert.ok(calls <= 3, "read 32 diagnoses in " + calls + " statements");
+});
+
+test("a references query refuses excessive link work without returning a partial result", async () => {
+  const links = Array.from({ length: 1700 }, (_, i) => "[[people/" + i + "]]").join(" ");
+  const { ask } = await setup(Array(5).fill(links));
+  const query = { linksTo: "people/1.md", limit: 1 };
+  assert.deepEqual(await ask(query), { served: true, error: "too_many_links" });
+  assert.equal((await ask({ limit: 1 })).page.rows.length, 1);
 });

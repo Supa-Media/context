@@ -92,8 +92,15 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
     if (simple && at > 0 && (lastKeyLine(lines, at, key) !== -1 || !simpleValue(lines, at, close))) {
       return { error: "this property is repeated, commented or complex. Edit it in the note" };
     }
-    if (simple && at > 0 && !Array.isArray(value) && Array.isArray(noteProperties(text)[key])) {
-      return { error: "this property holds a list. Supply the whole list or edit it in the note" };
+    if (simple && at > 0) {
+      const current = noteProperties(text)[key];
+      if (!Array.isArray(value) && Array.isArray(current)) {
+        return { error: "this property holds a list. Supply the whole list or edit it in the note" };
+      }
+      // Keep a quoted scalar or block list byte-for-byte on a retry. The app
+      // and MCP both skip persistence when the patch leaves the text intact.
+      if (current === value || (Array.isArray(current) && Array.isArray(value) &&
+          current.length === value.length && current.every((item, i) => item === value[i]))) return { text };
     }
     if (at === -1) {
       if (line === null) return { text };

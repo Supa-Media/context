@@ -322,7 +322,12 @@ export async function serveCollabReplace(store, fields) {
   const { expectedEtag, text } = fields ?? {};
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
-  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true }));
+  const replace = (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true });
+  if (fields.propertySurface && store.sdkBudget) {
+    return store.sdkBudget.save(fields.propertySurface, measure =>
+      serveInObject(store, fields, replace, { measure }));
+  }
+  return await serveInObject(store, fields, replace);
 }
 
 /**
@@ -340,7 +345,7 @@ export async function serveCollabCommit(store, fields) {
  * One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. A repair
  * of links (`linkSave.js`) lands its own rows with the text (`transact`) and is not a person writing (`judged: false`).
  */
-export async function serveInObject(store, fields, run, { transact = store.transact, judged = true } = {}) {
+export async function serveInObject(store, fields, run, { transact = store.transact, judged = true, measure = work => work() } = {}) {
   // The object's own clock, which moves only across its awaits (a digest, a read): the call's time inside, without the trip.
   const started = Date.now();
   // How long the call waited before it ran: queued behind the object's other work, and on the way here. By two
@@ -380,9 +385,9 @@ export async function serveInObject(store, fields, run, { transact = store.trans
       // before the synchronous flush, including on a retry.
       const current = liveNoteAt(sql, path);
       if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
-      if (held.flush(transact) === "conflict") continue;
+      if (measure(() => held.flush(transact)) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
-      const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);
+      const recorded = markdown !== null && wantsRecord(fields) && measure(() => recordVersion(store, fields, markdown));
       return timed({ served: true, result, markdown: markdown === null ? null : { etag: markdown.etag, size: markdown.size }, recorded, sizes: sizesOf(held.landedPuts(), key), ...handedBack() });
     } catch (error) {
       const missed = heldBack(error);

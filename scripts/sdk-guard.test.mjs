@@ -149,3 +149,12 @@ test("SDK preserves explicit shared approval and withdrawal only", async () => {
   assert.throws(() => botRestart.mcp(input), TypeError);
   assert.throws(() => botLoginsWithdraw.mcp({ ...input, all: "true" }), TypeError);
 });
+
+test("new aggregate selectors and missing registered aggregates break the gate", () => {
+  const definitions = structuredClone(baseToolDefinitions());
+  const field = definitions.find(d => d.name === "list_notes").inputSchema.properties.query.properties.aggregate;
+  field.properties.op.enum.push("join");
+  assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /unregistered SDK entry: tool:list_notes.query.aggregate.join/);
+  field.properties.op.enum = ["sum", "avg", "min", "max"];
+  assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /missing tool:list_notes.query.aggregate.count/);
+});
