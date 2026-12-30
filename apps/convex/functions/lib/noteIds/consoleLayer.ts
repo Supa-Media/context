@@ -19,6 +19,7 @@ import { READS_AS_CHAT } from "../../../../mcp/src/privacy/engine.js";
 import { clearanceOf } from "../clearance";
 import { audienceOfNames } from "../pinnedReaders";
 import type { ConsoleWorkspaceRouting } from "../rowWatch/consoleRouting";
+import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import { objectFirst } from "../rowWatch/objectFirst";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -59,12 +60,22 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   if (groups.includes(READS_AS_CHAT)) return guarded;
   const audience = audienceOfNames(groups);
   const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
+  let oldGateway = false;
   return async (paths) => {
-    if ((await moves).length) return guarded(paths);
+    if (oldGateway || (await moves).length) return guarded(paths);
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
     const busy = () => new Error("Workspace is updating. Try again shortly.");
-    const answer = (indexing ? await indexKeys!(paths) : await lookupRows({ ...reader, paths })) as
-      { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    try {
+      const result = indexing && indexKeys ? await indexKeys(paths) : await lookupRows({ ...reader, paths });
+      answer = result as typeof answer;
+    } catch (error) {
+      // Convex rolls out before the gateway. Only an unknown operation can
+      // hand this window back, and the old copy must still be current.
+      if (!indexing || !(error instanceof ObjectLacksCall)) throw error;
+      oldGateway = true;
+      return guarded(paths);
+    }
     if (indexing && answer?.served !== true) throw busy();
     const rows = answer?.rows;
     if (answer?.behind || !Array.isArray(rows) || rows.length !== paths.length) throw busy();

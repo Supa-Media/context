@@ -41,7 +41,8 @@
  *
  * **That half is now built, and it is not here.** The control plane runs this
  * same `projectPass` over a store it opens itself, through `projectSearchIndex`
- * in `functions/lib/fileOps.ts` — the import this paragraph used to propose,
+ * in `functions/lib/fileOps.ts` — the import { projectionReader } from "./projectionReader.js";
+import this paragraph used to propose,
  * taken. It is scheduled when an owner turns the switch on, chains itself while
  * a pass is making progress, and an hourly `sweepStalledBackfills` cron
  * restarts any `backfilling` row nothing has written to for fifteen minutes.
@@ -473,7 +474,7 @@ export async function projectPass(
       budget.take(floor);
       let object;
       try {
-        object = await store.get(path);
+        object = await readBody(path);
       } catch {
         // One unreadable note must not cost the rest of the pass. It stays as
         // it was and the next pass tries again.
@@ -512,24 +513,7 @@ export async function projectPass(
       return "done";
     };
 
-    // Prime only identities that the version probe says need a read. Each
-    // body still goes through projectOne's budget and visibility checks. The
-    // read view and its answers expire with this window, including on retry.
-    if (typeof store.oneRead === "function" && cap > 1 && afford(1)) {
-      const changed = window.filter(path => stored.get(path) !== paths.get(path)).slice(0, Math.min(100, cap));
-      if (changed.length > 1) {
-        const view = store.oneRead(store);
-        if (typeof view.prime === "function") {
-          try {
-            await view.prime(changed);
-            store = view;
-          } catch {
-            // A rejected batch must not poison the individual reads. Use the
-            // same store and reader, with no cached identities.
-          }
-        }
-      }
-    }
+    const readBody = await projectionReader(store, window, paths, stored, afford(1) ? cap : 0);
 
     // The recent edits first: this is what makes the projection current rather
     // than merely complete.

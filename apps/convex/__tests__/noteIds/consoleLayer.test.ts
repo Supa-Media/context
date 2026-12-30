@@ -23,6 +23,7 @@ import { withIdLayout } from "../../../mcp/src/store/idLayout.js";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
+import { ObjectLacksCall } from "../../functions/lib/rowWatch/objectDoor";
 import { consoleIdLayoutHooks } from "../../functions/lib/noteIds/consoleLayer";
 import {
   ADMIN,
@@ -288,9 +289,11 @@ test("only an internal private search projection uses the object's index keys", 
     return { keyed: true, notes: [], texHomes: [] };
   } } as unknown as ActionCtx;
   const key = "notes/01905000-0000-7000-8000-000000000001.md";
+  let unsupported = false;
   let behind = false;
   const indexKeys = async (paths: string[]) => {
     calls.push(paths);
+    if (unsupported) throw new ObjectLacksCall("ws.rows.indexKeys");
     return { served: true, behind, rows: paths.map(path => ({ path, found: true, key, kind: "file", etag: "v2" })) };
   };
   const hooks = (args: { scope: "team" | "private"; actorUserId?: Id<"users">; grantedNames?: string[] }, moving = false) =>
@@ -312,4 +315,12 @@ test("only an internal private search projection uses the object's index keys", 
   await service.lookup(["a.md"]);
   expect(calls).toEqual([["a.md", "b.md"], ["a.md"]]);
   expect(old).toHaveLength(5);
+  unsupported = true;
+  await service.lookupRead(["old.md"]);
+  await service.lookupRead(["again.md"]);
+  expect(calls).toHaveLength(3);
+  expect(old.slice(-2)).toEqual([
+    { workspaceId: "ws", paths: ["old.md"], requireCurrentCopy: true },
+    { workspaceId: "ws", paths: ["again.md"], requireCurrentCopy: true },
+  ]);
 });
