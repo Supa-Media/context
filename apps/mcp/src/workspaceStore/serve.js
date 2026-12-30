@@ -15,6 +15,7 @@ import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
+import { serveThreads } from "./sharedThreads.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
@@ -371,6 +372,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === BOT_STATE_OP) return Response.json(rows.home() === HOMES.OBJECT ? serveBotState(store, fields) : { ok: true, kept: false });
     if (op?.startsWith("ws.bots.tex")) return Response.json(await serveTexBots(store, op, fields));
     if (isRunFolderOp(op)) return Response.json(serveRunFolder(store, op, fields));
+    if (op === "ws.tex.threads") {
+      // A pending permission change must block the mutation itself, not only its answer.
+      if (await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
+      return Response.json(serveThreads(store, fields, judgeFor(rows, fields, store.members ?? null)));
+    }
     if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
     // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
     if (op === "ws.bots.state") {

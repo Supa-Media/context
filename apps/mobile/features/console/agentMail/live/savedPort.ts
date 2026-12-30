@@ -16,7 +16,7 @@ function whole(mail: SavedMail | null): mail is SavedMail {
   if (places !== undefined && !(typeof places === "object" && places !== null && Object.values(places).every((each) => typeof each?.chat === "string" && Array.isArray(each.with)))) return false;
   if (typeof chats !== "object" || chats === null) return false;
   if (![chats.inbox, chats.team, pins].every((rows) => rows === undefined || (Array.isArray(rows) && rows.every((each) => Array.isArray(each?.with))))) return false;
-  return asks === undefined || ([asks.you, asks.directs, asks.team, asks.later ?? []].every(Array.isArray) && typeof asks.counts?.you === "number");
+  return asks === undefined || ([asks.you, asks.directs, asks.team, asks.later ?? []].every(Array.isArray) && typeof asks.counts?.you === "number" && [...asks.directs, ...asks.team].every(row => row?.escalatedToMe === true));
 }
 
 export function savedFor(workspaceId: string, scope: CacheScope, me: string, wire: Wire): SavedPort {

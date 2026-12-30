@@ -21,8 +21,9 @@
  * `texReported` and `texReports`, what the gateway was told the box spent. No credential: the box's grants are the hashes that name them.
  */
 import { boxOf } from "./box.js";
+import { openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
-import { egressPlan, leaksSecret } from "./egressPlan.js";
+import { egressPlan, githubPropsOf, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
 import { charge, keepAliveMs, ledgerFor, priceIn } from "./ledger.js";
@@ -319,12 +320,15 @@ async function open(runner, who, log) {
   const run = answer?.run;
   if (!run || typeof run !== "object") return { why: String(answer?.skip ?? "no answer").slice(0, 40).replaceAll(" ", "-"), again: answer === null || PASSING_SKIPS.has(answer.skip) };
   // Kept before anything else, so its grant is ended by name even when this object stops here.
-  await storage.put("texBox", { id: crypto.randomUUID(), owner: who.owner, state: "opening", grants: grantsOf({ grants: undefined, grant: run.grant }) });
+  const boxId = crypto.randomUUID();
+  await storage.put("texBox", { id: boxId, owner: who.owner, state: "opening", grants: grantsOf({ grants: undefined, grant: run.grant }) });
   const adapter = HELPER_TOOLS.includes(run.harness) ? harnessOf(run.harness) : null;
   if (adapter === null || typeof run.grant !== "string" || !run.env || typeof run.env !== "object") return { why: "tool", again: false };
   run.coordinator = true;
   run.countId = crypto.randomUUID();
-  const plan = egressPlan(run, countOf(who, run, "helper"));
+  const count = countOf(who, run, "helper");
+  await openCache(storage, count);
+  const plan = egressPlan(run, count);
   const env = runEnvOf(run, {
     ...gitEnvOf(run.gitIdentity), PATH, HOME, MODEL: run.model, MCP_CONFIG: mcpConfigOf(run.mcpUrl),
     ...orchestrationEnv(adapter, who, run, true, null, true, helperWorktreesOn(worker.HELPER_WORKTREES)),
@@ -337,7 +341,8 @@ async function open(runner, who, log) {
   if (leaksSecret(env, secrets)) return { why: "secret-in-env", again: false };
   validateLaunch(adapter, { run, unified: true, env, secrets, log });
   const container = boxOf(ctx);
-  const opened = await openBox(container, storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+  const github = githubPropsOf(worker, ctx.id?.toString() ?? "", boxId);
+  const opened = await openBox(container, storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(), github);
   await container.setInactivityTimeout(keepAliveMs("run"));
   await exec(runner, trustCommand(), { user: ROOT }).catch(() => null);
   if ((await exec(runner, hasPoolCommand())).code !== 0) {
@@ -352,7 +357,7 @@ async function open(runner, who, log) {
   const box = {
     ...(await storage.get("texBox")), state: "open", openedAt: now, idleAt: now,
     run: {
-      coordinator: true, countId: run.countId, startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
+      coordinator: true, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
       backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true,
       environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true,
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan),
@@ -393,12 +398,14 @@ async function renew(runner, who, log) {
     await runner.storage.put("texBox", { ...box, run: { ...box.run, ...fields } });
     return { ...box.run, ...fields };
   };
-  const run = (await runner.storage.get("texBox")).run;
+  const box = await runner.storage.get("texBox");
+  const run = box.run;
   const tries = (Number(run.refreshTries) || 0) + 1;
   await mark({ secretsAt: Date.now(), refreshTries: tries });
   const answer = await askStart(runner, who, { ...(await spend(runner, who)), pausedMailed: true }, refreshAsk(run));
   if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-  const swap = swapInjects(boxOf(runner.ctx), refreshedInjects(run, answer, countOf(who, run, "helper")));
+  const github = githubPropsOf(runner.env, runner.ctx.id?.toString() ?? "", box.id);
+  const swap = swapInjects(boxOf(runner.ctx), refreshedInjects(run, answer, countOf(who, run, "helper"), github));
   const failed = refreshFailed(answer, swap);
   if (!failed) await mark({ refreshTries: 0 });
   log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
@@ -412,7 +419,7 @@ async function hand(runner, helper) {
   if (!now || now.state === "ended" || now.stop) return;
   const brief = await runner.storage.get("brief:" + helper.runId);
   if (typeof brief !== "string") return;
-  await exec(runner, assignCommand(helper.group), { stdin: JSON.stringify({ name: helper.title, brief, ...(helper.size ? { size: helper.size } : {}), ...(helper.resumeSession ? { session: helper.resumeSession } : {}) }) });
+  await exec(runner, assignCommand(helper.group), { stdin: JSON.stringify({ name: helper.title, brief, ...(helper.size ? { size: helper.size } : {}), ...(helper.resumeSession ? { session: helper.resumeSession } : {}), ...(Number.isSafeInteger(helper.deadline) ? { deadline: helper.deadline } : {}) }) });
 }
 
 async function sendMessages(runner, helper) {

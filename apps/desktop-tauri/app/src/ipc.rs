@@ -9,6 +9,7 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
+use context_connection::TokenSource;
 use context_desktop_bridge::origin;
 use serde_json::Value;
 use tauri::ipc::{InvokeBody, JavaScriptChannelId, Request};
@@ -36,11 +37,103 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     let (shell, mut body) = asked(&webview, &request)?;
     let channel = body["channel"].as_str().ok_or(REFUSED)?.to_owned();
     let payload = body["payload"].take();
-    shell
+    if channel == context_desktop_bridge::channels::RECORDING_QUEUE
+        && payload["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("mtg_"))
+        && shell
+            .page
+            .segment_listener(payload["chunk"].as_str().ok_or(REFUSED)?)
+            .is_none()
+    {
+        return Err(REFUSED);
+    }
+    let generation = shell.page.generation();
+    let preview = channel == context_desktop_bridge::channels::RECORDING_QUEUE
+        && payload["action"] == "preview";
+    let preview_id = payload["id"].as_str().unwrap_or_default().to_owned();
+    if preview && !shell.page.owns_capture(&generation, &preview_id) {
+        return Err(REFUSED);
+    }
+    #[cfg(target_os = "macos")]
+    if channel == "context:meeting-panel" {
+        return crate::meeting_panel::update(&shell, payload).ok_or(REFUSED);
+    }
+    // A cloud transcription opt-in is not consent to a local microphone.
+    // Require a native decision for each new capture, even with OS permission.
+    let dictation = (channel == context_desktop_bridge::channels::DICTATE)
+        .then(|| payload["id"].as_str().unwrap_or_default().to_owned());
+    let owner = shell.connection.owner();
+    let same_owner = || crate::page::same_registration(&owner, &shell.connection.owner());
+    let dictating = dictation.is_some() && payload["action"] == "open";
+    if let Some(id) = &dictation {
+        if !dictating && !shell.page.owns_dictation(&generation, id, &owner) {
+            return Err(REFUSED);
+        }
+    }
+    let recording = channel == context_desktop_bridge::channels::START_CAPTURE
+        && payload["localSpeech"] == true;
+    if dictating || recording {
+        let words = crate::dialogs::Words {
+            title: if dictating {
+                "Start dictation?"
+            } else {
+                "Start recording?"
+            },
+            detail: if dictating {
+                "Context will use this Mac’s microphone to type what you say."
+            } else {
+                "Context will record the selected audio and transcribe it on this Mac."
+            },
+        };
+        if !crate::dialogs::ask(&shell, words, "Start", "Cancel").await
+            || !Arc::ptr_eq(&generation, &shell.page.generation())
+            || !same_owner()
+        {
+            return Err(REFUSED);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let requested = (payload["mic"] == true, payload["systemAudio"] == true);
+    let result = shell
         .host()
         .handle(&channel, payload)
         .await
-        .map_err(|_| REFUSED)
+        .map_err(|_| REFUSED)?;
+    if preview && (!same_owner() || !shell.page.owns_capture(&generation, &preview_id)) {
+        return Err(REFUSED);
+    }
+    if channel == context_desktop_bridge::channels::STOP_CAPTURE
+        && result["value"]["sessionId"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("rec_") && !shell.page.owns_capture(&generation, id))
+    {
+        return Err(REFUSED);
+    }
+    if (dictation.is_some() || channel == context_desktop_bridge::channels::RECORDING_QUEUE)
+        && (!same_owner() || !Arc::ptr_eq(&generation, &shell.page.generation()))
+    {
+        return Err(REFUSED);
+    }
+    if let Some(id) = dictation {
+        // A rejected second open must never let a new page renew the old lease.
+        if dictating
+            && result["value"]
+                .as_str()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                .is_some_and(|reply| reply["state"] == "opening" || reply["state"] == "listening")
+        {
+            shell.page.bind_dictation(&generation, &id, &owner);
+        }
+    }
+    if channel == context_desktop_bridge::channels::START_CAPTURE && result["ok"] == true {
+        if let Some(session) = result["value"]["sessionId"].as_str() {
+            #[cfg(target_os = "macos")]
+            crate::meeting_panel::opened(session, requested, &result["value"]);
+            shell.page.bind_capture(&generation, session);
+        }
+    }
+    Ok(result)
 }
 
 /// The page's own channel for what changes. A reload replaces it.

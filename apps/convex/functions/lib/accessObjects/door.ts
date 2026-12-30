@@ -24,8 +24,9 @@ export type AccessScope = "workspace" | "person";
 export type ObjectHome = "convex" | "object";
 
 export interface AccessTableDoor {
+  list?(input: { after: string | null; limit: number }): Promise<{ rows: unknown[]; next: string | null }>;
   snapshot(input: { epoch: string; rows: unknown[]; last: boolean; mode: "replace" | "merge" }): Promise<unknown>;
-  digest(): Promise<{ count: number; sha: string }>;
+  digest(): Promise<{ count: number; sha: string; copied?: { count: number; sha: string } }>;
 }
 
 export interface AccessDoor {

@@ -1,5 +1,6 @@
 /** Read only the authorized folder keys. Compare the cached Markdown scalars
  * inside the workspace object so only one page of properties crosses the wire. */
+import { parseDuration } from "../../../../packages/meetings/src/note.js";
 import { diagnoseProject } from "../../../../packages/sdk/diagnoseProject.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { checkedQuery } from "../../../../packages/sdk/queryNotes.js";
@@ -12,6 +13,17 @@ function numeric(value) {
   if (typeof value !== "string" || !decimal.test(value)) return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
+}
+
+// An older client can extend the readable clock without updating the
+// numeric property. Compare, sort and project the same corrected value.
+function meetingProperties(props) {
+  const ms = props?.["duration-ms"];
+  if (props?.type !== "meeting" || typeof ms !== "string" || !/^\d{1,12}$/.test(ms)) return props;
+  const duration = parseDuration(props.duration, ms);
+  return Number.isSafeInteger(duration) && duration > Number(ms)
+    ? { ...props, "duration-ms": String(duration) }
+    : props;
 }
 
 function matches(value, op, expected) {
@@ -94,7 +106,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
           if (!sealed) overflow.set(note.key, facts.properties);
         }
         if (sealed) continue;
-        const props = facts?.properties;
+        const props = meetingProperties(facts?.properties);
         if (!props) return fail("incomplete_properties");
         if (!terms.every(([k, op, v]) => matches(own(props, k), op, v))) continue;
         const [group, value] = rank(column === undefined ? undefined : own(props, column));
@@ -138,7 +150,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     const missing = [];
     let total = 0;
     for (const { path, noteId, key, sheet, sheetEtag, cold } of page) {
-      const props = overflow.get(key) ?? JSON.parse(byKey.get(key)).properties;
+      const props = meetingProperties(overflow.get(key) ?? JSON.parse(byKey.get(key)).properties);
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
       const row = { noteId, path, properties };
       if (diagnose) {

@@ -52,3 +52,17 @@ receives closed hours keyed by their ISO start time, with `hour:date`,
 `new_tokens:number` and `cached_tokens:number`. The object retains 35 days for
 retries. No activity means no reading. A failure to record hourly telemetry is
 logged and must not block payment. Daily rows cannot reconstruct earlier hours.
+
+## Cloudflare box cache stops
+
+A workspace can set `agent_cache_floor: 50` on its bots folder. Each box takes the setting at launch.
+The computer and box checks share one rolling rule. After five measured calls to warm up, the last ten
+must have at least five misses, at least 250,000 uncached input tokens and a weighted cache share below
+the floor to stop the agent. Exactly 50% passes a floor of 50. This is separate from the hourly target.
+
+Cloudflare checks new model calls before sending them. Already admitted calls can settle. Each Claude
+helper has its own thread number, separate from its coordinator. Codex uses a digest of its session id.
+Absent counters and unidentified helpers do not count as misses. A zero supplied by the provider counts.
+Codex measurements here add no charge. A failed cache lookup leaves the budget and credential checks
+in place and records a diagnostic. A stopped helper's CLI error can carry a recovery note to its coordinator.
+New runs start fresh and old reports cannot stop them.

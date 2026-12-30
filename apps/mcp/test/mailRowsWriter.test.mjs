@@ -497,3 +497,26 @@ test("a thread left waiting by the older reading of a settled note is read again
   space.open();
   assert.equal(space.mail.wake(), null, "once");
 });
+
+test("Tex historical threads require both notes after the seven-day archive", async () => {
+  const { threadSources } = await import("../src/workspaceStore/threadMail.js");
+  const space = workspace({ now: Date.parse(at(0, 31)) });
+  const text = note([ASK, REPLY, OTHER]);
+  await space.make("n1", DIRECT, text);
+  const sources = (blocked = null) => threadSources(space, { sees: row => row.path !== blocked }, "team");
+  const id = "n1:" + mail.threadIdOf(at(0));
+  const before = sources().find(id);
+  await space.make("copy", COPY, text);
+  await space.put("n1", planArchive(text, { now: space.clock.now }).text);
+  const after = sources().find(id);
+  assert.deepEqual(after.thread.ref, before.thread.ref);
+  assert.equal(after.thread.state, "archived");
+  assert.deepEqual(after.lines.map(line => line.id), before.lines.map(line => line.id));
+  assert.deepEqual(after.thread.sources.map(source => source.id), ["n1", "copy"]);
+  assert.equal(sources().list().views.some(row => row.thread.ref.id === id), true);
+  assert.equal(sources(COPY).list().views.some(row => row.thread.ref.id === id), false);
+  assert.equal(sources(COPY).find(id), null);
+  assert.equal(sources(DIRECT).find(id), null);
+  await space.erase("copy");
+  assert.equal(sources().find(id), null);
+});

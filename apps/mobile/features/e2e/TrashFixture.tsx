@@ -8,6 +8,7 @@ import { useColors } from "../design/theme";
  * The Trash page, which the demo browser never reaches: it reads a signed-in
  * list. `/e2e-fixture?screen=trash`. Invented things only; Restore puts a row
  * back at once, and the last press is written at the foot for a browser check.
+ * `&at=empty` draws the empty trash.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,17 +25,17 @@ const ITEMS = [
   item("areas/choir/rota", 28, { kind: "folder", notes: 1, byYou: false }),
 ];
 
-export function TrashFixture() {
+export function TrashFixture({ empty = false }: { empty?: boolean }) {
   const colors = useColors();
   const compact = useWindowDimensions().width < 700;
   const [restored, setRestored] = useState<TrashItem[]>([]);
   const [last, setLast] = useState("");
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.ground }}>
-      <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: compact ? 16 : 32 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.noteSheet }} contentContainerStyle={{ flexGrow: 1 }}>
+      <View style={{ flexGrow: 1, width: "100%", maxWidth: compact ? undefined : 640, alignSelf: "center", paddingHorizontal: compact ? 16 : 0 }}>
         <TrashView
           compact={compact}
-          listing={{ keepDays: 30, items: ITEMS, more: false }}
+          listing={{ keepDays: 30, items: empty ? [] : ITEMS, more: false }}
           restored={restored}
           restoring={null}
           now={NOW}

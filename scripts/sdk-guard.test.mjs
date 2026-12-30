@@ -40,6 +40,11 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.equal(uses(imported + ' // propertyEdit.apply()'), false);
   assert.equal(uses('propertyEdit.apply()'), false);
   assert.equal(uses(imported + ' propertyEdit.apply(text, changes)'), true);
+  const narrow = imported.replace("@context/sdk", "@context/sdk/data");
+  assert.equal(uses(narrow + " propertyEdit.apply(text, changes)"), true);
+  assert.equal(uses(narrow + " // propertyEdit.apply()"), false);
+  assert.equal(uses(narrow.replace("/data", "/other") + " propertyEdit.apply()"), false);
+  assert.equal(callsSdk("app.ts", 'import { readNoteDirectory } from "@context/sdk/data"; readNoteDirectory.call()', "readNoteDirectory", "call"), false);
   const [edit, query] = sdkBindings;
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }, query, ...sdkBindings.slice(2)] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);

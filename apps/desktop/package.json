@@ -26,6 +26,7 @@
     "@context/communications": "workspace:*",
     "@context/desktop-bridge": "workspace:*",
     "@context/meetings": "workspace:*",
+    "@context/recordings": "workspace:*",
     "electron-updater": "6.8.11"
   },
   "devDependencies": {

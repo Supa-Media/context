@@ -189,11 +189,18 @@ export const listGrants = query({
 
     const removals = await removalsOf(ctx, rows);
     const summaries = [];
+    // Several connections can use the same client. Keep even a missing registration
+    // for this query only, so the next subscription update sees any change.
+    const clients = new Map<string, Doc<"oauthClients"> | null>();
     for (const grant of rows) {
-      const client = await ctx.db
-        .query("oauthClients")
-        .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
-        .unique();
+      let client = clients.get(grant.clientId);
+      if (client === undefined) {
+        client = await ctx.db
+          .query("oauthClients")
+          .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
+          .unique();
+        clients.set(grant.clientId, client);
+      }
       summaries.push({
         grantId: grant._id,
         workspaceId: grant.workspaceId,

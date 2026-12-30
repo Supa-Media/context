@@ -5,7 +5,7 @@
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
  */
 
-import { interactionOf } from "@context/sdk";
+import { interactionOf } from "@context/sdk/data";
 import { memo, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { pageOnComputer } from "../../../app/density";
@@ -85,8 +85,9 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const where = [names, context === title || context === names ? null : context].filter(Boolean).join(" · ");
   const detail = interaction.stale ? interaction.body.replace(/^none\b[\s:—.-]*/i, "") : accepting ? askedWords(ask, people) : where;
   const due = late ? dueWords(ask.due_at!, now) : "";
-  const words = back !== null ? backWords(back, now) : [due, mine ? detail : owesWords(ask, me, people)].filter(Boolean).join(" · ");
-  const said = note?.words ?? null;
+  const chain = ask.escalation ? `Escalated · ${ask.escalation.join(" → ")}` : null;
+  const words = back !== null ? [backWords(back, now), chain].filter(Boolean).join(" · ") : chain ?? [due, mine ? detail : owesWords(ask, me, people)].filter(Boolean).join(" · ");
+  const said = chain && !mine ? owesWords(ask, me, people) : note?.words ?? null;
   const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
   const ends = endsOfAsk(ask, me);
   const settles = ends !== null;
@@ -98,8 +99,8 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   // Project assignments keep the response as the settlement reason. Never post it to a nonexistent comment.
   const answers = ask.by !== "finished" && (ends === "cant" || ends === "accept") && !beside;
   const reply = ends === "accept" ? "Ask again" : "Answer";
-  const assigned = ends === "done" && ask.by === "assignee" && !interaction.stale;
-  const close = ends === null ? "" : assigned ? "Answer" : ends === "done" ? "Done" : END_WORDS[ends].label;
+  const assigned = !ask.escalatedToMe && ends === "done" && ask.by === "assignee" && !interaction.stale;
+  const close = ask.escalatedToMe && ends === "done" ? "Resolve" : ends === null ? "" : assigned ? "Answer" : ends === "done" ? "Done" : END_WORDS[ends].label;
   /** Accepted or taken back in one press; the others say why first. */
   const end = () => {
     if (ends !== "accept" && ends !== "take_back") return acts.open(ask.ask, "close");
@@ -142,7 +143,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow action={action} title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={look.compact && personal ? "" : time} {...(pointer ? { hideTime: shown && settles } : {})} lines={(accepting && !late) || ((look.compact || narrow) && late && !mine && ask.progress === true) ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : room} face={face} label={[action ? `${action} · ${title}` : title, words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
+        <MailRow action={action} title={title} line={words} waiting={!chain && mine && late && back === null} note={said} why={note?.why ?? null} time={look.compact && personal ? "" : time} {...(pointer ? { hideTime: shown && settles } : {})} lines={chain ? 0 : (accepting && !late) || ((look.compact || narrow) && late && !mine && ask.progress === true) ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : room} face={face} label={[action ? `${action} · ${title}` : title, words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => (acts.pick(ask.ask), keepFocus(`${id}-pick`, `${id}-more`))} testID={`${id}-pick`} />
@@ -225,14 +226,14 @@ function AnswerBox({ ask, asker, acts }: BoxProps) {
 }
 
 function CloseBox({ ask, cant, asker, acts }: BoxProps & { cant: boolean }) {
-  const assigned = ask.by === "assignee" && !ask.interaction?.stale;
+  const assigned = !ask.escalatedToMe && ask.by === "assignee" && !ask.interaction?.stale;
   return (
     <WhyBox
       words={acts.words(ask.ask, "close")}
       onWords={(words) => acts.write(ask.ask, "close", words)}
-      label={assigned ? "Your answer" : cant ? "Why can’t you do this?" : "Why is it done?"}
-      hint={asker === null ? "Kept with the ask." : `${asker} reads this.`}
-      action={assigned ? "Answer" : cant ? "Send" : "Mark done"}
+      label={ask.escalatedToMe ? "How was this resolved?" : assigned ? "Your answer" : cant ? "Why can’t you do this?" : "Why is it done?"}
+      hint={ask.escalatedToMe ? "Clears this ask for everyone in the chain." : asker === null ? "Kept with the ask." : `${asker} reads this.`}
+      action={ask.escalatedToMe ? "Resolve" : assigned ? "Answer" : cant ? "Send" : "Mark done"}
       onClose={() => acts.send(ask, "close", asker)}
       onNotNow={acts.shut}
       problem={acts.problem(ask.ask, "close")}

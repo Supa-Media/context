@@ -8,11 +8,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
-import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
+import type { GroupChange, AskRow, MailParty, MailView } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import { addressed } from "./data/asking";
@@ -74,6 +74,9 @@ import { usePromptAsks } from "./parts/usePromptAsks";
 import { useTopicPicks } from "./parts/useTopicPicks";
 import { DROP_AREA } from "./parts/useTakesFiles";
 import type { MailPorts } from "./ports";
+import { REVIEW_PATH } from "../mailPage/reviewPane";
+import { linkOpener, mailTargets, openReviewNote, pageOpener } from "./parts/opening";
+import { ReviewAsk } from "./parts/ReviewAsk";
 
 /** As fine as a row's time is said: given another number each time, every row would be drawn again each time. */
 const MINUTE_MS = 60_000;
@@ -213,9 +216,15 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     if (!stacked && (twice || open?.thread === next.thread)) return hide();
     showThread(next);
   };
-  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic">, parties: MailParty[]) => {
+  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic" | "source">, parties: MailParty[]) => {
     if (ask.thread !== null && ask.chat !== null) pressThread({ thread: ask.thread, chat: ask.chat, parties });
-    else if (ask.note !== null) {
+    else if (ask.note !== null && (ask.source === "review" || REVIEW_PATH.test(ask.note))) {
+      // A formal review opens in its own pane; its rv- id is never sent to the note editor.
+      const again = asked?.ask === ask.ask;
+      see(null);
+      if (again && !stacked) return;
+      setAsked({ ask: ask.ask, page: { path: ask.note, href: "", title: ask.topic || "Review" } });
+    } else if (ask.note !== null) {
       const again = asked?.ask === ask.ask;
       see(null);
       if (again && !stacked) return;
@@ -231,20 +240,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     prompts.press(next, !stacked);
   };
   /** What a link pressed in mail, or in a page beside it, opens: a page where `put` says, and a chat as itself. */
-  const openPage = (put: (page: PageLink) => void) => (page: PageLink) => {
-    if (page.address !== undefined && ports.address !== undefined) return ports.address.go(page.address, "push");
-    if (page.comment !== undefined) wantThreadIn(page.path, page.comment);
-    put(page);
-  };
-  const openFromTex = (href: string) => {
-    const page = ports.links?.read(href) ?? null;
-    if (page === null) return void Linking.openURL(href);
-    openPage((next) => {
-      // Tex has the middle whole, so its page opens beside the asks; Back returns to Tex.
-      go({ kind: "asks" });
-      setAsked({ ask: `page:${next.path}`, page: next });
-    })(page);
-  };
+  const openPage = (put: (page: PageLink) => void) => pageOpener(ports.address, put);
+  const openFromTex = linkOpener(ports, go, setAsked);
   const openRule = (rule: PageLink) => (see(null), setAsked({ ask: "rule", page: rule }));
   const hide = () => {
     lone.current = null;
@@ -297,23 +294,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useKeptNewPress(openNew);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
-  const toHit = (hit: SearchHit, with_: MailParty[]) => {
-    closeMode();
-    setView(viewOf(hit.chat));
-    openChat(hit.chat, with_);
-    showThread({ thread: hit.thread, chat: hit.chat, parties: with_ });
-  };
-  const toPerson = (party: MailParty) => {
-    closeMode();
-    setView("inbox");
-    openChat(ports.chatWith(party.id), [party]);
-    // Picked to write to, so it stays on its threads and the box for a new one.
-    lone.current = null;
-  };
-  const toChat = (row: ChatRow) => {
-    closeMode();
-    openChat(row.chat, row.with);
-  };
+  const { toHit, toPerson, toChat } = mailTargets({ closeMode, setView, viewOf, openChat, showThread, lone, chatWith: ports.chatWith });
   const toggleInfo = () => {
     setFile(null);
     if (!info && !stacked) {
@@ -360,7 +341,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : () => go({ kind: "tex" }));
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
-  const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
+  const asksNow = (state.asks.counts === null ? 0 : state.asks.counts.you + state.asks.counts.directs + state.asks.counts.team) + prompts.count;
   const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
   const yours = new Set((state.chats.inbox.rows ?? []).filter(isYours).map((each) => each.with[0]!.id));
   const listed = { pins: state.pins, people, onPin: store.pin.bind(store), quiet: quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide }) };
@@ -555,7 +536,18 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
-    finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
+    finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null && REVIEW_PATH.test(asked.page.path) ? (
+      <ReviewAsk
+        key={asked.page.path}
+        path={asked.page.path}
+        askRow={given ?? null}
+        authority={ports.authority ?? null}
+        wide={split}
+        onDecided={() => void store.readAsks()}
+        onOpenNote={(path, thread) => openReviewNote(path, thread, see, setAsked)}
+        {...(split ? { onClose: hide } : { onBack: hide })}
+      />
+    ) : asked !== null ? (
       <PagePane page={sheetRow ? { ...asked.page, sheetRow } : asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane

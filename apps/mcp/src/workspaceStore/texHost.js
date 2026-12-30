@@ -28,6 +28,7 @@ import { routineDispatchFor } from "../texStore/dispatch.js";
 import { MERGE_OPS, logMerge, mergeIn, mergedName, personWorkspaceOf, purgeMerged } from "../texStore/merge.js";
 import { MOVE_OPS, OWNER_HEADER } from "../texStore/move.js";
 import { forgetPersonInTex, wipeBotStores } from "./botStores.js";
+import { wipeThreads } from "./threadRetention.js";
 
 const CALL = "x-tex-call";
 const SCHEMA = "CREATE TABLE IF NOT EXISTS tex_place (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
@@ -116,6 +117,7 @@ export function texHost(state, env, { otherWake = () => null, dispatch = routine
       }
       const answer = await engine.serve(request, body);
       if (op === "wipe" && answer.ok) {
+        wipeThreads(sql);
         engine.wiped();
         // The person's old Tex store goes too, so nothing of their Tex is kept anywhere.
         await purgeMerged(env, owner);

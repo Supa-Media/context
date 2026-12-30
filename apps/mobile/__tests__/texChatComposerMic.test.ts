@@ -125,6 +125,23 @@ describe("the microphone key", () => {
     expect(box.sent).toEqual([]);
   });
 
+  test("Enter waits for the last correction and sends the draft once", () => {
+    const engine = fakeEngine();
+    engine.finalize = () => {};
+    const box = mount(engine);
+    box.press();
+    act(() => engine.handlers?.final("book"));
+    act(() => engine.handlers?.interim("a train"));
+    box.enter();
+    box.enter();
+    expect(box.sent).toEqual([]);
+    act(() => {
+      engine.handlers?.final("a table");
+      engine.handlers?.ended();
+    });
+    expect(box.sent).toEqual(["book a table"]);
+  });
+
   test("Enter still sends what was said", () => {
     const engine = fakeEngine();
     const box = mount(engine);

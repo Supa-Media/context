@@ -126,7 +126,7 @@ function usedBefore(harness, session, env) {
 // ── The pool's side ──
 
 const rowsOf = (tasks) => tasks.filter((task) => task.kind !== "task" && task.note).map(({ note, thread }) => ({ note, ...(thread ? { thread } : {}) }));
-const nothing = { env: {}, prompt: "", session() {}, get sessionId() { return null; }, end() {} };
+const nothing = { env: {}, prompt: "", session() {}, get sessionId() { return null; }, fresh() { return { env: {}, before: null }; }, end() {} };
 
 /** Drops what is too old or too much, with the conversations no record names any more. */
 function pruned(threads, env, now) {
@@ -190,6 +190,18 @@ export function threadRecords(env = process.env, now = Date.now) {
         },
         /** The session id a harness is started or resumed with (the `session(id)` method above is the Codex setter). */
         get sessionId() { return record.session; },
+        /** Starts this thread again in a brand-new session, never resuming the old one; the old conversation is untouched. */
+        fresh() {
+          const next = harness === "claude-code" ? randomUUID() : null;
+          record.session = next;
+          record.endedAt = null;
+          record.state = "working";
+          save();
+          return {
+            env: harness === "codex" ? { HELPER_EPHEMERAL: "", HELPER_RESUME: "", HELPER_SESSION: "" } : { HELPER_SESSION: "--session-id " + next, HELPER_RESUME: "" },
+            before: null,
+          };
+        },
         end(result, row) {
           Object.assign(record, { endedAt: now(), state: row?.state ?? (result.status === "done" ? "done" : "failed"), ...(result.reason ? { reason: words(result.reason, 40) } : {}),
             ...(row?.pr ? { pr: row.pr } : {}), ...(typeof result.report === "string" ? { result: words(result.report, MAX_RESULT) } : {}) });

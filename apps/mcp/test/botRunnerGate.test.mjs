@@ -589,9 +589,11 @@ test("a one-run checkout trial requires the bound identity and an explicit manag
   const props = { ...CLOUD, system: "runner", only_my_computers: "on", checkout_trial: "a".repeat(32) };
   const card = { props, mine: true, owner: "@nora", path: "bots/nora/ledger/about.md" };
   const expected = await sha256Hex(JSON.stringify(["team", "nora", "ledger", card.path, props.checkout_trial]));
-  const now = Date.UTC(2026, 11, 29, 15);
+  const now = Date.UTC(2026, 11, 29, 21);
   const input = { session, body, card, unified: true, now };
-  assert.ok(await trialFor(input, expected));
+  assert.equal((await trialFor(input, expected)).approval, 2);
+  assert.equal(await trialFor({...input,now:Date.UTC(2026,11,29,19)},expected),null);
+  assert.equal(await trialFor({...input,card:{...card,props:{...props,checkout_trial:"b".repeat(32)}}},expected),null);
   assert.equal(await trialFor(input), null);
   for (const change of [
     { session: { ...session, workspaceId: "elsewhere" } }, { session: { ...session, workspaceSlug: "other" } },
@@ -600,4 +602,15 @@ test("a one-run checkout trial requires the bound identity and an explicit manag
     ...[{ checkout_trial: "" }, { runs_on: "computer" }, { system: "tex" }, { only_my_computers: "off" }]
       .map(c => ({ card: { ...card, props: { ...props, ...c } } })),
   ]) assert.equal(await trialFor({ ...input, ...change }, expected), null);
+});
+
+test("a box receives its owner's cache floor on a subscription too, never a value in the launch request", async () => {
+  const { deps } = harness();
+  deps.botSpent = async (_env, workspace, who, options) => {
+    assert.deepEqual([workspace, who], [WS, { owner: "@nora", bot: "ledger" }]);
+    assert.deepEqual(options, { box: true });
+    return { usd: 0, limitUsd: 10, agentCacheFloor: 50 };
+  };
+  const response = await serveRunnerGate(start({ agentCacheFloor: 25 }), env, deps);
+  assert.equal((await response.json()).run.agentCacheFloor, 50);
 });

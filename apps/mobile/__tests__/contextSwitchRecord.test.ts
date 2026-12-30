@@ -58,6 +58,7 @@ const mockAddressed: (string | undefined)[] = [];
 let mockSetNote: (note: string | undefined) => void = () => {};
 
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void | (() => void)) => require("react").useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
   usePathname: () => "/console/" + mockParams.slug,
   useRouter: () => ({ push: () => {}, replace: () => {} }),
@@ -190,7 +191,7 @@ function mount(): () => void {
     const data = {
       contexts: CONTEXTS,
       selectedContextId,
-      files: { contextId, selectedPath, editor: emptyEditor, notice: null, select },
+      files: { contextId, selectedPath, iconOf: () => null, editor: emptyEditor, notice: null, select },
       loading: false,
     } as never;
 

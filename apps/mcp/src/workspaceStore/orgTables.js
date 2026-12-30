@@ -72,7 +72,7 @@ export function orgRowsReplaced(sql) {
   if (hasTable(sql, "ws_org_state")) sql.exec(MARK);
 }
 
-const stateOf = (sql) => all(sql.exec("SELECT stale, version FROM ws_org_state WHERE id = 1"))[0] ?? { stale: 1, version: 0 };
+export const stateOf = (sql) => all(sql.exec("SELECT stale, version FROM ws_org_state WHERE id = 1"))[0] ?? { stale: 1, version: 0 };
 
 /**
  * The seats, from the rows while they are current, or worked out by `build` and written first.

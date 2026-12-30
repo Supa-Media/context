@@ -17,6 +17,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 // Each test builds a whole workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
+import { sharedToMeOf } from "../../functions/lib/accessObjects/expected";
 import { api } from "../../_generated/api";
 import { asUser, captureError, errorCode, readIntoTree, type TestConvex } from "../fixtures.helpers";
 import {
@@ -84,6 +85,9 @@ describe("an outsider's Shared with me lists the grant she holds", () => {
 
     const rows = await inboxOf(w.t, w.kola);
     expect(rows).toMatchObject([{ kind: "grant", entryPath: "1-projects", itemKind: "folder" }]);
+    expect(rows[0]).not.toHaveProperty("nodeId");
+    const inbox = await w.t.run((ctx) => sharedToMeOf(ctx, w.kola, Date.now()));
+    expect(inbox).toMatchObject({ skipped: 0, rows: [{ via: "grant", folder: expect.any(String) }] });
   });
 
   test("a grant made to a confirmed address is listed to the account that holds it", async () => {

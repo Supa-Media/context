@@ -1,8 +1,9 @@
 /** What is going with a reply, over its words: the quotes added to it, and its pictures and files. Each has a way out. */
 
-import { useContext, useEffect, useReducer } from "react";
+import { useContext, useEffect, useLayoutEffect, useReducer } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Busy } from "../../../design/components/Busy";
+import { useDrawsMark } from "../../../design/components/LoadingGroup";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
@@ -47,8 +48,8 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">
-          <Busy size={12} />
           <Line words="Uploading" quiet />
+          <SendingMark />
         </View>
       ) : state.is === "failed" ? (
         <View role="alert">
@@ -63,6 +64,17 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
       ) : null}
     </Chip>
   );
+}
+
+/**
+ * Several files going up at once share one #, as the page's other waits do; each still says "Uploading". Its place is
+ * kept on the rest, so a chip never changes width under a finger as the # goes along. An upload gives way to any other
+ * wait on the page: those lose their words with the #, and these don't.
+ */
+function SendingMark() {
+  const { draws, onWidth } = useDrawsMark();
+  useLayoutEffect(() => onWidth(-1), [onWidth]);
+  return <View style={FIXED.sending}>{draws ? <Busy size={12} /> : null}</View>;
 }
 
 function Chip({ label, out, onOut, lead = null, testID, children }: { label: string; out: string; onOut: (() => void) | null; lead?: React.ReactNode; testID: string; children: React.ReactNode }) {
@@ -95,6 +107,7 @@ const FIXED = StyleSheet.create({
   shelf: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingTop: space.x2, paddingHorizontal: space.x2 },
   words: { flexShrink: 1, minWidth: 0, justifyContent: "center" },
   how: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+  sending: { width: 12, height: 12 },
   thumb: { width: 36, height: 36, borderRadius: radii.xs, flexShrink: 0 },
   mark: { width: 24, alignItems: "center", flexShrink: 0 },
   out: { width: 28, height: 28, flexShrink: 0, alignSelf: "center" },

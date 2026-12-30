@@ -346,6 +346,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
+  if (params?.name === "tex_threads") return (await import("./texThreads.js")).texThreadsAction(store, params.arguments, session);
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments, session);
   if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
   if (params?.name === "tex_group_read") return (await import("./texGroupRead.js")).texGroupReadAction(params.arguments, session, door);
@@ -639,7 +640,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
           (callTool)(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
         )
       );
-      reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
+      reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);
       return placeAnswerEtags(result, workspaceNameOf(sourceTarget.session));
     }
     // This path never reaches the gate below, so a job's move to another workspace is held here.
@@ -656,8 +657,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
         crossArgs.expected_source_etag
       )
     );
-    reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
-    reportToolUsage(store, params?.name, destinationTarget.session.workspaceId);
+    reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);
+    reportToolUsage(store, params?.name, destinationTarget.session.workspaceId, routed.events);
     // A refusal is about the source (its current version); a move done names where the note is now.
     return placeAnswerEtags(result, workspaceNameOf((result?.isError ? sourceTarget : destinationTarget).session));
   }
@@ -816,7 +817,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would
   // quietly make one tenant's figures include another's work.
-  reportToolUsage(store, params?.name, target.workspaceId);
+  reportToolUsage(store, params?.name, target.workspaceId, routed.events);
   // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
   if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });

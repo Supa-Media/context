@@ -130,6 +130,8 @@ test("every pull and ack carries the generation, and later changes are applied i
   const w = world(t);
   await w.addNote(1, { path: "shared/a.md", body: "first text" });
   await w.ss("ss.sync");
+  const initial = await w.call("ws.search.outbox.head");
+  assert.equal(initial.trimmedTo, initial.head, "the initial full copy clears pre-existing outbox entries");
   await w.addNote(2, { path: "shared/b.md", body: "second text" });
   await w.store.objects.put(`notes/${ID(1)}.md`, "first text edited");
   w.wsCalls.length = 0;
@@ -231,7 +233,8 @@ test("ss.wipe empties the copy even with shadow off, and reports verified empty"
   w.search.env.CONTEXT_SEARCH_SPLIT_SHADOW = "off";
   const wiped = (await w.ss("ss.wipe")).body;
   assert.deepEqual(wiped, { wiped: true, empty: true });
-  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word")[0].n, 0);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word_team")[0].n, 0);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word_private")[0].n, 0);
 });
 
 test("shadow grep, word search answer only authorized rows; hidden matches change nothing", async (t) => {
@@ -693,4 +696,21 @@ test("oversized note ETag retry exhaustion does not advance full resync cursor a
   assert.equal(typeof statusAfterRecover.generation, "string");
   assert.ok(w.search.noteText("r1").includes("R3_START") && w.search.noteText("r1").includes("R3_END"));
   assert.equal((await w.ss("ss.drift")).body.clean, true);
+});
+
+test("full resync is bounded per call and continues to completion across calls", async (t) => {
+  const w = world(t);
+  for (let n = 1; n <= 3; n += 1) await w.addNote(n, { path: `shared/n${n}.md`, body: `note ${n}` });
+  const first = await w.search.resync("ws-1", { listPages: 1, readRows: 1 });
+  assert.equal(first.partial, true);
+  assert.equal(first.resynced, false);
+  assert.equal((await w.ss("ss.status")).body.generation, null);
+  const second = await w.search.resync("ws-1", { listPages: 1, readRows: 1 });
+  assert.equal(second.partial, true);
+  const third = await w.search.resync("ws-1", { listPages: 1, readRows: 1 });
+  assert.equal(third.partial, undefined);
+  assert.equal(third.resynced, true);
+  const status = (await w.ss("ss.status")).body;
+  assert.equal(status.notes, 3);
+  assert.equal(typeof status.generation, "string");
 });

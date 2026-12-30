@@ -6,9 +6,11 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { useRouter } from "expo-router";
 
+import { getDesktopBridge, type DesktopBridge, type ConnectionView } from "@context/desktop-bridge";
+import { ConnectRecorder } from "./components/ConnectRecorder";
 import { CallAudioPrimer } from "./components/CallAudioPrimer";
 import { MeetingRefusal } from "./components/MeetingRefusal";
 import { callAudioGivenUp, readCallAudioMemory } from "./capture";
@@ -127,7 +129,7 @@ export interface MeetingFlow {
    * Mac app, a phone). A browser opens its prompt first and offers the call on
    * the live card after (docs/decisions/meetings/joining-from-the-calendar.md).
    */
-  joinMeetingFlow: (meeting: CalendarEvent) => void;
+  joinMeetingFlow: (meeting: CalendarEvent, alreadyOpened?: boolean) => void;
   /** Mount this once, wherever the key is. `null` unless a press was refused. */
   sheet: ReactElement | null;
 }
@@ -138,6 +140,9 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
   const controller = input.controller ?? meetings;
 
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [machine, setMachine] = useState<{
+    bridge: DesktopBridge; view: ConnectionView; into: MeetingDestination; meeting?: CalendarEvent;
+  } | null>(null);
   const [claim, setClaim] = useState(false);
   /*
     The first-time note before a browser's screen picker (`CallAudioPrimer`),
@@ -185,7 +190,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
   );
 
   const begin = useCallback(
-    (into: MeetingDestination, systemAudio?: boolean, meeting?: CalendarEvent) => {
+    (into: MeetingDestination, systemAudio?: boolean, meeting?: CalendarEvent, typedOnly = false) => {
       if (starting.current) return;
       starting.current = true;
 
@@ -196,7 +201,21 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
             controller takes the machine's own audio wherever this build can,
             always (Dev2, 2026-10-01 — there is no setting for it any more).
           */
+          const bridge = Platform.OS === "web" && !typedOnly && !input.visitor ? getDesktopBridge() : null;
+          if (bridge !== null && controller.getSnapshot().capture.transcribesAt !== "device") {
+            const view = await bridge.connection.get().catch(() => null);
+            if (!view) {
+              setRefusal("This computer didn’t answer. Reopen Context and try recording again.");
+              return;
+            }
+            if (controller.getSnapshot().workspaceId !== snapshot.workspaceId || controller.getSnapshot().live) return;
+            if (view.state !== "connected") {
+              setMachine({ bridge, view, into, meeting });
+              return;
+            }
+          }
           const id = await controller.start({
+            ...(typedOnly ? { typedOnly: true } : {}),
             title,
             ...(meeting === undefined ? {} : joinStartInput(meeting)),
             destination: into,
@@ -220,10 +239,10 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
         }
       })();
     },
-    [controller, show, title],
+    [controller, show, title, input.visitor, snapshot.workspaceId],
   );
 
-  const flow = useCallback((meeting?: CalendarEvent) => {
+  const flow = useCallback((meeting?: CalendarEvent, alreadyOpened = false) => {
     setRefusal(null);
     setClaim(false);
     setPrimer(null);
@@ -263,7 +282,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
       spends the press a browser's share prompt also needs, so there the live
       card offers the call once the prompt is answered.
     */
-    if (meeting?.conferenceUrl !== undefined && !snapshot.capture.systemAudioNeedsPicker) {
+    if (!alreadyOpened && meeting?.conferenceUrl !== undefined && !snapshot.capture.systemAudioNeedsPicker) {
       void Linking.openURL(meeting.conferenceUrl).catch(() => {});
     }
 
@@ -285,9 +304,10 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
   }, [begin, consentGate, contexts, destination, live, show, snapshot.capture, snapshot.status]);
 
   const startMeetingFlow = useCallback(() => flow(), [flow]);
-  const joinMeetingFlow = useCallback((meeting: CalendarEvent) => flow(meeting), [flow]);
+  const joinMeetingFlow = useCallback((meeting: CalendarEvent, alreadyOpened = false) => flow(meeting, alreadyOpened), [flow]);
 
   const dismiss = useCallback(() => {
+    setMachine(null);
     setRefusal(null);
     setClaim(false);
     setPrimer(null);
@@ -307,6 +327,20 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
             begin(primer.destination, false, primer.meeting);
           },
           onClose: dismiss,
+        })
+      : machine !== null
+      ? createElement(ConnectRecorder, {
+          bridge: machine.bridge,
+          initial: machine.view,
+          onClose: dismiss,
+          onRecord: () => {
+            dismiss();
+            consentGate(() => begin(machine.into, undefined, machine.meeting));
+          },
+          onType: () => {
+            dismiss();
+            begin(machine.into, false, machine.meeting, true);
+          },
         })
       : claim || refusal !== null
       ? createElement(MeetingRefusal, {

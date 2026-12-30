@@ -16,6 +16,7 @@ import nodeRunner from "../../../packages/shared/src/texContract/nodeRunner.cjs"
 import { forgetPlaces } from "../src/botRunner/texBotCard.js";
 import { restEnvironmentAccount, saveEnvironmentClaude, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { texBotAction } from "../src/tools/texBot.js";
+import { healthView } from "../src/workspaceStore/machineHealth.js";
 import { machinesForBot } from "../src/workspaceStore/machines.js";
 import { FACTS, machineWorld } from "./machineWorld.mjs";
 import { ANYONE, card, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
@@ -100,7 +101,8 @@ test("a computer says what its runner reported: tools signed in, memory, room, a
   const found = byId(await s.runners());
   assert.deepEqual(found["computer:mac_a"], {
     id: "computer:mac_a", place: "computer", computer: "mac_a", name: "mac_a", engines: ["claude-code"], machine: true, internet: "full", repos: null,
-    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null,
+    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null, load: null, freeDiskMb: null,
+    health: healthView(null, { online: true, now: s.m.now() }),
   });
   assert.deepEqual([found["computer:mac_b"].online, found["computer:mac_b"].closed], [false, null]);
   assert.deepEqual(Object.keys(found), ["computer:mac_a", "computer:mac_b", "environment"]);
@@ -210,4 +212,53 @@ test("five of a bot's runs land on five computers, though the first has room for
     went.push(id);
   }
   assert.deepEqual([...went].sort(), ids);
+});
+
+/** The health readings on the one `tex_bot_runners` line, as someone reading the log sees them. */
+const loggedHealth = (lines) => lines.map((line) => JSON.parse(line)).find(({ event }) => event === "tex_bot_runners").runners[0].health;
+
+test("a computer's health readings carry units and times, and missing or stale readings are not healthy", async () => {
+  const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
+  const now = s.m.now();
+  s.m.machines.seen("mac_a", {
+    status: {
+      ready: true,
+      busy: 0,
+      freeMemoryMb: 4200,
+      health: {
+        sampledAtMs: now,
+        receivedAtMs: now,
+        sampleIntervalMs: 30_000,
+        cpuPercent: 12.5,
+        memory: { totalMiB: 8192, availableMiB: 4200, usedPercent: 48.73 },
+        rootDisk: { totalMiB: 51200, availableMiB: null, usedPercent: null },
+        processes: [{ pid: 4242, name: "node", cpuPercent: 8.25, rssMiB: 512 }],
+      },
+    },
+  });
+  const { answer, lines } = await logged(() => s.ask());
+  const fresh = byId(answer.structuredContent.runners)["computer:mac_a"].health;
+  const said = loggedHealth(lines);
+  assert.deepEqual(said, { state: "fresh", sampledAtMs: now, receivedAtMs: now, cpuPercent: 12.5, memory: { totalMiB: 8192, availableMiB: 4200, usedPercent: 48.73 }, rootDisk: { totalMiB: 51200, availableMiB: null, usedPercent: null }, processes: 1 });
+  assert.equal(fresh.state, "fresh");
+  assert.equal(fresh.units.processRss, "MiB");
+  assert.deepEqual(fresh.cpu, { available: true, percent: 12.5 });
+  assert.equal(fresh.memory.usedPercent, 48.73);
+  assert.equal(fresh.rootDisk.availableMiB, null);
+  assert.equal(fresh.rootDisk.available, true);
+  assert.equal(fresh.processes.items[0].rssMiB, 512);
+  s.m.clock.at += 90_001;
+  const later = await logged(() => s.ask());
+  const stale = byId(later.answer.structuredContent.runners)["computer:mac_a"].health;
+  assert.equal(stale.state, "stale");
+  assert.equal(stale.cpu.percent, null);
+  const old = loggedHealth(later.lines);
+  assert.deepEqual([old.state, old.sampledAtMs, old.cpuPercent, old.memory.usedPercent, old.processes], ["stale", now, null, null, null], "an old reading is never logged as a current one");
+  assert.ok(![...lines, ...later.lines].join("\n").includes("4242"), "no process is named in the log");
+});
+
+test("a computer that never sent health readings logs none", async () => {
+  const s = await setup({ lines: COMPUTER, computers: { mac_a: {} } });
+  const { lines } = await logged(() => s.ask());
+  assert.equal(loggedHealth(lines), null);
 });

@@ -23,6 +23,7 @@ import { internal } from "../_generated/api";
 import { accessDigest, checkConnectionRow, checkInviteRow, checkMemberRow, checkReachRow } from "../../mcp/src/workspaceStore/access.js";
 import { writeTable, compareTables, type Expected, type TableParity } from "../functions/accessObjects";
 import { accessDoor, type AccessDoor, type AccessTableDoor } from "../functions/lib/accessObjects/door";
+import { explainConnections, isLocalTextDifference } from "../functions/lib/accessObjects/comparison";
 import { hashToken } from "../functions/lib/crypto";
 
 const NOW = 1_000_000;
@@ -229,6 +230,39 @@ describe("pure helpers", () => {
 
 describe("compareTables", () => {
   const expected = (members: unknown[]): Expected => ({ tables: { members, invites: [] }, skipped: 0 });
+
+  test("a partial source cannot authorize a switch even with equal digests", async () => {
+    const { door } = fakeDoor({ members: [], invites: [] });
+    const read = async () => ({ ...expected([]), skipped: 1 });
+    const results = await compareTables("workspace", read, door, { recheckMs: 0, wait: vi.fn() });
+    expect(results.every((table) => !table.match)).toBe(true);
+  });
+
+  test("an incomplete sharing list blocks the scope without inventing other table differences", async () => {
+    const { door } = fakeDoor();
+    const read = async () => ({ tables: {}, skipped: 1, sharedSkipped: 1 });
+    const result = await compareTables("person", read, door, { recheckMs: 0, wait: vi.fn() });
+    expect(result.filter((row) => !row.match).map((row) => row.table)).toEqual(["sharedToMe"]);
+  });
+
+  test("only a switched object can have an expected local-only difference", () => {
+    expect(isLocalTextDifference("object", true, 0)).toBe(true);
+    expect(isLocalTextDifference("dual", true, 0)).toBe(false);
+    expect(isLocalTextDifference("object", false, 0)).toBe(false);
+    expect(isLocalTextDifference("object", true, 1)).toBe(false);
+  });
+
+  test("the redacted projection distinguishes missing, extra and changed grants across pages", async () => {
+    const row = { grantId: "original", scopes: ["a"], status: "active" };
+    const list = vi.fn().mockResolvedValueOnce({ rows: [{ ...row, scopes: ["b"] }], next: "original" })
+      .mockResolvedValueOnce({ rows: [{ ...row, grantId: "second", status: "revoked" }], next: null });
+    const table = { ...fakeDoor().door.table("connections"), list };
+    const result = await explainConnections(table, [row, { ...row, grantId: "missing" }], 2);
+    expect(result).toMatchObject({ policy: 1, scopes: 1, target: 0, machineChanged: 0, missingActive: 1, extraRevoked: 1, unclassified: 0 });
+    expect(Object.values(result).every((count) => typeof count === "number")).toBe(true);
+    list.mockResolvedValue({ rows: [], next: null });
+    expect((await explainConnections(table, [row], 1)).unclassified).toBe(1);
+  });
 
   test("equal rows: every table matches and the wait is never called", async () => {
     const rows = [memberRow("u1"), memberRow("u2")];

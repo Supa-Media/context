@@ -309,8 +309,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     // They first shipped at `/home/win.webp`, a page of a workspace named home here, so the live homepage had none.
     it("serves every picture on the homepage from the app", () => {
       const app = new URL("../../../apps/mobile/", import.meta.url);
-      const layout = readFileSync(new URL("features/landing/storyLayout.ts", app), "utf8");
-      const folder = /`(\/[a-z0-9/-]+\/)\$\{card\}/.exec(layout)![1]!;
+      const page = readFileSync(new URL("features/landing/ShelfPage.web.tsx", app), "utf8");
+      const folder = /src="(\/[a-z0-9/-]+\/)note\.webp"/.exec(page)![1]!;
       const pictures = readdirSync(new URL(`public${folder}`, app));
       expect(pictures.length).toBeGreaterThan(0);
       for (const file of pictures) {

@@ -302,6 +302,8 @@ export type Welcome = {
   rules: Rules;
   /** Runs the runner reported in its hello that the workspace object still wants. Any other run the runner holds it cancels. */
   keepRuns: Id[];
+  /** The server offers the optional `healthV1` status readings on this connection. Sent only when the server health flag is on and the runner's exact version is on the server's allowlist; an older runner refuses a welcome field it does not know, so it stays absent for them. Absent means legacy frames only. */
+  healthStatusV1?: boolean;
 };
 
 /** The owner changed the machine's settings. Takes effect for new assignments at once; a running run keeps the rules it started with unless a cancel follows. */
@@ -440,6 +442,49 @@ export type Status = {
   freeMemoryMb: number;
   pausedUntil?: Timestamp;
   tools?: ToolFact[];
+  /** The one-minute load average. Optional: a runner that cannot read it sends none. */
+  load?: number;
+  /** Free space on the root filesystem, in MiB. Optional. */
+  freeDiskMb?: number;
+  /** Optional bounded health readings, sent only when both the runner's own health flag and the server's negotiated healthStatusV1 capability are on. Absent on legacy connections; each reading is null when it could not be collected, never zero. */
+  healthV1?: HealthV1;
+};
+
+/** One timestamped sample of the runner host's health: machine-wide CPU utilization, memory and root disk readings, and up to ten ranked process candidates. Read-only; no credentials, command lines, environment or process control. */
+export type HealthV1 = {
+  /** When the sample was taken, UTC epoch milliseconds. */
+  sampledAtMs: number;
+  /** The interval between the CPU counter snapshots this sample compares, in milliseconds. */
+  sampleIntervalMs: number;
+  /** Machine-wide CPU utilization over the sample interval, 0 to 100, or null when unavailable. Idle and iowait count as idle. */
+  cpuPercent: number | null;
+  memory: HealthMemory;
+  rootDisk: HealthRootDisk;
+  /** Up to ten potential high CPU or memory consumers, ranked by CPU then memory; null when process collection failed or is unavailable. */
+  processes: HealthProcess[] | null;
+};
+
+/** Host memory in MiB using Linux available-memory semantics. Each reading is null when collection failed; never coerced to zero. */
+export type HealthMemory = {
+  totalMiB: number | null;
+  availableMiB: number | null;
+  usedPercent: number | null;
+};
+
+/** The runner's root filesystem in MiB. Each reading is null when collection failed; never coerced to zero. */
+export type HealthRootDisk = {
+  totalMiB: number | null;
+  availableMiB: number | null;
+  usedPercent: number | null;
+};
+
+/** A bounded, sanitized process candidate: pid, short name and CPU/memory readings only. No command line, environment, credentials or process control. */
+export type HealthProcess = {
+  pid: number;
+  /** Sanitized short process name: letters, digits, dot, underscore, plus or hyphen. */
+  name: string;
+  cpuPercent: number | null;
+  rssMiB: number | null;
 };
 
 /** Where a sign-in the owner started from the app has got to: `link` carries the tool's sign-in page, `done` and `failed` end it. A fresh status follows an ending. */

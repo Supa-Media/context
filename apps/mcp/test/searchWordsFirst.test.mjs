@@ -1,6 +1,6 @@
 // The word search reaches a workspace's object before the meaning warm-up does (`src/search/wordsFirst.js`): an
 // object answers one call at a time, and in a large workspace the warm-up's read of the meaning index held the word
-// search until meaning came back, so the reranker on word hits could never start early (live, 2026-11-21).
+// search until meaning came back, so nothing waiting on word hits alone could start early (live, 2026-11-21).
 // Sabotage: drop `wordSearchAsked` in `visibleNotes.js`, or `afterWordSearch` in `objectMeaningWarm`, and the
 // first test fails.
 import test from "node:test";

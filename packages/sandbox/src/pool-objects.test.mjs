@@ -82,12 +82,12 @@ test("each shared binding reaches only its own kind, in one namespace", () => {
   assert.equal(seen.size, 4, "the same name under four kinds is four objects");
 });
 
-test("the second layout reaches eleven kinds in one namespace, and the first leaves the seven others alone", () => {
+test("the second layout reaches thirteen kinds in one namespace, and the first leaves the nine others alone", () => {
   const real = fakeNamespace("one");
   const bound = Object.fromEntries(Object.keys(OBJECTS_VERSIONS.v2.kinds).map((binding) => [binding, real]));
   const laid = objectsEnv(marked({ ...bound, PREVIEW_OBJECTS: "v2" }));
   const ids = new Set(Object.keys(bound).map((binding) => String(laid[binding].idFromName("same"))));
-  assert.equal(ids.size, 12);
+  assert.equal(ids.size, 13);
   const first = objectsEnv(marked(bound));
   for (const binding of Object.keys(bound)) assert.equal(first[binding] === real, !Object.hasOwn(OBJECTS_VERSIONS.v1.kinds, binding), binding);
 });

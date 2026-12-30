@@ -126,6 +126,17 @@ describe("revokeGrant", () => {
 });
 
 describe("listGrants", () => {
+  test("two connections using one client stay independently revocable", async () => {
+    const { t, user, workspaceId, claude } = await threeClients();
+    const second = await seedGrant(t, workspaceId, user, "claude", "other-claude");
+    const mine = asUser(t, user);
+    const list = async () => (await mine.query(api.functions.grants.listGrants, { workspaceId, activeOnly: true }))
+      .filter((grant) => grant.clientId === "claude").map((grant) => grant.grantId);
+    expect(await list()).toEqual([second, claude]);
+    await mine.mutation(api.functions.grants.revokeGrant, { grantId: claude });
+    expect(await list()).toEqual([second]);
+  });
+
   test("shows the connected clients without their token hashes", async () => {
     const { t, user, workspaceId } = await threeClients();
     const grants = await asUser(t, user).query(api.functions.grants.listGrants, {

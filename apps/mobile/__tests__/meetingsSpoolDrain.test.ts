@@ -1,8 +1,10 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import * as apple from "../features/meetings/capture/appleSpeech";
+import * as browser from "../../../packages/recordings/browserSpeech";
+import { jest, afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import type { TranscriptSegment } from "../features/meetings/protocol";
-import { chunkIdFor } from "../features/meetings/capture/segments";
+import { chunkIdFor } from "@context/recordings/chunks";
 import { memorySpool, setAudioSpool, claimChunk } from "../features/meetings/capture/spool";
 import {
   MAX_REFUSALS,
@@ -99,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   setAudioSpool(null);
   setTranscriber(null);
   setTranscriptionConsent(null);
@@ -198,6 +201,13 @@ describe("what stops a pass, and what does not", () => {
     expect(spooledAudioCounts()[ONE]).toEqual({ kept: 2, waiting: 2 });
   });
 
+  test("a worker outage never counts as a refusal of the audio", async () => {
+    keepChunks(spool, ONE, 1);
+    scripted([async () => { throw new ConvexError({ code: "TRANSCRIPTION_FAILED", retryable: true }); }]);
+    for (let pass = 0; pass <= MAX_REFUSALS; pass++) await drainSpooledAudio(deps([]));
+    expect(spooledAudioCounts()[ONE]).toEqual({ kept: 1, waiting: 1 });
+  });
+
   test("a chunk refused on its own merits is set aside after a few tries, and kept", async () => {
     keepChunks(spool, ONE, 2);
     const seen = scripted([
@@ -259,4 +269,123 @@ describe("what stops a pass, and what does not", () => {
     expect(report.stoppedEarly).toBe(true);
     expect(spool.list()).toHaveLength(1);
   });
+});
+
+test("an audio read that outlives discard never starts a transcription", async () => {
+  keepChunks(spool, ONE, 1);
+  const seen = scripted([answer]);
+  const read = spool.read;
+  let owned = true;
+  spool.read = async row => { owned = false; return read(row); };
+  await drainSpooledAudio(deps([], { owns: () => owned }));
+  expect(seen).toEqual([]);
+});
+
+test("pending on-device audio is never sent through cloud recovery", async () => {
+  const sent = scripted([answer]);
+  spool.keep(
+    { meetingId: ONE, index: 0, offsetMs: 0, durationMs: 3000, localOnly: true },
+    { kind: "bytes", bytes: new Uint8Array([1]), mimeType: "audio/wav" }, 0,
+  );
+  await drainSpooledAudio(deps([]));
+  expect(sent).toEqual([]);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("recovery preserves a non-silent browser clip when the model returned no transcript", async () => {
+  jest.spyOn(browser, "recognizeAudio").mockResolvedValue(null);
+  const seen = scripted([answer]);
+  spool.keep({ meetingId: ONE, index: 0, offsetMs: 0, durationMs: 4000, localOnly: true, browserFirst: true },
+    { kind: "bytes", bytes: new Uint8Array([1]), mimeType: "audio/webm" }, 0);
+  await drainSpooledAudio(deps([]));
+  expect(seen).toHaveLength(0);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("confirmed quiet does not block the next clip, an unexplained empty result stays recoverable", async () => {
+  const cloud = fakeTranscriber();
+  cloud.refusedNextTime(1);
+  setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
+  setTranscriber(cloud);
+  keepChunks(spool, ONE, 2);
+  await drainSpooledAudio(deps([]));
+  expect(cloud.chunks).toHaveLength(2);
+  expect(spool.list().map(row => row.index)).toEqual([1]);
+  for (let i = 1; i < MAX_REFUSALS; ++i) await drainSpooledAudio(deps([]));
+  expect(spooledAudioCounts()[ONE]).toEqual({ kept: 1, waiting: 0 });
+});
+
+test("Apple recovery skips incompatible device-only clips and falls back for a permitted WAV", async () => {
+  const recognizeMeeting = jest.fn(async () => null);
+  jest.spyOn(apple, "speechHost").mockReturnValue({ speechReady: () => true, authorizeSpeech: async () => true, recognizeMeeting });
+  const seen = scripted([answer]);
+  for (const [index, mimeType] of ["audio/mp4", "audio/wav"].entries()) {
+    spool.keep({ meetingId: ONE, index, offsetMs: index * 4000, durationMs: 4000, localOnly: index === 0 },
+      { kind: "bytes", bytes: new Uint8Array([1]), mimeType }, 0);
+  }
+  const markCloud = jest.fn(async () => {});
+  await drainSpooledAudio({ ...deps([]), markCloud });
+  expect(recognizeMeeting).toHaveBeenCalledTimes(1);
+  expect(markCloud).toHaveBeenCalledTimes(1);
+  expect(seen.map(row => row.mimeType)).toEqual(["audio/wav"]);
+  expect(spool.list().map(row => row.mimeType)).toEqual(["audio/mp4"]);
+});
+
+test("a missing Apple host still requires a durable cloud transition before upload", async () => {
+  jest.spyOn(apple, "speechHost").mockReturnValue(null);
+  keepChunks(spool, ONE, 1);
+  const seen = scripted([answer]);
+  await drainSpooledAudio(deps([], { markCloud: async () => { throw Error("disk full"); } }));
+  expect(seen).toEqual([]);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("a committed batch survives a failed delete without a second recognizer", async () => {
+  const seen = scripted([answer]);
+  keepChunks(spool, ONE, 1);
+  const saved = (id: string, chunk: string) => id === ONE && chunk === chunkIdFor(ONE, 0);
+  await drainSpooledAudio(deps([], { saved, deliver: async () => { throw Error("storage"); } }));
+  expect(spool.list()).toHaveLength(1);
+  await drainSpooledAudio(deps([], { saved }));
+  expect(seen).toEqual([]);
+  expect(spool.list()).toHaveLength(0);
+});
+
+test("a committed clip whose file cannot be deleted backs off instead of looping", async () => {
+  const seen = scripted([answer]);
+  keepChunks(spool, ONE, 1);
+  jest.spyOn(spool, "confirm").mockImplementation(() => {});
+  const report = await drainSpooledAudio(deps([], { saved: () => true }));
+  expect(report.stoppedEarly).toBe(true);
+  expect(report.sent).toBe(0);
+  expect(seen).toEqual([]);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("a committed silent clip backs off after a failed delete and is never recognized twice", async () => {
+  const cloud = fakeTranscriber();
+  cloud.refusedNextTime(1);
+  setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
+  setTranscriber(cloud);
+  keepChunks(spool, ONE, 1);
+  const confirm = jest.spyOn(spool, "confirm").mockImplementationOnce(() => {});
+  let saved = false;
+  const handlers = deps([], { saved: () => saved, deliver: async () => { saved = true; } });
+  expect((await drainSpooledAudio(handlers)).stoppedEarly).toBe(true);
+  expect((await drainSpooledAudio(handlers)).sent).toBe(1);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(cloud.chunks).toHaveLength(1);
+});
+
+test("a saved local receipt retires a file without Apple speech", async () => {
+  jest.spyOn(apple, "speechHost").mockReturnValue(null);
+  keepChunks(spool, ONE, 1);
+  spool.list()[0]!.localOnly = true;
+  await drainSpooledAudio(deps([], { saved: () => true }));
+  expect(spool.list()).toEqual([]);
+});
+
+test("an interrupted marker held back by a full disk schedules another drain", async () => {
+  setAudioSpool({ ...spool, interruptedWavs: () => [ONE], restore: async () => {} });
+  expect((await drainSpooledAudio(deps([]))).stoppedEarly).toBe(true);
 });

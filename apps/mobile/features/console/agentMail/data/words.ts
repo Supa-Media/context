@@ -1,6 +1,6 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
-import { interactionOf } from "@context/sdk";
+import { interactionOf } from "@context/sdk/data";
 import { baseName, displayName } from "../../files/paths";
 import type { Answered, AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";

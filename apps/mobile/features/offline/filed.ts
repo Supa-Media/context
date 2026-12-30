@@ -54,6 +54,7 @@ export function filedStore(device: KeyValueStore, opened: string | null = curren
   const hidden = (key: string) => !whole && cleanUpOwed() && !isFiledKind(key) && isSavedCopy(key);
   return {
     durable: device.durable,
+    transient: key => device.transient?.(deviceKey(key)) === true,
     get: async (key) => {
       const value = await device.get(deviceKey(key));
       return hidden(key) ? null : value;

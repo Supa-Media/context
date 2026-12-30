@@ -62,12 +62,13 @@ export const applyBindingArgs = {
    * its way from the moment it exists, so the console can show the folders
    * arriving rather than the first run holding somebody on a wait screen.
    */
+  newManagedBucket: v.optional(v.boolean()),
   firstStructure: v.optional(
     v.object({
       template: v.literal("para"),
       folders: v.array(v.object({ folder: v.string(), description: v.string() })),
       kind: v.literal("personal"),
-      /** The three starter notes beside it, and in whose words (SUPA-205, `lib/workspaces/starters.ts`). */
+      /** The starter note beside it, and which sign-up it is marked with (SUPA-205, `lib/workspaces/starters.ts`). */
       starters: v.optional(v.union(v.literal("web"), v.literal("tex"))),
     }),
   ),

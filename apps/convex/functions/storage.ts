@@ -408,8 +408,17 @@ export const applyBinding = internalMutation({
       });
       // A first binding starts keyed, never on path keys: a managed bucket is new and empty, and files
       // already in a bucket the person brings are not picked up (nothing written outside the app is).
-      await keyIfBornEmpty(ctx, args.workspaceId);
+      const empty = await keyIfBornEmpty(ctx, args.workspaceId);
+      const ws = await ctx.db.get(args.workspaceId);
+      if (ws?.meetingsSetupPending) {
+        await ctx.db.patch(args.workspaceId, {
+          meetingsSetupPending: undefined,
+          meetingsCreatingAt: undefined,
+          meetingsInitialBinding: empty && args.newManagedBucket === true && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
+        });
+      }
     } else {
+      if (storageMoved(existing, fields)) await ctx.db.patch(args.workspaceId, { meetingsInitialBinding: undefined });
       await ctx.db.patch(existing._id, fields);
       bindingId = existing._id;
     }

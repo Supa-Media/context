@@ -436,6 +436,10 @@ export async function runUsageReportingChecks(check) {
   controlPlane.calls.length = 0;
   {
     await call("write_note", { path: "0-inbox/hourly-write.md", content: "# Hourly\n\nbody\n" });
+    const reports = usageBodies(controlPlane).filter((body) => body.events?.length || body.hourly?.length);
+    check("one report carries both tool and hourly counts", reports.length === 1 &&
+      reports[0].events.some((event) => event.metric === "mcp.tool_call") &&
+      reports[0].hourly?.some((event) => event.metric === "mcp.calls"));
     check("a write is counted for the heatmap", hourlyOf("note.write").length === 1);
   }
 

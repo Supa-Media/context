@@ -251,11 +251,12 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
   assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
   await assert.rejects(botsTotalHere({}, WS, box), "no workspace object is not no total");
+  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
+  assert.equal((await botSpentHere(w.env, WS, box, { box: true })).agentCacheFloor, "50");
   w.store.areaRoutines.bots.dailyTotal = () => "$10";
   await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
@@ -302,8 +303,7 @@ test("a bucket workspace has no total; dual, missing or unreadable home never do
   await w.client.setHome("dual");
   await assert.rejects(botsTotalHere(w.env, WS, box), "a dual workspace is not no total");
   await w.client.setHome("object");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   seedTable(w.sql, day, 5_000_000);
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 5, "a box-paid deploy day seed comes from the day's project rows when every bot is paid");
 
@@ -320,6 +320,7 @@ test("the total is the bots folder's own line, and a line that is no amount hold
   const asked = [];
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
+  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { helper_cache_floor: 50 } }) }]).helperCacheFloor(), 50);
   assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
   assert.equal(directory([], null).dailyTotal(), null, "no such note");
   for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
@@ -565,7 +566,7 @@ async function flashWorld() {
   const { run } = await m.callWorkspaceOf(await m.request(assigned));
   assert.equal(run.cardId, LEDGER);
   const op = (letter, override = {}) => flashSpendHere(w.env, WS, { ...run, ...override }, { runId, nonce: letter.repeat(22) });
-  return { ...w, op, m };
+  return { ...w, op, m, runId };
 }
 
 test("Flash holds the original card across lost acknowledgement, name reuse and withdrawal", async () => {
@@ -692,4 +693,58 @@ test("Flash upgrades an existing pending charge and checks posted spend only at 
   assert.equal(spendingToday(w.store, Date.now()).paidUsd, 7);
   assert.equal(projectDays(w.sql).find((use) => use.project === "bot:" + LEDGER).answers, 2);
   assert.equal(openFlashCharge(w.sql, LEDGER), null);
+});
+
+for (const [scope, role] of [["helper", { kind: "helper" }], ["agent", {}], ["agent", { kind: "helper", turn: { id: "coordinator" } }], ["agent", { kind: "helper" }]]) {
+  test(`the ${scope} floor stops only the low-cache ${role.turn ? "coordinator" : role.kind ?? "standalone bot"} after settlement`, async () => {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots[scope + "CacheFloor"] = () => "50";
+    const machine = w.store.machines;
+    machine.update(w.runId, role);
+    const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
+    const late = w.op("z");
+    assert.equal(await late.begin(), true);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.equal(await call.begin(), true);
+      const usage = { ...split, fresh: 100000 };
+      await call.settle(0.01, usage);
+      await call.settle(0.01, usage);
+      if (letter !== "o") assert.equal(sent.length, 0);
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    const stopped = machine.run(w.runId);
+    assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
+    assert.ok(stopped.stoppedAt);
+    assert.equal(machine.run(other.runId).stoppedAt, undefined);
+    await assert.rejects(w.op("p").begin());
+    await late.settle(0.02, split);
+    assert.equal(w.usd(), 0.17);
+    assert.equal(sent.length, 1);
+  });
+}
+
+test("a bot turn cannot trip the helper stop even on a poor cache", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.helperCacheFloor = () => 50;
+  w.store.machines.update(w.runId, { kind: "helper", turn: { id: "coordinator" } });
+  for (const letter of "abcdefghijklmnop") {
+    const call = w.op(letter);
+    assert.ok(await call.begin());
+    await call.settle(0.01, { ...split, fresh: 150000 });
+  }
+  assert.equal(w.store.machines.run(w.runId).cacheStop, undefined);
+});
+
+test("an unreadable cache setting after admission never undoes incurred spend", async () => {
+  const w = await flashWorld();
+  w.store.machines.update(w.runId, { kind: "helper" });
+  const call = w.op("a");
+  assert.equal(await call.begin(), true);
+  w.store.areaRoutines.bots.helperCacheFloor = () => { throw new Error("unreadable"); };
+  await call.settle(0.01, split);
+  await call.settle(0.01, split);
+  assert.equal(w.usd(), 0.01);
 });

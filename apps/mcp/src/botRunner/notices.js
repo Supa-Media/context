@@ -63,17 +63,30 @@ async function seatsBetween(store, bot, manager) {
   return { from: own[0].id, to: theirs[0].id };
 }
 
-/** The bot tells the `manager` its card reports to, a bot or a person. Null when it was written, else why not. */
+/** What a handle or a mail name looks like: a manager with no card is a person only when the name could be one. */
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/**
+ * The bot tells the `manager` its card reports to, a bot or a person. Null when it was written, else why not. A card may
+ * name its manager by the name people use (`Mr Beast`), while seats and mail know a bot by its mail name
+ * (`growth-lead`), so the manager's own card is read first. The person's own bot of that
+ * name comes first, then the one bot with that mail name, then any one bot called it; two of those is a refusal.
+ */
 export async function noticeToManager(to, card, bot, manager, words) {
-  const seats = await seatsBetween(to.store, bot, manager);
-  if (seats !== null) return send(to, "inbox/mail/direct", { ...words, kind: "ask", to: `role:${seats.to}`, position: seats.from });
-  let theirs;
+  let theirs = null;
+  let unread = null;
   try {
-    theirs = await botCardOf(listed(to.store), manager, { byMail: true });
+    const store = listed(to.store);
+    theirs = (await botCardOf(store, manager, { owner: card.owner })) ?? (await botCardOf(store, manager, { byMail: NAME.test(manager) }));
   } catch (error) {
-    return `manager not looked up: ${String(error?.message ?? "threw").slice(0, 200)}`;
+    unread = `manager not looked up: ${String(error?.message ?? "threw").slice(0, 200)}`;
   }
   if (theirs?.ambiguous) return "two bots answer to that name";
+  const name = theirs?.mail ?? manager;
+  const seats = await seatsBetween(to.store, bot, name);
+  if (seats !== null) return send(to, "inbox/mail/direct", { ...words, kind: "ask", to: `role:${seats.to}`, position: seats.from });
+  if (unread !== null) return unread;
   const folder = folderOf(theirs?.path);
-  return folder === null ? noticeToPerson(to, card, manager, words) : send(to, `${folder}/mail/${bot}.md`, { ...words, kind: "ask", to: manager });
+  if (folder !== null) return send(to, `${folder}/mail/${bot}.md`, { ...words, kind: "ask", to: name });
+  return NAME.test(manager) ? noticeToPerson(to, card, manager, words) : "no bot of that name has a card here";
 }

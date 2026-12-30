@@ -25,7 +25,7 @@
  * a new one, hand the closed file over. The gap between the two is a few
  * milliseconds of somebody still talking, which is the smaller cost and the
  * same trade the phone and the web recorder already make (`SEGMENT_MS` and the
- * argument for it live in `@context/meetings/chunks`, shared by all three).
+ * argument for it live in `@context/recordings/chunks`, shared by all three).
  *
  * ## Nothing is written to disk, and the indicator cannot outlive the capture
  *
@@ -58,7 +58,7 @@
  * capture goes on exactly as it did before any of this existed.
  */
 
-import { SEGMENT_MS } from "@context/meetings/chunks";
+import { ELECTRON_SEGMENT_MS as SEGMENT_MS } from "@context/recordings/chunks";
 import { hasLiveAudio } from "../core/capture/displayMedia.ts";
 
 /** What we ask for, best first. The browser's own answer is what gets sent. */

@@ -39,7 +39,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { findConvexPreview, previewKeyProject, deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { deleteRunnerPreview } from "../../../scripts/lib/previewRunnerTeardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
@@ -54,7 +55,7 @@ const PAGE_SIZE = 100;
 export const SWEEP_EMPTY_MS = 5 * 60_000;
 /** Each Worker's checkout, where its own wrangler is installed. */
 // The Tex Worker is deployed from Supa-Media/tex; it is deleted from the gateway's folder, by name.
-export const WORKER_DIRS = { router: "infra/router", agent: "apps/mcp", mcp: "apps/mcp", emulators: "packages/emulators" };
+export const WORKER_DIRS = { router: "infra/router", agent: "apps/mcp", mcp: "apps/mcp", emulators: "packages/emulators", runner: "infra/bot-runner", standin: "infra/preview-standin" };
 /** Deleted in this order: a Worker bound by another goes after it. */
 const DELETE_ORDER = ["router", "agent", "mcp", "emulators"];
 const API = "https://api.cloudflare.com/client/v4";
@@ -249,6 +250,15 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
       }
     }
   }
+  // SUPA-432 route 2: the preview runner and its stand-in exist only on a labelled pull request. Delete them
+  // too when present (and any Durable Object namespace or fallback container they left). A preview without them
+  // makes no extra call, so ordinary previews and their tests are unchanged.
+  const runnerNames = [`context-runner-pr${n}`, `context-standin-pr${n}`];
+  const listed = await api.request("GET", `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`);
+  const scripts = Array.isArray(listed) ? listed : [];
+  if (scripts.some((script) => runnerNames.includes(script?.id ?? script))) {
+    await deleteRunnerPreview({ env, pr: n, api, log });
+  }
   const workflowNames = new Set(PREVIEW_WORKFLOWS.map((base) => `${base}-pr${n}`));
   for (const workflow of await listAll(api, `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workflows`, "workflows")) {
     if (!workflowNames.has(workflow.name)) continue;
@@ -349,7 +359,9 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
     const left = await deletePreview(env, n, { log, runWrangler, api, tokenApi, fetchImpl, emptyMs: SWEEP_EMPTY_MS, now, onUnfinished: () => unfinished.add(n) });
     leftovers.push(...left.map((line) => `#${n}: ${line}`));
   }
-  const live = [...previews].filter((n) => open.has(n)).length;
+  const active = [...previews].filter((n) => open.has(n));
+  const live = active.length;
+  log("Live preview numbers: " + active.join(","));
   // The account's real limit is its Durable Object namespaces, counted by namespaces.mjs after the sweep.
   const later = unfinished.size > 0 ? `; ${unfinished.size} left for the next sweep` : "";
   log(`${live} live preview(s); ${closed.size - skipped.length - unfinished.size} closed preview(s) cleaned up${later}.`);
@@ -424,9 +436,29 @@ export async function openPullRequestNumbers(token, repo, { fetchImpl = fetch } 
   throw new Error(`Open pull requests have more than ${MAX_PAGES} pages; nothing was swept.`);
 }
 
+/** Validate every target before starting any deletion. No ranges, wildcards or implicit sweep. */
+export function batchNumbers(value) {
+  const numbers = (value ?? "").split(",");
+  if (numbers.length > 101 || numbers.some((n) => !/^[1-9][0-9]{0,6}$/.test(n)) || new Set(numbers).size !== numbers.length) {
+    throw new Error("Expected up to 101 distinct comma-separated pull request numbers");
+  }
+  return numbers;
+}
+
 async function main(argv) {
   const env = process.env;
   const [command, value, flag] = argv;
+  if (command === "retire-convex") {
+    if (batchNumbers(value).length !== 1) throw new Error("Expected one preview number");
+    await deleteConvexPreview(env.CONVEX_DEPLOY_KEY, value);
+    if (await findConvexPreview(env.CONVEX_DEPLOY_KEY, "pr" + value)) throw new Error("Convex preview still present: " + value);
+    return;
+  }
+  if (command === "batch-numbers") {
+    if (!previewKeyProject(env.CONVEX_DEPLOY_KEY)) throw new Error("Batch cleanup requires the preview deploy key");
+    console.log(batchNumbers(value).join("\n"));
+    return;
+  }
   if (command === "delete") {
     const usage = "usage: cleanup.mjs delete <pull request number> [--unless-deploying]";
     if (!/^[1-9][0-9]{0,6}$/.test(value ?? "")) throw new Error(usage);

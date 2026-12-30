@@ -32,15 +32,13 @@ import { searchSettingsOf } from "../settings.js";
 import { folderPrefix } from "../indexable.js";
 import { holdSearchPasses } from "../heldPasses.js";
 import { fuseEverywhere } from "../fuse.js";
-import { readLeads, rerankAcross, rerankWordHits } from "../rerank.js";
-import { DEFAULT_RANKING, FUSE_RANKING, rankingOf } from "../ranking.js";
+import { FUSE_RANKING, rankingOf } from "../ranking.js";
+import { bareName, carry } from "./carry.js";
+import { rerankStep } from "./rerankStep.js";
 import searchConfig from "./searchConfig.cjs";
 
 const { createGraph } = graphLib;
 const { SEARCH_CONFIG, searchConfigOf } = searchConfig;
-
-/** A workspace name with the leading `@` and case dropped, so `@Kiln-Guild` and `kiln-guild` compare equal. */
-const bareName = (name) => String(name).replace(/^@/, "").toLowerCase();
 
 /** The `@name` of the workspace this connection is in, or the words that stand for it when the store names none. */
 const currentNameOf = (store) => (store.contexts ?? []).find((entry) => entry?.current)?.name ?? null;
@@ -132,18 +130,6 @@ function draftNumbers(io, names) {
   return Object.fromEntries(names.filter((name) => typeof settings[name] === "number").map((name) => [name, settings[name]]));
 }
 
-/** What every step after `open` hands on: the search as asked, and each workspace's state so far. */
-const carry = (input, workspaces, more = {}) => ({
-  query: input.query,
-  prefix: input.prefix,
-  several: input.several,
-  ...(typeof input.boost === "string" ? { boost: input.boost } : {}),
-  ...(input.askerFirstPerson === true ? { askerFirstPerson: true } : {}),
-  workspaces,
-  unreached: input.unreached,
-  ...more,
-});
-
 /** The handles `open` left for a workspace: its store, and the person's scope and its rules there. */
 const handlesOf = (io, name) => io.ctx.opened.get(name);
 
@@ -167,8 +153,6 @@ async function openStep(input, io) {
   const hereName = currentNameOf(store) ?? HERE_LABEL;
   const several = names.length > 0;
   io.ctx.opened = new Map();
-  // Settled when "Meaning" has answered for every workspace (never, when it is off).
-  io.ctx.meaningDone = new Promise((resolve) => (io.ctx.meaningEnded = resolve));
   if (here) io.ctx.opened.set(hereName, { store, scope, rules, overrides });
   // One query, one fingerprint across workspaces (`sharedEmbedder`); a search here alone embeds on its own terms.
   io.ctx.embed = several ? sharedEmbedder(store) : undefined;
@@ -193,13 +177,10 @@ async function openStep(input, io) {
 
 /**
  * `words` (nominates): the word index's hits in every workspace at once (`../visibleNotes.js`), only notes the person
- * may see. Each workspace's hits go to `rerankWords` (a `uses` wire, when it is on) the moment that workspace answers,
- * so its model call runs while the other workspaces and the meaning search are still answering (Dev2, 2026-11-21:
- * "rerank each workspace's word hits as soon as that workspace answers").
+ * may see.
  */
 async function wordsStep(input, io) {
   const byWords = {};
-  const rerank = io.use?.rerankWords && io.on("rerankWords") ? io.use.rerankWords : null;
   // `contentWords` 0: a note holding every word, filler too, ranks as the strict match found it (`d1/serve.js`).
   const contentWords = io.node?.settings?.contentWords !== 0;
   await Promise.all(
@@ -215,63 +196,27 @@ async function wordsStep(input, io) {
         return;
       }
       byWords[ws.name] = found;
-      if (!rerank || !found) return;
-      // A reranker that fails leaves this workspace's hits as they were: it never costs the search its word hits.
-      const read = await rerank({ query: input.query, workspace: ws.name, found }).catch(() => null);
-      if (read?.found) byWords[ws.name] = read.found;
     }),
   );
   return carry(input, input.workspaces, { byWords });
 }
 
-/**
- * `rerankWords` (ranks), reached from `words` by a `uses` wire: one workspace's word hits read beside the query by the
- * cross-encoder as soon as that workspace's word search answers, while the others and `meaning` still run
- * (`../rerank.js` `rerankWordHits`); each hit read keeps its score, which `rerank` uses without reading the note again.
- */
-async function rerankWordsStep(input, io) {
-  const { rerankTop = 8, rerankChars, waitAfterMeaning = WAIT_AFTER_MEANING } = io.node?.settings ?? {};
-  const read = rerankWordHits(aiOf(input, io), input.query, { [input.workspace]: input.found }, { rerankTop, ...(rerankChars ? { rerankChars } : {}) });
-  // Once meaning has answered, the search waits at most `waitAfterMeaning` ms more for this call; past that this
-  // workspace's hits go on in the word search's order, unread (the call's scores are still remembered for next time).
-  let timer;
-  let settled = false;
-  const late = io.ctx.meaningDone ? io.ctx.meaningDone.then(() => (settled ? null : new Promise((resolve) => (timer = setTimeout(() => resolve(LATE), waitAfterMeaning))))) : null;
-  read.catch(() => {}); // a call let go late never ends as an unhandled rejection
-  const got = await (late ? Promise.race([read, late]) : read).finally(() => {
-    settled = true;
-    clearTimeout(timer);
-  });
-  if (got === LATE) return { found: input.found, log: { reranked: { skipped: `still reading ${waitAfterMeaning} ms after meaning answered` } } };
-  return { found: got.byWords[input.workspace], log: { reranked: got.reranked } };
-}
-
-/** How long a search waits for a workspace's word-hit rerank once meaning has answered, unless the config says. */
-const WAIT_AFTER_MEANING = 5000;
-const LATE = Symbol("late");
-
-/** The gateway's Workers AI binding, for the reranker: the same for every workspace. */
-const aiOf = (input, io) => io.ctx.store?.ai ?? (input.workspaces ?? [{ name: input.workspace }]).map((ws) => handlesOf(io, ws.name)?.store?.ai).find(Boolean) ?? null;
-
 /** `meaning` (nominates): the nearest passages to the query's embedding in every workspace at once (`meaningMatches`). */
 async function meaningStep(input, io) {
   const byMeaning = {};
+  const meaningBusy = {};
   const embed = io.ctx.embed;
-  try {
-    await Promise.all(
-      input.workspaces.map(async (ws) => {
-        const { store, scope, rules, overrides } = handlesOf(io, ws.name);
-        const prefix = folderPrefix(ws.here ? input.prefix : "");
-        byMeaning[ws.name] = await phase(store, "meaning", () =>
-          meaningMatches(store, { query: input.query, scope, prefix, isVisible: (path) => canSee(path, scope, rules, overrides), ...(embed ? { embed } : {}), ...draftNumbers(io, ["minScore"]) }),
-        );
-      }),
-    );
-  } finally {
-    // "Rerank word hits" stops waiting on a workspace's call a while after this (its `waitAfterMeaning`).
-    io.ctx.meaningEnded?.();
-  }
-  return carry(input, input.workspaces, { byMeaning });
+  await Promise.all(
+    input.workspaces.map(async (ws) => {
+      const { store, scope, rules, overrides } = handlesOf(io, ws.name);
+      const prefix = folderPrefix(ws.here ? input.prefix : "");
+      byMeaning[ws.name] = await phase(store, "meaning", () =>
+        meaningMatches(store, { query: input.query, scope, prefix, isVisible: (path) => canSee(path, scope, rules, overrides), ...(embed ? { embed } : {}), ...draftNumbers(io, ["minScore"]) }),
+      );
+      meaningBusy[ws.name] = store.meaningBusy === true;
+    }),
+  );
+  return carry(input, input.workspaces, { byMeaning, meaningBusy });
 }
 
 /**
@@ -285,12 +230,13 @@ function visibleStep(input, io) {
   for (const ws of input.workspaces) {
     // Words off nominates nothing by words; a workspace whose word search failed is left out.
     const found = input.byWords === undefined ? { hits: [], matchCount: 0, matchCountIsFloor: false } : input.byWords[ws.name];
-    if (!found) {
+    if (!found || (found.busy === true && !ws.here)) {
+      // A workspace whose word search failed or is busy is left out and named, never silently treated as empty.
       unreached.push(ws.name);
       continue;
     }
     const { scope, rules, overrides } = handlesOf(io, ws.name);
-    const may = (path) => canSee(path, scope, rules, overrides);
+    const may = (path) => canSee(path, scope, rules, overrides) && io.ctx.leaves?.(path) !== true;
     const matches = input.byMeaning?.[ws.name] ?? null;
     const hits = found.hits.filter((hit) => may(hit.key));
     workspaces.push({
@@ -300,6 +246,8 @@ function visibleStep(input, io) {
       matches: matches === null ? null : matches.filter((match) => may(match.path)),
       // Whether meaning was asked and answered at all (null: off), and whether it found anything, before any filter.
       meaning: matches === null ? "off" : matches.length > 0 ? "on" : "none",
+      // Meaning could not run (busy/behind): word results stay and the answer says meaning matches are missing.
+      meaningBusy: input.meaningBusy?.[ws.name] === true,
     });
   }
   return carry({ ...input, unreached }, workspaces);
@@ -347,40 +295,33 @@ const snippetsStep = perWorkspace(async (ws, _input, io) => {
 });
 
 /**
- * `rerank` (ranks; off on main): each workspace's first rows read beside the query by a cross-encoder (`../rerank.js`)
- * on the Workers AI binding its store carries; each read row adds a part for its place and keeps the model's score for
- * "Rank across workspaces". Never adds or drops a row; without a model, or when it fails, the rows stand.
- */
-async function rerankStep(input, io) {
-  const { rerankTop = 20, rerankWeight = 1, rerankChars, readLate = 1, leadChars = 0 } = io.node?.settings ?? {};
-  // Where meaning found nothing there are no rows yet: the word hits become rows in their own order, so the reranker
-  // reads them too and, finding nothing to say, leaves that order.
-  const merged = input.workspaces.map((ws) => ws.entries ?? (ws.found.hits.length > 1 ? mergeLists(ws.found.hits, [], "key", undefined, DEFAULT_RANKING, true) : null));
-  // `leadChars` above 0: each row is read as its note's title and lead, from that workspace's own store (`readLeads`).
-  const rows = leadChars > 0 ? await Promise.all(merged.map((entries, i) => readLeads(handlesOf(io, input.workspaces[i].name).store, entries, rerankTop, leadChars))) : merged;
-  // One call for every workspace (none when `rerankWords` read them all early): the gateway's own Workers AI.
-  const ai = aiOf(input, io);
-  // The query itself, in one workspace or several: the reranker reads it beside the note, which no rule changes.
-  const { lists, reranked } = await rerankAcross(ai, input.query, rows, { rerankTop, rerankWeight, rrfK: DEFAULT_RANKING.rrfK, readLate, ...(rerankChars ? { rerankChars } : {}) });
-  const read = reranked.read > 0;
-  return carry(input, input.workspaces.map((ws, i) => ({ ...ws, entries: read && lists[i] !== rows[i] ? lists[i] : ws.entries })), { log: { reranked } });
-}
-
-/**
  * `code` (filters): a code passage found only by meaning is not offered for a prose question, and a note that could not
  * be read is dropped; each workspace's answer then takes the word search's hit shape (`answerHits`).
  */
 async function codeStep(input, io) {
-  const out = await perWorkspace((ws) => ({ name: ws.name, here: ws.here, found: answerHits(ws.found, ws.entries, { query: ruleQuery(input) ?? undefined, meaning: ws.meaning }) }))(input, io);
+  const out = await perWorkspace((ws) => ({ name: ws.name, here: ws.here, found: answerHits(ws.found, ws.entries, { query: ruleQuery(input) ?? undefined, meaning: ws.meaning }), meaningBusy: ws.meaningBusy === true }))(input, io);
   return { ...out, to: input.several ? "several" : "one" };
 }
 
 /** `answer`: what the search answers: the fused list across workspaces, or the one workspace's. */
 function answerStep(input, io) {
-  if (input.answer) return { answer: input.answer };
+  // `from`, where the merge says each hit lives, and the notes past its list were for "Rerank": never part of the answer.
+  if (input.answer) {
+    const { spare: _spare, ...answer } = input.answer;
+    const hits = answer.hits.map(({ from: _from, ...hit }) => hit);
+    return { answer: { ...answer, hits, crossWorkspace: hits.some((hit) => hit.key.startsWith("@")) } };
+  }
   const ws = input.workspaces?.[0];
   if (!ws) return { answer: { ...NOTHING } };
-  return { answer: { ...ws.found, hits: ws.found.hits.map((hit) => markPrivate(hit, hit.key, io?.ctx?.opened?.get(ws.name))), searched: [ws.name], unreached: [] } };
+  return {
+    answer: {
+      ...ws.found,
+      hits: ws.found.hits.map((hit) => markPrivate(hit, hit.key, io?.ctx?.opened?.get(ws.name))),
+      searched: [ws.name],
+      unreached: [],
+      ...(ws.meaningBusy === true ? { meaningBusy: true } : {}),
+    },
+  };
 }
 
 /**
@@ -403,6 +344,12 @@ export function staffCaller(store) {
 }
 
 /**
+ * How many notes past its list the merge hands to "Rerank". Eight workspaces' lists crowd twelve places, and the right
+ * note, second in its own workspace, was left out before anything read it. How many of them are read is `rerankTop`.
+ */
+const SPARE_NOTES = 38;
+
+/**
  * `fuse`: one list from every workspace's, ranked by evidence (`../fuse.js`), a hit from another workspace carrying
  * its name in front of the path. `boost` names one workspace (`@name`): its list, or this one's when it is the current
  * workspace, is boosted in the fusion, never searched instead of or in addition to the others. `searched` is who
@@ -421,21 +368,26 @@ function fuseStep(input, io) {
     });
   }
   const annotated = ({ found, name, here }) =>
-    found.hits.map((hit) => markPrivate({ ...hit, ...(found.evidence?.[hit.key] ?? {}), key: here ? hit.key : `${name}/${hit.key}` }, hit.key, io?.ctx?.opened?.get(name)));
+    found.hits.map((hit) => markPrivate({ ...hit, ...(found.evidence?.[hit.key] ?? {}), key: here ? hit.key : `${name}/${hit.key}`, from: { name, path: hit.key } }, hit.key, io?.ctx?.opened?.get(name)));
   const extraNotes = draft && typeof io.node?.settings?.extraNotes === "number" ? io.node.settings.extraNotes : searchSettingsOf(store).extraNotes;
-  const hits = fuseEverywhere(workspaces.map(annotated), ranking.hits, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store), askerFirstPerson });
+  const ranked = fuseEverywhere(workspaces.map(annotated), ranking.hits + SPARE_NOTES, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store), askerFirstPerson });
+  const hits = ranked.slice(0, ranking.hits);
   const hereOne = workspaces.find((w) => w.here);
   const elsewhere = workspaces.filter((w) => !w.here);
   const base = hereOne?.found ?? { hits: [], matchCount: 0, matchCountIsFloor: false };
   return {
+    query,
+    ...(typeof boost === "string" ? { boost } : {}),
     answer: {
       ...base,
       hits,
+      spare: ranked.slice(ranking.hits),
       matchCount: elsewhere.reduce((total, { found }) => total + found.matchCount, base.matchCount),
       matchCountIsFloor: base.matchCountIsFloor || elsewhere.some(({ found }) => found.matchCountIsFloor),
       crossWorkspace: hits.some((hit) => hit.key.startsWith("@")),
       searched: workspaces.map(({ name }) => name),
       unreached,
+      ...(workspaces.some((w) => w.meaningBusy === true) ? { meaningBusy: true } : {}),
     },
   };
 }
@@ -455,7 +407,6 @@ export const SEARCH_NODES = Object.freeze({
   opens: opensStep,
   budget: budgetStep,
   snippets: snippetsStep,
-  rerankWords: rerankWordsStep,
   rerank: rerankStep,
   code: codeStep,
   fuse: fuseStep,
@@ -518,14 +469,14 @@ function graphFor(config, log) {
  * draft that names a setting out of bounds is refused, never half-used). `log` receives each step's run (the Lab
  * shows them). Answers what `findNotes` has always answered.
  */
-export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null }) {
+export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null, leaves = undefined, onPick = undefined }) {
   const draft = config !== SEARCH_CONFIG;
   if (draft) searchConfigOf(config);
   const input = { query, prefix, ...(Array.isArray(only) ? { only } : {}), ...(typeof boost === "string" ? { boost } : {}), ...(askerFirstPerson === true ? { askerFirstPerson: true } : {}) };
   // "Merge across workspaces" scoring every word hit on one scale needs each workspace's word statistics, which the
   // word search asks for only then (`../sharedWords.js`): a search that will not use them never pays for them.
   const sharedWords = config.nodes?.find((node) => node.id === "fuse")?.settings?.sharedWords >= 1;
-  const ctx = { store, scope, rules, overrides, draft, sharedWords };
+  const ctx = { store, scope, rules, overrides, draft, sharedWords, leaves, onPick };
   try {
     const { outputs } = await graphFor(config, log).run("search", input, ctx);
     return outputs.answer?.answer ?? { ...NOTHING };

@@ -166,6 +166,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
     // Which run of a Tex bot started which helper (`texHelpers.js`).
+    texThreads: fields => ask("ws.tex.threads", fields),
     texHelper: fields => ask(TEX_HELPER_OP, fields),
     // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
@@ -296,6 +297,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       erase: async (body) => await written("ws.write.erase", body),
       move: async (body) => await written("ws.write.move", body),
       moveMany: async (body) => await written("ws.write.moveMany", body),
+      // A folder's dragged order and its Sort setting (`workspaceStore/arrangeWrites.js`).
+      arrange: async (body) => await ask("ws.write.arrange", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {

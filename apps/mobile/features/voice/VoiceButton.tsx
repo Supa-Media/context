@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type ViewProps } from "react-native";
 import { floatingStackBottom, useBottomChromeHeight } from "../app/bottomChrome";
 import { Button, PressRow } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
@@ -309,12 +309,14 @@ export function VoiceButton({
   if (meetingRunning) return null;
 
   if (live) {
+    // Keep the editor focused until the click lands. Otherwise hiding the
+    // keyboard toolbar moves Stop and Discard out from under the touch.
+    const keepCaret = Platform.OS === "web"
+      ? { onMouseDown: (event: { preventDefault(): void }) => event.preventDefault() } as unknown as ViewProps
+      : {};
     return (
       <View style={[styles.dock, { bottom }, onBar]} pointerEvents="box-none">
-        <View style={styles.capsule} testID="voice-capsule">
-          <View style={styles.liveMark}>
-            <View style={styles.liveDot} />
-          </View>
+        <View {...keepCaret} style={styles.capsule} testID="voice-capsule">
           <Text variant="mini" style={styles.liveLabel}>
             {state.name === "stopping" ? "Finishing" : "Dictating"}
           </Text>
@@ -509,22 +511,13 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       paddingRight: 8,
       paddingVertical: 8,
       minHeight: layout.minTouchTarget,
-      borderRadius: radii.pill,
+      borderRadius: radii.card,
       backgroundColor: colors.surface3,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.hintBorder,
       boxShadow: shadows.floating,
     },
-    liveMark: {
-      width: 16,
-      height: 16,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.accentDim,
-    },
-    liveDot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: colors.accent },
-    liveLabel: { color: colors.accentText, fontWeight: "600" },
+    liveLabel: { color: colors.text2, fontWeight: "600" },
     clock: { color: colors.text2, fontFamily: fonts.mono, fontSize: t.ui },
     discard: {
       width: 32,

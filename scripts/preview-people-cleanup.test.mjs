@@ -625,7 +625,7 @@ test("the workflow: by hand from main, dry run and one person by default, #1570 
   assert.deepEqual([...on.matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]), ["delete_people", "people"]);
   assert.match(on, /delete_people:\n.*\n\s+type: boolean\n\s+default: false\n/);
   assert.match(on, /people:\n.*\n\s+type: string\n\s+default: "1"\n/);
-  assert.match(code, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'\n/);
+  assert.match(code, /if: \$\{\{ false && \(github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'\) \}\}\n/);
   assert.match(code, /environment: preview\n/);
   assert.doesNotMatch(code, /: write/);
   const steps = code.split(/\n {6}- /);
