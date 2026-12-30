@@ -32,7 +32,7 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
-import { closePlanningAfterAppSave } from "../projects/planningClose.js";
+import { afterAppSave } from "../apps/editHooks.js";
 import { callToolForSession } from "../tools/session.js";
 import { POSITION_READ_ONLY, positionMemoryEdit, signLiveEdit } from "../tools/notes/positionMemorySave.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
@@ -273,8 +273,9 @@ export async function handleCollaboration(request, store, session, origin) {
   // Date properties the note asked for are set once the typing pauses, never per keystroke (`notes/dateStamp.js`).
   if (result.text !== storedText) {
     stampAfterQuiet(store, effectivePath, signed ?? result, storedText, Date.now());
-    // A project's planning step closes itself once its note has the facts, after the same pause (`projects/planningClose.js`).
-    closePlanningAfterAppSave(store, session, effectivePath, result.text, callToolForSession);
+    afterAppSave(store, session, {
+      path: effectivePath, mode: "collaboration", committed: result, previous: storedText, callTool: callToolForSession,
+    });
   }
   return json(result);
 }

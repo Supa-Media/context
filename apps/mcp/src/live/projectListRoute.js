@@ -12,14 +12,8 @@
  * Only the workspace's own ids are listed (its label, `workspaceStore/projectIdFacts.js`): `id: ENG-42` copied from
  * somebody else's tracker makes no project here.
  *
- * A workspace whose projects were never numbered would see an empty List, since only an id makes a project (Bug
- * Basher's review of context#474). So the owner's full-access connection runs one pass of the backfill
- * (`fillProjectIdsPage`, the `manage` action `project_ids`), at most once per workspace per `FILL_EVERY_MS` in this
- * isolate. The List waits for it only until a pass has once found every project numbered; after that it runs behind the
- * answer, and at most once per `NUMBERED_MS`, since the look at every project held each open for one to five seconds
- * (Dev2, 2026-12-26: "project page loads fast from the table now?"). The pass numbers the projects-folder notes with none, writing one `id:` line in each, as the owner's `project_ids`
- * would. Anyone else (a member, an editor, a team-tier connection) never writes; their List fills once the owner has
- * opened it, or run `project_ids`.
+ * Opening the list never numbers notes. The owner explicitly runs manage.project_ids
+ * to migrate notes that predate stable IDs.
  *
  * The object answers from its project index or by reading every note row, by `CONTEXT_PROJECT_INDEX`, read on every
  * request (`workspaceStore/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
@@ -36,65 +30,28 @@
 
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
-import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
-import { fillProjectIdsPage } from "../projects/projectIds.js";
+import { hasScope, SCOPE_READ } from "../session.js";
+import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { projectIndexMode } from "../workspaceStore/projectIndex.js";
 import { drawnSheet } from "../workspaceStore/projectSheets.js";
 import { isEncryptedNote } from "../encryption/format.js";
-import { inBatches, propsAsking } from "./folderNotesRoute.js";
-import { onceMore } from "./mailNotesRoute.js";
+import { propsAsking } from "./folderNotesRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 export const PROJECT_LIST_PATH = "/files/projects";
 
 /** Projects one answer carries at most. */
-export const PROJECT_LIST_NOTES = 2_000;
-
+export const PROJECT_LIST_NOTES = PROJECT_PAGE;
 const notServed = () => json({ error: "not_object" }, 409);
-
-/** How long a List's backfill pass runs before it answers; the rest is numbered on a later open. */
-export const FILL_BUDGET_MS = 6_000;
-/** How often one isolate runs the pass for one workspace. */
-export const FILL_EVERY_MS = 10 * 60_000;
-/** How long a look that found every project numbered is believed: a save numbers its own project, so little is missed. */
-export const NUMBERED_MS = 60 * 60_000;
-const filledAt = new Map();
-
-/** One backfill pass, for a reader who may write, at most every `FILL_EVERY_MS`. How many it numbered; never fails the List. */
-async function numberUnnumbered(store, session, now) {
-  const workspace = store?.actor?.workspaceId;
-  // The owner's full-access connection only, as `manage` `project_ids` is (`tools/projectIds.js`): it writes across the
-  // whole context, so a member or a team-tier connection lists the ids that exist and writes nothing.
-  if (session?.scope !== "private" || !hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return 0;
-  const at = filledAt.get(workspace);
-  if (at !== undefined && now - at < FILL_EVERY_MS) return 0;
-  filledAt.set(workspace, now);
-  try {
-    const page = await fillProjectIdsPage(store, { budgetMs: FILL_BUDGET_MS });
-    // Out of time with some left: the next open goes on. A skipped note (sealed, being saved) waits for the next pass.
-    if (page.served && page.left > 0) filledAt.delete(workspace);
-    return page.numbered;
-  } catch {
-    filledAt.delete(workspace);
-    return 0;
-  }
+const oversized = () => json({ error: "project_list_too_large" }, 413);
+function refusal(error) {
+  if (error === "project_list_too_large") return oversized();
+  if (error === "query_budget_exceeded") return json({ error }, 429, { "Retry-After": "60" });
+  return json({ error }, 503);
 }
-
-/** The pass behind the answer: nobody waits for it. */
-function numberBehind(store, session, now) {
-  const work = numberUnnumbered(store, session, now);
-  try {
-    store.defer?.(work);
-  } catch {
-    // A host that refuses waitUntil still runs the work, unawaited.
-  }
-}
-
-/** For tests: forget which workspaces had a pass. */
-export const forgetProjectListFills = () => filledAt.clear();
 
 /**
  * One line per List open the index took part in: which way answered and the index's health, with its running parity
@@ -135,8 +92,9 @@ async function checkLifecycles(store, client, judged, checks) {
       checks.map(async ({ path, etag, text: kept, sealed }) => {
         const found = await store.get(path).catch(() => null);
         if (found === null || typeof found?.text !== "function" || found.etag !== etag) return null;
+        if (found.size > 512 * 1024) return null;
         const text = await found.text().catch(() => null);
-        if (typeof text !== "string") return null;
+        if (typeof text !== "string" || text.length > 512 * 1024) return null;
         if (isEncryptedNote(text) || sealed === true) return { path, same: isEncryptedNote(text) && sealed === true };
         return { path, same: drawnSheet(text) === kept };
       }),
@@ -144,63 +102,81 @@ async function checkLifecycles(store, client, judged, checks) {
     const compared = results.filter((result) => result !== null);
     if (compared.length === 0) return;
     const differ = compared.filter((result) => !result.same).map((result) => result.path);
-    await client.facts({ ask: "projectIndexParity", same: differ.length === 0, paths: differ, ...judged });
+    await client.facts({ ask: "projectIndexParity", surface: "app", same: differ.length === 0, paths: differ, ...judged });
   } catch {
     // A check never fails the List.
   }
 }
 
 /** Serves the List's projects for `session` on `store`, the request's own store (`objectReading` names its object). */
-export async function handleProjectList(request, store, session, now = Date.now(), indexSwitch = undefined) {
+export async function handleProjectList(request, store, session, now = Date.now(), indexSwitch = undefined,
+    envelope = notes => ({ kind: "projectNotes", notes })) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
 
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
-
   const label = projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
-  const list = () => onceMore(() => client.facts({ ask: "projectList", label, index: projectIndexMode(indexSwitch), ...judged })).catch(() => null);
-  const [privacy, first] = await Promise.all([loadPrivacyState(store), list()]);
-  let listed = first;
-  if (listed?.served === true) {
-    if (!Number.isFinite(listed.numbered)) {
-      if ((await numberUnnumbered(store, session, now)) > 0) listed = await list();
-    } else if (now - listed.numbered >= NUMBERED_MS) numberBehind(store, session, now);
-  }
-  if (privacy.error || listed === null) return json({ error: "unavailable" }, 503);
+  // No implicit retries or background backfill: a retry is a new, metered request.
+  const deadline = Date.now() + 20_000;
+  const [privacy, listed] = await Promise.all([loadPrivacyState(store),
+    client.facts({ ask: "projectList", surface: "app", label, index: projectIndexMode(indexSwitch), ...judged }).catch(() => null)]);
+  if (privacy.error || !listed) return refusal("unavailable");
+  if (listed.error) return refusal(listed.error);
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
+  if (listed.projects.length > PROJECT_LIST_NOTES) return oversized();
   const { rules, overrides } = privacy;
   indexSaid(store, listed.index);
-
-  const visible = (path) => typeof path === "string" && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups);
-  const checked = checkLifecycles(store, client, judged, Array.isArray(listed.lifecycleCheck) ? listed.lifecycleCheck.filter((each) => visible(each?.path)) : []);
-  const lifecycles = new Map(listed.projects.filter((project) => project?.lifecycle && visible(project.lifecycle.path)).map((project) => [project.path, project.lifecycle]));
-  const updated = new Map(listed.projects.filter((project) => Number.isFinite(project?.updatedAt)).map((project) => [project.path, project.updatedAt]));
-  const paths = listed.projects
-    .map((project) => project?.path)
-    .filter((path) => typeof path === "string" && isNotePath(path) && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups))
-    .slice(0, PROJECT_LIST_NOTES);
-
-  // Together, never one after another: each ask is a trip to the object.
+  const visible = path => typeof path === "string" && !isPlumbing(path) &&
+    canSee(path, session.scope, rules, overrides, session.grantedGroups);
+  const allowed = new Map();
+  let metadata = 0;
+  for (const project of listed.projects) {
+    if (!visible(project?.path) || !isNotePath(project.path)) continue;
+    if (project.lifecycle?.text?.length > PROJECT_BYTES || (metadata += projectSize(project)) > PROJECT_BYTES) return oversized();
+    allowed.set(project.path, project);
+  }
+  const paths = [...allowed.keys()];
   const { perAsk, inFlight } = propsAsking(store);
-  const asks = [];
-  for (let at = 0; at < paths.length; at += perAsk) asks.push(paths.slice(at, at + perAsk));
-  let answers;
-  try {
-    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
-  } catch {
-    return json({ error: "unavailable" }, 503);
-  }
   const notes = [];
-  for (const answer of answers) {
-    if (settledBehind(answer) || answer?.served !== true || !Array.isArray(answer.props)) return notServed();
-    for (const row of answer.props) {
-      // Sealed: its front matter is sealed too (no props), so it is left out, as a folder's sealed note is.
-      if (!row || typeof row.path !== "string" || row.sealed === true || typeof row.props !== "string") continue;
-      notes.push({ path: row.path, ...(row.noteId ? { noteId: row.noteId } : {}), ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props, ...(lifecycles.has(row.path) ? { lifecycle: lifecycles.get(row.path) } : {}) });
+  let size = projectSize(envelope([]));
+  try {
+    for (let start = 0; start < paths.length; start += perAsk * inFlight) {
+      if (Date.now() >= deadline) return refusal("query_budget_exceeded");
+      const batch = [];
+      const requested = [];
+      for (let at = start; at < paths.length && batch.length < inFlight; at += perAsk) {
+        const names = paths.slice(at, at + perAsk);
+        requested.push(new Set(names));
+        batch.push(client.facts({ ask: "props", surface: "app", projectList: true, paths: names, ...judged }));
+      }
+      for (const [i, answer] of (await Promise.all(batch)).entries()) {
+        if (answer?.error) return refusal(answer.error);
+        if (settledBehind(answer) || answer?.served !== true || !Array.isArray(answer.props)) return notServed();
+        for (const row of answer.props) {
+          const project = allowed.get(row?.path);
+          if (!project || !requested[i].delete(row.path)) return refusal("incomplete_properties");
+          allowed.delete(row.path);
+          if (row.sealed === true) continue;
+          if (typeof row.props !== "string") return notServed();
+          if (row.props.length > PROJECT_BYTES) return oversized();
+          const note = { path: row.path, ...(row.noteId ? { noteId: row.noteId } : {}),
+            ...(Number.isFinite(project.updatedAt) ? { updatedAt: project.updatedAt } : {}), props: row.props,
+            ...(visible(project.lifecycle?.path) ? { lifecycle: project.lifecycle } : {}) };
+          size += projectSize(note) + (notes.length ? 1 : 0);
+          if (size > PROJECT_BYTES) return oversized();
+          notes.push(note);
+        }
+        if (requested[i].size) return refusal("incomplete_properties");
+      }
     }
+  } catch {
+    return refusal("unavailable");
   }
-  await checked;
-  return json({ kind: "projectNotes", notes });
+  if (allowed.size) return refusal("incomplete_properties");
+  if (Array.isArray(listed.lifecycleCheck) && Date.now() < deadline) {
+    await checkLifecycles(store, client, judged, listed.lifecycleCheck.slice(0, 2).filter(each => visible(each?.path)));
+  }
+  return json(envelope(notes));
 }

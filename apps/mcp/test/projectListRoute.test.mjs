@@ -5,11 +5,7 @@
 //  1. `canSee` dropped from `handleProjectList` → "the gateway judges the reader itself…" fails.
 //  2. `own(id)` dropped from `projectList` (`workspaceStore/projectIdFacts.js`) → "an id'd note in an area…" lists
 //     `areas/ticket.md` and fails.
-//  3. `numberUnnumbered` not called → "a workspace never numbered…" fails; `SCOPE_WRITE` check dropped → its read-only
-//     half fails; gating on `SCOPE_WRITE` alone, without `scope === "private"`, fails its team-tier half.
-//  5. The pass awaited whatever `numbered` says → "once every project is numbered…" never answers; `numbered` dropped from
-//     `projectList` → the same test counts a second look; the props asked one at a time → "facts are asked together" fails.
-//  4. The backfill's floor without `top` → "a workspace never numbered…" hands out CARA-1 a second time.
+//  3. Numbering on a list open fails "opening Projects never gives a project an id".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -27,7 +23,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { PROJECT_LIST_PATH, NUMBERED_MS, forgetProjectListFills, handleProjectList } from "../src/live/projectListRoute.js";
+import { PROJECT_LIST_PATH, handleProjectList } from "../src/live/projectListRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
@@ -163,7 +159,6 @@ const ALICE_NOTES = {
 };
 
 async function world() {
-  forgetProjectListFills();
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
   const alice = await workspace(ns, env, { pwid: "pAlice", user: "uAlice", slug: "alice", notes: ALICE_NOTES });
@@ -198,8 +193,7 @@ test("an id'd note in an area is on the list, with its front matter; no id, a ba
   assert.ok(Number.isFinite(budget.updatedAt));
 });
 
-test("a workspace never numbered: the owner's first open numbers its projects; a team-tier writer or a reader writes nothing", { skip }, async () => {
-  forgetProjectListFills();
+test("opening Projects never gives a project an id, even for an owner with write access", { skip }, async () => {
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
   const notes = { "projects/kitchen/about.md": "---\nstatus: active\n---\n# Kitchen\n", "areas/budget.md": "---\nid: CARA-1\n---\n# Budget\n" };
@@ -217,13 +211,11 @@ test("a workspace never numbered: the owner's first open numbers its projects; a
   const read = await ask({ env }, cara);
   assert.equal(read.status, 200, JSON.stringify(read.body));
   assert.deepEqual(paths(read.body), ["areas/budget.md"]);
-  // The owner, who may write: the projects-folder project gets the next number, and is on the List in the same answer.
   await grant(["context:read", "context:write", "context:private"]);
-  const wrote = await ask({ env }, cara);
-  assert.equal(wrote.status, 200, JSON.stringify(wrote.body));
-  assert.deepEqual(paths(wrote.body), ["areas/budget.md", "projects/kitchen/about.md"]);
-  const kitchen = wrote.body.notes.find((note) => note.path === "projects/kitchen/about.md");
-  assert.equal(JSON.parse(kitchen.props).properties.id, "CARA-2");
+  const opened = await ask({ env }, cara);
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  assert.deepEqual(paths(opened.body), ["areas/budget.md"]);
+  assert.equal(cara.object.store.facts.projectIds({ roots: ["projects"], purpose: "preview" }, () => true).projects[0].id, null);
 });
 
 test("a member is never told of a private project", { skip }, async () => {
@@ -375,48 +367,30 @@ test("the route says the index's line on an open the index took part in", async 
   assert.ok(lines.some((line) => line.includes('"event":"project_index_list"') && line.includes('"same":1')), lines.join("\n"));
 });
 
-const lookFor = (over) => {
-  const asked = [];
-  const deferred = [];
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
-  const client = {
-    facts: async (ask) => {
-      asked.push(ask.ask);
-      if (ask.ask === "projectList") return { served: true, projects: [{ path: "projects/a/about.md", id: "W-1" }], ...over };
-      if (ask.ask === "projectIds") return await held.then(() => ({ served: true, projects: [], top: 1 }));
+test("the list starts no deferred pass and refuses overload or oversized replies without retrying", async () => {
+  for (const [answer, status] of [
+    [{ error: "query_budget_exceeded" }, 429],
+    [{ projects: Array(2001).fill({ path: "areas/a.md" }) }, 413],
+    [{ projects: [{ path: "areas/a.md" }], numbered: 1 }, 200],
+    [{ projects: [{ path: "areas/a.md" }], numbered: 1, big: true }, 413],
+  ]) {
+    const calls = [];
+    const client = { facts: async ask => {
+      calls.push(ask.ask);
+      if (ask.ask === "projectList") return { served: true, ...answer };
+      if (answer.big) return { served: true, props: [{ path: "areas/a.md", props: "中".repeat(1024 * 1024) }] };
       return propsAnswer(ask);
-    },
-  };
-  const store = {
-    objectReading: { client, home: "object", behind: false, scope: "private", names: [], workspaceId: "w1" },
-    objectFacts: (ask) => client.facts(ask),
-    actor: { workspaceId: "w1", workspaceSlug: "w" },
-    defer: (work) => deferred.push(work),
-    get: RULES_STORE(() => null),
-  };
-  const session = { scope: "private", scopes: ["context:read", "context:write", "context:private"], grantedGroups: [], workspaceSlug: "w" };
-  const open = (now) => handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST", body: "{}" }), store, session, now);
-  return { asked, deferred, release, open };
-};
-
-test("once every project is numbered, the List never waits for the look at them all, and one runs at most once an hour", async () => {
-  forgetProjectListFills();
-  const now = 10 * NUMBERED_MS;
-  const recent = lookFor({ numbered: now - NUMBERED_MS + 1 });
-  assert.equal((await recent.open(now)).status, 200);
-  assert.equal(recent.asked.includes("projectIds"), false, "a look an hour has not passed since");
-  forgetProjectListFills();
-  // The look never ends here: an answer that waited for it would hang.
-  const old = lookFor({ numbered: now - NUMBERED_MS });
-  const answer = await Promise.race([old.open(now), new Promise((resolve) => setTimeout(() => resolve(null), 2_000))]);
-  assert.equal(answer?.status, 200, "the List waited for the look");
-  assert.equal(old.deferred.length, 1);
-  old.release();
-  await old.deferred[0];
-  assert.equal(old.asked.filter((each) => each === "projectIds").length, 1);
+    } };
+    const store = {
+      objectReading: { client, home: "object", behind: false, scope: "private", names: [], workspaceId: "w1" },
+      actor: { workspaceId: "w1" }, objectFacts: client.facts,
+      get: RULES_STORE(() => null), defer: () => calls.push("defer"),
+    };
+    const session = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: [] };
+    const response = await handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST" }), store, session);
+    assert.equal(response.status, status);
+    assert.deepEqual(calls, answer.numbered ? ["projectList", "props"] : ["projectList"]);
+  }
 });
 
 test("the object says when every project was last found numbered, and says nothing while one is not", { skip }, async () => {
@@ -432,7 +406,6 @@ test("the object says when every project was last found numbered, and says nothi
 });
 
 test("the projects' facts are asked together, not one hundred after another", async () => {
-  forgetProjectListFills();
   let inFlight = 0;
   let most = 0;
   const projects = Array.from({ length: 450 }, (_, n) => ({ path: `projects/p${String(n).padStart(3, "0")}/about.md`, id: `W-${n + 1}` }));
@@ -451,4 +424,37 @@ test("the projects' facts are asked together, not one hundred after another", as
   const answer = await handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST", body: "{}" }), store, session, 2);
   assert.equal((await answer.json()).notes.length, 450);
   assert.equal(most, 5);
+});
+
+test("the declared workspace index and legacy project list serve the same authorized rows", { skip }, async t => {
+  // The fixture stores note data in SQLite and workspace settings in its bucket.
+  const settings = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const w = await world();
+  const body = { app: "projects", index: "workspace", version: 1 };
+  for (const role of ["owner", "member"]) {
+    if (role === "member") {
+      w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role, groups: [], at: 1 }]);
+      await workspaceClient(w.env, w.alice.pwid).access.reach.put([{ workspaceId: w.alice.pwid, slug: "alice", kind: "personal", role, groups: [], at: 1 }]);
+    }
+    const legacy = await ask(w, w.alice);
+    const response = await worker.fetch(new Request("https://gateway.test/@alice/files/index", {
+      method: "POST", headers: { authorization: "Bearer " + w.alice.token, "content-type": "application/json" }, body: JSON.stringify(body),
+    }), w.env, createWorkerCtx());
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { kind: "noteIndex", ...body, complete: true, notes: legacy.body.notes });
+    assert.equal(paths(legacy.body).includes("areas/secret.md"), role === "owner");
+  }
+  assert.equal(settings.mock.callCount(), 2);
+});
+
+test("a props batch must answer exactly the approved path set, with no repeats or omissions", async () => {
+  for (const paths of [[], ["areas/a.md", "areas/a.md"], ["areas/secret.md"]]) {
+    const client = { facts: async ask => ask.ask === "projectList" ?
+      { served: true, projects: [{ path: "areas/a.md" }] } : propsAnswer({ paths }) };
+    const store = { objectReading: { client, home: "object", scope: "team", names: [] }, get: RULES_STORE(() => null) };
+    const result = await handleProjectList(new Request("https://gateway.test/files/projects", { method: "POST" }),
+      store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
+    assert.ok(!result.ok);
+    assert.equal((await result.json()).notes, undefined);
+  }
 });

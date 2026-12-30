@@ -37,3 +37,5 @@ export * from "./interactions.js";
 export function createDataClient(send, options) {
   return dataClient(queryNotes, send, options);
 }
+
+export { createReadBudget, readNoteRows } from "./readNoteRows.js";

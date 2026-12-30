@@ -36,6 +36,8 @@ import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
+import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { projectWork, ProjectLimit } from "./projectWork.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -194,7 +196,9 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   }
 
   // A preview uses the same completeness rules as a repair, without updating the cache.
+  const work = projectWork(sql, objects);
   function preview(note) {
+    work.repair(note);
     const found = objects.get(note.key, {});
     if (!found?.body || found.etag !== note.etag) return null;
     const { whole, props } = derive(note, found);
@@ -203,6 +207,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
 
   /** Read one note's text and keep what it says. */
   function read(note, saved, repair) {
+    const projectRepair = saved === undefined && !repair ? work.repair(note) : null;
+    repair ??= projectRepair;
     const found = saved === undefined ? objects.get(note.key, {}) : saved;
     // Read repairs run outside a save transaction. If interrupted, a move
     // back to the former path must not make half-replaced links look current.
@@ -211,7 +217,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
       if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
     };
     const previous = repair ? oldLinks(note.key, repair.left + 1) : undefined;
-    if (repair && (repair.left -= previous.length) < 0) return;
+    if (repair && (repair.left -= previous.length) < 0) {
+      if (projectRepair) throw new ProjectLimit("retry_query");
+      return;
+    }
     if (found === null || found.body === undefined) {
       markStale();
       sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
@@ -221,7 +230,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     const { props, plain, links, json, whole } = derive(note, found);
     // Reserve the entire replacement before changing anything. The next
     // query can restart at this note without observing a partial repair.
-    if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) return;
+    if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) {
+      if (projectRepair) throw new ProjectLimit("retry_query");
+      return;
+    }
     markStale();
     const place = note.path && holdsRelativeLink(plain) ? note.path : null;
     const version = note.path ? found.etag : "";
@@ -294,11 +306,11 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
   // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = projectIndex({ sql, objects, read, unread, sheets, isProject });
+  const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work });
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
-  return {
+  return work.guard({
     queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: { sheets },
       uncached, repairLimit: 2 * LINK_ROWS,
     }),
@@ -323,7 +335,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, index, sheets, table, root: projectsRoot }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
@@ -380,10 +392,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      * `{ask: "props", paths}`: each named note the reader may see, with its props (`propsOf` as JSON) at the
      * version they were read at; a sealed note's props are `null`; a note with no facts is absent.
      */
-    props({ paths, folderListing = false }, sees) {
+    props({ paths, folderListing = false, projectList = false }, sees) {
       let remaining = 4 * 1024 * 1024;
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
+      let bytes = PROJECT_BYTES;
+      function append(row) {
+        if (projectList && (bytes -= projectSize(row) + 1) < 0) throw new ProjectLimit();
+        props.push(row);
+      }
       for (const path of asked) {
         const note = notes("AND r.path = ?", path).get(path);
         // Judged before it is read, so a path the reader may not see is never read.
@@ -399,12 +416,12 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
           if (facts === undefined) continue;
           const json = facts === null ? null : JSON.stringify(facts);
           if (json !== null && (remaining -= new TextEncoder().encode(json).length) < 0) continue;
-          props.push({ path, ...(note.noteId && facts !== null ? { noteId: note.noteId } : {}), version: note.etag, sealed: facts === null, props: json });
+          append({ path, ...(note.noteId && facts !== null ? { noteId: note.noteId } : {}), version: note.etag, sealed: facts === null, props: json });
           continue;
         }
         const row = all(sql.exec("SELECT props, sealed FROM ws_facts WHERE key = ?", note.key))[0];
         if (!row) continue;
-        props.push({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
+        append({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
       }
       return { served: true, props };
     },
@@ -501,7 +518,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      */
     jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
     folderSurvey: (_fields, _sees, folderSees) => folderSurvey(sql, folderSees),
-  };
+  });
 }
 
 /**

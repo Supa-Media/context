@@ -7,7 +7,7 @@ export function registerApps(apps) {
   const nested = new Map();
   const ids = new Set();
   const seen = new Set();
-  const plugins = apps.map(({ manifest, description, offMeans, bindings }) => {
+  const plugins = apps.flatMap(({ manifest, description, offMeans, bindings, installation }) => {
     if (ids.has(manifest.id)) throw new Error("Duplicate app " + manifest.id);
     ids.add(manifest.id);
     const names = manifest.actions.map(action => {
@@ -29,8 +29,12 @@ export function registerApps(apps) {
       }
       return name;
     });
-    return { id: manifest.id, name: manifest.name + " tools", version: manifest.version,
-      tools: names, description, surfaces: ["Connected assistants"], offMeans };
+    return [
+      { id: "app-" + manifest.id, name: manifest.name, version: manifest.version,
+        surfaces: ["Console", "Connected assistants"], ...installation },
+      { id: manifest.id, name: manifest.name + " tools", version: manifest.version,
+        tools: names, description, surfaces: ["Connected assistants"], offMeans },
+    ];
   });
   return {
     appPlugins: plugins,

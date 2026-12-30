@@ -190,6 +190,24 @@ SQLite reads and writes. HTTP 429 or MCP `query_budget_exceeded` /
 folder and refresh. Never fall back to listing everything or resending a save.
 See [cost reporting and limits](../../docs/decisions/observability/call-counts.md#sdk-database-budgets).
 
+### Read a complete folder within a budget
+
+Use `readNoteRows` with an authenticated page reader. Give each operation its own budget and reuse it across related reads in that operation.
+
+```ts
+import { createReadBudget, readNoteRows } from "@context/sdk/readNoteRows.js"
+import { queryNotes } from "@context/sdk/operations.js"
+
+const budget = createReadBudget({ attempts: 12, rows: 800, bytes: 1024 * 1024 })
+const rows = await readNoteRows(input => queryNotes.call(send, input), {
+  folder: "products", select: ["title", "price"], limit: 100,
+}, budget)
+```
+
+The defaults allow 64 page attempts, 2,000 returned rows and 3 MiB of UTF-8 JSON. Each operation can retry `retry_query` twice and restart once after `stale_cursor`. Failed attempts and discarded pages still count. A repeated cursor, invalid row, partial response or refusal rejects the whole read. Only a terminal page with `nextCursor: null` releases the rows. Callers that need just one page or an aggregate should continue using `queryNotes`.
+
+This budget counts SDK calls and decoded responses. Transport retries such as grant renewal and database work have their own limits. An operation combining two projections may raise the total row and byte limits to 4,000 rows and 6 MiB. The 64-attempt ceiling still applies.
+
 ### Read a Projects folder
 
 ```ts
@@ -204,7 +222,37 @@ Projects owns directory reads, lifecycle diagnosis and workflow rules. The older
 
 The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 
-The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+The helper reads up to 100 rows per page using the default operation budget. The controller shares the larger two-projection budget with a single workspace index read, counting every returned row before filtering. An individual project covered by the folder query needs no workspace index call. Only `incomplete_properties` permits replacing the folder result with a visibly partial index result. A refusal or budget error stops the read. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+
+### Workspace indexes and installed apps
+
+An app can declare a versioned workspace index in its manifest. The host
+registers a reviewed reader for that declaration. Notes cannot supply code
+or choose a SQL query. Projects uses the following SDK call.
+
+```js
+import { workspaceIndex } from "@context/sdk/workspaceIndex.js";
+import { projectsApp } from "@context/projects/manifest.js";
+
+const directory = workspaceIndex(projectsApp, "workspace");
+const notes = await directory.read(send);
+```
+
+The signed-in host supplies `send(path, request)` and returns `{ status, body }`.
+It posts the app ID, index ID and version to `/files/index`. One workspace
+settings read checks the app before discovery. The reader applies workspace
+visibility and [database budgets](../../docs/decisions/observability/call-counts.md).
+A complete snapshot fits in 2,000 rows and 3 MiB including the envelope.
+Treat refusal, overload, version mismatch and incomplete answers as errors.
+A null result means the host or workspace lacks this transport.
+
+Projects is bundled and on by default. Removing it hides the folder views,
+workspace index and declared MCP tools. It preserves files, settings, prior
+tool opt-outs and save-time integrity checks. Reinstall checks the saved
+schema and index versions. An incompatible version requires a migration
+before enablement. Opening a list never assigns IDs. An owner can explicitly
+run `project_ids` and continue with its returned cursor. See
+[project IDs](../../docs/decisions/app-and-console/project-ids.md).
 
 ## Edit a property
 

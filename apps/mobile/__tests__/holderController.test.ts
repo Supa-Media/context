@@ -4,6 +4,8 @@ import { expect, jest, test } from "@jest/globals";
 import { act, createElement, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import type { NotePage } from "@context/sdk";
+import { ConsoleDataProvider } from "../features/console/ConsoleDataContext";
+import type { ConsoleData } from "../features/console/types";
 import { ControllerPanel } from "../features/console/files/folderPage/projects/ControllerPanel";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 import { ORG_HOME } from "../features/console/orgApp/orgAddress";
@@ -231,4 +233,32 @@ test("expanding the last batch retains keyboard focus and lets readers collapse 
   expect(control.textContent).toContain("Show fewer");
   await press(control);
   expect(control.textContent).toContain("Show more");
+});
+
+test("an uninstalled Projects app opens no controller even for a selected project", async () => {
+  const source = projects();
+  const value = { contextPlugins: { state: "ready", plugins: [{ id: "context-app-projects", enabled: false }] } } as ConsoleData;
+  const children = createElement(ControllerPanel, { source, project: "projects/item-0/about.md" });
+  const container = await render(createElement(ConsoleDataProvider, { value, children }));
+  expect(source.queryNotes).not.toHaveBeenCalled();
+  expect(container.textContent).toBe("");
+});
+
+test("a continuously changing controller can request only one immediate follow-up", async () => {
+  let signal = () => {};
+  const latest = await projects().queryNotes();
+  let calls = 0;
+  const source = {
+    ...projects(),
+    queryNotes: async () => {
+      if (++calls < 5) signal();
+      return latest;
+    },
+    subscribe: (listener: () => void) => {
+      signal = listener;
+      return () => {};
+    },
+  };
+  await render(createElement(ControllerPanel, { source, project: "projects/item-0/about.md" }));
+  expect(calls).toBe(2);
 });

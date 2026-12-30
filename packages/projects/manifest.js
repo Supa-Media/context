@@ -10,6 +10,8 @@ export const projectsApp = defineApp({
   schemaVersion: 1,
   permissions: ["notes.read", "notes.write"],
   indexes: [
+    // An installed index covers ID-bearing notes outside the Projects folder.
+    { id: "workspace", version: 1, fields: ["id"], scope: "workspace" },
     { id: "controller", version: 1, fields: select },
     { id: "list", version: 1, fields: listFields },
   ],

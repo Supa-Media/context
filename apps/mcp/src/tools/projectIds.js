@@ -17,7 +17,8 @@
  * touched.
  */
 
-import { fillProjectIdsPage, projectRootsOf } from "../projects/projectIds.js";
+import { validAfter } from "../projects/pass.js";
+import { fillProjectIdsPage } from "../projects/projectIds.js";
 import { fillLifecyclesPage } from "../projects/lifecycleOnCreate.js";
 import { projectIdIn, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { setNoteProperty } from "../lists/setProperty.js";
@@ -48,7 +49,10 @@ async function giveOneId(store, scope, rules, overrides, raw) {
     const set = setNoteProperty(opened.body, PROJECT_ID_KEY, ASKING);
     if ("error" in set) return toolError(`${path}: ${set.error}. Fix that note's front matter, then try again.`);
     const content = set.text.replace(new RegExp(`^${PROJECT_ID_KEY}: ${ASKING}$`, "m"), `${PROJECT_ID_KEY}:`);
-    const written = await toolWriteNote(store, scope, rules, overrides, { path, content, ...(opened.etag ? { expected_etag: opened.etag } : {}) });
+    const written = await toolWriteNote(store, scope, rules, overrides, { path, content, ...(opened.etag ? { expected_etag: opened.etag } : {}) }, {
+      requirePrepared: text => projectIdIn(text) !== null,
+      projectMaintenance: true,
+    });
     if (written.isError && textOf(written).startsWith("conflict") && attempt === 0) continue;
     if (written.isError) return toolError(`${path}: ${textOf(written)}`);
     const after = await openNote(store, scope, rules, overrides, path);
@@ -60,20 +64,34 @@ async function giveOneId(store, scope, rules, overrides, raw) {
   return toolError(`${path} kept changing, so no id was given. Wait a moment, then try again.`);
 }
 
+function refused(error) {
+  if (error === "stale_cursor") return toolError("Project order changed or the continuation is invalid. Start again without after.");
+  if (error === "project_list_too_large") return toolError("Too many rows for a complete project pass. Number one note at a time with path.");
+  if (error === "query_budget_exceeded" || error === "retry_query") return toolError("Project work limit reached. Retry the same call in a minute.");
+  return toolError("Could not read all projects. Retry the same call later.");
+}
+
+function continuation(page, flags = {}) {
+  return page.after ? " More projects remain. Continue with project_ids " + JSON.stringify({ ...flags, after: page.after }) + "." : "";
+}
+
 export async function toolProjectIds(store, scope, args = {}, rules, overrides) {
   if (scope !== "private") return toolError(NOT_YOURS);
+  if (!validAfter(args?.after) || (args?.after !== undefined &&
+      (args.path !== undefined || (args.dry_run === true && args.lifecycles !== true)))) return refused("stale_cursor");
   if (args?.path !== undefined && (args.dry_run === true || args.lifecycles === true)) {
     return toolError("Not run: path numbers one note. Leave out path for a dry run or a lifecycle pass.");
   }
-  if (args?.lifecycles === true) return fillLifecycles(store, rules, overrides, args.dry_run === true);
+  if (args?.lifecycles === true) return fillLifecycles(store, rules, overrides, args.dry_run === true, args.after);
   if (args?.path !== undefined) return giveOneId(store, scope, rules, overrides, args.path);
   const dryRun = args?.dry_run === true;
   let page;
   try {
-    page = await fillProjectIdsPage(store, { dryRun, access: { scope, rules, overrides } });
+    page = await fillProjectIdsPage(store, { dryRun, after: args?.after, access: { scope, rules, overrides } });
   } catch {
     return toolError("Not finished: the pass could not run just now. Try again later; no id it gave is taken back.");
   }
+  if (page.error) return refused(page.error);
   if (!page.served) {
     return toolError("Not run: this context's notes have not moved into its workspace object yet, so its projects cannot be numbered here.");
   }
@@ -82,26 +100,31 @@ export async function toolProjectIds(store, scope, args = {}, rules, overrides) 
     return toolText(`${plural(page.total, "project")}: ${page.had} already have an id, ${page.left} would be numbered. Nothing was written.${dupes}`);
   }
   const range = page.numbered > 0 ? ` (${page.first} to ${page.last})` : "";
-  const done = `Numbered ${plural(page.numbered, "project")}${range}; ${page.had} already had an id, ${page.skipped} skipped, of ${page.total}.`;
+  const deferred = page.deferredLifecycle ? " Some lifecycle copies exceeded the pass budget. Check templates and run project_ids { lifecycles: true }." : "";
+  const done = `Numbered ${plural(page.numbered, "project")}${range}; ${page.had} already had an id, ${page.skipped} skipped, of ${page.total}.` + deferred;
+  if (page.after) return toolText(done + continuation(page) + dupes);
   if (page.left > 0 || page.skipped > 0) return toolText(`${done} ${page.left + page.skipped} still have none: call project_ids again.${dupes}`);
   return toolText(`${done} Every project has an id now.${dupes}`);
 }
 
 /** The lifecycle pass: every project with no `lifecycle.csv` of its own given the copy, or counted with `dryRun`. */
-async function fillLifecycles(store, rules, overrides, dryRun) {
+async function fillLifecycles(store, rules, overrides, dryRun, after) {
   let page;
   try {
-    page = await fillLifecyclesPage(store, { roots: await projectRootsOf(store), rules, overrides, dryRun });
+    page = await fillLifecyclesPage(store, { rules, overrides, dryRun, after });
   } catch {
     return toolError("Not finished: the lifecycle pass could not run just now. Try again later; no file it wrote is taken back.");
   }
+  if (page.error) return refused(page.error);
   if (!page.served) {
     return toolError("Not run: this context's notes have not moved into its workspace object yet, so its projects cannot be listed here.");
   }
   if (dryRun) {
-    return toolText(`${plural(page.total, "project")}: ${page.had} already have a lifecycle.csv, ${page.left} would get one. Nothing was written.`);
+    return toolText(`${plural(page.total, "project")}: ${page.had} already have a lifecycle.csv, ${page.left} would get one. Nothing was written.` + continuation(page, { lifecycles: true, dry_run: true }));
   }
   const done = `Wrote ${plural(page.written, "lifecycle.csv")}; ${page.had} already had one, ${page.skipped} skipped, of ${page.total}.`;
+  if (page.after) return toolText(done + continuation(page, { lifecycles: true }));
+  if (after) return toolText(done + " End of this pass. Run a dry run from the start to check remaining projects.");
   if (page.left > 0) return toolText(`${done} ${page.left} still to do: call project_ids { lifecycles: true } again.`);
   if (page.skipped > 0) return toolText(`${done} A skipped project has no lifecycle.csv above it to copy, or would be seen more widely than its note.`);
   return toolText(`${done} Every project has one now.`);

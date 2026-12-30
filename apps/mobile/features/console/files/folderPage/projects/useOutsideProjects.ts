@@ -8,10 +8,11 @@
  * row; where no row does, the wait of `AGAIN_AFTER` holds as before.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedBody, readBehindIndex, rememberedElsewhere } from "../pageCache";
-import { forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
+import { stopsProjectRead } from "./projectIndexFailure";
+import { clearIndexed, forgetIndexed, ownSheetOf, readingIndexed, rememberIndexed } from "./indexedLifecycles";
 
 /** The least time between two reads. */
 export const AGAIN_AFTER = 30_000;
@@ -31,13 +32,18 @@ export function useOutsideProjectsState(
   on: boolean,
 ): { readonly notes: readonly ListNote[]; readonly known: boolean } {
   const [notes, setNotes] = useState<readonly ListNote[]>(NONE);
-  const [answered, setAnswered] = useState<{ readonly load: unknown } | null>(null);
+  const [answered, setAnswered] = useState<{ load: unknown; source?: FolderListSource } | null>(null);
+  const active = useRef<FolderListSource | undefined>(undefined);
   const load = on ? source?.loadProjects : undefined;
   useEffect(() => {
     if (load === undefined) {
+      if (active.current) clearIndexed(active.current, false);
+      active.current = undefined;
+      setAnswered(null);
       setNotes(NONE);
       return;
     }
+    active.current = source;
     setNotes(NONE);
     let live = true;
     let last = 0;
@@ -45,10 +51,22 @@ export function useOutsideProjectsState(
     let going = false;
     // Some row draws from the index: a project it told whose sheet the page does not hold.
     let used = false;
-    const once = async (): Promise<void> => {
+    let delayed: ReturnType<typeof setTimeout> | undefined;
+    const once = async (followUp: boolean): Promise<void> => {
       last = Date.now();
       const at = changes;
-      const found = await load().catch(() => null);
+      let found: readonly ListNote[] | null = null;
+      try {
+        found = await load();
+      } catch (error) {
+        if (!live) return;
+        if (stopsProjectRead(error)) {
+          used = false;
+          if (source) clearIndexed(source, true);
+          rememberedElsewhere();
+          setNotes(NONE);
+        }
+      }
       if (!live) return;
       if (found !== null) {
         used = source !== undefined && found.some((note) => note.lifecycle !== undefined && cachedBody(source, ownSheetOf(note.path)) === undefined);
@@ -60,12 +78,22 @@ export function useOutsideProjectsState(
         }
         setNotes(found);
       }
-      setAnswered({ load });
-      if (at !== changes && used) await once();
+      setAnswered({ load, source });
+      if (at !== changes && used && found !== null) {
+        if (!followUp) return once(true);
+        // A busy workspace invalidated both snapshots. Coalesce the rest
+        // without turning each visible card into a separate sheet read.
+        if (source) clearIndexed(source, true);
+        rememberedElsewhere();
+        delayed = setTimeout(() => {
+          delayed = undefined;
+          read();
+        }, AGAIN_AFTER);
+      }
     };
     const read = () => {
       going = true;
-      const all = once().finally(() => {
+      const all = once(false).finally(() => {
         going = false;
       });
       if (source !== undefined) readingIndexed(source, all);
@@ -74,12 +102,14 @@ export function useOutsideProjectsState(
     const unsubscribe = source?.subscribe?.(() => {
       changes += 1;
       forgetIndexed(source);
-      if (!going && (used || Date.now() - last >= AGAIN_AFTER)) read();
+      if (!going && delayed === undefined && (used || Date.now() - last >= AGAIN_AFTER)) read();
     });
     return () => {
       live = false;
+      clearTimeout(delayed);
       unsubscribe?.();
     };
   }, [load, source]);
-  return { notes: answered?.load === load ? notes : NONE, known: load === undefined || answered?.load === load };
+  const current = answered?.load === load && answered?.source === source;
+  return { notes: load && current ? notes : NONE, known: load === undefined || current };
 }

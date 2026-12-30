@@ -36,7 +36,7 @@ export interface ContextPlugin {
 
 export type ContextPluginsView =
   | { state: "loading" }
-  | { state: "failed"; reason: string }
+  | { state: "failed"; reason: string; previous?: ContextPlugin[] }
   | {
       state: "ready";
       plugins: ContextPlugin[];
@@ -78,3 +78,11 @@ export function settingsErrorNote(error: string | null): string | null {
         ".context/plugins/enabled.json restores your choices.";
 }
 
+
+/** Standalone hosts omit the catalog. Live hosts wait for workspace settings. This is a presentation
+ * preference only. The host checks the target workspace again for each tool. */
+export function appInstalled(view: ContextPluginsView | undefined, id: string): boolean {
+  if (!view) return true;
+  const plugins = view.state === "ready" ? view.plugins : view.state === "failed" ? view.previous : undefined;
+  return !!plugins && plugins.find(plugin => plugin.id === "context-app-" + id)?.enabled !== false;
+}
