@@ -68,6 +68,12 @@ after a finger it does not, or the phone's keyboard would come up.
 
 Letting anyone resolve would put away answers their asker never saw: `commentAsks.test.mjs` and `askState.test.ts`.
 
+A tag reaches only people and bots of the note's own workspace, and the box says when it reaches nobody (Dev2, 2026-12-30:
+"how else will i know im mentioning the right person"). While a name is typed the `@` list says no one here is called that,
+once every member and bot card is known; a finished tag is judged by the comments door (`cantMention`), the same check that
+decides who is told, and the line under the box names it. It is said, not refused: `@2x` in a comment is not a person.
+`commentPopover.test.ts` and `mentionCast.test.ts`.
+
 ## Deleting is the one edit that removes
 
 Dev2 asked for a way to delete comments on 2026-09-29. A deleted comment's
