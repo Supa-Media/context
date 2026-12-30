@@ -240,7 +240,7 @@ describe("renderPreviewHtml: the tags crawlers actually read", () => {
       "Context — shared notes for you, your team and your AI",
     );
     expect(meta(html, "property", "og:description")[0]).toContain(
-      "Shared memory",
+      "Shared notes for you, your team and your AI tools",
     );
     expect(meta(html, "property", "og:url")).toEqual(["https://context.lc/"]);
   });
@@ -253,7 +253,7 @@ describe("renderPreviewHtml: the tags crawlers actually read", () => {
   });
 
   it("carries a plain description for crawlers that read no OG at all", () => {
-    expect(meta(html, "name", "description")[0]).toContain("Shared memory");
+    expect(meta(html, "name", "description")[0]).toContain("Shared notes for you, your team and your AI tools");
   });
 
   it("gives image URLs absolutely, with the dimensions crawlers want", () => {

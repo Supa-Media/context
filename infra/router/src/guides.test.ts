@@ -54,7 +54,7 @@ describe("the guides", () => {
       expect(html).toContain(`<meta name="description" content="${guide.description.replace(/'/g, "&#39;")}">`);
       expect(html).toContain(`<link rel="canonical" href="https://context.lc${guide.path}">`);
       const data = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!);
-      expect(data).toMatchObject({ "@type": "TechArticle", headline: guide.title, url: `https://context.lc${guide.path}` });
+      expect(data["@graph"][0]).toMatchObject({ "@type": "TechArticle", description: guide.description, headline: guide.title, url: `https://context.lc${guide.path}` });
       expect(html.match(/<h1>/g)).toHaveLength(1);
       expect(html).toContain(`<h1>${/^# (.+)/.exec(guide.markdown)![1]}</h1>`);
       expect(html).not.toMatch(/\*\*|```|\]\(/);

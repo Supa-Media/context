@@ -87,7 +87,9 @@ function topicSection(name: TopicName): string {
 }
 
 /** The four questions people ask first. They live here since the homepage's redesign. */
-const QUESTIONS = `### What is Context.LC?
+export const GUIDE_QUESTIONS = `## Questions
+
+### What is Context.LC?
 
 One place for notes, sheets and meetings that you share with other people. Record a meeting, write a note, keep a sheet, and pick who sees each one.
 
@@ -110,7 +112,7 @@ const TEX_DRAWS = `<picture><source media="(prefers-reduced-motion: reduce)" src
 /** `/guides`. */
 export function guidesFrontHtml(head: string): string {
   const names = Object.keys(TOPICS) as TopicName[];
-  const questions = markdownToHtml(QUESTIONS).replace(/<h3>[\s\S]*?(?=<h3>|$)/g, (block) => `<div>${block.trim()}</div>`);
+  const questions = markdownToHtml(GUIDE_QUESTIONS).replace(/<h2[\s\S]*?<\/h2>/, "").replace(/<h3>[\s\S]*?(?=<h3>|$)/g, (block) => `<div>${block.trim()}</div>`);
   return pageHtml({
     head,
     main: `<main class="wrap"><header class="top"><h1>Guides</h1><p>How to use Context, and get your AI tools reading the same notes.</p></header>
