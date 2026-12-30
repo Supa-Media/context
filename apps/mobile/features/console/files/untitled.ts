@@ -119,7 +119,7 @@ export function nextUntitledPath(path: string): string {
 
 /**
  * The document's own title — its first ATX heading — or `null`. The rule is
- * shared with the control plane's rename (`linkedHeading.ts`), which rewrites
+ * shared with the control plane's rename (`linkedHeading.cjs`), which rewrites
  * the heading as part of the move.
  */
 export { titleFor } from "@context/shared/src/linkedHeading.cjs";

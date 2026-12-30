@@ -18,6 +18,7 @@ import {
   READER_NAMES,
   effectiveVisibility,
   inOwnFolder,
+  narrowerVisibility,
   spliceRulesBlock,
   visibilityOf,
 } from "../privacy/engine.js";
@@ -116,6 +117,29 @@ function sawTeam(held, path, tier) {
 }
 
 /**
+ * The rules held once the object has moved `from` to `to` (`workspaceStore/moveWrites.js`): every rule of its own, and
+ * of what is under it, goes with it, and one that only had its folder's tier keeps that where it lands somewhere wider
+ * (`accessMove.js` `narrowForMoves`). Without this a moved private note reads as its new folder's `team` for the rest
+ * of the request, and what is recorded then stays recorded.
+ */
+function rulesAfterMove(held, { from, to, folder }) {
+  const under = (path) => path === from || path.startsWith(`${from}/`);
+  const at = (path) => (under(path) ? `${to}${path.slice(from.length)}` : path);
+  const before = parsedRules(held);
+  const was = effectiveVisibility(from, before.rules, before.overrides);
+  const folders = held.folders.map((rule) => ({ ...rule, prefix: at(rule.prefix) }));
+  const notes = held.notes.map((rule) => ({ ...rule, path: at(rule.path) }));
+  const own = folder ? held.folders.some((rule) => rule.prefix === from) : held.notes.some((rule) => rule.path === from);
+  const there = visibilityOf(to, folders.map((rule) => ({ prefix: rule.prefix, vis: rule.visibility })));
+  const carry = narrowerVisibility(was, there);
+  if (!own && carry !== there) {
+    if (folder) folders.push({ prefix: to, visibility: carry });
+    else notes.push({ path: to, visibility: carry });
+  }
+  return { ...held, folders, notes };
+}
+
+/**
  * The store with the access rules served from `authority`.
  *
  * @param {import("./index.js").ContextStore} store
@@ -188,7 +212,7 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   // Rows mode only: a row's tier goes through `setAccess`.
   Object.defineProperty(wrapped, "rowAccess", {
     enumerable: false,
-    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier) },
+    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier), moved: (move) => { held = rulesAfterMove(held, move); } },
   });
   // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
   Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: (path) => readOnlyAt(held, path) });

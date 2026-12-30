@@ -14,7 +14,6 @@ import { eligible, supported } from "@context/collaboration";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { retitled } from "../../../../packages/shared/src/linkedHeading.cjs";
 import { recordChange } from "../activity/record.js";
-import { isEncryptedNote } from "../encryption/format.js";
 import { byteSize } from "../notes/format.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { effectiveVisibility } from "../privacy/engine.js";
@@ -25,16 +24,27 @@ import { currentAfterConflict, replaceNoteText } from "../tools/notes/replaceInO
 import { announceCommittedToPresence } from "./presence.js";
 
 /**
+ * The note as it is, starting no editing history for one that has none: that was most of a never-opened note's rename
+ * (`followHeading.ts`, 2026-10-29), and a move that is then refused must have written nothing.
+ */
+async function noteAt(store, path) {
+  const view = typeof store.oneRead === "function" ? store.oneRead(store) : store;
+  const answer = typeof view.readInObject === "function" ? await view.readInObject(path).catch(() => null) : null;
+  if (answer?.miss === true) return null;
+  return answer?.collaboration ?? answer?.markdown ?? (await currentAfterConflict(store, path));
+}
+
+/**
  * The heading rewrite a rename asks for, worked out from the note as it is before the move: `{text, etag, was}`, or
- * null when the heading needs none, or the note is not one this may write. Read first so the write after the move is
- * conditional on the very text judged here: whatever is typed in between wins, and two writers never share the line.
- * What is read is used only once the object has judged the caller and made the move.
+ * null when the heading needs none, or the note is not one this may write (`eligible`: an encrypted note is not). Read
+ * first so the write after the move is conditional on the very text judged here: whatever is typed in between wins, and
+ * two writers never share the line. What is read is used only once the object has judged the caller and made the move.
  */
 export async function headingFor(store, from, to) {
   if (!isNotePath(from) || !isNotePath(to) || /^tex\//i.test(from) || /^tex\//i.test(to)) return null;
   if (inChatHome(store, from) || inChatHome(store, to) || !supported(store)) return null;
-  const note = await currentAfterConflict(store, from);
-  if (note === null || isEncryptedNote(note.text) || !eligible(from, note.text)) return null;
+  const note = await noteAt(store, from);
+  if (note === null || !eligible(from, note.text)) return null;
   const text = retitled(from, to, note.text);
   return text === null ? null : { text, etag: note.etag, was: note.text };
 }
@@ -47,10 +57,16 @@ export async function followMove(store, session, { from, to, files, heading }) {
     console.warn(JSON.stringify({ event: "app_move_follow_failed", step, error: String(error?.name ?? "Error"), code: error?.code ?? null }));
     return undefined;
   };
+  const teamSees = ({ rules, overrides }, paths) => paths.every((path) => effectiveVisibility(path, rules, overrides) === "team");
+  const before = await loadPrivacyState(store).catch(() => null);
+  // Everything below judges the note at its new name, so the rules held go with it first.
+  store.rowAccess?.moved({ from, to, folder: kind === "folder" });
   const state = await loadPrivacyState(store).catch(() => null);
-  const privacy = state === null || state.error ? null : { rules: state.rules, overrides: state.overrides };
+  const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
     action: kind === "note" ? "move_note" : "move_folder", kind, privacy, pairs: [{ from, to }], files,
+    // Members are told of a move only where they could see it at both ends, and everything in it.
+    details: { team_visible: privacy !== null && teamSees(before, [from, ...files.map((file) => file.from)]) && teamSees(state, [to, ...files.map((file) => file.to)]) },
   }).catch(failed("records"));
   if (heading === null || privacy === null) return undefined;
   return await rewriteHeading(store, session, to, heading, privacy).catch(failed("heading"));

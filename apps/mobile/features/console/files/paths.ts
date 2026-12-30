@@ -128,7 +128,7 @@ export function opensAsDocument(path: string): boolean {
  * word are a naming problem the person can see and fix; Rename, Move and the
  * palette all still spell the number out.
  */
-// The pattern itself lives in `linkedHeading.ts`, shared with the control plane.
+// The pattern itself lives in `linkedHeading.cjs`, shared with the control plane.
 
 /**
  * `1-projects` → `projects`. **Display only** — see the sort-number pattern above, and
