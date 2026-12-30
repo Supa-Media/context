@@ -44,11 +44,11 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         }
         // Same action as the Mac menu. Only the local window can call device_request.
         let held = shell.clone();
-        shell
-            .app
-            .run_on_main_thread(move || crate::device::show(&held))
-            .map_err(|_| REFUSED)?;
-        return Ok(Value::Null);
+        let opened = crate::dialogs::on_main(&shell, move |_| {
+            std::future::ready(crate::device::try_show(&held).is_ok())
+        })
+        .await;
+        return (opened == Some(true)).then_some(Value::Null).ok_or(REFUSED);
     }
     if channel == context_desktop_bridge::channels::RECORDING_QUEUE
         && payload["id"]

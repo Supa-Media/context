@@ -6,7 +6,7 @@ import { getDesktopBridge } from "../../../packages/desktop-bridge/src/bridge.ts
 
 const preload = readFileSync(new URL("../app/src/preload.generated.js", import.meta.url), "utf8");
 
-function install({ platform = "macos", localWorkspaces = true, origin = "https://context.lc" } = {}) {
+function install({ fail = false, platform = "macos", localWorkspaces = true, origin = "https://context.lc" } = {}) {
   const calls = [];
   const window = {
     addEventListener() {},
@@ -14,6 +14,7 @@ function install({ platform = "macos", localWorkspaces = true, origin = "https:/
       transformCallback: () => 1,
       async invoke(command, args) {
         calls.push([command, structuredClone(args)]);
+        if (fail && args.channel === "context:open-local-workspaces") throw new Error("Window failed");
         return "ignored";
       },
     },
@@ -45,4 +46,9 @@ test("the opener requires the Mac shell, bundled assets and a trusted console", 
   assert.equal(install({ platform: "linux" }).desktop.openLocalWorkspaces, undefined);
   assert.equal(install({ localWorkspaces: false }).desktop.openLocalWorkspaces, undefined);
   assert.equal(install({ origin: "https://example.org" }).desktop, undefined);
+});
+
+test("the chooser can retry when the native window fails to open", async () => {
+  const { desktop } = install({ fail: true });
+  await assert.rejects(desktop.openLocalWorkspaces());
 });

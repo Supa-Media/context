@@ -25,14 +25,25 @@ pub fn install(shell: &Shell) -> tauri::Result<()> {
 }
 
 pub fn show(shell: &Arc<Shell>) {
+    if try_show(shell).is_err() {
+        dialogs::tell(
+            shell,
+            dialogs::Words {
+                title: "Couldn’t open local workspaces",
+                detail: "Restart Context and try again.",
+            },
+        );
+    }
+}
+
+pub fn try_show(shell: &Arc<Shell>) -> tauri::Result<()> {
     if let Some(window) = shell.app.get_webview_window(LABEL) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
+        window.unminimize()?;
+        window.show()?;
+        return window.set_focus();
     }
     let (x, y) = context_desktop_bridge::window::TRAFFIC_LIGHTS;
-    let opened = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::App("index.html".into()))
         .title("On this Mac")
         .inner_size(1100., 780.)
         .min_inner_size(940., 560.)
@@ -48,25 +59,16 @@ pub fn show(shell: &Arc<Shell>) {
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_permission_request(|_, _| PermissionResponse::Deny)
         .on_download(|_, _| false)
-        .build();
-    if let Ok(window) = opened {
-        let _ = crate::window::no_screen_capture(&window);
-        let held = shell.clone();
-        window.on_window_event(move |event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                finish(&held, Finish::Close);
-            }
-        });
-    } else {
-        dialogs::tell(
-            shell,
-            dialogs::Words {
-                title: "Couldn’t open local workspaces",
-                detail: "Restart Context and try again.",
-            },
-        );
-    }
+        .build()?;
+    let _ = crate::window::no_screen_capture(&window);
+    let held = shell.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            finish(&held, Finish::Close);
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
