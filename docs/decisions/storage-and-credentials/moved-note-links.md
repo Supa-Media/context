@@ -48,7 +48,11 @@ Now something does.
 8. **No reader learns where a private note went.** The repair judges it when it picks the link, and the object judges it
    again, by the rules it holds, at the save. So a note the control plane restores from the trash, which comes back
    private ([notes-by-id](./notes-by-id.md)), is not followed from a team note, whichever of the two moves, until its
-   owner opens it. Opened only after such a move, those links stay as they are (rule 1).
+   owner opens it. Opened only after such a move, those links stay as they are (rule 1). The visibility a target had
+   when the linking note moved is kept from the move log (and per suffix for notes carried in a moved folder), with
+   member-rule visibility changes recorded by rules version (`ws_rule_vis`): a target private at that move is never
+   followed by that link later, even after it opens or moves again, while a rule change before the move is judged as
+   it stood then.
 
 ## Limits
 

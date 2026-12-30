@@ -142,12 +142,10 @@ export function moveReplay(rows) {
           const hereVis = typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown";
           const hereRv = next.rv ?? null;
           if (accumulate) {
-            // Moves out of the trash are a return to a place, not a new private destination; other moves while private
-            // keep the link left alone even if the target is later opened and moves again (rule 8).
-            if (!under(next.from, TRASH)) {
-              if (poisonVis === null) { poisonVis = hereVis; poisonRv = hereRv; }
-              else poisonVis = poisonVis === "@#unknown" || hereVis === "@#unknown" ? "@#unknown" : narrowerVisibility(poisonVis, hereVis);
-            }
+            // Every move while private keeps the link left alone even if the target is later opened and moves again;
+            // a restore from the trash counts too (rule 8).
+            if (poisonVis === null) { poisonVis = hereVis; poisonRv = hereRv; }
+            else poisonVis = poisonVis === "@#unknown" || hereVis === "@#unknown" ? "@#unknown" : narrowerVisibility(poisonVis, hereVis);
             lastVis = hereVis;
             lastRv = hereRv;
           } else {
@@ -313,27 +311,28 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
         ? replay.moves(place, state.since)
         : [replay.lastMove(place, state.since)].filter((own) => own !== null);
       for (const own of ownMoves) {
-        if (own.rv === null || own.rv === undefined) continue;
-        const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || own.rv >= rulesVersion;
+        const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
+        if (ownRv === null) continue;
+        const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || ownRv >= rulesVersion;
         const early = meaningWithVis(replay, place, key, state, own.seq);
         let earlyVis = early.vis;
         let earlyRule = null;
         if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
-          earlyRule = ruleAt(early.means, own.rv);
+          earlyRule = ruleAt(early.means, ownRv);
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
             earlyVis = early.poison && earlyVis !== null ? narrowerVisibility(earlyVis, earlyRule.vis) : earlyRule.vis;
           }
         }
-        if (earlyRule === null && earlyVis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) earlyVis = null;
+        if (earlyRule === null && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
         if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
         if (own.seq === ownMoves[ownMoves.length - 1].seq) {
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
             vis = early.poison && vis !== null ? narrowerVisibility(vis, earlyRule.vis) : earlyRule.vis;
-          } else if (earlyRule === null && vis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
+          } else if (earlyRule === null && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
         }
       }
     }
-    if (means === now) return { since: tip };
+    if (means === now) return reaches(means, vis) ? { since: tip } : { mark: true };
     if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
     return { since: tip, to: means, ...(vis === null ? {} : { vis }) };
   };

@@ -224,12 +224,12 @@ describe("links follow a move by the log", () => {
         expect(w.textOf(at)).toBe(TEXT);
       });
 
-      test(`${what} moves after its owner opened it again: the links follow`, async () => {
-        const { w, k } = await restored();
+      test(`${what} moves after its owner opened it again: the links stay as they were (rule 8)`, async () => {
+        const { w } = await restored();
         await openToTeam(w);
         await w.move(from, to);
         await settle(w);
-        expect(w.opens(at)).toEqual([k, k]);
+        expect(w.textOf(at)).toBe(TEXT);
       });
 
       test(`${what} moves in a private folder: the links follow`, async () => {

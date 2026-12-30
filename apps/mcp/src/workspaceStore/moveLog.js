@@ -163,11 +163,11 @@ function destinationInfo(sql, to, held = memberRules(sql)) {
     let visMap = null;
     const kind = all(sql.exec("SELECT kind FROM ws_rows WHERE path = ? AND gone = 0 LIMIT 1", to))[0]?.kind;
     if (kind === "folder") {
-      const files = all(sql.exec(`SELECT r.path AS path FROM ws_rows r WHERE ${LIVE_NOTES_AT}`, to, to, to));
+      const files = all(sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND (path = ? OR (path >= ? || '/' AND path < ? || '0'))", to, to, to));
       for (const file of files) {
         if (typeof file.path !== "string" || file.path === to) continue;
         const child = effectiveVisibility(file.path, held.rules, held.overrides);
-        if (child === vis || narrowerVisibility(vis, child) !== child) continue;
+        if (child === vis || narrowerVisibility(vis, child) === vis) continue;
         visMap ??= {};
         visMap[file.path.slice(to.length + 1)] = child;
       }
@@ -202,17 +202,20 @@ function seedRuleVis(sql) {
 }
 
 export function recordRuleVis(sql, oldRules, newRules) {
-  if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return;
+  if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return false;
   const rv = Number.isFinite(Number(newRules.accessVersion)) ? Number(newRules.accessVersion) : 0;
   const oldF = new Map((oldRules?.folders ?? []).map((f) => [f.prefix, f.visibility]));
   const newF = new Map(newRules.folders.map((f) => [f.prefix, f.visibility]));
   const oldN = new Map((oldRules?.notes ?? []).map((n) => [n.path, n.visibility]));
   const newN = new Map(newRules.notes.map((n) => [n.path, n.visibility]));
   const put = (kind, path, vis, active = 1) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis, active) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis, active = excluded.active", kind, path, rv, String(vis), active);
-  for (const [path, vis] of newF) if (oldF.get(path) !== vis) put("folder", path, vis);
+  let narrowed = false;
+  const narrower = (before, after) => before !== undefined && before !== after && narrowerVisibility(before, after) === after;
+  for (const [path, vis] of newF) if (oldF.get(path) !== vis) { if (narrower(oldF.get(path), vis)) narrowed = true; put("folder", path, vis); }
   for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, "private", 0);
-  for (const [path, vis] of newN) if (oldN.get(path) !== vis) put("note", path, vis);
+  for (const [path, vis] of newN) if (oldN.get(path) !== vis) { if (narrower(oldN.get(path), vis)) narrowed = true; put("note", path, vis); }
   for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, "private", 0);
+  return narrowed;
 }
 
 /** What `path` was read by at rules version `rv` (latest active event at or before it), default private. */
@@ -480,10 +483,10 @@ export function markVisDirty(sql, beforeSeq, afterSeq) {
 }
 
 /** Refresh only the rows marked dirty with the member rules now held (never earlier moves), then forget them. */
-export function refreshDirtyVis(sql) {
+export function refreshDirtyVis(sql, apply = true) {
   if (!moveLogKept(sql)) return;
   const held = memberRules(sql);
-  if (held !== null) {
+  if (held !== null && apply) {
     // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
     for (const dirty of all(sql.exec("SELECT seq FROM ws_move_dirty"))) {
       const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];

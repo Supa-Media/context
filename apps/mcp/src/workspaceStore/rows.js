@@ -534,8 +534,9 @@ export function workspaceRows(sql) {
       const held = this.rules(audience);
       if (held !== null && held.accessVersion > rules.accessVersion) return { kept: false, accessVersion: held.accessVersion };
       setMeta(`rules:${audience}`, JSON.stringify(rules));
-      if (audience === "member") recordRuleVis(sql, held, rules);
-      return { kept: true, accessVersion: rules.accessVersion };
+      const answer = { kept: true, accessVersion: rules.accessVersion };
+      if (audience === "member") Object.defineProperty(answer, "narrowed", { value: recordRuleVis(sql, held, rules) === true, enumerable: false });
+      return answer;
     },
     rules(audience = "member") {
       if (!AUDIENCES.has(audience)) return null;
