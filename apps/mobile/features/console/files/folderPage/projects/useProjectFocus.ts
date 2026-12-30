@@ -1,6 +1,6 @@
 /**
  * Where the Projects page's Leads and Areas are: the places to choose from (`projectFocus.ts`), and the one being looked
- * at, remembered for this viewer so the page opens on the lead or area they last left it on (`viewMemory.ts`). A place
+ * at, remembered for this viewer so the page opens on the lead or area they last left it on (`viewPreferences.ts`). A place
  * that has emptied, or whose lead has left the chart, gives way to the one around it.
  */
 

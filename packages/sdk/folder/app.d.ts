@@ -1,7 +1,8 @@
 /**
- * What an app adds to a folder it has a job in. The host draws the page and calls these; it never imports the app. The host
- * makes the page's writes, except that a row's panel is lent the reader's own way to save a sheet (`SheetHost`). Three parts, because a host loads them at different times: what a read needs (`FolderAppReads`), what
- * other pages say of the app's items (`FolderAppItems`), and the folder page's views (`FolderAppViews`).
+ * What an app adds to a folder it has a job in. The host draws the page and calls these; it never imports the app. The
+ * host makes the page's writes, except that a row's panel is lent the reader's own way to save a sheet (`SheetHost`).
+ * Three parts, because a host loads them at different times: what a read needs (`FolderAppReads`), what other pages say
+ * of the app's items (`FolderAppItems`), and the folder page's views (`FolderAppViews`).
  *
  * With the app removed or switched off, the folder is its ordinary files.
  */
@@ -136,7 +137,7 @@ export interface FolderAppItems {
 /** The folder's page: its rows, the views beside the host's Board, and the app's part of a row's side panel. */
 export interface FolderAppViews<Page extends AppPage = AppPage, Places extends AppPlaces = AppPlaces> {
   readonly page: {
-    /** `on` for the app's own folder; the page's reads happen here and nowhere else. */
+    /** Reads what the page needs beyond its folder: the app's notes elsewhere, its data sheets and the org chart. `on` for the app's own folder; nothing is read here without it. */
     usePage(input: {
       readonly on: boolean;
       readonly source: FolderListSource | undefined;

@@ -1,6 +1,6 @@
 /**
  * The Projects List's grouping and filter for one folder, remembered per viewer
- * and workspace (`viewMemory.ts`). Held while the page is open; a folder it
+ * and workspace (`viewPreferences.ts`). Held while the page is open; a folder it
  * was not chosen for reads what was remembered for that folder. With no
  * workspace (a page with no host) nothing is remembered and it opens as the
  * default: grouped by rank, unfiltered.

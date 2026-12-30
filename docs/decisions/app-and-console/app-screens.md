@@ -15,7 +15,13 @@ look like the console.
   and Meetings screens were typechecked against the contract, and what both
   asked for was added. Dialogs, switches and notices are left for the first app
   that moves and needs them.
-- **Nothing in the contract names an app's fields, statuses or words.**
+- **Nothing in the controls' contract names an app's fields, statuses or words.**
+
+Copying the design system into the SDK was the other choice. It would have moved
+files about 1,200 others import, for the same screens.
+
+Reversing it puts console imports back in the app, and Context stops building
+without it. `sdkScreens.test.ts` holds the contract to what the host supplies.
 
 ## The console calls an app, never its files
 
@@ -40,8 +46,6 @@ before that folder goes.
   health and pull request lines. Reading notes, statuses, owners, faces and
   rows are what the Areas pages use too, and are in the SDK's contract.
 
-Copying the design system into the SDK was the other choice. It would have moved
-files about 1,200 others import, for the same screens.
-
-Reversing it puts console imports back in the app, and Context stops building
-without it. `sdkScreens.test.ts` holds the contract to what the host supplies.
+`appBoundary.test.ts` fails when a console file imports a Projects screen
+outside those three, or a Projects screen imports the console. Reversing it
+puts the forty names back, and no page can be replaced on its own.
