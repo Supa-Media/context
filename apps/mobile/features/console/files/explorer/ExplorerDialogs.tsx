@@ -180,12 +180,13 @@ export function ExplorerDialogs({
     case "newNoteWhere":
       return (
         <NewNoteWhere
+          make={dialog.make}
           folders={pickable}
           rootLabel={rootLabel}
           onCancel={onClose}
           onPick={(folder) => {
             onClose();
-            files.createUntitled(folder, "note");
+            files.createUntitled(folder, dialog.make ?? "note");
           }}
         />
       );

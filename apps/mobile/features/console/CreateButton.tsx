@@ -68,7 +68,7 @@ export function CreateButton({ makes }: { makes: Makes }) {
         aria-haspopup="menu"
         aria-expanded={at !== null}
         testID="console-create"
-        style={({ pressed }) => [styles.key, pressed && styles.pressed]}
+        style={(state) => [styles.key, ((state as { hovered?: boolean }).hovered === true || at !== null) && styles.lit, state.pressed && styles.pressed]}
       >
         <Icon name="plus" size={24} color={colors.accent} />
       </Pressable>
@@ -103,5 +103,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       borderColor: colors.lineStrong,
       boxShadow: shadows.floating,
     },
-    pressed: { transform: [{ scale: 0.94 }] },
+    lit: { backgroundColor: colors.surface3 },
+    pressed: { opacity: 0.82 },
   });

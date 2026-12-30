@@ -27,30 +27,37 @@ afterEach(() => {
   mockShown = false;
 });
 
-const dataFor = (canEdit: boolean) =>
+interface Props {
+  canEdit: boolean;
+  record: boolean;
+  /** Home of a workspace somebody else owns, whose Inbox is not shared. */
+  privateHome?: boolean;
+}
+
+const dataFor = ({ canEdit, privateHome = false }: Props) =>
   ({
-    contexts: [{ id: "w1", role: "owner" }],
+    contexts: [{ id: "w1", role: privateHome ? "editor" : "owner" }],
     selectedContextId: "w1",
     files: {
       canEdit,
-      selectedPath: "projects",
-      listings: { "": { path: "", folderDefault: "team", entries: [{ kind: "folder", path: "projects", name: "projects", visibility: "team" }] } },
+      selectedPath: privateHome ? null : "projects",
+      listings: { "": { path: "", folderDefault: privateHome ? "private" : "team", entries: [{ kind: "folder", path: "projects", name: "projects", visibility: "team" }] } },
       editor: { path: null, status: "clean" },
       createUntitled: (folder: string, kind: string) => void made.push(`${kind} in ${folder}`),
       ensureListing: () => {},
     },
   }) as unknown as ConsoleData;
 
-function Corner({ canEdit, record }: { canEdit: boolean; record: boolean }) {
+function Corner(props: Props) {
   const makes: Makes = useMakes({
-    data: dataFor(canEdit),
-    setBarDialog: (dialog) => void made.push(`asks ${(dialog as { kind: string }).kind}`),
-    onRecord: record ? () => void made.push("meeting") : null,
+    data: dataFor(props),
+    setBarDialog: (dialog) => void made.push(`asks ${Object.values(dialog as object).filter(Boolean).join(" ")}`),
+    onRecord: props.record ? () => void made.push("meeting") : null,
   });
   return createElement(CreateButton, { makes });
 }
 
-function mount(props: { canEdit: boolean; record: boolean }) {
+function mount(props: Props) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   act(() => root.render(createElement(Corner, props)));
@@ -89,4 +96,13 @@ test("it stands down on the page a meeting is being recorded on, where the recor
   mockShown = true;
   mount({ canEdit: true, record: true });
   expect(find("console-create")).toBeNull();
+});
+
+test("where the Inbox is somebody else's, a table and a drawing ask where, as a note does", () => {
+  mount({ canEdit: true, record: true, privateHome: true });
+  for (const id of ["note", "csv", "drawing"]) {
+    press("console-create");
+    press(`create-${id}`);
+  }
+  expect(made).toEqual(["asks newNoteWhere", "asks newNoteWhere sheet", "asks newNoteWhere drawing"]);
 });

@@ -42,14 +42,17 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
     photo.current = { target: stored.target, not: latest.current.editor.path, until: Date.now() + NOTE_MS };
     latest.current.createUntitled(into, "note");
   };
+  const make = (kind: "sheet" | "drawing") => () => (folder === null ? setBarDialog({ kind: "newNoteWhere", make: kind }) : files.createUntitled(folder, kind));
   return {
     ...(files.canEdit
       ? {
           note: { onPress: () => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" })), ...(folder === null ? {} : { onIntent: () => files.ensureListing(folder) }) },
+          csv: make("sheet"),
+          drawing: make("drawing"),
           folder: () => setBarDialog({ kind: "newFolder", folder: "" }),
         }
       : {}),
     ...(onRecord === null ? {} : { record: onRecord }),
-    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder), csv: () => files.createUntitled(folder, "sheet"), drawing: () => files.createUntitled(folder, "drawing") } : {}),
+    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder) } : {}),
   };
 }
