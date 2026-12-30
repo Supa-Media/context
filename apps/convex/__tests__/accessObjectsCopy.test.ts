@@ -380,3 +380,23 @@ describe("objectRefusal: the object decides only after a clean, fresh, complete 
     expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS, tables: all(true) } }, "workspace", NOW_MS)).toBe("PARITY_DIFFERS");
   });
 });
+
+test("renewal counts require agreeing homes, a stable listing and matching targets", async () => {
+  const row = { grantId: "example", workspaceId: "workspace", clientId: "ordinary", scopes: ["read"], expiresAt: 9, status: "active" };
+  const table = {
+    ...fakeDoor().door.table("connections"),
+    list: async () => ({ rows: [{ ...row, status: "revoked" }], next: null }),
+    digest: vi.fn().mockResolvedValue({ count: 1, sha: "stable" }),
+  };
+  const authority = { decider: async () => "object" as const, check: async () => ({ home: "object" as const, helpers: 1 }) };
+  const result = await explainConnections(table, [row], 1, 10, authority);
+  expect(result).toMatchObject({ confirmedObjectRevocation: 1, activeHelpers: 1, authorityUnknown: 0 });
+  expect(JSON.stringify(result)).not.toContain(row.grantId);
+  const dual = { decider: async () => "convex" as const, check: async () => ({ home: "dual" as const, helpers: 0 }) };
+  expect(await explainConnections(table, [row], 1, 10, dual)).toMatchObject({ convexAuthorityCouldRefresh: 1, authorityUnknown: 0 });
+  expect((await explainConnections(table, [row], 1, 10, { ...dual, check: authority.check })).authorityUnknown).toBe(1);
+  expect((await explainConnections(table, [{ ...row, workspaceId: "moved" }], 1, 10, authority)).authorityUnknown).toBe(1);
+  table.digest.mockResolvedValueOnce({ count: 1, sha: "changing" });
+  expect((await explainConnections(table, [row], 1, 10, authority)).authorityUnknown).toBe(1);
+  expect((await explainConnections(table, [row], 1, 10, { ...authority, decider: async () => null })).authorityUnknown).toBe(1);
+});

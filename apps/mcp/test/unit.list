@@ -922,6 +922,7 @@ test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
+test/botSpendMessages.test.mjs
 test/helperCache.test.mjs
 test/helperCacheResume.test.mjs
 test/botsTotalGuard.test.mjs
@@ -957,3 +958,4 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
+test/mirrorRecovery.test.mjs

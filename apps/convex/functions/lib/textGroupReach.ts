@@ -40,7 +40,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
-import { grantedNamesFor } from "./grantedNames";
+import { grantedNamesFor, roomGrants } from "./grantedNames";
 import { guestViewOf } from "./grants/outsider";
 import { accessRowsOf } from "./nodes/accessRows";
 import { editNameFor, viewNameFor, type AccessRow } from "./nodes/rowAccess";
@@ -165,23 +165,30 @@ export function ownerRoomNames(own: readonly string[], rows: readonly AccessRow[
 }
 
 /** `people` with each owner's names widened by `ownerRoomNames`; unchanged when everyone is an owner or nobody is. */
-async function withOwnerNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, people: RoomPerson[]): Promise<RoomPerson[]> {
+async function withOwnerNames(people: RoomPerson[], readRows: () => ReturnType<typeof accessRowsOf>): Promise<RoomPerson[]> {
   const others = people.filter((person) => person.tier === "team").map((person) => person.grantedNames);
   if (others.length === 0 || others.length === people.length) return people;
-  const rows = await accessRowsOf(ctx, workspaceId);
+  const rows = await readRows();
   return people.map((person) => (person.tier === "private" ? { ...person, grantedNames: ownerRoomNames(person.grantedNames, rows, others) } : person));
 }
 
 /** Each of `who` as they stand in shared `workspace` now (rule A), or null when any of them is not a live member. */
-async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: readonly Id<"users">[], names = true): Promise<RoomPerson[] | null> {
+async function roomOf(
+  ctx: QueryCtx,
+  workspace: Doc<"workspaces">,
+  who: readonly Id<"users">[],
+  held: ReadonlyMap<Id<"users">, Doc<"workspaceMembers">>,
+  names: boolean,
+): Promise<RoomPerson[] | null> {
+  const grants = roomGrants(ctx, workspace._id);
   const people: RoomPerson[] = [];
   for (const userId of who) {
-    const membership = await getMembership(ctx, workspace._id, userId);
+    const membership = held.get(userId) ?? await getMembership(ctx, workspace._id, userId);
     if (membership === null) return null;
     const role = membership.role as WorkspaceRole;
-    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, userId) : [] });
+    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: names ? await grants.namesFor(userId, membership) : [] });
   }
-  return names ? await withOwnerNames(ctx, workspace._id, people) : people;
+  return names ? await withOwnerNames(people, grants.rows) : people;
 }
 
 /**
@@ -204,7 +211,7 @@ async function personalRoomOf(
     const view = names ? await guestViewOf(ctx, userId, workspace._id) : null;
     people.push({ userId, role: "member", tier: "team", grantedNames: (view?.names ?? []).map((name) => (name.startsWith("@") ? name.slice(1) : name)) });
   }
-  return names ? await withOwnerNames(ctx, workspace._id, people) : people;
+  return names ? await withOwnerNames(people, () => accessRowsOf(ctx, workspace._id)) : people;
 }
 
 /** `roomRoles` and `askerRole` for a shared row's people (display names only). */
@@ -403,19 +410,22 @@ export async function liveReach(
     }
     if (!mayBeInReach(workspace, pin)) continue;
     let role: WorkspaceRole | null = null;
+    // The room can also include people outside the grant. Only those need another lookup.
+    const held = new Map<Id<"users">, Doc<"workspaceMembers">>();
     for (const userId of who) {
       const membership = await getMembership(ctx, id, userId);
       if (membership === null) {
         role = null;
         break;
       }
+      held.set(userId, membership);
       role = role === null ? (membership.role as WorkspaceRole) : lowest(role, membership.role as WorkspaceRole);
     }
     if (role === null) continue;
     // Rule A (on by default; `off` is the kill-switch): carry each person's own standing so the gateway checks the note for every one of them.
     // Someone in the chat who is not a member here leaves the row on today's rule (team tier, no names).
     if (ruleA) {
-      const people = await roomOf(ctx, workspace, chat.people, roomNames);
+      const people = await roomOf(ctx, workspace, chat.people, held, roomNames);
       if (people !== null) {
         rows.push({ workspace, role, people, ...(await rolesOf(ctx, people, sponsor)) });
         continue;

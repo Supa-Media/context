@@ -11,6 +11,7 @@ import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
 import { displayName } from "../paths";
+import { splitForEditing } from "../frontmatter";
 import { withoutVisibility } from "./Properties";
 import { StarterLinePlacement } from "./StarterLinePlacement";
 import { StarterAskPlacement } from "./StarterAskPlacement";
@@ -465,6 +466,7 @@ export function noteDocument(view: NoteView) {
             way while you read, there the moment you go to it.
           */
           value={bodyOnly ? body : state.draft}
+          savedText={bodyOnly ? splitForEditing(state.baseline).body : state.baseline}
           editable={editable}
           typingSoon={typingSoon}
           presence={presence}
