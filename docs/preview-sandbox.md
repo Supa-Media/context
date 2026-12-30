@@ -1,5 +1,14 @@
 # The preview sandbox: what is real, what is mocked, what is planned
 
+**Hosted PR previews are retired.** Build, deploy and sign-in workflows are disabled.
+The legacy gateway still requires Convex for application data. Keep it offline until
+an isolated Cloudflare sandbox can run with synthetic fixtures and no sign-in.
+Never point a preview at production. Preview cleanup remains active. Its manual
+`batch` input permanently removes the listed PR environments and storage, even
+for open PRs. Use only the approved numbers from the latest sweep.
+
+## Historical setup
+
 Every pull request from a branch in this repository gets its own live copy of
 Context, in two halves: `.github/workflows/preview-build.yml` builds the branch
 with no secret, and `.github/workflows/deploy-preview.yml` deploys that build
@@ -194,7 +203,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Five personas, their workspaces, memberships and 41 fixture notes, in managed buckets of their own | The seed, every preview |
 | Usage source (`USAGE_WORKSPACE`) enabled for preview QA against the seeded fixture workspace `lumio` (alpha owner, fixture data only), never production's `supa`; production and staging keep their own config | `[env.preview.vars]` in `apps/mcp/wrangler.toml` (preview-only; CTO ruling, 2026-12-29) |
 | Tex answering in the app's Tex chat | Checked on every preview |
-| A fresh sign-up's starter notes (What I'm working on, People, Ask Tex): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows them | `apps/convex/functions/lib/workspaces/starters.ts` |
+| A fresh sign-up's one starter note (Start here): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows it | `apps/convex/functions/lib/workspaces/starters.ts` |
 | Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request, and only when the description has a `Tex ref:` line. Each such run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails. The wait is `scripts/tex-run.mjs`: conditional reads every 20 seconds, so an unchanged run costs no rate limit, and a GitHub rate limit is waited out; if it outlasts the ten-minute wait the run cancels itself and its report says pending, never failed, so re-run it once the limit resets; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
 | Tex's setup (`ai/production/`, `ai/agents/`) in the `context-lc` pin, copied from production once, when the pin has none. Label the pull request `refresh-tex-setup` to copy it again on each deploy after production's setup changed | `.github/workflows/deploy-preview.yml` ("Give the preview's pin Tex's setup"), `packages/sandbox/src/seed.mjs` `writeSetupNotes` |
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |

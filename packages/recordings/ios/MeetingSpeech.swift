@@ -36,7 +36,12 @@ enum MeetingSpeech {
 
   static func authorize(_ done: @escaping (Bool) -> Void) {
     guard available() else { done(false); return }
-    SFSpeechRecognizer.requestAuthorization { done($0 == .authorized) }
+    SFSpeechRecognizer.requestAuthorization { status in
+      #if os(macOS)
+      if status == .authorized { Voice.warm() }
+      #endif
+      done(status == .authorized)
+    }
   }
 
   private static let queue = DispatchQueue(label: "lc.context.meeting-speech", qos: .userInitiated)
@@ -45,6 +50,13 @@ enum MeetingSpeech {
     queue.async {
       guard SFSpeechRecognizer.authorizationStatus() == .authorized,
             let buffer = pcm(data) else { completion(nil); return }
+      #if os(macOS)
+      if buffer.format.sampleRate == 16000, let samples = buffer.floatChannelData?[0],
+         let text = Voice.decode(samples, Int(buffer.frameLength), preview: false) {
+        completion(text)
+        return
+      }
+      #endif
       #if compiler(>=6.2)
       if #available(iOS 26, macOS 26, *), let language = AppleModel.locale,
          let text = AppleModel.recognize(buffer, locale: language) {

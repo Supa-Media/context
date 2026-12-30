@@ -38,8 +38,10 @@ concurrency:
 permissions:
   contents: read
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   build:
+    if: ${{ false }}
     name: Build the branch with no secrets
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20

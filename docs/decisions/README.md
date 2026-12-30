@@ -471,6 +471,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 - [Search and answer engines are recognised by name, and only real pages are offered to them](./app-and-console/crawler-surface.md#search-and-answer-engines-are-recognised-by-name-and-only-real-pages-are-offered-to-them-2026-11-26) (2026-11-26)
 - [The MCP endpoint is on a page of its own, and in every description](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-and-in-every-description-2026-11-27) (2026-11-27)
+- [The plain public pages share one design](./app-and-console/crawler-surface.md#the-plain-public-pages-share-one-design-dev2-2026-12-29) (2026-12-29)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
 - [The Projects List is the approved mock's table](./app-and-console/projects-list.md#the-projects-list-is-the-approved-mocks-table-2026-12-06) (2026-12-06)
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)

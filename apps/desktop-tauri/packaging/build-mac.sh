@@ -49,4 +49,12 @@ else
 fi
 rm -rf "$app"
 ditto "$built" "$app"
+if [ "$arch" = arm64 ]; then
+  library="$(bash "$repo_root/packages/recordings/mac/build.sh")"
+  mkdir -p "$app/Contents/Frameworks"
+  cp "$library" "$app/Contents/Frameworks/libContextASR.dylib"
+  codesign --force --sign - "$app/Contents/Frameworks/libContextASR.dylib"
+  codesign --force --sign - "$app"
+  codesign --verify --deep --strict "$app"
+fi
 echo "Installed size: $(du -sk "$app" | cut -f1) KB"

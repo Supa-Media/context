@@ -49,6 +49,12 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         return Err(REFUSED);
     }
     let generation = shell.page.generation();
+    let preview = channel == context_desktop_bridge::channels::RECORDING_QUEUE
+        && payload["action"] == "preview";
+    let preview_id = payload["id"].as_str().unwrap_or_default().to_owned();
+    if preview && !shell.page.owns_capture(&generation, &preview_id) {
+        return Err(REFUSED);
+    }
     #[cfg(target_os = "macos")]
     if channel == "context:meeting-panel" {
         return crate::meeting_panel::update(&shell, payload).ok_or(REFUSED);
@@ -94,6 +100,9 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         .handle(&channel, payload)
         .await
         .map_err(|_| REFUSED)?;
+    if preview && (!same_owner() || !shell.page.owns_capture(&generation, &preview_id)) {
+        return Err(REFUSED);
+    }
     if channel == context_desktop_bridge::channels::STOP_CAPTURE
         && result["value"]["sessionId"]
             .as_str()

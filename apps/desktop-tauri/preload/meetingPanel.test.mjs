@@ -117,3 +117,30 @@ test("denied mic still forwards a scheduled join", () => {
   get("#open").onclick();
   assert.equal(events.at(-1).action, "settings");
 });
+
+test("meter follows actual capture and falls silent without fresh audio", () => {
+  const { get, render } = widget();
+  get("#action").style = { setProperty(key, value) { this[key] = value; } };
+  render({ key: "live:x", id: "x", level: 0.85 });
+  assert.equal(get("#action").style["--level"], "0.85");
+  render({ key: "live:x", id: "x", level: 0 });
+  assert.equal(get("#action").style["--level"], "0");
+  assert.doesNotMatch(html, /@keyframes beat/);
+});
+
+test("Tex keeps the question through a refresh until delivery is acknowledged", () => {
+  const { get, render } = widget();
+  const live = { key: "live:x", id: "x" };
+  render(live);
+  get("input").value = "What changed?";
+  get("form").onsubmit({ preventDefault() {} });
+  render({ ...live, busy: true, submission: "1", answer: "Asking Tex…" });
+  assert.equal(get("input").value, "What changed?");
+  render({ ...live, busy: true, submission: "1", accepted: "1" });
+  assert.equal(get("input").value, "");
+  render({ ...live, submission: "1", accepted: "1", answer: "Reply" });
+  get("input").value = "What changed?";
+  get("form").onsubmit({ preventDefault() {} });
+  render({ ...live, submission: "1", accepted: "1", answer: "Reply" });
+  assert.equal(get("input").value, "What changed?");
+});

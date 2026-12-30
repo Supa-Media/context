@@ -22,8 +22,7 @@ img{width:22px;filter:url(#ink)}.dark img{filter:url(#cream)}
 .wave{display:flex;align-items:center;justify-content:center;width:26px;height:22px;gap:2px;color:var(--accent)}
 i{width:2.5px;background:currentColor;border-radius:2px}
 .still i{height:3px!important;color:var(--mute)}
-@media(prefers-reduced-motion:no-preference){.wave:not(.still) i{animation:beat .72s infinite alternate ease-in-out}}
-@keyframes beat{to{transform:scaleY(.35)}}
+@media(prefers-reduced-motion:no-preference){.wave i{transition:height 90ms linear}}
 /* Closed: the mark, a grip and the sound. */
 .rail{flex:none;display:flex;flex-direction:column;align-items:center;width:44px;height:80px;padding:4px}
 .rail svg{width:18px;height:18px}
@@ -78,7 +77,7 @@ aside footer{justify-content:flex-end;margin-top:14px}
 // Stroke paths from the Context icon set. Only static icon markup uses innerHTML.
 const icons={"mic":"<path d=\"M33.5 31.9 C35.1 29.2 40.4 19.3 43.0 15.7 C45.7 12.1 46.3 10.2 49.3 10.3 C52.2 10.3 57.9 12.7 60.6 15.8 C63.3 19.0 65.3 24.2 65.3 29.3 C65.2 34.4 62.7 42.0 60.3 46.3 C57.9 50.5 54.8 54.6 50.8 54.7 C46.8 54.8 38.9 51.7 36.4 47.0 C33.9 42.3 35.9 29.8 35.8 26.3\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M17.0 41.9 C17.6 43.8 22.8 64.9 25.2 67.3 C27.6 69.8 47.4 76.3 50.6 76.3 C53.9 76.3 68.7 70.2 70.8 67.8 C72.9 65.3 79.5 44.3 80.2 42.5\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M51.4 76.4 C51.1 77.7 47.5 93.9 47.2 95.2\" stroke-width=\"10.5\" fill=\"none\"/>","pause":"<path d=\"M31.6 13.6 C31.6 18.7 31.8 80.0 31.8 85.1\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M64.2 13.9 C64.2 18.9 64.0 78.4 64.0 83.4\" stroke-width=\"10.5\" fill=\"none\"/>","play":"<path d=\"M23.7 17.2 C27.9 19.5 82.2 45.1 82.5 49.8 C82.8 54.4 31.7 85.1 27.8 82.6 C23.9 80.0 27.7 18.9 27.7 14.0\" stroke-width=\"10.5\" fill=\"none\"/>","clock":"<path d=\"M39.5 15.6 C42.1 15.7 50.9 15.9 55.2 16.6 C59.5 17.3 62.2 17.6 65.6 19.6 C68.9 21.6 72.4 24.6 75.2 28.4 C77.9 32.1 80.8 38.2 82.1 42.3 C83.3 46.4 82.8 49.6 82.8 52.9 C82.8 56.1 83.2 58.5 82.0 61.8 C80.8 65.1 78.7 69.8 75.4 72.7 C72.1 75.7 66.6 77.8 62.2 79.7 C57.9 81.6 52.8 84.0 49.4 84.1 C46.0 84.2 45.1 81.2 41.8 80.1 C38.5 79.1 33.1 80.0 29.7 77.9 C26.3 75.8 23.9 71.3 21.3 67.6 C18.8 64.0 14.7 60.7 14.2 56.2 C13.6 51.8 16.8 44.7 18.0 41.0 C19.3 37.2 19.6 36.9 21.5 33.6 C23.3 30.4 26.2 24.0 29.2 21.5 C32.1 19.0 35.0 19.6 39.0 18.7 C43.1 17.8 50.9 16.5 53.2 16.1\" stroke-width=\"12\"/><path d=\"M50.4 23.7 C50.4 25.5 50.1 45.1 51.2 47.7 C52.3 50.3 64.5 59.6 65.5 60.5\" stroke-width=\"12\"/>","close":"<path d=\"M21.1 22.6 C24.9 26.6 71.3 73.7 75.2 77.6\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M75.6 25.7 C71.7 29.3 25.3 73.2 21.4 76.9\" stroke-width=\"10.5\" fill=\"none\"/>"}
 const icon=n=>'<svg viewBox="0 0 100 100">'+icons[n]+'</svg>'
-const wave=still=>'<div class="wave'+(still?' still':'')+'">'+[7,14,20,11,6].map((h,i)=>'<i style="height:'+h+'px;animation-delay:-'+i*.31+'s"></i>').join('')+'</div>'
+const wave=still=>'<div class="wave'+(still?' still':'')+'">'+[5,12,18,10,4].map(h=>'<i style="height:calc(3px + '+h+'px * var(--level,0))"></i>').join('')+'</div>'
 const el = sel => document.querySelector(sel)
 const tray = el('.tray'), input = el('input'), action = el('#action'), mark = el('#mark'), pause = el('#pause')
 const rail = el('.rail'), help = el('aside'), line = el('.line')
@@ -107,7 +106,7 @@ for (const held of [rail, line]) {
     if (moved && e.detail) { e.preventDefault(); e.stopImmediatePropagation() }
   }, true)
 }
-let current, expanded = false, sent = false, warned = false
+let current, expanded = false, sent = false, warned = false, sequence = 0
 function post(detail) {
   if (current) window.webkit.messageHandlers.panel.postMessage({key:current.key,id:current.id,...detail})
 }
@@ -140,6 +139,12 @@ function explain(state) {
   help.hidden = false
   resize()
 }
+// How loud it is, from the recorder itself: the bars never move for anything else.
+function meter(value) {
+  if (!current?.id || current.paused) return
+  const level = String(Number.isFinite(value) ? Math.min(1,Math.max(0,value)) : 0)
+  for (const at of [action, el('#sound')]) if (at.style) at.style.setProperty('--level',level)
+}
 function render(state) {
   if (current?.key !== state.key) clearPanel()
   const changed = current?.paused !== state.paused || !current
@@ -155,6 +160,7 @@ function render(state) {
     el('#sound').innerHTML = wave(state.paused)
     el('#held').textContent = state.paused ? 'Paused' : ''
   }
+  if (changed || state.level != null) meter(state.level)
   if (!state.id) {
     if (!help.hidden) explain(state)
     return
@@ -172,8 +178,12 @@ function render(state) {
   el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
   el('p span').textContent = state.interim
   el('p').scrollTop = el('p').scrollHeight
-  if (sent && state.busy) { input.value = ''; sent = false }
-  if (!state.busy && state.answer) sent = false
+  if (sent && (state.submission === sent.id || state.submission === undefined)) {
+    if (state.accepted === sent.id || (state.submission === undefined && state.busy)) {
+      if (input.value.trim() === sent.text) input.value = ''
+      sent = false
+    } else if (!state.busy && state.answer) sent = false
+  }
   el('output').textContent = state.answer
   if (expanded) resize()
 }
@@ -193,8 +203,8 @@ el('#end').onclick = () => post({action:'stop'})
 el('form').onsubmit = event => {
   event.preventDefault()
   if (!input.value.trim() || sent || current.busy) return
-  sent = true
-  post({action:'ask',text:input.value.trim()})
+  sent = {id:String(++sequence),text:input.value.trim()}
+  post({action:'ask',text:sent.text,submission:sent.id})
 }
 document.onkeydown = e => {
   if (e.key === 'Escape') {

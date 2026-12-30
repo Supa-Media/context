@@ -34,10 +34,11 @@ concurrency:
   group: text-tex-handoff-preview-${{ inputs.pr }}
   cancel-in-progress: false
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   handoff:
     name: A web phone sign-up texts Tex from the handoff
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: ${{ false && (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     environment: preview
     timeout-minutes: 30

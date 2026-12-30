@@ -258,6 +258,21 @@ test("T5: production and staging configs carry no QA route, no GITHUB_STANDIN an
   }
 });
 
+test("T5: BOT_LEAVE_FULL_RUNS is on in production, off in staging and preview, and preview validation rejects it on", () => {
+  for (const [name, section] of [
+    ["production", runnerTemplate],
+    ["staging", runnerTemplate.env?.staging],
+    ["preview", runnerTemplate.env?.preview],
+  ]) {
+    assert.ok(section, `${name} section exists`);
+    assert.equal(section.vars?.BOT_LEAVE_FULL_RUNS, name === "production" ? "1" : "0", `${name} BOT_LEAVE_FULL_RUNS`);
+  }
+  assert.ok(BACKGROUND_VARS.includes("BOT_LEAVE_FULL_RUNS"));
+  const config = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true })).env.preview;
+  config.vars.BOT_LEAVE_FULL_RUNS = "1";
+  assert.ok(previewRunnerConfigProblems(config, { pr: 432, labelled: true }).some((problem) => problem.includes("BOT_LEAVE_FULL_RUNS")));
+});
+
 test("T5: the QA driver secret is allowlisted on preview Workers only, and the deploy script never prints it", () => {
   const guards = read("packages/sandbox/src/guards.mjs");
   assert.match(guards, /"QA_DRIVER_SECRET"/);
