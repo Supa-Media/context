@@ -17,7 +17,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHRASE_BONUS, TITLE_WEIGHT, evidenceBonus, fileStem, hasPhrase, queryTerms, titleCoverage, unmarked } from "../src/search/evidence.js";
+import { PHRASE_BONUS, TITLE_WEIGHT, evidenceBonus, hasPhrase, queryTerms, titleCoverage, unmarked } from "../src/search/evidence.js";
+import { noteName } from "../src/search/noteName.js";
 import { DEFAULT_RANKING } from "../src/search/ranking.js";
 
 test("terms are the query's words in lowercase, without the one- and two-letter ones, once each", () => {
@@ -45,10 +46,10 @@ test("short words are not terms: a query of them has no coverage and no phrase",
 });
 
 test("a note's name is its folder's and its file's, never the workspace's or a folder further up", () => {
-  assert.equal(fileStem("@x/plans/2027-plan.md"), "plans 2027-plan");
-  assert.equal(fileStem("notes/a.MD"), "notes a");
-  assert.equal(fileStem("@x/renewal.md"), "renewal");
-  assert.equal(fileStem("no-extension"), "no-extension");
+  assert.equal(noteName("@x/plans/2027-plan.md"), "plans 2027-plan");
+  assert.equal(noteName("notes/a.MD"), "notes a");
+  assert.equal(noteName("@x/renewal.md"), "renewal");
+  assert.equal(noteName("no-extension"), "no-extension");
   assert.equal(titleCoverage("company creed", { key: "policies/company/creed.md", title: "Creed for writing" }), 1);
   assert.equal(titleCoverage("workers", { key: "workers/comp/index.md", title: "Index" }), 0);
 });

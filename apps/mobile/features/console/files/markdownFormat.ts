@@ -48,10 +48,9 @@ export { MARKERS, type MarkerName } from "./markerToggle";
  * Bold, italic, strikethrough, an inline code span — the pair of markers around
  * the selection, on and off again.
  *
- * `changeByRange` rather than one dispatch per marker, because a document with
- * more than one cursor in it is an ordinary CodeMirror document and two
- * separate dispatches would apply the second against positions the first has
- * already moved.
+ * `changeByRange` rather than one dispatch per marker, so several carets are one
+ * press. The editor allows one selection; two that half cover formatting on one
+ * line are not planned for, because each may write the whole line again.
  *
  * ## Why the ranges have to agree
  *
