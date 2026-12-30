@@ -24,7 +24,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ResolvedWebsitePage } from "@context/shared";
-import { pageIcon } from "../features/app/homeScreen";
+import { pageIcon, watchConsoleManifest } from "../features/app/homeScreen";
 import { NoteBody } from "../features/share/NoteBody";
 import { parseNote } from "../features/share/markdown";
 import { WebsitePage, type WebsiteView } from "../features/site/website/WebsitePage";
@@ -75,6 +75,25 @@ const byTestId = (root: HTMLElement, id: string) => [...root.querySelectorAll<HT
 const click = (element: HTMLElement) => act(() => element.click());
 
 describe("a page", () => {
+  test("Back restores the console manifest when history catches up, and leaving removes it", async () => {
+    const previous = location.href;
+    history.replaceState(null, "", "/acme/sunday");
+    const stop = watchConsoleManifest(window, "/console");
+    const links = () => document.head.querySelectorAll('link[rel="manifest"]');
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(links()).toHaveLength(0);
+      history.replaceState(null, "", "/console");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(links()).toHaveLength(1);
+      expect(links()[0]?.getAttribute("href")).toBe("/manifest.webmanifest");
+    } finally {
+      stop();
+      history.replaceState(null, "", previous);
+    }
+    expect(links()).toHaveLength(0);
+  });
+
   test("only the current public page supplies a Home Screen picture", () => {
     const root = createRoot(document.createElement("div"));
     roots.push(() => act(() => { root.unmount(); }));

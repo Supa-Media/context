@@ -31,7 +31,7 @@ import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
 import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
-import { headLink, installsConsole } from "../features/app/homeScreen";
+import { watchConsoleManifest } from "../features/app/homeScreen";
 import { siteHostname } from "../features/site/host";
 
 /** Read once: a page does not change host. */
@@ -41,11 +41,7 @@ function ConsoleManifest() {
   // Subscribe to query-only changes too. The browser owns the exact address.
   const href = useUnstableGlobalHref();
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const { pathname: path, search, hash } = window.location;
-    if (installsConsole(href, path + search + hash)) {
-      return headLink(document, "manifest", "/manifest.webmanifest");
-    }
+    if (typeof document !== "undefined") return watchConsoleManifest(window, href);
   }, [href]);
   return null;
 }

@@ -10,6 +10,29 @@ export function installsConsole(route: string, address: string): boolean {
   return isRoot(route) && isRoot(address);
 }
 
+/** Back can finish after the router updates. A push writes in a microtask. */
+export function watchConsoleManifest(win: Window, route: string) {
+  let remove: (() => void) | undefined;
+  const sync = () => {
+    const { pathname, search, hash } = win.location;
+    if (installsConsole(route, pathname + search + hash)) {
+      remove ??= headLink(win.document, "manifest", "/manifest.webmanifest");
+    } else {
+      remove?.();
+      remove = undefined;
+    }
+  };
+  const timer = win.setTimeout(sync, 0);
+  win.addEventListener("popstate", sync);
+  win.addEventListener("hashchange", sync);
+  return () => {
+    win.clearTimeout(timer);
+    win.removeEventListener("popstate", sync);
+    win.removeEventListener("hashchange", sync);
+    remove?.();
+  };
+}
+
 /** Use the public card endpoint, which checks the published page and version. */
 export function pageIcon(
   page: ResolvedWebsitePage | { kind: "off" },
