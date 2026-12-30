@@ -222,7 +222,6 @@ export async function handleNoteWrite(request, store, session) {
     result = await replace(store, path, { expectedEtag, text });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    if (code === "WRITE_BUDGET_EXCEEDED") return json({ error: "write_budget_exceeded", code }, 429);
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));

@@ -46,12 +46,7 @@ export type PropertyCondition = Scalar | {
   gt?: string | number; gte?: string | number; exists?: boolean; contains?: string;
 };
 export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
-export type NoteAggregate = { op: "count" } | { op: "sum" | "min" | "max" | "avg"; field: string };
-export type QueryApp = "projects" | "areas" | "bots" | "organization" | "mail" | "meetings" | "tex" | "calendar" | "tables";
 export type NoteQuery = {
-  app?: QueryApp;
-  linksTo?: string;
-  aggregate?: NoteAggregate;
   diagnose?: boolean;
   where?: Record<string, PropertyCondition>;
   sort?: Record<string, "asc" | "desc">;
@@ -66,7 +61,7 @@ export type NoteRow = {
   properties: Record<string, string | string[]>;
   diagnosis?: ProjectDiagnosis;
 };
-export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null; aggregate?: number | null };
+export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null };
 type NoteRequest = { folder: string; query: NoteQuery };
 type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;
 export const queryNotes: {
@@ -80,33 +75,9 @@ export const queryNotes: {
   call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
 };
 export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string, view?: "controller" | "list"): Promise<NoteRow[]>;
-export type NoteViewOptions = Omit<NoteQuery, "cursor">;
-export type SavedNoteView = { folder: string; query: NoteViewOptions };
-export type NoteView = { query(cursor?: string): Promise<NotePage>; toJSON(): SavedNoteView };
-export type NoteTable = {
-  query(options?: NoteQuery): Promise<NotePage>;
-  view(options?: NoteViewOptions): NoteView;
-  count(filter?: Pick<NoteQuery, "where" | "linksTo">): Promise<number>;
-  aggregate(spec: NoteAggregate, filter?: Pick<NoteQuery, "where" | "linksTo">): Promise<number | null>;
+export function createDataClient(send: NoteTransport): {
+  table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
 };
-export type NotePatch = { path: string; etag: string; changes: PropertyChanges };
-export type PatchResult = { content: readonly unknown[]; isError?: boolean; structuredContent?: { unchanged?: boolean } };
-export type DataChange = { type: "change"; paths: string[] | null } | { type: "patch"; path: string } | { type: "batch"; paths: string[] } | { type: "invalidate" };
-export type DataClient = {
-  table(folder: string): NoteTable;
-  view(definition: SavedNoteView): NoteView;
-  queryMany(inputs: readonly NoteQueryInput[]): Promise<NotePage[]>;
-  references(input: { path: string; folders: readonly string[]; limit?: number }): Promise<Array<{ folder: string; page: NotePage }>>;
-  patch(edit: NotePatch): Promise<PatchResult>;
-  patchMany(edits: readonly NotePatch[]): Promise<PromiseSettledResult<PatchResult>[]>;
-  changed(paths: readonly string[] | null): void;
-  invalidate(): void;
-  subscribe(listener: (change: DataChange) => void): () => void;
-};
-export function createDataClient(send: NoteTransport, options?: {
-  app?: QueryApp;
-  save?: (request: ReturnType<typeof propertyEdit.mcp>) => Promise<PatchResult>;
-}): DataClient;
 
 interface BotControl<Input, AgentInput = Input, Body = Record<string, string>> {
   readonly id: string;

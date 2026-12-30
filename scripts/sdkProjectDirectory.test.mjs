@@ -18,7 +18,7 @@ test("Projects uses the same narrow notes.query on each SDK and MCP page, includ
     sdk.push(body);
     return pages[sdk.length - 1];
   }, input), folder + "/");
-  const query = { app: "projects", where: {}, sort: {}, limit: 100, select, diagnose: true };
+  const query = { where: {}, sort: {}, limit: 100, select, diagnose: true };
   assert.deepEqual(sdk, [{ folder, query }, { folder, query: { ...query, cursor: next } }]);
   assert.deepEqual(rows, [direct, child]); // Shared front matter id does not collapse distinct notes.
   let index = 0;

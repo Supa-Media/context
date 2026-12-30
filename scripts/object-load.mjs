@@ -41,21 +41,11 @@ export function costQuery(stretch, object, by, minutes = 10) {
 export const routeQuery = (stretch) =>
   `SELECT blob2 AS route, blob3 AS client, SUM(_sample_interval) AS calls, quantileWeighted(0.95)(double2, _sample_interval) AS p95_ms FROM context_calls WHERE blob1 = 'in' AND ${within(stretch)} GROUP BY route, client ORDER BY calls DESC LIMIT ${TOP} FORMAT JSON`;
 
-// Aggregate signed-in Data API work across objects, including denied
-// attempts. Only the fixed labels written by workspaceStore/sdkBudget.js.
-export const sdkQuery = stretch =>
-  `SELECT blob5 AS app, blob6 AS action, blob3 AS surface,
-    SUM(_sample_interval) AS calls, SUM(if(blob4 = 'denied', _sample_interval, 0)) AS denied,
-    SUM(double2 * _sample_interval) AS rows_read, SUM(double3 * _sample_interval) AS rows_written,
-    SUM(double6 * _sample_interval) AS repeated, MAX(double5) AS max_runs
-   FROM context_calls WHERE blob1 = 'sdk' AND ${within(stretch)}
-   GROUP BY app, action, surface ORDER BY rows_written DESC, rows_read DESC LIMIT 100 FORMAT JSON`;
-
 const whole = (value) => (Number.isFinite(Number(value)) ? String(Math.round(Number(value))) : "-");
 const name = (value) => (typeof value === "string" && NAME.test(value) ? value : "other");
 const clock = (value) => /\d\d:\d\d/.exec(String(value))?.[0] ?? "-";
 
-export function report({ steps, byTime, byRows, routes, sdk = [] }) {
+export function report({ steps, byTime, byRows, routes }) {
   const costs = (row) => [row.calls, row.rows_read, row.rows_written, row.total_ms, row.p95_ms, row.slow].map(whole).join(" | ");
   const head = (first) => [`| ${first} | calls | rows read | rows written | total ms | p95 ms | over 1 s |`, `| ${first.replace(/[^|]+/g, " --- ")} | ---: | ---: | ---: | ---: | ---: | ---: |`];
   const ops = (rows) => rows.map((row) => `| ${name(row.op)} | ${name(row.caller)} | ${costs(row)} |`);
@@ -75,12 +65,6 @@ export function report({ steps, byTime, byRows, routes, sdk = [] }) {
     ...head("op | caller"),
     ...ops(byRows),
     "",
-    "### SDK work across workspaces",
-    "",
-    "| app | operation | surface | attempts | denied | rows read | rows written | repeat pages | max runs of one statement |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ...sdk.map(r => `| ${[r.app, r.action, r.surface].map(name).join(" | ")} | ${[r.calls, r.denied, r.rows_read, r.rows_written, r.repeated, r.max_runs].map(whole).join(" | ")} |`),
-    "",
     "### The gateway's requests, every workspace",
     "",
     "| route | client | calls | p95 ms |",
@@ -99,8 +83,8 @@ async function main(env) {
   };
   const object = (await ask(busiestQuery(stretch)))[0]?.object;
   if (object === undefined) throw new Error("no object calls were recorded in that time");
-  const [steps, byTime, byRows, routes, sdk] = await Promise.all([...["step", "time", "rows"].map((by) => ask(costQuery(stretch, object, by, Number(env.STEP || 10)))), ask(routeQuery(stretch)), ask(sdkQuery(stretch))]);
-  const out = `${report({ steps, byTime, byRows, routes, sdk })}\n`;
+  const [steps, byTime, byRows, routes] = await Promise.all([...["step", "time", "rows"].map((by) => ask(costQuery(stretch, object, by, Number(env.STEP || 10)))), ask(routeQuery(stretch))]);
+  const out = `${report({ steps, byTime, byRows, routes })}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
 }

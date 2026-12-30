@@ -27,7 +27,7 @@ import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
  *    out a comment's anchor, so a part write can never lose a thread.
  */
 
-import { toolError, toolText } from "../results.js";
+import { toolError } from "../results.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { findSection, noteStructure } from "../../notes/sections.js";
@@ -92,9 +92,6 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
     ? propertyEdit.apply(before, args.properties.map(({ key, value }) => [key, value]))
     : args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
   if (built.error) return toolError(built.error);
-  if (built.text === before && args.properties !== undefined) {
-    return { ...toolText("nothing would change: the properties already match."), structuredContent: { unchanged: true } };
-  }
   if (built.text === before) return toolError("nothing would change: the note already says that. Nothing was written; read it again before you change it.");
   const commentsBefore = (before.match(COMMENT_ANCHOR) ?? []).length;
   if ((built.text.match(COMMENT_ANCHOR) ?? []).length < commentsBefore) {

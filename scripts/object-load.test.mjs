@@ -1,7 +1,7 @@
 /** `object-load.mjs`: the stretch it asks about, and that nothing but op names, routes and numbers can leave it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busiestQuery, costQuery, report, routeQuery, sdkQuery } from "./object-load.mjs";
+import { busiestQuery, costQuery, report, routeQuery } from "./object-load.mjs";
 
 const from = Date.parse("2026-12-23T03:40:00Z");
 const stretch = { from, to: from + 600_000 };
@@ -29,16 +29,4 @@ test("only names and numbers are printed, and the object is never named", () => 
   assert.match(out, /^\| other \| other \| - \| 3400 /m);
   assert.match(out, /^\| files \| browser \| 7 \| 20 \|$/m);
   assert.doesNotMatch(out, /secret|someone|a1a1|<b>/);
-});
-
-test("SDK report groups sampled costs without exposing query inputs", () => {
-  const sql = sdkQuery(stretch);
-  assert.match(sql, /blob1 = 'sdk'/);
-  assert.match(sql, /SUM\(double3 \* _sample_interval\) AS rows_written/);
-  assert.match(sql, /timestamp >= toDateTime/);
-  const sdk = [{ app: "projects", action: "query", surface: "app", calls: 45, denied: 1, rows_read: 321, rows_written: 12,
-    repeated: 3, max_runs: 8, object: OBJECT, folder: "private" }];
-  const out = report({ steps: [], byTime: [], byRows: [], routes: [], sdk });
-  assert.match(out, /projects \| query \| app \| 45 \| 1 \| 321 \| 12 \| 3 \| 8/);
-  assert.doesNotMatch(out, /private|a1a1/);
 });

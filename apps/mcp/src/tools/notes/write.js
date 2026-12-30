@@ -477,10 +477,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       // first only to name that generation was a second whole load per write.
       const replace = options.selectedPath ? replaceSelectedNote : replaceNoteText;
       collaborationResult = await phase(store, "write_collab", () =>
-        replace(store, path, { expectedEtag, onlyCurrent: true, text: content, ...(options.selectedPath ? { propertySurface: "mcp" } : {}) }),
+        replace(store, path, { expectedEtag, onlyCurrent: true, text: content }),
       );
     } catch (error) {
-      if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration

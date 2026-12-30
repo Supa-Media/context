@@ -111,18 +111,6 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
       if (request.name !== agent.family || routed.name !== agent.tool || routed.action !== agent.name ||
           routed.arguments?.[field]?.limit !== 3) throw Error("missing MCP mapping for " + id);
       if (typeof binding.call !== "function" || path !== FOLDER_NOTES_PATH) throw Error("missing implementation for " + id);
-      // These selectors share the folder query's route, grant and client.
-      // A new selector needs its own parity case before registration here.
-      for (const op of ["count", "sum", "min", "max", "avg"]) {
-        const entry = operation + ".aggregate." + op;
-        if (!current.has(entry)) throw Error("missing " + entry);
-        const aggregate = op === "count" ? { op } : { op, field: "price" };
-        const input = { folder: "products", aggregate };
-        const translated = translateFetch(binding.mcp(input).arguments);
-        if (translated.name !== agent.tool || translated.arguments?.[field]?.aggregate?.op !== op ||
-            binding.request(input).query.aggregate?.op !== op) throw Error("missing mapping for " + entry);
-        paired.add(entry);
-      }
     } else if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
       throw Error("missing MCP mapping for " + id);
     } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {

@@ -64,23 +64,6 @@ function cursorOf(raw) {
   return { ok: true, value: raw };
 }
 
-// Keep one raw folder level per workspace for a paged query. The trigger-backed
-// stamp includes the file sequence and random rollback mark. Rejudge every row
-// below on every request, including a hit. Never retain an unbounded listing.
-const levels = new WeakMap();
-function queryLevel(rows, prefix, stamp) {
-  const last = levels.get(rows);
-  if (last && last.prefix === prefix && last.stamp === stamp) return last.level;
-  const level = rows.filesWithin(prefix, 1, null, MANIFEST_PAGE_ENTRIES);
-  if (level === null) return null;
-  if (level.length <= 4096 && typeof stamp === "string" && stamp.length <= 8192 &&
-      level.reduce((n, row) => n + row.path.length + (row.noteId?.length ?? 0) +
-        (row.storageKey?.length ?? 0) + (row.etag?.length ?? 0), 0) <= 512 * 1024) {
-    levels.set(rows, { prefix, stamp, level });
-  }
-  return level;
-}
-
 /**
  * One page of the keys the reader may see under `fields.folder`: the whole subtree, or with `fields.depth` only the
  * levels a folder page draws (`withinDepth`), judged only for those, so a page of one folder never judges the rest.
@@ -89,7 +72,7 @@ function queryLevel(rows, prefix, stamp) {
  * those levels and every `about.md` below them (`orient/area.js` `seatEntries`).
  *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
- * @param {{folder?: string, cursor?: string, limit?: number, depth?: number, only?: string, queryStamp?: boolean}} fields
+ * @param {{folder?: string, cursor?: string, limit?: number, depth?: number, only?: string}} fields
  * @param {{clearance: {scope: "private"|"team", names: ReadonlySet<string>}|null, parsed: {rules: object[], overrides: Map<string, string>}|null, sees: (row: object|null) => boolean}} judge
  */
 export function manifestPage(rows, fields, judge) {
@@ -107,25 +90,16 @@ export function manifestPage(rows, fields, judge) {
   // With a depth, what is deeper is jumped over (`levelRows.js`): which rows are read turns on the paths alone, never
   // on who asks.
   const abouts = only === ONLY_ABOUTS ? rows.filesUnder(prefix, cursor.value, null, LISTED_ABOUTS) : [];
-  const stamp = fields.queryStamp === true ? rows.queryStamp(judge) : undefined;
-  let under;
-  if (depth === null) {
-    under = only === ONLY_ABOUTS ? abouts : rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
-  } else {
-    const level = stamp !== undefined && depth === 1 && cursor.value === null && only === null
-      ? queryLevel(rows, prefix, stamp)
-      : rows.filesWithin(prefix, depth, cursor.value);
-    under = level === null ? null : withAbouts(level, abouts, prefix, depth);
-  }
+  const under =
+    depth !== null ? withAbouts(rows.filesWithin(prefix, depth, cursor.value), abouts, prefix, depth) : only === ONLY_ABOUTS ? abouts : rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
-  if (under === null) return { served: true, error: "query_budget_exceeded" };
   const visible = under
     .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && judge.sees(row))
     .sort((a, b) => compareKeys(a.path, b.path));
   const page = visible.slice(0, limit);
   return {
     served: true,
-    ...(fields.queryStamp === true ? { stamp } : {}),
+    ...(fields.queryStamp === true ? { stamp: rows.queryStamp(judge) } : {}),
     entries: page.map((row) => ({
       path: row.path,
       ...(typeof row.etag === "string" && row.etag !== "" ? { etag: row.etag } : {}),

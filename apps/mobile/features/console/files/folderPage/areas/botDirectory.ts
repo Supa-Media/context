@@ -17,7 +17,7 @@ export async function directoryRows(query: Query, folder: string, select: readon
   const seen = new Set<string>();
   let cursor: string | null = null;
   do {
-    const page = await query({ folder, app: "bots", select, limit: 100, ...(cursor ? { cursor } : {}) });
+    const page = await query({ folder, select, limit: 100, ...(cursor ? { cursor } : {}) });
     if (!current()) throw new Error("Directory changed");
     for (const row of page.rows) {
       if (!row.noteId || seen.has(row.noteId) || !row.path.startsWith(folder + "/")) throw new Error("Invalid note page");
