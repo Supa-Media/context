@@ -260,7 +260,7 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
           glyphs.push({ kind: "gone", from: node.from, to: task.from });
           return;
         }
-        // Count the editable space in the step reserved for this marker.
+        // The glyph takes the space after the marker too, so the drawn bullet is exactly `LIST_STEP`.
         glyphs.push({
           kind: "bullet",
           from: node.from,
@@ -272,7 +272,7 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
       glyphs.push({
         kind: "task",
         from: node.from,
-        // The editable space after `[ ]` counts towards `TASK_STEP` too.
+        // Takes the space after `[ ]` as well, so the drawn box is `TASK_STEP` with its space.
         to: swallowTrailingSpace(state.doc, node.to),
         checked: isTicked(state.doc, node.from, node.to),
       });

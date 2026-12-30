@@ -12,7 +12,6 @@ import type { EditorView } from "@codemirror/view";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { writeClipboard } from "../../../design/clipboard";
 import { editorMenuItems, LINE_PREFIXES, type EditorMenuId } from "../editorMenu";
-import { clipboardRange } from "../writing/clipboard";
 import { MARKERS, toggleWrap } from "../markdownFormat";
 import { runCommand } from "../editorSetup";
 import { insertFolderList } from "../listBlock/insert";
@@ -226,7 +225,7 @@ export function runEditorMenuAction(
   if (current === null) return;
 
   if (id === "copy" || id === "cut") {
-    const { from, to } = clipboardRange(current.state, current.state.selection.main);
+    const { from, to } = current.state.selection.main;
     const text = current.state.sliceDoc(from, to);
     if (text !== "") {
       /*

@@ -619,16 +619,9 @@ export function decorationsFor(state: EditorState): DecorationSet {
   for (const { from, marker, lead } of indents) {
     if (marker > 0 && lead > 0) hides.push(hideMark.range(from, from + lead));
   }
-  // Leave the separator in normal text flow. Otherwise an empty item ends
-  // inside an inline-block number or beside a non-editable replacement.
-  function markerEnd(to: number) {
-    return state.doc.sliceString(to - 1, to) === " " ? to - 1 : to;
-  }
   for (const mark of orderedMarks(state, frontEnd)) {
-    const end = markerEnd(mark.to);
-    const width = end < mark.to ? `calc(${mark.width}px - var(--lp-list-space))` : `${mark.width}px`;
     styles.push(
-      Decoration.mark({ class: "cm-lp-number", attributes: { style: `min-width:${width}` } }).range(mark.from, end),
+      Decoration.mark({ class: "cm-lp-number", attributes: { style: `min-width:${mark.width}px` } }).range(mark.from, mark.to),
     );
   }
   for (const glyph of listGlyphs(state, frontEnd)) {
@@ -636,15 +629,15 @@ export function decorationsFor(state: EditorState): DecorationSet {
       hides.push(hideMark.range(glyph.from, glyph.to));
       continue;
     }
-    const end = markerEnd(glyph.to);
-    const spaced = end < glyph.to;
+    // A glyph that ends in a space covers the space after its marker; see `listGlyphs`.
+    const spaced = state.doc.sliceString(glyph.to - 1, glyph.to) === " ";
     hides.push(
       Decoration.replace({
         widget:
           glyph.kind === "bullet"
             ? new BulletWidget(spaced, state.doc.lineAt(glyph.from).from < glyph.from)
             : new TaskWidget(glyph.checked, spaced),
-      }).range(glyph.from, end),
+      }).range(glyph.from, glyph.to),
     );
   }
 

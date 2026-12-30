@@ -11,7 +11,6 @@
  * Shared by the web editor and the iOS guest, through `editorSetup.ts`.
  */
 
-import { formattedClipboard } from "./clipboard";
 import { ChangeSet, EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import { indentLess, indentMore } from "@codemirror/commands";
 import { deleteMarkupBackward } from "@codemirror/lang-markdown";
@@ -265,6 +264,5 @@ export function writingKeys(): Extension {
     keepCounting,
     keepStyles(),
     pasteIntoItem,
-    formattedClipboard,
   ];
 }

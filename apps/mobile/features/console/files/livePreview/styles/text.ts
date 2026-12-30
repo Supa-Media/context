@@ -414,11 +414,6 @@ export const textStyles = `
   text-indent: 0;
   color: var(--lp-soft);
 }
-/* Libron's space is 478/2000 em. Reserve it inside the hanging indent
-   while leaving the character itself in the same text node as the words. */
-.cm-lp-li { --lp-list-space: 0.239em; }
-.cm-lp-bullet.cm-lp-bullet-spaced { width: calc(24px - var(--lp-list-space)); }
-.cm-lp-task.cm-lp-task-spaced { width: calc(28px - var(--lp-list-space)); }
 /* A number: the author's own characters, in the room orderedStep gives them (set on the mark). */
 .cm-lp-number {
   display: inline-block;
