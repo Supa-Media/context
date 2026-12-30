@@ -263,3 +263,12 @@ prompt, answer, or error body is copied into this evidence. In particular
 A timestamp, HTTP error, or absent match alone never establishes a zero
 charge. This lookup does not change a receipt, authorize a retry, or
 replace settlement against original provider records.
+
+## Storage for replay checks
+
+Live checks read the current run and approval. Only a signed use needs a replay mark.
+The machine and nonce together identify one mark, so the table uses that pair as
+its storage key (`WITHOUT ROWID`) and keeps the expiry index. On an existing workspace
+the synchronous check changes the layout only when normal expiry has left the table
+empty. With uninterrupted traffic it can keep the previous layout indefinitely.
+Either layout rejects a repeat for the full window.

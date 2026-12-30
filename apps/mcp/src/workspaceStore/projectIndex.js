@@ -148,7 +148,7 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
     if (!indexed(key)) return;
     try {
       schema();
-      sql.exec("INSERT INTO ws_project_dirty (key, tries, next_at) VALUES (?, 0, 0) ON CONFLICT(key) DO UPDATE SET tries = 0, next_at = 0", key);
+      sql.exec("INSERT INTO ws_project_dirty (key, tries, next_at) VALUES (?, 0, 0) ON CONFLICT(key) DO UPDATE SET tries = 0, next_at = 0 WHERE tries <> 0 OR next_at <> 0", key);
     } catch {
       // The sweep finds it.
     }

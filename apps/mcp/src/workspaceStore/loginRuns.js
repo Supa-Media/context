@@ -26,7 +26,11 @@ const { machineOutSigningText } = protocol;
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_login_approvals (owner TEXT NOT NULL, bot TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, bot))`,
   `CREATE TABLE IF NOT EXISTS ws_login_approvals_all (owner TEXT NOT NULL, environment TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, environment))`,
-  `CREATE TABLE IF NOT EXISTS ws_login_nonces (machine TEXT NOT NULL, nonce TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (machine, nonce))`,
+];
+
+// The nonce itself is the key. A separate rowid would write a third entry on each use.
+const NONCES = [
+  `CREATE TABLE IF NOT EXISTS ws_login_nonces (machine TEXT NOT NULL, nonce TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (machine, nonce)) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS ws_login_nonces_at ON ws_login_nonces (at)`,
 ];
 
@@ -50,6 +54,8 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 /** The approvals and the used nonces, on the object's SQL. `isMember`: whether an account belongs to this workspace now; where nobody can say, none does. */
 export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember = () => false) {
   for (const statement of SCHEMA) sql.exec(statement);
+  for (const statement of NONCES) sql.exec(statement);
+  let hasRowId = all(sql.exec("PRAGMA index_xinfo('ws_login_nonces_at')")).some(({ cid }) => cid === -1);
   // Which of the two notes changed since, for the app to say. No rule reads them: `version` alone is what was approved.
   const columns = all(sql.exec("PRAGMA table_info(ws_login_approvals)")).map(({ name }) => name);
   for (const column of ["card", "environment", "instruction_scope"]) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_login_approvals ADD COLUMN ${column} TEXT`);
@@ -119,6 +125,14 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
     /** Marks a nonce used; false when it was already. Kept until its request's time is no longer taken. */
     once(machineId, nonce) {
       sql.exec("DELETE FROM ws_login_nonces WHERE at < ?", now() - 3 * LOGIN_SKEW_MS);
+      // On old objects wait for a quiet interval. Never copy, discard or shorten the life of a live nonce.
+      // This is synchronous with expiry and insertion. A rollback reads the very same names and columns.
+      // full-scan-ok: LIMIT 1 reads at most the first index entry on a legacy table to prove it is empty.
+      if (hasRowId && sql.exec("SELECT 1 FROM ws_login_nonces LIMIT 1").toArray().length === 0) {
+        sql.exec("DROP TABLE ws_login_nonces");
+        for (const statement of NONCES) sql.exec(statement);
+        hasRowId = false;
+      }
       if (all(sql.exec("SELECT 1 AS yes FROM ws_login_nonces WHERE machine = ? AND nonce = ?", machineId, nonce)).length > 0) return false;
       sql.exec("INSERT INTO ws_login_nonces (machine, nonce, at) VALUES (?, ?, ?)", machineId, nonce, now());
       return true;

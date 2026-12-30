@@ -880,6 +880,7 @@ test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInCost.test.mjs
+test/p0Writes.workerd.test.mjs
 test/requestRows.workerd.test.mjs
 test/phoneAlerts.test.mjs
 test/phoneAlertsTexInbox.test.mjs
