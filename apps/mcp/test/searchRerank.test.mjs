@@ -12,6 +12,9 @@
  *   rerankStep reading a hit's workspace off its key           "a folder named like a workspace…" fails
  *   rerankStep reading openings without canSee                 "an opening is read only while…" fails
  *   scoreTexts reading its scores back from KNOWN              "a full score memory never loses…" fails
+ *   fuseStep handing on no spare notes                         "a note crowded out…" fails
+ *   rerankStep not cutting the list back                       "a note crowded out…" fails
+ *   answerStep leaving `spare` in                              "a note crowded out…" fails
  *   rerankStep without its timer                               "a model slower than rerankWait…" fails
  */
 import test, { beforeEach } from "node:test";
@@ -182,6 +185,32 @@ test("a folder named like a workspace is never read as that workspace: a note he
   assert.ok(held.every((hit) => !("from" in hit)), "where a hit lives is not part of the answer");
 });
 
+test("a note crowded out of the list by other workspaces is read and can climb onto it; the rest never leave the search", async () => {
+  // Fourteen notes hold the word more plainly than the one asked about, over two workspaces; the list shows twelve.
+  const crowd = (name) => Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`${name}-${i}.md`, `# Renewal ${name} ${i}\n\nrenewal renewal renewal`]));
+  const rules = { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } };
+  const search = async (scoreOf) => {
+    forgetRerankScores();
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ ...crowd("ops"), "right.md": `# Lease\n\nThe one asked about. ${"Other words. ".repeat(80)} renewal` })), rules);
+    const mine = withPrivacyAuthority(
+      withServedTree(scanned(crowd("mine"), {
+        ai: scoreOf && aiScoring(scoreOf),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rules,
+    );
+    return findNotes(mine, "private", [], new Map(), "renewal", "");
+  };
+  const unread = await search(null);
+  assert.equal(unread.hits.length, 12);
+  assert.ok(!keys(unread.hits).includes("@ops/right.md"), "the merge alone leaves it out");
+  const read = await search((text) => (text.includes("The one asked about") ? 0.999999 : 0.0001));
+  assert.equal(keys(read.hits)[0], "@ops/right.md");
+  assert.equal(read.hits.length, 12, "the list is as long as it was");
+  for (const answer of [unread, read]) assert.ok(!("spare" in answer) && answer.hits.every((hit) => !("from" in hit)));
+});
+
 test("an opening is read only while the person may see the note there", async () => {
   const ai = aiScoring(() => 0.5);
   const opened = new Map([["@ops", { scope: "team", rules: [{ prefix: "", visibility: "private" }], overrides: new Map(), store: storeOf({ "same.md": "# Same\n\nHeld back." }) }]]);
@@ -222,10 +251,10 @@ test("a model slower than rerankWait does not hold the answer, and the list stan
   assert.equal(ai.calls.length, 0);
 });
 
-test("it runs last, once, on main, and reads every note an answer shows", () => {
+test("it runs last, once, on main, and reads more notes than an answer shows", () => {
   assert.equal(NODE.on, true);
   assert.deepEqual(Object.keys(NODE.settings).sort(), ["leadChars", "rerankChars", "rerankTop", "rerankWait", "rerankWeight"]);
-  assert.equal(NODE.settings.rerankTop, SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits);
+  assert.ok(NODE.settings.rerankTop > SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits, "and some that just missed it");
   const wires = SEARCH_CONFIG.edges.filter((e) => e.from === "rerank" || e.to === "rerank").map((e) => `${e.from}>${e.to}`);
   assert.deepEqual(wires.sort(), ["code>rerank", "fuse>rerank", "rerank>answer"]);
 });
