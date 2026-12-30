@@ -27,6 +27,19 @@ function linksIn(text: string): Link[] {
   return links.sort((a, b) => a.start - b.start);
 }
 
+/**
+ * Mirror uploadedImages.js for local assets in page fields and website source.
+ * Collect these without rewriting the original code or an example in a note.
+ */
+function* pagePictures(text: string) {
+  const fields = /^[ \t]*(?:photos?|image|cover|map|avatar(?:-dark)?|drawing(?:-dark)?)[ \t]*:(.*)$/gim;
+  for (const match of text.matchAll(fields)) {
+    for (const item of match[1].split(",")) yield item.trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+  for (const match of text.matchAll(/\bsrc\s*=\s*(["'])([^"'\r\n]+)\1/gi)) yield match[2];
+  for (const match of text.matchAll(/\burl\(\s*(["']?)([^\s"')]+)\1\s*\)/gi)) yield match[2];
+}
+
 /** Never overwrite an existing folder, even on case-insensitive disks. */
 function imagesFolder(notes: readonly ZipEntry[]): string {
   const roots = new Set(notes.map(note => zipPath(note.path).split("/")[0].toLowerCase()));
@@ -44,10 +57,19 @@ export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage
   for (const note of notes) {
     if (!isNotePath(note.path)) continue;
     const refs = [];
-    for (const link of linksIn(decoder.decode(note.bytes))) {
+    const text = decoder.decode(note.bytes);
+    const leaves = new Set<string>();
+    for (const target of pagePictures(text)) {
+      const leaf = localImage(target);
+      if (leaf) leaves.add(leaf);
+    }
+    for (const link of linksIn(text)) {
       const leaf = localImage(link.target);
       if (!leaf) continue;
       refs.push({ ...link, leaf });
+      leaves.add(leaf);
+    }
+    for (const leaf of leaves) {
       if (!pending.has(leaf)) pending.set(leaf, new Set());
       pending.get(leaf)!.add(note.path);
     }
