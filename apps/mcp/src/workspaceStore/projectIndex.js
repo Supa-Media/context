@@ -59,6 +59,9 @@ export const SWEEP_KEYS = 500;
  * this is cheap; what the build costs is reading the marked notes, which `APPLY_BUDGET` bounds on its own.
  */
 export const BACKFILL_KEYS = 20_000;
+/** Dirty keys `heldIds` applies at most, and how many of those it may read from their text. */
+const HELD_KEYS = 200;
+const HELD_READS = 50;
 /** Failed applies before a key is uncertain. */
 export const MAX_TRIES = 10;
 /** Longest wait between retries. */
@@ -393,6 +396,18 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
     };
   }
 
+  /**
+   * Which of `ids` a note holds, by the index on the id, once the notes saved since its last read are applied (a bounded
+   * share of them, no sweep). A note in the trash counts: restoring it brings its id back. An index still being built
+   * knows only the notes it has reached.
+   */
+  function heldIds(ids) {
+    schema();
+    drain(HELD_READS, HELD_KEYS);
+    const rows = all(sql.exec("SELECT id FROM ws_project_index WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)));
+    return new Set(rows.map((row) => row.id));
+  }
+
   /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
   function settled(keys) {
     schema();
@@ -482,5 +497,5 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
   }
 
-  return { noted, sheetNoted, holders, selected, settled, liveNote, apply, health, parity, turn, forget };
+  return { noted, sheetNoted, holders, heldIds, selected, settled, liveNote, apply, health, parity, turn, forget };
 }

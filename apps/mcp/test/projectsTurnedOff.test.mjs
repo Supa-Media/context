@@ -1,0 +1,162 @@
+// What turning Projects off stops, what it leaves running, and that turning it back on loses nothing (SUPA-542;
+// docs/decisions/app-and-console/app-removal.md). Through the Worker, a real workspace object and a files bucket that
+// holds the switch. Fake values only.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { ENABLEMENT_KEY, readEnablement, setPluginEnabled } from "../src/plugins/enablement.js";
+
+let inWorld = null;
+let skip = false;
+try {
+  await import("node:sqlite");
+  ({ inWorld } = await import("./planningCloseWorld.mjs"));
+} catch (error) {
+  if (error?.code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw error;
+  skip = "node:sqlite is not in this Node";
+}
+
+const APP = "context-app-projects";
+const TEMPLATE = "id,step,type,owner,done when\nbrief,Write the brief,blocking,project owner,the brief exists\nlive,Go live,blocking,project owner,it is live\n";
+const FACTS = "status: in progress\npriority: P2\nestimate: 3 hours\nbuilder: Forge";
+const ABOUT = "projects/orbit/about.md";
+const SHEET = "projects/orbit/lifecycle.csv";
+const project = (title, lines = "status: to do") => `---\n${lines}\n---\n# ${title}\n\nWords.\n`;
+
+/** The workspace, with its switch file read and written as the console does, and every read of it counted. */
+const inSwitched = (notes, work) =>
+  inWorld({ notes }, async (w) => {
+    const at = `/bucket-alice/${ENABLEMENT_KEY}`;
+    const seen = { reads: 0 };
+    w.files.beforeGet = (key) => { if (key === at) seen.reads += 1; };
+    const settings = {
+      capabilities: { conditionalWrite: true },
+      get: async () => {
+        const kept = w.files.kept.get(at);
+        return kept ? { etag: kept.etag, text: async () => new TextDecoder().decode(kept.body) } : null;
+      },
+      put: async (_key, text) => {
+        w.files.kept.set(at, { body: new TextEncoder().encode(text), etag: `"s${text.length}"` });
+        return { etag: "s" };
+      },
+    };
+    const raw = (text) => settings.put(ENABLEMENT_KEY, text);
+    const turn = (on, id = APP) => setPluginEnabled(settings, id, on);
+    const read = async (path) => (await w.tool("fetch", { id: path })).text;
+    const reads = async (run) => {
+      seen.reads = 0;
+      await run();
+      await w.settled();
+      return seen.reads;
+    };
+    return await work({ ...w, settings, raw, turn, read, reads });
+  });
+const idIn = (text) => /^id: (\S+)$/m.exec(text)?.[1] ?? null;
+const missing = async (w, path) => (await w.tool("fetch", { id: path })).isError;
+
+test("off: a new project gets no number, owner or lifecycle, from a tool or the app, for one read of the switch", { skip }, () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    await w.turn(false);
+    assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit") })), 1);
+    assert.equal(await w.reads(() => w.app("projects/comet/about.md", project("Comet"))), 1);
+    for (const folder of ["orbit", "comet"]) {
+      const text = await w.read(`projects/${folder}/about.md`);
+      assert.match(text, /^# /m);
+      assert.equal(idIn(text), null, folder);
+      assert.doesNotMatch(text, /^owner:/m, folder);
+      assert.equal(await missing(w, `projects/${folder}/lifecycle.csv`), true, folder);
+    }
+    // An ID typed by hand is the person's own words, and stays as written.
+    await w.write({ path: "projects/typed/about.md", content: project("Typed", "id: ALICE-7\nstatus: to do") });
+    assert.equal(idIn(await w.read("projects/typed/about.md")), "ALICE-7");
+  }));
+
+test("on: the same saves are numbered, owned and started, and other saves never read the switch", { skip }, () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit") })), 1);
+    assert.equal(await w.reads(() => w.app("projects/comet/about.md", project("Comet"))), 1);
+    for (const folder of ["orbit", "comet"]) {
+      assert.match(idIn(await w.read(`projects/${folder}/about.md`)), /^ALICE-[12]$/, folder);
+      assert.match(await w.read(`projects/${folder}/about.md`), /^owner: \S/m, folder);
+      assert.equal(await missing(w, `projects/${folder}/lifecycle.csv`), false, folder);
+    }
+    assert.equal(await w.reads(() => w.write({ path: "areas/plain.md", content: "# Plain\n" })), 0);
+    assert.equal(await w.reads(() => w.app("areas/plain.md", "# Plain, again\n")), 0);
+    assert.equal(await w.reads(() => w.write({ path: ABOUT, args: { edits: [{ old: "Words.", new: "More words." }] } })), 0);
+  }));
+
+test("a switch file that can't be read counts as on", { skip }, () =>
+  inSwitched({}, async (w) => {
+    await w.raw("{ not json");
+    await w.write({ path: ABOUT, content: project("Orbit") });
+    assert.equal(idIn(await w.read(ABOUT)), "ALICE-1");
+  }));
+
+const HEAD = "id,step,type,owner,done when,state,by,at,link,approved,builder";
+const PLAN = `${HEAD}
+brief,Write the brief,blocking,Forge,the brief exists,done,,,projects/orbit/brief.md,,
+fields,Planning and assignment,blocking,Forge,"Estimate, priority and builder are recorded in about.md.",waiting,,,,,
+code,Code complete,blocking,Forge,every PR is merged,waiting,,,,,
+`;
+
+test("planning closes by itself only while Projects is on; one save asks the switch once", { skip }, async () => {
+  for (const on of [true, false]) {
+    await inSwitched({ [ABOUT]: project("Orbit", "status: to do") }, async (w) => {
+      if (!on) await w.turn(false);
+      await w.write({ path: SHEET, content: PLAN });
+      // This save numbers the project and closes its planning, before and after it lands: still one read.
+      const text = await w.read(ABOUT);
+      const etag = text.match(/^etag: (\S+)/m)[1];
+      assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit", FACTS), expected_etag: etag })), 1);
+      assert.match(w.sheet(), on ? /^fields,.*,done,Context,/m : /^fields,.*,waiting,,/m);
+      assert.equal(idIn(await w.read(ABOUT)), on ? "ALICE-1" : null);
+    });
+  }
+});
+
+test("off: a finished step still needs its evidence, and the switch isn't asked", { skip }, () =>
+  inSwitched({}, async (w) => {
+    await w.write({ path: SHEET, content: PLAN });
+    const finish = { action: "rows", args: { path: SHEET, update: { match: { id: "code" }, set: { state: "done" } } } };
+    const on = await w.tool("write", finish);
+    await w.turn(false);
+    let off;
+    assert.equal(await w.reads(async () => { off = await w.tool("write", finish); }), 0);
+    assert.equal(on.isError, true);
+    assert.deepEqual(off, on);
+  }));
+
+test("off and on again: notes, IDs, permissions, other switches and the count all stand", { skip }, () =>
+  inSwitched({ "projects/lifecycle.csv": TEMPLATE }, async (w) => {
+    await w.turn(false, "context-meetings");
+    await w.write({ path: ABOUT, content: project("Orbit") });
+    await w.write({ path: "projects/comet/about.md", content: project("Comet") });
+    const kept = () => Promise.all([ABOUT, SHEET, "projects/comet/about.md", "projects/comet/lifecycle.csv"].map((path) => w.read(path)));
+    const before = await kept();
+    const rules = JSON.stringify(await workspaceClient(w.env, "pAlice").rules.get());
+    const record = (await readEnablement(w.settings)).decisions;
+
+    await w.turn(false);
+    assert.deepEqual(await kept(), before, "turning it off writes no note");
+    // While it is off: a rewrite that drops the ID gets it back, and somebody types the next number by hand.
+    const etag = before[0].match(/^etag: (\S+)/m)[1];
+    await w.write({ path: ABOUT, content: project("Orbit, renamed"), expected_etag: etag });
+    assert.equal(idIn(await w.read(ABOUT)), "ALICE-1");
+    await w.write({ path: "projects/typed/about.md", content: project("Typed", "id: ALICE-3\nstatus: to do") });
+    await w.write({ path: "projects/bare/about.md", content: project("Bare") });
+
+    await w.turn(true);
+    const now = (await readEnablement(w.settings)).decisions;
+    assert.deepEqual([now.disabled, now.apps.projects], [record.disabled, now.apps.projects]);
+    assert.ok(now.disabled.includes("context-meetings"));
+    assert.equal(JSON.stringify(await workspaceClient(w.env, "pAlice").rules.get()), rules);
+    assert.deepEqual((await kept()).slice(1), before.slice(1));
+    assert.equal(idIn(await w.read("projects/typed/about.md")), "ALICE-3");
+    // The next project passes over the number typed by hand, and one made while it was off is numbered on its next save.
+    await w.write({ path: "projects/next/about.md", content: project("Next") });
+    assert.equal(idIn(await w.read("projects/next/about.md")), "ALICE-4");
+    const bare = (await w.read("projects/bare/about.md")).match(/^etag: (\S+)/m)[1];
+    await w.write({ path: "projects/bare/about.md", content: project("Bare, again"), expected_etag: bare });
+    assert.equal(idIn(await w.read("projects/bare/about.md")), "ALICE-5");
+  }));

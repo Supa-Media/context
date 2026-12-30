@@ -25,6 +25,24 @@ date the gateway, the console and the SDK itself all failed to build without
   `scripts/sdk-app-releases.json` keeps every record a release saved, and each
   has to upgrade to the current one.
 
+- **Off means an app adds nothing new, and takes nothing away.** With Projects
+  off, a save hands out no ID, fills no owner, starts no lifecycle and closes no
+  planning step. An existing ID is still kept, position numbers still go out,
+  and approval and evidence checks still refuse. The hooks always run and ask
+  `isOn` just before the optional part (`apps/mcp/src/apps/switch.js`), so a
+  save reads the switch at most once and most saves never do. Settings that
+  can't be read mean on.
+- **Turning it back on repairs nothing by itself and loses nothing.** A project
+  made while it was off is numbered on its next save or by `project_ids`. An ID
+  typed while it was off stays as written, so a copied note can hold a second
+  project's ID until someone changes it; `project_ids` counts those. The next
+  new number passes over up to 32 in a row that notes already hold, found in the
+  ID index. Past that it gives none that time and carries on from there.
+  The counter never goes down.
+- **Stall alerts still run while Projects is off.** They run inside the
+  workspace object, which cannot read the switch: that file is in the bucket.
+  This is the next change, and the app's own text says so until then.
+
 What it does not cover: Projects code that sits in shared folders without
 importing the package (screens, tables, the gateway's `projects` folder), and
 the web and phone bundles, which only the import list stands for. An empty list

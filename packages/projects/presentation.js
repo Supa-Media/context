@@ -9,7 +9,7 @@ export const projectsPresentation = {
   actions: projectActions,
   ui: {
     description: "Show the Projects list, board and lifecycle views in this workspace.",
-    offMeans: "The folder shows ordinary files. Assistant tools for creating and numbering projects turn off. Notes, IDs, sheets and existing automations stay in place.",
+    offMeans: "The folder shows ordinary files. New projects get no ID, owner or lifecycle, and assistants lose the tools for creating and numbering them. Existing notes, IDs and sheets stay as they are. Approval checks and alerts on existing projects keep working.",
     tools: {
       description: "Let connected assistants create projects and number existing ones.",
       offMeans: "Assistants lose the create and number tools. Projects, ordinary note editing and existing files stay available.",

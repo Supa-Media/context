@@ -1,5 +1,6 @@
 // Compile trusted bindings at startup. Manifest order is execution order.
-// Save integrity continues even when a workspace hides an app or its tools.
+// Every stage runs even when a workspace turned the app off, so save integrity
+// continues. A hook asks `isOn` before the optional part of its work.
 const MAX_STAGE_HANDLERS = 8;
 
 export function bindStages(apps, stages, bindings) {
@@ -17,7 +18,7 @@ export function bindStages(apps, stages, bindings) {
     for (const stage of expected) {
       if (!Object.hasOwn(hooks, stage) || typeof hooks[stage] !== "function") throw new Error("Missing app hook " + id + "." + stage);
       if (slots[stage].length >= MAX_STAGE_HANDLERS) throw new Error("Too many app hooks for " + stage);
-      slots[stage].push(hooks[stage]);
+      slots[stage].push(Object.freeze({ manifest, run: hooks[stage] }));
     }
   }
   for (const id of Object.keys(bindings)) if (!ids.has(id)) throw new Error("Undeclared app " + id);
