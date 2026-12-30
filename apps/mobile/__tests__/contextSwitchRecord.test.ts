@@ -63,6 +63,7 @@ jest.mock("expo-router", () => ({
   usePathname: () => "/console/" + mockParams.slug,
   useRouter: () => ({ push: () => {}, replace: () => {} }),
   useNavigation: () => ({
+    isFocused: () => true,
     setParams: ({ note }: { note?: string }) => {
       mockAddressed.push(note);
       mockSetNote(note);

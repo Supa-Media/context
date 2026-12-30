@@ -49,6 +49,7 @@ const mockRouter = {
   setParams: () => {},
 };
 const mockNavigation = {
+  isFocused: () => true,
   setParams: (params: Params) => show([...mockScreens.slice(0, -1), { ...mockHere(), params: { ...mockHere().params, ...params } }]),
   replaceParams: (params: Params) => show([...mockScreens.slice(0, -1), { ...mockHere(), params }]),
 };
