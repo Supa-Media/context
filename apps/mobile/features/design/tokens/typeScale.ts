@@ -1,4 +1,4 @@
-// The pointer type scale on its own, with no React Native import, so a sheet
+// The two type scales on their own, with no React Native import, so a sheet
 // that ships in a web view bundle (the editor's, the map's) can take its sizes
 // from the tokens. `typography.ts` re-exports it beside the rest of the type
 // tokens; import it from there everywhere else.
@@ -60,3 +60,25 @@ export const pointerType = {
   /** Marketing and first-run only; nothing in the console is this size. */
   display: 40,
 } as const;
+
+export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
+
+export const touchType: TypeScale = {
+  label: 11,
+  meta: 12,
+  ui: 16,
+  lede: 16,
+  body: 17,
+  h3: 20,
+  h2: 22,
+  title: 28,
+  noteTitle: 28,
+  display: 46,
+};
+
+/**
+ * CSS `line-height: 1.55` is a multiplier; RN wants points.
+ */
+export function leading(fontSize: number, multiple: number): number {
+  return Math.round(fontSize * multiple * 100) / 100;
+}

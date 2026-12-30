@@ -22,7 +22,8 @@ workspace asked at once:
 | Merge (`merge`) | merge: one row per note by reciprocal rank | `rrfK` |
 | Title and phrase (`title`), Lower logs and archive (`prior`) | rank | `titleWeight`, `phraseBonus`, `snippetPhraseBonus`, `logPrior`, `inboxPrior` |
 | Meaning-only budget (`budget`), Read snippets (`snippets`), Drop code passages (`code`) | filter | `extraNotes`, `looseReads`, `snippetChars` |
-| Merge across workspaces (`fuse`, only when several answered), Answer (`answer`) | merge and rank across workspaces | `hits` and its own ranking knobs |
+| Merge across workspaces (`fuse`, only when several answered) | merge and rank across workspaces | `hits` and its own ranking knobs |
+| Rerank (`rerank`), Answer (`answer`) | rank the finished list ([reread](./reread.md)) | `rerankTop`, `rerankWeight`, `rerankChars`, `leadChars`, `rerankWait` |
 
 Merging is a step, not a wire: combining lists always needs a rule for scores, and a step holds that rule as
 settings a draft can change. Each row keeps its parts apart (`w`, `m`, `title`, `prior`; `search/stages.js`), so the
@@ -50,3 +51,9 @@ Tex's own gate and schema.
 **The test that fails if it is reversed.** `apps/mcp/test/searchConfig.test.mjs`: main's settings equal the old
 constants, the run goes through every step left to right from the file's wires (fuse only across workspaces), a step that is off is passed over, and a draft's `hits` and `logPrior` change what
 comes back.
+
+**A draft from an older Lab.** The Lab holds a copy of these steps and is deployed on its own clock. A draft that still
+draws a step main has retired (`RETIRED`, `config/labDraft.cjs`) is tried on main's steps and wires with what it set on
+the steps both have, but for Rerank's settings, which stay main's because their names meant other things on that Lab's
+step, rather than refused until the Lab is deployed again (2026-12-30). A draft that adds or lacks any
+other step is refused by name, as before.

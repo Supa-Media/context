@@ -21,12 +21,11 @@
  *   hits          most hits a search across every workspace shows (12).
  *   logPrior      what an archived note or a log scores, as a share of a live note with the same evidence (0.5).
  *   inboxPrior    the same for a note captured in the Inbox and not yet filed, outside its log folders (1 on main).
- *   rerankTop     how many of a workspace's first rows the reranker reads (`rerank.js`; its step is off on main).
- *   rerankWeight  how much its order counts, as one more reciprocal-rank list: 1 counts as much as the words do.
- *   rerankChars   how much of each row's title and snippets it reads (400): fewer characters, a faster call.
- *   readLate      1: Rerank reads the rows "Rerank word hits" did not score; 0: they keep their places unread, no call.
- *   leadChars     above 0: Rerank reads each row as its note's title, first leadChars characters (`readLeads`) and
- *                 matched snippet, and reads it again even if "Rerank word hits" scored it; 0 (main): title and snippet.
+ *   rerankTop     how many of the finished list's first notes the reranker reads (`rerank.js`): all 12 shown.
+ *   rerankWeight  the places a note climbs for each unit the reranker's log-odds for it are higher (1).
+ *   rerankChars   how much it reads of each note, its path, title, opening and snippets together (900).
+ *   leadChars     how much of that is the note's opening (500); 0 reads its path and snippets alone.
+ *   rerankWait    how long, in ms, a search waits for it before answering in the order it had (1,500).
  *   sharedWords   1 or 2: across workspaces, every word hit is scored on one BM25 scale, every workspace's statistics
  *                 pooled (`sharedWords.js`); 2 (main) also keeps the all-words-first rules (loose demotion, meaning
  *                 floor and budget), which 1 drops; 0: each workspace's own word rank, a loose hit counted lower.

@@ -22,8 +22,6 @@ import { DEFAULT_SEARCH_SETTINGS } from "../src/search/settings.js";
 import { findNotes, searchStepPhase } from "../src/tools/search.js";
 import { laySavePhase } from "../src/mcp/phase.js";
 import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
-import { SEARCH_NODES } from "../src/search/config/nodes.js";
-import { forgetRerankScores } from "../src/search/rerank.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 
@@ -99,7 +97,7 @@ test("main's settings are the constants search ranked by before it had a config"
   // The shared word scale and workspace weight (`sharedWords.js`) are the bench's to switch on, so take main's too.
   const across = { sharedWords: FUSE_RANKING.sharedWords, workspaceWeight: FUSE_RANKING.workspaceWeight };
   assert.ok([0, 1, 2].includes(across.sharedWords) && across.workspaceWeight >= 0 && across.workspaceWeight <= 1);
-  assert.deepEqual(FUSE_RANKING, { ...before, ...later, ...across, hits: 12, loosePenalty: 10, boostFactor: 1.2, mineBoostFactor: 1.2, staffMineBoostFactor: 3, askerFirstPerson: 0, rerankWeight: 1 });
+  assert.deepEqual(FUSE_RANKING, { ...before, ...later, ...across, hits: 12, loosePenalty: 10, boostFactor: 1.2, mineBoostFactor: 1.2, staffMineBoostFactor: 3, askerFirstPerson: 0 });
   assert.deepEqual({ ...DEFAULT_SEARCH_SETTINGS }, { everywhere: true, minScore: 0.4, extraNotes: 3, snippetChars: 200 });
   assert.equal(settingsOf("search").rrfK, undefined);
 });
@@ -128,14 +126,13 @@ test("a ranking takes a draft's knobs that are in bounds and keeps the rest", ()
 const ORDER = SEARCH_CONFIG.nodes.map((n) => n.id);
 const pathOf = (runs) => runs.map((r) => r.node).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 // Every step main runs between the query and the fuse, in the config's order: a step a promote turns on or off is in or out.
-const IN_WORKSPACE = SEARCH_CONFIG.nodes.filter((n) => n.on !== false && !["search", "fuse", "answer"].includes(n.id)).map((n) => n.id);
+const IN_WORKSPACE = SEARCH_CONFIG.nodes.filter((n) => n.on !== false && !["search", "fuse", "rerank", "answer"].includes(n.id)).map((n) => n.id);
 
 test("searched across workspaces, the run goes left to right through every step, read from the config's wires", async () => {
   const runs = [];
   const found = await findNotes(setup(), "private", [], new Map(), "renewal", "", { log: (row) => runs.push(row) });
-  // Each step runs once, for every workspace at once (Dev2, 2026-11-21: nominate, filter, merge, rank, left to right),
-  // but "Rerank word hits", which Words calls once for each workspace as it answers (here two).
-  assert.deepEqual(pathOf(runs), ["search", ...IN_WORKSPACE.flatMap((id) => (id === "rerankWords" ? [id, id] : [id])), "fuse", "answer"]);
+  // Each step runs once, for every workspace at once (Dev2, 2026-11-21: nominate, filter, merge, rank, left to right).
+  assert.deepEqual(pathOf(runs), ["search", ...IN_WORKSPACE, "fuse", "rerank", "answer"]);
   assert.ok(runs.every((r) => r.ok), "every step ran");
   assert.deepEqual(found.searched, ["@me", "@ops"]);
   assert.ok(found.hits.some((hit) => hit.key.startsWith("@ops/")));
@@ -154,12 +151,12 @@ test("every step a search ran is timed in the MCP entry point as phase:search_<s
   assert.ok(found.hits.length >= 4, "the answer is the same with the timer laid");
   const timed = mcp.points.map((point) => point.name).filter((name) => name.startsWith("phase:search_"));
   assert.deepEqual([...new Set(timed)].sort(), [...new Set(runs.map((r) => `phase:${searchStepPhase(r.node)}`))].sort());
-  assert.ok(timed.includes("phase:search_rerank_words") && timed.includes("phase:search_rerank") && timed.includes("phase:search_snippets"));
+  assert.ok(timed.includes("phase:search_rerank") && timed.includes("phase:search_snippets"));
   assert.ok(mcp.points.every((point) => Number.isFinite(point.ms) && point.ms >= 0));
 });
 
 test("a search step's phase name is its id in snake case after search_", () => {
-  assert.equal(searchStepPhase("rerankWords"), "search_rerank_words");
+  assert.equal(searchStepPhase("someStep"), "search_some_step");
   assert.equal(searchStepPhase("meaning"), "search_meaning");
   for (const n of SEARCH_CONFIG.nodes) assert.match(searchStepPhase(n.id), /^[a-z_]{1,40}$/, `${n.id} is a valid phase name`);
 });
@@ -167,7 +164,7 @@ test("a search step's phase name is its id in snake case after search_", () => {
 test("a folder keeps a search here: every step but the merge across workspaces", async () => {
   const runs = [];
   const found = await findNotes(setup(), "private", [], new Map(), "renewal", "projects", { log: (row) => runs.push(row) });
-  assert.deepEqual(pathOf(runs), ["search", ...IN_WORKSPACE, "answer"]);
+  assert.deepEqual(pathOf(runs), ["search", ...IN_WORKSPACE, "rerank", "answer"]);
   assert.deepEqual(found.hits.map((hit) => hit.key), ["projects/renewal.md"]);
 });
 
@@ -253,7 +250,7 @@ test("a step turned off is passed over, and a step every search needs cannot be 
 test("every step that can be turned off, turned on, still answers, its output in the shape its schema names", async () => {
   // Whether main has it on or off: a step a draft can turn on must answer in its schema's shape (`texGraph.cjs`).
   const offOnMain = SEARCH_CONFIG.nodes.filter((n) => !searchConfig.ALWAYS_ON.includes(n.id)).map((n) => n.id);
-  assert.ok(offOnMain.includes("rerank") && offOnMain.includes("rerankWords"));
+  assert.ok(offOnMain.includes("rerank"));
   const main = await findNotes(setup(), "private", [], new Map(), "renewal", "");
   for (const id of offOnMain) {
     const config = structuredClone(SEARCH_CONFIG);
@@ -263,109 +260,4 @@ test("every step that can be turned off, turned on, still answers, its output in
     assert.ok(runs.some((r) => r.node === id), `"${id}" runs once it is on`);
     assert.equal(turnedOn.hits.length, main.hits.length, `"${id}" on still answers`);
   }
-});
-
-test("the word hits are reranked beside meaning, and Rerank uses those scores with no second call", async () => {
-  const calls = [];
-  const ai = {
-    async run(model, input) {
-      calls.push(input.contexts.map((c) => c.text));
-      // The renewal plan scores highest, whatever else is read.
-      return { response: input.contexts.map((c, id) => ({ id, score: /renewal plan/i.test(c.text) ? 0.9 : 0.1 })) };
-    },
-  };
-  const store = setup();
-  store.ai = ai;
-  const config = structuredClone(SEARCH_CONFIG);
-  config.nodes.find((n) => n.id === "rerankWords").on = true;
-  const rerank = config.nodes.find((n) => n.id === "rerank");
-  rerank.on = true;
-  rerank.settings = { ...rerank.settings, readLate: 0 };
-  const runs = [];
-  const found = await findNotes(store, "private", [], new Map(), "renewal", "", { config, log: (row) => runs.push(row) });
-  assert.equal(calls.length, 2, "one call per workspace's word hits, as each answers, and none from Rerank");
-  assert.equal(runs.filter((r) => r.node === "rerankWords").length, 2);
-  assert.ok(runs.some((r) => r.node === "rerank"));
-  assert.equal(found.hits[0].key, "projects/renewal.md");
-});
-
-test("with leadChars, Rerank reads each row's title and opening across workspaces, and the search still answers", async () => {
-  forgetRerankScores(); // an earlier test's scores for the same query would spare the calls counted here
-  const calls = [];
-  const ai = {
-    async run(model, input) {
-      calls.push(input.contexts.map((c) => c.text));
-      return { response: input.contexts.map((c, id) => ({ id, score: /renewal plan/i.test(c.text) ? 0.9 : 0.1 })) };
-    },
-  };
-  const store = setup();
-  store.ai = ai;
-  const config = structuredClone(SEARCH_CONFIG);
-  const rerank = config.nodes.find((n) => n.id === "rerank");
-  rerank.on = true;
-  rerank.settings = { ...rerank.settings, readLate: 1, rerankTop: 16, rerankChars: 520, leadChars: 400 };
-  const runs = [];
-  const found = await findNotes(store, "private", [], new Map(), "renewal", "", { config, log: (row) => runs.push(row) });
-  assert.ok(runs.every((r) => r.ok !== false), JSON.stringify(runs.filter((r) => r.ok === false)));
-  // Rerank word hits read the snippets early (one call per workspace); Rerank reads the rows again by their leads.
-  assert.equal(calls.length, 3);
-  assert.ok(calls[2].some((text) => text.startsWith("Renewal\nThe renewal plan.")), "read as its title and opening, then its matched snippet");
-  assert.ok(found.hits.length > 0);
-  assert.equal(found.hits[0].key, "projects/renewal.md");
-});
-
-test("Rerank word hits is used by the word search, once per workspace, and never waits on meaning", () => {
-  const node = SEARCH_CONFIG.nodes.find((n) => n.id === "rerankWords");
-  assert.deepEqual(Object.keys(node.settings).sort(), ["rerankChars", "rerankTop", "waitAfterMeaning"]);
-  assert.ok(SEARCH_CONFIG.edges.some((e) => e.from === "words" && e.to === "rerankWords" && e.mode === "uses"));
-  assert.ok(SEARCH_CONFIG.edges.some((e) => e.from === "words" && e.to === "visible" && e.mode === "wait"));
-  assert.ok(!SEARCH_CONFIG.edges.some((e) => e.from === "rerankWords" || (e.to === "rerankWords" && e.from !== "words")), "only the word search reaches it");
-});
-
-test("each workspace's word hits are reranked the moment that workspace answers, not after the slowest", async () => {
-  // The real steps, with @ops's word search held until @me's hits were reranked: a reranker that waited for every
-  // workspace would never be called, and the search would hang.
-  const store = setup();
-  const ctx = { store, scope: "private", rules: [], overrides: new Map(), draft: true };
-  const io = (id, extra = {}) => ({ node: SEARCH_CONFIG.nodes.find((n) => n.id === id), ctx, on: () => true, ...extra });
-  const opened = await SEARCH_NODES.open(await SEARCH_NODES.search({ query: "renewal", prefix: "" }, io("search")), io("open"));
-  let releaseOps;
-  const opsHeld = new Promise((resolve) => (releaseOps = resolve));
-  const ops = ctx.opened.get("@ops");
-  const held = new Proxy(ops.store, { get: (target, key) => (typeof target[key] === "function" ? async (...args) => (await opsHeld, target[key](...args)) : target[key]) });
-  ctx.opened.set("@ops", { ...ops, store: held });
-  const order = [];
-  const rerankWords = async (arg) => {
-    order.push(arg.workspace);
-    releaseOps();
-    return { found: { ...arg.found, hits: arg.found.hits.map((hit) => ({ ...hit, rerankScore: 0.5 })) } };
-  };
-  const out = await Promise.race([SEARCH_NODES.words(opened, io("words", { use: { rerankWords } })), new Promise((_, reject) => setTimeout(() => reject(new Error("the reranker waited for every workspace")), 2000))]);
-  ctx.passes?.release();
-  assert.deepEqual(order, ["@me", "@ops"], "@me read first, while @ops still searched");
-  assert.ok(Object.values(out.byWords).every((found) => found.hits.length > 0 && found.hits.every((hit) => hit.rerankScore === 0.5)));
-});
-
-test("once meaning has answered, a workspace's rerank is waited on only waitAfterMeaning ms more", async () => {
-  // A reranker that never answers: past the wait, the hits go on in the word search's order, unread.
-  const never = { run: () => new Promise(() => {}) };
-  const node = { ...SEARCH_CONFIG.nodes.find((n) => n.id === "rerankWords") };
-  const found = { hits: [{ key: "a.md", title: "A" }, { key: "b.md", title: "B" }], matchCount: 2, matchCountIsFloor: false };
-  const run = (settings, meaningDone) =>
-    SEARCH_NODES.rerankWords({ query: "renewal", workspace: "@me", found }, { node: { ...node, settings: { ...node.settings, ...settings } }, ctx: { store: { ai: never }, opened: new Map(), ...(meaningDone ? { meaningDone } : {}) }, on: () => true });
-  const out = await run({ waitAfterMeaning: 20 }, Promise.resolve());
-  assert.deepEqual(out.found, found, "the word order stands");
-  assert.match(out.log.reranked.skipped, /20 ms after meaning/);
-  // With meaning off (nothing settles), there is no deadline: the call is waited on.
-  const waited = await Promise.race([run({ waitAfterMeaning: 0 }, null).then(() => "answered"), new Promise((resolve) => setTimeout(() => resolve("still waiting"), 100))]);
-  assert.equal(waited, "still waiting");
-});
-
-test("with the word search off, Rerank word hits on passes the search on unread", async () => {
-  const config = structuredClone(SEARCH_CONFIG);
-  config.nodes.find((n) => n.id === "words").on = false;
-  config.nodes.find((n) => n.id === "rerankWords").on = true;
-  const found = await findNotes(setup(), "private", [], new Map(), "renewal", "", { config });
-  assert.deepEqual(found.hits, []);
-  assert.deepEqual(found.unreached, []);
 });
