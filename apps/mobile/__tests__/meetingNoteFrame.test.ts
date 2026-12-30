@@ -12,7 +12,9 @@
  * fails "somebody who may only read"; matching the live meeting on its path
  * alone fails "the same path in another workspace"; dropping `useHoldsPlace`, or
  * calling it before `useKeysKeepPlace`, fails "the keyboard's place"; dropping the
- * frame's own hand from Resume to Pause fails it too.
+ * frame's own hand from Resume to Pause fails it too; dropping `carryOn` from the
+ * opened properties, or from a note with no facts, fails "Resume stays"; dropping
+ * the frame's `UNDER_BAR` fails "the editor is told".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -37,6 +39,9 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 
 import { act, createElement, Fragment, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { footRoom } from "../features/console/files/footRoom";
+import { FOOT_ROOM } from "../features/meetings/page/MeetingFoot";
+import { EditorView } from "@codemirror/view";
 import { MeetingNoteFrame, type FramedNote } from "../features/meetings/page/MeetingNoteFrame";
 import { PropertyChips } from "../features/console/files/noteEditor/chips/PropertyChips";
 import { useMeetingShown } from "../features/meetings/shownMeeting";
@@ -115,6 +120,32 @@ test("a part just ended is said to be on its way in, and cannot be resumed yet",
   mockSnapshot = { ...mockSnapshot, records: [{ ...rest, session: { ...running, state: "finalizing" } }] };
   at.render();
   expect([at.find("meeting-writing") !== null, at.find("meeting-resume"), at.find("meeting-foot")]).toEqual([true, null, null]);
+});
+
+describe("Resume stays", () => {
+  test("while the note's properties are opened as rows", async () => {
+    const at = frame();
+    await at.press("note-properties");
+    expect(at.find("note-properties")).toBeNull();
+    expect(at.find("meeting-resume")).not.toBeNull();
+  });
+
+  test("on a note that never said when it started", () => {
+    const at = frame({ ...NOTE, markdown: NOTE.markdown.replace(/^started:.*\n/m, "") });
+    expect(at.find("note-meeting-facts")).toBeNull();
+    expect(at.find("meeting-resume")).not.toBeNull();
+  });
+});
+
+test("the editor is told how tall the bar over its foot is, and only while there is one", () => {
+  const at = frame();
+  const view = new EditorView({ parent: document.querySelector("textarea")!.parentElement!, extensions: footRoom() });
+  undo.push(() => view.destroy());
+  const margins = () => view.state.facet(EditorView.scrollMargins).map((said) => said(view)).find((said) => said !== null) ?? null;
+  expect(margins()).toBeNull();
+  mockSnapshot = { ...mockSnapshot, live: live() };
+  at.render();
+  expect(margins()).toEqual({ bottom: FOOT_ROOM });
 });
 
 describe("picked back up", () => {

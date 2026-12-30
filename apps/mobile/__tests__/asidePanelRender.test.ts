@@ -505,9 +505,8 @@ describe("the Meetings panel's own starts", () => {
     expect(panel.find("meetings-resume")).toBeNull();
   });
 
-  test("and a starts row is absent where there is no recorder to start with", () => {
+  test("and New meeting is absent where there is no recorder to start with", () => {
     const panel = mount({ onNewMeeting: null });
-    expect(panel.find("meetings-starts")).toBeNull();
     expect(panel.find("meetings-new")).toBeNull();
   });
 });

@@ -66,8 +66,8 @@ export function MeetingNoteFrame({ note, summary, wide, children }: { note: Fram
       <NoteRecording.Provider value={live !== null}>
         <NoteResume.Provider value={resume}>
           <KeyboardRoomMade.Provider value={live !== null && !wide}>
-            {/* A computer's editor keeps the line being typed over the bar (`footRoom`). A phone's scrolls to the keyboard's edge, so while it is up the bar has a strip of its own. */}
-            <View {...(live === null ? {} : UNDER_BAR)} style={[styles.fill, apart && styles.underBar]}>{children}</View>
+            {/* A computer's editor keeps the line being typed over the bar (`footRoom`). A phone's scrolls to the keyboard's edge, so while it is up the bar has a strip of its own instead. */}
+            <View {...(live === null || apart ? {} : UNDER_BAR)} style={[styles.fill, apart && styles.underBar]}>{children}</View>
           </KeyboardRoomMade.Provider>
         </NoteResume.Provider>
       </NoteRecording.Provider>
