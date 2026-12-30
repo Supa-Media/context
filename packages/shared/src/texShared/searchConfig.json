@@ -122,7 +122,8 @@
         { "name": "askerFirstPerson", "type": "yesno", "optional": true },
         { "name": "workspaces", "type": "list" },
         { "name": "unreached", "type": "ids" },
-        { "name": "byMeaning", "type": "object" }
+        { "name": "byMeaning", "type": "object" },
+        { "name": "meaningBusy", "type": "object", "optional": true }
       ]
     },
     {
@@ -146,7 +147,8 @@
         { "name": "unreached", "type": "ids" },
         { "name": "to", "type": "text", "optional": true },
         { "name": "byWords", "type": "object", "optional": true },
-        { "name": "byMeaning", "type": "object", "optional": true }
+        { "name": "byMeaning", "type": "object", "optional": true },
+        { "name": "meaningBusy", "type": "object", "optional": true }
       ],
       "outSchema": [
         { "name": "query", "type": "text" },

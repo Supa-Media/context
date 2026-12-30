@@ -101,11 +101,13 @@ export async function objectMeaningMatches(store, vector, { tiers = null, prefix
     const sent = Date.now();
     answer = await object.meaningQuery(vector, { tiers, prefix });
     const served = answer?.served === true && Array.isArray(answer.matches);
+    if (!served && store?.searchRollback === true) store.meaningBusy = true;
     // The query's round trip by whether the object had to read its index first (`inside:meaning_query_cold`) or held
     // it (`inside:meaning_query_held`): the object's own clock does not move while it computes, so the gateway times it.
     if (served && typeof answer.cold === "boolean") phaseTook(store, answer.cold ? "meaning_query_cold" : "meaning_query_held", Date.now() - sent);
     return served ? answer.matches : null;
   } catch {
+    if (store?.searchRollback === true) store.meaningBusy = true;
     return null;
   } finally {
     // The build goes after the query, never ahead of it: a build sent first made the query wait behind its start (its
