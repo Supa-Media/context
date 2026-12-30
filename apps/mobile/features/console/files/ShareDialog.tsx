@@ -40,7 +40,6 @@ import { Icon } from "../../design/components/Icon";
 import { Menu } from "../../design/components/Menu";
 import { useMenuAnchor } from "../../design/components/menuAnchor";
 import type { Anchor } from "../../design/components/popoverPlacement";
-import { Loading } from "../../design/components/Loading";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { densityFor } from "../../app/frame";
@@ -91,7 +90,6 @@ export function ShareDialog({
   context = { slug: null, kind: null, viewerIsOwner: true },
   footExtra,
   grants,
-  grantStatus,
   HandleProbe,
 }: ShareDialogProps) {
   const colors = useColors();
@@ -336,47 +334,41 @@ export function ShareDialog({
         keyboardShouldPersistTaps="handled"
       >
         {HandleProbe !== undefined && typed !== null ? <HandleProbe handle={typed} onAnswer={onHandleAnswer} /> : null}
-        {grantStatus === "loading" ? (
-          <Loading words="Checking who has access" />
-        ) : grantStatus === "unavailable" ? (
-          <Text variant="meta">We couldn’t check who has access. Close and reopen Share to try again.</Text>
-        ) : (
-          <RecipientPicker
-            compact={compact}
-            recipient={recipient}
-            setRecipient={setRecipient}
-            submit={submit}
-            onShare={onShare}
-            onShareWithGroup={onShareWithGroup}
-            // A group made here would replace the note's list with itself; with a list, groups are made in Settings.
-            onCreateGroup={grants === undefined ? onCreateGroup : undefined}
-            groupSlug={groupSlug}
-            access={access}
-            making={making}
-            setMaking={setMaking}
-            makeProblem={makeProblem}
-            setMakeProblem={setMakeProblem}
-            emptyHint={emptyHint}
-            suggestions={suggestions}
-            grant={
-              grants === undefined
-                ? undefined
-                : {
-                    busy: grants.saving,
-                    line: (picked, role) => grantLine(picked, role, handle, context.offersAllUsers === true),
-                    onGrant: (picked, role) => {
-                      const pick = pickOf(picked);
-                      if (pick !== null) write(addGrant(grants.list, pick, role));
-                      // A domain lets its people in as members, so the members' position opens it to them: in the
-                      // pinned workspace that is Members, never All Context users.
-                      else if (picked.kind === "domain" && scope === "private") {
-                        onSetScope?.(scope, context.offersAllUsers === true ? "members" : "team");
-                      }
-                    },
-                  }
-            }
-          />
-        )}
+        <RecipientPicker
+          compact={compact}
+          recipient={recipient}
+          setRecipient={setRecipient}
+          submit={submit}
+          onShare={onShare}
+          onShareWithGroup={onShareWithGroup}
+          // A group made here would replace the note's list with itself; with a list, groups are made in Settings.
+          onCreateGroup={grants === undefined ? onCreateGroup : undefined}
+          groupSlug={groupSlug}
+          access={access}
+          making={making}
+          setMaking={setMaking}
+          makeProblem={makeProblem}
+          setMakeProblem={setMakeProblem}
+          emptyHint={emptyHint}
+          suggestions={suggestions}
+          grant={
+            grants === undefined
+              ? undefined
+              : {
+                  busy: grants.saving,
+                  line: (picked, role) => grantLine(picked, role, handle, context.offersAllUsers === true),
+                  onGrant: (picked, role) => {
+                    const pick = pickOf(picked);
+                    if (pick !== null) write(addGrant(grants.list, pick, role));
+                    // A domain lets its people in as members, so the members' position opens it to them: in the
+                    // pinned workspace that is Members, never All Context users.
+                    else if (picked.kind === "domain" && scope === "private") {
+                      onSetScope?.(scope, context.offersAllUsers === true ? "members" : "team");
+                    }
+                  },
+                }
+          }
+        />
 
         <PeopleSection
           owners={owners}

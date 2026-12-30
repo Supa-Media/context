@@ -87,7 +87,6 @@ export function useLiveConsoleData(
     auditOpen?: boolean;
     /** Browse subscribes only while the shared welcome needs the account's connections. */
     deferConnections?: boolean;
-    sharingOpen?: boolean;
     /**
      * The workspace the address names. It is the first selection, so opening `/console/@lumio` never loads the person's
      * own workspace on the way there (each one loaded takes an access token, 100 an hour). Later moves are `selectContext`'s.
@@ -410,7 +409,6 @@ export function useLiveConsoleData(
     isOwner,
     storage,
     auditOpen: options.auditOpen === true,
-    sharingOpen: options.sharingOpen === true,
   });
 
   const mirrors = useOfflineUpkeep({

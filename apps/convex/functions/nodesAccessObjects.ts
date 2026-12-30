@@ -4,8 +4,8 @@
  * `nodesAccess.shareList` reads Convex's tree copy. Behind the flag, the app asks `shareListNow` once per change
  * instead of holding that live query: the object answers the row's own setting or the nearest folder's
  * (`shares.list`), and this action composes the same list `shareListHandler` gives, from the same frame (owner
- * check, access version, domains) and the same `entriesOf`. The app falls back to the live query on a timeout,
- * an unavailable object, or when the flag is off. A stale copy cannot supply a fallback list.
+ * check, access version, domains) and the same `entriesOf`. The app keeps the live query until the first served
+ * answer, and falls back to it whenever the flag is off, the object does not serve, or the ask fails.
  *
  * Asked with `opening`, `shareListNow` says instead who a copy, a move or an archive would newly open something to,
  * before it is made (`lib/nodes/opening.ts`). Any member may ask that; only an owner is told names.

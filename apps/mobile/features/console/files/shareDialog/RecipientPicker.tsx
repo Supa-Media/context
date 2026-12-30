@@ -143,7 +143,7 @@ export function RecipientPicker({
         onChangeText={setRecipient}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder="Add people or emails"
+        placeholder="Add people, groups or emails"
         testID="share-field"
         onSubmitEditing={pickFirst}
       />
