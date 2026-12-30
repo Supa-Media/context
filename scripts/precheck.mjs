@@ -2,12 +2,8 @@
 /**
  * The one check on a pull request, and what to run before a push (CLAUDE.md):
  * merge-check.yml runs this command and nothing else is required to merge
- * (docs/decisions/testing/ci-pipelines.md). Fast repository guards, the app typecheck, the
- * architecture check — the three that turned into fix loops after the push
- * (the typecheck and architecture, and two guards) — and the gateway,
- * mobile and Convex test files the branch's change reaches
- * (scripts/precheck-tests.mjs), so a red suite shows before the push too.
- *
+ * (docs/decisions/testing/ci-pipelines.md). Run repository guards, architecture,
+ * SDK and reached tests. Engine-only diffs run the Rust lane in place of the mobile typecheck.
  * The guard steps are the `run:` steps of `.github/workflows/fast-guards.yml`
  * (which includes `scripts/pr-follows.mjs`). The Node version line is
  * the only one skipped: it records the runner, it checks nothing. A line that
@@ -45,7 +41,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { changedFiles, engineLane, skipsTypecheck } from "./precheck-tests.mjs";
+import { engineLane } from "./precheck-engine.mjs";
+import { changedFiles, skipsTypecheck } from "./precheck-tests.mjs";
 import { architectureCommand, assertArchitectureException, newLockfileOnly } from "./precheck-architecture.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
@@ -681,7 +678,7 @@ if (process.argv.includes("--self-test")) {
   else if (skipTypes) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck. The merge check runs it.");
   const typed = skipTypes ? Promise.resolve(null) : runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait() && !skipTypes) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [sdk, guards, typecheck, convex, architecture, tests, engine] = await Promise.all([
+  const groups = (await Promise.all([
     runShell("sdk", SDK_CHECK, env).then(stamp("SDK parity")),
     runGuards(env).then(stamp("fast guards")),
     typed,
@@ -689,8 +686,7 @@ if (process.argv.includes("--self-test")) {
     runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
     lane.run ? runShell("engine", "bash engine/check.sh", env).then(stamp("Rust workspace contract")) : null,
-  ]);
-  const groups = [sdk, guards, typecheck, convex, architecture, tests, engine].filter(Boolean);
+  ])).filter(Boolean);
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

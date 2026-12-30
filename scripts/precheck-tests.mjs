@@ -99,16 +99,6 @@ export function capsFor(env = process.env, bot = onBotMachine(env)) {
 const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
 
-/** Only a pure engine diff can omit the mobile typecheck. A rename out of
- * the app includes the old path too, because changedFiles disables renames. */
-export function engineLane(changed) {
-  const inEngine = (file) => file.startsWith("engine/");
-  return {
-    run: changed.some((file) => inEngine(file) || file === "apps/mcp/test/workspaceStore.test.mjs"),
-    only: changed.length > 0 && changed.every(inEngine),
-  };
-}
-
 /** Repository files that differ from `base` (the working tree, so uncommitted edits count), plus untracked files. */
 export function changedFiles(root, base) {
   const git = (...args) =>
