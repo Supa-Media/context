@@ -148,3 +148,10 @@ test("missing grant provenance is diagnosed without accepting a partial set or l
     check(changes, reason + "Empty", true);
   }
 });
+
+test("an invalid copy is never counted as an empty grant set", async () => {
+  const { store, copy } = await world();
+  const access = { set: () => ({ ...store.access.set(), dated: false }), chatHomes: () => null };
+  const result = mirrorInventory({ ...store, access }, { ...copy, explain: true, access: { ...copy.access, rows: [null] } });
+  assert.deepEqual(result, { served: false, reason: "copyAccess" });
+});

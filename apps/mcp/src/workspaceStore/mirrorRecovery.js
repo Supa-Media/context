@@ -86,6 +86,7 @@ export function mirrorInventory(store, copy) {
         // Distinguish the case where neither snapshot has grants, without
         // assuming anything about incomplete rows or a malformed copy.
         const normalized = checkAccessSet(current);
+        failure = "copyAccess";
         const old = checkAccessSet(copy.access);
         const noGrants = [normalized, old].every(set => set.rows.every(row => row.grantees.length === 0));
         if (current.granters !== true && current.dated !== true) return refuse(noGrants ? "bothEmpty" : "bothWithGrants");
