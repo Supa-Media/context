@@ -172,14 +172,16 @@ export function useFolderLists(
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
     const loadProjects = () => (offline.current ? Promise.resolve(null) : projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
+    const isOffline = () => offline.current;
     const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
-      if (offline.current) throw new Error("offline");
+      if (isOffline()) throw new Error("offline");
       return queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
     };
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes };
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, isOffline };
     return {
       ...source,
       queryNotes,
+      isOffline,
       loadProjects,
       resolveOwners,
       readPicture,

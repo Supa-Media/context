@@ -134,6 +134,20 @@ test("importing SDK operations does not eagerly load the Projects manifest or vi
     if (visited.has(file.href)) return;
     visited.add(file.href);
     const source = ts.createSourceFile(file.pathname, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+    function checkRequire(node) {
+      // Bundled native builds may require the implementation on the other
+      // side of the split flag. An unconditional require enters both builds.
+      if (ts.isConditionalExpression(node) && node.condition.getText(source).startsWith('process.env.EXPO_PUBLIC_CODE_SPLIT === "1"')) {
+        checkRequire(node.whenTrue);
+        return;
+      }
+      if (ts.isCallExpression(node) && node.expression.getText(source) === "require") {
+        const specifier = node.arguments[0]?.text;
+        if (specifier?.startsWith(".") && specifier.endsWith(".js")) walk(new URL(specifier, file));
+      }
+      ts.forEachChild(node, checkRequire);
+    }
+    checkRequire(source);
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
       const specifier = statement.moduleSpecifier?.text;
