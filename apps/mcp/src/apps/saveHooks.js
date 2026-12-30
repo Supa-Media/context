@@ -2,9 +2,11 @@ import { saveBindings } from "./bindings/save.js";
 import { bundledApps } from "./catalog.js";
 import { bindStages } from "./server.js";
 import { boundedStore } from "./budget.js";
+import { hostStages } from "./hostStages.js";
 import { appSwitches } from "./switch.js";
 
-export function savePipeline(stages) {
+// Each app works within its own limits. The host's stage follows with the writer's own store.
+export function savePipeline(stages, host = {}) {
   return {
     async checkNoteSave(store, save) {
       let { content } = save;
@@ -14,7 +16,7 @@ export function savePipeline(stages) {
         if (result.refusal) return result;
         content = result.content;
       }
-      return { content };
+      return host.checkSave ? host.checkSave(store, { ...save, content }) : { content };
     },
     async prepareNoteSave(store, save) {
       let { content } = save;
@@ -27,6 +29,7 @@ export function savePipeline(stages) {
         content = result.content;
         if (result.afterCommit) callbacks.push(result.afterCommit);
       }
+      if (host.prepareSave) ({ content } = await host.prepareSave(store, { ...save, content }));
       if (!callbacks.length) return { content };
       // Only the host supplies the committed text, tier and seal. Two observers
       // of the same commit must share its delivery, including a failed one.
@@ -46,5 +49,6 @@ export function savePipeline(stages) {
 }
 
 export const { checkNoteSave, prepareNoteSave, afterSheetSave } = savePipeline(
-  bindStages(bundledApps, ["checkSave", "prepareSave", "sheetSaved"], saveBindings)
+  bindStages(bundledApps, ["checkSave", "prepareSave", "sheetSaved"], saveBindings),
+  hostStages
 );

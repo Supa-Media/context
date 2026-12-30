@@ -28,9 +28,9 @@ to do with projects.
   and paths, never access: the tool still opens the note under its own checks.
   `tools/notes/seatCheck.js` still imports Projects, because checking a step is
   Projects' own tool and moves there with its other actions.
-- **What still crosses is listed and only shrinks.** Position numbers and the
-  `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
-  out today would stop both. They need a host save stage of their own.
+- **Context's own save rules are not an app's.** Position numbers and the
+  `ask_lead` sheet's check run in `apps/hostStages.js`, after the apps' stages
+  and on the text they leave. They hold with every app turned off or taken out.
 - **`approvals/` and `organization/` still read each other.** An approval asks
   the chart who owns an area, and the simulator replays approvals. That is
   Organization's extraction to settle, after Projects passes.
