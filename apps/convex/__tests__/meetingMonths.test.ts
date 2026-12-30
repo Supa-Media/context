@@ -11,6 +11,7 @@ test.each(["shared", "chosen", "private"] as const)("meeting migration respects 
   const workspaceId = await createWorkspace(t, owner, "atlas", { kind: scenario === "shared" ? "shared" : "personal" });
   if (scenario === "chosen") await t.run(ctx => ctx.db.patch(workspaceId, { meetingsFolder: "my-notes" }));
   const result = await t.action(internal.functions.folderNumbers.run, { meetingMonths: true, dryRun: false });
+  if (!("review" in result)) throw new Error("Expected meeting migration counts");
   expect(result.failed).toBe(0);
   expect(result.skipped).toBe(scenario === "private" ? 0 : 1);
   expect(result.review).toBe(scenario === "private" ? 1 : 0); // unprovisioned
