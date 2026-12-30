@@ -275,6 +275,7 @@ test/serveWrites.test.mjs
 test/treeOpsMove.test.mjs
 test/treeOpsTrash.test.mjs
 test/treeWrites.test.mjs
+test/arrangeWrites.test.mjs
 test/writesTellTree.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
@@ -849,6 +850,7 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailReplyConfirmation.test.mjs
 test/fourMessages.test.mjs
 test/humanLine.test.mjs
 test/mailHand.test.mjs
