@@ -118,13 +118,13 @@ describe("deleting an account", () => {
     }
   });
 
-  test("warns that the download leaves out images and attachments, before the final press", () => {
+  test("asks people to check downloaded images and save other attachments, before the final press", () => {
     const { host, root } = mount(async () => {});
     try {
       click(host.querySelector('[data-testid="delete-account-open"]')!);
       const explanation = host.querySelector('[data-testid="delete-account-explanation"]')!;
       const sentence =
-        "The download has your notes and sheets only. Images and attachments are not included.";
+        "Check that your download includes the images from your notes. Save other attachments separately.";
       const words = explanation.textContent ?? "";
       // Once, after the erasure sentence it qualifies and before the final Delete button.
       expect(words.split(sentence)).toHaveLength(2);

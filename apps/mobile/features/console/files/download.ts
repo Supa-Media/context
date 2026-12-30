@@ -162,12 +162,7 @@ export function pathsUnder(paths: readonly string[], folder: string): string[] {
 /**
  * What the person is told once the file has been handed over.
  *
- * The count is the notes in the archive. **Images embedded in them are not**:
- * an attachment lives under Context-owned plumbing keyed by its leaf rather
- * than inside the folder, so it is not among the paths a folder download is
- * about. That is a gap rather than a decision and it is named here instead of
- * being discovered — an archive somebody keeps should not be quietly missing
- * the pictures.
+ * The count is the notes in the archive. Image failures are counted separately.
  */
 export function downloadNotice(
   kind: "file" | "folder",

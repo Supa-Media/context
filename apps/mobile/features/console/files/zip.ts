@@ -131,6 +131,7 @@ export class ZipTooLarge extends Error {}
 
 /** The archive, as bytes. */
 export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
+  if (entries.length > 0xffff) throw new ZipTooLarge("Too many files for one ZIP. Download smaller folders.");
   const encoder = new TextEncoder();
   const prepared = entries.map((entry) => {
     const name = zipPath(entry.path);
@@ -185,7 +186,8 @@ export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
   for (let index = 0; index < prepared.length; index += 1) {
     const one = prepared[index];
     writeUint32(out, at, 0x02014b50);
-    writeUint16(out, at + 4, 20); // version made by
+    // Unix paths. A DOS origin makes some extractors reinterpret UTF-8 names as OEM.
+    writeUint16(out, at + 4, (3 << 8) | 20);
     writeUint16(out, at + 6, 20); // version needed
     writeUint16(out, at + 8, 0x0800);
     writeUint16(out, at + 10, 0); // method: store
@@ -199,7 +201,7 @@ export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
     writeUint16(out, at + 32, 0); // comment
     writeUint16(out, at + 34, 0); // disk number
     writeUint16(out, at + 36, 0); // internal attributes
-    writeUint32(out, at + 38, 0); // external attributes
+    writeUint32(out, at + 38, 0o100600 << 16); // regular file, readable and writable by its owner
     writeUint32(out, at + 42, offsets[index]);
     out.set(one.nameBytes, at + 46);
     at += 46 + one.nameBytes.length;
