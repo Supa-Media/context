@@ -158,7 +158,7 @@ describe("robots.txt", () => {
     for (const agent of ["Bytespider", "CCBot", "Google-Extended", "Applebot-Extended", "meta-externalagent", "Amazonbot"]) {
       expect(group(body, agent)).toEqual([`User-agent: ${agent}`, "Disallow: /"]);
     }
-    // Nothing else on the list is allowed by name. SemrushBot-FT is ours, a free SEO checker and not on it (`robotsTxt.ts`).
+    // Nothing else on the list is allowed by name. SemrushBot-FT is ours, Semrush's free tools and not on it (`robotsTxt.ts`).
     const allowed = body.split(/\n\s*\n/).filter((block) => /^Allow: \/$/m.test(block));
     expect(allowed.map((block) => block.match(/^User-agent: (.+)$/m)![1])).toEqual(["*", "SemrushBot-FT", "ClaudeBot", "GPTBot"]);
   });

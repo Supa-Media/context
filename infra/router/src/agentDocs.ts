@@ -47,7 +47,7 @@ export const LLMS_FULL_TEXT = [AGENTS_MARKDOWN, CLAUDE_MARKDOWN, GROK_MARKDOWN].
 /** What a search result or a link card says under each title. Not drawn on the page. */
 const DESCRIPTIONS = {
   "/agents": "How an AI agent connects to Context over MCP, what it can do once connected, and how to work well in someone's notes.",
-  "/claude": "Add Context to Claude on the web, on your computer and in Claude Code, so every chat can read and write the same notes.",
+  "/claude": "Add Context to Claude on the web, on your computer and in Claude Code, so your chats can read and write the same notes.",
   "/grokbot": "Add Context to Grok Bot once and sign in, so your bot reads and writes the same notes as you and your other AI tools.",
 } as const;
 

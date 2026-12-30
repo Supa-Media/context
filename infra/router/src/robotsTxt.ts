@@ -7,10 +7,11 @@
  * training crawler stays at `Disallow: /`. Keep it byte for byte with that
  * list when updating it; `icons.test.ts` pins the rules that matter.
  *
- * One group is ours: SemrushBot-FT, the free SEO checker, is allowed by name
- * ahead of the SemrushBot-SWA block. On 2026-12-30 it read this file, never
- * asked for the page and reported the site as blank, which fits it taking the
- * SWA rule as its own.
+ * One group is ours: SemrushBot-FT, which Semrush's free tools use, is allowed
+ * by name ahead of the SemrushBot-SWA block. On 2026-12-30 our request log
+ * shows it reading this file twice and never asking for the page, minutes
+ * before its SEO report called the site blank. Taking the SWA rule as its own
+ * would explain that; it is not proven.
  *
  * The content signal is search=yes, ai-input=yes, ai-train=no (decided by
  * Sayo, 2026-11-28): search engines and AI answers may use the site, and
@@ -55,7 +56,7 @@ User-agent: *
 Content-Signal: search=yes,ai-input=yes,ai-train=no
 Allow: /
 
-# Free SEO checker
+# Semrush free tools
 User-agent: SemrushBot-FT
 Allow: /
 

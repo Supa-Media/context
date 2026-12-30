@@ -9,7 +9,7 @@ import { escapeHtml } from "./preview/meta";
 export const ORIGIN = "https://context.lc";
 
 /** JSON for a `<script type="application/ld+json">` block: `<` cannot close it. */
-export function jsonLdScript(value: unknown): string {
+function jsonLdScript(value: unknown): string {
   return `<script type="application/ld+json">${JSON.stringify(value).replace(/</g, "\\u003c")}</script>`;
 }
 
