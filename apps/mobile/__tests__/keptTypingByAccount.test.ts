@@ -18,6 +18,7 @@ import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } fr
 import { noteAnswered } from "../features/console/collaboration/replacedNote";
 import { currentAccount, OtherAccountError, setCurrentAccount } from "../features/offline/account";
 import { filedKey } from "../features/offline/filed";
+import { putDraft } from "../features/offline/cache";
 import { scopedKeyFor } from "../features/offline/keys";
 import type { KeyValueStore } from "../features/offline/memory";
 import { buildOfflineNotesApi } from "../features/offline/offlineNotes/api";
@@ -188,4 +189,37 @@ test("a note one account left open is not moved by another account's read", asyn
   expect(held("ana")).toBe(anasRecord);
   expect(texts).not.toContain(ANOTHER.text);
   expect(Object.keys(localStorage).filter((key) => key.includes("::superseded::"))).toEqual([]);
+});
+
+test("a change of account during a draft lookup returns no words from the prior account", async () => {
+  as("ana");
+  const store = openStore();
+  const notes = lookup(store);
+  await putDraft(store, TEAM, { path: PATH, text: "Ana's draft", baseEtag: ETAG, savedAt: 1 });
+  const read = store.get.bind(store);
+  jest.spyOn(store, "get").mockImplementation(async (key) => {
+    const value = await read(key);
+    if (key === KEY) as("bo");
+    return value;
+  });
+  expect(await notes.draftFor(PATH, { text: BASE, etag: ETAG })).toBeNull();
+  expect(currentAccount()).toBe("bo");
+});
+
+test("a newer draft flushed during handover survives the old record", async () => {
+  as("ana");
+  const store = openStore();
+  const notes = lookup(store);
+  await putDraft(store, TEAM, { path: PATH, text: BASE + "first", baseEtag: ETAG, savedAt: 1 });
+  await store.set(KEY, draft("first"));
+  const read = store.get.bind(store);
+  jest.spyOn(store, "get").mockImplementation(async (key) => {
+    const value = await read(key);
+    if (key === KEY) {
+      await putDraft(store, TEAM, { path: PATH, text: BASE + "first second", baseEtag: ETAG, savedAt: 2 });
+    }
+    return value;
+  });
+  await notes.handOverDraft(PATH);
+  expect((await notes.savedDraft(PATH))?.text).toBe(BASE + "first second");
 });
