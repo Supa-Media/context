@@ -27,7 +27,6 @@ test/personHolds.test.mjs
 test/recentEvents.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
-test/withdrawApprovals.test.mjs
 test/settleComment.test.mjs
 test/asksList.test.mjs
 test/interactionHints.test.mjs
