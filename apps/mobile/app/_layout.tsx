@@ -43,7 +43,7 @@ function ConsoleManifest() {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const { pathname: path, search, hash } = window.location;
-    if (installsConsole(path + search + hash)) {
+    if (installsConsole(href, path + search + hash)) {
       return headLink(document, "manifest", "/manifest.webmanifest");
     }
   }, [href]);

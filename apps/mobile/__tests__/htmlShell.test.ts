@@ -226,10 +226,12 @@ describe("the files the origin serves from `public/`", () => {
 
   test("the shared shell never forces page shortcuts to launch the console", () => {
     expect(shell).not.toContain('rel="manifest"');
-    expect(installsConsole("/")).toBe(true);
-    expect(installsConsole("/console")).toBe(true);
+    expect(installsConsole("/", "/")).toBe(true);
+    expect(installsConsole("/console", "/console")).toBe(true);
     for (const url of ["/@church/sunday", "/church/objectives", "/s/link", "/console/@church", "/console?path=note"]) {
-      expect(installsConsole(url)).toBe(false);
+      expect(installsConsole(url, url)).toBe(false);
+      expect(installsConsole(url, "/console")).toBe(false);
+      expect(installsConsole("/console", url)).toBe(false);
     }
   });
 

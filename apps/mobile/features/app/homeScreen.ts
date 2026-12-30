@@ -3,8 +3,11 @@ import type { ResolvedWebsitePage } from "@context/shared";
 
 // The manifest installs Context at /console. With no manifest Safari saves
 // the current address, including a note's query, fragment or clean URL.
-export function installsConsole(path: string): boolean {
-  return path === "/" || path === "/console" || path === "/console/";
+export function installsConsole(route: string, address: string): boolean {
+  // Expo can update the route before writing browser history. Neither
+  // a page being left nor one being opened should inherit the manifest.
+  const isRoot = (path: string) => path === "/" || path === "/console" || path === "/console/";
+  return isRoot(route) && isRoot(address);
 }
 
 /** Use the public card endpoint, which checks the published page and version. */
