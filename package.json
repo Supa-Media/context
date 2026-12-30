@@ -19,7 +19,8 @@
     "check": "node scripts/precheck.mjs",
     "precheck": "node scripts/precheck.mjs",
     "check:quick": "node scripts/quick-check.mjs",
-    "ai": "node apps/mcp/bench/run.mjs"
+    "ai": "node apps/mcp/bench/run.mjs",
+    "load-speed:gate": "node scripts/load-speed-gate.mjs"
   },
   "devDependencies": {
     "@supa-media/scripts": "^1.4.0",

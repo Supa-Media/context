@@ -1,0 +1,14 @@
+{
+  "project": {
+    "phone": { "firstContentMs": 2664, "arrivalGapMs": 282 },
+    "desktop": { "firstContentMs": 2098, "arrivalGapMs": 258 }
+  },
+  "bot": {
+    "phone": { "firstContentMs": 2030, "arrivalGapMs": 0 },
+    "desktop": { "firstContentMs": 2172, "arrivalGapMs": 38 }
+  },
+  "note": {
+    "phone": { "firstContentMs": 1572, "arrivalGapMs": 0 },
+    "desktop": { "firstContentMs": 1502, "arrivalGapMs": 258 }
+  }
+}
