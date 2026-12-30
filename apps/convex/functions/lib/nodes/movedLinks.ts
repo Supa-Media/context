@@ -17,7 +17,7 @@ import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
-import { moveReplay, recordFromWire, recordToWire, settleNote } from "../../../../mcp/src/moves/linkReplay.js";
+import { moveReplay, recordFromWire, recordToWire, sealedRecord, settleNote } from "../../../../mcp/src/moves/linkReplay.js";
 
 export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
@@ -101,18 +101,21 @@ export async function repairMovedLinks(
     const sees = (path: string) => canSee(path, clearance.scope, state.rules, state.overrides, clearance.names);
     const visibility = (path: string) => effectiveVisibility(path, state.rules, state.overrides);
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) =>
-      settleNote({
-        place: note.path,
-        note: recordFromWire(note.record as never),
-        // The links of an encrypted note are inside its ciphertext: it has none to follow.
-        text: isEncryptedNote(note.text) ? "" : note.text,
-        replay,
-        tip,
-        live,
-        rewrite: sees(note.path),
-        // Never to a name some of the note's own readers could not open (`reachableRenames`).
-        reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
-      });
+      // The links of an encrypted note are inside its ciphertext: it has none to follow, and a move while sealed
+      // leaves every link it holds alone if it is decrypted later.
+      isEncryptedNote(note.text)
+        ? { text: null, changed: 0, record: sealedRecord(tip), targets: [] }
+        : settleNote({
+            place: note.path,
+            note: recordFromWire(note.record as never),
+            text: note.text,
+            replay,
+            tip,
+            live,
+            rewrite: sees(note.path),
+            // Never to a name some of the note's own readers could not open (`reachableRenames`).
+            reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
+          });
 
     // Which of the notes these links mean stood there at that number: asked once for the page.
     const asked = new Set<string>();

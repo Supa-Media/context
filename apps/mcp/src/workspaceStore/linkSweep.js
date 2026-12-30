@@ -15,8 +15,8 @@
  * every other one counts as written now.
  */
 
-import { recordToWire, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
-import { indexableText } from "../encryption/format.js";
+import { recordToWire, sealedRecord, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
+import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { LIVE_NOTES_AT, ROW_KEY, rowsPast, setState, stateOf } from "./moveLog.js";
 import { forgetRecord, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
 
@@ -220,7 +220,10 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       const found = scan(SLICE_NOTES);
       const tip = stateOf(sql, "seq");
       for (const { key, path, record } of found.notes) {
-        const { record: next } = settleNote({ place: path, note: record, text: indexableText(textOf(key)), replay: numbers.replayNow(), tip, live: isLive, rewrite: false });
+        const raw = textOf(key);
+        const next = isEncryptedNote(raw)
+          ? sealedRecord(tip)
+          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false }).record;
         writeRecord(sql, key, next);
       }
       if (found.done) empty(true);

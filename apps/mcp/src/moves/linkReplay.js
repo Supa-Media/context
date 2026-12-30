@@ -239,6 +239,12 @@ export function recordOf(outcomes, flag, tip) {
   return kept;
 }
 
+/**
+ * What is kept of a sealed note the log has moved since its links were last numbered: its links are inside the
+ * ciphertext, so none can be read or followed now, and all are left alone if it is decrypted later (`linkNumbers.js`).
+ */
+export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() });
+
 /** A record as it crosses the wire, and back. */
 export const recordToWire = (note) => ({ saved: note.saved, flag: note.flag, links: [...note.links] });
 export const recordFromWire = (wire) => ({ saved: wire.saved, flag: wire.flag, links: new Map(wire.links) });

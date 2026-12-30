@@ -157,10 +157,14 @@ export function recordAfterSave({ held, before, after, tip, coming, elsewhere })
   return kept ? record : recordOf(new Map([...now.keys()].map((key) => [key, linkState(record, key)])), 0, tip);
 }
 
-/** What a note's record becomes when its text is decrypted: every link it holds is left alone (`linkState`). */
-function recordAfterUnseal(text, tip) {
+/**
+ * What a note's record becomes when its text is decrypted after it moved while sealed: every link it holds is left alone
+ * (`linkState`), or only its relative ones where the record still carried that flag.
+ */
+function recordAfterUnseal(text, tip, flag = 0) {
   const now = linkCounts(text);
-  return recordOf(new Map([...now.keys()].map((key) => [key, { mark: true }])), 0, tip);
+  const outcomes = new Map([...now.keys()].map((key) => [key, flag === 1 ? linkState({ saved: tip, flag, links: new Map() }, key) : { mark: true }]));
+  return recordOf(outcomes, flag === 1 ? 1 : 0, tip);
 }
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
@@ -214,28 +218,28 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
         return place === null || meaningOf(replayNow(), place, link, state) !== readFrom(link, place);
       },
     };
+    // A read that fails here is caught by `beforePut`: the note's links are left alone and the save still lands.
+    const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES));
+    const sealedOld = old !== null && sealedHead(oldHead(old));
+    let decodedNew = null;
+    const after = () => (sealedNew ? "" : (decodedNew ??= decode(bytes)));
+    // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
+    // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone. A note
+    // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
+    // A move after the seal is either still in the log or was marked on the record by the sweep (`sealedRecord`),
+    // so a repair or an emptied log in between does not lose it.
+    const moved = sealedOld && !sealedNew && movedSince(sql, key, held.saved, replayNow);
+    const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0);
     let record;
-    try {
-      const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES));
-      const sealedOld = old !== null && sealedHead(oldHead(old));
-      let decodedNew = null;
-      const after = () => (sealedNew ? "" : (decodedNew ??= decode(bytes)));
-      // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
-      // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone. A note
-      // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
-      const unsealed = sealedOld && !sealedNew && movedSince(sql, key, held.saved, replayNow);
-      if (unsealed) record = recordAfterUnseal(after(), tip);
-      else {
-        const edit = old === null ? null : editOfBytes(old, bytes);
-        record = edit === null ? null : recordAfterEdit({ ...save, edit });
-        if (record === null) {
-          const before = old === null ? null : sealedOld || sealedNew ? "" : decode(old.whole());
-          record = recordAfterSave({ ...save, before, after: after() });
-        }
+    if (sealedNew) record = { saved: tip, flag: held.flag, links: new Map() };
+    else if (unsealed) record = recordAfterUnseal(after(), tip, moved || held.flag === 2 ? 0 : 1);
+    else {
+      const edit = old === null ? null : editOfBytes(old, bytes);
+      record = edit === null ? null : recordAfterEdit({ ...save, edit });
+      if (record === null) {
+        const before = old === null ? null : sealedOld || sealedNew ? "" : decode(old.whole());
+        record = recordAfterSave({ ...save, before, after: after() });
       }
-    } catch (error) {
-      console.log(JSON.stringify({ event: "link_numbers_read_failed", reason: String(error?.name ?? "Error") }));
-      return;
     }
     const same = record.saved === held.saved && record.flag === held.flag && record.links.size === held.links.size && [...record.links].every(([link, state]) => held.links.get(link) === state);
     if (same) return;
