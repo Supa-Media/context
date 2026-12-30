@@ -114,6 +114,8 @@ import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
+import { usePageSaved, useSavedRows } from "./folderPage/useSavedRows";
+import { readOnlyHost } from "./folderPage/savedPage";
 import { useShownNotes } from "./noteIntent";
 import { useReadShownAhead } from "../home/readShownAhead";
 
@@ -201,8 +203,8 @@ export function FolderView({
   contextLabel,
   foot,
   onSelect,
-  menu,
-  drag,
+  menu: givenMenu,
+  drag: givenDrag,
   pendingStateFor,
   page,
   phoneHead,
@@ -299,9 +301,19 @@ export function FolderView({
     tree, in the other place" is this file's first claim about itself.
   */
   const workspaceSort = useWorkspaceSort();
-  const rows = listedEntries(listing?.entries ?? [], {
+  // Until the listing lands, the rows this browser saved when the folder was last open; opened, never acted on.
+  const savedRows = useSavedRows(page?.source, entry.path, listing?.entries);
+  // A listing that has landed is not enough: while its notes or description copy is still pending the page is still a
+  // saved copy, so its rows, their drags and selection offer nothing that writes. The bot pages' Areas-root half too.
+  const pageSaved = usePageSaved(page?.source, entry.path, page);
+  const dataPage = page !== undefined && nesting !== undefined && isDataPage(entry.path);
+  const reading = savedRows !== null || pageSaved;
+  const menu = reading ? undefined : givenMenu;
+  const drag = reading ? undefined : givenDrag;
+  const entries = listing?.entries ?? savedRows ?? [];
+  const rows = listedEntries(entries, {
     sort: sortOfListing(listing, workspaceSort),
-    parent: listing?.path ?? "",
+    parent: listing?.path ?? (savedRows === null ? "" : entry.path),
     aboutDrawn: true,
   });
   // The notes this page lists, the first few read ahead of a tap (`home/readShownAhead.ts`).
@@ -417,7 +429,7 @@ export function FolderView({
           Who can read what is said where somebody goes looking for it, in
           Share. A phone keeps its own line under the title (`phoneHead`).
         */}
-        {page !== undefined && nesting !== undefined && isDataPage(entry.path) ? (
+        {dataPage ? (
           /*
             The data folder and the folders in it are drawn as the Data page,
             a source's page and the metrics page (`data/`), found by the
@@ -425,7 +437,7 @@ export function FolderView({
           */
           <DataFolderPage
             folder={entry.path}
-            host={page}
+            host={reading ? readOnlyHost(page) : page}
             nesting={nesting}
             compact={compact}
             pageWidth={pageWidth}
@@ -439,8 +451,9 @@ export function FolderView({
           folder={entry.path}
           rows={rows}
           listingLoading={listing === undefined}
-          aboutPath={aboutNoteOf(listing?.entries ?? [])}
+          aboutPath={aboutNoteOf(entries)}
           host={page}
+          rowsSaved={savedRows !== null}
           fallbackTitle={folderLabel(baseName(entry.path)) || contextLabel}
           workspaceName={areaTitle(contextLabel.replace(/^@/, ""))}
           workspaceHandle={contextLabel}
@@ -448,12 +461,12 @@ export function FolderView({
           compact={compact}
           pageWidth={pageWidth}
           onSelect={onSelect}
-          titleActions={compact ? phoneButtons : undefined}
+          titleActions={compact && !reading ? phoneButtons : undefined}
           {...(nesting === undefined ? {} : { listings: nesting })} onRanks={setRanks}
           rule={compact && phoneHead !== undefined ? phoneHead : null}
           files={
             <>
-              {listing === undefined ? (
+              {listing === undefined && savedRows === null ? (
                 <Text variant="meta" style={styles.aside}>
                   Loading…
                 </Text>

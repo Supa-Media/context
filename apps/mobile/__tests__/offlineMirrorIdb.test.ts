@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { idbKeyValue, openMirrorDatabase } from "../features/offline/mirrorStore.web";
+import { idbKeyValue, idbSetWhile, openMirrorDatabase } from "../features/offline/mirrorStore.web";
 import { currentEpoch } from "../features/offline/epoch";
 import { NOTHING_NEEDED, putMirroredNotes } from "../features/offline/mirror";
 import { searchMirror } from "../features/offline/mirrorSearch";
@@ -32,7 +32,7 @@ class FakeRequest<T> {
   }
 }
 
-function fakeFactory(options: { refuse?: boolean; hang?: boolean } = {}) {
+function fakeFactory(options: { refuse?: boolean; hang?: boolean; failDelete?: () => boolean } = {}) {
   const data = new Map<string, unknown>();
   let created = false;
   const db = {
@@ -43,7 +43,7 @@ function fakeFactory(options: { refuse?: boolean; hang?: boolean } = {}) {
     onversionchange: null as Handler,
     close: () => {},
     transaction: () => {
-      const tx = { oncomplete: null as Handler, onerror: null as Handler, onabort: null as Handler, error: null };
+      const tx = { oncomplete: null as Handler, onerror: null as Handler, onabort: null as Handler, error: null as Error | null };
       const respond = <T>(value: T) => {
         const request = new FakeRequest<T>();
         request.succeed(value);
@@ -54,7 +54,19 @@ function fakeFactory(options: { refuse?: boolean; hang?: boolean } = {}) {
         objectStore: () => ({
           get: (key: string) => respond(data.get(key)),
           put: (value: unknown, key: string) => respond(data.set(key, value) && undefined),
-          delete: (key: string) => respond(data.delete(key) && undefined),
+          delete: (key: string) => {
+            if (options.failDelete?.()) {
+              const request = new FakeRequest<undefined>();
+              setTimeout(() => {
+                request.error = new Error("delete failed");
+                request.onerror?.();
+                tx.error = request.error;
+                tx.onerror?.();
+              }, 0);
+              return request;
+            }
+            return respond(data.delete(key) && undefined);
+          },
           getAllKeys: () => respond([...data.keys()]),
         }),
       });
@@ -95,6 +107,31 @@ describe("the IndexedDB wrapper", () => {
     await kv.remove("a");
     expect(await kv.get("a")).toBeNull();
     expect(await kv.keys()).toEqual(["b"]);
+  });
+
+  test("a failed delete reaches the caller instead of being swallowed", async () => {
+    let fail = false;
+    const { factory, data } = fakeFactory({ failDelete: () => fail });
+    const db = await openMirrorDatabase(factory);
+    const kv = idbKeyValue(db!);
+    await kv.set("a", "1");
+    fail = true;
+    await expect(kv.remove("a")).rejects.toThrow("delete failed");
+    expect(data.get("a")).toBe("1");
+  });
+
+  test("a checked write lands only while the guard holds what was expected", async () => {
+    const { factory } = fakeFactory();
+    const db = (await openMirrorDatabase(factory))!;
+    const kv = idbKeyValue(db);
+    const setWhile = idbSetWhile(db);
+    expect(await setWhile("page", "1", "mark", null)).toBe(true);
+    await kv.set("mark", "a");
+    expect(await setWhile("page", "2", "mark", null)).toBe(false);
+    expect(await setWhile("page", "3", "mark", "b")).toBe(false);
+    expect(await kv.get("page")).toBe("1");
+    expect(await setWhile("page", "4", "mark", "a")).toBe(true);
+    expect(await kv.get("page")).toBe("4");
   });
 
   test("no IndexedDB at all is no mirror, not a crash", async () => {

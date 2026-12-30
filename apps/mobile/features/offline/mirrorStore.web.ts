@@ -92,16 +92,18 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
         return null;
       }
     },
+    // A failed read reaches the caller, which for a clear's verification is a failed clear rather than "nothing left".
+    getOrThrow: async (key) => {
+      const value = await settled(
+        db.transaction(OBJECT_STORE, "readonly").objectStore(OBJECT_STORE).get(key),
+      );
+      return typeof value === "string" ? value : null;
+    },
     // Unguarded, for `store.web.ts`'s reason: a failed write has to reach the
     // caller, which for the mirror means a sync that stops and says so.
     set: (key, value) => write((store) => store.put(value, key)),
-    remove: async (key) => {
-      try {
-        await write((store) => store.delete(key));
-      } catch {
-        // Caught by the verification after every clear, where it is reported.
-      }
-    },
+    // A failed delete reaches the caller, like a failed write: every clear verifies and reports what is left.
+    remove: (key) => write((store) => store.delete(key)),
     // Unguarded too: every caller of `keys` is a clear or its verification.
     keys: async () => {
       const found = await settled(
@@ -112,10 +114,39 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
   };
 }
 
+/**
+ * Write a key only while another holds what is expected, in one transaction: read-write transactions over a store run
+ * one at a time across every tab, so nothing another tab writes lands between the check and the write.
+ */
+export function idbSetWhile(db: IDBDatabase) {
+  return async (key: string, value: string, guard: string, expected: string | null): Promise<boolean> => {
+    const transaction = db.transaction(OBJECT_STORE, "readwrite");
+    const done = committed(transaction);
+    const store = transaction.objectStore(OBJECT_STORE);
+    let wrote = false;
+    const held = store.get(guard);
+    held.onsuccess = () => {
+      if ((typeof held.result === "string" ? held.result : null) !== expected) return;
+      store.put(value, key);
+      wrote = true;
+    };
+    held.onerror = () => {
+      try {
+        transaction.abort();
+      } catch {
+        // Already aborted.
+      }
+    };
+    await done;
+    return wrote;
+  };
+}
+
 /** Open the database, or `null` for every way a browser can refuse. */
 export async function openMirrorDatabase(
   factory: IDBFactory | undefined,
   deadlineMs: number = OPEN_DEADLINE_MS,
+  name: string = DB_NAME,
 ): Promise<IDBDatabase | null> {
   if (factory === undefined) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -123,7 +154,7 @@ export async function openMirrorDatabase(
     const opening = new Promise<IDBDatabase>((resolve, reject) => {
       // Property access and `open` both throw in some refusals; inside the
       // promise so either becomes a rejection.
-      const request = factory.open(DB_NAME, DB_VERSION);
+      const request = factory.open(name, DB_VERSION);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(OBJECT_STORE)) {
           request.result.createObjectStore(OBJECT_STORE);

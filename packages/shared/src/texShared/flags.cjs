@@ -296,14 +296,13 @@ const FLAGS = Object.freeze({
   },
   "app.browser-copy": {
     guarded: true,
-    label: "Browser copy of opened notes",
-    description: "A note this browser opened before shows at once, read-only and marked as a copy, while the current version is fetched; the copy is dropped when access is refused and at sign-out (SUPA-272 option C).",
+    label: "Browser copy of opened notes and pages",
+    description: "A note, project, bot or folder page this browser opened before shows at once, read-only, while the current version is fetched, and says it is a cached copy if that fails; copies are dropped when access is refused and at sign-out (SUPA-272 option C).",
     added: "2026-12-22",
     expires: "2026-12-29",
     // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
     longLived: true,
-    defaultOn: false,
-    staff: true,
+    defaultOn: true,
   },
   // On by default and guarded, so it can be turned off if needed (SUPA-486).
   "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },

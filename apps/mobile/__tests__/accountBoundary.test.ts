@@ -7,6 +7,8 @@ import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorS
 
 let mockMirror: MirrorStore;
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror, mirrorSupported: () => false }));
+// jsdom has no IndexedDB, and the line above also stands in for the file the page store opens it through.
+jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => null }));
 jest.mock("@supa-media/core/providers", () => ({ SupaConvexProvider: () => null }));
 jest.mock("expo-secure-store", () => ({}));
 jest.mock("react-native", () => ({ ...(jest.requireActual("react-native") as object), Platform: { OS: "web", select: (of: Record<string, unknown>) => of.web ?? of.default } }));

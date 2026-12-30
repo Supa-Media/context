@@ -58,6 +58,7 @@ import { useVaultPage } from "../../vault/VaultPage";
 import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 
 import { useHomeView } from "../../home/homeView";
+import { useSavedRows } from "../../files/folderPage/useSavedRows";
 import { useMeetingSlot } from "../../meetingPage/useMeetingSlot";
 import { ownPersonalContext } from "../../identity";
 import { isHistoryView } from "../../files/ledgerDownload";
@@ -193,6 +194,12 @@ export function BrowseDocument({
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
     [folderLists, data.visitor, botsByOwner, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+  );
+  // The rows this browser keeps for the open folder while its listing is on its way: read-only, with no folder actions.
+  const selectedSavedRows = useSavedRows(
+    selected?.kind === "folder" ? folderPage?.source : undefined,
+    selected?.kind === "folder" ? selected.path : "",
+    selected?.kind === "folder" ? files.listings[selected.path]?.entries : undefined,
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
@@ -484,7 +491,7 @@ export function BrowseDocument({
           page={folderPage}
           phoneHead={phoneHead(selected.path)}
           phoneButtons={
-            compact ? (
+            compact && selectedSavedRows === null ? (
               <PhoneFolderButtons
                 onNewFolder={files.canEdit ? () => setFolderDialog({ kind: "newFolder", folder: selected.path }) : undefined}
                 onActions={(at) => void openFolderActions(selected.path, at)}

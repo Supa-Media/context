@@ -58,7 +58,9 @@ export async function postWithGrant(options: {
     } catch {
       return options.retainDenial ? answer : null;
     }
-    answer = await send(token) ?? (options.retainDenial ? answer : null);
+    const resent = await send(token);
+    if (resent === null) return null;
+    answer = resent;
   }
   return answer;
 }

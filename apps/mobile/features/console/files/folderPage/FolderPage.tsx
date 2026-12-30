@@ -64,7 +64,7 @@ import { faceFor } from "./taskFace";
 import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
 import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
-import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
+import { AREA_VIEWS, CachedCopyNotice, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
 import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
@@ -97,6 +97,7 @@ import {
   type FolderPageView,
 } from "./model";
 import { SETTLE_AFTER, useFolderNotes, type FolderPageHost } from "./useFolderPage";
+import { useSavedPage } from "./savedPage";
 import {
   folderStatuses,
   GROUPS,
@@ -147,7 +148,8 @@ export function FolderPage({
   rows,
   listingLoading = false,
   aboutPath = null,
-  host,
+  host: given,
+  rowsSaved = false,
   fallbackTitle,
   workspaceName = "Areas",
   workspaceHandle,
@@ -170,6 +172,8 @@ export function FolderPage({
   /** The folder's about note as the listing names it (`aboutNoteOf`), which `rows` leaves out. */
   aboutPath?: string | null;
   host: FolderPageHost | undefined;
+  /** `rows` are this browser's saved copy of the listing, drawn until the listing lands (`savedPage.ts`). */
+  rowsSaved?: boolean;
   /** The folder's own name, for a folder no note names. */
   fallbackTitle: string;
   /** What the workspace is called ("Supa"): the top of the Areas folder's List and Chart. */
@@ -200,18 +204,23 @@ export function FolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
-  const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
-  const loaded = useFolderNotes(host, folder, directory?.notes);
+  const botsShelf = given === undefined || given.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const directory = useBotDirectory(given?.botsByOwner && !bare && botsShelf ? given : undefined, areasFolderNow(), folder, rows, listingLoading || given?.botsByOwner === "pending", aboutPath, onSelect);
+  const read = useFolderNotes(given, folder, directory?.notes);
   const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
-  const outside = useOutsideProjectsState(host?.source, redesign && folder !== "" && folder === projectsFolderNow());
-  const listingNotes = useMemo(() => loaded.directoryOnly && loaded.notes
-    ? withAlternateFronts(folder, loaded.notes, outside.notes) : loaded.notes, [loaded.directoryOnly, loaded.notes, outside.notes, folder]);
-  const listingRows = useMemo(() => loaded.directoryOnly && listingNotes
-    ? entriesIn(folder, listingNotes) : rows, [loaded.directoryOnly, listingNotes, folder, rows]);
+  const outside = useOutsideProjectsState(given?.source, redesign && folder !== "" && folder === projectsFolderNow());
+  const listingNotes = useMemo(() => read.directoryOnly && read.notes
+    ? withAlternateFronts(folder, read.notes, outside.notes) : read.notes, [read.directoryOnly, read.notes, outside.notes, folder]);
+  const listingRows = useMemo(() => read.directoryOnly && listingNotes
+    ? entriesIn(folder, listingNotes) : rows, [read.directoryOnly, listingNotes, folder, rows]);
   const pending = usePendingNotes(folder, listingNotes, listingRows);
   const notes = pending.notes;
+  // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
+  const bots = useBotsFolderNotes(given?.source, areasFolderNow(), botsShelf !== null && !directory, notes, read.round);
+  // A page drawn from this browser's saved copy has nothing on it that writes until the current one lands.
+  const { host, loaded, holding, cachedCopy } = useSavedPage(given, read, bots, rowsSaved);
+  const botsNotes = directory ? loaded.notes : bots.notes;
   // How long the Areas folder waits, empty, for its notes before it draws the plain listing instead.
   const [gaveUp, setGaveUp] = useState<string | null>(null);
   useEffect(() => {
@@ -349,8 +358,6 @@ export function FolderPage({
   const me = isProjectsFolder(folder) ? host?.me : undefined;
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
-  const legacy = useBotsFolderNotes(host?.source, areasFolderNow(), botsShelf !== null && !directory, notes);
-  const botsNotes = directory ? loaded.notes : legacy;
   // Agents are the workspace's own short list, and somebody may add to it here (`agents.ts`). The bots folder's page
   // reads and adds to the Areas folder's list, where every area's owner picker finds its bots.
   const agents = useAgents(loaded, botsShelf !== null ? areasFolderNow() : folder, botsShelf !== null ? botsNotes : notes, searchOwners);
@@ -470,7 +477,7 @@ export function FolderPage({
           switcher={null}
           large={compact}
           untitled={workTab}
-          actions={titleActions}
+          actions={loaded.saved ? null : titleActions}
           plain={!isProjectsFolder(folder) && folder !== areasFolderNow()}
         >
           {rule}
@@ -547,7 +554,7 @@ export function FolderPage({
   const isProject = tracks && status !== "";
   // A folder is offered a status on its own page when it is not a top-level
   // area and is not being shown as the list of what is in it.
-  const offersStatus = tracks && summary !== null && loaded.canEdit && folder.includes("/") && view === "list";
+  const offersStatus = tracks && summary !== null && (loaded.canEdit || holding) && folder.includes("/") && view === "list";
   const edit = loaded.canEdit ? loaded.choose : null;
   // Every status in the folder's list is a column, empty or not: somewhere to drop a card.
   // Lanes are the same tasks in one column per owner (`projects/laneBands.ts`); the Board is one per status.
@@ -767,9 +774,9 @@ export function FolderPage({
         }
         actions={
           <>
-            {host !== undefined && isWebsiteFolder(folder) ? <PublishWebsite workspaceId={host.workspaceId} /> : null}
+            {host !== undefined && !loaded.saved && isWebsiteFolder(folder) ? <PublishWebsite workspaceId={host.workspaceId} /> : null}
             {addProject === null || compact ? null : <Button kind="primary" size="md" label="New project" onPress={addProject} testID="projects-new-project" />}
-            {titleActions}
+            {loaded.saved ? null : titleActions}
           </>
         }
       >
@@ -783,6 +790,7 @@ export function FolderPage({
             owners={ownerChoiceFor(siblingOwners, summary.creates ? null : summary.target)}
             {...(areaChoices === undefined ? {} : { area: areaChoices })}
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
+            holding={holding}
           />
         ) : null}
         {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
@@ -794,6 +802,8 @@ export function FolderPage({
           source={host.source}
           compact={compact}
           create={createAbout}
+          holding={holding}
+          holdsPrompt={holding && createTarget !== null}
           setLede={setLede === undefined || !loaded.canEdit ? null : (path, text) => setLede(path, text)}
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
@@ -828,6 +838,9 @@ export function FolderPage({
       ) : null}
       </View>
       )}
+      <Reveal open={cachedCopy}>
+        <CachedCopyNotice onRetry={loaded.retry} />
+      </Reveal>
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
       <Reveal open={problem !== null || loaded.saving}>
       {problem !== null ? (
@@ -879,7 +892,7 @@ export function FolderPage({
           ))
         ) : view === "list" ? (
           tracks ? (
-            <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
+            <RowExtrasProvider extras={extras} edit={rowEdit} holding={holding} onArea={onSelect}>
               {ranked ? (
                 couldNotLoad ?? (waiting ? (
                   <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />

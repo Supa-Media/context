@@ -108,6 +108,8 @@ export function rowExtras(
 interface RowExtrasValue {
   readonly extras: ReadonlyMap<string, RowExtra>;
   readonly edit: RowEdit | null;
+  /** A writer's List drawn from its saved copy (`savedPage.ts`): "No owner" keeps its room, with nothing to press. */
+  readonly holding: boolean;
   /** Opens an area from a project's tag; absent where nothing can be opened. */
   readonly onArea?: (folder: string) => void;
 }
@@ -115,8 +117,8 @@ interface RowExtrasValue {
 const RowExtrasContext = createContext<RowExtrasValue | null>(null);
 
 /** Turns the listing's rows inside into List rows; `edit` null for somebody who may only read. */
-export function RowExtrasProvider({ extras, edit = null, onArea, children }: { extras: ReadonlyMap<string, RowExtra>; edit?: RowEdit | null; onArea?: (folder: string) => void; children: ReactNode }) {
-  return <RowExtrasContext.Provider value={{ extras, edit, ...(onArea === undefined ? {} : { onArea }) }}>{children}</RowExtrasContext.Provider>;
+export function RowExtrasProvider({ extras, edit = null, holding = false, onArea, children }: { extras: ReadonlyMap<string, RowExtra>; edit?: RowEdit | null; holding?: boolean; onArea?: (folder: string) => void; children: ReactNode }) {
+  return <RowExtrasContext.Provider value={{ extras, edit, holding, ...(onArea === undefined ? {} : { onArea }) }}>{children}</RowExtrasContext.Provider>;
 }
 
 /**
@@ -199,6 +201,7 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
   const styles = useThemedStyles(makeStyles);
   const edit = useRowEdit();
   const onArea = useContext(RowExtrasContext)?.onArea;
+  const holding = useContext(RowExtrasContext)?.holding === true;
   const shows = useRowTrailShows(extra);
   // On a phone the project's name needs the room, so the redesign's percent and the area tag are left
   // to the Board and the panel (Mock Verifier #674: at 390 the name was cut to 'conte…').
@@ -230,7 +233,13 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
         glyph
         testID="folder-row-owner"
       />
-    ) : shown.length === 0 ? null : (
+    ) : shown.length === 0 ? (
+      holding && sole !== null ? (
+        <Text variant="treeMeta" style={styles.noOwner} testID="owner-face-held">
+          No owner
+        </Text>
+      ) : null
+    ) : (
       <View style={styles.faces}>
         {shown.map((face, index) => (
           <View key={index} style={index > 0 ? styles.overlap : undefined}>

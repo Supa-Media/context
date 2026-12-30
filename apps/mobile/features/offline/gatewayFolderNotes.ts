@@ -16,6 +16,7 @@
 import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
+import { GatewayRefusalError } from "../console/files/browser/errors";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
@@ -73,7 +74,7 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
 }
 
 /** What one folder page asked of the gateway came to: the page, handed back (no grant, or `409`: notes not in the object), or none. */
-export type GatewayFolderPage = { page: FolderNotesPage } | { handedBack: true } | null;
+export type GatewayFolderPage = { page: FolderNotesPage } | { handedBack: true } | { refused: true } | null;
 
 /**
  * One page through the gateway with the console grant: refused once, re-minted once, never a loop. `handedBack` for
@@ -117,8 +118,10 @@ export async function folderPageThroughGateway(options: {
       throw error;
     }
   };
-  const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+  const answer = await postWithGrant({ url: options.url, token, body, retainDenial: true, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
   if (ungranted || answer?.status === 409) return { handedBack: true };
+  // The gateway refused the console grant and renewal did not replace it: a refusal, never a transient failure.
+  if (answer?.status === 401 || answer?.status === 403) return { refused: true };
   const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
   return page === null ? null : { page };
 }
@@ -126,6 +129,7 @@ export async function folderPageThroughGateway(options: {
 /** One page through the gateway with the console grant, or `null` for anything but a page. */
 export async function folderNotesThroughGateway(options: Parameters<typeof folderPageThroughGateway>[0]): Promise<FolderNotesPage | null> {
   const answer = await folderPageThroughGateway(options);
+  if (answer !== null && "refused" in answer) throw new GatewayRefusalError("folder_notes_unavailable");
   return answer !== null && "page" in answer ? answer.page : null;
 }
 
@@ -190,6 +194,7 @@ export async function frontNotesThroughGateway(options: {
       });
       // A gateway that failed is not asked again through the control plane, which reaches the same object.
       if (answer === null) throw new Error("front_notes_unavailable");
+      if ("refused" in answer) throw new GatewayRefusalError("folder_notes_unavailable");
       const page = "page" in answer ? answer.page : null;
       if (page === null || !page.available || page.cursor !== null) return null;
       if (page.missing.some(isFront)) return null;
@@ -227,7 +232,8 @@ export async function aboutNotesThroughGateway(options: {
   };
   const folderNotes = async (folder: string, subfolders: boolean, cursor: string | undefined): Promise<FolderNotesPage> => {
     const body = JSON.stringify({ folder, subfolders, abouts: true, ...(cursor === undefined ? {} : { cursor }) });
-    const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    const answer = await postWithGrant({ url: options.url, token, body, retainDenial: true, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+    if (answer?.status === 401 || answer?.status === 403) throw new GatewayRefusalError("folder_notes_unavailable");
     if (answer?.status === 409 || answer?.status === 400) handedBack = true;
     const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
     if (page === null) throw new Error("about_notes_unavailable");
@@ -275,7 +281,7 @@ export function queryNotesThroughGateway(
     const url = new URL(path, options.mcpEndpoint);
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid gateway endpoint");
     const result = await postWithGrant({ ...options, retainDenial: true, url: url.href, body: JSON.stringify(body) });
-    if (result?.status === 401 || result?.status === 403) throw new Error("folder_query_refused");
+    if (result?.status === 401 || result?.status === 403) throw new GatewayRefusalError("folder_query_refused");
     if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
     return result.body;
   }, input);

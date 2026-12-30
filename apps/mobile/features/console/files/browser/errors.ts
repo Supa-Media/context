@@ -119,7 +119,25 @@ function serverPayload(error: unknown): (Partial<FileError> & { message: string 
  */
 const OVERRIDABLE_STORAGE_CODES = new Set(["STORAGE_NOT_CONNECTED", "STORAGE_UNUSABLE"]);
 
+/**
+ * A refusal this app itself received from a gateway route (401/403) rather than from a Convex action. Branded so a
+ * plain transport `Error` keeps falling back, while a gateway refusal clears cached pages and copies like any other
+ * refusal.
+ */
+export class GatewayRefusalError extends Error {
+  constructor(message = "gateway_refused") {
+    super(message);
+    this.name = "GatewayRefusalError";
+  }
+}
+
+/** Whether `error` is the Projects SDK query's refusal marker (`queryNotesThroughGateway`). */
+export function isFolderQueryRefusal(error: unknown): boolean {
+  return error instanceof GatewayRefusalError || (error instanceof Error && error.message === "folder_query_refused");
+}
+
 export function isServerRefusal(error: unknown): boolean {
+  if (error instanceof GatewayRefusalError || isFolderQueryRefusal(error)) return true;
   const payload = serverPayload(error);
   if (payload === null) return false;
   return !(typeof payload.code === "string" && OVERRIDABLE_STORAGE_CODES.has(payload.code));

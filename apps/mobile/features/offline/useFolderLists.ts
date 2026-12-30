@@ -12,6 +12,7 @@ import { announceBucketWrite } from "../console/files/bucketWrites";
 import { dataUrlFor } from "../console/files/imageBytes";
 import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
+import { GatewayRefusalError } from "../console/files/browser/errors";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
@@ -126,6 +127,7 @@ export function useFolderLists(
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");
+          if ("refused" in answer) throw new GatewayRefusalError("folder_notes_unavailable");
           if ("page" in answer) return answer.page;
           const whole = await withTimeout(
             folderNotes({ workspaceId: id, folder, subfolders, ...(cursor === undefined ? {} : { cursor }) }),

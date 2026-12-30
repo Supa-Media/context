@@ -157,6 +157,33 @@ const CLEARED_ELSEWHERE: Record<string, () => Promise<boolean>> = {
     await forgetLocalCopies();
     return (await mockOpened.get("context.lc.last-account")) === null;
   },
+  "page-copies-owed": async () => {
+    /*
+      The browser tab's synchronous hint that a page-copy clear is still owed (`pageCopies.ts`), in `localStorage`
+      rather than the key store. Sign-out takes it so the next person starts with no owed job or workspace id.
+    */
+    const held = new Map<string, string>();
+    const storage = {
+      get length() {
+        return held.size;
+      },
+      key: (index: number) => [...held.keys()][index] ?? null,
+      getItem: (key: string) => held.get(key) ?? null,
+      setItem: (key: string, value: string) => void held.set(key, value),
+      removeItem: (key: string) => void held.delete(key),
+      clear: () => held.clear(),
+    } as Storage;
+    const before = (globalThis as { localStorage?: Storage }).localStorage;
+    (globalThis as { localStorage?: Storage }).localStorage = storage;
+    try {
+      storage.setItem("context.lc.page-copies-owed", JSON.stringify([{ id: "seed", label: "test", spec: { kind: "all" } }]));
+      mockOpened = store({});
+      const verdict = await forgetLocalCopies();
+      return verdict.verdict === "cleared" && storage.getItem("context.lc.page-copies-owed") === null;
+    } finally {
+      (globalThis as { localStorage?: Storage }).localStorage = before;
+    }
+  },
 };
 
 /** Every `context.lc.<namespace>` this app's source writes, wherever it writes it. */

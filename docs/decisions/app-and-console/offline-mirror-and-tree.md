@@ -64,7 +64,7 @@ signal back and the bucket exactly where the device left it.
 
 Decided by the owner, 2026-12-22, 11:03 AM ET ("yeah", SUPA-272 option C, instant pages), reversing the 2026-10-08
 "a browser tab keeps no copy" for opened notes only, on two terms: the saved copy is **read-only until the current
-version arrives**, and it is **labeled when it can't refresh**. Behind `app.browser-copy` (off by default, staff first).
+version arrives**, and it is **labeled when it can't refresh**. Behind `app.browser-copy` (staff first; on for everyone and for pages since 2026-12-24, [browser-page-copies](./browser-page-copies.md)).
 
 - The copy is the bounded read cache a tab already kept (`putNote`, `localStorage`, filed under the clearance that
   read it); with the flag on, `instantCopy` serves it in a tab where it served `null`, and `useOpenNote` stops waiting
