@@ -180,6 +180,8 @@ export async function applyRowMove(
     maxRows?: number;
     /** A move into or out of the trash: no rules are checked or carried, and no links or pins follow. */
     trash?: boolean;
+    /** A folder move carries hidden rows too (`files.whole-folder-moves`), big folders pages included. */
+    wholeFolder?: boolean;
     /**
      * Move a folder bigger than the cap in pages (`rowMoveChunks.ts`), judging each page's rows at this
      * clearance. Absent, a folder over the cap is refused `too_large` (a batch, which must land whole).
@@ -221,7 +223,7 @@ export async function applyRowMove(
   }
   if (subtree.over) {
     if (args.chunk === undefined || root.kind !== "folder" || args.expectedEtag !== undefined) return refuse("too_large");
-    return await beginChunkedMove(ctx, { workspaceId: ws, root, from, to, now, trash, privacyEtag: args.privacyEtag, clearance: args.chunk, mirror });
+    return await beginChunkedMove(ctx, { workspaceId: ws, root, from, to, now, trash, privacyEtag: args.privacyEtag, clearance: args.chunk, mirror, wholeFolder: args.wholeFolder === true });
   }
   if (args.expectedEtag !== undefined) {
     if (root.kind !== "file") return refuse("invalid");

@@ -155,3 +155,65 @@ test("an owner's whole-folder move is unchanged by the switch", async () => {
   assert.equal(answer.ok, true, JSON.stringify(answer));
   assert.equal(pathOf(store, "row-pack-hidden"), "projects/moved/hidden.md");
 });
+
+test("whole-folder archive of a folder the caller sees as empty lands as an empty one does, hidden rows or not", async () => {
+  const { store } = objectStore();
+  store.rows.put([
+    { id: "row-empty", path: "projects/empty", kind: "folder", at: 1 },
+    { id: "row-arch-empty", path: "archive/projects/empty", kind: "folder", at: 1 },
+    { id: "row-hidden-only", path: "projects/hidden-only", kind: "folder", at: 1 },
+    { id: "row-hidden-child", noteId: "0190aaaa-0000-7000-8000-0000000000c5", path: "projects/hidden-only/hidden.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+    { id: "row-arch-hidden", path: "archive/projects/hidden-only", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "0190aaaa-0000-7000-8000-0000000000c5", kind: "file", path: "projects/hidden-only/hidden.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  const archive = (from) => callMove(store, { from, archive: { root: "archive", roots: ["archive"], merge: true }, ...TEAM, wholeFolder: true }).then((r) => r.json());
+
+  const empty = await archive("projects/empty");
+  const hidden = await archive("projects/hidden-only");
+
+  assert.equal(empty.ok, true, JSON.stringify(empty));
+  assert.equal(hidden.ok, true, JSON.stringify(hidden));
+  // Both move the folder whole to the numbered name beside the folder already in Archive, with the same reply.
+  assert.equal(empty.to, "archive/projects/empty (2)");
+  assert.equal(hidden.to, "archive/projects/hidden-only (2)");
+  assert.equal(hidden.count, empty.count);
+  assert.deepEqual(hidden.files, empty.files);
+  assert.equal(pathOf(store, "row-empty"), "archive/projects/empty (2)");
+  assert.equal(pathOf(store, "row-hidden-only"), "archive/projects/hidden-only (2)");
+  assert.equal(pathOf(store, "row-hidden-child"), "archive/projects/hidden-only (2)/hidden.md");
+  assert.equal(pathOf(store, "row-arch-hidden"), "archive/projects/hidden-only");
+});
+
+test("whole-folder archive displaces a hidden destination folder to a numbered name and lands at the plain one", async () => {
+  const { store } = objectStore();
+  store.rows.put([
+    { id: "row-src", path: "projects/srcpack", kind: "folder", at: 1 },
+    { id: "row-src-note", noteId: VISIBLE, path: "projects/srcpack/a.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+    { id: "row-arch-src", path: "archive/projects/srcpack", kind: "folder", at: 1 },
+    { id: "row-arch-src-hidden", noteId: "0190aaaa-0000-7000-8000-0000000000c6", path: "archive/projects/srcpack/old.md", kind: "file", storageKey: "notes/t.md", etag: "e-t", at: 2 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-arch-src", kind: "folder", path: "archive/projects/srcpack", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/srcpack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/srcpack");
+  assert.equal(pathOf(store, "row-src"), "archive/projects/srcpack");
+  assert.equal(pathOf(store, "row-src-note"), "archive/projects/srcpack/a.md");
+  // The hidden folder already there takes the number and stays hidden.
+  assert.equal(pathOf(store, "row-arch-src"), "archive/projects/srcpack (2)");
+  assert.equal(pathOf(store, "row-arch-src-hidden"), "archive/projects/srcpack (2)/old.md");
+});

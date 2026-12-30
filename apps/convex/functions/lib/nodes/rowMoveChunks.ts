@@ -194,6 +194,7 @@ export async function beginChunkedMove(
     privacyEtag: string | null;
     clearance: { scope: "private" | "team"; grantedNames: string[] };
     mirror: PrivacyMirror | null;
+    wholeFolder: boolean;
   },
 ): Promise<RowMoveAnswer> {
   const { workspaceId: ws, root, from, to, now, trash } = args;
@@ -222,6 +223,7 @@ export async function beginChunkedMove(
     grantedNames: args.clearance.grantedNames,
     // The rows are the rules, so a move waits on no file's version: there is no `privacyEtag` to carry.
     privacyEtag: null,
+    ...(args.wholeFolder ? { wholeFolder: true } : {}),
     pass: 1,
     ...(root.parentId === undefined ? {} : { oldParentId: root.parentId }),
     moved: 1,
@@ -349,7 +351,7 @@ export async function moveRowPage(ctx: MutationCtx, id: Id<"rowMoves">): Promise
     const parent = await parentOf(row);
     // Its folder went ahead of it, so it follows; a folder left at the old name keeps what is in it.
     const parentMoved = parent !== null && within(parent.path, move.to);
-    const seen = judged === null || canSee(row.path, clearance.scope, judged.rules, judged.overrides, clearance.names);
+    const seen = move.wholeFolder === true || judged === null || canSee(row.path, clearance.scope, judged.rules, judged.overrides, clearance.names);
     const keyed = row.kind !== "file" || row.storageKey !== undefined;
     const there = parentMoved && seen && keyed ? await rowAt(ctx.db, ws, destination) : null;
     if (!parentMoved || !seen || !keyed || (there !== null && there.goneAt === undefined)) {

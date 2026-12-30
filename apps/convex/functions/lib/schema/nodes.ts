@@ -358,6 +358,8 @@ export const nodeTables = {
     to: v.string(),
     /** Into or out of `.context/trash` (`rowTrash.ts`): no rules are checked, no links or pins follow. */
     trash: v.boolean(),
+    /** A folder move carries its hidden rows too (`files.whole-folder-moves`); absent on older records. */
+    wholeFolder: v.optional(v.boolean()),
     state: v.union(v.literal("moving"), v.literal("moved")),
     /** The mover's clearance: a row it could not see is left behind, never moved unjudged. */
     scope: v.union(v.literal("private"), v.literal("team")),

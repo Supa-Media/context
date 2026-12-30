@@ -135,28 +135,71 @@ function archiveTo(ctx, body, judge, ops) {
   if (root === null) return answerOnly("NO_ARCHIVE");
   if ([...(job === null ? [] : [job]), ...body.archive.roots].some((folder) => under(body.from, folder))) return answerOnly("ARCHIVED");
   const first = archiveDestination(root, body.from);
-  const merging = body.archive.merge === true && source.kind === "folder" && judge.sees({ path: first }) && ctx.lookupLive(first)?.kind === "folder";
+  let current = judge;
+  const sees = (path) => current.sees({ path });
+  const refresh = () => {
+    if (judgingSet(ctx) !== null) current = judgeOf(ctx, body);
+  };
+  const displaced = [];
+  let displacedRules = false;
+  // With whole-folder moves a hidden row already holding the destination's root name takes a number, so the visible
+  // one lands where it would with nothing there (`planWholeArchive` does the same in the control plane).
+  if (body.wholeFolder === true && ctx.lookupLive(first) !== null && !sees(first)) {
+    const aside = firstFreeArchiveName(ctx, first);
+    if (aside === null) return answerOnly("TAKEN");
+    const carried = carryChild(ctx, body, first, aside, ops);
+    if (carried.answer?.ok !== true) return carried;
+    displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
+    displacedRules = carried.rules === true;
+    refresh();
+  }
+  const finish = (result) => {
+    if (result.answer?.ok !== true) {
+      // A refusal after the hidden row was moved aside takes it back with the transaction.
+      if (displaced.length > 0 || displacedRules) throw new WriteBatchStopped(result.answer);
+      return result;
+    }
+    if (displaced.length === 0 && !displacedRules) return result;
+    const rest = result.changes ?? (result.change ? [result.change] : []);
+    return {
+      ...result,
+      changes: [...displaced, ...rest],
+      ...(displacedRules || result.rules === true ? { rules: true } : {}),
+    };
+  };
+  const merging = body.archive.merge === true && source.kind === "folder" && sees(first) && ctx.lookupLive(first)?.kind === "folder";
   for (let n = 1; n <= ARCHIVE_NAMES; n += 1) {
     const to = numbered(first, n);
-    if (!judge.sees({ path: to })) return answerOnly("HIDDEN_DESTINATION");
+    if (!sees(to)) return answerOnly("HIDDEN_DESTINATION");
     if (merging) {
       // The whole folder judged first as one move to a free name, so a folder doing a job, or holding something hidden
       // or not the object's to move, is answered as it would be with nothing in its place.
-      const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => judge.sees({ path }), check: true, includeHidden: body.wholeFolder === true });
+      const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => sees(path), check: true, includeHidden: body.wholeFolder === true });
       if (checked.reason === "taken") continue;
-      if (!checked.ok) return refused(checked);
-      if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
+      if (!checked.ok) return finish(refused(checked));
+      if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return finish(answerOnly("DEFER"));
       // Merged only where the caller sees everything inside both, since a folder is then moved by name and a note's
       // name met: one with a folder or a note held back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
       // With whole-folder moves the merge always runs, hidden items included, and the answer reads like a clean one.
+      // A folder the caller sees as empty (even one holding only hidden rows) takes a numbered name instead, as an
+      // empty one does, so a hidden child never changes what happens to the folder.
       const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
-      const open = body.wholeFolder === true || inside.every((row) => judge.sees({ path: row.path }));
-      if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first, judge, ops);
+      const open = body.wholeFolder === true || inside.every((row) => sees(row.path));
+      if (open && childrenOf(ctx.sql, body.from).some((child) => sees(child.path))) return finish(mergeTo(ctx, body, first, current, ops));
     }
-    const result = moveTo(ctx, body, to, judge, ops, false, { from: body.from, to });
-    if (result.answer.code !== "TAKEN") return result;
+    const result = moveTo(ctx, body, to, current, ops, false, { from: body.from, to });
+    if (result.answer.code !== "TAKEN") return finish(result);
   }
-  return answerOnly("TAKEN");
+  return finish(answerOnly("TAKEN"));
+}
+
+/** The first free numbered name after `path` in Archive, as a hidden row is moved aside. */
+function firstFreeArchiveName(ctx, path) {
+  for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
+    const candidate = numbered(path, n);
+    if (liveUnder(ctx.sql, candidate).length === 0) return candidate;
+  }
+  return null;
 }
 
 /** The `n`th name an archive tries for `path`: the name itself, then `launch (2)`. */
@@ -229,7 +272,7 @@ function mergeTo(ctx, body, dest, judge, ops) {
   };
   // A hidden row already at a name the visible one takes moves aside first, to the first free numbered name.
   const displaceHidden = (to) => {
-    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
     const aside = firstFreeNumbered(to);
     if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
     const asideResult = carryChild(ctx, body, to, aside, ops);
@@ -241,15 +284,17 @@ function mergeTo(ctx, body, dest, judge, ops) {
     refresh();
   };
   const place = (row, to) => {
-    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
     const rowVisible = visible(row.path);
     const destLive = ctx.lookupLive(to);
     if (whole && destLive !== null && rowVisible && !visible(to)) displaceHidden(to);
     const destNow = ctx.lookupLive(to);
-    if (rowVisible && destNow?.kind === "folder" && row.kind === "folder" && visible(to)) {
-      const inside = childrenOf(ctx.sql, row.path);
+    const inside = childrenOf(ctx.sql, row.path);
+    // Only a folder with something the caller can see merges into the folder there; one that reads as empty (even
+    // holding hidden rows) goes whole to a numbered name, as an empty folder does.
+    if (rowVisible && destNow?.kind === "folder" && row.kind === "folder" && visible(to) && inside.some((child) => visible(child.path))) {
       for (const child of inside) place(child, `${to}/${child.path.slice(row.path.length + 1)}`);
-      if (inside.length > 0) return;
+      return;
     }
     let result = { answer: { ok: false, code: "TAKEN" } };
     for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {

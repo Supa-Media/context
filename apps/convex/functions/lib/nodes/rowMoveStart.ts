@@ -195,6 +195,7 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
     // A chunked move judges each page's rows itself; within the cap the mutation checks the very files judged here.
     ...(plan.tooLarge || folderBuilt ? {} : { plannedFiles: planned.files }),
     chunk: { scope: clearance.scope, grantedNames: [...clearance.names] },
+    ...(args.wholeFolder === true ? { wholeFolder: true } : {}),
     now,
     ...(expectedEtag === undefined ? {} : { expectedEtag }),
   });

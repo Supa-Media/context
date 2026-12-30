@@ -60,6 +60,8 @@ export const plan = internalQuery({
     files: v.array(v.string()),
     /** Live rows the move renames, the name included: what the batch cap adds up. */
     rows: v.number(),
+    /** The live row paths the move renames, the name included; empty when not listed. Judged for counts by the caller. */
+    rowPaths: v.array(v.string()),
     unkeyed: v.boolean(),
     tooLarge: v.boolean(),
     /** The workspace builds its paths (`lib/nodes/paths.ts`): a move of any size is one row change. */
@@ -73,15 +75,16 @@ export const plan = internalQuery({
   handler: async (ctx, { workspaceId, from }) => {
     const built = await pathsBuilt(ctx.db, workspaceId);
     const subtree = await subtreeOf(ctx.db, workspaceId, from, ROW_MOVE_MAX - 1);
-    if (subtree.root === null) return { kind: null, files: [], rows: 0, unkeyed: false, tooLarge: subtree.over && !built, built, listed: !subtree.over };
+    if (subtree.root === null) return { kind: null, files: [], rows: 0, rowPaths: [], unkeyed: false, tooLarge: subtree.over && !built, built, listed: !subtree.over };
     // On built paths a folder too big to list moves as one row all the same; its files are not named.
-    if (built && subtree.over) return { kind: subtree.root.kind, files: [], rows: 1, unkeyed: false, tooLarge: false, built, listed: false };
+    if (built && subtree.over) return { kind: subtree.root.kind, files: [], rows: 1, rowPaths: [], unkeyed: false, tooLarge: false, built, listed: false };
     const rows = [subtree.root, ...subtree.below];
     const files = rows.filter((row) => row.kind === "file");
     return {
       kind: subtree.root.kind,
       files: files.map((row) => row.path),
       rows: rows.length,
+      rowPaths: rows.map((row) => row.path),
       unkeyed: files.some((row) => row.storageKey === undefined),
       tooLarge: subtree.over,
       built,
@@ -156,11 +159,14 @@ const batchMoveValidator = v.object({
   to: v.string(),
   expectedEtag: v.optional(v.string()),
   plannedFiles: v.optional(v.array(v.string())),
+  /** The rows this move counts against the batch cap: the caller's visible rows (`archive merge`), else all its rows. */
+  countedRows: v.optional(v.number()),
 });
 
 /**
  * Renames the row trees of several moves in one transaction: each `applyRowMove`,
- * in order, and the live rows the batch renames are capped together at `ROW_MOVE_MAX`.
+ * in order, and the rows the batch counts (`countedRows`, the caller's visible
+ * rows for an archive merge) are capped together at `ROW_MOVE_MAX`.
  * A refused move throws, which takes back every move before it: a batch lands
  * whole or not at all (`lib/nodes/rowMoveBatch.ts`). The thrown error's `data`
  * says which move and why, for the caller to word.
@@ -198,7 +204,7 @@ export const rowMoveBatch = internalMutation({
         now,
       });
       if (!answer.ok) throw new ConvexError({ batchRefusal: true, index, reason: answer.reason });
-      total += answer.rows;
+      total += move.countedRows ?? answer.rows;
       if (total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
       moved.push({ from: move.from, to: move.to, rows: answer.rows, ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
     }
@@ -218,6 +224,7 @@ export const rowMove = internalMutation({
     now: v.number(),
     maxRows: v.optional(v.number()),
     trash: v.optional(v.boolean()),
+    wholeFolder: v.optional(v.boolean()),
     chunk: v.optional(v.object({ scope: v.union(v.literal("private"), v.literal("team")), grantedNames: v.array(v.string()) })),
   },
   returns: v.union(

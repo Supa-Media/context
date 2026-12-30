@@ -185,7 +185,7 @@ export function attachQueueMove(
   });
   // An archive merge that carries hidden rows (`files.whole-folder-moves`): every move in one mutation, all or nothing.
   Object.defineProperty(store, "queueMoveBatch", {
-    value: (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean } = {}) =>
+    value: (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean } = {}) =>
       startRowMoveBatch(ctx, {
         workspaceId: args.workspaceId,
         store: bucket,
@@ -194,6 +194,7 @@ export function attachQueueMove(
         now,
         projection,
         ...(options.wholeFolder === true ? { wholeFolder: true } : {}),
+        ...(options.fallbackWhenLarge === true ? { fallbackWhenLarge: true } : {}),
         allowHiddenSources: true,
       }),
     enumerable: false,

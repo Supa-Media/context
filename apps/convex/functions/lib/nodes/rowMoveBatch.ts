@@ -8,7 +8,9 @@
  *  1. Each move's names are read (`plan`) and judged as a single move is: a
  *     source the caller cannot see is not found, a folder holding a note the
  *     caller cannot see is refused, and every destination must be one the
- *     caller can see. The batch's rows are capped together, before anything is carried.
+ *     caller can see. The caller's visible rows are capped together, before
+ *     anything is carried: hidden rows an archive merge carries never change
+ *     that decision (`archivePath`).
  *  2. Each move's rules are carried to its new name (`carryPrivacy`), in order,
  *     and the tree's copy of the rules is refreshed once.
  *  3. The rows move in one mutation. A refusal takes the carried rules back and
@@ -52,8 +54,20 @@ interface Planned {
   kind: "file" | "folder";
   files: string[];
   rows: number;
+  /** The move's source root is visible to the caller; a false one is an internal archive carry. */
+  rootSeen: boolean;
+  /** Rows that count against `ROW_MOVE_MAX` for the caller: its visible rows, never hidden carried ones. */
+  visibleRows: number;
   /** A folder on built paths: its files are not listed, and the rules beneath it are judged (`hiddenBeneath`). */
   builtFolder: boolean;
+}
+
+/** Thrown before anything moves when an archive merge is over the batch cap: the caller runs it in order instead. */
+export class BatchOverCapError extends Error {
+  constructor() {
+    super("batch over cap");
+    this.name = "BatchOverCapError";
+  }
 }
 
 /** The refusal a batch's throw carries (`nodeRowMoves.rowMoveBatch`): which move, and why. */
@@ -88,6 +102,8 @@ export async function startRowMoveBatch(
     wholeFolder?: boolean;
     /** An archive merge's own internal moves of rows the caller cannot see (`archivePath`); never set by a client call. */
     allowHiddenSources?: boolean;
+    /** An archive merge over the caller-visible cap throws `BatchOverCapError` before anything moves, for `archivePath`. */
+    fallbackWhenLarge?: boolean;
   },
 ): Promise<MoveResult[]> {
   const { workspaceId, store, moves, clearance, now } = args;
@@ -95,24 +111,53 @@ export async function startRowMoveBatch(
 
   // Each move's names are read at once: one after another, a batch of 20 outlasted the gateway's wait (2026-10-26).
   const plans = await Promise.all(moves.map((move) => ctx.runQuery(internal.functions.nodeRowMoves.plan, { workspaceId, from: move.from })));
-  const planned: Planned[] = [];
-  for (const [index, move] of moves.entries()) {
-    const plan = plans[index];
-    if (plan.kind === null) throw notFound();
-    if (plan.tooLarge) throw refusal("too_large", move.to, true);
-    if (plan.unkeyed) throw refusal("unkeyed", move.to, true);
-    planned.push({ move, kind: plan.kind, files: plan.files, rows: plan.rows, builtFolder: plan.built && plan.kind === "folder" && !plan.listed });
-  }
-  if (planned.reduce((sum, entry) => sum + entry.rows, 0) > ROW_MOVE_MAX) {
-    throw new FileOpError("FOLDER_TOO_LARGE", "These moves hold too many notes to make in one step. Make them in smaller batches.");
-  }
-
   const state = await loadPrivacyState(store);
   if (state.invalid) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
   const wholeFolder = args.wholeFolder === true;
   const allowHiddenSources = args.allowHiddenSources === true;
+  const fallback = args.fallbackWhenLarge === true;
+  const visibleSource = (key: string) => canSee(key, clearance.scope, state.rules, state.overrides, clearance.names);
+  const planned: Planned[] = [];
   const visibleCounts: number[] = [];
-  const seenSource = new Map<number, boolean>();
+  let visibleTotal = 0;
+  let hiddenTotal = 0;
+  for (const [index, move] of moves.entries()) {
+    const plan = plans[index];
+    if (plan.kind === null) throw notFound();
+    if (plan.unkeyed) throw refusal("unkeyed", move.to, true);
+    const rootSeen = canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names);
+    if (!allowHiddenSources && !rootSeen) throw notFound();
+    if (plan.tooLarge) {
+      // The batch's own cap and a single move's cap are the caller's: an internal hidden carry over it is run in order.
+      if (fallback && (wholeFolder || allowHiddenSources || !rootSeen)) throw new BatchOverCapError();
+      throw refusal("too_large", move.to, true);
+    }
+    // Count only rows the caller can see, so hidden rows in the same folder never change the caller's cap decision.
+    const countedVisibleRows = rootSeen
+      ? (wholeFolder || allowHiddenSources)
+        ? plan.rowPaths.length > 0
+          ? plan.rowPaths.filter(visibleSource).length
+          : plan.rows
+        : plan.rows
+      : 0;
+    const hidden = !rootSeen;
+    planned.push({
+      move,
+      kind: plan.kind,
+      files: plan.files,
+      rows: plan.rows,
+      rootSeen,
+      visibleRows: countedVisibleRows,
+      builtFolder: plan.built && plan.kind === "folder" && !plan.listed,
+    });
+    visibleCounts.push(rootSeen ? (wholeFolder ? plan.files.filter(visibleSource).length : plan.files.length) : 0);
+    if (hidden) hiddenTotal += plan.rows;
+    else visibleTotal += countedVisibleRows;
+  }
+  if (visibleTotal > ROW_MOVE_MAX || hiddenTotal > ROW_MOVE_MAX) {
+    if (fallback) throw new BatchOverCapError();
+    throw new FileOpError("FOLDER_TOO_LARGE", "These moves hold too many notes to make in one step. Make them in smaller batches.");
+  }
   // Paths a hidden row moved away from earlier in this same internal batch: their old rules travel with it, so a
   // visible row landing there is judged as it would be with the hidden row absent (`archivePath`'s merge).
   const vacated = new Set<string>();
@@ -122,12 +167,8 @@ export async function startRowMoveBatch(
     for (let depth = 1; depth <= parts.length; depth += 1) if (vacated.has(parts.slice(0, depth).join("/"))) return true;
     return false;
   };
-  for (const [index, entry] of planned.entries()) {
-    const { move } = entry;
-    const visibleSource = (key: string) => canSee(key, clearance.scope, state.rules, state.overrides, clearance.names);
-    const rootSeen = canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names);
-    seenSource.set(index, rootSeen);
-    if (!allowHiddenSources && !rootSeen) throw notFound();
+  for (const entry of planned) {
+    const { move, rootSeen } = entry;
     // A folder with something in it this caller cannot see cannot move as one: the row move takes all of it.
     if (
       !wholeFolder &&
@@ -147,7 +188,6 @@ export async function startRowMoveBatch(
       assertMoveDestinationsVisible(visiblePairs, clearance, state);
     }
     if (entry.builtFolder && rootSeen && !wasVacated(move.to)) assertMoveDestinationsVisible([{ destination: move.to }], clearance, state);
-    visibleCounts.push(rootSeen ? (wholeFolder ? entry.files.filter(visibleSource).length : entry.files.length) : 0);
     if (!rootSeen) vacated.add(move.from);
   }
 
@@ -164,7 +204,7 @@ export async function startRowMoveBatch(
   try {
     // Every move's narrowing in one call: one a move read the workspace's rows again for each note.
     if (rowsTruth) {
-      const narrowed = planned.filter((_, index) => seenSource.get(index) !== false);
+      const narrowed = planned.filter((entry) => entry.rootSeen);
       const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
         workspaceId,
         moves: narrowed.map(({ move }) => ({ from: move.from, to: move.to })),
@@ -194,11 +234,12 @@ export async function startRowMoveBatch(
   try {
     await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
       workspaceId,
-      moves: planned.map(({ move, files, builtFolder }, index) => ({
+      moves: planned.map(({ move, files, builtFolder, visibleRows }, index) => ({
         from: move.from,
         to: move.to,
         ...(expectations[index] === undefined ? {} : { expectedEtag: expectations[index] }),
         ...(builtFolder ? {} : { plannedFiles: files }),
+        countedRows: visibleRows,
       })),
       privacyEtag,
       now,

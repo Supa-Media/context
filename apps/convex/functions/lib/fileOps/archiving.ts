@@ -26,7 +26,7 @@ import { archiveDestination, isArchiveStamp, mergeInto, numberedName } from "@co
 import { type FolderJobs, jobPath } from "@context/shared/src/folderRoles.cjs";
 import { canSee, visibilityOf } from "../privacy";
 import { archiveRoot, archiveRoots, insideArchive } from "../archiveRoots";
-import { type Clearance } from "../clearance";
+import { type Clearance, clearanceOf } from "../clearance";
 import { type FileStore } from "./store";
 import { assertNotProtectedFolder } from "./nameTwins";
 import { fileInTree, treeJobs } from "./treeChecks";
@@ -36,6 +36,7 @@ import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { isFolder, namesListing } from "./walk";
 import { type MoveResult, movePath } from "./moving";
+import { BatchOverCapError } from "../nodes/rowMoveBatch";
 import { ARCHIVE_REFUSALS, isMoveRefusal } from "./refusals";
 
 /** Pages of a folder's direct children read for a merge: far past any real folder, a bound on a loop. */
@@ -63,6 +64,9 @@ async function childNames(store: FileStore, folder: string): Promise<string[]> {
 }
 
 async function kindAt(store: FileStore, path: string): Promise<"file" | "folder" | null> {
+  // The tree knows an empty folder too, which a listing under its prefix cannot show.
+  const tree = (store as { treeListing?: { kindOf?: (path: string) => Promise<"file" | "folder" | null> } }).treeListing;
+  if (typeof tree?.kindOf === "function") return await tree.kindOf(path);
   if (await isFolder(store, path)) return "folder";
   return (await fileInTree(store, path)) ? "file" : null;
 }
@@ -71,7 +75,7 @@ type ArchiveMoveBatch = (
   moves: readonly { from: string; to: string; expectedEtag?: string }[],
   clearance: Clearance,
   now: number,
-  options: { wholeFolder?: boolean },
+  options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean },
 ) => Promise<MoveResult[]>;
 
 /** The `n`th numbered name after `path` (`notes (2).md`), as `numberedName` spells it. */
@@ -135,10 +139,15 @@ async function planWholeArchive(
       return;
     }
     if (here === "folder" && there === "folder" && srcVisible) {
-      for (const name of await childNames(store, from)) {
-        await place(`${from}/${name}`, `${to}/${name}`, depth + 1);
+      const names = await childNames(store, from);
+      // A folder the caller sees as empty (even one holding only hidden rows) takes a numbered name, as it does
+      // in the workspace object; it never merges hidden rows into the folder already there.
+      if (names.some((name) => visibleAt(`${from}/${name}`))) {
+        for (const name of names) {
+          await place(`${from}/${name}`, `${to}/${name}`, depth + 1);
+        }
+        return;
       }
-      return;
     }
     const free = await freeNumbered(to);
     if (free === null) throw new Error("no free name in the archive");
@@ -210,18 +219,57 @@ export async function archivePath(
     if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
     const planned = await planWholeArchive(store, { path, destination, clearance: options.clearance, now: options.now, state });
     if (planned.length === 0) return { from: path, to: destination, paths: [], rowed: true };
-    const made = await batch(
-      planned.map(({ from, to }) => ({
-        from,
-        to,
-        ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
-      })),
-      options.clearance,
-      options.now,
-      { wholeFolder: true },
-    ).catch((error: unknown) => {
-      throw error instanceof FileOpError && isMoveRefusal(error.code) ? new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]) : error;
-    });
+    const refusalOf = (error: unknown) => {
+      if (error instanceof FileOpError && isMoveRefusal(error.code)) return new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]);
+      return error;
+    };
+    // Past the caller-visible cap, a merge splits into batches that fit, in order; a single move still over it (a
+    // folder over 500 rows) is made by the one-move path, which pages it. Only the visible results reach the reply.
+    const run = async (items: typeof planned): Promise<MoveResult[]> => {
+      if (items.length === 0) return [];
+      try {
+        return await batch(
+          items.map(({ from, to }) => ({
+            from,
+            to,
+            ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
+          })),
+          options.clearance,
+          options.now,
+          { wholeFolder: true, fallbackWhenLarge: true },
+        );
+      } catch (error) {
+        if (!(error instanceof BatchOverCapError)) throw refusalOf(error);
+        if (items.length > 1) {
+          const middle = Math.ceil(items.length / 2);
+          return [...(await run(items.slice(0, middle))), ...(await run(items.slice(middle)))];
+        }
+        const item = items[0]!;
+        let made: MoveResult;
+        try {
+          // Hidden carries use the workspace's own scope and keep their access rows as they travel.
+          made = await movePath(store, {
+            from: item.from,
+            to: item.to,
+            clearance: item.visible ? options.clearance : clearanceOf("private"),
+            now: options.now,
+            wholeFolder: true,
+            ...(item.from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
+          });
+        } catch (error) {
+          throw refusalOf(error);
+        }
+        return [{
+          from: made.from,
+          to: made.to,
+          paths: made.paths,
+          ...(made.etag === undefined ? {} : { etag: made.etag }),
+          ...(made.queued === undefined ? {} : { queued: made.queued }),
+          ...(made.rowed === true ? { rowed: true as const } : {}),
+        }];
+      }
+    };
+    const made = await run(planned);
     const visible = made.filter((_, index) => planned[index]?.visible !== false);
     if (visible.length === 1) return visible[0]!;
     return {
