@@ -1,5 +1,5 @@
 /**
- * A position review, opened from Agent Mail's Owed tab (SUPA-236; the brief's mock under "Mocks"): the reading pane on
+ * A position review, opened from the Owed tab or Agent Mail's Needs you list (SUPA-236, SUPA-521; the brief's mock under "Mocks"): the reading pane on
  * a wide page, the whole screen on a phone. The head says what is being reviewed, and a link opens the note or thread
  * under review (when the reader can open it); then who it waits on now (after a
  * handover, a vacancy or an escalation, the position that works it today), the current revision, separate holds and
@@ -17,6 +17,7 @@ import { Button, ButtonGroupContext } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { pointerType, radii, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { usePositionNamesVersion } from "./positionNames";
 import { MAIL_BAR } from "./MailThread";
 import { owedTitle, type OwedItem } from "./owedInbox";
 import type { OwedAsk } from "./useOwed";
@@ -35,7 +36,8 @@ import {
   type ReviewView,
 } from "./reviewPane";
 
-type Read = { status: "reading" } | { status: "gone" } | { status: "ready"; view: ReviewView };
+type Seats = { item: OwedItem | undefined; mine: readonly string[] };
+type Read = { status: "reading" | "gone" | "error" } | { status: "ready"; view: ReviewView; seats: Seats | undefined };
 
 // On a phone the three choices stack, each the full width and touch-sized.
 const PHONE_BUTTONS = { size: "lg", fill: "column" } as const;
@@ -43,16 +45,22 @@ const PHONE_BUTTONS = { size: "lg", fill: "column" } as const;
 const keyOf = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function ReviewPane({
-  item,
+  item: original,
   ask,
   mine,
+  readSeats,
+  closeLabel = "Close Agent Mail",
   wide,
   onDecided,
   onOpenNote,
   onClose,
   onBack,
+  backTo = "Owed",
 }: {
   item: OwedItem;
+  /** Agent Mail has an ask but no Owed list. Read both together so votes never use a previous obligation. */
+  readSeats?: (ask: OwedAsk, path: string) => Promise<Seats | null>;
+  closeLabel?: string;
   ask: OwedAsk | null;
   /** The positions the reader holds, from the Owed answer. */
   mine: readonly string[];
@@ -62,51 +70,64 @@ export function ReviewPane({
   onOpenNote?: (path: string, thread: string | null) => void;
   onClose?: () => void;
   onBack?: () => void;
+  /** What the phone's Back says it returns to. */
+  backTo?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
+  usePositionNamesVersion();
+  const [retry, setRetry] = useState(0);
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ words: string; problem: boolean } | null>(null);
   // One key per decision the reader starts, so a retry after a dropped answer never votes twice.
-  const pending = useRef<{ outcome: ReviewOutcome; revision: number; key: string } | null>(null);
-  const load = useCallback(async (): Promise<ReviewView | null> => {
-    if (ask === null) return null;
+  const pending = useRef<{ seat: string; outcome: ReviewOutcome; revision: number; key: string } | null>(null);
+  const path = original.path;
+  const load = useCallback(async (): Promise<Read> => {
+    if (ask === null) return { status: "error" };
     try {
-      return reviewFrom(await ask({ action: "read", id: item.path }));
+      const [body, seats] = await Promise.all([ask({ action: "read", id: path }), readSeats?.(ask, path)]);
+      if (body && typeof body === "object" && "error" in body && (body.error === "access" || body.error === "not_found")) {
+        return { status: "gone" };
+      }
+      const view = reviewFrom(body);
+      if (!view || view.id !== path || seats === null) return { status: "error" };
+      return { status: "ready", view, seats };
     } catch {
-      return null;
+      return { status: "error" };
     }
-  }, [ask, item.path]);
+  }, [ask, path, readSeats]);
   useEffect(() => {
     let live = true;
     setRead({ status: "reading" });
     setSaid(null);
-    void load().then((view) => live && setRead(view === null ? { status: "gone" } : { status: "ready", view }));
+    void load().then((next) => live && setRead(next));
     return () => {
       live = false;
     };
-  }, [load]);
+  }, [load, retry]);
 
+  const seats = read.status === "ready" ? read.seats : undefined;
+  const item = seats?.item ?? original;
   const view = read.status === "ready" ? read.view : null;
-  const as = view === null ? null : actingSeat(view, item, mine);
+  const as = view === null ? null : actingSeat(view, item, seats?.mine ?? mine);
   const decide = async (outcome: ReviewOutcome) => {
     if (view === null || as === null || ask === null) return;
-    const same = pending.current?.outcome === outcome && pending.current.revision === view.revision;
+    const same = pending.current?.seat === as && pending.current.outcome === outcome && pending.current.revision === view.revision;
     const key = same ? pending.current!.key : keyOf();
-    pending.current = { outcome, revision: view.revision, key };
+    pending.current = { seat: as, outcome, revision: view.revision, key };
     setBusy(true);
     setSaid(null);
     try {
       await ask(reviewVote(view, as, outcome, key));
       pending.current = null;
       const after = await load();
-      if (after !== null) setRead({ status: "ready", view: after });
+      setRead(after);
       setSaid({ words: votedWords(outcome, view, as), problem: false });
       onDecided();
     } catch {
       const after = await load();
-      setRead(after === null ? { status: "gone" } : { status: "ready", view: after });
-      setSaid({ words: refusedWords(view, after, as), problem: true });
+      setRead(after);
+      if (after.status === "ready") setSaid({ words: refusedWords(view, after.view, as), problem: true });
     } finally {
       setBusy(false);
     }
@@ -116,7 +137,7 @@ export function ReviewPane({
   const where = `Review for ${item.position === null ? "your position" : seatWords(item.position.id)}`;
   const close =
     onClose !== undefined ? (
-      <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
+      <CloseButton onPress={onClose} label={closeLabel} testID="mail-close" />
     ) : null;
   const head = wide ? (
     <View style={styles.head}>
@@ -133,7 +154,7 @@ export function ReviewPane({
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <BackButton alone to="Owed" onPress={onBack} touch testID="mail-back" />
+        <BackButton alone to={backTo} onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2} role="heading" aria-level={1}>
         {title}
@@ -150,6 +171,15 @@ export function ReviewPane({
       <Text variant="treeMeta" style={styles.muted}>
         Reading the review…
       </Text>
+    );
+  } else if (read.status === "error") {
+    body = (
+      <View style={styles.section}>
+        <Text variant="treeMeta" style={styles.problem} role="alert" testID="review-read-error">
+          We couldn’t load the review and your positions. Check your connection or ask a workspace owner for access.
+        </Text>
+        <Button label="Try again" onPress={() => setRetry((n) => n + 1)} testID="review-retry" />
+      </View>
     );
   } else if (view === null) {
     body = (
@@ -230,11 +260,6 @@ export function ReviewPane({
             None of your positions decides this review now.
           </Text>
         ) : null}
-        {said !== null ? (
-          <Text variant="treeMeta" style={said.problem ? styles.problem : styles.fact} role={said.problem ? "alert" : "status"} testID="review-result">
-            {said.words}
-          </Text>
-        ) : null}
       </>
     );
   }
@@ -243,6 +268,11 @@ export function ReviewPane({
       {head}
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, !wide && styles.bodyPhone]}>
         {body}
+        {said !== null ? (
+          <Text variant="treeMeta" style={said.problem ? styles.problem : styles.fact} role={said.problem ? "alert" : "status"} testID="review-result">
+            {said.words}
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );
