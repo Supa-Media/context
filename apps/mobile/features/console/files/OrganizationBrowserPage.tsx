@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { layout, space } from "../../design/tokens";
 import { OrgViews } from "../orgPage/OrgSlot";
-import { OrganizationFolder } from "../settings/organization/OrganizationFolder";
+import { OrganizationFolder } from "../settings/organization/OrganizationFolderEntry";
 import type { ConsoleContext } from "../types";
 import type { Listings } from "./data/useDataWorkspace";
 import type { FolderPageHost } from "./folderPage/useFolderPage";

@@ -40,7 +40,9 @@ export function defineApp(input) {
     return permission;
   });
   app.indexes = list("indexes", app.indexes, 32, item => {
-    const index = record(item, ["id", "version", "fields"]);
+    const scoped = item != null && Object.hasOwn(item, "scope");
+    const index = record(item, scoped ? ["id", "version", "fields", "scope"] : ["id", "version", "fields"]);
+    if (scoped) check(index.scope === "workspace" && app.permissions.includes("notes.read"), "index scope");
     check(identifier(index.id) && versionNumber(index.version), "index");
     index.fields = list("fields", index.fields, 32, field => {
       check(label(field), "field");
@@ -62,7 +64,7 @@ export function defineApp(input) {
     check(identifier(view.id), "view");
     if (indexed) {
       check(app.permissions.includes("notes.read"), "view permission");
-      check(app.indexes.some(index => index.id === view.index), "view index");
+      check(app.indexes.some(index => index.id === view.index && !index.scope), "view index");
     }
     return Object.freeze(view);
   });

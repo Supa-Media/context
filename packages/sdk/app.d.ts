@@ -6,7 +6,7 @@ export type AppManifest<View extends string = string> = Readonly<{
   version: string;
   schemaVersion: number;
   permissions: readonly AppPermission[];
-  indexes: readonly Readonly<{ id: string; version: number; fields: readonly string[] }>[];
+  indexes: readonly Readonly<{ id: string; version: number; scope?: "workspace"; fields: readonly string[] }>[];
   actions: readonly Readonly<{ id: string; mcp: Readonly<{ tool: string }>; permission: AppPermission }>[];
   views: readonly Readonly<{ id: View; index?: string }>[];
 }>;

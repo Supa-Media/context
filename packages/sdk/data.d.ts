@@ -130,3 +130,5 @@ export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: stri
 type SharingInput = ModelAccount & { recipient: string; allow: boolean };
 export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;
 export * from "./interactions.js";
+
+export { createReadBudget, readNoteRows, type ReadBudget, type ReadLimits } from "./readNoteRows.js";

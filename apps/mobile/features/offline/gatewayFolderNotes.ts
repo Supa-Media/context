@@ -13,6 +13,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
+import { readProjectIndex } from "@context/projects/projectDirectory";
 import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
@@ -94,7 +95,7 @@ export async function folderPageThroughGateway(options: {
   fronts?: boolean;
   /** With `depth`: each about note's words in the same answer. */
   words?: boolean;
-  /** With `depth`: the lifecycle sheets `POST /files/projects` already tells of are named, their files not opened. */
+  /** With `depth`: the lifecycle sheets `POST /files/index` already tells of are named, their files not opened. */
   indexed?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -131,7 +132,7 @@ export async function folderNotesThroughGateway(options: Parameters<typeof folde
 }
 
 /**
- * Every project the reader may see, wherever it sits, through the gateway's `POST /files/projects`
+ * Every project the reader may see, wherever it sits, through the gateway's `POST /files/index`
  * (`apps/mcp/src/live/projectListRoute.js`): each id'd note with its front matter, for the Projects List's rows from
  * outside its folder. `null` where the gateway hands it back (a workspace whose notes are not in its object yet) or
  * cannot answer: the List then draws its own folder alone.
@@ -143,13 +144,12 @@ export async function projectNotesThroughGateway(options: {
 }): Promise<ListNote[] | null> {
   const folderUrl = folderNotesUrl(options.mcpEndpoint);
   if (folderUrl === null) return null;
-  const url = folderUrl.replace(/\/files\/folder-notes$/, "/files/projects");
-  const answer = await postWithGrant({ url, token: options.token, body: "{}", ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
-  if (answer?.status !== 200 || !answer.body || typeof answer.body !== "object") return null;
-  const { kind, notes } = answer.body as Record<string, unknown>;
-  if (kind !== "projectNotes" || !Array.isArray(notes)) return null;
+  const notes = await readProjectIndex((path, request) =>
+    postWithGrant({ url: new URL(path, folderUrl).href, token: options.token, retainDenial: true,
+      body: JSON.stringify(request), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) }));
+  if (!notes) return null;
   const page = folderNotesAnswer({ kind: "folderNotes", available: true, notes, cursor: null, missing: [] });
-  if (page === null) return null;
+  if (page === null) throw new Error("index_unavailable");
   const list = await tableListNotes({ readNotes: async () => [], folderNotes: async () => page }, "", true);
   return list.notes as ListNote[];
 }

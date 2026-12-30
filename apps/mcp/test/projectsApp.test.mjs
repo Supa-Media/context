@@ -134,3 +134,45 @@ test("the write carrier and Projects agree on the note for each supported slug f
     assert.equal(path, `projects/${readOpenProject(args).fields.slug}/about.md`, slug);
   }
 });
+
+test("removal and reinstall share one record, keep data and preserve an owner's tools preference", async () => {
+  const id = "context-app-projects";
+  const store = workspace();
+  const put = store.put;
+  let writes = 0;
+  store.put = async (key, value) => { writes++; return put(key, value); };
+  const installed = await setPluginEnabled(store, id, false);
+  const record = { version: projectsApp.version, schemaVersion: 1, indexes: { workspace: 1, controller: 1, list: 1 } };
+  assert.deepEqual(installed.apps.projects, record);
+  await setPluginEnabled(store, id, false);
+  assert.equal(writes, 1);
+  const advertised = async () => (await toolsForSession(owner, store, { shape: "all" })).some(t => t.name === "project_ids");
+  assert.equal(await advertised(), false);
+  for (const [name, args] of [["project_ids", {}], ["write_note", { path: "projects/x/about.md", open_project: { slug: "x", title: "X", builder: "Alex", priority: "P1" } }]]) {
+    const result = await callToolForSession({ name, arguments: args }, store, owner);
+    assert.match(result.content[0].text, /turned off/);
+  }
+  await assert.rejects(setPluginEnabled(store, "context-projects", true), /Enable the app/);
+  const on = await setPluginEnabled(store, id, true);
+  assert.deepEqual(on.apps.projects, record);
+  assert.equal(await advertised(), true);
+  await setPluginEnabled(store, "context-projects", false);
+  await setPluginEnabled(store, id, false);
+  await setPluginEnabled(store, id, true);
+  assert.equal(await advertised(), false);
+  assert.equal(writes, 5);
+});
+
+test("reinstall will not downgrade an incompatible schema or replace unreadable settings", async () => {
+  const store = workspace();
+  for (const newer of [null, [], "bad", {}, { version: "1", schemaVersion: 20, indexes: {} }, { version: "1", schemaVersion: 1, indexes: { workspace: 9 } }]) {
+    const original = JSON.stringify({version: 1, apps: {projects: newer}});
+    await store.put(ENABLEMENT_KEY, original);
+    await assert.rejects(setPluginEnabled(store, "context-app-projects", true), /migrate|compatible/);
+    assert.equal(await (await store.get(ENABLEMENT_KEY)).text(), original);
+    assert.equal((await toolsForSession(owner, store, {shape:"all"})).some(t => t.name === "project_ids"), false);
+  }
+  await store.put(ENABLEMENT_KEY, '{"version":20}');
+  await assert.rejects(setPluginEnabled(store, "context-app-projects", true), /Repair/);
+  assert.equal(await (await store.get(ENABLEMENT_KEY)).text(), '{"version":20}');
+});

@@ -36,6 +36,8 @@
  * every returned row's etag still matches its object; otherwise `list` answers `null` and the caller uses the old path.
  */
 
+import { PROJECT_PAGE } from "../projects/limits.js";
+import { ProjectLimit } from "./projectWork.js";
 import { propsOf } from "../tree/props.js";
 import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -100,7 +102,7 @@ const held = (only) => `SELECT held.key, held.id, held.etag, held.stored, note.p
       (SELECT r.rowid FROM ws_rows r WHERE r.storage_key = i.key AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1),
       (SELECT r.rowid FROM ws_rows r WHERE i.key GLOB 'notes/?*.md' AND r.note_id = substr(i.key, 7, length(i.key) - 9) AND r.storage_key IS NULL AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
     ) AS live
-    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE ${only}
+    FROM ws_project_index i LEFT JOIN objects o ON o.key = i.key WHERE ${only} LIMIT ${PROJECT_PAGE + 1}
   ) held
   LEFT JOIN ws_rows note ON note.rowid = held.live
   LEFT JOIN ws_rows top ON top.rowid = (SELECT r.rowid FROM ws_rows r WHERE r.path = note.path AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at DESC LIMIT 1)
@@ -121,7 +123,7 @@ export function projectIndexMode(value) {
  *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function projectIndex({ sql, objects, read, unread = null, sheets = null, isProject = () => false, now = Date.now }) {
+export function projectIndex({ sql, objects, read, unread = null, sheets = null, isProject = () => false, work, now = Date.now }) {
   const names = COLUMN_TYPES.map(([name]) => name);
   /** A row's upsert: its id and etag, then every project column, null in a note that is no project. */
   const KEEP = `INSERT INTO ws_project_index (key, id, etag, ${names.join(", ")}) VALUES (?, ?, ?, ${names.map(() => "?").join(", ")})
@@ -183,6 +185,7 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
     // Sealed, or past what one note keeps: no reader is told its front matter (`facts.js` `props`), so none is kept.
     if (said === null) return { filled: filledAt(facts.etag, false) };
     const properties = said.properties ?? {};
+    work?.body(key);
     const body = objects.get(key, {})?.body;
     if (body === undefined) throw new Error("object unreadable");
     const saved = all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", NOTE_KEY.exec(key)?.[1] ?? ""))[0]?.at;
@@ -242,6 +245,7 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
     } else if (NOTE_KEY.test(key)) {
       readText = true;
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
+      work?.body(key);
       const found = objects.get(key, {});
       if (found === null || found.body === undefined) throw new Error("object unreadable");
       const props = propsOf(new TextDecoder().decode(found.body));
@@ -265,6 +269,7 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
         if (apply(key)) reads += 1;
         sql.exec("DELETE FROM ws_project_dirty WHERE key = ?", key);
       } catch (error) {
+        if (error instanceof ProjectLimit) throw error;
         const next = Number(tries) + 1;
         const wait = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** next);
         sql.exec("UPDATE ws_project_dirty SET tries = ?, next_at = ? WHERE key = ?", next, at + wait, key);
@@ -282,16 +287,22 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
   function sweepPage(after, keys, budget) {
     const from = after < FROM ? FROM : after;
     const stored = all(sql.exec("SELECT key, etag FROM objects WHERE key >= ? AND key > ? AND key < ? ORDER BY key LIMIT ?", from, after, TO, keys));
-    const last = stored.length === keys ? stored[stored.length - 1].key : null;
-    const kept = new Map(
-      all(
-        last === null
-          ? sql.exec("SELECT key, etag FROM ws_project_index WHERE key >= ? AND key > ? AND key < ? ORDER BY key", from, after, TO)
-          : sql.exec("SELECT key, etag FROM ws_project_index WHERE key >= ? AND key > ? AND key <= ? ORDER BY key", from, after, last),
-      ).map((row) => [row.key, row.etag]),
-    );
+    // A range with many deletions may contain far more index rows than
+    // stored keys. Merge only the common prefix the two bounded reads cover.
+    const indexedRows = all(sql.exec(
+      "SELECT key, etag FROM ws_project_index WHERE key >= ? AND key > ? AND key < ? ORDER BY key LIMIT ?",
+      from, after, TO, keys,
+    ));
+    let last = stored.length === keys ? stored.at(-1).key : null;
+    if (indexedRows.length === keys && (last === null || indexedRows.at(-1).key < last)) last = indexedRows.at(-1).key;
+    const kept = new Map();
+    for (const row of indexedRows) {
+      if (last !== null && row.key > last) break;
+      kept.set(row.key, row.etag);
+    }
     const differ = [];
     for (const { key, etag } of stored) {
+      if (last !== null && key > last) break;
       if (indexed(key) && kept.get(key) !== etag) differ.push(key);
       kept.delete(key);
     }
@@ -344,13 +355,13 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
     all(sql.exec("SELECT 1 FROM ws_rows WHERE storage_key >= ? AND storage_key < ? AND gone = 0 AND kind = 'file' LIMIT 1", COLLABORATION_FROM, COLLABORATION_TO)).length > 0;
 
   /** Dirty keys still waiting (due or backing off), uncertain ones too. */
-  const waiting = () => finite(all(sql.exec("SELECT count(*) AS c FROM ws_project_dirty WHERE next_at >= 0"))[0]?.c) ?? 0;
+  const waiting = () => finite(all(sql.exec("SELECT count(*) AS c FROM (SELECT 1 FROM ws_project_dirty WHERE next_at >= 0 LIMIT 20001)"))[0]?.c) ?? 0;
 
   /** `{dirty, uncertain, ready, parity}`: the health read, also returned with every list answer. */
   function health() {
     schema();
     const dirty = waiting();
-    const uncertain = finite(all(sql.exec("SELECT count(*) AS c FROM ws_project_dirty WHERE tries >= ?", MAX_TRIES))[0]?.c) ?? 0;
+    const uncertain = finite(all(sql.exec("SELECT count(*) AS c FROM (SELECT 1 FROM ws_project_dirty WHERE tries >= ? LIMIT 20001)", MAX_TRIES))[0]?.c) ?? 0;
     return {
       ready: state("ready") === "1",
       dirty,
@@ -396,7 +407,9 @@ export function projectIndex({ sql, objects, read, unread = null, sheets = null,
   function holders(ids = null) {
     if (!settled(ids === null ? SWEEP_KEYS : 0)) return null;
     const found = [];
-    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of all(ids === null ? sql.exec(HELD) : sql.exec(HELD_BY_ID, JSON.stringify(ids)))) {
+    const rows = all(ids === null ? sql.exec(HELD) : sql.exec(HELD_BY_ID, JSON.stringify(ids)));
+    if (rows.length > PROJECT_PAGE) throw new ProjectLimit();
+    for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of rows) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
       if (stored !== etag) {
         noted(key);

@@ -52,6 +52,7 @@
  * tools away.
  */
 
+import { installationFor, parentOfTools, installationRecord, compatible } from "../apps/installations.js";
 import { CONTEXT_PLUGINS, contextPluginById } from "./catalog.js";
 
 /** Beside the managed installs, and deliberately not inside `.obsidian/`. */
@@ -148,7 +149,10 @@ export function parseEnablement(text) {
       error: "`enabled` is not a list of plugin ids, or repeats one that is already disabled",
     };
   }
-  return { decisions: { enabled, disabled }, error: null };
+  const apps = parsed.apps;
+  if (apps !== undefined && (!apps || typeof apps !== "object" || Array.isArray(apps) ||
+      Object.keys(apps).length > MAX_DECISIONS)) return { decisions: null, error: "invalid app records" };
+  return { decisions: { enabled, disabled, ...(apps ? { apps } : {}) }, error: null };
 }
 
 /**
@@ -162,6 +166,7 @@ export function parseEnablement(text) {
 export function renderEnablement(decisions) {
   const body = {
     version: ENABLEMENT_VERSION,
+    ...(decisions?.apps ? { apps: decisions.apps } : {}),
     enabled: [...(decisions?.enabled || [])].sort(),
     disabled: [...(decisions?.disabled || [])].sort(),
   };
@@ -171,6 +176,10 @@ export function renderEnablement(decisions) {
 /** Is this plugin on, given these decisions? Absent from both lists: its default. */
 export function pluginEnabled(manifest, decisions) {
   if (!manifest) return false;
+  const parent = parentOfTools(manifest.id);
+  if (parent && !pluginEnabled(contextPluginById(parent), decisions)) return false;
+  const app = installationFor(manifest.id);
+  if (app && !compatible(app, decisions)) return false;
   if (decisions?.disabled?.includes(manifest.id)) return false;
   if (decisions?.enabled?.includes(manifest.id)) return true;
   return manifest.context?.defaultEnabled !== false;
@@ -180,7 +189,13 @@ export function pluginEnabled(manifest, decisions) {
 export function withDecision(decisions, id, enabled) {
   const base = decisions || noDecisions();
   const strip = (list) => (list || []).filter((entry) => entry !== id);
-  const next = { enabled: strip(base.enabled), disabled: strip(base.disabled) };
+  const next = { enabled: strip(base.enabled), disabled: strip(base.disabled), ...(base.apps ? { apps: base.apps } : {}) };
+  const app = installationFor(id);
+  if (app) {
+    const previous = base.apps?.[app.id];
+    const record = !enabled && previous !== undefined ? previous : installationRecord(app, previous);
+    next.apps = { ...base.apps, [app.id]: record };
+  }
   /*
     A decision that agrees with the manifest's default is recorded rather than
     dropped. Turning something back on has to survive a later change of default,
@@ -278,8 +293,17 @@ export async function setPluginEnabled(store, id, enabled) {
   if (!contextPluginById(id)) throw new Error(`unknown Context plugin ${id}`);
   const state = await readEnablement(store);
   if (state.unreachable) throw new Error("this context's plugin settings could not be read");
+  if (state.malformed) throw new Error("Repair plugin settings before changing them.");
+  const parent = parentOfTools(id);
+  if (parent && enabled && !pluginEnabled(contextPluginById(parent), state.decisions)) {
+    throw new Error("Enable the app before turning on its tools.");
+  }
   const next = withDecision(state.decisions, id, enabled);
   const body = renderEnablement(next);
+  if (body === renderEnablement(state.decisions)) return next;
+  if (new TextEncoder().encode(body).length > MAX_ENABLEMENT_BYTES || parseEnablement(body).error) {
+    throw new Error("The plugin settings file is too large.");
+  }
   const conditional = store?.capabilities?.conditionalWrite === true;
   const options = conditional
     ? state.etag

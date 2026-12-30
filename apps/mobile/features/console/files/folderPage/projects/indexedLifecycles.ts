@@ -35,6 +35,7 @@ let answers = new WeakMap<FolderListSource, Map<string, IndexedNearest>>();
 let last = new WeakMap<FolderListSource, Map<string, IndexedNearest>>();
 /** The save the page's folder listing last named for each sheet the index holds (`folderNotesRoute.js` `indexed`). */
 let named = new WeakMap<FolderListSource, Map<string, string>>();
+let blocked = new WeakSet<FolderListSource>();
 let reading = new WeakMap<FolderListSource, Promise<unknown>>();
 
 function nearestOf(indexed: IndexedLifecycle): IndexedNearest {
@@ -49,13 +50,23 @@ export function ownSheetOf(notePath: string): string {
 
 export function rememberIndexed(source: FolderListSource, notes: readonly ListNote[]): void {
   const told = new Map(notes.flatMap((note) => (note.lifecycle === undefined ? [] : [[ownSheetOf(note.path), nearestOf(note.lifecycle)] as const])));
+  blocked.delete(source);
   answers.set(source, told);
-  last.set(source, new Map([...(last.get(source) ?? []), ...told]));
+  last.set(source, told);
 }
 
 export function forgetIndexed(source: FolderListSource): void {
   answers.delete(source);
   named.delete(source);
+}
+
+/** Clear the previous snapshot too. On refusal a missing answer must not
+ * turn into a separate note read for every row. */
+export function clearIndexed(source: FolderListSource, refused: boolean): void {
+  forgetIndexed(source);
+  last.delete(source);
+  if (refused) blocked.add(source);
+  else blocked.delete(source);
 }
 
 /** The listing's saves for the sheets the index holds, by sheet path. */
@@ -75,6 +86,7 @@ export function behindIndex(source: FolderListSource): string[] {
 }
 
 export function indexedAt(source: FolderListSource | undefined, ownPath: string): IndexedNearest | undefined {
+  if (source && blocked.has(source)) return { path: ownPath, body: { kind: "locked" } };
   return source === undefined ? undefined : answers.get(source)?.get(ownPath);
 }
 
@@ -108,5 +120,6 @@ export function forgetAllIndexed(): void {
   answers = new WeakMap();
   last = new WeakMap();
   named = new WeakMap();
+  blocked = new WeakSet();
   reading = new WeakMap();
 }
