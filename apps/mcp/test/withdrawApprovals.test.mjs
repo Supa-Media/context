@@ -99,3 +99,15 @@ test("an expired chart grant cannot fall back to a person card", async () => {
   await w.put("areas/people/nora.md", '---\nkind: person\nholder: "@nora"\ndelegate: Atlas\n---\n');
   assert.ok((await w.tool("noraAi", "asks", { context: "@team", op: "teach", on: true, withdrawals: "atlas" })).isError);
 });
+
+test("a delegate's second role outside the reporting line cannot select or displace the EA seat", async () => {
+  for (const parent of ["pos-1", "pos-3"]) {
+    const w = await actWorld({ builderParent: "pos-1", founderHandle: "@nora", settings: { CONTEXT_DELEGATE_SEAT: "on" } });
+    await w.put("areas/about.md", "---\nrole: areas\n---\n\n# Areas\n");
+    await w.put("areas/people/nora.md", '---\nkind: person\nholder: "@nora"\ndelegate: Atlas\n---\n');
+    await w.put("organization/positions/other/about.md", `---\nkind: bot\npos: 4\nactor: atlas\nreports_to: ${parent}\ntitle: Other\n---\n`);
+    const answer = await w.tool("noraAi", "asks", { context: "@team", op: "teach", on: true, withdrawals: "atlas" });
+    assert.equal(answer.isError, parent === "pos-1", answer.text);
+    assert.deepEqual(w.team.sql.exec("SELECT assistant FROM ws_ask_delegates").toArray().map(s => s.assistant), parent === "pos-1" ? [] : ["pos-2"]);
+  }
+});
