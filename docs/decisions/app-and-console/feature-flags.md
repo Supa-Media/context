@@ -27,7 +27,7 @@ supa-framework later).
   staff only (`requireAdmin`, so the second factor applies), every change in
   the admin audit trail. Ids with rows but no flag in code are listed under
   "Launched or removed" with a Clear button.
-- **Every flag expires.** `expires` is at most 90 days after `added`
+- **Every flag expires.** `added` is the UTC day the flag first lands on main (the merge date, not the day its pull request opened). `expires` is at most 90 days after `added`
   (`MAX_FLAG_DAYS`), the console shows the countdown and turns it amber in the
   last 14 days, and once it passes `flagProblems` names the flag and
   `apps/convex/__tests__/featureFlags.test.ts` fails, so CI is red until a pull
