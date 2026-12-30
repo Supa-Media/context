@@ -1,30 +1,3 @@
-/**
- * Where meetings land, as a setting rather than a constant.
- *
- * The gap this closes: a Google account carries an editable destination per
- * service and forwarded mail carries a target folder, while a meeting carried
- * `MEETINGS_FOLDER` — a constant, interpolated into a sentence on the settings
- * panel, with no control beside it and no setter anywhere in the codebase.
- *
- * What it deliberately does NOT change is whether the destination is asked
- * for. `features/meetings/destination.ts` asks before every recording and
- * still does; this names the folder the first offer points at. Those are two
- * decisions, and conflating them is why the setting did not exist.
- *
- * ## Sabotage record
- *
- * Applied as local edits, suite re-run, failing tests counted.
- *
- *   accept any string instead of normalizeMeetingFolder        1
- *   store the default's spelling rather than clearing          1
- *   drop the personal-only gate                                1
- *
- * The first row is one test rather than six because the six refusals live in a
- * single test that asserts them together — which is the right grouping (they
- * are one rule, `normalizeMeetingFolder`, asked six ways) and worth noting so
- * the number is not read as thin coverage.
- */
-
 import { describe, expect, test } from "vitest";
 
 import { api } from "../_generated/api";
@@ -37,7 +10,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 
-const DEFAULT_FOLDER = "inbox/meetings";
+const DEFAULT_FOLDER = "meetings";
 
 async function workspace() {
   const t = setupTest();
@@ -64,28 +37,28 @@ describe("choosing where meetings land", () => {
     expect(await folderOf(t, "atlas")).toBeUndefined();
   });
 
-  test("an owner can choose one", async () => {
+  test("an owner can confirm the fixed folder", async () => {
     const { t, owner, workspaceId } = await workspace();
     const result = await asUser(t, owner).mutation(api.functions.workspaces.setMeetingsFolder, {
       workspaceId,
-      folder: "2-areas/meetings",
+      folder: DEFAULT_FOLDER,
     });
-    expect(result).toEqual({ folder: "2-areas/meetings" });
-    expect(await folderOf(t, "atlas")).toBe("2-areas/meetings");
+    expect(result).toEqual({ folder: DEFAULT_FOLDER });
+    expect(await folderOf(t, "atlas")).toBe(DEFAULT_FOLDER);
   });
 
-  test("...and clear it again, which stores nothing rather than the default", async () => {
+  test("clearing the setting restores Meetings", async () => {
     const { t, owner, workspaceId } = await workspace();
     await asUser(t, owner).mutation(api.functions.workspaces.setMeetingsFolder, {
       workspaceId,
-      folder: "2-areas/meetings",
+      folder: DEFAULT_FOLDER,
     });
     const result = await asUser(t, owner).mutation(api.functions.workspaces.setMeetingsFolder, {
       workspaceId,
       folder: null,
     });
     expect(result).toEqual({ folder: DEFAULT_FOLDER });
-    expect(await folderOf(t, "atlas")).toBeUndefined();
+    expect(await folderOf(t, "atlas")).toBe(DEFAULT_FOLDER);
   });
 
   test("the folder the gateway would refuse is refused here", async () => {
@@ -108,6 +81,7 @@ describe("choosing where meetings land", () => {
     */
     expect(await refuse("")).toBe("MEETINGS_FOLDER_INVALID");
     expect(await refuse("/")).toBe("MEETINGS_FOLDER_INVALID");
+    expect(await refuse("2-areas/meetings")).toBe("MEETINGS_FOLDER_INVALID");
     expect(await refuse(".plumbing/meetings")).toBe("MEETINGS_FOLDER_INVALID");
     expect(await refuse("2-areas/../../etc")).toBe("MEETINGS_FOLDER_INVALID");
     expect(await refuse("2-areas/a..b")).toBe("MEETINGS_FOLDER_INVALID");
@@ -145,16 +119,13 @@ describe("choosing where meetings land", () => {
     expect(await folderOf(t, "atlas")).toBeUndefined();
   });
 
-  test("the choice reaches the console on the workspace list", async () => {
+  test("the workspace list overrides a stale preference", async () => {
     const { t, owner, workspaceId } = await workspace();
-    await asUser(t, owner).mutation(api.functions.workspaces.setMeetingsFolder, {
-      workspaceId,
-      folder: "2-areas/meetings",
-    });
+    await t.run(async (ctx) => ctx.db.patch(workspaceId, { meetingsFolder: "2-areas/meetings" }));
     const [summary] = await asUser(t, owner).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
-    expect(summary?.meetingsFolder).toBe("2-areas/meetings");
+    expect(summary?.meetingsFolder).toBe(DEFAULT_FOLDER);
   });
 });

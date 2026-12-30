@@ -100,7 +100,7 @@ export function OverviewPanel({
           {(
             [
               { key: "folders", icon: "folder", title: "Built-in folders", value: "Inbox, Projects, Archive…", label: "Change" },
-              { key: "meetings", icon: "mic", title: "Meetings", value: current?.meetingsFolder ?? INBOX_FOLDER, label: "Change" },
+              { key: "meetings", icon: "mic", title: "Meetings", value: INBOX_FOLDER, label: "View" },
               { key: "emoji", icon: "smile", title: "Custom emoji", value: emoji === null ? null : emoji === 0 ? "None yet" : String(emoji), label: "Manage" },
             ] as const
           ).map((row) => (

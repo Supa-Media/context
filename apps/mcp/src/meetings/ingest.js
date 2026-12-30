@@ -41,7 +41,6 @@
  */
 
 import { ERRORS, ROUTES, isMeetingId } from "../../../../packages/meetings/src/protocol.js";
-import { factJobs } from "../tree/facts.js";
 import { renderMeetingNote } from "../../../../packages/meetings/src/note.js";
 import {
   isMeetingNotePath,
@@ -553,16 +552,8 @@ async function replaceNotes(request, store, id, tier) {
  * it, and a meeting with none gets the note's own placeholder. It is
  * regenerable by definition, so nothing is lost either way.
  *
- * ## Where the note goes, and why that is safe to let a client say
- *
- * `body.folder` is the destination a person picked on the device. It is an
- * input to **step 1 and only step 1**, which is what keeps this from being a
- * new way to break idempotency: the claim writes one path into the record and
- * every later finalize reuses it, so the same session finalizing twice under
- * two different folders answers with the note that exists rather than forking
- * a meeting into two. A person moving a note afterwards is `move_note`, and
- * that is the move that stays moved, because nothing here holds a second copy
- * of a path.
+ * Personal owner recordings always start in meetings/YYYY-MM. Other workspaces
+ * may still supply a folder. An existing claim always wins on retry.
  *
  * A folder this gateway will not file into is **not** an error, for the reason
  * an unusable flag row is not one: `meeting_invalid` is the code a client does
@@ -625,7 +616,6 @@ async function finalizeSession(request, store, session, id, publishNote) {
 
   // Validate before claiming. A null or absent folder asks for the default.
   const folder = normalizeMeetingFolder(body.folder);
-  const folderRejected = folder === null;
   const namedFolder = body.folder !== undefined && body.folder !== null;
 
   let alreadyComplete = null;
@@ -661,15 +651,9 @@ async function finalizeSession(request, store, session, id, publishNote) {
       return assertSessionWithinLimits(fold(next, { type: "empty", at, reason: emptyReasonFrom(body, next) }));
     }
     if (!next.notePath) {
-      // Native Mac finalizes without a folder. Resolve only a new claim,
-      // in the owner's personal workspace, through the live tree.
-      let destination = folder;
-      if ((!namedFolder || folderRejected) && session.workspaceKind === "personal" &&
-          session.scope === "private" && session.role === "owner" && typeof store.treeFacts === "function") {
-        const facts = await factJobs(store);
-        if (!facts) throw new MeetingRefusal(503, "unavailable", "meeting destination unavailable");
-        if (facts.jobs.meetings === "meetings") destination = "meetings";
-      }
+      // Pin new private recordings even on older clients and unlabelled trees.
+      const destination = session.workspaceKind === "personal" &&
+        session.scope === "private" && session.role === "owner" ? "meetings" : folder;
       let candidate;
       try {
         candidate = meetingNotePath(next, { folder: destination ?? undefined });

@@ -18,6 +18,7 @@
 //    about forty kilobytes, and no AI client should have to pull that to read a
 //    summary.
 
+import { isMeetingNotePath } from "./paths.js";
 import { TRANSCRIPTION_ENGINES } from "./protocol.js";
 import { DEFAULT_TITLE } from "./session.js";
 import { UNKNOWN_SPEAKER, formatClock, labelledTurns } from "./transcript.js";
@@ -689,4 +690,9 @@ export function parseDuration(value, precise = undefined) {
   match = /^(\d+)h (\d{1,2})m$/.exec(text);
   if (match) return (Number(match[1]) * 60 + Number(match[2])) * 60_000;
   return 0;
+}
+
+/** Only generated recordings require private filing. Ordinary notes may be shared. */
+export function isFiledRecording(path, text) {
+  return isMeetingNotePath(path, { folder: "meetings" }) && meetingNoteFacts(text) !== null;
 }
