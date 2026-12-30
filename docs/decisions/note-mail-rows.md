@@ -168,8 +168,10 @@ built field by field so a caller cannot slip words in.
   `thread-<thread>`: until a time, or archived until somebody writes in it. Archived, it is listed with the reader's done
   ones and says what still stands ("Archived. Waiting on Mr Beast"); it is open for everybody else, nobody is told, and an
   ask in it that waits on the reader stays in Needs you, so archiving never loses one. Put off, it stays in Open and says
-  when it is back, and is unread from then until it is read. Any message since ends either. The page sends
-  `{ later: { threads, until } }`, with `until` a time, `"reply"` or null; an assistant uses `manage mail_pins` with
+  when it is back, and is unread from then until it is read. Any message since ends either; time alone does
+  not, so a long reminder outlives its topic's move to the archive. The page sends `{ later: { threads, until, shown } }`,
+  with `until` a time, `"reply"` or null, and `shown` when the last message on screen was sent: one that landed since is
+  not put aside unseen. Only the page's own reads show any of it (`page` in `mail/rowsRead.js`); an assistant uses `manage mail_pins` with
   `later`, `archive` and `bring_back`, and its own lists don't change. Reversing it fails `apps/mcp/test/mailAside.test.mjs`
   and `apps/mobile/__tests__/agentMail/aside.test.ts`.
 - **A chat's done topics can be searched** (the approved drawing, 2026-12-24): `threads { chat, closed, q }` keeps to the

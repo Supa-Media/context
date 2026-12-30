@@ -44,8 +44,8 @@ export interface AskActs {
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
   /** Puts one off until then, or with null brings them back. It moves at once, and back if it would not. */
   later(ask: AskRow, until: number | null): void;
-  /** Puts these topics of `chat` off until then, archives them (`reply`), or with null brings them back, for the reader alone. They move at once, and back, with why in `notDone`, if they would not. */
-  aside(threads: readonly string[], to: Aside, chat: string): void;
+  /** Puts these topics of `chat` off until then, archives them (`reply`), or with null brings them back, for the reader alone. They move at once, and back, with why in `notDone`, if they would not. `from` is how they were put aside, for rows only a search holds. */
+  aside(threads: readonly string[], to: Aside, chat: string, from?: Aside): void;
   /** Ends these topics of `chat` as the reader may (`ends.ts`): done, accepted or taken back. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
   markDone(threads: readonly string[], chat: string, from: string | null, how?: Ends): void;
   /** The same for one ask of the list that has no topic in mail, such as one asked in a comment. */
@@ -254,8 +254,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       };
       move(until, () => move(ask.back_at == null ? null : Date.parse(ask.back_at)));
     },
-    aside: (threads, to, chat) => {
-      const was = new Map(threads.map((thread) => [thread, store.asides.of(chat, thread)]));
+    aside: (threads, to, chat, from = null) => {
+      const was = new Map(threads.map((thread) => [thread, store.asides.of(chat, thread) ?? from]));
       // Those that go to Done, or come from it.
       const gone = threads.filter((thread) => (to === "reply") !== (was.get(thread) === "reply"));
       const { threads: lists, mail } = store.get();

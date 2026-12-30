@@ -7,6 +7,7 @@
 //  2. the `mine.has` check dropped from `putAsksOff` → "attack: only what waits on them" fails.
 //  3. `until > ?` dropped from `putOff` → "comes back by itself" fails.
 //  4. `each.at <= put.at` made always true in `apart` → "asked again" fails.
+//  5. `whole.whole` left out of `apart` → "the reader's other one" fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -14,6 +15,7 @@ import { LATER_MOST_MS, setLater } from "../src/workspaceStore/mailRows/later.js
 import { MAIL_ROW_OPS, serveMailRows, workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { dropMailRows } from "../src/workspaceStore/mailRows/schema.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
@@ -36,7 +38,7 @@ async function office() {
   const told = [];
   mailRows.changes.listen((change) => told.push(change));
   const now = Date.now();
-  const page = (who = ADA, when = now, judge = everything) => serveMailRowAsk(store, { ...who, ask: "asks" }, judge, { now: when, leftFirst: true });
+  const page = (who = ADA, when = now, judge = everything) => serveMailRowAsk(store, { ...who, ask: "asks", page: true }, judge, { now: when, leftFirst: true });
   const later = (who, fields, judge = everything) => serveMailRows(store, MAIL_ROW_OPS.LATER, { ...who, ...fields }, judge);
   return { store, sql: space.sql, told, now, page, later };
 }
@@ -58,7 +60,7 @@ test("an ask put off leaves what waits on them, for that person alone, and comes
   // An agent's list is not the page: the ask is still open, and it says so.
   assert.equal(serveMailRowAsk(w.store, { ...ADA, ask: "asks" }, everything, { now: w.now + 1 }).counts.you, 2);
   // Its chat stops saying it is their turn once both are put off, and says so again with the first one back.
-  const chat = (when) => serveMailRowAsk(w.store, { ...ADA, ask: "chats", view: "inbox" }, everything, { now: when, leftFirst: true }).chats[0];
+  const chat = (when) => serveMailRowAsk(w.store, { ...ADA, ask: "chats", view: "inbox", page: true }, everything, { now: when, leftFirst: true }).chats[0];
   assert.deepEqual([chat(w.now + 1).waiting_on_you, chat(w.now + 1).waiting], [1, "you"]);
   setLater(w.sql, ADA.userId, [second], until + 1_000, w.now);
   assert.deepEqual([chat(w.now + 1).waiting_on_you, chat(w.now + 1).waiting, chat(until).waiting_on_you], [0, null, 1]);
@@ -91,6 +93,20 @@ test("attack: only what waits on them now is put off, and only by a member, in t
   assert.deepEqual(w.later({ audience: "member" }, { asks, until }), no("invalid"));
   for (const fields of [{ asks }, { asks, until: "soon" }, { asks, until: w.now - 1 }, { asks, until: w.now + LATER_MOST_MS + 86_400_000 }, { asks: [], until }, { asks: "ob-1", until }, { asks: [4], until }, { asks: Array(51).fill(asks[0]), until }]) assert.deepEqual(w.later(ADA, fields), no("invalid"), JSON.stringify(fields).slice(0, 80));
   assert.equal(w.sql.exec("SELECT * FROM ws_mail_later").toArray().length, 0);
+});
+
+test("one ask put off leaves the reader's other one in the same thread on their list", async () => {
+  const w = await office();
+  // Two of the reader's own in one topic, as when they hold both of the jobs it asks.
+  const [thread] = w.sql.exec("SELECT note_id, id FROM ws_mail_threads WHERE topic = 'Tent'").toArray();
+  obligations(w.sql);
+  for (const id of ["one", "two"]) w.sql.exec("INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, opened_at) VALUES (?, 'mail', ?, ?, 'pos-1', 'pos-1', 'pos-1', ?)", id, thread.note_id, thread.id.slice(thread.note_id.length + 1), w.now - 1_000);
+  const [first, second] = ids(w.page().you).filter((each) => each.startsWith("ob-"));
+  const others = ids(w.page().you).filter((each) => !each.startsWith("ob-"));
+  assert.ok(first && second);
+  w.later(ADA, { asks: [first], until: w.now + 3_600_000 });
+  const after = w.page(ADA, w.now + 1);
+  assert.deepEqual([ids(after.you).sort(), ids(after.later)], [[second, ...others].sort(), [first]]);
 });
 
 test("turning the rows off keeps what was put off", async () => {

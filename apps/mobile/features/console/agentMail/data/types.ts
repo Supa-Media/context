@@ -200,6 +200,8 @@ export interface AskCounts {
 }
 export interface AsksPage extends Paged {
   escalationIn?: number;
+  /** How long until the first topic the reader put off is back, in milliseconds, in any chat. */
+  backIn?: number;
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
@@ -293,8 +295,8 @@ export interface MailApi {
   seen(thread: string, at: string): Promise<void>;
   /** Put these asks of the reader's off until then, in milliseconds, or with null bring them back. Answers why not, or null. */
   later(asks: readonly string[], until: number | null): Promise<string | null>;
-  /** Put these threads aside for the reader until then, in milliseconds, or until somebody writes, or with null bring them back. All or none. Answers why not, or null. */
-  aside(threads: readonly string[], until: Aside): Promise<string | null>;
+  /** Put these threads aside for the reader until then, in milliseconds, or until somebody writes, or with null bring them back. All or none. `shown` is when the last message on the page was sent, for each: one with newer mail stays where it is. Answers why not, or null. */
+  aside(threads: readonly string[], until: Aside, shown?: readonly number[]): Promise<string | null>;
   /** Mute a chat, or one thread of it, for this reader, or end that. Answers why it was not, or null. */
   mute(what: Muted, on: boolean): Promise<string | null>;
   /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */

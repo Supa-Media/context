@@ -110,8 +110,8 @@ function contextOf(whole, fields, judge, now) {
   /** What the reader muted (`mute.js`), read once and only where it is asked. */
   ctx.muted = () => (muted ??= mutedBy(ctx));
   let asides;
-  /** The threads the reader put aside (`later.js`), for the page alone: a bot's list has them as before. */
-  ctx.asides = () => (asides ??= asideThreads(sql, ctx.page === true ? reader.person : null, now));
+  /** The threads the reader put aside (`later.js`), for the page alone: what an assistant or a bot lists of the same person's has them as before. */
+  ctx.asides = () => (asides ??= asideThreads(sql, ctx.withAsides === true ? reader.person : null, now));
   /** A chat's notes, and a note's sides, as `chatSides.js` finds them. */
   ctx.notesOf = once((chat) => readNotes(ctx, chat));
   ctx.passedTo = once((noteId) => passedTo(ctx, noteId));
@@ -163,7 +163,9 @@ function standsFor(ctx, row) {
   const aside = ctx.asides().get(row.id);
   if (aside === undefined) return { stands, shelved: stands.state === "closed" };
   if (aside.archived) return { stands, shelved: true };
-  return { stands: standing({ ...row, closes_at: null }, ctx.now), shelved: false };
+  const open = standing({ ...row, closes_at: null }, ctx.now);
+  // One gone quiet long enough was moved to an archive note (`tidy.js`), where every row is closed.
+  return { stands: open.state === "closed" ? { ...open, state: "open", reason: null } : open, shelved: false };
 }
 
 /** The threads of one note that are not where time alone has them: archived ones still open, and put off ones gone quiet. */
@@ -357,6 +359,7 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
   ctx.page = leftFirst;
+  ctx.withAsides = fields.page === true;
   ctx.withTex = withTex;
   ctx.walk = walk;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
@@ -380,6 +383,7 @@ export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
   const ctx = contextOf(store, who, judge, now);
   ctx.page = true;
+  ctx.withAsides = true;
   return withCloses(ctx, countAsks(ctx));
 }
 
@@ -410,14 +414,14 @@ export function serveMailMute(store, fields, judge, { now = Date.now() } = {}) {
 }
 
 /** Whole threads put aside for one person, whoever they wait on. All must be open and theirs to see, or nothing is changed. */
-function putThreadsAside(store, ctx, { threads, until }) {
+function putThreadsAside(store, ctx, { threads, until, shown }) {
   const { person } = ctx.reader;
-  if (person === null || !isAside({ threads, until }, ctx.now)) return { served: true, ok: false, error: "invalid" };
-  ctx.page = true;
+  if (person === null || !isAside({ threads, until, shown }, ctx.now)) return { served: true, ok: false, error: "invalid" };
+  ctx.withAsides = true;
   const rows = threads.map((thread) => all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id = ?`, thread))[0]);
   const may = (row) => row !== undefined && ctx.sees(row) && (until === null || ctx.asides().has(row.id) || ctx.stands(row).state !== "closed");
   if (!rows.every(may)) return { served: true, ok: false, error: "not_found" };
-  setAside(ctx.sql, person, threads, until, ctx.now);
+  setAside(ctx.sql, person, rows, until, ctx.now, shown);
   for (const row of rows) store.mailRows.changes.changed({ note_id: row.note_id, chat: row.chat, threads: [row.id], at: ctx.now, what: "seen", person });
   return { served: true, ok: true };
 }
@@ -425,11 +429,11 @@ function putThreadsAside(store, ctx, { threads, until }) {
 /** `ws.mailrows.later`: a person's own asks, or whole threads, put off or brought back (`later.js`). */
 export function serveMailLater(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql) return { served: false };
-  const { asks, threads, until, userId, handles, audience } = fields;
+  const { asks, threads, until, shown, userId, handles, audience } = fields;
   if (audience !== "member" || (judge?.clearance ?? null) === null) return { served: true, ok: false, error: "invalid" };
   if ((asks === undefined) === (threads === undefined)) return { served: true, ok: false, error: "invalid" };
   const ctx = contextOf(store, { userId, handles }, judge, now);
-  const done = threads === undefined ? putAsksOff(ctx, { asks, until }) : putThreadsAside(store, ctx, { threads, until });
+  const done = threads === undefined ? putAsksOff(ctx, { asks, until }) : putThreadsAside(store, ctx, { threads, until, shown });
   if (done.ok) store.mailRows.changes.changed({ what: "asks" });
   return done;
 }

@@ -13,7 +13,10 @@
  *  4. `asksAside` putting an archived topic's ask off → "keeps its ask";
  *  5. the `DOUBLE_MS` guard in `Topics.tsx` dropped → "a double press";
  *  6. `threads` left out of `firstBack` → "comes back by itself";
- *  7. `row.archived` left out of `quiet` in `Topics.tsx` → "in Done it is quiet".
+ *  7. `row.archived` left out of `quiet` in `Topics.tsx` → "in Done it is quiet";
+ *  8. `tell` in `asides.ts` calling at once → "an undo is told";
+ *  9. `going` kept until after the last read in `put` → "a message that lands";
+ * 10. `backIn` left out of the deadline in `store.ts` → "a chat that was not opened".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -26,6 +29,7 @@ jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => 
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
 import { MailStore } from "../../features/console/agentMail/data/store";
+import { useAskActs, type AskActs } from "../../features/console/agentMail/parts/useAskActs";
 import { firstBack } from "../../features/console/agentMail/data/later";
 import { threadLine } from "../../features/console/agentMail/data/words";
 import { Wire } from "../../features/console/agentMail/live/wire";
@@ -170,6 +174,19 @@ describe("on the page", () => {
     expect(row(THEIRS.thread)).toBeNull();
     expect(row(MINE.thread)).not.toBeNull();
   });
+  test("a double press on Bring back brings one back, and a found one goes back with its own words", async () => {
+    await show();
+    for (const { thread } of [THEIRS, MINE]) {
+      await press(`agent-mail-archive-${thread}`);
+      await pause(420);
+    }
+    await press("agent-mail-topics-tab-done");
+    await act(async () => void find(`agent-mail-back-${THEIRS.thread}`)!.click());
+    await act(async () => void find(`agent-mail-back-${MINE.thread}`)!.click());
+    await settle();
+    expect(row(THEIRS.thread)).toBeNull();
+    expect(row(MINE.thread)).not.toBeNull();
+  });
   test("one the server would not archive is back where it was, with why", async () => {
     const mail = fakeMail();
     mail.api.aside = async () => Promise.reject(new Error("no network"));
@@ -214,6 +231,63 @@ describe("in the store", () => {
     answer("No.");
     expect(await going).toBe("No.");
     expect(store.get().threads[CHAT]!.open.rows!.some((each) => each.thread === THEIRS.thread)).toBe(true);
+  });
+  test("an undo is told only once what it undoes was answered", async () => {
+    const mail = fakeMail();
+    const store = new MailStore(mail.api, mail.live, null, ME);
+    await store.openThreads(CHAT);
+    const told: unknown[] = [];
+    let answer = (_: string | null) => {};
+    mail.api.aside = (_threads, until, shown) => (told.push([until, shown]), new Promise((done) => (answer = done)));
+    const first = store.asides.put(CHAT, new Map([[THEIRS.thread, "reply"]]));
+    const undo = store.asides.put(CHAT, new Map([[THEIRS.thread, null]]));
+    await Promise.resolve();
+    // With when the message on the page was sent, so one that lands meanwhile is not archived unseen.
+    const at = Date.parse(store.get().threads[CHAT]!.open.rows!.find((each) => each.thread === THEIRS.thread)!.last_at);
+    expect(told).toEqual([["reply", [at]]]);
+    answer(null);
+    await first;
+    expect(told).toEqual([["reply", [at]], [null, undefined]]);
+    answer(null);
+    await undo;
+    expect(store.get().threads[CHAT]!.open.rows!.some((each) => each.thread === THEIRS.thread)).toBe(true);
+  });
+  test("a message that lands as it is archived keeps its topic in Open", async () => {
+    const mail = fakeMail();
+    const store = new MailStore(mail.api, mail.live, null, ME);
+    await store.openThreads(CHAT);
+    const real = mail.api.aside;
+    mail.api.aside = (...said) => (mail.arrive(THEIRS.thread, "One more thing."), real(...said));
+    expect(await store.asides.put(CHAT, new Map([[THEIRS.thread, "reply"]]))).toBeNull();
+    expect(store.get().threads[CHAT]!.open.rows!.some((each) => each.thread === THEIRS.thread)).toBe(true);
+  });
+  test("one found only by a search is said to be back in Open", async () => {
+    const mail = fakeMail();
+    const store = new MailStore(mail.api, mail.live, null, ME);
+    let acts: AskActs | null = null;
+    const Held = () => ((acts = useAskActs(store, store.get().asks, ME, () => FAKE_NOW)), null);
+    await act(async () => root.render(createElement(Held)));
+    await act(async () => acts!.aside([THEIRS.thread], null, CHAT, "reply"));
+    expect(acts!.said).toBe("Back in Open.");
+  });
+  test("one in a chat that was not opened comes back when the server says it does", async () => {
+    jest.useFakeTimers();
+    try {
+      const mail = fakeMail();
+      const asks = mail.api.asks;
+      let backIn: number | undefined = 5_000;
+      mail.api.asks = async (...said) => ({ ...(await asks(...said)), backIn });
+      const store = new MailStore(mail.api, mail.live, null, ME);
+      await store.readAsks();
+      backIn = undefined;
+      mail.asked.length = 0;
+      await jest.advanceTimersByTimeAsync(4_900);
+      expect(mail.asked).toEqual([]);
+      await jest.advanceTimersByTimeAsync(200);
+      expect(mail.asked.some((each) => each.startsWith("chats"))).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
   test("an archived topic keeps its ask among the reader's own while the server is still asked", async () => {
     const mail = fakeMail();

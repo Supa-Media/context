@@ -132,8 +132,8 @@ export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInpu
 interface MailAside<Timed> {
   readonly id: string;
   readonly path: "/files/mail";
-  request(input: { threads: readonly string[] } & Timed): { later: { threads: string[]; until: number | "reply" | null } };
-  call<T>(send: (body: { later: { threads: string[]; until: number | "reply" | null } }) => T, input: { threads: readonly string[] } & Timed): T;
+  request(input: { threads: readonly string[]; shown?: readonly number[] } & Timed): { later: { threads: string[]; until: number | "reply" | null; shown?: number[] } };
+  call<T>(send: (body: { later: { threads: string[]; until: number | "reply" | null; shown?: number[] } }) => T, input: { threads: readonly string[]; shown?: readonly number[] } & Timed): T;
   mcp(input: { note: string; thread: string } & Timed): { name: "manage"; arguments: { action: "mail_pins"; args: { op: string; note: string; thread: string; until?: string } } };
 }
 export const mailLater: MailAside<{ until: number }>;

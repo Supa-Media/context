@@ -71,9 +71,9 @@ function mailAside(op) {
     if (timed ? !Number.isSafeInteger(at) : at !== undefined) throw new TypeError("Expected a time in milliseconds for later only");
     return timed ? at : op === "archive" ? "reply" : null;
   };
-  const request = ({ threads, until: at }) => {
+  const request = ({ threads, until: at, shown }) => {
     if (!Array.isArray(threads) || threads.length === 0 || !threads.every(named)) throw new TypeError("Expected the topics' ids");
-    return { later: { threads: [...threads], until: until(at) } };
+    return { later: { threads: [...threads], until: until(at), ...(shown === undefined ? {} : { shown: [...shown] }) } };
   };
   return {
     id: "mail." + op, path: "/files/mail", action: op,

@@ -382,9 +382,11 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
           return { ask, outcome: held === undefined ? "refused" : "reopened", ref: ask, told: held !== undefined, problem: held === undefined ? "That ask isn’t here any more." : null };
         }),
       })),
-    aside: (which, until) =>
+    aside: (which, until, shown) =>
       answer(`aside:${which.join(",")}:${until}`, () => {
-        for (const thread of which) {
+        for (const [at, thread] of which.entries()) {
+          const held = threads.find((each) => each.thread === thread);
+          if (until !== null && held !== undefined && Date.parse(last(held).at) > (shown?.[at] ?? Infinity)) continue;
           if (until === null) shelf.delete(thread);
           else shelf.set(thread, until);
           if (typeof until === "number") off.set(`ob-${thread}`, until);

@@ -21,8 +21,9 @@
  *   { mute: { thread | chat, on } }        a topic or a chat of theirs muted, or heard again (`mailRows/mute.js`) → { ok: true }
  *   { later: { asks, until } }             asks of theirs put off until then, in milliseconds, or brought back with null
  *     (`mailRows/later.js`) → { ok: true }
- *   { later: { threads, until } }          whole topics put off the same way, or archived for this person with "reply":
+ *   { later: { threads, until, shown? } }  whole topics put off the same way, or archived for this person with "reply":
  *     each is back once somebody writes in it, and is still open for everybody else → { ok: true }
+ *     `shown` is when the last message on screen was sent, for each: one with newer mail stays where it is
  *   { closeAsks: { asks, reason, cant? } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
  *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
@@ -397,11 +398,11 @@ async function mute(store, value) {
 
 /** Putting an ask off is the person's own, as a pin is, and tells nobody. */
 async function putOff(store, value) {
-  const { asks, threads, until } = fieldsOf(value, ["asks", "threads", "until"]);
+  const { asks, threads, until, shown } = fieldsOf(value, ["asks", "threads", "until", "shown"]);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.later !== "function") return stop(SAY.busy, 503);
   const { handles } = readerOf(store.actor, reader.workspaceId);
-  const answer = await reader.client.mailRows.later({ ...(threads === undefined ? { asks } : { asks, threads }), until, handles, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.later({ ...(threads === undefined ? { asks } : { asks, threads, shown }), until, handles, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   if (answer.ok === true) return { ok: true };
   return answer.error === "not_found" ? stop(threads === undefined ? SAY.askGone : SAY.missing, 404) : stop(SAY.unreadable);

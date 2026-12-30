@@ -127,8 +127,8 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
     },
-    aside: async (threads, until) => {
-      const answer = await (until === "reply" ? mailArchive.call(ask, { threads }) : until === null ? mailBringBack.call(ask, { threads }) : mailLater.call(ask, { threads, until }));
+    aside: async (threads, until, shown) => {
+      const answer = await (until === "reply" ? mailArchive.call(ask, { threads, shown }) : until === null ? mailBringBack.call(ask, { threads }) : mailLater.call(ask, { threads, until, shown }));
       const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : NOT_ASIDE;

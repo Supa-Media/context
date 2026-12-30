@@ -286,7 +286,7 @@ export class Wire {
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, ...(count(answer.escalationIn) > 0 ? { escalationIn: count(answer.escalationIn) } : {}), you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, ...(count(answer.escalationIn) > 0 ? { escalationIn: count(answer.escalationIn) } : {}), ...(count(answer.backIn) > 0 ? { backIn: count(answer.backIn) } : {}), you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

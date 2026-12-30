@@ -5,7 +5,10 @@
  * Sabotage, each confirmed to fail a case here:
  *  1. `l.who = ?` dropped from `asideThreads` → "for its reader alone";
  *  2. `t.last_at <= l.at` dropped there → "back once somebody writes";
- *  3. `ctx.sees(row)` dropped from `putThreadsAside` → "attack".
+ *  3. `ctx.sees(row)` dropped from `putThreadsAside` → "attack";
+ *  4. `ctx.withAsides` always true in `serveMailRowAsk` → "for its reader alone" and "assistant do it";
+ *  5. `t.archived IS NOT NULL` made false in `LIVE` → "a long reminder";
+ *  6. `shown` left out of `setAside` → "landed after the page was drawn".
  */
 
 import assert from "node:assert/strict";
@@ -50,7 +53,7 @@ async function office() {
   const told = [];
   mailRows.changes.listen((change) => told.push(change));
   mailSeen(space.sql, { now: () => now }).mark(ADA.userId, "", now);
-  const read = (fields, when = now + 1, { who = ADA, page = true } = {}) => serveMailRowAsk(store, { ...who, ...fields }, everything, { now: when, leftFirst: page });
+  const read = (fields, when = now + 1, { who = ADA, page = true } = {}) => serveMailRowAsk(store, { ...who, ...fields, page }, everything, { now: when, leftFirst: true });
   const topics = (closed, when, options) => read({ ask: "threads", chat: CHAT, closed }, when, options);
   const names = (answer) => answer.threads.map((each) => each.topic);
   const ids = Object.fromEntries(topics(false).threads.map((each) => [each.topic, each.thread]));
@@ -73,6 +76,7 @@ test("an archived topic goes to Done for its reader alone, and stays open for ev
   assert.deepEqual([tent.archived, tent.state, tent.unread, tent.waiting_on !== null], [true, "waiting", false, true], "whoever owes it still owes it");
   assert.deepEqual([w.open(undefined, { who: LEE }), w.done(undefined, { who: LEE })], [["News", "Colours", "Tent"], []], "somebody else's list");
   assert.deepEqual(w.open(undefined, { page: false }), ["News", "Colours", "Tent"], "a bot's list");
+  assert.equal(w.topics(false, undefined, { page: false }).closed_count, 0);
   assert.ok(w.told.some((change) => change.what === "seen" && change.person === ADA.userId), "their other devices read it again");
   assert.deepEqual(w.later({ threads: [w.ids.Tent], until: null }), OK);
   assert.deepEqual([w.open(), w.done(), w.topics(false).closed_count], [["News", "Colours", "Tent"], [], 0]);
@@ -136,12 +140,44 @@ test("an archived topic is in no unread number, and searching done topics finds 
 
 test("the next act keeps the other archived ones, and a reminder not read yet", async () => {
   const w = await office();
-  setAside(w.sql, ADA.userId, [w.ids.News], w.now + 5, w.now + 1);
-  setAside(w.sql, ADA.userId, [w.ids.Tent], "reply", w.now + 1);
+  setAside(w.sql, ADA.userId, [{ id: w.ids.News, last_at: 0 }], w.now + 5, w.now + 1);
+  setAside(w.sql, ADA.userId, [{ id: w.ids.Tent, last_at: 0 }], "reply", w.now + 1);
   w.later({ threads: [w.ids.Colours], until: "reply" });
   w.later({ asks: [w.read({ ask: "asks" }).you[0].ask], until: Date.now() + HOUR });
   assert.equal(w.row(w.now + 50).unread_count, 1);
   assert.deepEqual(w.done(w.now + 50), ["Tent"]);
+});
+
+test("a message that landed after the page was drawn is not archived with what was on it", async () => {
+  const w = await office();
+  const at = Object.fromEntries(w.topics(false).threads.map((each) => [each.topic, each.last_at]));
+  assert.deepEqual(w.later({ threads: [w.ids.Tent, w.ids.News], until: "reply", shown: [at.Tent - 1, at.News] }), OK);
+  assert.deepEqual([w.open().includes("Tent"), w.done()], [true, ["News"]]);
+});
+
+test("a long reminder outlives its topic being moved to an archive note, and an end by somebody ends it", async () => {
+  const w = await office();
+  const until = w.now + 30 * DAY;
+  w.later({ threads: [w.ids.News, w.ids.Tent], until });
+  // As the tidy job leaves a quiet thread's row.
+  w.sql.exec("UPDATE ws_mail_threads SET state = 'closed', closed_by = NULL, archived = ? WHERE id = ?", NOTE, w.ids.News);
+  w.sql.exec("UPDATE ws_mail_threads SET state = 'closed', closed_by = '@ada' WHERE id = ?", w.ids.Tent);
+  w.later({ threads: [w.ids.Colours], until: "reply" });
+  const of = (when) => w.topics(false, when).threads.map((each) => [each.topic, each.state, each.back_at, each.unread]);
+  assert.deepEqual(of(w.now + 20 * DAY), [["News", "open", until, false]]);
+  assert.deepEqual(of(until), [["News", "open", undefined, true]]);
+  assert.equal(w.row(until).unread_count, 1);
+  assert.equal(w.topics(false, until).closed_count, w.done(until).length);
+});
+
+test("the page is told when the first one put off is back, in a chat it may not have opened", async () => {
+  const w = await office();
+  const backIn = (when) => w.read({ ask: "asks" }, when).backIn;
+  assert.equal(backIn(), undefined);
+  w.later({ threads: [w.ids.Tent], until: w.now + 2 * HOUR });
+  w.later({ threads: [w.ids.News], until: w.now + HOUR });
+  w.later({ threads: [w.ids.Colours], until: "reply" });
+  assert.deepEqual([backIn(w.now + 10), backIn(w.now + HOUR), backIn(w.now + 2 * HOUR)], [HOUR - 10, HOUR, undefined]);
 });
 
 test("attack: only an open thread they may see is put aside, all or none, in the shape agreed", async () => {
@@ -153,7 +189,7 @@ test("attack: only an open thread they may see is put aside, all or none, in the
   assert.deepEqual(w.later({ threads: [...threads, `${NOTE}:t_zzzz`], until: "reply" }), no("not_found"));
   assert.deepEqual(w.later({ threads, until: "reply" }, { ...ADA, audience: "guest" }), no("invalid"));
   assert.deepEqual(w.later({ threads, until: "reply" }, { audience: "member" }), no("invalid"));
-  for (const fields of [{}, { threads }, { threads, asks: ["ob-1"], until }, { threads, until: "soon" }, { threads, until: w.now - 1 }, { threads, until: 8.64e15 }, { threads: [], until }, { threads: [4], until }, { threads: Array(51).fill(threads[0]), until }]) assert.deepEqual(w.later(fields), no("invalid"), JSON.stringify(fields).slice(0, 80));
+  for (const fields of [{}, { threads }, { threads, asks: ["ob-1"], until }, { threads, until: "soon" }, { threads, until: w.now - 1 }, { threads, until: 8.64e15 }, { threads: [], until }, { threads: [4], until }, { threads: Array(51).fill(threads[0]), until }, { threads, until, shown: [] }, { threads, until, shown: ["1"] }, { threads, until, shown: 1 }]) assert.deepEqual(w.later(fields), no("invalid"), JSON.stringify(fields).slice(0, 80));
   assert.equal(w.sql.exec("SELECT * FROM ws_mail_later").toArray().length, 0);
 });
 
@@ -169,6 +205,9 @@ test("the page and a person's assistant do it for that person; whose it is is ne
   assert.equal((await w.act("nora", { later: { threads: [`${id}:t_zzzz`], until: "reply" } })).status, 404);
   assert.deepEqual(await w.act("nora", act), { status: 200, ok: true });
   assert.deepEqual([await state("nora"), await state("kim")], [[true, false], [false, false]]);
+  // An assistant of the same person's lists it as before, as a bot does.
+  const listed = JSON.stringify(await w.tool("noraAi", "fetch", { id: MAIL, args: { mail: "threads" } }));
+  assert.ok(listed.includes(`${short} Lamp (waiting`), listed.slice(0, 300));
   const tool = async (args) => await w.tool("noraAi", "manage", { action: "mail_pins", args });
   // The app's call and an agent's are the SDK's own, and reach the same row.
   const sdk = async (operation, input) => { const { name, arguments: args } = operation.mcp({ note: MAIL, thread: short, ...input }); return await w.tool("noraAi", name, args); };

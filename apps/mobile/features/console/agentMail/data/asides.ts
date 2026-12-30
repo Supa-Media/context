@@ -25,10 +25,26 @@ export class Asides {
   private readonly putting = new Map<string, number | null>();
   /** Archived from this page, as they were. */
   private readonly kept = new Map<string, ThreadRow>();
+  /** One is told at a time, so an undo never lands before what it undoes. */
+  private telling: Promise<unknown> = Promise.resolve();
   constructor(private readonly page: Page) {}
 
   over = (chat: string, lists: ChatThreads): ChatThreads => [...this.going].reduce((now, [thread, each]) => (each.chat === chat ? moveAside(now, thread, each.to) : now), lists);
   overAsks = (asks: HeldAsks): HeldAsks => [...this.going].reduce((now, [thread, each]) => asksAside(now, thread, each.to), [...this.putting].reduce((now, [ask, until]) => moveLater(now, ask, until), asks));
+
+  private tell(call: () => Promise<string | null>, otherwise: string): Promise<string | null> {
+    const told = this.telling.then(call).catch(() => otherwise);
+    this.telling = told;
+    return told;
+  }
+
+  /** When the last message shown of a topic was sent, in milliseconds. What lands after it is not put aside with it. */
+  private shownAt(chat: string, thread: string): number | null {
+    const { threads, mail } = this.page.get();
+    const rows = [...(threads[chat]?.open.rows ?? []), ...(threads[chat]?.closed.rows ?? []), this.kept.get(thread), mail[thread]?.thread];
+    const times = rows.flatMap((row) => (row?.thread === thread ? [Date.parse(row.last_at)] : [])).filter(Number.isSafeInteger);
+    return times.length === 0 ? null : Math.max(...times);
+  }
 
   /** How a topic is put aside now, wherever it is held. */
   of(chat: string, thread: string): Aside {
@@ -55,6 +71,7 @@ export class Asides {
   /** Each of these topics of `chat` put as `to` says. Answers why they were not, or null. */
   async put(chat: string, which: ReadonlyMap<string, Aside>): Promise<string | null> {
     const was = new Map([...which.keys()].map((thread) => [thread, this.of(chat, thread)] as const));
+    const shown = new Map([...which.keys()].map((thread) => [thread, this.shownAt(chat, thread)] as const));
     const mine = new Map([...which].map(([thread, to]) => [thread, { chat, to }] as const));
     for (const [thread, each] of mine) {
       this.going.set(thread, each);
@@ -65,7 +82,9 @@ export class Asides {
       const all = [...which].filter((each) => each[1] === to).map(([thread]) => thread);
       for (let from = 0; from < all.length; from += AT_ONCE) {
         const some = all.slice(from, from + AT_ONCE);
-        const said = await this.page.api().aside(some, to).catch(() => NOT_ASIDE);
+        const at = some.map((thread) => shown.get(thread) ?? null);
+        const known = to === null || at.includes(null) ? undefined : (at as number[]);
+        const said = await this.tell(() => this.page.api().aside(some, to, known), NOT_ASIDE);
         problem ??= said;
         // Pressed again since: that press says how it ends.
         for (const thread of said === null ? [] : some) {
@@ -75,8 +94,9 @@ export class Asides {
         }
       }
     }
-    await this.page.read(chat);
+    // What the read says stands: a message that landed meanwhile keeps its topic where it was.
     for (const [thread, each] of mine) if (this.going.get(thread) === each) this.going.delete(thread);
+    await this.page.read(chat);
     return problem;
   }
 
@@ -86,7 +106,7 @@ export class Asides {
     const was = this.page.get().asks.sections?.later.find((row) => row.ask === ask)?.back_at ?? null;
     this.putting.set(ask, until);
     move(until);
-    const problem = await this.page.api().later([ask], until).catch(() => (until === null ? NOT_BACK : NOT_LATER));
+    const problem = await this.tell(() => this.page.api().later([ask], until), until === null ? NOT_BACK : NOT_LATER);
     // Pressed again since: that press says how it ends.
     if (this.putting.get(ask) !== until) return problem;
     // Its row in the chat says when it is back too.

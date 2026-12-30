@@ -29,7 +29,7 @@ import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
 import type { DoneFind } from "../data/useDoneFind";
 import type { TopicPicks } from "./useTopicPicks";
-import { TABS, type Section, type AskActs } from "./useAskActs";
+import type { Section, AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
 interface Shape {
@@ -79,7 +79,7 @@ export function TopicRows({
   onClosed: () => void;
   /** Marks these done. */
   onDone: (threads: readonly string[], how: Ends) => void;
-  /** The topic the keyboard goes to, or `TABS`; null when it goes nowhere. */
+  /** The topic the keyboard goes to, or `TABS` for the tab showing; null when it goes nowhere. */
   wanted: string | null;
   onArrived: () => void;
   /** Marks these unread; answers why some were not, or null. */
@@ -87,8 +87,8 @@ export function TopicRows({
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
   clock: () => number;
-  /** Puts these off until then, archives them, or with null brings them back, for the reader alone. The line at the foot says so, with Undo. */
-  onAside: (threads: readonly string[], to: Aside) => void;
+  /** Puts these off until then, archives them, or with null brings them back, for the reader alone. The line at the foot says so, with Undo. `from` is how they were, where the row knows. */
+  onAside: (threads: readonly string[], to: Aside, from?: Aside) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -116,7 +116,8 @@ export function TopicRows({
     onArrived();
     if (Platform.OS !== "web") return;
     const at = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-testid]")].find((each) => each.dataset.testid === name);
-    at(wanted === TABS ? "agent-mail-topics-tab-open" : `agent-mail-topic-${wanted}`)?.focus();
+    // One that is not drawn, as while a search is, leaves the keyboard on the tab.
+    (at(`agent-mail-topic-${wanted}`) ?? at(`agent-mail-topics-tab-${closedShown ? "done" : "open"}`))?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
   }, [wanted]);
   /** The topics a time is being picked for, and whether they are the picked ones. */
@@ -128,12 +129,12 @@ export function TopicRows({
   /** When one put off is back: its ask says so first, then the topic itself. */
   const backOf = (row: ThreadRow | undefined): string | null => (row === undefined || row.archived === true ? null : turns.has(row.thread) ? (turns.get(row.thread)!.back_at ?? null) : (row.back_at ?? null));
   const backAt = (thread: string) => backOf(threads?.find((each) => each.thread === thread));
-  const archivedAt = useRef(0);
-  /** The next row comes under the pointer as this one goes, so a double press archives one. */
-  const archive = (which: readonly string[]) => {
-    if (Date.now() - archivedAt.current < DOUBLE_MS) return;
-    archivedAt.current = Date.now();
-    onAside(which, "reply");
+  const moved = useRef<{ to: Aside; at: number }>({ to: null, at: 0 });
+  /** The next row comes under the pointer as this one goes, so a double press moves one. */
+  const move = (which: readonly string[], to: "reply" | null) => {
+    if (moved.current.to === to && Date.now() - moved.current.at < DOUBLE_MS) return;
+    moved.current = { to, at: Date.now() };
+    onAside(which, to, to === null ? "reply" : undefined);
   };
   const laterOf = (which: readonly string[], bar: boolean) => ({
     off: which.every((each) => backAt(each) !== null),
@@ -186,8 +187,8 @@ export function TopicRows({
         ends={endsOfThread(row) === "cant" ? null : (endsOfThread(row) as Exclude<Ends, "cant"> | null)}
         onUnread={() => void unread([row.thread])}
         later={laterOf([row.thread], false)}
-        onArchive={() => archive([row.thread])}
-        onBack={row.archived === true ? () => onAside([row.thread], null) : null}
+        onArchive={() => move([row.thread], "reply")}
+        onBack={row.archived === true ? () => move([row.thread], null) : null}
       />
     );
     return when !== null && !when.bar && when.threads[0] === row.thread ? <Fragment key={row.thread}>{drawn}{whenBox(when.threads)}</Fragment> : drawn;
@@ -222,7 +223,7 @@ export function TopicRows({
         onDone={[...picks.picked].every((each) => [null, "cant"].includes(endsOf(each))) ? undefined : () => done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         later={laterOf([...picks.picked], true)}
-        onArchive={() => archive([...picks.picked])}
+        onArchive={() => move([...picks.picked], "reply")}
         problem={problem}
         find={closedShown && count > 0 ? find : null}
       />

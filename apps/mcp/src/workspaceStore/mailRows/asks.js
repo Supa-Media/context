@@ -155,12 +155,18 @@ function apart(ctx, found, now) {
   if (off.size === 0 && asides.size === 0) return { found, later: [] };
   const backAt = (each) => {
     const whole = each.section === 0 && each.thread !== undefined ? asides.get(each.thread) : undefined;
-    if (whole !== undefined && !whole.archived && !whole.due) return whole.until;
+    if (whole?.whole === true && !whole.archived && !whole.due) return whole.until;
     const put = each.section === 0 ? off.get(askId(each.ref)) : undefined;
     return put !== undefined && each.at <= put.at ? put.until : null;
   };
   const later = found.flatMap((each) => (backAt(each) === null ? [] : [{ each, until: backAt(each) }])).sort((a, b) => a.until - b.until);
   return { found: found.filter((each) => backAt(each) === null), later };
+}
+
+/** How long until the first topic they put off is back, for the page to read again then: only it knows of one in a chat it has not opened. */
+function backIn(ctx, now) {
+  const next = Math.min(...[...ctx.asides().values()].filter((each) => !each.archived && !each.due).map((each) => each.until));
+  return Number.isFinite(next) ? { backIn: next - now } : {};
 }
 
 /**
@@ -173,7 +179,7 @@ export function putAsksOff(ctx, { asks, until }) {
   const mine = new Map(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => [askId(each.ref), each.thread]));
   if (!asks.every((ask) => mine.has(ask))) return { served: true, ok: false, error: "not_found" };
   const threads = asks.flatMap((ask) => mine.get(ask) ?? []);
-  if (threads.length > 0) setAside(ctx.sql, person, threads, null, ctx.now);
+  if (threads.length > 0) setAside(ctx.sql, person, threads.map((id) => ({ id, last_at: 0 })), null, ctx.now);
   setLater(ctx.sql, person, asks, until, ctx.now);
   return { served: true, ok: true };
 }
@@ -367,5 +373,5 @@ export function readAsks(ctx, { next }) {
   // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
   looksFor(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
   const put = off.filter(({ each }) => rows.has(each.ref)).map(({ each, until }) => ({ ...askOf(ctx, each, rows.get(each.ref), now), back_at: until }));
-  return { ...answer, ...(!pinned && ctx.nextEscalation ? { escalationIn: ctx.nextEscalation - now } : {}), ...(put.length > 0 ? { later: put } : {}), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
+  return { ...answer, ...(!pinned && ctx.nextEscalation ? { escalationIn: ctx.nextEscalation - now } : {}), ...(put.length > 0 ? { later: put } : {}), ...backIn(ctx, now), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
 }
