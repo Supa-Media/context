@@ -195,9 +195,8 @@ export async function manifestGatewayFirst<Page>(options: {
   control: (cursor: string | undefined) => Promise<Page>;
 }): Promise<ManifestPage | Page> {
   const { workspaceId, cursor, known, via, gateway } = options;
-  const tryGateway = gateway !== undefined && (cursor === undefined || via.get(workspaceId) === "gateway");
-  if (tryGateway) {
-    const page = await gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+  if (cursor === undefined || via.get(workspaceId) === "gateway") {
+    const page = await gateway?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
     if (page != null) {
       via.set(workspaceId, "gateway");
       return page;

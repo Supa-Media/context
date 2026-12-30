@@ -23,6 +23,7 @@ describe("manifestGatewayFirst", () => {
     };
     expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: undefined, via, gateway, control })).toEqual(page("c1"));
     expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: "c1", via, gateway, control })).toEqual(page(null));
+    await expect(manifestGatewayFirst({ workspaceId: "w1", cursor: "g1", via, gateway: undefined, control })).rejects.toThrow();
     expect(asked).toEqual([]);
   });
 
