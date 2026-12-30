@@ -45,6 +45,7 @@ import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
+import { addressable } from "../../mail/addressable.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
@@ -107,16 +108,6 @@ function unjoinedName(actor) {
 /** Who is in the note's mail now: joined, and not left since (`mail.cjs` `joinedNames`). */
 export function members(events) {
   return joinedNames(events);
-}
-
-/**
- * Who a line may go to: everyone in the note's mail now, and anyone who has sent mail here (Tex sends without joining),
- * except a name whose newest line is its leave: a name that left is written to no more.
- */
-function addressable(events) {
-  const last = new Map();
-  for (const event of events) if (event.kind === "joined" || event.kind === "mail" || event.kind === "left") last.set(event.from, event.kind);
-  return [...last].filter(([, kind]) => kind !== "left").map(([name]) => name);
 }
 
 /** Whether `name`'s newest joined, mail or left line is its leave: it left this note and has not come back. */
