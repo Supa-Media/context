@@ -9,6 +9,7 @@
 // (2026-12-06) searchConfigFromDraft not filling main's settings  "draftSearchOf: no search steps is null; …" fails
 
 import test from "node:test";
+import { forgetRerankScores } from "../src/search/rerank.js";
 import assert from "node:assert/strict";
 import { handleBench } from "../src/searchBench/route.js";
 import { changedSettings, draftSearchOf, searchAnswer, searchInput } from "../src/searchBench/tryout.js";
@@ -246,6 +247,7 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
 
 test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {
   const run = async (ai) => {
+    forgetRerankScores();
     const store = homeStore();
     store.ai = ai;
     return searchAnswer({ store, scope: "private", rules: [], overrides: new Map(), query: "renewal", config: configWith("rerank", { judgeModel: 1 }) });
