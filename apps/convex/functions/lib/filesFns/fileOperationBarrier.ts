@@ -397,10 +397,8 @@ export async function runFileOperationHandler(
 
   // While staff have switched reads to the id copies, the app reads and saves through them as an AI client does.
   const idLayout = await consoleIdLayoutHooks(ctx, args.workspaceId);
-  // A plaintext secret is in scope from here to the end of this function. It
-  // is used to construct the stores below and nothing else — it is not logged, not
-  // returned, and not passed to `lib/fileOps.ts`, which only ever sees the
-  // store.
+  // The plaintext credential below only constructs the stores. Never log it, return it
+  // or pass it to fileOps, which receives the store alone.
   let store: FileStore;
   const announcement = { workspaceId: args.workspaceId, scope: args.scope, factsInObject: false };
   // The owner's Download of old copies reads each at the key its row names, a pinned path included, so past the id layer (`lib/oldCopies/folders.ts`).
