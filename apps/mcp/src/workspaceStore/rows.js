@@ -312,8 +312,7 @@ export function workspaceRows(sql) {
     },
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
-     * older than the object's own write to it keeps the fields the object wrote (see `originate`), and
-     * an order or Sort setting the object wrote stays against every push (see `arrange`).
+     * older than the object's own write to it keeps the fields the object wrote (see `originate`, and `arrange`).
      */
     put(rows) {
       if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
@@ -373,9 +372,8 @@ export function workspaceRows(sql) {
      * How a live row is drawn: its `order` among its siblings, or a folder's `sort`. Answers whether anything changed.
      *
      * Not an `originate`: Convex is never told of these two, so claiming them there would hold the row's other fields
-     * (a folder's job, say) against every later push. Each is marked on the row instead, and no push or copy changes a
-     * marked one until the workspace leaves its object (`setHome`). The row's clock stays as it was, so a push already
-     * on its way still lands.
+     * (a folder's job, say) against every later push. Each is marked instead, and no push or copy changes a marked one
+     * until the workspace leaves its object (`setHome`). The clock stays, so a push already on its way still lands.
      */
     arrange(id, fields) {
       const given = checkChange(fields);
@@ -387,9 +385,8 @@ export function workspaceRows(sql) {
       const same = values.ord === held.ord && values.sort === held.sort;
       if (same && marks === Number(held.arranged)) return false;
       sql.exec("UPDATE ws_rows SET ord = ?, sort = ?, arranged = ? WHERE id = ? AND gone = 0", values.ord, values.sort, marks, id);
-      if (same) return false;
-      this.treeLog?.row(placeOf(held), placeOf(held));
-      return true;
+      if (!same) this.treeLog?.row(placeOf(held), placeOf(held));
+      return !same;
     },
     /**
      * A row the object creates at its clock `now`. It must not exist yet (a tombstone holds its id too), and every
@@ -497,10 +494,8 @@ export function workspaceRows(sql) {
       // copy read before the mirror took it: it stays. Once a push confirms it, its ownership clears and a later copy
       // that leaves it out drops it as usual.
       for (const [id, before] of held) if (!copied.has(id)) keep(before);
-      for (const row of arranged) {
-        if (row.arranged & ARRANGED.order) sql.exec("UPDATE ws_rows SET ord = ? WHERE id = ?", row.ord, row.id);
-        if (row.arranged & ARRANGED.sort) sql.exec("UPDATE ws_rows SET sort = ? WHERE id = ?", row.sort, row.id);
-        sql.exec("UPDATE ws_rows SET arranged = ? WHERE id = ?", row.arranged, row.id);
+      for (const { id, ord, sort, arranged: marks } of arranged) {
+        sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks, id);
       }
       sql.exec("DELETE FROM ws_stage");
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
