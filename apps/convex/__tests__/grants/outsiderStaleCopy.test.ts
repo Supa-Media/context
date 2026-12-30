@@ -10,7 +10,8 @@
  * read for a workspace on its object is decided by the object (`lib/grants/fromObject.ts` `resolveGrant`). The callers
  * that do not ask the object refuse a stopped copy themselves: `authorizeGrant` (`noteLinks.target`, granted reads),
  * `visibleGrantedPaths` (granted folder listing), `textGroupReach`'s personal room and `reports/target.ts`'s grant
- * case.
+ * case. The personal-room guard is pinned in `textGroupRuleA.test.ts`, the report-target guard in
+ * `grantReportBlock.test.ts` and the grants dry run's stale-copy skip in `grantsParity.test.ts`.
  *
  * Sabotage (run by hand, each must fail a test here):
  *  - drop the `copyStale` check in `authorizeGrant`: "a stopped copy refuses the grant the copy still names" and

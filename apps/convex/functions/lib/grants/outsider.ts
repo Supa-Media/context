@@ -255,8 +255,9 @@ export async function authorizeGrant(
   ctx: QueryCtx,
   args: { userId: Id<"users">; workspaceId: Id<"workspaces">; noteId?: string; path?: string },
 ): Promise<GrantedNode | null> {
-  // A stopped (or marked stale) copy cannot name grantees, grant rules or nodes for an outsider (SUPA-93). A granted
-  // read for a workspace on its object is decided by the object (`../grants/fromObject.ts` `resolveGrant`), not here.
+  // A stopped (or marked stale) copy cannot name grantees, grant rules or nodes for an outsider (SUPA-93). The
+  // granted-read action asks the object instead (`../grants/fromObject.ts` `resolveGrant`); query and mutation
+  // callers that cannot ask it (`noteLinks.ts` `target`, `reports/target.ts`) fail closed here on purpose.
   if (await copyStale(ctx, args.workspaceId)) return null;
   const view = await guestViewOf(ctx, args.userId, args.workspaceId);
   if (view === null) return null;
