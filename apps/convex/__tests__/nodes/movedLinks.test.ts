@@ -296,6 +296,19 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
+  test("a move queued before the log starts, with the log already emptied and no start time stored, still follows by its names", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    w.restart("on");
+    // The log has started and emptied (base > 0) and its startedAt is missing or 0: no time can be compared.
+    w.raw.sql.exec("DELETE FROM ws_move_state WHERE name = 'startedAt'");
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('base', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('seq', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+  });
+
   test("but not where another note has taken the old name since", async () => {
     const w = await movedWorld({ "projects/x.md": "X\n", "projects/a/y.md": "Y\n", "projects/n.md": "N\n", "projects/b/about.md": "B\n" }, { flag: "off" });
     const n = w.idAt("projects/n.md");

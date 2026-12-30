@@ -38,9 +38,11 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
     // Queued before the log started (or the log never emptied yet): its move is not in the log at all, rather
     // than one the log emptied away. An empty log still says so by itself. Otherwise compare the queue time (the
     // control plane's clock) with the log's start (the object's clock), allowing how far the object's clock may
-    // be behind ours; a start time of zero or less is absent, not a time.
+    // be behind ours; a start time that is absent (zero or less, or not a number) is no time to compare against, so
+    // the move is taken as queued before the log began.
     const began = typeof started === "number" && Number.isFinite(started) && started > 0;
-    const early = base === 0 || (queuedAt !== undefined && began && queuedAt <= started + CLOCK_SKEW_TOLERANCE_MS);
+    let early = base === 0;
+    if (!early && queuedAt !== undefined) early = !began || queuedAt <= (started ?? 0) + CLOCK_SKEW_TOLERANCE_MS;
     for (const [from, to] of at) {
       const away = rows.filter((row) => under(from, row.from));
       const own = away.filter((row) => !row.lost && row.to !== null && row.to + from.slice(row.from.length) === to);
