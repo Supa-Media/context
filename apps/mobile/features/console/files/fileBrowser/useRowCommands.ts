@@ -45,6 +45,7 @@ import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
 import type { FileBrowserOptions } from "./types";
 import { useDestroy } from "./useDestroy";
+import { useNeverSaved } from "./useNeverSaved";
 import type { LeavingValues } from "./useLeaving";
 import { typedOn, type TypedOn } from "./useFollowRename";
 import type { UnsavedWordsValues } from "./useUnsavedWords";
@@ -80,6 +81,7 @@ type RowCommandsDeps =
     BrowserStateValues,
     | "beginOnlineCreate"
     | "drawLocally"
+    | "unsentCreates"
     | "collaborationPaths"
     | "drawRemoval"
     | "beginOnlineMove"
@@ -98,7 +100,7 @@ type RowCommandsDeps =
     | "setNotice"
     | "setSelectedPath"
   >
-  & Pick<OfflineQueueValues, "listings" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listings" | "offlineRef">
   & Pick<UnsavedWordsValues, "dropWords" | "keepWords">
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
@@ -406,12 +408,16 @@ export function useRowCommands(deps: RowCommandsDeps) {
     dispatch({ type: "closed" });
   }, []);
 
+  const { dropBlank, firstSave } = useNeverSaved(deps);
   const archiveNow = useCallback(
     (path: string) => {
       crossOut(path);
       if (viaQueue(path)) return queueRemovalOf(path, "archive");
+      if (dropBlank(path, () => closeWithin(path))) return;
+      const save = firstSave(path);
       const row = drawRemoval(path);
       void run(async () => {
+        await save();
         const result = await archiveEntry({ workspaceId: workspaceId!, path });
         return {
           touched: [path, result.to],
@@ -439,7 +445,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
       }, row.refused, row.landed, { doing: "archive", leaving: path });
       closeWithin(path);
     },
-    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, whenAllowed, workspaceId],
+    [archiveEntry, closeWithin, drawRemoval, dropBlank, firstSave, moveEntry, queueRemovalOf, run, viaQueue, whenAllowed, workspaceId],
   );
 
   /** `told`: what the archive dialog has already said about who will newly be able to open it. */
@@ -450,7 +456,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [archiveItems, archiveNow, whenAllowed],
   );
 
-  const destroy = useDestroy({ ...deps, writeHeld });
+  const destroy = useDestroy({ ...deps, writeHeld, dropBlank, firstSave });
 
   const paste = useCallback(
     (destinationFolder: string) => {
@@ -518,7 +524,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
-  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, paste, copyTo };
+  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, dropBlank, firstSave, paste, copyTo };
 }
 
 export type RowCommandsValues = ReturnType<typeof useRowCommands>;
