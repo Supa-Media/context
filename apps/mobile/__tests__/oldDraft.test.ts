@@ -68,6 +68,7 @@ test.each([
   ["a letter the record lost", "see you tomorrow at noon", "see you tomorow at noon"],
   ["a letter the record lost in a short draft", "one tomorrow ", "one tomorow "],
   ["another number in a short draft", "one 100 ", "one 1000 "],
+  ["a number at the end without a space", "one 100", "one 1000"],
   ["a decimal point only in the draft", "amount 1.5 ", "amount 15 "],
   ["a negative sign only in the draft", "change -10 ", "change 10 "],
   ["an isolated neighbour later in the text", "one teh ", "other one the "],

@@ -85,7 +85,9 @@ function placesIn(draft: string[], text: string[]): number[] {
   for (const [i, j] of alignLines(own, other) ?? []) at[i] = j;
   for (let i = 0; i < own.length; i += 1) {
     const next = i === 0 ? 0 : at[i - 1] + 1;
-    if (at[i] === -1 && (i === 0 || next > 0) && !/\s$/.test(draft[i]) && other[next]?.startsWith(own[i]) === true) at[i] = next;
+    // A longer number could be a different amount, even at the end of a draft.
+    if (at[i] === -1 && (i === 0 || next > 0) && !/\s$/.test(draft[i]) &&
+        !/\p{N}/u.test(own[i]) && other[next]?.startsWith(own[i]) === true) at[i] = next;
   }
   if (own.length === 1) return at;
   const matched = at.flatMap((j, i) => (j === -1 ? [] : [i]));
