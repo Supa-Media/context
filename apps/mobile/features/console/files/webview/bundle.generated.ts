@@ -30,7 +30,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mcp/src/lists/inlineTags.js": "2202b5b9845e8943a353734e9b4dd6f18f6c808f6e30cf55b3434e414daa6fdb",
   "apps/mcp/src/lists/loading.js": "ff07f4c65473ca92dbb7fa11d67705b951e67ee738c999ac64c56b0371a49cce",
   "apps/mcp/src/lists/parseBlock.js": "83cd51701f275c5a6090a69a12911945aa8a14fb3612ac7e1587d345d04a04ad",
-  "apps/mcp/src/lists/projectId.js": "dc9a8086ef540ad89df5eff0fc6869129234a9f77eb7c1928585a5e068beb135",
+  "apps/mcp/src/lists/projectId.js": "c5e8ef68aad2237c0a0944677351182257458926b53d7eebc070f7370fa4ac05",
   "apps/mcp/src/lists/projects.js": "1f393e6125bcf74f3f17cdb01a245b41eb422d4c8d1e4f8b797eb3050f7d38fd",
   "apps/mcp/src/lists/properties.js": "c7e2bdfb47db3af1dd8912e107421ec6fc04ea235802d6c354918339e70d7f14",
   "apps/mcp/src/lists/renderBlock.js": "c080fff913c8f16766435edfc928da0318da30f38f823649c2ec73a2991b248c",
