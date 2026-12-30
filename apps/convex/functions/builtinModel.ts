@@ -243,6 +243,7 @@ export const recordBuiltinUsage = internalMutation({
   args: {
     hashedAccessToken: v.string(),
     expectedWorkspaceId: v.union(v.string(), v.null()),
+    botReport: v.optional(v.string()),
     inputTokens: v.number(),
     outputTokens: v.number(),
     decisionTokens: v.optional(v.number()),
@@ -265,6 +266,14 @@ export const recordBuiltinUsage = internalMutation({
     const charged = await chargedWorkspace(ctx, args.hashedAccessToken, args.expectedWorkspaceId, args.tryIt === true, args.noteRun === true);
     if (charged === null || "refused" in charged) return false;
     const now = Date.now();
+    // Only a live bot grant can replay a report. The marker and usage commit in the same mutation.
+    // This namespace cannot match a start's token hash. The 24h sweep outlives even a long bot grant.
+    if (args.botReport !== undefined) {
+      if (charged.feature !== BOT_RUN_FEATURE || !/^[0-9a-f]{64}$/.test(args.botReport)) return false;
+      const receipt = `meter:${args.hashedAccessToken}:${args.botReport}`;
+      if (await countedRun(ctx, receipt, now)) return true;
+      await markCounted(ctx, receipt, now);
+    }
     const costMicroUsd = await recordTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, { ...args, background: (args.background === true && charged.chat) || charged.seat === true }, GLM_MODEL, now);
     if (charged.group !== undefined) await recordGroupUsage(ctx, charged.group.groupId, charged.group.who, costMicroUsd, now);
     return true;

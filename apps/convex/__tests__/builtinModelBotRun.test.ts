@@ -71,6 +71,26 @@ describe("a bot's run on Tex", () => {
     expect(await calls(t, noraHome)).toBe(2);
   });
 
+  test("a lost acknowledgment cannot repeat usage or substitute for a start or a live grant", async () => {
+    const { t, noraHome, supa } = await world();
+    const run = await runOf(t, supa);
+    const report = async (accessToken: string, botReport: string, expectedWorkspaceId = supa) => {
+      const response = await gatewayPost(t, "/gateway/builtin-model/usage", { accessToken, expectedWorkspaceId, inputTokens: 40, botReport });
+      return (await response.json() as { recorded: boolean }).recorded;
+    };
+    const one = "a".repeat(64);
+    expect(await report(run, one)).toBe(true);
+    expect(await report(run, one)).toBe(true);
+    expect(await report(run, one, noraHome)).toBe(false);
+    expect(await report(run, "bad")).toBe(false);
+    expect(await start(t, run, supa, { round: true })).toMatchObject({ allowed: true });
+    expect(await calls(t, noraHome)).toBe(1);
+    expect(await report(run, "b".repeat(64))).toBe(true);
+    expect(await report(await runOf(t, supa), one)).toBe(true);
+    const rows = await t.run((ctx) => ctx.db.query("jevUsage").collect());
+    expect(rows.find((row) => row.workspaceId === noraHome && row.feature === BOT_RUN_FEATURE)?.tokens).toBe(120);
+  });
+
   test("is stopped by no count of turns, and none of them counts as one of the person's texts", async () => {
     const { t, noraHome, supa } = await world();
     const spent = (feature: typeof BUILTIN_FEATURE | typeof BOT_RUN_FEATURE, used: number) =>

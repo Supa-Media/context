@@ -65,6 +65,7 @@ import { askModel, EFFORTS, isGatewayModel, MAX_OUTPUT_TOKENS, modelConfig, send
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
 import { DREAMS_CLIENT_ID, HEARTBEAT_CLIENT_ID, HOUSEKEEPING_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { BOT_OVER_LIMIT, BOT_OVER_OWN_LIMIT } from "../../../../packages/shared/src/texContract/botDoor.cjs";
+import { sha256Hex } from "../controlPlane/client.js";
 import { botSpendOf } from "../botRunner/spend.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
 import { toolError } from "./results.js";
@@ -208,8 +209,16 @@ export async function texModelAction(args, session, { env = null, controlPlane =
   if (PURPOSES[purpose].night === true && a.op !== "meter") return toolError("A night only starts and meters here. Pass op start or meter.");
   const decision = countsDecision(purpose) ? Math.min(count(a.decision), MAX_DECISION) : 0;
   const flags = { ...(PURPOSES[purpose].noteRun ? { noteRun: true } : {}), ...(PURPOSES[purpose].tryIt ? { tryIt: true } : {}) };
+  // Only Tex's own-key reports can be resent. Never let an ID suppress a fresh provider call.
+  let botReport;
+  if (botRun && a.op === "meter" && a.reportId !== undefined) {
+    if (typeof a.reportId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(a.reportId)) return toolError("Pass a valid meter report ID.");
+    // Bind the receipt to the grant and normalized charge. Matching usage alone can be two real rounds.
+    botReport = await sha256Hex(JSON.stringify([session.accessToken, a.reportId, a.model, usageOf(a.usage), a.failed === true]));
+    flags.botReport = botReport;
+  }
   const personMeter = meterFor(session, { purpose, controlPlane, decision, background, flags });
-  const meterAs = botRun ? countedOnBot(personMeter, session, spend) : personMeter;
+  const meterAs = botRun ? countedOnBot(personMeter, session, spend, botReport) : personMeter;
   // A round's own place on the daily cap: counted once with its run's start, or now when it had none.
   const gate = () => roundGate(session, { purpose, controlPlane, background, flags, now });
   return modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now });
@@ -260,10 +269,10 @@ const neverBilled = (status) => status === 529 || (Number.isInteger(status) && s
  * not metered. `estimate` is what the round is counted as where it was sent and its cost isn't known, so failing rounds
  * reach the bot's limit too. The person's meter keeps what was said, with nothing guessed.
  */
-function countedOnBot(meterAs, session, spend) {
+function countedOnBot(meterAs, session, spend, botReport) {
   return (model) => async (usage, failed, ms, estimate = null) => {
     try {
-      await spend.add(model, estimate ?? usage);
+      await spend.add(model, estimate ?? usage, botReport);
     } catch {
       console.log(JSON.stringify({ event: "bot_spend_unwritten", workspace: String(session.workspaceId), grant: session.grantId ?? null }));
       return false;
@@ -331,7 +340,10 @@ async function modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now
   if (a.op === "meter") {
     const kept = await meter(usageOf(a.usage), a.failed === true, Number.isFinite(a.ms) ? Math.min(Math.max(0, Math.round(a.ms)), MAX_MS) : 0, noTokens(a.usage) ? { input: UNSIZED_INPUT } : null);
     // A bot's own spend holds its limit, so a report of it that was not kept is said, to be sent again.
-    if (!kept && purpose === BOT_RUN_PURPOSE) return toolError("That spend couldn't be counted. Send it again in a minute.");
+    if (!kept && purpose === BOT_RUN_PURPOSE) {
+      const error = toolError("That spend couldn't be counted. Send it again in a minute.");
+      return a.reportId === undefined ? error : { ...error, structuredContent: { retryReport: a.reportId } };
+    }
     return ok({});
   }
   if (a.op !== "ask") return toolError("Pass op ask, round, meter or start.");
