@@ -4,8 +4,10 @@ import type { ActionCtx } from "../../../_generated/server";
 import { consoleWorkspaceClient } from "./door";
 import { objectRowOf } from "./rows";
 
-const categories = ["otherHome", "behind", "outbox", "sizeLimit", "noAccessSet", "objectAccess",
-  "copyAccess", "invalidSnapshot", "copyRead", "doorFailure", "unknownReport"] as const;
+const gatewayCategories = ["otherHome", "behind", "outbox", "sizeLimit", "noAccessSet", "objectAccess",
+  "copyAccess", "invalidSnapshot", "objectHeader", "objectMoving", "objectChatHomes",
+  "bothEmpty", "bothWithGrants", "grantorsEmpty", "grantorsWithGrants", "datesEmpty", "datesWithGrants"] as const;
+const categories = [...gatewayCategories, "copyRead", "doorFailure", "unknownReport"] as const;
 
 type Answer = { workspaces: number; inventory?: Record<string, number>; reason?: typeof categories[number]; refused?: string };
 
@@ -40,7 +42,7 @@ async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promi
     const report = await client.rows.mirrorInventory({ explain: true, rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
     reason = "unknownReport";
     if (report?.served === false) {
-      const known = categories.slice(0, 8).find(key => key === report.reason);
+      const known = gatewayCategories.find(key => key === report.reason);
       return { workspaces: 1, refused: "UNVERIFIED", reason: known ?? reason };
     }
     if (report?.served !== true || report.verified !== true || typeof report.policyChanged !== "boolean") return { workspaces: 1, refused: "UNVERIFIED" };

@@ -126,7 +126,32 @@ test("diagnostic refusals disclose only a fixed category and never compare parti
   check({ mirror: { pending: () => [{}] } }, "outbox");
   check({ access: { set: () => null } }, "noAccessSet");
   check({ access: { set: () => { throw new Error("private data"); } } }, "invalidSnapshot");
-  check({ access: { set: () => ({}), chatHomes: () => ({}) } }, "objectAccess");
+  check({ access: { set: () => ({}), chatHomes: () => ({}) } }, "objectHeader");
   data.access = { ...copy.access, dated: false };
   check({}, "copyAccess");
+});
+
+test("missing grant provenance is diagnosed without accepting a partial set or leaking identifiers", async () => {
+  const { store, copy } = await world();
+  const raw = store.access.set();
+  const check = (changes, reason, empty = false) => {
+    const base = empty ? { ...raw, rows: [] } : raw;
+    const access = { set: () => ({ ...base, ...changes }), chatHomes: () => null };
+    const data = { ...copy, access: base };
+    assert.deepEqual(mirrorInventory({ ...store, access }, data), { served: false });
+    assert.deepEqual(mirrorInventory({ ...store, access }, { ...data, explain: true }), { served: false, reason });
+  };
+  check({ moving: 1 }, "objectMoving");
+  check({ sealsChats: true }, "objectChatHomes");
+  for (const [changes, reason] of [[{ granters: false }, "grantors"], [{ dated: false }, "dates"], [{ granters: false, dated: false }, "both"]]) {
+    check(changes, reason + "WithGrants");
+    check(changes, reason + "Empty", true);
+  }
+});
+
+test("an invalid copy is never counted as an empty grant set", async () => {
+  const { store, copy } = await world();
+  const access = { set: () => ({ ...store.access.set(), dated: false }), chatHomes: () => null };
+  const result = mirrorInventory({ ...store, access }, { ...copy, explain: true, access: { ...copy.access, rows: [null] } });
+  assert.deepEqual(result, { served: false, reason: "copyAccess" });
 });
