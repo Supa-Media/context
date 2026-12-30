@@ -3,7 +3,7 @@ import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { parseLinks, relativePath, type Link } from "@context/shared/src/links";
 import { zipPath, type ZipEntry } from "./zip";
 
-type ReadImage = (note: string, leaf: string) => Promise<Blob | null>;
+type ReadImage = (note: string, leaf: string, signal: AbortSignal) => Promise<Blob | null>;
 
 function localImage(target: string): string | null {
   const leaf = target.trim().replace(/^(?:\.context\/assets\/images\/|\.images\/|\.\/)/, "");
@@ -48,64 +48,127 @@ function imagesFolder(notes: readonly ZipEntry[]): string {
   return name;
 }
 
+// Bound the whole read, including token acquisition, fallback notes and response body.
+// The race also releases a worker if an underlying operation ignores cancellation.
+async function imageBytes(
+  leaf: string, paths: Set<string>, read: ReadImage, signal: AbortSignal | undefined, timeout: number,
+): Promise<Uint8Array | null> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const stopped = new Promise<null>(resolve => {
+    controller.signal.addEventListener("abort", () => resolve(null), { once: true });
+  });
+  signal?.addEventListener("abort", stop);
+  const deadline = setTimeout(stop, timeout);
+  const attempt = async () => {
+    for (const path of paths) {
+      if (controller.signal.aborted) break;
+      try {
+        const picture = await read(path, leaf, controller.signal);
+        if (controller.signal.aborted) break;
+        if (picture?.size && picture.type.startsWith("image/")) return new Uint8Array(await picture.arrayBuffer());
+      } catch {
+        // A note can disappear or become private. Try the next visible reference.
+      }
+    }
+    return null;
+  };
+  try {
+    return await Promise.race([attempt(), stopped]);
+  } finally {
+    clearTimeout(deadline);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+export type ImageSources = Map<string, Set<string>>;
+
+/** Only use paths and references from notes returned by the permission-filtered read. */
+export function indexImages(pending: ImageSources, path: string, text: string) {
+  if (!isNotePath(path)) return [];
+  const refs = [];
+  const leaves = new Set<string>();
+  for (const target of pagePictures(text)) {
+    const leaf = localImage(target);
+    if (leaf) leaves.add(leaf);
+  }
+  for (const link of linksIn(text)) {
+    const leaf = localImage(link.target);
+    if (!leaf) continue;
+    refs.push({ ...link, leaf });
+    leaves.add(leaf);
+  }
+  for (const leaf of leaves) {
+    if (!pending.has(leaf)) pending.set(leaf, new Set());
+    // A missing logo can appear on every page. Bound fallback reads as well as elapsed time.
+    const paths = pending.get(leaf)!;
+    if (paths.size < 4) paths.add(path);
+  }
+  return refs;
+}
+
+export async function collectImages(
+  pending: ImageSources, read: ReadImage, signal?: AbortSignal,
+  report?: (words: string) => void, timeout = 30_000, folder = "Images",
+) {
+  signal?.throwIfAborted();
+  const collected = new Map<string, Uint8Array>();
+  const queue = pending.entries();
+  let done = 0;
+  const update = () => report?.(`Collecting ${done.toLocaleString("en-US")} of ${pending.size.toLocaleString("en-US")} ${pending.size === 1 ? "image" : "images"}`);
+  if (pending.size) update();
+  async function worker() {
+    for (const [leaf, paths] of queue) {
+      signal?.throwIfAborted();
+      const bytes = await imageBytes(leaf, paths, read, signal, timeout);
+      signal?.throwIfAborted();
+      if (bytes) collected.set(leaf, bytes);
+      done++;
+      update();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, pending.size) }, worker));
+
+  // Allocate collision-free names in note order, independent of request timing.
+  const images = new Map<string, ZipEntry>();
+  const used = new Set<string>();
+  for (const leaf of pending.keys()) {
+    const bytes = collected.get(leaf);
+    if (!bytes) continue;
+    const base = leaf.length > 240 || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(leaf)
+      ? "image-" + (images.size + 1) + leaf.slice(leaf.lastIndexOf(".")) : leaf;
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n += 1) name = n + "-" + base;
+    images.set(leaf, { path: folder + "/" + name, bytes });
+    used.add(name.toLowerCase());
+  }
+
+  return images;
+}
+
 /** Only the exported copy gets local links. A rejected read leaves the original target intact. */
-export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage, signal?: AbortSignal) {
+export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage, signal?: AbortSignal,
+  report?: (words: string) => void, timeout = 30_000,
+) {
   const folder = imagesFolder(notes);
   const pending = new Map<string, Set<string>>();
   const references = new Map<ZipEntry, (Link & { leaf: string })[]>();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   let until = Date.now() + 8;
+  let scanned = 0;
   for (const note of notes) {
     if (signal && Date.now() >= until) {
+      report?.(`Checked ${scanned.toLocaleString("en-US")} of ${notes.length.toLocaleString("en-US")} files for images`);
       await new Promise(resolve => setTimeout(resolve, 0));
       signal.throwIfAborted();
       until = Date.now() + 8;
     }
+    scanned++;
     if (!isNotePath(note.path)) continue;
-    const refs = [];
-    const text = decoder.decode(note.bytes);
-    const leaves = new Set<string>();
-    for (const target of pagePictures(text)) {
-      const leaf = localImage(target);
-      if (leaf) leaves.add(leaf);
-    }
-    for (const link of linksIn(text)) {
-      const leaf = localImage(link.target);
-      if (!leaf) continue;
-      refs.push({ ...link, leaf });
-      leaves.add(leaf);
-    }
-    for (const leaf of leaves) {
-      if (!pending.has(leaf)) pending.set(leaf, new Set());
-      pending.get(leaf)!.add(note.path);
-    }
+    const refs = indexImages(pending, note.path, decoder.decode(note.bytes));
     if (refs.length) references.set(note, refs);
   }
-
-  // One at a time so a large workspace doesn't fan out thousands of requests.
-  // A note can be moved or become private between listing it and reading its picture.
-  const images = new Map<string, ZipEntry>();
-  const used = new Set<string>();
-  for (const [leaf, paths] of pending) {
-    for (const path of paths) {
-      signal?.throwIfAborted();
-      try {
-        const picture = await read(path, leaf);
-        if (!picture?.size || !picture.type.startsWith("image/")) continue;
-        // Keep the ZIP extractable with a 255-byte filesystem component limit.
-        const base = leaf.length > 240 || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(leaf)
-          ? "image-" + (images.size + 1) + leaf.slice(leaf.lastIndexOf(".")) : leaf;
-        let name = base;
-        for (let n = 2; used.has(name.toLowerCase()); n += 1) name = n + "-" + base;
-        images.set(leaf, { path: folder + "/" + name, bytes: new Uint8Array(await picture.arrayBuffer()) });
-        used.add(name.toLowerCase());
-        break;
-      } catch {
-        // Try the next readable note, then include this image in the missing count.
-      }
-    }
-  }
-
+  const images = await collectImages(pending, read, signal, report, timeout, folder);
   const entries = notes.map(note => {
     const refs = references.get(note);
     if (!refs) return note;

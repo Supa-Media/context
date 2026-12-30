@@ -15,18 +15,29 @@ export function useExportVisible(job?: WorkspaceExport) {
 }
 
 /** A Settings row and a Browse notice share the same receipt and controls. */
-export function DownloadRow({ data, testID, browse = false, how }: {
+type Props = {
   data: ConsoleData;
   testID?: string;
   browse?: boolean;
   how?: ReactNode;
-}) {
-  const job = data.files.workspaceExport;
+};
+
+export function DownloadRow(props: Props) {
+  return (
+    <>
+      <ExportRow {...props} />
+      <ExportRow data={props.data} browse={props.browse} images testID={props.testID && props.testID + "-images"} />
+    </>
+  );
+}
+
+function ExportRow({ data, testID, browse, how, images = false }: Props & { images?: boolean }) {
+  const job = images ? data.files.imageExport : data.files.workspaceExport;
   const receipt = useSyncExternalStore(job?.subscribe ?? ignore, job?.snapshot ?? absent, absent);
   const [scopeOpen, setScopeOpen] = useState<boolean>();
   if (data.demo || (browse && (!receipt || receipt.hidden))) return null;
   const running = receipt?.state === "running";
-  const name = receipt?.name ?? exportName(selectedContext(data)?.slug ?? "context");
+  const name = receipt?.name ?? exportName((selectedContext(data)?.slug ?? "context") + (images ? "-images" : ""));
   const web = Platform.OS === "web";
   const expanded = scopeOpen ?? !receipt;
   const label = receipt?.hidden ? "Show details" : running ? "Preparing" : !receipt ? "Download"
@@ -39,11 +50,11 @@ export function DownloadRow({ data, testID, browse = false, how }: {
       disabled={running && !receipt?.hidden}
       onPress={receipt?.hidden ? job?.show : () => {
         setScopeOpen(undefined);
-        downloadEverything(data);
+        downloadEverything(data, images);
       }}
     />
   ) : null;
-  const title = how ? "Download everything" : "Download a copy";
+  const title = images ? "Download images" : "Download a copy of notes";
   return (
     <>
       {!browse && (
@@ -63,8 +74,9 @@ export function DownloadRow({ data, testID, browse = false, how }: {
       )}
       {!browse && expanded && (
         <RowDetail attached>
-          <RowNote small>Notes and sheets you can open, plus their uploaded images. Access details, old copies, Messages backups and Tex and bot chats when available.</RowNote>
-          <RowNote small>Web images and other attachments are excluded.</RowNote>
+          <RowNote small>{images
+            ? "Uploaded images from notes you can open. Web images and other attachments are excluded."
+            : "Notes and sheets with original links. Images download separately. Includes access details, old copies, Messages backups and Tex and bot chats when available."}</RowNote>
           <RowNote small>{web ? "Your browser uses Downloads or asks where to save." : "Open Settings in a browser to download the ZIP."}</RowNote>
         </RowDetail>
       )}
@@ -78,7 +90,7 @@ export function DownloadRow({ data, testID, browse = false, how }: {
           </View>
           <RowButtons>
             <RowButton label="Hide" accessibilityLabel={"Hide details for " + name} onPress={job?.hide} />
-            {running ? <RowButton label="Cancel" accessibilityLabel="Cancel download" onPress={job?.cancel} /> : browse ? button : null}
+            {running ? <RowButton label="Cancel" accessibilityLabel={images ? "Cancel image download" : "Cancel download"} onPress={job?.cancel} /> : browse ? button : null}
           </RowButtons>
         </RowDetail>
       )}

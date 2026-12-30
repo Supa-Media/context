@@ -1,9 +1,10 @@
 import { trackButton } from "../../observability/client";
 import type { ConsoleData } from "../types";
 
-/** Settings' "Download everything": the whole workspace open now, as a zip. */
-export function downloadEverything(data: ConsoleData): void {
-  if (data.files.workspaceExport?.snapshot()?.state === "running") return data.files.workspaceExport.show();
-  data.files.download("", "folder");
-  trackButton("download_everything");
+export function downloadEverything(data: ConsoleData, images = false): void {
+  const job = images ? data.files.imageExport : data.files.workspaceExport;
+  if (job?.snapshot()?.state === "running") return job.show();
+  if (images) data.files.download("", "folder", "images");
+  else data.files.download("", "folder");
+  trackButton(images ? "download" : "download_everything");
 }

@@ -1,3 +1,4 @@
+import { prepareArchive, prepareImageArchive } from "../features/console/files/prepareArchive";
 import { expect, jest, test } from "@jest/globals";
 import { collectNotes } from "../features/console/files/download";
 import { WorkspaceExport, exportName } from "../features/console/files/workspaceExport";
@@ -80,4 +81,52 @@ test("hiding progress cannot conceal an incomplete ZIP or a failed handoff", asy
     expect(job.snapshot()).toMatchObject({ hidden: false, state: delivered ? "partial" : "failed" });
     if (delivered) expect(job.snapshot()?.detail).toContain("50 notes");
   }
+});
+
+test("notes and images are independent archives and only images use the attachment reader", async () => {
+  const workspace = "visible" as Parameters<typeof prepareArchive>[1];
+  const image = jest.fn(async () => new Blob(["image data"], { type: "image/png" }));
+  const old = jest.fn(async () => []);
+  const reads = {
+    exportAccessAction: async () => ({ mode: "rows", chunks: [["a.md", "b.md"]], access: "access rules" }),
+    readNotesAction: async () => ({ results: [
+      { path: "a.md", outcome: "read", note: { text: "note text ![[x.png]]" } },
+      { path: "b.md", outcome: "error" },
+      { path: "private.md", outcome: "read", note: { text: "![[no.png]]" } },
+    ] }),
+    listOldCopiesAction: old,
+    readMessagesLogAction: async () => ({ objects: [], next: null }),
+    readChatLedgerAction: async () => ({ manifest: null, lines: [], next: null }),
+    listChatLedgersAction: async () => ({ chats: [] }),
+    readBotStores: async () => ({ entries: [], short: false }),
+    exportImageReader: () => image,
+  } as unknown as Parameters<typeof prepareArchive>[0];
+  const signal = new AbortController().signal;
+  const notes = await prepareArchive(reads, workspace, "", signal, () => {});
+  expect(image).not.toHaveBeenCalled();
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  expect(decode(notes.bytes)).toContain("note text ![[x.png]]");
+  expect(decode(notes.bytes)).not.toContain("image data");
+  const images = await prepareImageArchive(reads, workspace, signal, () => {});
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(old).toHaveBeenCalledTimes(1);
+  expect(images.partial).toBe(true);
+  expect(images.summary).toContain("1 note");
+  expect(decode(images.bytes!)).toContain("Images/x.png");
+  expect(decode(images.bytes!)).toContain("image data");
+  expect(decode(images.bytes!)).not.toMatch(/note text|access rules|\.md|no\.png/);
+});
+
+test("an image scan with no matching uploads sends no empty ZIP", async () => {
+  const job = new WorkspaceExport();
+  const send = jest.fn(() => true);
+  const reads = {
+    exportAccessAction: async () => ({ mode: "rows", chunks: [[]], access: null }),
+    exportImageReader: () => async () => null,
+  } as unknown as Parameters<typeof prepareImageArchive>[0];
+  job.start("empty-images.zip", (signal, report) =>
+    prepareImageArchive(reads, "visible" as Parameters<typeof prepareImageArchive>[1], signal, report), send);
+  await tick();
+  expect(job.snapshot()?.stage).toBe("No images to download");
+  expect(send).not.toHaveBeenCalled();
 });

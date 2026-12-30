@@ -29,7 +29,6 @@ import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
 import { liveFiles } from "../../agentMail/live/liveFiles";
-import { withNoteImages } from "../imageDownload";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
 
@@ -151,13 +150,13 @@ export function useFileActions(deps: FileActionsDeps) {
     [mintGrant, slug, workspaceId],
   );
   // Keep the reader and its picture cache scoped to this download and workspace.
-  const includeImages = useCallback((id: Id<"workspaces">, notes: Parameters<typeof withNoteImages>[0], signal?: AbortSignal) => {
+  const exportImageReader = useCallback((id: Id<"workspaces">) => {
     const origin = gatewayOriginFrom(MCP_ENDPOINT);
     const reader = origin && liveFiles({
       url: origin + "/files/attachment",
       token: async refresh => (await mintGrant({ workspaceId: id }, refresh)).accessToken,
     });
-    return withNoteImages(notes, reader ? reader.read : async () => null, signal);
+    return reader ? reader.read : async () => null;
   }, [mintGrant]);
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
@@ -296,7 +295,7 @@ export function useFileActions(deps: FileActionsDeps) {
   return {
     workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
-    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, includeImages,
+    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,

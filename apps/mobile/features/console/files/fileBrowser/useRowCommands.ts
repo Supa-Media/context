@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toFileError } from "../browser";
 import { downloadNotice } from "../download";
-import { prepareArchive } from "../prepareArchive";
+import { prepareArchive, prepareImageArchive } from "../prepareArchive";
 import { ExportProblem, exportName, WorkspaceExport } from "../workspaceExport";
 import { downloadName, fileDownload } from "../zip";
 import { saveFile } from "../saveFile";
@@ -66,7 +66,7 @@ type RowCommandsDeps =
     | "readChatLedgerAction"
     | "listChatLedgersAction"
     | "readBotStores"
-    | "includeImages"
+    | "exportImageReader"
     | "restoreTrashEntry"
     | "trashEntry"
     | "workspaceId"
@@ -116,7 +116,7 @@ const copied = (opening?: Opening) => (opening?.kept === true ? { message: COPY_
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
-    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, includeImages, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
+    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
     writeNote, archiveItems, isOffline, whenAllowed, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
@@ -329,19 +329,31 @@ export function useRowCommands(deps: RowCommandsDeps) {
    * on this path — nobody finds out until the bucket is gone — so the count is
    * said out loud.
    */
-  const [jobs] = useState(() => new Map<string, WorkspaceExport>());
-  useEffect(() => () => jobs.forEach(job => job.cancel()), [jobs]);
-  const workspaceExport = workspaceId === null ? undefined : jobs.get(workspaceId) ?? new WorkspaceExport();
-  if (workspaceId && workspaceExport) jobs.set(workspaceId, workspaceExport);
+  const [jobs] = useState(() => new Map<string, { notes: WorkspaceExport; images: WorkspaceExport }>());
+  useEffect(() => () => jobs.forEach(pair => {
+    pair.notes.cancel();
+    pair.images.cancel();
+  }), [jobs]);
+  const pair = workspaceId === null ? undefined : jobs.get(workspaceId) ?? {
+    notes: new WorkspaceExport(), images: new WorkspaceExport(),
+  };
+  if (workspaceId && pair) jobs.set(workspaceId, pair);
+  const workspaceExport = pair?.notes;
+  const imageExport = pair?.images;
   const slug = deps.options.slug ?? "context";
   const download = useCallback(
-    (path: string, kind: "file" | "folder") => {
+    (path: string, kind: "file" | "folder", contents?: "images") => {
       if (workspaceId === null) return;
       const reads = {
         exportAccessAction, notePathsAction, readNotesAction, listOldCopiesAction, readOldCopiesAction,
-        readMessagesLogAction, listChatLedgersAction, readChatLedgerAction, readBotStores, includeImages,
+        readMessagesLogAction, listChatLedgersAction, readChatLedgerAction, readBotStores, exportImageReader,
       };
       if (kind === "folder" && (path === "" || path === "/")) {
+        if (contents === "images") {
+          imageExport?.start(exportName(slug + "-images"), (signal, report) =>
+            prepareImageArchive(reads, workspaceId, signal, report), saveFile);
+          return;
+        }
         workspaceExport?.start(exportName(slug), (signal, report) =>
           prepareArchive(reads, workspaceId, "", signal, report), saveFile);
         return;
@@ -369,7 +381,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
         }
       })();
     },
-    [workspaceExport, slug, exportAccessAction, includeImages, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
+    [workspaceExport, imageExport, slug, exportAccessAction, exportImageReader, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
   );
 
   /** Close the open note when it is `path`, or inside it. */
@@ -493,7 +505,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
-  return { rename, duplicate, download, workspaceExport, archive, destroy, paste, copyTo };
+  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, paste, copyTo };
 }
 
 export type RowCommandsValues = ReturnType<typeof useRowCommands>;

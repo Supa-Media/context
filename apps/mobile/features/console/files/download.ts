@@ -86,12 +86,13 @@ export interface CollectOutcome {
 export async function collectNotes(
   paths: readonly string[],
   readBatch: (paths: string[]) => Promise<readonly ReadResult[]>,
-  options: { batchSize?: number; signal?: AbortSignal; progress?: (done: number) => void } = {},
+  options: { batchSize?: number; signal?: AbortSignal; progress?: (done: number) => void; scan?: (path: string, text: string) => void } = {},
 ): Promise<CollectOutcome> {
   const batchSize = Math.max(1, options.batchSize ?? READ_BATCH);
   const entries: ZipEntry[] = [];
   const missed: string[] = [];
   let pending = [...new Set(paths)];
+  let read = 0;
 
   for (let round = 0; round < MAX_ROUNDS && pending.length > 0; round += 1) {
     const deferred: string[] = [];
@@ -107,7 +108,10 @@ export async function collectNotes(
         if (!batch.includes(result.path) || answered.has(result.path)) continue;
         answered.add(result.path);
         if (result.outcome === "read") {
-          entries.push({ path: result.path, bytes: new TextEncoder().encode(result.note.text) });
+          // An image-only export retains references, never a second copy of all the notes.
+          if (options.scan) options.scan(result.path, result.note.text);
+          else entries.push({ path: result.path, bytes: new TextEncoder().encode(result.note.text) });
+          read++;
           readThisRound += 1;
           continue;
         }
@@ -128,7 +132,7 @@ export async function collectNotes(
       for (const path of batch) {
         if (!answered.has(path)) missed.push(path);
       }
-      options.progress?.(entries.length + missed.length);
+      options.progress?.(read + missed.length);
     }
 
     // Progress, or stop. A server that defers the same paths without ever
@@ -142,7 +146,7 @@ export async function collectNotes(
   }
   missed.push(...pending);
 
-  options.progress?.(entries.length + missed.length);
+  options.progress?.(read + missed.length);
   // Stable order, so two downloads of one folder produce the same archive and
   // a diff between them is about the notes.
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

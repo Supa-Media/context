@@ -15,9 +15,10 @@ export interface Downloads {
    * they can read. It is a bulk read, not a write, and it asks the server
    * nothing the row's own Open does not.
    */
-  download: (path: string, kind: "file" | "folder") => void;
+  download: (path: string, kind: "file" | "folder", contents?: "images") => void;
   /** Live progress for the current workspace, independent of transient notices. */
   workspaceExport?: WorkspaceExport;
+  imageExport?: WorkspaceExport;
   /**
    * Whether this console can hand a file to the device.
    *
@@ -36,7 +37,7 @@ export function exportName(slug: string, now = new Date()) {
   return downloadName(slug, "-" + day + ".zip");
 }
 
-type Receipt = { bytes: Uint8Array; summary: string; partial: boolean };
+type Receipt = { bytes: Uint8Array | null; summary: string; partial: boolean };
 type Snapshot = {
   name: string;
   state: "running" | "complete" | "partial" | "failed" | "canceled";
@@ -47,7 +48,7 @@ type Snapshot = {
 
 export class ExportProblem extends Error {}
 
-/** One per workspace in the signed-in file browser. Only the receipt survives delivery. */
+/** One per archive type per workspace in the signed-in file browser. Only the receipt survives delivery. */
 export class WorkspaceExport {
   private current: Snapshot | null = null;
   private controller?: AbortController;
@@ -91,6 +92,10 @@ export class WorkspaceExport {
           if (!signal.aborted) this.publish({ stage });
         });
         if (signal.aborted) return;
+        if (result.bytes === null) {
+          this.publish({ state: "complete", stage: "No images to download", detail: result.summary, hidden: false });
+          return;
+        }
         delivering = true;
         if (!send(name, result.bytes, "application/zip")) throw new Error();
         this.publish({

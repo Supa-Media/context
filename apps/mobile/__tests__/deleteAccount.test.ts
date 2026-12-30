@@ -133,7 +133,7 @@ describe("deleting an account", () => {
       click(host.querySelector('[data-testid="delete-account-open"]')!);
       const explanation = host.querySelector('[data-testid="delete-account-explanation"]')!;
       const sentence =
-        "Check that your download includes the images from your notes. Save other attachments separately.";
+        "Download notes and images separately. Check both ZIPs before deleting. Save other attachments separately.";
       const words = explanation.textContent ?? "";
       // Once, after the erasure sentence it qualifies and before the final Delete button.
       expect(words.split(sentence)).toHaveLength(2);

@@ -71,7 +71,7 @@ export function DeleteAccountCard({
         <RowDetail testID="delete-account-explanation">
           <RowNote>
             This erases your account, your personal workspace and any workspace only you own, with every note in them.
-            Check that your download includes the images from your notes. Save other attachments separately. People you invited to
+            Download notes and images separately. Check both ZIPs before deleting. Save other attachments separately. People you invited to
             those lose access. Notes in a bucket of your own stay there, and your name is free for somebody else to
             claim. Anything on this device that hasn't been sent or saved is deleted too.
           </RowNote>

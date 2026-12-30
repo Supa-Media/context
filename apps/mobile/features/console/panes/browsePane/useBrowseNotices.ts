@@ -280,8 +280,10 @@ export function useBrowseNotices({
     [files.contextMoves, dismissedMoves],
   );
 
+  const notesVisible = useExportVisible(files.workspaceExport);
+  const imagesVisible = useExportVisible(files.imageExport);
   const hasNotice =
-    useExportVisible(files.workspaceExport) ||
+    notesVisible || imagesVisible ||
     introVisible ||
     setupPromptVisible(setup) ||
     noBucket ||
