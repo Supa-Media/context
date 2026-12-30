@@ -17,7 +17,11 @@ export function delegates(sql, chart, now, bots, change = null) {
     const mail = bots?.seatOf?.(seat.handle);
     if (!mail || mail === "tex") return null;
     const matching = seats.filter(s => s.kind === "bot" && s.actor === mail);
-    return matching.length === 1 ? matching[0] : null;
+    // The same bot can hold an unrelated position in another department.
+    // Only a unique direct report can disambiguate a person-card assignment.
+    if (matching.length === 1) return matching[0];
+    const direct = matching.filter(s => s.parent === seat.id);
+    return direct.length === 1 ? direct[0] : null;
   }
   if (change) {
     const { by, to } = change;
