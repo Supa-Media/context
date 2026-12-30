@@ -2,49 +2,49 @@ import { expect, test, type Page } from "@playwright/test";
 
 /*
   The landing pages (Dev, 2026-10-11): `/` is page a and `/a` to `/c` are the
-  three versions under test. a is the homepage (Dev, 2026-12-27): one blue page
-  that scrolls through what Context does and ends on the sign-up again; b is
+  three versions under test. a is the homepage (Dev2, 2026-12-30): "Less chaos."
+  over shelves of drawings, then what Context does, and the sign-up again; b is
   the landing page `/` showed until 2026-10-11, kept as it was; c is the
   console's own shell, which every page of the website (`/?page=…`) still is.
   `/d` and `/e`, retired, send a visit to `/`.
 */
 
-/** Scroll page a to one of its parts: 0 is the opening, 7 the name it closes on. */
-const scrollTo = (page: Page, part: number) =>
-  page.locator(".sp").evaluate((el, at) => {
-    const track = el.querySelector<HTMLElement>(".sp-track")!;
-    const pin = el.querySelector<HTMLElement>(".sp-pin")!;
-    el.scrollTo(0, ((track.offsetHeight - pin.clientHeight) * at) / 7.12);
-  }, part);
+/** Bring a part of page a, its own scroller, into view. */
+const show = (page: Page, part: string) => page.locator(part).evaluate((el) => el.scrollIntoView({ block: "center" }));
 
-test("/ is page a: it says what Context is, asks for an email, and each part shows as you scroll", async ({ page }) => {
+test("/ is page a: it says less chaos, asks for an email, and shows meetings, sheets and people with AI", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.locator("[data-landing=a]")).toBeVisible({ timeout: 15_000 });
-  const headline = page.getByRole("heading", { level: 1, name: "Your notes, sheets and meetings, in one place you can share." });
-  await expect(headline).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Less chaos." })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("#tp-email")).toHaveAttribute("type", "email");
-  await expect(page.getByRole("button", { name: "Get started" })).toHaveCount(1);
+  await expect(page.locator("#end-email")).toBeAttached();
+  await expect(page.getByRole("button", { name: "Sign up" })).toHaveCount(2);
   for (const [part, heading, picture] of [
-    [1.05, "Record your meetings.", "The note Context wrote"],
-    [2.12, "Write notes together.", "Two people typing"],
-    [3.05, "Track things in sheets.", "A sheet of monthly bills"],
-    [4.05, "Share with anyone.", "Sharing a note"],
-    [5.05, "Find anything.", "Searching for the word"],
+    [".sp-two", "Meetings that write themselves up.", "A finished meeting"],
+    [".sp-three", "Sheets, right beside your notes.", "A sheet in Context"],
   ] as const) {
-    await scrollTo(page, part);
-    await expect(page.getByRole("heading", { name: heading })).toHaveCSS("opacity", "1");
-    await expect(page.getByRole("img", { name: picture })).toBeVisible();
+    await show(page, part);
+    await expect(page.getByRole("heading", { name: heading })).toBeInViewport();
+    const drawn = page.getByRole("img", { name: picture });
+    await expect.poll(() => drawn.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
-  await scrollTo(page, 6.1);
-  await expect(page.getByRole("link", { name: "Connect a tool" }).first()).toHaveAttribute("href", "/?page=connect");
-  await scrollTo(page, 7.12);
-  await expect(page.locator("#end-email")).toBeVisible();
-  await expect(page.locator("#tp-email")).toBeHidden();
-  await expect(page.getByRole("heading", { name: "What is Context.LC?" })).toBeAttached();
+  await expect(page.getByRole("link", { name: "Connect a tool" })).toHaveAttribute("href", "/?page=connect");
 });
 
-test("a homepage nobody is scrolling asks for no frames, and scrolling wakes it", async ({ page }) => {
+test("the opening settles by itself, at once when somebody does anything, and plays once a visit", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".sp[data-opening=play]")).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press("Shift");
+  const moving = () => page.locator(".sp-one").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+  await expect.poll(moving, { timeout: 1_000 }).toBe(0);
+  await expect(page.locator(".sp-front ellipse")).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".sp-front ellipse")).toHaveCount(2);
+});
+
+test("a homepage nobody is touching asks for no frames", async ({ page }) => {
   await page.addInitScript(() => {
     const ask = window.requestAnimationFrame.bind(window);
     const counted = window as unknown as { asked: number };
@@ -64,17 +64,25 @@ test("a homepage nobody is scrolling asks for no frames, and scrolling wakes it"
       return counted.asked - before;
     });
   await expect.poll(inASecond, { timeout: 15_000 }).toBeLessThan(5);
-  await scrollTo(page, 3.05);
-  await expect(page.getByRole("heading", { name: "Track things in sheets." })).toHaveCSS("opacity", "1");
-  await expect.poll(inASecond, { timeout: 15_000 }).toBeLessThan(5);
 });
 
-test("under reduce motion each part is simply there, and nothing flies", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+test("the note demo waits to be seen, can be stopped, and under reduce motion only plays when asked", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
-  await scrollTo(page, 3.05);
-  await expect(page.getByRole("img", { name: "A sheet of monthly bills" })).toHaveCSS("opacity", "1");
+  const button = page.locator(".sp-replay");
+  await expect(button).toHaveText("Play", { timeout: 15_000 });
+  await show(page, ".sp-four .sp-ui");
+  await expect(button).toHaveText("Pause", { timeout: 15_000 });
+  await button.click();
+  await expect(button).toHaveText("Play");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.locator(".sp video")).toHaveAttribute("poster", /-last\.webp$/, { timeout: 15_000 });
+  await show(page, ".sp-four .sp-ui");
+  await page.waitForTimeout(500);
+  await expect(button).toHaveText("Play");
+  await button.click();
+  await expect(button).toHaveText("Pause", { timeout: 15_000 });
 });
 
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {
@@ -90,7 +98,7 @@ test("the sign-up is in the first screen, on a laptop and on a phone, and nothin
     await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
     const wide = await page.locator(".sp").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(1);
-    const join = await page.getByRole("button", { name: "Get started" }).evaluate((el) => el.getBoundingClientRect());
+    const join = await page.getByRole("button", { name: "Sign up" }).first().evaluate((el) => el.getBoundingClientRect());
     expect(join.bottom).toBeLessThanOrEqual(height);
     if (width < 600) {
       // Under 16px on screen, an iPhone zooms the page in when the field is tapped.

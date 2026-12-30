@@ -7,7 +7,7 @@ import { describe, expect, jest, test } from "@jest/globals";
  * Page a's sign-up (Dev, 2026-10-18: "the button to click enter isn't clear";
  * Dev2, 2026-10-28: email leads here, texting is tex.lc's). Driven end to end
  * against a stubbed backend: the email field is open from the start with a
- * button that says "Get started", a new address lands on the list in
+ * button that says "Sign up", a new address lands on the list in
  * place, an address that is in gets the code in the same place, somebody who
  * signs in by phone can switch to the texted code, and each problem says so
  * there.
@@ -117,9 +117,9 @@ describe("the inline sign-up on page a", () => {
     expect(view.q("label[for=tp-email]")!.textContent).toBe("Sign in or sign up");
     expect(view.q("#tp-phone")).toBeNull();
     expect(view.q(".tp-cc")).toBeNull();
-    const join = view.button("Get started")!;
+    const join = view.button("Sign up")!;
     expect(join.type).toBe("submit");
-    expect(join.textContent).toBe("Get started");
+    expect(join.textContent).toBe("Sign up");
     expect(view.text()).not.toMatch(/invite only|waitlist/i);
     expect(view.text()).not.toContain("Tex");
     view.unmount();
@@ -271,6 +271,15 @@ describe("the sign-up twice on one page", () => {
     expect(container.querySelector("#tp-email-why")!.textContent).toBe("Free.");
     expect(container.querySelector("#end-email-why")!.textContent).toContain("We'll email you a code");
     expect(container.querySelector("label[for=end-email]")).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  test("an empty note says nothing, and the field does not point at one", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() => root.render(createElement(InlineSignUp, { name: "end", note: "" })));
+    expect(container.querySelector(".tp-small")).toBeNull();
+    expect(container.querySelector("#end-email")!.hasAttribute("aria-describedby")).toBe(false);
     act(() => root.unmount());
   });
 });

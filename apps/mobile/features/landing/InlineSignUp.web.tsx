@@ -20,7 +20,7 @@ import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import type { EmailSignIn } from "../auth/useEmailSignIn";
 
 /**
- * The landing sign-up (`StoryPage.web`, styled by `signUpCss.ts`): a labelled
+ * The landing sign-up (`ShelfPage.web`, styled by `signUpCss.ts`): a labelled
  * email field and a button that says what it does. Email leads because
  * context.lc markets Context and tex.lc markets Tex, which is the texting one
  * (Dev2, 2026-10-28: "change the main signup to email here instead of phone
@@ -46,7 +46,7 @@ export const EMAIL_WHY = "We'll email you a code to sign in or create your accou
 /**
  * `name` starts the fields' ids, so a page can hold the sign-up twice. `note`
  * is said beside the field in place of what happens next, on a page whose nav
- * already leads to signing in with a phone.
+ * already leads to signing in with a phone; an empty one says nothing.
  */
 export function InlineSignUp({ name = "tp", note }: { name?: string; note?: string }) {
   const [mode, setMode] = useState<"phone" | "email">("email");
@@ -231,26 +231,28 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
             autoCorrect="off"
             spellCheck={false}
             placeholder="Your email"
-            aria-describedby={`${name}-email-why`}
+            aria-describedby={note === "" ? undefined : `${name}-email-why`}
             disabled={flow.submitting}
             aria-invalid={flow.error ? true : undefined}
           />
         </span>
         <button type="submit" className="tp-go" disabled={flow.submitting}>
-          Get started
+          Sign up
         </button>
       </div>
       {error}
-      <p className="tp-small" id={`${name}-email-why`}>
-        {note ?? (
-          <>
-            {EMAIL_WHY}{" "}
-            <button type="button" className="tp-link" onClick={onPhone}>
-              Sign in with your phone
-            </button>
-          </>
-        )}
-      </p>
+      {note === "" ? null : (
+        <p className="tp-small" id={`${name}-email-why`}>
+          {note ?? (
+            <>
+              {EMAIL_WHY}{" "}
+              <button type="button" className="tp-link" onClick={onPhone}>
+                Sign in with your phone
+              </button>
+            </>
+          )}
+        </p>
+      )}
     </form>
   );
 }
