@@ -10,6 +10,8 @@ export function isLocalTextDifference(home: AccessHome, copiedMatches: boolean, 
  * this projection or use it to decide access or a switch. Return counts only. */
 export function emptyDifferences() {
   return {
+    // Authority and helper counts are upper bounds. Neither asserts target membership or credential possession.
+    confirmedObjectRevocation: 0, convexAuthorityCouldRefresh: 0, authorityUnknown: 0, activeHelpers: 0,
     objectLiveWindow: 0, objectExpiredFinal: 0, objectExpiredRenewable: 0, objectUnknown: 0,
     copyLiveWindow: 0, copyExpiredFinal: 0, copyExpiredRenewable: 0, copyUnknown: 0,
     missingActive: 0, missingRevoked: 0, extraActive: 0, extraRevoked: 0, policy: 0, revokedInObject: 0, revokedInCopy: 0, target: 0, scopes: 0, machineMissing: 0, machineChanged: 0, expiry: 0, display: 0, noVisibleDifference: 0, incomplete: 0, unclassified: 0 };
@@ -38,10 +40,17 @@ function windowOf(row: Listing, now: number) {
   return row.clientId === "context_console" || row.clientId.startsWith("context_bot_runner_") ? "ExpiredFinal" : "ExpiredRenewable";
 }
 
-export async function explainConnections(table: AccessTableDoor, expected: unknown[], count: number, now = Date.now()) {
+type Renewal = {
+  decider: () => Promise<"object" | "convex" | null>;
+  check: (rows: Listing[]) => Promise<{ home: AccessHome; helpers: number } | undefined>;
+};
+
+export async function explainConnections(table: AccessTableDoor, expected: unknown[], count: number, now = Date.now(), renewal?: Renewal) {
   const delta = emptyDifferences();
   try {
     if (!table.list) throw new Error("No listing");
+    const disputed: Listing[] = [];
+    const before = renewal ? await table.digest().catch(() => null) : null;
     const rows: unknown[] = [];
     let after: string | null = null;
     for (let page = 0; page < 16; page++) {
@@ -66,6 +75,7 @@ export async function explainConnections(table: AccessTableDoor, expected: unkno
       if (status) {
         if (found.status === "revoked") {
           delta.revokedInObject++;
+          if (!target && !scopes && !machine && windowOf(row, now) === "ExpiredRenewable") disputed.push(row);
           delta[`copy${windowOf(row, now)}`]++;
         } else {
           delta.revokedInCopy++;
@@ -80,6 +90,23 @@ export async function explainConnections(table: AccessTableDoor, expected: unkno
       else if (found.clientName !== row.clientName || found.createdAt !== row.createdAt) delta.display++;
     }
     for (const row of actual.values()) delta[row.status === "revoked" ? "extraRevoked" : "extraActive"]++;
+    // This extra observation never determines access, parity, or cutover eligibility.
+    delta.authorityUnknown = delta.copyExpiredRenewable;
+    if (renewal && before && before.count === count && disputed.length && disputed.length <= 100) {
+      try {
+        const check = await renewal.check(disputed);
+        const home = await renewal.decider();
+        const after = await table.digest();
+        if (check && after.count === count && before.sha === after.sha) {
+          delta.activeHelpers = check.helpers;
+          if (home === "object" && check.home === "object") delta.confirmedObjectRevocation = disputed.length;
+          if (home === "convex" && check.home === "dual") delta.convexAuthorityCouldRefresh = disputed.length;
+          delta.authorityUnknown -= delta.confirmedObjectRevocation + delta.convexAuthorityCouldRefresh;
+        }
+      } catch {
+        // Preserve the observed disagreement even when its authority is unclear.
+      }
+    }
     if (Object.values(delta).every((value) => value === 0)) delta.noVisibleDifference++;
     return delta;
   } catch {
