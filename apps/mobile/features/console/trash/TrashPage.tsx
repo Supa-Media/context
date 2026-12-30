@@ -74,8 +74,8 @@ export function TrashPage({
     setRestoring(item.trash);
     setFailure(null);
     // The object's gateway route when it serves this workspace, else the action (see `useObjectMoves`).
-    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path })
-      .then((answer) => answer ?? restoreAction({ workspaceId: workspaceId as Id<"workspaces">, from: item.trash, to: item.path }))
+    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path }, () =>
+      restoreAction({ workspaceId: workspaceId as Id<"workspaces">, from: item.trash, to: item.path }))
       .then(() => setRestored((done) => [...done, item]))
       .catch((error: unknown) => setFailure(toFileError(error).message))
       .finally(() => setRestoring(null));

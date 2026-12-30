@@ -423,6 +423,19 @@ control plane without asking the object a second time. With those reads, an arch
 never "Nothing was changed", and is not moved the old way on top: 93 notes took 9.2 s and all moved while the answer
 said nothing had (`keyedNoteMove.test.mjs`, "a keyed folder move the gateway gave up on").
 
+The app's archive goes there too (2026-12-30): `POST /files/move` with `{from, archive: true}`. It was the control
+plane's, whose stopped copy of the tree refused every note made since ("That file does not exist."). The app asks for
+`merge: true`, so a folder whose place in Archive is already a folder joins the one there, a taken note numbered, as
+`archivePath` does: one transaction, at most `MERGE_MOVES` moves, and a bigger one defers (`moveManyWrites.test.mjs`,
+`fileOpsArchive.test.mjs`).
+
+The app asks the gateway for every move, archive, trash and restore, whether or not its live tree's socket is open: that
+socket is only the workspace on screen's, and only once it has opened, so a change queued offline went to the control
+plane and was refused for a new note. `409 not_object` sends it to Convex. Where nobody could ask the object, Convex's
+"not there" is not believed and the change stays queued (`entryMoves.ts`, `offlineUpkeepMoves.test.ts`). A queued change
+carries the version the app read, which for a note with editing history is not its row's; the route exchanges it
+(`moveFollow.js` `rowVersion`) and answers the version a read now gives, which the next queued change is sent against.
+
 A move answers only once its writes are durable (decided by the owner, 2026-11-04). The object's wait for that,
 about 45 ms in production (`inside:move_commit`), is the floor of every move and archive, and answering before it
 (`allowUnconfirmed`, or a reply before `storage.sync()`) would confirm a move a crash could still lose. Moves get faster

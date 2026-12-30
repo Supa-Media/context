@@ -4,6 +4,10 @@
  * behind it and never asked on the way. `POST /files/copy` and `/files/duplicate`: the app's Copy and Duplicate of
  * one note, made by the gateway and adopted by the object as a new note (`fileCopy.js`).
  *
+ * `/files/move` with `{from, archive: true}` archives: the object finds the Archive and names the place in it. The app's
+ * archive went to the control plane, whose stopped copy of the tree refused every note made since as "That file does
+ * not exist." (Dev2, 2026-12-30), as a rename did (`moveFollow.js`).
+ *
  * Only a workspace whose notes live in its object (`home: object`, not behind) is served here; any other answers
  * 409 `not_object`, and the app sends the same operation to the control plane's `files.trashEntry` /
  * `files.restoreTrashEntry` / `files.moveEntry` as before; so does a move the object leaves to the control plane
@@ -16,9 +20,10 @@ import { json } from "../http/responses.js";
 import { originalsSaid } from "../notes/originalsTold.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
-import { withoutOwnFolder } from "../privacy/engine.js";
+import { archiveRoot, archiveRoots, withoutOwnFolder } from "../privacy/engine.js";
+import { loadPrivacyState } from "../privacy/state.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
-import { followMove, headingFor } from "./moveFollow.js";
+import { followMove, headingFor, rowVersion, versionAt } from "./moveFollow.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
@@ -43,6 +48,9 @@ const REFUSALS = new Map([
   ["MOVE_VIEW_ONLY", [403, "move_view_only"]],
   ["UNKEYED", [409, "not_object"]],
   ["INVALID", [400, "invalid_path"]],
+  ["NO_ARCHIVE", [409, "no_archive"]],
+  ["ARCHIVED", [409, "archived"]],
+  ["HIDDEN_DESTINATION", [403, "archive_hidden"]],
   // A move the control plane decides (a folder doing a job, a name twinned by case, access not yet decided here): the
   // app sends it there, as for a workspace not served by its object.
   ["DEFER", [409, "not_object"]],
@@ -71,12 +79,16 @@ function parse(path, body) {
     if (body.expectedEtag !== undefined && !text(body.expectedEtag)) return null;
     return { path: target, ...(body.expectedEtag === undefined ? {} : { expectedEtag: body.expectedEtag }) };
   }
-  const keys = path === "/files/move" ? ["from", "to", "expectedEtag", "followHeading"] : ["from", "to"];
+  const keys = path === "/files/move" ? ["from", "to", "archive", "expectedEtag", "followHeading"] : ["from", "to"];
   if (body.followHeading !== undefined && typeof body.followHeading !== "boolean") return null;
   if (Object.keys(body).some((key) => !keys.includes(key))) return null;
   const from = text(body.from) ? normalizePath(body.from) : null;
   const to = text(body.to) ? normalizePath(body.to) : null;
   if (body.expectedEtag !== undefined && !text(body.expectedEtag)) return null;
+  if (body.archive !== undefined) {
+    if (body.archive !== true || body.to !== undefined || body.followHeading !== undefined || !from) return null;
+    return { from, archive: true, ...(body.expectedEtag === undefined ? {} : { expectedEtag: body.expectedEtag }) };
+  }
   if (!from || !to) return null;
   return {
     from,
@@ -97,7 +109,7 @@ export async function handleFileOp(request, path, store, session) {
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(path, body);
   if (asked === null) return json({ error: "invalid_path" }, 400);
-  const targets = path === "/files/trash" || path === "/files/duplicate" ? [asked.path] : [asked.from, asked.to];
+  const targets = path === "/files/trash" || path === "/files/duplicate" ? [asked.path] : asked.archive === true ? [asked.from] : [asked.from, asked.to];
   if (targets.some(touchesBotsTotal) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
   }
@@ -113,23 +125,33 @@ export async function handleFileOp(request, path, store, session) {
   const caller = { scope: session.scope, groups: [...names], userId: session.actorUserId ?? null };
   const write = reading.client.write;
   // A rename may ask for the note's heading to follow its name (`moveFollow.js`); the object is never told of it.
-  const { followHeading, ...named } = asked;
+  const { followHeading, archive: archiving, expectedEtag, ...named } = asked;
+  // The object finds the folder doing the Archive's job itself; these are the rules' own archives, for a workspace with none.
+  let archive;
+  if (archiving === true) {
+    const state = await loadPrivacyState(store).catch(() => null);
+    if (!state || state.error) return json({ error: "unavailable" }, 503);
+    archive = { root: archiveRoot(state.rules) ?? null, roots: archiveRoots(state.rules), merge: true };
+  }
+  const version = expectedEtag === undefined ? {} : { expectedEtag: await rowVersion(store, asked.path ?? asked.from, expectedEtag) };
   const heading = followHeading === true ? await headingFor(store, asked.from, asked.to).catch(() => null) : null;
   const answer =
     path === "/files/trash"
-      ? await write.trash({ ...asked, ...caller })
+      ? await write.trash({ ...named, ...version, ...caller })
       : path === "/files/move"
-      ? await write.move({ ...named, ...caller })
+      ? await write.move({ ...named, ...version, ...(archive === undefined ? {} : { archive }), ...caller })
       : await write.restore({ ...asked, ...caller });
 
   if (answer?.ok === true) {
     const from = path === "/files/trash" ? asked.path : asked.from;
-    const to = path === "/files/trash" ? answer.to : asked.to;
+    const to = path === "/files/trash" ? answer.to : asked.to ?? answer.to;
     const said = await originalsSaid(store, session, path === "/files/restore" ? to : undefined);
     let etag;
     if (path === "/files/move") {
       const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
-      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading })) ?? answer.etag;
+      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves })) ??
+        // Only a change queued offline names a version, and the next one queued for the note is sent against this answer.
+        (expectedEtag === undefined ? null : await versionAt(store, to)) ?? answer.etag;
     }
     return json({ kind: "moved", from, to, paths: [to], ...(typeof etag === "string" ? { etag } : {}), ...said });
   }

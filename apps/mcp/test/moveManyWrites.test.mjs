@@ -16,6 +16,7 @@ import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { MOVE_MANY_LIMIT } from "../src/workspaceStore/moveManyWrites.js";
+import { MERGE_MOVES } from "../src/workspaceStore/moveWrites.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 
@@ -189,4 +190,34 @@ test("a batch that is not one: duplicate or nested sources, empty, over the limi
   for (const body of bodies) assert.equal((await moveMany(store, body)).status, 422);
   assert.equal(pathOf(store, folderId(0)), "projects/p0");
   assert.equal(queued(store).length, 0);
+});
+
+/* -- `archive.merge`: a folder archived where Archive already holds one, the app's archive (2026-12-30) ------------- */
+
+const merge = (store, caller = OWNER) => call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [], merge: true }, ...caller }).then((response) => response.json());
+
+test("a folder merged into its place in Archive: each move answered, a tree change for each, and the emptied folder gone", async () => {
+  const { store } = await ready();
+  store.rows.put([{ id: "row-held", noteId: noteId(901), path: "archive/projects/p3/about.md", kind: "file", storageKey: "notes/held.md", etag: "e-held", at: 2 }]);
+  const answer = await merge(store);
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/p3");
+  assert.deepEqual(answer.moves, [{ from: "projects/p3/about.md", to: "archive/projects/p3/about (2).md", kind: "note" }]);
+  assert.equal(pathOf(store, "row-n3"), "archive/projects/p3/about (2).md");
+  assert.equal(store.rows.get([folderId(3)]).some((row) => row.path === "projects/p3" && row.gone !== true), false);
+  assert.equal(queued(store).filter((change) => change.op === "tree").length, 1);
+});
+
+test("a merge too big for one transaction rolls back everything it had moved", async () => {
+  const { store } = await ready();
+  store.rows.put(Array.from({ length: MERGE_MOVES }, (_, n) => ({ id: `row-x${n}`, noteId: noteId(2000 + n), path: `projects/p3/x${n}.md`, kind: "file", storageKey: `notes/x${n}.md`, etag: `e-x${n}`, at: 2 })));
+  assert.deepEqual(await merge(store), { ok: false, code: "DEFER" });
+  assert.equal(pathOf(store, "row-n3"), "projects/p3/about.md");
+  assert.equal(queued(store).length, 0);
+});
+
+test("without `merge`, a folder whose place in Archive is taken still arrives numbered", async () => {
+  const { store } = await ready();
+  const answer = await (await call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [] }, ...OWNER })).json();
+  assert.equal(answer.to, "archive/projects/p3 (2)");
 });

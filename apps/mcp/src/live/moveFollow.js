@@ -10,10 +10,11 @@
  * The move has landed before anything here runs, so nothing here may fail it.
  */
 
-import { eligible, supported } from "@context/collaboration";
+import { eligible, readDocumentIfStarted, supported } from "@context/collaboration";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { retitled } from "../../../../packages/shared/src/linkedHeading.cjs";
 import { recordChange } from "../activity/record.js";
+import { versionMatches } from "../notes/version.js";
 import { byteSize } from "../notes/format.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { effectiveVisibility } from "../privacy/engine.js";
@@ -49,8 +50,31 @@ export async function headingFor(store, from, to) {
   return text === null ? null : { text, etag: note.etag, was: note.text };
 }
 
-/** After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it changed. */
-export async function followMove(store, session, { client, from, to, files, heading }) {
+/**
+ * The version the object compares a move against, from the one the app read. A note with editing history is read at its
+ * history's version (`c2.…`), and its row holds the stored Markdown's: sent as it is, a rename queued offline for such
+ * a note was always refused as changed. One that is not the note's version now goes on as it came, for the object to
+ * refuse in its own words (`handedVersion.ts` `rowEtagFor` is the control plane's half).
+ */
+export async function rowVersion(store, path, expected) {
+  if (typeof expected !== "string" || !expected.startsWith("c2.") || !supported(store)) return expected;
+  const document = await readDocumentIfStarted(store, path).catch(() => null);
+  if (!document || !versionMatches(expected, { document, rawEtag: null })) return expected;
+  const stored = await store.head(path).catch(() => null);
+  return typeof stored?.etag === "string" && stored.etag !== "" ? stored.etag : expected;
+}
+
+/** The version a read of a note just moved hands out, which the next queued change to it is sent against; null when it cannot be told. */
+export async function versionAt(store, path) {
+  if (!isNotePath(path)) return null;
+  return (await noteAt(store, path).catch(() => null))?.etag ?? null;
+}
+
+/**
+ * After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it
+ * changed. `archived` records a note's move as an archive; `moves` are the moves a merge into Archive was made of.
+ */
+export async function followMove(store, session, { client, from, to, files, heading, archived = false, moves }) {
   const kind = files.length === 1 && files[0].from === from ? "note" : "folder";
   const failed = (step) => (error) => {
     // The error's class only: a message can quote a path, and logs never carry note names.
@@ -66,7 +90,8 @@ export async function followMove(store, session, { client, from, to, files, head
   const state = await loadPrivacyState(store).catch(() => null);
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
-    action: kind === "note" ? "move_note" : "move_folder", kind, privacy, pairs: [{ from, to }], files,
+    action: moves !== undefined ? "move_notes" : kind === "folder" ? "move_folder" : archived ? "archive_note" : "move_note",
+    kind, privacy, pairs: moves ?? [{ from, to }], files,
     // Members are told of a move only where they could see it at both ends, and everything in it.
     details: { team_visible: privacy !== null && teamSees(before, [from, ...files.map((file) => file.from)]) && teamSees(state, [to, ...files.map((file) => file.to)]) },
   }).catch(failed("records"));
