@@ -188,6 +188,40 @@ describe("an archive merge carrying hidden rows", () => {
     expect(await liveAt(f, "1-projects/pack")).toBe(false);
   });
 
+  test("a paged whole-folder move counts visible notes inside a subfolder it cannot list", async () => {
+    const f = await keyedFixture();
+    await bigFolder(f, "1-projects/pack", 500, 1000);
+    await childFolder(f, "1-projects/pack/secret", 100, 3000);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
+      workspaceId: f.ws,
+      actorUserId: f.ownerId,
+      path: "1-projects/pack/secret",
+      kind: "folder",
+      tier: "private",
+    });
+    // The 100 notes inside stay visible to the team by their own setting.
+    for (let index = 0; index < 100; index += 1) {
+      await setVisibility(f.store, { path: `1-projects/pack/secret/n${index}.md`, visibility: "team" });
+    }
+
+    const made = await startRowMove(f.ctx, {
+      workspaceId: f.ws,
+      store: f.store,
+      from: "1-projects/pack",
+      to: "3-resources/moved",
+      clearance: TEAM,
+      now: Date.now(),
+      wholeFolder: true,
+    });
+
+    expect(made?.queued).toBe(600);
+    expect(made?.moved?.length).toBe(600);
+    expect(made?.moved?.some((pair) => pair.from === "1-projects/pack/secret/n0.md")).toBe(true);
+    expect(await liveAt(f, "3-resources/moved/secret/n99.md")).toBe(true);
+    expect(await liveAt(f, "1-projects/pack")).toBe(false);
+  });
+
   test("a whole-folder move over 500 rows carries its hidden rows too, in the paged move", async () => {
     const f = await keyedFixture();
     await bigFolder(f, "1-projects/pack", 500, 1000);
