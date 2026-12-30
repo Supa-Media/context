@@ -45,7 +45,7 @@ const session = (userId = "user_a", workspaceId = "ws_1") => ({
 
 /** A memory store that counts every call it is made. */
 function countedStore() {
-  const raw = createMemoryStore();
+  const raw = createMemoryStore({ conditionalCreate: true });
   const calls = [];
   const store = { capabilities: raw.capabilities };
   for (const name of ["get", "put", "delete", "list"]) {
