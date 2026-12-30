@@ -33,7 +33,7 @@ import { renderPublicWebsiteLists } from "./lists";
 import { probeWebsitePage } from "./probe";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { readPublishedEmoji } from "./emoji";
-import { readPublishedImages } from "./images";
+import { pagePictures } from "./images";
 import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
@@ -642,17 +642,9 @@ export async function renderWebsitePage(
     args.design === undefined || (args.design.notes.length === 0 && !args.design.html)
       ? Promise.resolve({ design: null })
       : pageDesign(ctx, args.workspaceId, args.objectKey, args.viewerAudience, args.design);
-  // Include a public page's explicit favicon in the same bounded picture
-  // read as its embeds. Never treat an HTML page's source as published prose.
-  const icon = args.page.audience === "public" ? args.page.favicon : undefined;
-  const pictures = async (texts: string[]) => {
-    if (icon) texts.push(`![[${icon}]]`);
-    const images = await readPublishedImages(ctx, args.workspaceId, texts).catch(() => ({}));
-    return Object.keys(images).length ? { images } : {};
-  };
   // An HTML page's words are its HTML; its prose is notes, never published.
   if (args.design?.html === true) {
-    const [drawn, assets] = await Promise.all([designing, pictures([])]);
+    const [drawn, assets] = await Promise.all([designing, pagePictures(ctx, args.workspaceId, args.page)]);
     if (drawn === "failed" || drawn.design === null) {
       return { ...args.page, ...assets, kind: "page", ...(drawn === "failed" ? { incomplete: true as const } : {}) };
     }
@@ -688,7 +680,7 @@ export async function renderWebsitePage(
   const markdown = rewriteWebsiteLinks(withLists, linkOptions, readableShares);
   const [emoji, assets, drawn] = await Promise.all([
     readPublishedEmoji(ctx, args.workspaceId, [markdown]).catch(() => ({})),
-    pictures([markdown]),
+    pagePictures(ctx, args.workspaceId, args.page, markdown),
     designing,
   ]);
   const design = drawn === "failed" ? null : drawn.design;
