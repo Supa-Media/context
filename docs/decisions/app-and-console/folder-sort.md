@@ -60,6 +60,17 @@ was a Z to A flip that reset on every reload.
 - **A number in a name counts as a number** (Dev2, 2026-12-29): "Chapter 10"
   comes after "Chapter 9" wherever a list is in name order
   (`compareNames` in `folderRoles.cjs`).
+- **Orders and settings are written in the workspace's object** where its
+  notes live there, and in Convex's rows only while that copy is kept
+  (`ws.write.arrange`,
+  `apps/mcp/src/workspaceStore/arrangeWrites.js`, called by
+  `lib/nodes/arrangeInObject.ts`; 2026-12-29). The copy stopped for everyone on
+  2026-12-26 and these two writers were missed: they went on writing Convex's
+  rows, so a drag was drawn and then lost for any note or folder made since.
+  The object judges the caller by its own rules, and no
+  push from Convex changes an order or setting it wrote (`rows.js` `arrange`). A write it does not take is an
+  error the person sees, never a quiet write to rows nothing reads. The top
+  level's setting is still the workspace's, in the control plane.
 - **The digest covers the setting only once it is set**, so every row made
   before it keeps the digest it had and no workspace needs a fresh copy
   (`digestLine`, the same on both sides).
@@ -71,6 +82,8 @@ and the board's whole point was one order for the team. Digesting `sort` as a
 plain field would mismatch every object until it was copied again.
 
 **Tests.** `apps/convex/__tests__/nodes/folderSort.test.ts`,
+`apps/convex/__tests__/nodes/arrangeInObject.test.ts`,
+`apps/mcp/test/arrangeWrites.test.mjs`,
 `apps/mcp/test/workspaceTreeSort.test.mjs`, the digest parity case in
 `apps/convex/__tests__/workspaceObjects.test.ts`; in the app
 `__tests__/numberNames.test.ts`, `__tests__/levelOrder.test.ts`, `__tests__/fileMenu/sortMenu.test.ts`,
