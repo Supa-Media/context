@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+const html = readFileSync(new URL("../app/src/meeting-panel.html", import.meta.url), "utf8");
+
+// Exercise the script embedded in the Mac app with a recording WebKit bridge.
+function widget() {
+  const nodes = new Map(), events = [];
+  const get = (key) => {
+    if (!nodes.has(key)) nodes.set(key, {
+      setAttribute() {}, classList: { toggle() {} }, blur() {},
+      setPointerCapture() {}, getBoundingClientRect: () => ({ height: 130 }),
+      addEventListener(type, fn) { this["on" + type] = fn; },
+    });
+    return nodes.get(key);
+  };
+  const env = {
+    document: { querySelector: get },
+    window: { webkit: { messageHandlers: { panel: { postMessage: e => events.push(e) } } } },
+    ResizeObserver: class { observe() {} },
+  };
+  runInNewContext(html.split("<script>")[1].split("</script>")[0], env);
+  env.render({ key: "call", id: "" });
+  return { get, events, render: env.render };
+}
+
+test("dragging the compact controls moves the panel without firing a button", () => {
+  const { get, events } = widget();
+  const rail = get(".rail");
+  const down = { button: 0, pointerId: 1, screenX: 60, screenY: 100, target: get("#action") };
+  rail.onpointerdown(down);
+  rail.onpointermove({ ...down, screenX: 62 });
+  assert.equal(events.some(e => e.drag), false);
+  rail.onpointermove({ ...down, screenX: 45, screenY: 123 });
+  rail.onpointerup(down);
+  assert.ok(events.some(e => e.drag === "move" && e.dx === -15 && e.dy === 23));
+  let stopped = false;
+  rail.onclick({ detail: 1, stopImmediatePropagation() { stopped = true; }, preventDefault() {} });
+  assert.ok(stopped);
+  assert.ok(!events.some(e => e.action));
+});
+
+test("starting immediately explains setup and opening Context doesn't start twice", () => {
+  const { get, events, render } = widget();
+  get("#action").onclick();
+  assert.equal(get("aside").hidden, false);
+  assert.match(get("#hint").textContent, /permission/i);
+  get("#open").onclick();
+  assert.deepEqual(events.filter(e => e.action).map(e => e.action), ["start", "open"]);
+  render({ key: "call", id: "", denied: true });
+  assert.match(get("#hint").textContent, /microphone/i);
+  render({ key: "live:abc", id: "abc", paused: false });
+  assert.ok(get("aside").hidden);
+  get("#action").onclick();
+  assert.equal(events.at(-1).action, "pause");
+});
+
+test("a visible grip sits between the controls and explains how to move them", () => {
+  assert.match(html, /id="mark"[\s\S]*class="grip" title="Drag to move"[\s\S]*id="action"/);
+});
+
+test("missing call audio offers settings while the live transcript stays accessible", () => {
+  const { get, events, render } = widget();
+  render({ key: "live:a", id: "a", limited: "system", paused: false, words: "Hello" });
+  assert.match(get("#hint").textContent, /Only your microphone/);
+  get("#open").onclick();
+  assert.equal(events.at(-1).action, "settings");
+  get("#mark").onclick();
+  assert.ok(get("aside").hidden);
+  assert.equal(get("bdi").textContent, "Hello");
+});

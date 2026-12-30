@@ -117,6 +117,8 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     }
     if channel == context_desktop_bridge::channels::START_CAPTURE && result["ok"] == true {
         if let Some(session) = result["value"]["sessionId"].as_str() {
+            #[cfg(target_os = "macos")]
+            crate::meeting_panel::opened(session, &result["value"]);
             shell.page.bind_capture(&generation, session);
         }
     }

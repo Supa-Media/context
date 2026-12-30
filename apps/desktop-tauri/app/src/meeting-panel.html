@@ -42,6 +42,12 @@ section,section.dark{display:flex;flex-direction:row;align-items:flex-start;just
 [hidden]{display:none!important}
 p,output{overflow-y:auto;overflow-wrap:anywhere;max-height:110px}
 output{white-space:pre-wrap}
+.rail,.rail button{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.rail:active,.rail:active button{cursor:grabbing}
+.grip{flex:none;width:100%;height:12px;color:var(--mute);background:radial-gradient(circle,currentColor 1px,transparent 1.4px) center top/5px 6px;clip-path:inset(1px 10px round 2px)}
+aside{width:308px;flex:none;background:var(--paper);box-shadow:var(--shadow),inset 0 0 0 1px var(--edge);border-radius:14px;padding:12px 16px}
+#hint{line-height:19px;color:var(--ink)}
+aside button{width:auto;padding:0 10px;margin:6px 0 0 -10px;color:var(--accent)}
 </style>
 <svg style="position:absolute;width:0;height:0"><defs>
 <filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .165 0 0 0 0 .27 0 0 0 0 .81 -1.3 0 0 1.18 0"/></filter>
@@ -56,8 +62,10 @@ output{white-space:pre-wrap}
 </form>
 <footer><button></button><button>Stop</button></footer>
 </div>
+<aside hidden><div id="hint" role="status"></div><button id="open">Open Context</button></aside>
 <div class="rail">
-<button id="mark"><img alt="Context" src="data:image/png;base64,CONTEXT_MARK"></button>
+<button id="mark"><img draggable="false" alt="Context" src="data:image/png;base64,CONTEXT_MARK"></button>
+<div class="grip" title="Drag to move"></div>
 <button id="action"></button>
 </div>
 </section>
@@ -68,24 +76,63 @@ const icon=n=>'<svg viewBox="0 0 100 100">'+icons[n]+'</svg>'
 const wave='<div class=wave>'+[7,14,20,11,6].map((h,i)=>'<i style="height:'+h+'px;animation-delay:-'+i*.31+'s"></i>').join('')+'</div>'
 const el = sel => document.querySelector(sel)
 const tray = el('.tray'), input = el('input'), action = el('#action'), mark = el('#mark')
+const rail = el('.rail'), help = el('aside')
+let pointer, moved = false
+rail.onpointerdown = e => {
+  if (e.button !== 0) return
+  moved = false
+  pointer = {id:e.pointerId,x:e.screenX,y:e.screenY}
+  e.target.setPointerCapture(e.pointerId)
+}
+rail.onpointermove = e => {
+  if (!pointer || pointer.id !== e.pointerId) return
+  const dx = e.screenX-pointer.x, dy = e.screenY-pointer.y
+  if (!moved && Math.hypot(dx,dy) < 5) return
+  moved = true
+  post({drag:'move',dx,dy})
+}
+rail.onpointerup = rail.onpointercancel = rail.onlostpointercapture = e => {
+  if (pointer?.id !== e.pointerId) return
+  if (moved) post({drag:'end'})
+  pointer = null
+}
+rail.addEventListener('click', e => {
+  if (moved && e.detail) { e.preventDefault(); e.stopImmediatePropagation() }
+}, true)
 let current, expanded = false, sent = false
 function post(detail) {
   if (current) window.webkit.messageHandlers.panel.postMessage({key:current.key,id:current.id,...detail})
 }
 function resize() {
-  post({height:expanded ? Math.ceil(tray.getBoundingClientRect().height) : 80})
+  const card = expanded ? tray : help
+  post({height:card.hidden ? 80 : Math.max(81, Math.ceil(card.getBoundingClientRect().height))})
 }
 function toggle() {
+  help.hidden = true
   expanded = !expanded
   tray.hidden = !expanded
   if (!expanded) input.blur()
   resize()
 }
 function clearPanel() {
-  current = null
+  current = pointer = null
+  help.hidden = true
   expanded = sent = false
   tray.hidden = true
   input.value = el('output').textContent = el('bdi').textContent = el('span').textContent = ''
+}
+function explain(state) {
+  const settings = state.denied || state.limited
+  el('#hint').textContent = state.limited === 'system'
+    ? 'Only your microphone is recording. Allow Context in Privacy & Security → Screen & System Audio Recording for call audio.'
+    : state.limited === 'mic'
+    ? 'Only call audio is recording. Allow Context to use your microphone in Privacy & Security.'
+    : state.denied
+    ? 'Recording hasn’t started. Allow Context to use your microphone in Privacy & Security, then try again.'
+    : 'Recording hasn’t started. Check Context for a permission request.'
+  el('#open').textContent = settings ? 'Open System Settings' : 'Open Context'
+  help.hidden = false
+  resize()
 }
 function render(state) {
   if (current?.key !== state.key) clearPanel()
@@ -102,7 +149,11 @@ function render(state) {
     el('footer button').innerHTML = control + label
     el('strong').textContent = state.paused ? 'Paused' : 'Live transcript'
   }
-  if (!state.id) return
+  if (!state.id) {
+    if (!help.hidden) explain(state)
+    return
+  }
+  if (changed && state.limited && !expanded && !state.paused) explain(state)
   el('time').textContent = state.time
   el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
   el('span').textContent = state.interim
@@ -116,7 +167,12 @@ el('.line button').innerHTML = icon('close')
 el('footer button:last-child').innerHTML = icon('stop')+'Stop'
 el('.line button').onclick = toggle
 mark.onclick = () => current.id ? toggle() : post({action:'dismiss'})
-action.onclick = el('footer button').onclick = () => post({action:!current.id?'start':current.paused?'resume':'pause'})
+el('#open').onclick = () => post({action:current.limited || current.denied ? 'settings':'open'})
+action.onclick = el('footer button').onclick = () => {
+  if (current.id) return post({action:current.paused?'resume':'pause'})
+  explain(current)
+  if (!current.denied) post({action:'start'})
+}
 el('footer button:last-child').onclick = () => post({action:'stop'})
 el('form').onsubmit = event => {
   event.preventDefault()
@@ -131,5 +187,6 @@ document.onkeydown = e => {
   }
 }
 new ResizeObserver(resize).observe(tray)
+new ResizeObserver(resize).observe(help)
 </script>
 </html>

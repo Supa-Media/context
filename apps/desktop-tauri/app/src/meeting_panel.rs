@@ -21,6 +21,19 @@ struct Frame {
     action: Value,
 }
 
+// A successful start may have opened only one of the two requested inputs.
+static LIMITED: Mutex<Option<(String, &'static str)>> = Mutex::new(None);
+
+pub fn opened(id: &str, inputs: &Value) {
+    *LIMITED.lock().unwrap() = if inputs["mic"] == false {
+        Some((id.to_owned(), "mic"))
+    } else if inputs["systemAudio"] == false {
+        Some((id.to_owned(), "system"))
+    } else {
+        None
+    };
+}
+
 static PANEL: Mutex<Option<Frame>> = Mutex::new(None);
 
 struct Start {
@@ -133,6 +146,14 @@ fn draw(shell: &Arc<Shell>) {
         if let Some(id) = f.state["capture"].as_str().filter(|s| !s.is_empty()) {
             if shell.page.owns_capture(&generation, id) && shell.recording() {
                 data["live"] = f.state.clone();
+                if let Some((_, missing)) = LIMITED
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .filter(|(session, _)| session == id)
+                {
+                    data["live"]["limited"] = json!(missing);
+                }
                 data["live"].as_object_mut().unwrap().remove("capture");
             }
         }
@@ -153,6 +174,11 @@ fn draw(shell: &Arc<Shell>) {
         parsed
     };
     let Ok(action) = parsed else { return };
+    if action["action"] == "open" {
+        drop(held);
+        window::show(shell);
+        return;
+    }
     if action["action"] == "start" && !shell.recording() {
         drop(held);
         if let Some(event) = action["event"].as_str() {
