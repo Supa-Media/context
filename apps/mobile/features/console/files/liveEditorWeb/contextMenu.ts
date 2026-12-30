@@ -194,6 +194,14 @@ export function contextMenuListener({
   return onContextMenu;
 }
 
+/** What the menu was opened on, as `editorMenuItems` asks for it. */
+export const openedOn = (at: MenuOpen) => ({
+  cellSelected: at.cell != null,
+  spelling: at.spelling ?? null,
+  spellingHint: at.spellingHint === true,
+  spellingLearns: at.spellingLearns === true,
+});
+
 /**
  * One menu id, run against the live editor.
  *

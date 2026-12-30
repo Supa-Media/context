@@ -70,7 +70,7 @@ import { showTitleNote } from "./titleLine";
 import { showPropertySlot } from "./propertySlot";
 import { showStarterAskSlot } from "./starterAskSlot";
 import { bindSharedDocument, followNote, reportedSince } from "./sharedBinding";
-import { runEditorMenuAction } from "./contextMenu";
+import { openedOn, runEditorMenuAction } from "./contextMenu";
 import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
@@ -681,11 +681,8 @@ export function LiveEditor({
             canDictate: onDictate !== undefined,
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
-            cellSelected: menuAt.cell != null,
             canHighlight: noteUxOn(),
-            spelling: menuAt.spelling ?? null,
-            spellingHint: menuAt.spellingHint === true,
-            spellingLearns: menuAt.spellingLearns === true,
+            ...openedOn(menuAt),
           })}
           anchor={menuAt}
           title="Format"
