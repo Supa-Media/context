@@ -297,12 +297,12 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
   if (action === "withdrawals") {
     if (human && !fields.seatRun && fields.ref) return connectionPreference(sql, fields);
     if (!human || fields.seatRun || !fields.as || !["on", "off"].includes(fields.as) || (fields.as === "on" && !fields.to)) return { ok: false, error: "access" };
-    return delegates(sql, chart(sql), now, { by, to: fields.as === "on" ? fields.to : null });
+    return delegates(sql, chart(sql), now, bots, { by, to: fields.as === "on" ? fields.to : null });
   }
   if (action === "reach") {
     const current = chart(sql);
     const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, ...(fields.as === "ask-policy" && s.handle ? { handle: s.handle } : {}), actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
-    return { ok: true, version: current.version ?? null, seats, links: current.links, ...(fields.as === "ask-policy" ? { delegates: delegates(sql, current, now) } : {}) };
+    return { ok: true, version: current.version ?? null, seats, links: current.links, ...(fields.as === "ask-policy" ? { delegates: delegates(sql, current, now, bots) } : {}) };
   }
   // One position, for a line sent to it (`tools/notes/mailRoleTo.js`), as the notes say now: named only to a reader who
   // may open its note, and a position that is hidden, missing or named twice is the same "none".

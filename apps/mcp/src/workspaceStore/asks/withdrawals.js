@@ -2,10 +2,23 @@ import { assistantWithPower } from "../../projects/assistantPowers.js";
 
 // Only the authenticated person's own preference. Bind to both seats and both
 // holders so changing the org chart cannot transfer consent to a replacement.
-export function delegates(sql, chart, now, change = null) {
+export function delegates(sql, chart, now, bots, change = null) {
   sql.exec("CREATE TABLE IF NOT EXISTS ws_ask_delegates (person TEXT PRIMARY KEY, seat TEXT, assistant TEXT, bot TEXT)");
   const seats = chart.seats.map(s => ({ ...s, parent: s.parent ?? null, areas: s.areas ?? [] }));
-  const current = (seat) => assistantWithPower(seats, chart.links ?? [], seat.id, "mail", now);
+  function current(seat) {
+    const links = chart.links ?? [];
+    const assigned = assistantWithPower(seats, links, seat.id, "mail", now);
+    if (assigned) return assigned;
+    // Some people still assign their EA on their person card. The mail
+    // directory checks the seat switch and bot ownership. Never use this
+    // fallback to revive an expired, revoked or conflicting chart grant.
+    if (!seat.handle || links.some(link => link.powers?.includes("mail") &&
+      seats.some(s => s.id === link.to && s.actor === seat.actor))) return null;
+    const mail = bots?.seatOf?.(seat.handle);
+    if (!mail || mail === "tex") return null;
+    const matching = seats.filter(s => s.kind === "bot" && s.actor === mail);
+    return matching.length === 1 ? matching[0] : null;
+  }
   if (change) {
     const { by, to } = change;
     if (!to) {
