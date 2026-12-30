@@ -301,8 +301,6 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     let vis = carried.vis;
     if (means === null && now === null && typeof state.pin !== "string") return { since: tip };
     if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
-    // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
-    if (trashed || under(means, TRASH)) return { since: tip, pin: means };
     // Rule 8 is judged at every move this note itself made: a target that was private then (by its move or by the
     // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
     // target's own move or a later event before this note's move can supersede its move-time visibility.
@@ -331,6 +329,13 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
           } else if (earlyRule === null && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
         }
       }
+    }
+    // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
+    // A trash pin carries; a private move-time poison still leaves the link alone (checked at the pre-trash path).
+    if (trashed || under(means, TRASH)) {
+      const held = under(means, TRASH) ? means.replace(/^\.context\/trash\/[^/]+\//, "") : means;
+      if (vis !== null && vis !== undefined && !reaches(held, vis)) return { mark: true };
+      return { since: tip, pin: means };
     }
     if (means === now) return reaches(means, vis) ? { since: tip } : { mark: true };
     if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
@@ -397,7 +402,8 @@ export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches 
       // Never point a link where its note's readers may not go (`reachableRenames`/rule 8): a target private at the
       // move stays unreachable even if its owner opens it to the team later; the link is left alone for good. A
       // target in the trash is still carried (rule 7).
-      const kept = typeof now === "string" && now !== "" && (under(now, TRASH) || reaches(now, vis));
+      const heldPath = typeof now === "string" && under(now, TRASH) ? now.replace(/^\.context\/trash\/[^/]+\//, "") : now;
+      const kept = typeof now === "string" && now !== "" && (under(now, TRASH) ? vis === null || vis === undefined || reaches(heldPath, vis) : reaches(now, vis));
       links.set(key, kept ? { since: tip, pin: now } : { mark: true });
     }
   }

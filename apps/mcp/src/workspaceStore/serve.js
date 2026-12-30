@@ -64,7 +64,7 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, refreshDirtyVis, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
+import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
@@ -552,7 +552,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
           const access = accessOfPush(store, fields, rules, before);
-          if (Object.keys(fields.rules ?? {}).length > 0) refreshDirtyVis(store.sql, rules.member?.narrowed === true);
           updateMoveVis(store.sql, beforeSeq + 1);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
@@ -690,7 +689,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rules.put": {
         const answer = rows.putRules(fields.rules, fields.audience ?? "member");
         if (answer.kept) {
-          if ((fields.audience ?? "member") === "member" && moveLogKept(store.sql)) refreshDirtyVis(store.sql, answer.narrowed === true);
           changed(store, { paths: null, rules: true });
         }
         return Response.json(answer);

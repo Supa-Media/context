@@ -231,6 +231,13 @@ export function recordRuleVis(sql, oldRules, newRules) {
     if (changedTo(effectiveVisibility(path, oldFolders, oldOverrides), effectiveVisibility(path, newFolders, newOverrides))) narrowed = true;
     put("note", path, "private", 0);
   }
+  // With no log rows, history older than the latest event per key is not needed for any pending move.
+  try {
+    if (stateOf(sql, "seq") === stateOf(sql, "base")) {
+      // full-scan-ok: keeps only the latest event per rule key; runs only when the log is empty.
+      sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)");
+    }
+  } catch { /* log state not ready */ }
   return narrowed;
 }
 
