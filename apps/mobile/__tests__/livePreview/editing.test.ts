@@ -4,7 +4,7 @@ import { forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, undo } from "@codemirror/commands";
-import { livePreview, markdownLanguage } from "../../features/console/files/livePreview";
+import { livePreview, livePreviewStyles, markdownLanguage } from "../../features/console/files/livePreview";
 import { writingKeys } from "../../features/console/files/writing/writingKeys";
 import { markdownShown } from "../../features/console/files/livePreview/symbols";
 
@@ -115,5 +115,15 @@ test.each([
   try {
     send(view, "paste", paste);
     expect(view.state.doc.toString()).toBe(expected);
+  } finally { view.destroy(); }
+});
+
+test("the editable space fits all three marker widths without a host theme", () => {
+  const view = editor("1. One", "One");
+  try {
+    const number = view.contentDOM.querySelector(".cm-lp-number");
+    expect(number?.getAttribute("style")).toContain("calc(24px - 0.239em)");
+    expect(livePreviewStyles).toContain(".cm-lp-bullet-spaced { width: calc(24px - 0.239em)");
+    expect(livePreviewStyles).toContain(".cm-lp-task-spaced { width: calc(28px - 0.239em)");
   } finally { view.destroy(); }
 });
