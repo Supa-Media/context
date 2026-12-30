@@ -128,7 +128,7 @@ function explain(state) {
     : state.limited === 'mic'
     ? 'Only call audio is recording. Allow Context to use your microphone in Privacy & Security.'
     : state.denied
-    ? 'Recording hasn’t started. Allow Context to use your microphone in Privacy & Security, then try again.'
+    ? 'Microphone access is off. Allow Context to use your microphone in Privacy & Security.'
     : 'Recording hasn’t started. Check Context for a permission request.'
   el('#open').textContent = settings ? 'Open System Settings' : 'Open Context'
   help.hidden = false
@@ -153,6 +153,7 @@ function render(state) {
     if (!help.hidden) explain(state)
     return
   }
+  if (state.paused && !help.hidden) { help.hidden = true; resize() }
   if (changed && state.limited && !expanded && !state.paused) explain(state)
   el('time').textContent = state.time
   el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
@@ -171,7 +172,7 @@ el('#open').onclick = () => post({action:current.limited || current.denied ? 'se
 action.onclick = el('footer button').onclick = () => {
   if (current.id) return post({action:current.paused?'resume':'pause'})
   explain(current)
-  if (!current.denied) post({action:'start'})
+  post({action:'start'})
 }
 el('footer button:last-child').onclick = () => post({action:'stop'})
 el('form').onsubmit = event => {

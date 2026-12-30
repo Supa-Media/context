@@ -71,3 +71,16 @@ test("missing call audio offers settings while the live transcript stays accessi
   assert.ok(get("aside").hidden);
   assert.equal(get("bdi").textContent, "Hello");
 });
+
+test("denied mic still forwards a scheduled join and pausing clears the input notice", () => {
+  const { get, events, render } = widget();
+  render({ key: "scheduled", id: "", denied: true });
+  get("#action").onclick();
+  assert.equal(events.at(-1).action, "start");
+  assert.match(get("#hint").textContent, /microphone/i);
+  const live = { key: "live:a", id: "a", limited: "mic", paused: false };
+  render(live);
+  assert.equal(get("aside").hidden, false);
+  render({ ...live, paused: true });
+  assert.ok(get("aside").hidden);
+});

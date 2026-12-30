@@ -82,6 +82,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
+        dragOrigin = nil
         lastFrame = ""
         webView.loadHTMLString(panelHTML, baseURL: nil)
     }

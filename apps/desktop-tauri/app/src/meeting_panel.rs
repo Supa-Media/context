@@ -24,10 +24,10 @@ struct Frame {
 // A successful start may have opened only one of the two requested inputs.
 static LIMITED: Mutex<Option<(String, &'static str)>> = Mutex::new(None);
 
-pub fn opened(id: &str, inputs: &Value) {
-    *LIMITED.lock().unwrap() = if inputs["mic"] == false {
+pub fn opened(id: &str, (mic, system): (bool, bool), inputs: &Value) {
+    *LIMITED.lock().unwrap() = if mic && inputs["mic"] == false {
         Some((id.to_owned(), "mic"))
-    } else if inputs["systemAudio"] == false {
+    } else if system && inputs["systemAudio"] == false {
         Some((id.to_owned(), "system"))
     } else {
         None
