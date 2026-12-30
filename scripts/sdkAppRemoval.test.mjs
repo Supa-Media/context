@@ -30,7 +30,10 @@ export function needsApp(file, source, app) {
     return ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]
       .some(kind => Object.keys(manifest[kind] ?? {}).some(name => namesApp(file, name, app)));
   }
-  return ts.preProcessFile(source, true, true).importedFiles.some(({ fileName }) => namesApp(file, fileName, app));
+  const names = ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName);
+  // TypeScript's scan leaves these two calls out.
+  for (const [, name] of source.matchAll(/\b(?:jest\.\w+|require\.resolve)\(\s*["'`]([^"'`]+)/g)) names.push(name);
+  return names.some(name => namesApp(file, name, app));
 }
 
 function filesNeeding(app) {
@@ -114,6 +117,7 @@ test("each way of needing an app is found", () => {
     'import { x } from "@context/projects";', 'export * from "@context/projects/manifest";',
     'const x = require("../../../packages/projects/save.js");', 'await import("../../../packages/projects/save.js");',
     'type A = import("@context/projects").ProjectDiagnosis;',
+    'jest.mock("@context/projects");', 'require.resolve("@context/projects/manifest")',
   ]) assert.ok(needsApp(file, code, "projects"), code);
   for (const code of ['import { x } from "./projects/lifecycle";', '// from "@context/projects"', 'import x from "@context/projects-other";']) {
     assert.ok(!needsApp(file, code, "projects"), code);
