@@ -271,3 +271,49 @@ test("a visitor can retry the held final slice without touching signed-in storag
   expect(heard).toEqual(["retry"]);
   expect(spooledAudioCounts(visitor)[id]).toBeUndefined();
 });
+
+test("desktop streams intensity and replaceable speech only for the active take", async () => {
+  const host = shell();
+  Object.defineProperty(globalThis, "desktop", { configurable: true, value: Object.freeze({
+    ...host.bridge, recordingPreview: async () => ({ mic: "hello", system: "" }),
+  }) });
+  const levels: number[] = [], words: string[] = [];
+  const service = await createRecordings({ ...scope, onIntensity: sample => levels.push(sample.mic ?? 0) });
+  const take = await service.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+  take.subscribe(event => { if (event.type === "partial") words.push(event.text); });
+  host.emitLevel({ mic: 0.75, systemAudio: 0 });
+  await advance(500);
+  expect(levels).toEqual([0.75]);
+  expect(words).toEqual(["hello"]);
+  await take.pause();
+  host.emitLevel({ mic: 1, systemAudio: 0 });
+  await advance(500);
+  expect(words.at(-1)).toBe("");
+  expect(levels.at(-1)).toBe(0);
+  await take.stop();
+  host.emitLevel({ mic: 1, systemAudio: 0 });
+  expect(levels.at(-1)).toBe(0);
+});
+
+test("a broken level consumer cannot prevent closing the mic", async () => {
+  const host = shell();
+  const sdk = await createRecordings({ ...scope, onLevel() { throw Error("bad meter"); } });
+  const take = await sdk.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+  host.emitLevel({ mic: 1, systemAudio: 0 });
+  expect((await take.stop()).capture).toBe("stopped");
+});
+
+test("a loud remote participant never relabels a native mic transcript", async () => {
+  const host = shell();
+  const recorder = await createRecorderFor("work");
+  const sources: string[] = [];
+  recorder.onSegment(row => sources.push(row.channel));
+  await recorder.start({ sessionId: id, systemAudio: true, persistTranscript: async () => {} });
+  for (let i = 0; i < 5; i++) {
+    host.emitLevel({ mic: 0.1, systemAudio: 1 });
+    await advance(100);
+  }
+  host.emitSegment({ id: id + "-mic-0-s000", startMs: 0, endMs: 500, channel: "mic", text: "hello", speaker: null, confidence: null });
+  await recorder.stop();
+  expect(sources).toEqual(["mic"]);
+});

@@ -18,6 +18,9 @@ impl Courier {
             let index = m.sent.get(&frame.channel).copied().unwrap_or(0);
             (Piece::of(session, index, &frame), m.about.clone())
         };
+        if about.local && about.page {
+            self.preview(session, &frame);
+        }
         if let Err(error) = self.shared.spool.checkpoint(&piece, &frame.data, &about) {
             log::warn!("meeting_checkpoint_failed {error}");
             let first = self.shared.meeting(session, |m| {

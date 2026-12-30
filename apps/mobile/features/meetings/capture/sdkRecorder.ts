@@ -84,8 +84,8 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
           const id = chunk && index !== null
             ? row.engine === "cloud" ? `${chunk}-${index}` : segmentIdFor(chunk, index)
             : row.id;
-          const channel = talk.channelFor(row.startMs, row.endMs) ??
-            (row.source === "microphone" ? "mic" : row.source);
+          const channel = row.source === "mixed" ? talk.channelFor(row.startMs, row.endMs) ?? "mixed"
+            : row.source === "microphone" ? "mic" : row.source;
           for (const emit of segments) emit({
             id, startMs: row.startMs, endMs: row.endMs, channel, text: row.text,
             confidence: row.confidence ?? null, speaker: row.speaker ?? null,
@@ -201,7 +201,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
         report({ recoverable: true, message: event.reason === "storage" ? TAB_ONLY : NO_TRANSCRIBER });
       });
     },
-    async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; } },
+    async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; publishPreview(take.id, ""); } },
     async resume() { if (take && state === "paused") { await take.resume(); state = "recording"; } },
     async stop() {
       if (opening) {

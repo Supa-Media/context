@@ -17,6 +17,11 @@ final class DraftSpeech {
   private var text = ""
   private var seen = ProcessInfo.processInfo.systemUptime
   private var audioSession = false
+  #if os(macOS)
+  private var samples: DraftSamples?
+  private var refining = false
+  private var appleEnd: String?
+  #endif
 
   private init(_ id: String) { self.id = id }
 
@@ -46,6 +51,9 @@ final class DraftSpeech {
       run.stopping = true
       if run.state == "opening" { run.state = "final" }
       run.closeInput()
+      #if os(macOS)
+      if run.state == "listening" { run.refine() }
+      #endif
     }
     let result = reply(run.state, run.text)
     if run.state != "opening" && run.state != "listening" { run.release() }
@@ -101,8 +109,15 @@ final class DraftSpeech {
       request.requiresOnDeviceRecognition = true
       request.shouldReportPartialResults = true
       request.taskHint = .dictation
+      #if os(macOS)
+      let audio = Voice.status > 0 ? DraftSamples() : nil
+      samples = audio
+      #endif
       input.installTap(onBus: 0, bufferSize: 1024, format: format) { [request] buffer, _ in
         request.append(buffer)
+        #if os(macOS)
+        audio?.append(buffer)
+        #endif
       }
       tapping = true
       task = speech.recognitionTask(with: request) { [weak self] result, error in
@@ -113,7 +128,16 @@ final class DraftSpeech {
           else if let problem = error as NSError? {
             self.state = problem.domain == "kAFAssistantErrorDomain" && problem.code == 1110 && self.text.isEmpty ? "final" : "unreachable"
           }
-          if self.state != "listening" { self.closeInput() }
+          if self.state != "listening" {
+            self.closeInput()
+            #if os(macOS)
+            self.refine()
+            if self.refining {
+              self.appleEnd = self.state
+              self.state = "listening"
+            }
+            #endif
+          }
         }
       }
       try engine.start()
@@ -123,6 +147,26 @@ final class DraftSpeech {
       closeInput()
     }
   }
+
+  #if os(macOS)
+  private func refine() {
+    guard let audio = samples else { return }
+    samples = nil
+    refining = true
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = audio.finalText()
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self, Self.active === self else { return }
+        self.refining = false
+        if let text = result, !text.isEmpty {
+          self.text = text
+          self.state = "final"
+        } else if let end = self.appleEnd { self.state = end }
+        // Otherwise Apple is still finishing. Its final callback owns completion.
+      }
+    }
+  }
+  #endif
 
   private func closeInput() {
     if tapping {
