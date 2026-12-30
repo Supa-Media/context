@@ -152,7 +152,7 @@ test("a write never retries on grant failures, stale versions, or lost acknowled
     markdown: "unsaved",
   } as const;
   for (const [status, kind] of [
-    [401, "denied"],
+    [401, "reauth"],
     [403, "denied"],
     [409, "conflict"],
     [503, "uncertain"],
@@ -164,4 +164,25 @@ test("a write never retries on grant failures, stale versions, or lost acknowled
     });
     expect(send).toHaveBeenCalledTimes(1);
   }
+});
+
+test("definitive mint refusals end access, including a failed grant refresh", async () => {
+  for (const code of ["WORKSPACE_NOT_FOUND", "NO_SCOPES_GRANTED"]) {
+    const refused = async (): Promise<string> => { throw { data: { code } }; };
+    const noGrant = deviceSource(endpoint, "workspace", refused, async () => response({}, 503));
+    expect(await noGrant.list(signal)).toEqual({ kind: "denied" });
+    const expired = deviceSource(endpoint, "workspace", async (refresh) => refresh ? refused() : "old", async () => response({}, 401));
+    expect(await expired.read("share", { op: "read", id: "file" }, signal)).toEqual({ kind: "denied" });
+  }
+});
+
+test("an expired write token is replaced on the next read rather than resubmitting the edit", async () => {
+  const calls: [string, string | null][] = [];
+  const source = request(async (url, init) => {
+    calls.push([String(url).split("/").pop()!, new Headers(init?.headers).get("authorization")]);
+    return calls.length === 1 ? response({}, 401) : response({ result: { node: note, markdown: "remote" } });
+  });
+  expect(await source.write("share", { op: "save", id: note.id, expected: 1, markdown: "draft" }, signal)).toEqual({ kind: "reauth" });
+  expect(await source.read("share", { op: "read", id: note.id }, signal)).toMatchObject({ kind: "note", markdown: "remote" });
+  expect(calls).toEqual([["write", "Bearer first"], ["read", "Bearer second"]]);
 });

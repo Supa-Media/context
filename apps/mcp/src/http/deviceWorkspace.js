@@ -25,6 +25,10 @@ const reply = (value, status = 200) => json(value, status, { "Cache-Control": "n
 const forbidden = () => reply({ error: "forbidden" }, 403);
 const offline = () => reply({ error: "offline" }, 503);
 const invalid = () => reply({ error: "invalid_request" }, 400);
+function membershipClock(value) {
+  const stamp = Number(value);
+  return Number.isSafeInteger(stamp) && stamp >= 0 && String(stamp) === value ? stamp : null;
+}
 
 async function readBody(request) {
   const stream = request.body?.getReader();
@@ -120,10 +124,13 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     const reader = request.headers.get("x-reader-id");
     const share = request.headers.get("x-share-id");
     if (![machine, reader, share].every(validId) || actor === reader) return invalid();
+    const ownerAt = membershipClock(request.headers.get("x-device-owner-at"));
+    const readerAt = membershipClock(request.headers.get("x-device-reader-at"));
+    if (ownerAt === null || readerAt === null) return forbidden();
     const deadline = Math.min(Date.now() + LEASE_MS, expiresAt);
     const editable = request.headers.get("x-device-access") === "edit";
     const allowMcp = request.headers.get("x-device-mcp") === "allow";
-    return await forward(env, { workspace, actor, reader, machine, share, deadline, grantId, editable, mcp: allowMcp }, "socket");
+    return await forward(env, { workspace, actor, reader, machine, share, deadline, grantId, ownerAt, readerAt, editable, mcp: allowMcp }, "socket");
   } catch {
     return offline();
   }

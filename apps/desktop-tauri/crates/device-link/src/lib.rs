@@ -18,6 +18,8 @@ mod wire;
 
 #[derive(Deserialize, Serialize)]
 struct Reader {
+    #[serde(rename = "readerAt")]
+    reader_at: u64,
     #[serde(default)]
     editable: bool,
     id: String,
@@ -25,6 +27,8 @@ struct Reader {
 }
 #[derive(Deserialize, Serialize)]
 struct Team {
+    #[serde(rename = "ownerAt")]
+    owner_at: u64,
     id: String,
     name: String,
     readers: Vec<Reader>,
@@ -97,20 +101,30 @@ impl Drop for Active {
 #[derive(Default)]
 pub struct Shares(
     Mutex<HashMap<String, Active>>,
-    Mutex<Option<(Owner, Audience)>>,
+    Mutex<Option<(Owner, Arc<Audience>)>>,
+    std::sync::atomic::AtomicU64,
 );
 impl Shares {
     pub async fn audience(&self, tokens: &dyn TokenSource) -> Result<Value, u16> {
+        let window = self.2.load(std::sync::atomic::Ordering::Acquire);
         let (owner, teams) = choices(tokens).await?;
         let result = json!(teams);
-        *self.1.lock().unwrap() = Some((owner, teams));
+        let mut cache = self.1.lock().unwrap();
+        if self.2.load(std::sync::atomic::Ordering::Acquire) != window {
+            return Err(403);
+        }
+        *cache = Some((owner, Arc::new(teams)));
         Ok(result)
     }
     pub fn stop(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        let mut active = self.0.lock().unwrap();
+        self.1.lock().unwrap().take();
+        active.remove(id);
     }
     pub fn clear(&self) {
-        self.0.lock().unwrap().clear();
+        let mut active = self.0.lock().unwrap();
+        self.2.fetch_add(1, std::sync::atomic::Ordering::Release);
+        active.clear();
         self.1.lock().unwrap().take();
     }
     pub fn retain_owner(&self, current: Option<Owner>) {
@@ -147,7 +161,7 @@ impl Shares {
             editable,
             mcp,
         } = selection;
-        let name = {
+        let (name, owner_at, reader_at, approval) = {
             let cache = self.1.lock().unwrap();
             let (_, teams) = cache
                 .as_ref()
@@ -162,7 +176,12 @@ impl Shares {
             if editable && !person.editable {
                 return Err(403);
             }
-            format!("{} in {}", person.name, team.name)
+            (
+                format!("{} in {}", person.name, team.name),
+                team.owner_at,
+                person.reader_at,
+                teams.clone(),
+            )
         };
         let choice = json!({"workspace":workspace,"reader":reader,"roots":roots,"name":name,"editable":editable,"mcp":mcp});
         let machine = Uuid::new_v4().to_string();
@@ -176,6 +195,18 @@ impl Shares {
         let grant = consent.approve(&reader).ok_or(400u16)?;
         let status = Arc::new(Mutex::new("connecting"));
         let mut active = self.0.lock().unwrap();
+        // Opening the engine can block behind a local save. Check the original
+        // audience again under the registration lock that clear/stop also hold.
+        if !self
+            .1
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(_, current)| Arc::ptr_eq(current, &approval))
+            || tokens.owner().as_ref() != Some(&owner)
+        {
+            return Err(403);
+        }
         if active.get(&id).is_some_and(|s| !s.task.is_finished()) {
             return Err(409);
         }
@@ -186,6 +217,8 @@ impl Shares {
             workspace,
             reader,
             share,
+            owner_at,
+            reader_at,
             editable,
             mcp,
             grant,
@@ -216,6 +249,8 @@ struct Link {
     workspace: String,
     reader: String,
     share: String,
+    owner_at: u64,
+    reader_at: u64,
     editable: bool,
     mcp: bool,
     grant: String,
@@ -230,6 +265,8 @@ impl Link {
             reader: &self.reader,
             machine: &self.machine,
             share: &self.share,
+            owner_at: self.owner_at,
+            reader_at: self.reader_at,
             editable: self.editable,
             mcp: self.mcp,
         }

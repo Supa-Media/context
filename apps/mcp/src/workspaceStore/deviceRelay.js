@@ -19,6 +19,7 @@ const size = (text) => encoder.encode(text).length;
 
 export const validId = (value) => typeof value === "string" && /^[a-z0-9_-]{1,64}$/i.test(value);
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const validClock = (value) => Number.isSafeInteger(value) && value >= 0;
 const nodeId = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
 export function validCommand(command, operation = "read") {
   if (!record(command) || size(JSON.stringify(command)) > 65536) return false;
@@ -109,14 +110,16 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
   }
 
   async function accept(route) {
-    const { actor, reader, machine, share, grantId, deadline } = route;
+    const { actor, reader, machine, share, grantId, deadline, ownerAt, readerAt } = route;
     if (![reader, machine, share].every(validId) || actor === reader || !Number.isFinite(deadline)) return invalid();
     if (!owner(actor) || !members.member(reader) || !(await liveGrant(route))) return refused();
     const editable = route.editable === true;
     const mcp = route.mcp === true;
     if (editable && !editor(reader)) return refused();
-    const invited = members.member(reader);
-    if (!owner(actor) || !Number.isFinite(members.member(actor)?.at) || !Number.isFinite(invited?.at) || deadline <= now()) return refused();
+    // Check the original selection after the grant lookup and before replacing
+    // any live socket. A reconnect cannot adopt a new membership silently.
+    if (!owner(actor) || !validClock(ownerAt) || !validClock(readerAt) || deadline <= now() ||
+        members.member(actor)?.at !== ownerAt || members.member(reader)?.at !== readerAt) return refused();
     for (const ws of open()) {
       if (!current(ws)) continue;
       const held = facts(ws);
@@ -130,7 +133,7 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     state.acceptWebSocket(server, [TAG]);
     server.serializeAttachment({
       editable, mcp, tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
-      ownerAt: members.member(actor).at, readerAt: invited.at, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
+      ownerAt, readerAt, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
     });
     server.send(JSON.stringify({ type: "ready", share, editable, mcp }));
     return deps.upgraded?.(pair[0]) ?? new Response(null, { status: 101, webSocket: pair[0] });
@@ -141,14 +144,16 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     const { rows } = members.list("members", { limit: 200 });
     const people = rows.filter((row) => row.userId !== actor).map(({ userId, personalWorkspaceId }) => ({ userId, personalWorkspaceId }));
     const profiles = await profilesFor(people);
-    if (!owner(actor)) return refused();
+    const ownerAt = members.member(actor)?.at;
+    if (!owner(actor) || !validClock(ownerAt)) return refused();
     const readers = [];
     for (const { userId } of people) {
       const handle = profiles.get(userId)?.handle;
-      if (!handle || !members.member(userId)) continue;
-      readers.push({ id: userId, editable: editor(userId), name: "@" + handle.replace(/^@/, "") });
+      const readerAt = members.member(userId)?.at;
+      if (!handle || !validClock(readerAt)) continue;
+      readers.push({ id: userId, readerAt, editable: editor(userId), name: "@" + handle.replace(/^@/, "") });
     }
-    return result({ id: workspace, name: "@" + members.getMeta("identity").slug, readers });
+    return result({ id: workspace, ownerAt, name: "@" + members.getMeta("identity").slug, readers });
   }
 
   function ask(ws, held, command, type) {

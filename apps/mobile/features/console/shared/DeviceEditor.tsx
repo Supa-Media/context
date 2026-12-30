@@ -89,11 +89,33 @@ export function DeviceEditor({ source, shareId, base, latest, visible, recheck, 
     setBusy(false);
     if (answer.kind === "written" || answer.kind === "denied" || answer.kind === "missing") return finish(answer);
     setProblem(answer.kind);
-    if (answer.kind === "uncertain" || answer.kind === "conflict" || answer.kind === "offline") recheck();
+    if (answer.kind === "reauth" || answer.kind === "uncertain" || answer.kind === "conflict" || answer.kind === "offline") recheck();
   };
   if (!visible) return null;
   if (!latest) return <FlowPage title="Checking access…"><FlowNote>Connecting to the computer…</FlowNote></FlowPage>;
-  if (choosing && online) {
+  // A sleeping host and a withdrawn share can both return 503. Keep the
+  // unsent draft in memory but expose no content until access is proven.
+  if (!online) {
+    return (
+      <FlowPage title="Can’t verify access">
+        <FlowNote>Check your connection and make sure the computer is still sharing. Keep this page open to keep your draft.</FlowNote>
+        <FlowFoot>
+          {discard ? (
+            <>
+              <FlowButton label="Keep draft" onPress={() => setDiscard(false)} />
+              <FlowButton label="Discard changes" tone="danger" onPress={() => finish()} />
+            </>
+          ) : (
+            <>
+              <FlowButton label="Back" disabled={busy} onPress={() => dirty ? setDiscard(true) : finish()} />
+              <FlowButton label="Check again" testID="device-recheck" onPress={recheck} disabled={busy} />
+            </>
+          )}
+        </FlowFoot>
+      </FlowPage>
+    );
+  }
+  if (choosing) {
     return (
       <Destination
         source={source}
@@ -136,14 +158,9 @@ export function DeviceEditor({ source, shareId, base, latest, visible, recheck, 
         />
       ) : null}
       {problem === "uncertain" ? <FlowNote tone="warn">The computer didn’t confirm the change. Check what’s saved before trying again.</FlowNote> : null}
+      {problem === "reauth" && !changed ? <FlowNote>Access renewed. Review your changes and save again.</FlowNote> : null}
       {problem === "failed" ? <FlowNote tone="warn">Couldn’t save. Check the name and size, then try again.</FlowNote> : null}
       {problem === "conflict" && !changed && online ? <FlowNote tone="warn">Couldn’t save. Check the name and the latest version.</FlowNote> : null}
-      {latest && !online ? (
-        <>
-          <FlowNote tone="warn">Can’t reach the computer. Keep this page open to keep your draft.</FlowNote>
-          <FlowButton label="Check again" onPress={recheck} disabled={busy} />
-        </>
-      ) : null}
       {changed && live ? (
         <>
           <FlowNote tone="warn">This note changed. Copy any edits you want to keep before going back.</FlowNote>

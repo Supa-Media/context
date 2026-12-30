@@ -165,6 +165,10 @@ test("a lost reply does not queue or repeat a write", async () => {
   mockRead.mockResolvedValue({ kind: "offline" });
   await press("device-submit");
   await act(async () => jest.advanceTimersByTimeAsync(20000));
+  expect(container.querySelector("textarea")).toBeNull();
+  expect(container.textContent).not.toContain("Plan.md");
+  mockRead.mockResolvedValue(loaded);
+  await press("device-recheck");
   expect(container.querySelector("textarea")?.value).toBe("My draft");
   expect(mockWrite).toHaveBeenCalledTimes(1);
 });
@@ -197,4 +201,29 @@ test("deletion requires confirmation and the original version", async () => {
   await press("device-submit");
   expect(mockWrite).toHaveBeenCalledWith("first", { op: "delete", id: note.id, expected: 7 }, expect.anything());
   expect(container.textContent).toContain("Deleted");
+});
+
+test("a share that disappears while editing hides the draft and the title until an authorized read", async () => {
+  await edit();
+  mockRead.mockResolvedValue({ kind: "offline" });
+  await act(async () => jest.advanceTimersByTimeAsync(11000));
+  expect(container.querySelector("textarea")).toBeNull();
+  expect(container.textContent).not.toContain("Plan.md");
+  mockRead.mockResolvedValue({ kind: "denied" });
+  await press("device-recheck");
+  expect(container.textContent).toContain("Access ended");
+  expect(container.querySelector("textarea")).toBeNull();
+});
+
+test("token rotation hides the draft during a fresh read without replaying the write", async () => {
+  await edit();
+  let resolve!: (answer: DeviceAnswer) => void;
+  mockRead.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  mockWrite.mockResolvedValue({ kind: "reauth" });
+  await press("device-submit");
+  expect(container.querySelector("textarea")).toBeNull();
+  expect(container.textContent).not.toContain("Plan.md");
+  await act(async () => resolve(loaded));
+  expect(container.querySelector("textarea")?.value).toBe("My draft");
+  expect(mockWrite).toHaveBeenCalledTimes(1);
 });

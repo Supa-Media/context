@@ -41,6 +41,8 @@ pub struct WorkspaceRoute<'a> {
     pub reader: &'a str,
     pub machine: &'a str,
     pub share: &'a str,
+    pub owner_at: u64,
+    pub reader_at: u64,
     pub editable: bool,
     pub mcp: bool,
 }
@@ -64,7 +66,11 @@ impl Dialler {
             "{}/device-workspace/socket",
             base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
         );
+        let owner_at = route.owner_at.to_string();
+        let reader_at = route.reader_at.to_string();
         let mut headers = vec![
+            ("x-device-owner-at", owner_at.as_str()),
+            ("x-device-reader-at", reader_at.as_str()),
             ("x-workspace-id", route.workspace),
             ("x-reader-id", route.reader),
             ("x-device-id", route.machine),

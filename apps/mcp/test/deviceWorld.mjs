@@ -53,7 +53,7 @@ export function deviceWorld(deps = {}) {
       method: host ? "GET" : "POST",
       headers: {
         Authorization: "Bearer cat_mac_" + "0".repeat(32),
-        ...(operation === "socket" ? { Upgrade: "websocket", "x-device-id": "mac", "x-share-id": "share", "x-reader-id": "reader", "x-workspace-id": "ws_team" } : {}),
+        ...(operation === "socket" ? { Upgrade: "websocket", "x-device-owner-at": "1", "x-device-reader-at": "1", "x-device-id": "mac", "x-share-id": "share", "x-reader-id": "reader", "x-workspace-id": "ws_team" } : {}),
         ...headers,
       },
       body: host ? undefined : rpc ? JSON.stringify(body) : JSON.stringify({ workspaceId: "ws_team", shareId: "share", command: { op: "list" }, ...body }),

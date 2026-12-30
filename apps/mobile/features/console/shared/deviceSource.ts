@@ -1,3 +1,5 @@
+import { isDefinitiveGrantRefusal } from "../../agent/grantRefusal.ts";
+
 /**
  * One workspace per console grant. The signed-in gateway resolves the reader
  * from that grant; the client never sends an actor, a device path or a job.
@@ -29,7 +31,7 @@ export type DeviceAnswer =
   | { kind: "entries"; entries: Entry[] }
   | { kind: "note"; entry: Entry; markdown: string }
   | { kind: "written"; entry?: Entry }
-  | { kind: "uncertain" | "conflict" }
+  | { kind: "uncertain" | "conflict" | "reauth" }
   | { kind: "offline" | "denied" | "failed" | "missing" };
 
 const failed = { kind: "failed" } as const;
@@ -97,6 +99,8 @@ export function deviceSource(
   token: (refresh: false | { rejected: string }) => Promise<string>,
   send: typeof fetch = globalThis.fetch,
 ) {
+  // A 401 may be a normal token rotation. Refresh on the next read only.
+  let rejected: string | undefined;
   type Target = { route: "read"; shareId: string; command: DeviceCommand } | { route: "write"; shareId: string; command: DeviceChange };
   async function ask(signal: AbortSignal, target?: Target): Promise<DeviceAnswer> {
     if (signal.aborted || !id(workspaceId) || (target && !id(target.shareId))) return failed;
@@ -119,10 +123,16 @@ export function deviceSource(
           body: JSON.stringify({ workspaceId, shareId: target?.shareId, command: target?.command }),
           signal,
         });
-      const access = await token(false);
+      const refresh = !write && rejected ? { rejected } : false;
+      const access = await token(refresh);
+      if (refresh && refresh.rejected === rejected) rejected = undefined;
       if (signal.aborted) return failed;
       sent = true;
       let reply = await post(access);
+      if (write && reply.status === 401 && !signal.aborted) {
+        rejected = access;
+        return { kind: "reauth" };
+      }
       if (!write && reply.status === 401 && !signal.aborted) {
         const replacement = await token({ rejected: access });
         if (signal.aborted) return failed;
@@ -141,7 +151,8 @@ export function deviceSource(
       if (reply.status === 503 || reply.status === 504) return { kind: "offline" };
       if (!reply.ok || signal.aborted) return failed;
       return parse(await reply.json(), target?.command);
-    } catch {
+    } catch (error) {
+      if (isDefinitiveGrantRefusal(error)) return { kind: "denied" };
       return write && sent ? uncertain : { kind: "offline" };
     }
   }

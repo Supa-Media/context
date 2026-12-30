@@ -71,6 +71,8 @@ fn fixture(dir: &std::path::Path) -> (Engine, Link, Arc<SignedIn>) {
         workspace: "team".into(),
         reader: "reader".into(),
         share: "session".into(),
+        owner_at: 1,
+        reader_at: 1,
         editable: false,
         mcp: false,
         grant,
@@ -105,6 +107,8 @@ async fn a_live_socket_reads_only_selected_items_then_ends_on_signout() {
             assert_eq!(req.headers()["x-reader-id"], "reader");
             assert_eq!(req.headers()["x-share-id"], "session");
             assert_eq!(req.headers()["x-device-id"], "mac");
+            assert_eq!(req.headers()["x-device-owner-at"], "1");
+            assert_eq!(req.headers()["x-device-reader-at"], "1");
             Ok(res)
         })
         .await
@@ -253,4 +257,33 @@ async fn gateway_to_mac_and_back() {
         .unwrap();
     assert_eq!(final_note["markdown"], "Saved over MCP");
     assert_eq!(final_note["node"]["version"], 3);
+}
+
+#[test]
+fn closing_window_during_a_local_write_cancels_queued_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut local, _, tokens) = fixture(dir.path());
+    let rows = local
+        .execute(Role::Owner, Command::List { parent: None })
+        .unwrap();
+    let selection=serde_json::from_value(json!({"id":"example","workspace":"team","reader":"reader","roots":[rows[0]["id"]],"editable":true})).unwrap();
+    let audience: Arc<Audience> = Arc::new(serde_json::from_value(json!({"workspaces":[{"id":"team","name":"team","ownerAt":1,"readers":[{"id":"reader","readerAt":1,"name":"reader","editable":true}]}]})).unwrap());
+    let shares = Arc::new(Shares::default());
+    *shares.1.lock().unwrap() = Some((tokens.owner().unwrap(), audience.clone()));
+    let engine = Arc::new(Mutex::new(local));
+    let writer = engine.lock().unwrap();
+    let task = std::thread::spawn({
+        let shares = shares.clone();
+        let engine = engine.clone();
+        move || shares.start(tokens, engine, selection)
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&audience) < 3 {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    shares.clear();
+    drop(writer);
+    assert_eq!(task.join().unwrap(), Err(403));
+    assert_eq!(shares.status("example")["state"], "off");
 }

@@ -18,8 +18,8 @@ async function opened(opts) {
 test("audience and hosting require shared workspace ownership, private write, and trusted routing", async () => {
   const { request, people, calls, config } = deviceWorld();
   const audience = await parse(request("audience"));
-  assert.deepEqual(audience, { workspaces: [{ id: "ws_team", name: "@team", readers: [
-    { id: "reader", name: "@reader", editable: true }, { id: "other", name: "@other", editable: false },
+  assert.deepEqual(audience, { workspaces: [{ id: "ws_team", ownerAt: 1, name: "@team", readers: [
+    { id: "reader", name: "@reader", readerAt: 1, editable: true }, { id: "other", name: "@other", readerAt: 1, editable: false },
   ] }] });
   assert.equal((await request("socket", { headers: { Authorization: "" } })).status, 401);
   assert.equal((await request("socket", { slug: "team" })).status, 404);
@@ -39,7 +39,7 @@ test("audience and hosting require shared workspace ownership, private write, an
   delete people.get("reader").at;
   assert.equal((await request("socket")).status, 403);
   people.get("reader").at = 2;
-  await request("socket", { headers: { [DEVICE_HEADER]: '{"actor":"other"}' } });
+  await request("socket", { headers: { "x-device-reader-at": "2", [DEVICE_HEADER]: '{"actor":"other"}' } });
   const { name, req } = calls.at(-1);
   assert.equal(name, "workspace:ws_team");
   assert.equal(req.headers.has("authorization"), false);
@@ -88,7 +88,7 @@ test("revoking access also drops answers already in flight", async () => {
     w.relay.message(ws, JSON.stringify({ type: "result", id, status: 200, data: { result: "private" } }));
     assert.equal((await answer).status, 503);
     assert.equal(ws.code, 4403);
-    assert.equal((await w.request("socket")).status, w.people.get("reader")?.at === 2 ? 200 : 403);
+    assert.equal((await w.request("socket")).status, 403);
   }
 });
 
@@ -135,4 +135,34 @@ test("the gateway requires a bearer for every device endpoint", async () => {
     });
     assert.equal((await route(req, env, { waitUntil() {} })).status, 401, path);
   }
+});
+
+test("reconnecting after either membership changes requires a fresh selection", async () => {
+  for (const user of ["owner", "reader"]) {
+    const w = await opened();
+    const ws = w.sockets[0];
+    ws.readyState = 3;
+    w.relay.closed(ws);
+    const previous = w.people.get(user);
+    w.people.delete(user);
+    w.people.set(user, { ...previous, at: 1735504456000 });
+    assert.equal((await w.request("socket")).status, 403);
+    assert.equal(w.sockets.length, 1);
+    const [team] = (await parse(w.request("audience"))).workspaces;
+    const reader = team.readers.find((row) => row.id === "reader");
+    const headers = { "x-device-owner-at": String(team.ownerAt), "x-device-reader-at": String(reader.readerAt) };
+    assert.equal((await w.request("socket", { headers })).status, 200);
+    assert.equal((await w.request("socket")).status, 403);
+    assert.equal(w.sockets[1].readyState, 1);
+  }
+});
+
+test("malformed membership clocks never open a socket", async () => {
+  const w = deviceWorld();
+  for (const key of ["x-device-reader-at", "x-device-owner-at"]) {
+    for (const stamp of ["", "01", "1.0", "1e0", "9007199254740992", "-1"]) {
+      assert.equal((await w.request("socket", { headers: { [key]: stamp } })).status, 403);
+    }
+  }
+  assert.equal(w.sockets.length, 0);
 });
