@@ -41,8 +41,7 @@
  *
  * **That half is now built, and it is not here.** The control plane runs this
  * same `projectPass` over a store it opens itself, through `projectSearchIndex`
- * in `functions/lib/fileOps.ts` — the import { projectionReader } from "./projectionReader.js";
-import this paragraph used to propose,
+ * in `functions/lib/fileOps.ts` — the import this paragraph used to propose,
  * taken. It is scheduled when an owner turns the switch on, chains itself while
  * a pass is making progress, and an hourly `sweepStalledBackfills` cron
  * restarts any `backfilling` row nothing has written to for fifteen minutes.
@@ -98,6 +97,7 @@ import this paragraph used to propose,
  * through, which is a change to what the sync returns and not to this file.
  */
 
+import { projectionReader } from "./projectionReader.js";
 import { deleteStatements, projectNote, upsertStatements } from "./project.js";
 import { indexableText } from "../../encryption.js";
 import { D1Error, failureDetailOf } from "./client.js";
