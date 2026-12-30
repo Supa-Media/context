@@ -65,3 +65,12 @@ test("long storage names and names reserved on Windows extract under safe local 
   expect(result.entries.map(entry => entry.path)).toEqual(["a.md", "Images/image-1.png", "Images/image-2.png"]);
   expect(new TextDecoder().decode(result.entries[0].bytes)).toBe("![a](Images/image-1.png) ![[Images/image-2.png]]");
 });
+
+test("cover images and tab icons in front matter are included, without touching prose", async () => {
+  const body = '---\r\nimage: "cover.jpg"\r\nFavicon: icon.png\r\n---\r\nimage: ignore.png';
+  const result = await withNoteImages([{ path: "pages/day.md", bytes: bytes(body) }], async () => picture);
+  expect(result.entries.map(entry => entry.path)).toEqual(["pages/day.md", "Images/cover.jpg", "Images/icon.png"]);
+  expect(new TextDecoder().decode(result.entries[0].bytes)).toBe(
+    '---\r\nimage: "../Images/cover.jpg"\r\nFavicon: ../Images/icon.png\r\n---\r\nimage: ignore.png',
+  );
+});

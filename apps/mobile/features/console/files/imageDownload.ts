@@ -11,6 +11,22 @@ function localImage(target: string): string | null {
   return /^[a-z0-9][a-z0-9._-]*\.(?:png|jpe?g|gif|webp|heic|heif)$/i.test(leaf) ? leaf : null;
 }
 
+/** Bare image and favicon fields also name local files. Keep quotes and line endings intact. */
+function linksIn(text: string): Link[] {
+  const links = parseLinks(text);
+  if (!/^---\r?\n/.test(text)) return links;
+  const end = /\n---\r?$/m.exec(text);
+  if (!end) return links;
+  const fields = /^(?:image|favicon)[ \t]*:(.*)$/gim;
+  for (const match of text.slice(0, end.index).matchAll(fields)) {
+    const target = match[1].trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+    if (!target || !localImage(target)) continue;
+    const start = match.index + match[0].lastIndexOf(target);
+    links.push({ kind: "inline", embed: true, target, start, end: start + target.length });
+  }
+  return links.sort((a, b) => a.start - b.start);
+}
+
 /** Never overwrite an existing folder, even on case-insensitive disks. */
 function imagesFolder(notes: readonly ZipEntry[]): string {
   const roots = new Set(notes.map(note => zipPath(note.path).split("/")[0].toLowerCase()));
@@ -28,7 +44,7 @@ export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage
   for (const note of notes) {
     if (!isNotePath(note.path)) continue;
     const refs = [];
-    for (const link of parseLinks(decoder.decode(note.bytes))) {
+    for (const link of linksIn(decoder.decode(note.bytes))) {
       const leaf = localImage(link.target);
       if (!leaf) continue;
       refs.push({ ...link, leaf });
