@@ -255,6 +255,29 @@ describe("the exit is stated, and never mocked up", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  test("notes and images each lock immediately and cancel independently", () => {
+    const notes = new WorkspaceExport();
+    const images = new WorkspaceExport();
+    const list = jest.fn(async () => ({ bytes: new Uint8Array(), summary: "", partial: false }));
+    const download = jest.fn((_path: string, _kind: string, contents?: "images") => {
+      if (contents === "images") images.start("supa-images.zip", list, () => true);
+      else notes.start("supa.zip", list, () => true);
+    });
+    const body = storagePane({ connected: true }, base => ({
+      ...base, demo: false, files: { ...base.files, download, workspaceExport: notes, imageExport: images },
+    }));
+    for (const id of ["storage-download-all-images", "storage-download-all"]) {
+      const button = find(body, id)!;
+      act(() => { button.click(); button.click(); });
+    }
+    expect(download.mock.calls).toEqual([["", "folder", "images"], ["", "folder"]]);
+    act(() => body.querySelector<HTMLElement>('[aria-label="Cancel image download"]')!.click());
+    expect(images.snapshot()?.state).toBe("canceled");
+    expect(notes.snapshot()?.state).toBe("running");
+    act(() => notes.cancel());
+    expect(list).not.toHaveBeenCalled();
+  });
+
   test("the landing page's demo offers no download, because nothing is behind it", () => {
     const body = storagePane({ connected: true });
     const labels = [...body.querySelectorAll<HTMLElement>("[role='button'], button")].map(

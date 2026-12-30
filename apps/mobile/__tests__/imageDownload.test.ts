@@ -84,3 +84,39 @@ test("page and website pictures travel too, without changing source code", async
     "Images/a.png", "Images/b.jpg", "Images/logo.png", "Images/pic.gif", "Images/bg.webp",
   ]);
 });
+
+test("a stalled body times out while other images finish, once per unique image", async () => {
+  const notes = [{ path: "a.md", bytes: bytes("![[a.png]] ![[b.png]] ![[a.png]]") }];
+  const progress: string[] = [];
+  const stuck = new Blob(["x"], { type: "image/png" });
+  stuck.arrayBuffer = () => new Promise(() => {});
+  const result = await withNoteImages(notes, async (_, leaf) => leaf === "a.png" ? stuck : picture,
+    undefined, words => progress.push(words), 30);
+  expect(result.missed).toBe(1);
+  expect(progress).toContain("Collecting 1 of 2 images");
+  expect(progress.at(-1)).toBe("Collecting 2 of 2 images");
+  expect(new TextDecoder().decode(result.entries[0].bytes)).toBe("![[a.png]] ![[Images/b.png]] ![[a.png]]");
+});
+
+test("abort releases pending reads even when a reader ignores the signal, with bounded concurrency", async () => {
+  const notes = [{ path: "a.md", bytes: bytes(Array.from({ length: 50 }, (_, i) => "![[a" + i + ".png]]").join(" ")) }];
+  const controller = new AbortController();
+  const requests: AbortSignal[] = [];
+  const work = withNoteImages(notes, async (_, __, signal) => {
+    requests.push(signal);
+    return new Promise(() => {});
+  }, controller.signal);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  controller.abort();
+  await expect(work).rejects.toThrow();
+  expect(requests.length).toBe(4);
+  expect(requests.every(s => s.aborted)).toBe(true);
+});
+
+test("one missing logo referenced by every note has bounded fallback reads", async () => {
+  const notes = Array.from({ length: 300 }, (_, i) => ({ path: i + ".md", bytes: bytes("![[logo.png]]") }));
+  let attempts = 0;
+  const result = await withNoteImages(notes, async () => { attempts++; return null; });
+  expect(result.missed).toBe(1);
+  expect(attempts).toBe(4);
+});
