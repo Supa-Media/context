@@ -5,8 +5,7 @@
  */
 import { canSee } from "../privacy/engine.js";
 import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
-import { withLifecycleColumns } from "./lifecycleEvidence.js";
-import { projectsMissingFields } from "./lifecycleOnCreate.js";
+import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
 import { projectIdIn } from "./projectPaths.js";
 

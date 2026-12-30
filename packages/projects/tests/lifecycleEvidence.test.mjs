@@ -1,8 +1,8 @@
-// A lifecycle step moves only with its evidence (`src/projects/lifecycleEvidence.js`; Dev2, 2026-12-16).
+// A lifecycle step moves only with its evidence (`rules/lifecycleEvidence.js`; Dev2, 2026-12-16).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lifecycleEvidenceProblem, withLifecycleColumns, withLifecycleColumnText } from "../src/projects/lifecycleEvidence.js";
-import { parseSheet } from "../src/sheets/csv.js";
+import { lifecycleEvidenceProblem, withLifecycleColumns, withLifecycleColumnText } from "../rules/lifecycleEvidence.js";
+import { parseSheet } from "../../shared/src/sheetCsv.cjs";
 
 const HEAD = "id:text,step:text,state:text,by:text,at:text,link:text\n";
 const sheet = (...rows) => HEAD + rows.map((r) => r.join(",")).join("\n") + "\n";

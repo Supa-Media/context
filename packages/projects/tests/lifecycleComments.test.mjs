@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keepLifecycleComments } from "../src/projects/lifecycleMigration.js";
-import { parseSheet, serializeSheet } from "../src/sheets/csv.js";
-import comments from "../../../packages/shared/src/cellComments.cjs";
+import { keepLifecycleComments } from "../rules/lifecycleComments.js";
+import { parseSheet, serializeSheet } from "../../shared/src/sheetCsv.cjs";
+import comments from "../../shared/src/cellComments.cjs";
 
 test("migration keeps hidden discussion on the right step across reordering", () => {
   const sheet = parseSheet("id,step,link,comments:comments\na,First,one.md,\nb,Second,,\n");
