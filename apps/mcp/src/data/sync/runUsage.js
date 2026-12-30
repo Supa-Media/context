@@ -14,15 +14,18 @@
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
  * 4. **That its fourteen sheets are owners only**, by both of the workspace's renderings (member and guest): each must
- *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
+ *    be `private`, and none sealed. A core sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
- *    path is checked before anything is read, and only then is it skipped.
+ *    path is checked before anything is read, and only then is it skipped. The optional performance.csv is checked on
+ *    every run, including a missing path, but an open or unreadable path withholds only its export and write: the core
+ *    sheets still run and the run reports it as partial.
  *
  * Then it reads what happened since its last rows (`controlPlane.usageExport`), puts every account id through the
  * person MAC (`usage/person.js`), and merges each sheet by its key, as every sync does. No name, address, path or
  * word reaches a sheet: the export never carried one.
  */
 
+import { usageAppSheets, writePerformance } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -191,22 +194,7 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "weight", type: "number" },
     ],
   },
-  // The app's own vitals (Start time, Load time, Clean sessions): one row per app session per kind, by a random
-  // session id the app made at launch (`apps/convex/functions/appVitals.ts`).
-  app: {
-    file: "app.csv",
-    key: "id",
-    date: "at",
-    keepDays: 30,
-    columns: [
-      { name: "id", type: "text" },
-      { name: "at", type: "date" },
-      { name: "platform", type: "text" },
-      { name: "kind", type: "text" },
-      { name: "ms", type: "number" },
-      { name: "session", type: "text" },
-    ],
-  },
+  ...usageAppSheets,
   // Tex onboarding (`apps/convex/functions/texOnboarding.ts`, `docs/decisions/data-and-metrics/onboarding-funnel.md`):
   // one row per setup step outcome, connect moment (started, returned, finished, failed) and change in a fact Tex
   // reports. Codes and numbers only. 400 days, as sign-ups keep.
@@ -582,15 +570,22 @@ async function runUsageOnce(deps) {
       absent.add(name);
       continue;
     }
-    if (row.result) return row.result;
+    if (row.result && name !== "performance") return row.result;
     rowOf[name] = row.row;
   }
-  const present = names.filter((name) => !absent.has(name));
+  // Treat the optional performance file separately so widening that file alone cannot
+  // stop other private sheets. Its path is still checked by both renderings, even when
+  // missing; no performance request or sheet read without that check passing.
+  const requested = !absent.has("performance");
+  const performanceAllowed = (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
+  const performance = requested && !!rowOf.performance?.key && performanceAllowed;
+  const performanceIssue = !performanceAllowed || (requested && !rowOf.performance?.key);
+  const present = names.filter((name) => name !== "performance" && !absent.has(name));
 
-  // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
+  // 4. Owners only, every core sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
   try {
-    only = await ownersOnly(client, names.map((name) => pathOf[name]));
+    only = await ownersOnly(client, names.filter((name) => name !== "performance").map((name) => pathOf[name]));
   } catch {
     return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
   }
@@ -624,7 +619,7 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined];
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(performance ? [true] : [])];
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
@@ -691,7 +686,14 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
-  for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  if (performanceIssue) said.push("Performance sheet unavailable. Check its location and make it owners only.");
+  if (performance) {
+    const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
+      path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });
+    if (result.error) said.push(result.error);
+    else total += result.rows;
+  }
+  for (const name of absent) if (name !== "performance") said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };

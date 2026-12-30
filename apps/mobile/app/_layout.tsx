@@ -1,3 +1,4 @@
+import { clearReturns } from "../features/observability/timing/pagePerformance";
 import { Slot, useUnstableGlobalHref } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
@@ -181,7 +182,10 @@ function AppGround() {
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
   // later account on the same device cannot inherit the previous user's ID.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) noteNobodySignedIn();
+    if (!isLoading && !isAuthenticated) {
+      clearReturns();
+      noteNobodySignedIn();
+    }
   }, [isAuthenticated, isLoading]);
 
   return (
@@ -212,7 +216,7 @@ function AppGround() {
           the handshake and the argument for it.
         */}
         <RootShellTitleBand />
-        <View style={{ flex: 1, minHeight: 0 }}>
+        <View testID="performance-route" style={{ flex: 1, minHeight: 0 }}>
           <ErrorBoundary>
             {/*
               A customer's domain gets the site and never the route tree, so
