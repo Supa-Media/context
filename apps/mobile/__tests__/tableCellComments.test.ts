@@ -20,7 +20,7 @@ import { EditorView } from "@codemirror/view";
 import { editorExtensions } from "../features/console/files/editorSetup";
 import { addToThread, commentUi, commentableSelection, comments, commentsParsed, removeFromThread, sendComment, startComment } from "../features/console/files/comments/extension";
 import { texEditFor } from "../features/console/files/comments/tex/edit";
-import { cellRangeOf, planCommentedCellEdit } from "../features/console/files/livePreview/cellComments";
+import { cellRangeOf, planCommentedCellEdit, textForCell } from "../features/console/files/livePreview/cellComments";
 import { selectInCell } from "../features/console/files/livePreview/gridDom";
 
 const DOC = "# Script\n\n| Time | Voice |\n| --- | --- |\n| 0:08 | One's in a chat with **Claude**. |\n| 0:15 | a \\| b |\n\nafter\n";
@@ -218,7 +218,64 @@ describe("with more than one table", () => {
   });
 });
 
+describe("a cell whose table changes under it", () => {
+  const A = "| Ah | A2h |\n| --- | --- |\n| A1 | A2 |\n";
+  const B = "| Bh | B2h |\n| --- | --- |\n| B1 | B2 |\n";
+  const cases: [string, string, (doc: string) => { from: number; to: number; insert: string }][] = [
+    ["the text between goes with the first table", `top\n\n${A}\nmid\n\n${B}\nend\n`, (doc) => ({ from: doc.indexOf("| Ah"), to: doc.indexOf("| Bh"), insert: "" })],
+    ["one table is written over another", `top\n\n${A}\nend\n`, (doc) => ({ from: doc.indexOf("| Ah"), to: doc.indexOf("\nend"), insert: B })],
+    ["the cell itself is changed by somebody else", `top\n\n${A}\nend\n`, (doc) => ({ from: doc.indexOf("A1"), to: doc.indexOf("A1") + 2, insert: "B1" })],
+  ];
+  test.each(cases)("%s: the next letter adds to what is there now", (_name, doc, change) => {
+    const view = mount(doc);
+    const cell = cellOf(view, 0, 0);
+    cell.focus();
+    selectInCell(cell, 2, 2);
+    view.dispatch({ changes: change(doc) });
+    const now = cellOf(view, 0, 0);
+    expect(now.textContent).toBe("B1");
+    now.focus();
+    type(now, `${now.textContent}x`);
+    expect(view.state.doc.toString()).toMatch(/\| B1x \| (A2|B2) \|/);
+  });
+
+  test("a csv block that takes another's place is not written over either", () => {
+    const doc = `top\n\n${"```csv\nh,i\nA1,2\n```"}\n\n${"```csv\nh,i\nB1,2\n```"}\n\nend\n`;
+    const view = mount(doc);
+    const cell = cellOf(view, 0, 0);
+    cell.focus();
+    view.dispatch({ changes: { from: doc.indexOf("```csv"), to: doc.lastIndexOf("```csv"), insert: "" } });
+    expect(cellOf(view, 0, 0).textContent).toBe("B1");
+  });
+});
+
 describe("the characters", () => {
+  test("typing in the cell keeps the comment being written on it", () => {
+    const view = mount();
+    const cell = cellOf(view, 0, 1);
+    select(cell, "chat");
+    startComment(view);
+    cell.focus();
+    type(cell, `${cell.textContent}!`);
+    const { draft } = view.state.field(commentUi);
+    expect(view.state.sliceDoc(draft!.from, draft!.to)).toBe("chat");
+  });
+
+  test("backticks typed around commented words do not bring the markers on screen", () => {
+    const { view } = commented("chat");
+    const cell = cellOf(view, 0, 1);
+    cell.focus();
+    type(cell, "One's in a `chat` with **Claude**.");
+    cell.blur();
+    expect(cell.textContent).toBe("One's in a chat with Claude.");
+  });
+
+  test("Tex's words ending in a backslash stay in their cell", () => {
+    expect(textForCell("C:\\")).toBe("C:\\ ");
+    expect(textForCell("a\\\\")).toBe("a\\\\");
+  });
+
+
   test("a backslash typed last in a commented cell never reaches the next one", () => {
     const view = mount("|a|b|\n|---|---|\n|path C:|KEEP|\n");
     select(cellOf(view, 0, 0), "path");

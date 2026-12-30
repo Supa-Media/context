@@ -38,6 +38,7 @@ import {
   placeCaret,
   regionOf,
   selectInCell,
+  writeCell,
 } from "./gridDom";
 import { stopWritingTable, writingTable } from "./writingTable";
 import { isComposing } from "../../../engine/composing";
@@ -93,7 +94,7 @@ export function toggleMarkerInCell(view: EditorView, before: string, after: stri
   const next = ChangeSet.of(plan.changes, text.length).apply(Text.of(text.split("\n"))).toString();
 
   active.textContent = next;
-  dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, next));
+  writeCell(view, active, dialectOf(wrap).planCellEdit(view.state, span, next));
   selectInCell(active, plan.range.from, plan.range.to);
   return true;
 }
@@ -287,7 +288,7 @@ export function makeCellEditable(
   cell.addEventListener("input", (event) => {
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+    writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
     if (!(event as InputEvent).isComposing) remark();
   });
   cell.addEventListener("compositionend", () => remark());
@@ -315,7 +316,7 @@ export function makeCellEditable(
     }
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+    writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
   });
 
   cell.addEventListener("keydown", (event) => {
@@ -388,7 +389,7 @@ export function makeCellEditable(
       if (shift) {
         insertInCell(cell, dialectOf(wrap).lineBreak);
         const span = cellSpanNow(view, wrap, row, column);
-        if (span !== null) dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+        if (span !== null) writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
         return;
       }
       if (row + 1 <= depth() - 1 && moveTo(row + 1, column, "end")) return;

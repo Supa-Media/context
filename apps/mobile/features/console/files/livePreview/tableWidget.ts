@@ -39,6 +39,7 @@ import {
   paddingOf,
   paintCell,
   regionOf,
+  followNote,
   remarkCell,
   spanOf,
 } from "./gridDom";
@@ -215,7 +216,8 @@ export class TableGridWidget extends WidgetType {
       const cell = cellElement(dom, row, column);
       if (cell === null) return;
       if (cell === active) {
-        // Its text is the person's; what is commented on in it is not.
+        // Its text is the person's while it is their typing that changed the note; what is commented on in it is not.
+        followNote(view, dom, cell, row, column);
         remarkCell(cell, commentHighlights(view.state));
         return;
       }

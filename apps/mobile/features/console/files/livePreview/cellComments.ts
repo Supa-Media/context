@@ -8,7 +8,7 @@
  */
 
 import type { EditorState, TransactionSpec } from "@codemirror/state";
-import { commentHighlights, commentsParsed, type CommentHighlight } from "../comments/state";
+import { commentHighlights, commentUi, commentsParsed, type CommentHighlight } from "../comments/state";
 import { encodeCellInput, planCellEdit, type CellSpan } from "../tableEdit";
 
 /** The comments drawn in one table: what is highlighted, the markers that are not drawn, and a key for `eq`. */
@@ -106,13 +106,16 @@ export function cellRangeOf(state: EditorState, span: CellSpan, shown: string, f
 /**
  * One cell's text replaced by what was typed, with its comments kept on their words.
  *
- * Without a comment in the cell this is `planCellEdit`. With one, only the characters that changed are written, so
+ * Without a comment in the cell, or one being written, this is `planCellEdit`. With one, only the characters that changed are written, so
  * the markers stay where they are. Words deleted whole take their markers with them, which leaves the thread saying
  * its text was deleted, as it does anywhere else in a note.
  */
 export function planCommentedCellEdit(state: EditorState, span: CellSpan, typed: string): TransactionSpec | null {
   const markers = markersIn(state, span);
-  if (markers.length === 0) return planCellEdit(state, span, typed);
+  const draft = state.field(commentUi, false)?.draft ?? null;
+  // A comment being written has no markers yet, and a cell written whole would take its words from under it.
+  const drafting = draft !== null && draft.from >= span.from && draft.to <= span.to;
+  if (markers.length === 0 && !drafting) return planCellEdit(state, span, typed);
   if (state.readOnly) return null;
   const { text, at, start } = cellText(state, span);
   const next = encodeCellInput(typed);
@@ -158,5 +161,7 @@ export function planCommentedCellEdit(state: EditorState, span: CellSpan, typed:
 
 /** Text a model wrote, as characters that can go in a cell: a line break or a bare `|` would end the row or the cell. */
 export function textForCell(text: string): string {
-  return text.replace(/\r?\n/g, "<br>").replace(/\\[\s\S]|\|/g, (found) => (found === "|" ? "\\|" : found));
+  const cell = text.replace(/\r?\n/g, "<br>").replace(/\\[\s\S]|\|/g, (found) => (found === "|" ? "\\|" : found));
+  // A lone `\` at the end would escape the `|` that closes the cell.
+  return /(?:^|[^\\])(?:\\\\)*\\$/.test(cell) ? `${cell} ` : cell;
 }

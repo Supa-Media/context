@@ -200,7 +200,7 @@ export function cellRuns(state: EditorState, cell: SyntaxNode, comments: TableCo
         const innerTo = closing === null ? node.to : closing.from;
         stands.set(node.from, {
           to: node.to,
-          text: unescapeCell(state.doc.sliceString(innerFrom, innerTo)) as string,
+          text: unescapeCell(state.doc.sliceString(innerFrom, innerTo).replace(MARKER_RE, "")) as string,
           className: joinClasses(outer, "cm-lp-code"),
         });
         return false;

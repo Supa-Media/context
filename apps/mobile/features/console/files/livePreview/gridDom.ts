@@ -315,6 +315,36 @@ export function dispatchPlan(view: EditorView, plan: TransactionSpec | null): bo
   return true;
 }
 
+/** The cell whose own typing is being written to the note, for as long as that takes. */
+let typedIn: HTMLElement | null = null;
+
+/** `dispatchPlan` for what was typed in `cell`, whose text the redraw this causes then leaves alone. */
+export function writeCell(view: EditorView, cell: HTMLElement, plan: TransactionSpec | null): void {
+  typedIn = cell;
+  try {
+    dispatchPlan(view, plan);
+  } finally {
+    typedIn = null;
+  }
+}
+
+/**
+ * The cell being typed in, after a change that was not its own typing: somebody else's edit to it, or its table gone
+ * and the element handed to the next one. It takes the note's text, or the next letter would write the old words
+ * over whatever is there now. The caret stays as near as it can.
+ */
+export function followNote(view: EditorView, wrap: HTMLElement, cell: HTMLElement, row: number, column: number): void {
+  if (cell === typedIn) return;
+  const drawn = drawnGrids.get(wrap);
+  const span = cellSpanNow(view, wrap, row, column);
+  if (drawn === undefined || span === null) return;
+  const source = drawn.dialect.cellSource(view.state, span);
+  if ((cell.textContent ?? "").trim() === source.trim()) return;
+  const caret = cellSelection(cell);
+  paintSource(cell, source, drawn.dialect.cellHighlights?.(view.state, span) ?? []);
+  if (caret !== null) selectInCell(cell, caret.from, caret.to);
+}
+
 /**
  * Put the caret in a cell of the grid drawn for the table at `from`.
  *
