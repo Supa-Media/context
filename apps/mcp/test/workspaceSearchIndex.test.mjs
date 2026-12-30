@@ -380,3 +380,24 @@ test("a folder's own note indexed before folder names counted gets its folder's 
   assert.equal(held.split("\n")[0], "instant-pages about");
   assert.ok(!held.split("\n").slice(1).includes("about"));
 });
+
+test("a moved folder note goes by its new folder's name, never its old one", { skip }, async () => {
+  const object = await seeded();
+  const find = async (word) => paths((await object.call("ws.search", { asks: [{ ...ask(TEAM, word), match: `{title headings} : ("${word}")` }] })).body.answers[0]);
+  await note(object, 41, "plans/merger/about.md", "# Overview\n\nzinnia");
+  assert.deepEqual(await find("merger"), ["plans/merger/about.md"]);
+  await row(object, 41, "plans/launch/about.md", 20);
+  assert.deepEqual(await find("launch"), ["plans/launch/about.md"]);
+  assert.deepEqual(await find("merger"), []);
+});
+
+test("folder notes are named eight a call, until none is left", { skip }, async () => {
+  const object = await seeded();
+  const { sql } = object.store;
+  for (let n = 100; n < 120; n += 1) await note(object, n, `plans/folder-${n}/about.md`, "# Overview\n\nzinnia");
+  while ((await object.call("ws.search.build")).body.waiting > 0);
+  sql.exec(`UPDATE ${TEAM} SET headings = 'about'`);
+  sql.exec("DELETE FROM ws_search_meta WHERE name = 'folder_names'");
+  const named = async () => (await object.call("ws.search", { asks: [{ ...ask(TEAM, "folder"), match: '{title headings} : ("folder")' }] })).body.answers[0].length;
+  assert.deepEqual([await named(), await named(), await named()], [8, 16, 20]);
+});

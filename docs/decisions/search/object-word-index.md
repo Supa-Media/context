@@ -124,14 +124,17 @@ for 27. Two causes led the misses.
 
 - **`projects/instant-pages/about.md` was named "about".** Only the file's name and first heading were searched, so a
   project whose heading says something else could not be found by its name. `about.md`, `index.md` and `README.md` now go
-  by their folder's name as well (`search/noteName.js`), in the word index, the name search, the shared word scale and
-  the title evidence. A workspace's own front page has no folder and keeps its file name.
+  by their folder's name as well (`search/noteName.js`), in the object's word index, the name search, the shared word
+  scale and the title evidence. A workspace's own front page has no folder and keeps its file name. The search database
+  does not index the folder's name: it moves a note by rewriting its path alone (`d1/follow.js`), so a private folder's
+  old name would stay in a row the team can search.
 - **Bots' run notes ranked as ordinary notes.** `bots/<owner>/<bot>/helpers|sessions|reviews/` quote the names of the
   notes they worked on, so a project's name found the runs. They now take the same `logPrior` as saved chats
   (`search/priors.js`). A bot's card, rules and mail do not.
 
 Notes already indexed get their folder's name in place: each search or build looks at a few held paths
-(`nameFolderNotes`, `workspaceStore/searchIndex.js`), reads no note and leaves nothing waiting. **What a simplification
+(`nameFolderNotes`, `workspaceStore/searchIndex.js`), writes the first chunk of at most eight, reads no note and leaves
+nothing waiting. **What a simplification
 would cost:** raising `LAYOUT` instead empties every workspace's index and sends its searches to the search database until
 it is built again. **Tests:** "a folder's own note indexed before folder names counted…" (`workspaceSearchIndex.test.mjs`),
 "a folder's own note goes by its folder's name…" (`searchWordsRevamp.test.mjs`) and "a bot's runs, sessions and reviews

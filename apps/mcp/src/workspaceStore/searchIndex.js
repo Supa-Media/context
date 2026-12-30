@@ -216,7 +216,7 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
       }
       read = found.body.byteLength ?? 0;
       const content = indexableText(new TextDecoder().decode(found.body));
-      keep(want.path, projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content }));
+      keep(want.path, projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content }, { folderNames: true }));
     }
     sql.exec("INSERT INTO ws_search_held (path, row_id) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET row_id = excluded.row_id WHERE row_id IS NOT excluded.row_id", want.path, id);
     return read;
@@ -242,30 +242,30 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
 
   /**
    * Give the folder notes indexed before 2026-12-29 their folder's name (`search/noteName.js`), a few on every call and
-   * in place, so no note is read again and no search waits for a rebuild. Its place is kept in `folder_names`; "done"
-   * once every held path has been looked at.
+   * in place, so no note is read again and no search waits for a rebuild. Only a note's first chunk is written: it is
+   * the one the name search reads, and one chunk a note bounds what a search spends here however long the note is. The
+   * rest follow when the note is next edited. Its place is kept in `folder_names`; "done" once every held path has
+   * been looked at.
    */
   const nameFolderNotes = () => {
     const from = meta("folder_names") ?? "";
     if (from === "done") return;
     const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
-    let named = 0;
-    let last = from;
-    for (const path of paths) {
-      if (isFolderNote(path)) {
-        if (named === NAME_WRITES) break;
-        named += 1;
-        for (const { tbl, id } of heldChunks(path)) {
-          const was = all(sql.exec(`SELECT headings FROM ${tbl} WHERE rowid = ?`, id))[0]?.headings ?? "";
-          const lines = was.split("\n");
-          if (lines[0] === noteName(path)) continue;
-          const rest = lines[0] === fileNameOf(path) ? lines.slice(1) : lines;
-          sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [noteName(path), ...rest].filter(Boolean).join("\n"), id);
-        }
-      }
-      last = path;
+    const folderNotes = paths.filter(isFolderNote);
+    for (const path of folderNotes.slice(0, NAME_WRITES)) nameFirstChunk(path);
+    if (folderNotes.length > NAME_WRITES) setMeta("folder_names", folderNotes[NAME_WRITES - 1]);
+    else setMeta("folder_names", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
+  };
+  const nameFirstChunk = (path) => {
+    for (const { tbl, id } of heldChunks(path)) {
+      const chunk = all(sql.exec(`SELECT ord, headings FROM ${tbl} WHERE rowid = ?`, id))[0];
+      if (chunk === undefined || Number(chunk.ord) !== 0) continue;
+      const lines = (chunk.headings ?? "").split("\n");
+      if (lines[0] === noteName(path)) return;
+      const rest = lines[0] === fileNameOf(path) ? lines.slice(1) : lines;
+      sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [noteName(path), ...rest].filter(Boolean).join("\n"), id);
+      return;
     }
-    setMeta("folder_names", paths.length < NAME_LOOKS && last === (paths.at(-1) ?? from) ? "done" : last);
   };
 
   /**

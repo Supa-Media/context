@@ -70,9 +70,11 @@ test("a bot's runs, sessions and reviews are logs; its card, rules and mail are 
   for (const folder of ["helpers", "sessions", "reviews"]) {
     assert.equal(notePrior(`bots/ada/forge/${folder}/2026-12-24-run-16.md`), LOG_PRIOR, folder);
     assert.equal(notePrior(`@wedding/bots/ada/forge/${folder}/x.md`), LOG_PRIOR, folder);
+    assert.equal(notePrior(`bots/forge/${folder}/x.md`), LOG_PRIOR, folder);
   }
   assert.equal(notePrior("bots/ada/forge/about.md"), 1);
   assert.equal(notePrior("bots/ada/forge/rules.md"), 1);
+  assert.equal(notePrior("bots/helpers.md"), 1);
   assert.equal(notePrior("bots/ada/forge/mail/seyi.md"), 1);
   assert.equal(notePrior("projects/helpers/sessions/plan/x.md"), 1);
 });

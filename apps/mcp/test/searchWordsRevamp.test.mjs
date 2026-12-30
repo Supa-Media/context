@@ -123,6 +123,9 @@ test("a folder's own note goes by its folder's name; a workspace's front page do
   assert.equal(noteName("projects/instant-pages/brief.md"), "brief");
   assert.equal(noteName("index.md"), "index");
   assert.equal(noteName("@wedding/index.md"), "index");
-  const { chunks } = projectNote("projects/instant-pages/about.md", { version: "1", visibility: "team", content: "# Reopen saved pages safely\n\nwords" });
-  assert.ok(chunks.every((chunk) => chunk.headings.startsWith("instant-pages about")));
+  const about = { version: "1", visibility: "team", content: "# Reopen saved pages safely\n\nwords" };
+  const headings = (options) => projectNote("projects/instant-pages/about.md", about, options).chunks[0].headings.split("\n")[0];
+  assert.equal(headings({ folderNames: true }), "instant-pages about");
+  // The search database moves a note by its path alone (`follow.js`), so a private folder's name must never be in its rows.
+  assert.equal(headings(), "about");
 });

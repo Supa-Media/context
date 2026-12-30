@@ -74,8 +74,8 @@ export function notePrior(path, ranking = DEFAULT_RANKING) {
     return ranking.inboxPrior ?? 1;
   }
   if (top === TEX_FOLDER && TEX_LOG_FOLDERS.includes(second)) return LOG_PRIOR;
-  // `bots/<owner>/<bot>/<folder>/`.
-  if (top === "bots" && segments.length > 4 && BOT_LOG_FOLDERS.includes(segments[3].toLowerCase())) return LOG_PRIOR;
+  // `bots/<owner>/<bot>/<folder>/`, or the older `bots/<bot>/<folder>/`, still read (`botFolders.cjs`).
+  if (top === "bots" && segments.slice(2, 4).some((segment, i) => segments.length > i + 3 && BOT_LOG_FOLDERS.includes(segment.toLowerCase()))) return LOG_PRIOR;
   if (segments.slice(0, -1).some((segment) => LOG_FOLDERS_ANYWHERE.includes(segment.toLowerCase()))) return LOG_PRIOR;
   return 1;
 }
