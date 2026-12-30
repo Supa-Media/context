@@ -356,3 +356,15 @@ test("a list pasted into an empty item goes on from it, and one dropped elsewher
   expect(put("input.paste", 2)).toBe("- x\n- y|\n\nend");
   expect(put("input.drop", 4)).toBe("- \n\n- x\n- y|end");
 });
+
+test("Tab in a note that is only being read is not taken, so it moves on", () => {
+  expect(press(mount("- a\n- b|", false), "Tab")).toBe(false);
+});
+
+test("Heading keeps the quote it is in, and Body takes only the heading off", () => {
+  const view = mount("> a|");
+  runCommand(view, { name: "lineStyle", prefix: "# " });
+  expect(shown(view)).toBe("> # a|");
+  runCommand(view, { name: "lineStyle", prefix: "" });
+  expect(shown(view)).toBe("> a|");
+});

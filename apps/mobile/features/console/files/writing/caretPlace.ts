@@ -118,7 +118,7 @@ export function linksAt(state: EditorState, at: number): { node: SyntaxNode; fro
   for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(at, -1); node !== null; node = node.parent) {
     if (node.name !== "Link" || node.getChild("URL") === null) continue;
     const [open, close] = node.getChildren("LinkMark");
-    if (open !== undefined && close !== undefined && at > open.to && at < close.from) return [{ node, from: open.to, to: close.from }];
+    if (open !== undefined && close !== undefined && at >= open.to && at <= close.from) return [{ node, from: open.to, to: close.from }];
   }
   return [];
 }

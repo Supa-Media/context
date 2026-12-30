@@ -228,7 +228,11 @@ export function mountEditor({
           lies on the page, and the last lines of a long note were typed
           underneath it. The iOS half counts the keyboard too; see `coveredBottom`.
         */
-        insetBottom: () => document.querySelector('[data-testid="note-accessory"]')?.getBoundingClientRect().height ?? 0,
+        insetBottom: () =>
+          [...document.querySelectorAll('[data-testid="note-accessory"], [data-testid="note-accessory-panel"]')].reduce(
+            (sum, row) => sum + row.getBoundingClientRect().height,
+            0,
+          ),
       }),
       /*
         A plugin's read preview, on the same condition as its suggestions and

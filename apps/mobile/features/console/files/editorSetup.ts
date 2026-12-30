@@ -628,9 +628,9 @@ export function editorExtensions(options: {
     diagrams,
   } = options;
   return [
-    // Enter, Tab, Backspace and the caret in lists, quotes and headings. Ahead of the language's own keys.
     // `[[` closes itself. Before the list keys: Enter inside one goes past it, in an item too.
     linkTyping(),
+    // Enter, Tab, Backspace and the caret in lists, quotes and headings. Ahead of the language's own keys.
     writingKeys(),
     markdownLanguage(),
     livePreview(),

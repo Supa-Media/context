@@ -21,11 +21,9 @@ import {
   type ChangeSpec,
   type SelectionRange,
 } from "@codemirror/state";
-import { GFM, parser as markdownParser } from "@lezer/markdown";
-import { highlightGrammar } from "./livePreview/highlightGrammar";
 import { frontmatterRange } from "./livePreview/frontmatter";
 import { isRunMarker, planTagToggle } from "./tagToggle";
-import { allStyled, changesOnly, proseOnly, restyle, styleBit, toUnits } from "./writing/inlineStyles";
+import { allStyled, changesOnly, inlineParser, proseOnly, restyle, styleBit, toUnits } from "./writing/inlineStyles";
 
 /**
  * The marker pairs, named once.
@@ -165,9 +163,6 @@ const NODE_FOR: Readonly<Record<string, string>> = {
   "`": "InlineCode",
   "==": "Highlight",
 };
-
-/** GFM, because `~~` is GFM and because it is what `markdownLanguage` parses notes with; `==` is the editor's own addition to it. */
-const inlineParser = markdownParser.configure([GFM, highlightGrammar]);
 
 /**
  * How far either way `blockAround` will walk looking for a paragraph's edge.

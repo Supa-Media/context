@@ -105,12 +105,14 @@ function setQuote(view: EditorView): void {
  */
 export function setHeading(view: EditorView, prefix: string, toggle: boolean): void {
   const line = view.state.doc.lineAt(view.state.selection.main.head);
-  const had = HEADING.exec(line.text)?.[0] ?? "";
+  const quote = QUOTE.exec(line.text)?.[0] ?? "";
+  const rest = line.text.slice(quote.length);
+  const had = HEADING.exec(rest)?.[0] ?? "";
   if (prefix === "" || (toggle && had === prefix)) {
-    write(view, line.number, [line.text], [line.text.slice(had.length)]);
+    write(view, line.number, [line.text], [quote + rest.slice(had.length)]);
     return;
   }
-  write(view, line.number, [line.text], [prefix + plain(line.text).words]);
+  write(view, line.number, [line.text], [quote + prefix + plain(line.text).words]);
 }
 
 /** The bar's and the menu's line keys, by the marker each writes. */

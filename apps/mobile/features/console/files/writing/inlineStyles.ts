@@ -25,7 +25,8 @@ export interface Piece {
   readonly to: number;
 }
 
-const parser = markdownParser.configure([GFM, highlightGrammar, underlineGrammar]);
+/** The editor's own reading (`livePreview/language.ts`): a `---` right under words is a rule, not a heading. */
+export const inlineParser = markdownParser.configure([GFM, highlightGrammar, underlineGrammar, { remove: ["SetextHeading"] }]);
 
 const BOLD = 1;
 const ITALIC = 2;
@@ -77,13 +78,15 @@ export function unitsOf(text: string): Unit[] {
     taken.fill(to, from, to);
   };
   for (const link of text.matchAll(/!?\[\[[^[\]\n]+\]\]/g)) take(link.index, link.index + link[0].length);
-  parser.parse(text).iterate({
+  inlineParser.parse(text).iterate({
     enter(node) {
       if (node.to > node.from && taken[node.from]! >= node.to) return false;
       if (WHOLE.has(node.name)) {
         take(node.from, node.to);
         return false;
       }
+      // Bold that runs on to a quote's next line is not on its `>`.
+      if (node.name === "QuoteMark") style.fill(0, node.from, node.to);
       const bit = STYLE_OF[node.name];
       if (bit === undefined) return undefined;
       for (let at = node.from; at < node.to; at += 1) style[at]! |= bit;
@@ -359,7 +362,7 @@ export function proseOnly(text: string, pieces: readonly Piece[]): Piece[] {
   if (first === undefined || last === undefined) return [];
   const barred: Piece[] = [];
   const tables: { from: number; to: number; cells: Piece[] }[] = [];
-  parser.parse(text).iterate({
+  inlineParser.parse(text).iterate({
     enter(node) {
       if (node.from > last.to || node.to < first.from) return false;
       if (NOT_PROSE.has(node.name)) barred.push({ from: node.from, to: node.to });

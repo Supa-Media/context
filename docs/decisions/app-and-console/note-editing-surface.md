@@ -692,3 +692,30 @@ the one place that decides it, ahead of the Markdown package's own keys:
 
 `writingKeys.test.ts` holds each of these, and `noteReaderRhythm.test.ts` holds
 the page's quick copy to the editor.
+
+Bold, links and the rest are hidden marks, so the same goes for them while Show
+Markdown is off:
+
+- **An edit takes the letters on screen** (`writing/keepStyles.ts`). A mark goes
+  only with all of its words. Where what is left would not read as Markdown, the
+  formatting the edit touched is written again from its letters, and the rest of
+  the paragraph keeps the marks it has. Deleted as characters, three selections
+  in four that crossed formatting left stray stars.
+- **Bold, `**` and `==` round any selection do what was asked or nothing**
+  (`markerToggle.ts`, `writing/inlineStyles.ts`), a paragraph or a table at a time
+  included. The result is read back before it is written.
+- **The caret at the end of a link is outside it**, and an arrow never stops on
+  a mark (`writing/caretPlace.ts`). At the end of a bold word somebody came back
+  to, a letter is bold and a space is not.
+- **`[[` closes itself**, and `]`, Enter and Tab go past the end
+  (`writing/linkTyping.ts`). A list of notes that is open takes Enter and Tab first.
+- **`/` at the start of a line's words offers what the line can be**
+  (`writing/slashMenu.ts`), as the empty note has always said. What the line
+  already is is left out. It is the editor's one list, drawn as the app's menu
+  (`completionList.ts`), and so are notes, emoji and forms.
+- **Enter inside bold words or a link leaves both halves what they were**, and
+  is one step to undo with whatever it replaced.
+
+`writingMarks.test.ts` holds each, and `writingSessions.test.ts` writes at random
+by a fixed seed and checks the words and the caret after every edit. Break any of
+these and it fails within a few hundred edits.

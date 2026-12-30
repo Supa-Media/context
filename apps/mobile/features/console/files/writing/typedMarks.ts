@@ -32,6 +32,8 @@ export function openingFor(doc: Text, close: number, pair: string): number | nul
     if (next === undefined || /\s/.test(next) || next === pair[0] || line.text[at - 1] === pair[0]) continue;
     if (plainAt(line.text, at, pair.length)) return line.text.slice(at + pair.length, offset).trim() === "" ? null : line.from + at;
   }
+  // After a space, or with no words before it, the pair opens something new.
+  if (offset <= blockPrefix(line.text) || !/\S/.test(line.text[offset - 1] ?? " ")) return null;
   if (line.text.slice(offset + pair.length).trim() !== "") return null;
   for (let number = line.number - 1; number >= Math.max(1, line.number - LINES); number -= 1) {
     const { from, text } = doc.line(number);

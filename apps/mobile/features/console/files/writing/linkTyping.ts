@@ -25,6 +25,7 @@ const closing = EditorView.inputHandler.of((view, _from, _to, text) => {
   const caret = around(view.state);
   if (caret === null) return false;
   const { at, before, after } = caret;
+  if (inLiteral(view.state, at)) return false;
   if (text === "]") {
     const over = /\[\[[^[\]]*\]$/.test(before) ? /^\]/.test(after) : /\[\[[^[\]]*$/.test(before) && /^\]\]/.test(after);
     if (!over) return false;
@@ -32,14 +33,14 @@ const closing = EditorView.inputHandler.of((view, _from, _to, text) => {
     return true;
   }
   // Before a word, somebody is putting brackets round it.
-  if (!/(?:^|[^[])\[$/.test(before) || !/^(?:$|[\s.,;:!?)"'’”*_=~|])/.test(after) || inLiteral(view.state, at)) return false;
+  if (!/(?:^|[^[])\[$/.test(before) || !/^(?:$|[\s.,;:!?)"'’”*_=~|])/.test(after)) return false;
   view.dispatch({ changes: { from: at, insert: "[]]" }, selection: { anchor: at + 1 }, scrollIntoView: true, userEvent: "input.type" });
   return true;
 });
 
 const past: Command = (view) => {
   const caret = around(view.state);
-  if (caret === null || !/\[\[[^[\]]*$/.test(caret.before)) return false;
+  if (caret === null || !/\[\[[^[\]]*$/.test(caret.before) || inLiteral(view.state, caret.at)) return false;
   const rest = /^[^[\]]*\]\]/.exec(caret.after);
   if (rest === null) return false;
   view.dispatch({ selection: { anchor: caret.at + rest[0].length }, scrollIntoView: true });
@@ -48,7 +49,7 @@ const past: Command = (view) => {
 
 const emptyPair: Command = (view) => {
   const caret = around(view.state);
-  if (caret === null || !caret.before.endsWith("[[") || !caret.after.startsWith("]]")) return false;
+  if (caret === null || !caret.before.endsWith("[[") || !caret.after.startsWith("]]") || inLiteral(view.state, caret.at)) return false;
   view.dispatch({ changes: { from: caret.at - 2, to: caret.at + 2 }, scrollIntoView: true, userEvent: "delete.backward" });
   return true;
 };

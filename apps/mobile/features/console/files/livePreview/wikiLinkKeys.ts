@@ -1,5 +1,6 @@
 /**
- * Backspace and Delete beside a wiki link step into it rather than eat it.
+ * With Show Markdown on, Backspace and Delete beside a wiki link step into it
+ * rather than eat it. With it off they delete by letter (`writing/keepStyles.ts`).
  *
  * A link with no alias is drawn as its note's name, and a caret at either edge
  * no longer shows its source (`wikiLinkSpans` in `reveal.ts`). So the caret

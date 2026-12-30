@@ -144,12 +144,69 @@ function shorten(at: number, before: string, after: string): { from: number; to:
 
 const CODE = /^`[^`]+`$/;
 
+const PUNCTUATION = /^[\p{P}\p{S}]$/u;
+
+/** The letters with their styles off a comma or a bracket at an edge that a plain letter is against, where a mark cannot stand. */
+function bareEdges(letters: readonly Letter[]): Letter[] {
+  const now = [...letters];
+  const bare = (at: number, beside: Letter | undefined): void => {
+    const { text, style } = now[at]!;
+    if (style === null || beside === undefined || beside.text.trim() === "" || !PUNCTUATION.test(text)) return;
+    now[at] = { text, style: style & (beside.style ?? 0) };
+  };
+  for (let at = now.length - 2; at >= 0; at -= 1) bare(at, now[at + 1]);
+  for (let at = 1; at < now.length; at += 1) bare(at, now[at - 1]);
+  return now;
+}
+
+/**
+ * The block with only what the edit touches written again: the outermost
+ * formatting at it, and what that now stands against. The rest of the
+ * paragraph keeps the marks it was written with, `__` and `*` alike.
+ */
+function writtenNear(
+  state: EditorState,
+  block: { start: number; end: number },
+  before: string,
+  units: readonly Piece[],
+  letters: readonly Letter[],
+  edit: Edit,
+  from: number,
+  to: number,
+): { text: string; at: number[] } | null {
+  let low = Math.min(from, edit.at, ...edit.changes.map((change) => change.from));
+  let high = Math.max(to, edit.at, ...edit.changes.map((change) => change.to));
+  const constructs = constructsIn(state, block.start, block.end);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const each of constructs) {
+      if (each.from > high || each.to < low || (each.from >= low && each.to <= high)) continue;
+      low = Math.min(low, each.from);
+      high = Math.max(high, each.to);
+      grew = true;
+    }
+  }
+  low -= block.start;
+  high -= block.start;
+  if (low < 0 || high > before.length) return null;
+  const head = units.filter((unit) => unit.to <= low).length;
+  const tail = units.filter((unit) => unit.from >= high).length;
+  if (head + tail > letters.length) return null;
+  const near = writeLetters(letters.slice(head, letters.length - tail));
+  if (near === null) return null;
+  const text = before.slice(0, low) + near.text + before.slice(high);
+  if (!readsAs(text, letters)) return null;
+  const rest = unitsOf(text).slice(letters.length - tail);
+  return { text, at: [...units.slice(0, head).map((unit) => unit.from), ...near.at.map((at) => low + at), ...rest.map((unit) => unit.from)] };
+}
+
 function mended(state: EditorState, from: number, to: number, insert: string): TransactionSpec | null {
   const edit = visibleEdit(state, from, to, insert);
   const spec = [...edit.changes, ...(insert === "" ? [] : [{ from: edit.at, insert }])];
   const set = ChangeSet.of(spec, state.doc.length);
   const doc: Text = set.apply(state.doc);
-  const caret = set.mapPos(edit.at, 1);
+  // After what was typed: a place at the edge of what went would map to before it.
+  const caret = insert === "" ? set.mapPos(edit.at, 1) : set.mapPos(edit.at, -1) + insert.length;
   const simple = edit.changes.length === (from === to ? 0 : 1) && edit.at === from && edit.changes.every((change) => change.from === from && change.to === to && change.insert === "");
 
   if (insert.includes("\n")) return simple ? null : { changes: set, selection: { anchor: caret } };
@@ -159,22 +216,28 @@ function mended(state: EditorState, from: number, to: number, insert: string): T
   const removed = (unit: Piece): boolean => edit.changes.some((change) => change.insert === "" && unit.from + block.start < change.to && unit.to + block.start > change.from);
   const letters: Letter[] = [];
   let typed = -1;
+  /** Where the caret is in the last letter before it, when that is a link or code read whole. */
+  let inside: number | null = null;
   const push = (text: string, style: number): void => {
     const last = letters[letters.length - 1];
     // Two stretches of code brought together are one: two backticks in a row mean something else.
-    if (last !== undefined && CODE.test(last.text) && CODE.test(text)) letters[letters.length - 1] = { text: last.text.slice(0, -1) + text.slice(1), style: last.style };
-    else letters.push({ text, style });
+    if (last !== undefined && CODE.test(last.text) && CODE.test(text)) {
+      if (typed === letters.length) inside ??= last.text.length - 1;
+      letters[letters.length - 1] = { text: last.text.slice(0, -1) + text.slice(1), style: last.style };
+    } else letters.push({ text, style });
   };
+  const units = unitsOf(before);
+  const replaced = insert === "" ? undefined : units.find(removed);
   const type = (): void => {
     if (typed !== -1) return;
     const near = letters[letters.length - 1];
     const next = units.find((unit) => unit.from + block.start >= edit.at && !removed(unit));
-    // A letter takes the style it was typed in; one between two styles takes the first.
-    const inside = near !== undefined && near.style !== null && set.mapPos(edit.at, -1) > block.start ? near.style : (next?.style ?? 0);
-    for (const char of insert) letters.push({ text: char, style: edit.at === from && from === to && insert.trim() !== "" ? null : inside });
+    // A letter typed over others takes the first one's style; one between two styles takes the first.
+    const style = replaced !== undefined ? replaced.style : near !== undefined && near.style !== null && set.mapPos(edit.at, -1) > block.start ? near.style : (next?.style ?? 0);
+    // By UTF-16 unit, as `unitsOf` reads: half an emoji is a letter there.
+    for (const char of insert.split("")) letters.push({ text: char, style: edit.at === from && from === to && insert.trim() !== "" ? null : style });
     typed = letters.length;
   };
-  const units = unitsOf(before);
   for (const unit of units) {
     if (unit.from + block.start >= edit.at) type();
     const within = typed === -1 && edit.at < unit.to + block.start && edit.at > unit.from + block.start;
@@ -182,7 +245,10 @@ function mended(state: EditorState, from: number, to: number, insert: string): T
       // A link or a stretch of code with words gone from it, or typed into it, is still one.
       let left = "";
       for (let at = unit.from; at < unit.to; at += 1) {
-        if (within && at + block.start === edit.at) left += insert;
+        if (within && at + block.start === edit.at) {
+          left += insert;
+          inside = left.length;
+        }
         if (!removed({ from: at, to: at + 1 })) left += before[at];
       }
       if (left !== "" && unit.text.length > 1) push(left, unit.style);
@@ -197,11 +263,11 @@ function mended(state: EditorState, from: number, to: number, insert: string): T
   const start = set.mapPos(block.start, -1);
   const after = doc.sliceString(start, set.mapPos(block.end, 1));
   if (readsAs(after, letters)) return simple ? null : { changes: set, selection: { anchor: caret } };
-  const written = writeLetters(letters);
+  const written = writtenNear(state, block, before, units, letters, edit, from, to) ?? writeLetters(letters) ?? writeLetters(bareEdges(letters));
   if (written === null) return simple ? null : { changes: set, selection: { anchor: caret } };
 
   const last = letters[typed - 1];
-  const at = typed === 0 ? block.start : block.start + written.at[typed - 1]! + last!.text.length;
+  const at = typed === 0 ? block.start : block.start + written.at[typed - 1]! + (inside ?? last!.text.length);
   const effects: StateEffect<Carry>[] = [];
   if (last !== undefined && last.text.trim() === "" && (last.style ?? 0) !== 0) {
     let word = typed - 1;
@@ -235,6 +301,16 @@ function letterRange(state: EditorState, from: number, to: number, typing: boole
   return range;
 }
 
+/** The single selection deleted as `byLetters` would, for Enter to go on from; `null` with nothing selected. */
+export function withoutSelection(state: EditorState): TransactionSpec | null {
+  const { main, ranges } = state.selection;
+  if (main.empty || ranges.length !== 1) return null;
+  const plain = { changes: { from: main.from, to: main.to }, selection: { anchor: main.from } };
+  if (literal(state, main.from) || literal(state, main.to)) return plain;
+  const { from, to } = letterRange(state, main.from, main.to, false);
+  return mended(state, from, to, "") ?? { changes: { from, to }, selection: { anchor: from } };
+}
+
 const byLetters = EditorState.transactionFilter.of((transaction: Transaction) => {
   const state = transaction.startState;
   if (!transaction.docChanged || !symbolsHidden(state) || state.selection.ranges.length !== 1) return transaction;
@@ -245,8 +321,8 @@ const byLetters = EditorState.transactionFilter.of((transaction: Transaction) =>
   const [part] = parts;
   if (part === undefined || parts.length !== 1) return transaction;
   const { insert } = part;
-  // Whole words typed where nothing is selected change no style; only a space can land against a mark.
-  if (part.from === part.to && !(typing && /^[ \t]$/.test(insert))) return transaction;
+  // A letter typed where nothing is selected changes no style, unless it lands against a mark: `,**x` is stars.
+  if (part.from === part.to && !(typing && (/^[ \t]$/.test(insert) || (/^[^\s*_~=`[\]<>\\]$/.test(insert) && /[*_~=]/.test(state.sliceDoc(Math.max(0, part.from - 1), part.from + 1)))))) return transaction;
   if (literal(state, part.from) || literal(state, part.to)) return transaction;
   const { from, to } = letterRange(state, part.from, part.to, typing);
   const as = from === part.from && to === part.to ? null : { changes: { from, to, insert }, selection: { anchor: from + insert.length } };
@@ -261,7 +337,8 @@ const eventOf = (transaction: Transaction): string => EVENTS.find((event) => tra
 const goOn = EditorView.inputHandler.of((view, from, to, text) => {
   const { state } = view;
   const kept = state.field(carry, false) ?? null;
-  if (kept === null || from !== to || from !== kept.caret || state.readOnly || text.includes("\n")) return false;
+  // A keyboard that is still composing a word owns the text round it.
+  if (kept === null || view.composing || from !== to || from !== kept.caret || state.readOnly || text.includes("\n")) return false;
   const spaces = state.sliceDoc(kept.from + kept.marks.length, from);
   const caret = kept.from + spaces.length + text.length;
   if (text.trim() === "") {

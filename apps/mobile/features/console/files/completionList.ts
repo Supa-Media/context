@@ -6,6 +6,8 @@
  * same paper, shadow, corner, row heights, hairlines, lit row and drawings. Its
  * colours come from `--lp-*` for the reason `noteLinks`' theme states: inside
  * the iOS WebView a colour imported here would be the build's, not the viewer's.
+ * The tokens come from their own files: `design/tokens` brings React Native, which
+ * the guest's bundle cannot hold.
  */
 
 import { setSelectedCompletion, type Completion } from "@codemirror/autocomplete";
@@ -14,7 +16,10 @@ import { EditorView, ViewPlugin, tooltips } from "@codemirror/view";
 import type { IconName } from "../../design/components/icons/names";
 import { ICON_SIZE, MIN_WIDTH, PADDING, PADDING_X, ROW_REACH, TIGHT_ROW_HEIGHT, TOUCH_ROW_MIN_HEIGHT } from "../../design/components/menuGeometry";
 import { MARGIN } from "../../design/components/popoverPlacement";
-import { layout, motion, pointerType, radii, touchType } from "../../design/tokens";
+import { layout } from "../../design/tokens/layout";
+import { motion } from "../../design/tokens/motion";
+import { radii } from "../../design/tokens/radii";
+import { pointerType, touchType } from "../../design/tokens/typeScale";
 import { drawnIcon } from "./drawnIcon";
 
 const icons = new WeakMap<Completion, IconName>();
@@ -43,7 +48,7 @@ export const optionClass = (completion: Completion): string => (typed.has(comple
  * phone's keyboard and the row of keys over it lie on top of the page, and so
  * does the bar at its head; a list placed under either is a list nobody sees.
  */
-function seen(view: EditorView): { top: number; left: number; bottom: number; right: number } {
+export function seen(view: EditorView): { top: number; left: number; bottom: number; right: number } {
   const { documentElement: page, defaultView } = view.dom.ownerDocument;
   const covered = Math.max(0, ...view.state.facet(EditorView.scrollMargins).map((margin) => margin(view)?.bottom ?? 0));
   const keyboard = defaultView?.visualViewport;

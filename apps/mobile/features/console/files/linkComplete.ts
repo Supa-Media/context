@@ -37,11 +37,11 @@
  * shows the basename; the path is what is written.
  */
 
-import { autocompletion, type Completion, type CompletionContext, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion, completionStatus, type Completion, type CompletionContext, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
 import { formCompletionSource } from "./formComplete";
 import { emojiCompletionSource, emojiCompletionTheme, emojiGlyphOption } from "./emoji/emojiComplete";
-import type { EditorView } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { keymap, type EditorView } from "@codemirror/view";
+import { Prec, type Extension } from "@codemirror/state";
 import type { NoteLinkRef } from "./noteLinks";
 import { noteChoices } from "./noteChoices";
 import { completionList, iconOption, optionClass, withIcon } from "./completionList";
@@ -135,7 +135,7 @@ export function noteLinkSource(ref: NoteLinkRef): CompletionSource {
  * only inside a `form` fence and the other only inside a `[[`, and a `[[` in a
  * form block is a field value rather than a link.
  *
- * A running plugin's suggester is the third, and it arrives here for exactly
+ * A running plugin's suggester is the last, and it arrives here for exactly
  * the reason above rather than installing its own `autocompletion()`. It did
  * install its own once, and the combined facet threw `Config merge conflict for
  * field override` at state construction — so a note would not open at all for
@@ -160,6 +160,8 @@ export function editorCompletion(ref: NoteLinkRef | null, plugin?: CompletionSou
       optionClass,
       icons: false,
     }),
+    // Tab takes the lit row, as Enter does, ahead of every other Tab in the note.
+    Prec.highest(keymap.of([{ key: "Tab", run: (view) => completionStatus(view.state) === "active" && (acceptCompletion(view) || true) }])),
     completionList,
     emojiCompletionTheme,
   ];

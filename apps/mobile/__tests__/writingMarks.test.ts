@@ -292,6 +292,93 @@ describe("where lines meet", () => {
   });
 });
 
+describe("a selection that crosses formatting, typed over", () => {
+  test.each([
+    ["a |b **c|d** e", "xyz", "a xyz|**d** e"],
+    ["see |x [[Pl|an]] e", "xyz", "see xyz|[[Plan|an]] e"],
+    ["|- one **a|b** c", "xyz", "- xyz|**b** c"],
+    ["a **|bold| two** b", "new", "a **new| two** b"],
+    ["a |**bold**| b", "new", "a **new|** b"],
+  ])("%s, %s", (start, text, after) => {
+    const view = mount(start);
+    type(view, text);
+    expect(shown(view)).toBe(after);
+  });
+  test.each([
+    ["see |x **b|c** e", "new words", "see new words|**c** e"],
+    ["**one |two|** x", "😀 ", "**one 😀** | x"],
+  ])("%s, pasted", (start, text, after) => {
+    const view = mount(start);
+    view.dispatch(view.state.replaceSelection(text), { userEvent: "input.paste" });
+    expect(shown(view)).toBe(after);
+  });
+  test.each([
+    ["**one |two|** x", "**one** \n|x"],
+    ["a |b **c|d** e", "a \n|**d** e"],
+    ["- **one |two** [[Pl|an]] x", "- **one**\n- |[[Plan|an]] x"],
+  ])("Enter over %s", (start, after) => {
+    const view = mount(start);
+    const was = view.state.doc.toString();
+    press(view, "Enter");
+    expect(shown(view)).toBe(after);
+    undo(view);
+    expect(view.state.doc.toString()).toBe(was);
+  });
+  test("the rest of the paragraph keeps the marks it was written with", () => {
+    const view = mount("a __b__ and *c* x **one two|**");
+    for (let index = 0; index < 3; index += 1) press(view, "Backspace");
+    expect(shown(view)).toBe("a __b__ and *c* x **one** |");
+  });
+  test("bold over two lines of a quote stays inside its marker", () => {
+    const view = mount("> **one\n> two x|**");
+    press(view, "Backspace");
+    expect(shown(view)).toBe("> **one**\n> **two** |");
+  });
+  test("Enter at the first letter of a line bold ran on to", () => {
+    const view = mount("**one\n|two**");
+    press(view, "Enter");
+    expect(shown(view)).toBe("**one**\n\n|**two**");
+  });
+});
+
+describe("code is typed as code", () => {
+  test.each([
+    ["```\nif [[ -f| x ]]; then\n```", "Enter", "```\nif [[ -f\n|x ]]; then\n```"],
+    ["```\na[[|]]\n```", "Backspace", "```\na[|]]\n```"],
+  ])("%j, %s", (start, key, after) => {
+    const view = mount(start);
+    if (!press(view, key)) throw new Error("not handled");
+    expect(shown(view)).toBe(after);
+  });
+  test("] is only ] there", () => expect(typed("```\na[[1|]]\n```", "]")).toBe("```\na[[1]|]]\n```"));
+});
+
+test.each([
+  ["**Note\n\nmiddle\n\n|", "**bold**", "**Note\n\nmiddle\n\n**bold**|"],
+  ["==a\n\nplain\n\n- |", "==hi==", "==a\n\nplain\n\n- ==hi==|"],
+  ["**Note\n\nmiddle\n\nsee |", "**bold**", "**Note\n\nmiddle\n\nsee **bold**|"],
+])("a new pair under an old unfinished one is only new: %j", (start, text, after) => expect(typed(start, text)).toBe(after));
+
+test("Bold over words with a rule right under them leaves the rule", () => {
+  const doc = "one\n---\ntwo";
+  const plan = planToggle(doc, EditorSelection.range(0, doc.length), "**", "**");
+  expect(ChangeSet.of(plan.changes, doc.length).apply(Text.of(doc.split("\n"))).toString()).toBe("**one**\n---\n**two**");
+});
+
+describe("Tab takes the lit row of the open list", () => {
+  test.each([
+    ["see |", "[[Pl", "see [[plans/Plan]]|"],
+    ["- |", "/num", "1. |"],
+    ["|", "/h2", "## |"],
+  ])("%j, %s", async (start, text, after) => {
+    const view = mount(`# T\n\n${start}`, true);
+    type(view, text);
+    await listOpen(view);
+    expect(press(view, "Tab")).toBe(true);
+    expect(shown(view)).toBe(`# T\n\n${after}`);
+  });
+});
+
 describe("the / menu", () => {
   test("opens at the start of a line's words only", () => {
     expect(openSlash("/")).toEqual({ from: 0, query: "", line: { typed: "", on: "" } });
