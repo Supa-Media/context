@@ -139,3 +139,21 @@ describe("once the copy has stopped, the object alone", () => {
     expect(asked.filter((call) => call.op === "ws.grants.view")).toHaveLength(1);
   });
 });
+
+describe("one combined list for the personal object's change signal", () => {
+  test("an object revocation removes the entire row from the response", async () => {
+    const { w } = await onObject();
+    answer = { served: true, view: null };
+    expect(await asUser(w.t, w.kola).action(api.functions.sharedTitles.now, { list: true })).toEqual({ items: [] });
+    expect(asked.filter((call) => call.op === "ws.grants.view")).toHaveLength(1);
+  });
+
+  test("keeps the authenticated recipient's row only and requires sign-in", async () => {
+    const { w, noteId } = await onObject();
+    answer = { served: true, view: { path: PLAN, kind: "file", noteId, names: [`@#${noteId}`], mayEdit: false } };
+    expect(await asUser(w.t, w.kola).action(api.functions.sharedTitles.now, { list: true })).toMatchObject({
+      items: [{ kind: "grant", noteId, entryPath: PLAN }],
+    });
+    await expect(w.t.action(api.functions.sharedTitles.now, { list: true })).rejects.toThrow();
+  });
+});

@@ -48,7 +48,13 @@ jest.mock("convex/react", () => {
     useConvex: () => mockClient,
     useAction: (reference: never) => {
       const name = getFunctionName(reference);
-      return () => {
+      return (args: { list?: boolean }) => {
+        if (args.list) {
+          if (name !== TITLES) throw new Error("Unexpected list action");
+          mockOneShots += 1;
+          const rows = mockOneShotAnswers.get(LIST);
+          return rows instanceof Error ? Promise.reject(rows) : Promise.resolve({ items: rows });
+        }
         mockAsks += 1;
         const answer = mockAnswers.get(name);
         if (answer === "never") return new Promise(() => {});
@@ -175,6 +181,14 @@ describe("@shared's titles from the workspace objects", () => {
     expect(mockAsks).toBe(1);
   });
 
+  test("an empty inbox needs no title or grant lookups", async () => {
+    mockAnswers.set(LIST, []);
+    mount();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(mockAsks).toBe(0);
+  });
+
   test("a failed ask keeps the list's own titles", async () => {
     mockAnswers.set(LIST, [share("plan.md", "Plan")]);
     mockAnswers.set(TITLES, new Error("down"));
@@ -260,7 +274,8 @@ describe("Shared with me from the person's object (flag)", () => {
     await settle();
     expect(titlesOf()).toEqual(["Shot"]);
     expect(mockOneShots).toBe(1);
-    // The live list is asked only until the one-shot answers.
+    expect(mockLiveArgs).toEqual([]);
+    expect(mockAsks).toBe(0);
     const asked = mockLiveArgs.length;
     rerender();
     expect(mockLiveArgs.length).toBe(asked);
@@ -283,6 +298,20 @@ describe("Shared with me from the person's object (flag)", () => {
     await settle();
     expect(mockOneShots).toBe(2);
     expect(titlesOf()).toEqual(["Shot"]);
+  });
+
+  test("an identical signal in a different personal workspace cannot reuse the previous result", async () => {
+    arrange();
+    const rerender = mount();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
+    mockAnswers.set(WORKSPACES, [{ ...ME, workspaceId: "another" }]);
+    mockOneShotAnswers.set(LIST, []);
+    rerender();
+    expect(seen).toBeUndefined();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(mockOneShots).toBe(2);
   });
 
   test("flag on but the object does not serve the topic: live query, no one-shot", async () => {

@@ -4,8 +4,8 @@
  *
  * The rows come from the live `shares.listSharedWithMe` query, or, behind the `shares.shared-with-me-in-objects` flag,
  * from the person's own object. When the flag is on and that object serves the `shared_to_me` topic, the object's rows
- * are the change signal: each change asks `listSharedWithMe` once, without a live subscription, so the list keeps the
- * same handler, ordering and privacy filter. The live query stays on until that first answer arrives, and comes back
+ * signal a change. One authenticated action returns the list with object titles and refused grants removed.
+ * The live query stops as soon as the object serves and comes back
  * whenever the flag is off, the object stops serving, there is no personal workspace, or the one-shot ask fails.
  *
  * A query cannot ask an object, so the titles of notes that live in one come from `sharedTitles.now`, asked when the
@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useConvex, useQueries, type RequestForQueries } from "convex/react";
+import { useAction, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../flags/useFlag";
@@ -51,7 +51,7 @@ export function useSharedSeenAt(): number | null | undefined {
 type Listed = SharedItem[] | Error | undefined;
 
 /** The list's rows: the live query, or a one-shot ask per change of the person's object's `shared_to_me` rows. */
-function useListed(): Listed {
+function useListed(ask: () => Promise<unknown>) {
   const on = useFlag(SHARED_FROM_OBJECTS_FLAG);
   const paused = useSharedPaused();
   const asked: unknown = useQueries(on ? WORKSPACES_QUERY : NO_QUERIES).workspaces;
@@ -59,40 +59,36 @@ function useListed(): Listed {
   const personal = on ? personalWorkspaceId(workspaces) : null;
   const object = useObjectAccess<unknown[]>("person", personal as Id<"workspaces"> | null, "shared_to_me");
   const [failed, setFailed] = useState(false);
-  const signal = on && personal !== null && object.served && !failed ? JSON.stringify(object.rows ?? []) : null;
-  const [fetched, setFetched] = useState<SharedItem[] | null>(null);
-  const live = useQueries(paused || (signal !== null && fetched !== null) ? NO_QUERIES : LIST_QUERY).list as Listed;
-  // Held in a ref so the ask follows the rows, not the identity of the client handed back.
-  const convex = useConvex();
-  const client = useRef(convex);
-  client.current = convex;
+  const signal = !paused && on && personal !== null && object.served && !failed ? JSON.stringify([personal, object.rows]) : null;
+  // A -> B -> A must recheck A. Never reuse rows across a disconnect or account change.
+  const request = useMemo(() => signal === null ? null : { signal }, [signal]);
+  const [fetched, setFetched] = useState<{ request: object; items: SharedItem[] } | null>(null);
+  const live = useQueries(paused || request ? NO_QUERIES : LIST_QUERY).list as Listed;
+  const latest = useRef(ask);
+  latest.current = ask;
 
   useEffect(() => {
-    if (signal === null) return;
+    if (!request) return;
     let current = true;
-    const query = (client.current as { query?: unknown } | undefined)?.query;
-    if (typeof query !== "function") {
-      setFailed(true);
-      return;
-    }
-    (client.current as { query: (reference: unknown, args: object) => Promise<unknown> })
-      .query(api.functions.shares.listSharedWithMe, {})
-      .then((items) => {
-        if (current) setFetched(items as SharedItem[]);
+    const fallback = () => {
+      if (current) setFailed(true);
+    };
+    const wait = setTimeout(fallback, TITLE_WAIT_MS);
+    latest.current()
+      .then((answer) => {
+        const items = (answer as { items?: SharedItem[] })?.items;
+        if (!Array.isArray(items)) fallback();
+        else if (current) setFetched({ request, items });
       })
-      .catch(() => {
-        if (current) setFailed(true);
-      });
+      .catch(fallback)
+      .finally(() => clearTimeout(wait));
     return () => {
       current = false;
+      clearTimeout(wait);
     };
-  }, [signal]);
+  }, [request]);
 
-  useEffect(() => {
-    if (signal === null) setFetched(null);
-  }, [signal]);
-
-  return signal !== null && fetched !== null ? fetched : live;
+  return { live, combined: request && fetched?.request === request ? fetched.items : undefined };
 }
 
 export interface SharedList {
@@ -105,20 +101,29 @@ export interface SharedList {
 }
 
 export function useSharedWithMe(): SharedList {
-  const answer = useListed();
+  const action = useAction(api.functions.sharedTitles.now);
+  const { live: answer, combined } = useListed(() => action({ list: true }));
   const failed = answer instanceof Error;
   const items = failed ? undefined : answer;
   // Held in a ref so the ask follows the notes listed, not the identity of the function handed back.
-  const ask = useRef(useAction(api.functions.sharedTitles.now));
+  const ask = useRef(action);
+  ask.current = action;
+  // Hold a title response only for the exact live list that requested it.
+  // Switching back from the object must not flash old titles or revoked grants.
+  const keys = !items?.length ? null : JSON.stringify(items.map(item => [
+    item.workspaceId, item.entryPath, item.kind === "grant" ? item.noteId : item.token,
+  ]));
+  const notes = useMemo(() => keys === null ? null : { keys }, [keys]);
   const [titles, setTitles] = useState<ObjectTitle[]>([]);
   const [hidden, setHidden] = useState<HiddenGrant[]>([]);
-  const [settled, setSettled] = useState(false);
-  const notes = items === undefined ? null : items.map((item) => `${item.workspaceId}\u0000${item.entryPath}`).sort().join("\u0001");
+  const [settled, setSettled] = useState<typeof notes>(null);
 
   useEffect(() => {
     if (notes === null) return;
     let current = true;
-    const wait = setTimeout(() => current && setSettled(true), TITLE_WAIT_MS);
+    setTitles([]);
+    setHidden([]);
+    const wait = setTimeout(() => current && setSettled(notes), TITLE_WAIT_MS);
     ask.current({ hidden: true })
       .then((answer) => {
         if (!current) return;
@@ -130,7 +135,7 @@ export function useSharedWithMe(): SharedList {
       .catch(() => undefined)
       .finally(() => {
         clearTimeout(wait);
-        if (current) setSettled(true);
+        if (current) setSettled(notes);
       });
     return () => {
       current = false;
@@ -139,8 +144,8 @@ export function useSharedWithMe(): SharedList {
   }, [notes]);
 
   const titled = useMemo(
-    () => (items === undefined || !settled ? undefined : withObjectTitles(withoutHiddenGrants(items, hidden), titles)),
-    [items, settled, titles, hidden],
+    () => (items === undefined || !notes || notes !== settled ? undefined : withObjectTitles(withoutHiddenGrants(items, hidden), titles)),
+    [items, notes, settled, titles, hidden],
   );
-  return { items: titled, listed: items, failed, retry: retryShared };
+  return { items: combined ?? (items?.length === 0 ? items : titled), listed: combined ?? items, failed, retry: retryShared };
 }
