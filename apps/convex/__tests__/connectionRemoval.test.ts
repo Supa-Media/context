@@ -97,6 +97,53 @@ async function world() {
   return { ...base, claude, other, owner, gatewayReads };
 }
 
+describe("connection management workspace checks", () => {
+  const summaries = (t: TestConvex, viewer: Id<"users">) =>
+    asUser(t, viewer).query(api.functions.workspaces.listMyWorkspaces, { connectionChecks: true });
+
+  test("only opted-in owners learn of another grant holder, even after revocation", async () => {
+    const { t, alice, shared, personal, owner, claude, other } = await world();
+    await connect(t, personal, alice, "mine");
+    const ordinary = await asUser(t, alice).query(api.functions.workspaces.listMyWorkspaces, {});
+    for (const row of ordinary) {
+      expect(row.otherGrantHolders).toBeUndefined();
+      expect(row.connectionRemovalPending).toBeUndefined();
+    }
+    const rows = await summaries(t, alice);
+    expect(rows.find((row) => row.workspaceId === personal)).toMatchObject({
+      otherGrantHolders: false, connectionRemovalPending: false,
+    });
+    const member = rows.find((row) => row.workspaceId === shared);
+    expect(member).toBeDefined();
+    expect(member?.otherGrantHolders).toBeUndefined();
+    expect(member?.connectionRemovalPending).toBeUndefined();
+    expect(member?.activityAt).toBeUndefined();
+    const owned = async () => (await summaries(t, owner)).find((row) => row.workspaceId === shared);
+    expect((await owned())?.otherGrantHolders).toBe(true);
+    await press(t, owner, claude.grantId);
+    await press(t, alice, other.grantId);
+    await drain(t);
+    expect((await rowOf(t, claude.grantId))?.status).toBe("revoked");
+    expect((await rowOf(t, other.grantId))?.status).toBe("revoked");
+    expect((await owned())?.otherGrantHolders).toBe(true);
+  });
+
+  test("a failed removal follows the grant holder until the retry succeeds", async () => {
+    const { t, alice, personal, owner, mallory, others, claude, hold } = await world();
+    const pending = async () => (await summaries(t, alice)).find((row) => row.workspaceId === personal)?.connectionRemovalPending;
+    expect(await pending()).toBe(false);
+    await press(t, owner, claude.grantId);
+    expect(await pending()).toBe(true);
+    expect((await summaries(t, mallory)).find((row) => row.workspaceId === others)?.connectionRemovalPending).toBe(false);
+    hold(true);
+    await drain(t);
+    expect(await pending()).toBe(true);
+    hold(false);
+    await drain(t);
+    expect(await pending()).toBe(false);
+  });
+});
+
 describe("a person whose object decides", () => {
   test("the removed app's token is refused afterwards, by the object and the control plane, and the other app keeps working", async () => {
     const { t, alice, shared, claude, other, sessionOf, gatewayReads } = await world();

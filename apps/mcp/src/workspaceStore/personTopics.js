@@ -18,13 +18,11 @@
  */
 
 import { ACCESS_HOMES } from "./access.js";
-import { withoutHashes } from "./personRows.js";
+import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
 const MAX_RETURNED = 200;
 const MIRROR_TRIES = 3;
-/** The app's own client: an expired one has no refresh token and is no connection (`grants.listGrants`). */
-const CONSOLE_CLIENT_ID = "context_console";
 
 const refused = (code) => Object.assign(new Error(code), { code });
 
@@ -74,6 +72,38 @@ export function personAccessTopics(store, deps = {}) {
           .live("shared")
           .sort((a, b) => b.at - a.at)
           .slice(0, MAX_RETURNED),
+    },
+    grant_list: {
+      served: decides,
+      // Only the caller's active app connections. A partial answer must never look like a full management list.
+      rows: (reader) => {
+        if (!decides()) throw refused("not_served");
+        if (!mine(reader)) throw refused("forbidden");
+        const time = now();
+        const active = person.live("connections").filter((row) =>
+          row.status === "active" && !CONTROL_PLANE_CLIENTS.has(row.clientId) &&
+          (row.clientId !== CONSOLE_CLIENT_ID || row.expiresAt > time)
+        );
+        // Older copies lack the trusted desktop classification. Never infer it from a client's display name.
+        if (active.length > MAX_RETURNED || active.some((row) => row.clientId !== CONSOLE_CLIENT_ID && typeof row.machine !== "boolean")) {
+          return { complete: false, grants: [] };
+        }
+        const grants = active
+          .sort((a, b) => (b.createdAt ?? b.at) - (a.createdAt ?? a.at))
+          .map((row) => ({
+            grantId: row.grantId,
+            workspaceId: row.workspaceId,
+            clientId: row.clientId,
+            clientName: row.clientName ?? undefined,
+            scopes: row.scopes,
+            status: row.status,
+            isMine: true,
+            isMachine: row.machine ?? false,
+            lastUsedAt: row.lastUsedAt ?? undefined,
+            createdAt: row.createdAt ?? undefined,
+          }));
+        return { complete: true, grants };
+      },
     },
     connections: {
       served: decides,

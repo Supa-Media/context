@@ -95,14 +95,14 @@ export interface ObjectTopic<T> {
 export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"workspaces"> | null | undefined, topic: string): ObjectTopic<T> {
   const mint = useConsoleGrant();
   const origin = gatewayOriginFrom(MCP_ENDPOINT);
-  const key = workspaceId && origin && mint.socketScope !== null ? `${minterId(mint.socketScope ?? mint)}:${side}:${workspaceId}` : null;
+  const key = workspaceId && origin && mint.socketScope !== null ? `${minterId(mint.socketScope ?? mint)}:${side}:${workspaceId}${topic === "grant_list" ? ":grants" : ""}` : null;
   // Never carry rows across a workspace or account change, even for the render
   // before the old effect is cleaned up. A -> B -> A also needs a new answer.
   const request = useMemo(() => key === null ? null : { key, topic }, [key, topic]);
   const [answer, setAnswer] = useState<{ request: object; rows: T | undefined } | null>(null);
   const current = answer?.request === request ? answer : null;
   const rows = current?.rows;
-  const waitForTopic = side === "workspace" || topic === "shared_to_me" || topic === "connections";
+  const waitForTopic = side === "workspace" || topic === "shared_to_me" || topic === "connections" || topic === "grant_list";
   const pending = waitForTopic && request !== null && current === null;
 
   useEffect(() => {

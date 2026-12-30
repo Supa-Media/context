@@ -20,8 +20,33 @@ import { activityStampsOf } from "./activityStamps";
 
 type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
+// A person's object cannot list other members' connections for an owner.
+// Seek on each side of the viewer, skipping their entire grant history.
+// Even a revoked row is enough to keep the owner's full management view.
+async function hasOtherGrantHolders(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">) {
+  const before = await ctx.db.query("oauthGrants")
+    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).lt("userId", userId))
+    .first();
+  if (before !== null) return true;
+  const after = await ctx.db.query("oauthGrants")
+    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).gt("userId", userId))
+    .first();
+  return after !== null;
+}
+
+// A removal can still need a retry after the personal object stopped listing
+// the grant. A full queue page also keeps the retry-capable view in use.
+async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
+  const limit = 8;
+  const pending = await ctx.db.query("accessTakeAways")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(limit);
+  return pending.length === limit || pending.some((job) => job.kind === "connection");
+}
+
 export async function listMyWorkspacesHandler(
   ctx: QueryCtx,
+  connectionChecks = false,
 ): Promise<WorkspaceSummaryRow[]> {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
 
@@ -31,11 +56,13 @@ export async function listMyWorkspacesHandler(
     .take(MAX_WORKSPACES_RETURNED);
 
   const pinned = await pinnedContextWorkspace(ctx);
+  const pending = connectionChecks ? await removalPending(ctx, userId) : undefined;
   const summaries: WorkspaceSummaryRow[] = [];
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
     if (workspace === null) continue;
-    const stamps = await activityStampsOf(ctx.db, workspace);
+    // Connection checks must not subscribe to ordinary workspace activity.
+    const stamps = connectionChecks ? undefined : await activityStampsOf(ctx.db, workspace);
     summaries.push({
       workspaceId: workspace._id,
       slug: workspace.slug,
@@ -44,6 +71,10 @@ export async function listMyWorkspacesHandler(
       kind: workspace.kind,
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
+      ...(connectionChecks && membership.role === "owner" ? {
+        otherGrantHolders: await hasOtherGrantHolders(ctx, workspace._id, userId),
+        ...(workspace.kind === "personal" ? { connectionRemovalPending: pending } : {}),
+      } : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*
@@ -53,7 +84,7 @@ export async function listMyWorkspacesHandler(
         then does with it.
       */
       activityAt:
-        membership.role === "owner" ? stamps.activityAt : stamps.activityTeamAt,
+        membership.role === "owner" ? stamps?.activityAt : stamps?.activityTeamAt,
       activitySeenAt: membership.activitySeenAt,
       setupRetired: membership.setupRetiredAt !== undefined,
       joinedAt: membership.joinedAt,
