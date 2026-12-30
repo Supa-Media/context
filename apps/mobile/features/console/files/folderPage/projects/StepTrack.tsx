@@ -6,10 +6,7 @@
  */
 
 import { StyleSheet, View } from "react-native";
-import { StatusWords } from "../../../../design/components/StatusWords";
-import { Text, type TextVariant } from "../../../../design/components/Text";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { space, StatusWords, Text, useThemedStyles, type Colors, type TextVariant } from "@context/sdk/screens";
 import { isClosedStep, trackLabel, type LifecycleStep } from "./lifecycle";
 
 export function StepTrack({

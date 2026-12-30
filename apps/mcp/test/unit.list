@@ -227,6 +227,8 @@ test/collaborationByNoteId.test.mjs
 test/keyedCollabRename.test.mjs
 test/relatedNotes.test.mjs
 test/macLink.test.mjs
+test/deviceWorkspace.test.mjs
+test/deviceMcp.test.mjs
 test/accessWiring.test.mjs
 test/messagesBackup.test.mjs
 test/messagesBackupFiles.test.mjs
@@ -447,6 +449,7 @@ test/datePropertiesWrite.test.mjs
 test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
+test/projectCosts.workerd.test.mjs
 test/projectIndex.test.mjs
 test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
@@ -766,6 +769,7 @@ test/routingSnapshot.test.mjs
 test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
+test/appFolders.test.mjs
 test/approvalPolicy.test.mjs
 test/approvalQuorum.test.mjs
 test/positionGraph.test.mjs

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { positionGraph } from "../src/projects/positionGraph.js";
+import { positionGraph } from "../src/organization/positionGraph.js";
 
 const p = (id, parent = null, actor = null, kind = "human", areas = []) => ({ id, parent, actor, kind, areas });
 const l = (from, to, areas = ["x"], actions = ["edit"], exclusions = [], expiresAt = null) => ({

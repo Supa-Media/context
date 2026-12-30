@@ -1,7 +1,4 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { useConvex, useQuery } from "convex/react";
-import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { Text } from "../design/components/Text";
 import { pointerType, radii, space, touchType } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
@@ -35,26 +32,6 @@ export function AgentTiles({
       ))}
     </View>
   );
-}
-
-/**
- * The tiles where nothing above them already holds the grants — the member's
- * welcome card. Subscribes only when there is a control plane to ask: the
- * browse pane is also drawn by the landing page's demo and by fixtures with
- * no Convex client, and there the tiles still show saved progress.
- */
-export function LiveAgentTiles(props: { workspaceId: string; onOpen: (agent: SetupAgent) => void; touch?: boolean }) {
-  const convex = useConvex();
-  if (convex === undefined) return <AgentTiles {...props} grants={undefined} />;
-  return <SubscribedTiles {...props} />;
-}
-
-function SubscribedTiles(props: { workspaceId: string; onOpen: (agent: SetupAgent) => void; touch?: boolean }) {
-  const grants = useQuery(api.functions.grants.listGrants, {
-    workspaceId: props.workspaceId as Id<"workspaces">,
-    activeOnly: true,
-  }) as GrantFacts[] | undefined;
-  return <AgentTiles {...props} grants={grants} />;
 }
 
 function statusLine(state: TileState): string {

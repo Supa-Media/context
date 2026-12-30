@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateQuorum } from "../src/projects/approvalQuorum.js";
+import { evaluateQuorum } from "../src/approvals/approvalQuorum.js";
 
 const positions = [
   { id: "a", actor: "bot-a", kind: "bot" },

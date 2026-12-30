@@ -366,7 +366,7 @@ from Context.
   the holder looked busy for twenty minutes after every run.
 - **The seat's holder keeps them**, like its lessons and playbooks: the
   holder, its assistant or an owner may write `routines/`
-  (`projects/positionMemory.js`), unsigned, because the clock reads their
+  (`organization/positionMemory.js`), unsigned, because the clock reads their
   front matter.
 - **A seat has no weekly cap.** Caps are a bot's share of its week in an area
   (`works_in:`). A seat's work is the holder's job.

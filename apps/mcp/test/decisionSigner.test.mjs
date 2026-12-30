@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { actorFor } from "../src/context/identity.js";
 import { resolveSession } from "../src/session.js";
-import { signDecisionVote } from "../src/projects/decisionSigner.js";
+import { signDecisionVote } from "../src/approvals/decisionSigner.js";
 
 const scope = Object.freeze({
   workspace: "ws",
@@ -99,7 +99,7 @@ test("missing authority, object refusal, and workspace mismatches fail closed", 
 });
 
 test("an authenticated vote uses the pinned workspace policy and never counts one grant twice", async () => {
-  const { prepareDecision } = await import("../src/projects/prepareDecision.js");
+  const { prepareDecision } = await import("../src/approvals/prepareDecision.js");
   const path = "organization/policies/product/release.md";
   const policyRevision = JSON.stringify([path, "v1"]);
   const proposal = {

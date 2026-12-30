@@ -1,8 +1,8 @@
-// Where an organization's policies live (`src/projects/policyPaths.js`): `organization/policies/` first, the old
+// Where an organization's policies live (`src/organization/policyPaths.js`): `organization/policies/` first, the old
 // top-level `policies/` still read, and the new home winning when both hold the same policy.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POLICIES_ROOT, policyPaths, policyRelOf, preferNewPolicies } from "../src/projects/policyPaths.js";
+import { POLICIES_ROOT, policyPaths, policyRelOf, preferNewPolicies } from "../src/organization/policyPaths.js";
 
 test("the new home is organization/policies, tried before the old policies/", () => {
   assert.equal(POLICIES_ROOT, "organization/policies");

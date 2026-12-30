@@ -6,7 +6,7 @@
  * hears from someone daily stays near 1 and one nobody writes to falls to the floor. How often people write to each
  * seat is counted from real mail (`PEOPLE_WRITE` in `org.mjs`).
  */
-import { HOUR } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { HOUR } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { seeded } from "./clock.mjs";
 import { CLOSENESS, PEOPLE_WRITE } from "./org.mjs";
 

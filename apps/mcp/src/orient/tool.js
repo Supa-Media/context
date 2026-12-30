@@ -37,7 +37,7 @@ import { orientMailSection, readMailHealth } from "../../../../packages/shared/s
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, policyReader, rosterAnswer, visibleEntries } from "./area.js";
-import { POLICIES_ROOTS } from "../projects/policyPaths.js";
+import { POLICIES_ROOTS } from "../organization/policyPaths.js";
 import { withOneTreeListing } from "./treeOnce.js";
 import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";

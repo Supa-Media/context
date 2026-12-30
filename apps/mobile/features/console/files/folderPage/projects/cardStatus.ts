@@ -5,7 +5,7 @@
  * "Waiting on an owner", "Done", or "Not started" for a project with no lifecycle of its own. Never a bare "In progress".
  */
 
-import type { StatusTone } from "../../../../design/components/StatusWords";
+import type { StatusTone } from "@context/sdk/screens";
 import { currentSteps, reasonOf, waitingOn, type LifecycleStep } from "./lifecycle";
 
 /** Closed steps drawn before the open run, and the steps after the last open one. */

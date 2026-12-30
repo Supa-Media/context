@@ -26,6 +26,8 @@ declare const __CONTEXT_SHELL__: {
   shell: { app: string; version: string; platform: string };
   /** Whether this computer's store opened. */
   offlineStore: boolean;
+  /** Whether this build includes the local workspace UI. */
+  localWorkspaces: boolean;
 };
 
 interface TauriInternals {
@@ -41,6 +43,7 @@ const SHELL_CHANNELS = {
   dictate: "context:dictate",
   recordingQueue: "context:recording-queue",
   offlineStore: "context:offline-store",
+  openLocalWorkspaces: "context:open-local-workspaces",
 } as const;
 
 function install(): void {
@@ -117,6 +120,12 @@ function install(): void {
           ...(value as object),
           spelling: Object.freeze({ check }),
           ...(shell.platform === "macos" ? {
+            ...(__CONTEXT_SHELL__.localWorkspaces ? {
+              deviceSharing: true,
+              openLocalWorkspaces: async () => {
+                await ask(SHELL_CHANNELS.openLocalWorkspaces);
+              },
+            } : {}),
             recordingPreview: (id: string) => ask("context:recording-queue", { id, action: "preview" })
               .then(reply => (reply as { value?: unknown }).value),
             meetingPanel: (state: object) => ask("context:meeting-panel", state),

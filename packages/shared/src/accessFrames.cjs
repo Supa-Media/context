@@ -10,7 +10,7 @@
  * never from anything the client names:
  *   `?of=workspace`  the grant's workspace object: `members`, `invites`
  *   `?of=person`     the person's own (personal workspace) object: `reach`,
- *                    `my_invites`, `connections`, `shared_to_me`, `shared_seen`
+ *                    `my_invites`, `connections`, `grant_list`, `shared_to_me`, `shared_seen`
  *
  * Client to object:
  *   {t: "sub", topics: string[]}          the topics to keep live
@@ -34,7 +34,7 @@ const ACCESS_SOCKET_PATH = "/presence/access";
 const ACCESS_SIDES = ["workspace", "person"];
 const ACCESS_TOPICS = {
   workspace: ["members", "invites"],
-  person: ["reach", "my_invites", "connections", "shared_to_me", "shared_seen"],
+  person: ["reach", "my_invites", "connections", "grant_list", "shared_to_me", "shared_seen"],
 };
 /** The writes each side answers; anything else is refused before it reaches a handler. */
 const ACCESS_OPS = {

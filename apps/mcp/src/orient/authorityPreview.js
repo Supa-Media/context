@@ -1,5 +1,5 @@
-import { parsePolicy } from "../projects/approvalPolicy.js";
-import { POLICIES_ROOT, policyPaths } from "../projects/policyPaths.js";
+import { parsePolicy } from "../approvals/approvalPolicy.js";
+import { POLICIES_ROOT, policyPaths } from "../organization/policyPaths.js";
 
 async function policyAt(store, path) {
   try {

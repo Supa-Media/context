@@ -1,0 +1,42 @@
+import { expect, test } from "@jest/globals";
+import { personalGrants } from "@context/sdk/personalGrants";
+import { personalLists as partition } from "../features/console/liveConsole/personalLists";
+import { perWorkspaceQueries } from "../features/console/liveConsole/derive";
+import type { WorkspaceSummary } from "../features/console/liveConsole/summaries";
+
+function personalLists(current: WorkspaceSummary[], checks: WorkspaceSummary[] | undefined, answer: unknown) {
+  return partition(current, checks, personalGrants.read(answer));
+}
+
+const me = { workspaceId: "me", role: "owner", kind: "personal", otherGrantHolders: false, connectionRemovalPending: false } as WorkspaceSummary;
+const member = { ...me, workspaceId: "member", kind: "team", role: "member" } as WorkspaceSummary;
+const team = { ...member, workspaceId: "team", role: "owner", otherGrantHolders: true } as WorkspaceSummary;
+const live = [me, member, team];
+const row = { grantId: "g", workspaceId: "member", clientId: "app", isMine: true, isMachine: false, status: "active", scopes: ["read"] };
+const full = { complete: true, grants: [row] };
+
+test("only the owner-wide subscription remains, and removal replaces the previous snapshot", () => {
+  const lists = personalLists(live, live, full);
+  expect(lists.get("member")).toEqual([row]);
+  expect(lists.get("me")).toEqual([]);
+  const queries = perWorkspaceQueries(live, true, new Set(lists.keys()));
+  expect(Object.keys(queries).filter(k => k.startsWith("grants:"))).toEqual(["grants:team"]);
+  expect(personalLists(live, live, { complete: true, grants: [] }).get("member")).toEqual([]);
+});
+
+test("unknown or pending removals and changed identities retain retry-capable reads", () => {
+  for (const checks of [undefined, [{ ...me, connectionRemovalPending: true }, member],
+    [{ ...me, connectionRemovalPending: undefined }, member], [me, me], [{ ...me, pinned: true }]]) {
+    expect(personalLists(live, checks, full).size).toBe(0);
+  }
+  expect(personalLists([me], live, full).get("member")).toBeUndefined();
+  expect(personalLists(live, [{ ...me, otherGrantHolders: undefined }], full).has("me")).toBe(false);
+});
+
+test("reject partial, duplicate and foreign rows and strip unknown fields", () => {
+  for (const answer of [undefined, { ...full, complete: false }, { ...full, grants: [row, row] },
+    { ...full, grants: [{ ...row, isMine: false }] }, { ...full, grants: [{ ...row, isMachine: undefined }] }]) {
+    expect(personalLists(live, live, answer).size).toBe(0);
+  }
+  expect(personalLists(live, live, { ...full, grants: [{ ...row, extra: true }] }).get("member")).toEqual([row]);
+});

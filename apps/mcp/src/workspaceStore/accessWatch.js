@@ -68,7 +68,7 @@ export function watchMembers(store, access, env, deps = {}) {
   };
 }
 
-const PERSON_TOPICS = { reach: ["reach"], shared: ["shared_to_me"], connections: ["connections"] };
+const PERSON_TOPICS = { reach: ["reach"], shared: ["shared_to_me"], connections: ["connections", "grant_list"] };
 
 /**
  * The same for a person's own object (`personRows.js`, `personTopics.js`): every write through any door re-sends
@@ -101,8 +101,8 @@ export function watchPerson(store, access, deps = {}) {
   after("remove", byTable);
   after("snapshot", byTable);
   after("markSharedSeen", () => ["shared_seen"]);
-  after("revoke", () => ["connections"]);
-  after("rotate", () => ["connections"]);
+  after("revoke", () => PERSON_TOPICS.connections);
+  after("rotate", () => PERSON_TOPICS.connections);
   after("pin", () => null);
   after("setHome", () => null);
 }

@@ -161,8 +161,19 @@ jobs:
             });
           '
 
+      # Read before the deploy, so the step at the end can tell which pages it
+      # changed. Neither IndexNow step can fail the deploy, and both are cut off
+      # after two minutes; reading 27 pages takes about a second.
+      - name: Read the public pages as they are now, for IndexNow
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node infra/router/scripts/indexnow.mjs snapshot "$RUNNER_TEMP/pages-before.json"
+
       - name: Deploy, verify, and roll back automatically on failure
         working-directory: infra/router
+        env:
+          # Bing Webmaster Tools' code, public. Set the variable and the next deploy serves it.
+          BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION }}
         run: |
           set -euo pipefail
 
@@ -189,7 +200,9 @@ jobs:
           }
           trap rollback EXIT
 
-          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
+          vars=()
+          if [ -n "${BING_SITE_VERIFICATION:-}" ]; then vars=(--var "BING_SITE_VERIFICATION:$BING_SITE_VERIFICATION"); fi
+          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" "${vars[@]}" --env=""
           deployed=true
           # The repository-wide secret-order guard requires deploy-then-secret:
           # the old live script may still declare this name as a plaintext var,
@@ -232,6 +245,11 @@ jobs:
           done
           echo "ERROR: production did not serve the exact artifact from this run."
           exit 1
+
+      - name: Tell IndexNow which pages changed
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node infra/router/scripts/indexnow.mjs submit "$RUNNER_TEMP/pages-before.json"
 
       # What iMessage's fetcher reads for the note link Tex texts
       # (`/note/@slug/<path>`). A note nobody linked is its title alone, with no

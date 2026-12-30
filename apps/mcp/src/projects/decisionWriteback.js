@@ -3,7 +3,7 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
-import { readMarkdownForGateway } from "./markdownRead.js";
+import { readMarkdownForGateway } from "../notes/markdownRead.js";
 import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "../workspaceStore/lifecycleAsks.js";
 import { decisionPatch, decisionRow } from "./decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";

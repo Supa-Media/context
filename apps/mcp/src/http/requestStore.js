@@ -21,9 +21,9 @@ import { attachImageUploads } from "../notes/imageUploads.js";
 import { dataSyncStubFor } from "../data/sync/aboutStatus.js";
 import { batchReadsOn } from "./batchReads.js";
 import { noteDatesOn } from "../notes/addedDates.js";
-import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSweep.js";
+import { decisionReviews, scheduleDecisionSweep } from "../approvals/decisionSweep.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
-import { MARKDOWN_READS_FLAG } from "../projects/markdownRead.js";
+import { MARKDOWN_READS_FLAG } from "../notes/markdownRead.js";
 import { flagOn } from "../flags.js";
 import { ownWorkspaceSession } from "../tools/ownWorkspaceSession.js";
 import { texRecentTurns } from "../texStore/texViews.js";
@@ -72,7 +72,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
       : null;
   if (authorityPreviewEnabled(store)) {
     store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
-    // Read-only and the gateway's own: the chart is read from notes' stored Markdown (`projects/markdownRead.js`, SUPA-274).
+    // Read-only and the gateway's own: the chart is read from notes' stored Markdown (`notes/markdownRead.js`, SUPA-274).
     store.mailPositionChart = (forDelivery) =>
       runProjectAuthority(session, store, { action: "chart", forDelivery }, { markdownReads: flagOn(session, MARKDOWN_READS_FLAG) });
     store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });

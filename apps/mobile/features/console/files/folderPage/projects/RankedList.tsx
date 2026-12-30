@@ -25,18 +25,27 @@ import type { FolderListSource } from "../../listBlock/model";
 import { RowStep } from "./RowStep";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
-import { nextSort, TableHead, type Sorted } from "../../../../design/components/Table";
-import { ListGroup, ListRow } from "../../../../design/components/ListRow";
-import { SideScroll } from "../../../../design/components/SideScroll";
-import { Menu } from "../../../../design/components/Menu";
-import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
-import { TextLink } from "../../../../design/components/TextLink";
-import { radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import {
+  Button,
+  ListGroup,
+  ListRow,
+  Menu,
+  nextSort,
+  radii,
+  SideScroll,
+  space,
+  StatusWords,
+  SwipeChoice,
+  TableHead,
+  Text,
+  TextLink,
+  useColors,
+  useThemedStyles,
+  type Anchor,
+  type Colors,
+  type Sorted,
+  type StatusTone,
+} from "@context/sdk/screens";
 import type { FileEntry } from "../../types";
 import { baseName } from "../../paths";
 import { FolderRow } from "../../FolderRow";

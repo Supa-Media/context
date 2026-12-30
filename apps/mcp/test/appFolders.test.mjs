@@ -1,0 +1,45 @@
+// Which app owns which gateway folder, and who may reach into whose (SUPA-542;
+// docs/decisions/app-and-console/gateway-app-folders.md).
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const SRC = new URL("../src/", import.meta.url);
+const files = readdirSync(SRC, { recursive: true }).map((name) => name.replaceAll("\\", "/")).filter((name) => name.endsWith(".js"));
+
+/** Every relative import in the gateway, as `{from, to}` paths under `src/`. */
+const imports = files.flatMap((from) => {
+  const source = readFileSync(new URL(from, SRC), "utf8");
+  return [...source.matchAll(/(?:\bfrom|\bimport|\bimport\()\s*["'](\.[^"']+)["']/g)]
+    .map(([, spec]) => ({ from, to: new URL(spec, new URL(from, SRC)).href.slice(SRC.href.length) }));
+});
+const between = (from, to) => [...new Set(imports.filter((one) => one.from.startsWith(from) && one.to.startsWith(to)).map((one) => one.from))].sort();
+
+test("the import scan reads the gateway", () => {
+  assert.ok(between("apps/bindings/", "projects/").includes("apps/bindings/save.js"));
+  assert.ok(imports.some((one) => one.from === "tools/projectAuthority.js" && one.to === "approvals/authorityAction.js"), "a dynamic import counts");
+});
+
+test("organization, approvals, areas and asks never reach into Projects", () => {
+  for (const folder of ["organization/", "approvals/", "areas/", "asks/"]) {
+    assert.ok(files.some((name) => name.startsWith(folder)), folder);
+    assert.deepEqual(between(folder, "projects/"), [], folder);
+  }
+});
+
+test("an approval reaches a project's step only through the app binding", () => {
+  const users = imports.filter((one) => one.to === "projects/decisionWriteback.js").map((one) => one.from);
+  assert.deepEqual(users, ["apps/bindings/decisions.js"]);
+});
+
+// Position numbers and the ask_lead sheet's check still run inside Projects' save hooks. This list only shrinks.
+test("Projects reaches into another app's folder only from its save hooks and the offline rehearsal", () => {
+  const owned = ["organization/", "approvals/", "areas/", "asks/"];
+  const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
+  assert.deepEqual(users, {
+    "organization/": ["projects/editHooks.js", "projects/saveHooks.js"],
+    "approvals/": ["projects/routingReplay.js"],
+    "areas/": [],
+    "asks/": ["projects/saveHooks.js"],
+  });
+});

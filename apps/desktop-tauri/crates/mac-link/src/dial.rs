@@ -36,9 +36,61 @@ pub struct Dialler {
     tls: OnceLock<Arc<ClientConfig>>,
 }
 
+pub struct WorkspaceRoute<'a> {
+    pub workspace: &'a str,
+    pub reader: &'a str,
+    pub machine: &'a str,
+    pub share: &'a str,
+    pub owner_at: u64,
+    pub reader_at: u64,
+    pub editable: bool,
+    pub mcp: bool,
+}
+
 impl Dialler {
     pub async fn dial(&self, gateway: &str, token: &str) -> Result<Socket, Failed> {
         let url = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        self.open(url, token, &[]).await
+    }
+
+    /// Shares use a separate socket. The messages protocol and job permissions
+    /// never accept workspace reads.
+    pub async fn workspace(
+        &self,
+        gateway: &str,
+        token: &str,
+        route: WorkspaceRoute<'_>,
+    ) -> Result<Socket, Failed> {
+        let base = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        let url = format!(
+            "{}/device-workspace/socket",
+            base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
+        );
+        let owner_at = route.owner_at.to_string();
+        let reader_at = route.reader_at.to_string();
+        let mut headers = vec![
+            ("x-device-owner-at", owner_at.as_str()),
+            ("x-device-reader-at", reader_at.as_str()),
+            ("x-workspace-id", route.workspace),
+            ("x-reader-id", route.reader),
+            ("x-device-id", route.machine),
+            ("x-share-id", route.share),
+        ];
+        if route.editable {
+            headers.push(("x-device-access", "edit"));
+        }
+        if route.mcp {
+            headers.push(("x-device-mcp", "allow"));
+        }
+        self.open(url, token, &headers).await
+    }
+
+    async fn open(
+        &self,
+        url: String,
+        token: &str,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Socket, Failed> {
         let tls = match self.tls.get() {
             Some(tls) => tls,
             None => {
@@ -54,6 +106,12 @@ impl Dialler {
         request
             .headers_mut()
             .insert(USER_AGENT, HeaderValue::from_static("Context Desktop"));
+        for &(key, value) in headers {
+            request.headers_mut().insert(
+                key,
+                HeaderValue::from_str(value).map_err(|_| Failed::NotAllowed)?,
+            );
+        }
         let limits = WebSocketConfig {
             max_message_size: Some(MAX_FRAME),
             max_frame_size: Some(MAX_FRAME),

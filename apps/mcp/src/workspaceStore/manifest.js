@@ -85,7 +85,7 @@ function queryLevel(rows, prefix, stamp) {
  * One page of the keys the reader may see under `fields.folder`: the whole subtree, or with `fields.depth` only the
  * levels a folder page draws (`withinDepth`), judged only for those, so a page of one folder never judges the rest.
  * With `fields.only: "abouts"`, only the folders' own `about.md` notes, read on their own index, for a caller that
- * wants each area's note and none of the files beside it (`projects/organizationFiles.js`); with a depth as well,
+ * wants each area's note and none of the files beside it (`organization/organizationFiles.js`); with a depth as well,
  * those levels and every `about.md` below them (`orient/area.js` `seatEntries`).
  *
  * @param {ReturnType<import("./rows.js").workspaceRows>} rows
