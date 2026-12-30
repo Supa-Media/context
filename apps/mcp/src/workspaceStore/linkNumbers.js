@@ -14,7 +14,7 @@
 import { linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
-import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
+import { bumpState, flagNote, rowsPast, ruleVisAt, stateOf } from "./moveLog.js";
 import { aboveIn, editBetween, editOfBytes, HEAD_BYTES } from "./noteEdit.js";
 import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
@@ -263,7 +263,7 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
       };
     }
     const live = (path) => all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", path)).length > 0;
-    const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach, rulesVersion: held?.accessVersion ?? null });
+    const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach, rulesVersion: held?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) });
     return { record: settled.record, bytes: settled.text === null ? null : new TextEncoder().encode(settled.text) };
   };
   const step = (key, bytes, old) => {

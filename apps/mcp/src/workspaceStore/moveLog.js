@@ -16,7 +16,7 @@
  */
 
 import { OLD_COPIES, TRASH, under } from "../moves/linkReplay.js";
-import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
+import { effectiveVisibility, narrowerVisibility, visibilityOf } from "../privacy/engine.js";
 import { hasTable } from "./hasTable.js";
 import { parsedRules } from "./parsedRules.js";
 
@@ -44,8 +44,11 @@ const TABLES = [
   "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
   // Move rows written before their final rules arrived (a rows push whose rules follow): refreshed by seq, never history.
   "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY)",
+  // Visibility rule changes in order: a target made private (or opened) by rules between moves is judged at the note's
+  // own move (rule 8).
+  "CREATE TABLE IF NOT EXISTS ws_rule_vis (kind TEXT NOT NULL, path TEXT NOT NULL, rv INTEGER NOT NULL, vis TEXT NOT NULL, PRIMARY KEY (kind, path, rv)) WITHOUT ROWID",
 ];
-const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state", "ws_move_dirty"];
+const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state", "ws_move_dirty", "ws_rule_vis"];
 
 export const moveLogKept = (sql) => typeof sql?.exec === "function" && hasTable(sql, "ws_move_state");
 
@@ -170,6 +173,42 @@ function destinationInfo(sql, to, held = memberRules(sql)) {
     return { vis, rv: held.accessVersion, visMap };
   } catch {
     return { vis: null, rv: null, visMap: null };
+  }
+}
+
+/**
+ * Record the visibility changes a member-rules write makes (`rows.putRules`): each folder or note whose visibility
+ * differs from the one held becomes an event at the new rules version. Used to judge a target's visibility at the
+ * time the linking note moved, not only at its own last move (rule 8).
+ */
+export function recordRuleVis(sql, oldRules, newRules) {
+  if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return;
+  const rv = Number.isFinite(Number(newRules.accessVersion)) ? Number(newRules.accessVersion) : 0;
+  const oldF = new Map((oldRules?.folders ?? []).map((f) => [f.prefix, f.visibility]));
+  const newF = new Map(newRules.folders.map((f) => [f.prefix, f.visibility]));
+  const oldN = new Map((oldRules?.notes ?? []).map((n) => [n.path, n.visibility]));
+  const newN = new Map(newRules.notes.map((n) => [n.path, n.visibility]));
+  const put = (kind, path, vis) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis) VALUES (?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis", kind, path, rv, String(vis));
+  const folders = [...newF].map(([prefix, vis]) => ({ prefix, vis }));
+  for (const [path, vis] of newF) if (oldF.get(path) !== vis) put("folder", path, vis);
+  for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, visibilityOf(path, folders));
+  for (const [path, vis] of newN) if (oldN.get(path) !== vis) put("note", path, vis);
+  for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, visibilityOf(path, folders));
+}
+
+/** What `path` was read by at rules version `rv` (latest event at or before it), or `null` where none was kept. */
+export function ruleVisAt(sql, path, rv) {
+  if (typeof path !== "string" || path === "" || typeof sql?.exec !== "function") return null;
+  try {
+    if (!hasTable(sql, "ws_rule_vis")) return null;
+    const note = all(sql.exec("SELECT vis, rv FROM ws_rule_vis WHERE kind = 'note' AND path = ? AND rv <= ? ORDER BY rv DESC LIMIT 1", path, rv))[0];
+    if (note !== undefined) return { vis: note.vis, rv: Number(note.rv) };
+    const prefixes = [];
+    for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
+    const folder = all(sql.exec("SELECT vis, rv FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ? ORDER BY length(path) DESC, rv DESC LIMIT 1", JSON.stringify(prefixes), rv))[0];
+    return folder === undefined ? null : { vis: folder.vis, rv: Number(folder.rv) };
+  } catch {
+    return null;
   }
 }
 

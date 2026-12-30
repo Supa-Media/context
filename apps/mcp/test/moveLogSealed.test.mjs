@@ -390,7 +390,7 @@ test("a sealed note's pinned target moved while private stays left alone when it
 
 
 test("a move made while the target was still private does not follow it after a later opening", async () => {
-  const w = await world({ [A]: "[k](./k.md)\n", "projects/a/k.md": "k\n", [T]: "t\n" }, { rules: { private: "private" } });
+  const w = await world({ [A]: "[k](./k.md)\n", "projects/a/k.md": "k\n", [T]: "t\n", "private/keep.md": "p\n" }, { rules: { private: "private" } });
   // K moves behind a private folder, an unrelated access change bumps the rules version, X moves while K is still
   // private, and only then does the owner open the folder to the team.
   await w.move("projects/a/k.md", "private/k.md");

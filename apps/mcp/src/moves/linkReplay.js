@@ -114,7 +114,7 @@ export function moveReplay(rows) {
      * when it moved stays unreachable from a wider note after its owner opens it later (rule 8), while a move made
      * after the owner opened it is judged by that move.
      */
-    forwardVisited(path, since) {
+    forwardVisited(path, since, untilSeq = Infinity) {
       let at = path;
       let vis = null;
       let rv = null;
@@ -125,7 +125,7 @@ export function moveReplay(rows) {
           const row = list?.[after(list, seen)];
           if (row !== undefined && (next === null || row.seq < next.seq)) next = row;
         }
-        if (next === null) return { at, vis, rv };
+        if (next === null || next.seq > untilSeq) return { at, vis, rv };
         if (next.lost) return { at: UNSURE, vis, rv };
         if (next.to === null) return { at: null, vis, rv };
         // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on. A folder row
@@ -199,11 +199,11 @@ export function meaningOf(replay, place, key, state) {
 }
 
 /** `meaningOf`, with the destination visibility the target had at the last move it passed through (`null` unknown). */
-function meaningWithVis(replay, place, key, state) {
+function meaningWithVis(replay, place, key, state, untilSeq = Infinity) {
   if (state.mark) return { means: UNSURE, vis: null, rv: null };
   if (typeof state.pin === "string") {
     if (typeof replay.forwardVisited === "function") {
-      const moved = replay.forwardVisited(state.pin, state.since);
+      const moved = replay.forwardVisited(state.pin, state.since, untilSeq);
       return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
     }
     return { means: replay.forward(state.pin, state.since), vis: null, rv: null };
@@ -213,7 +213,7 @@ function meaningWithVis(replay, place, key, state) {
   const named = readFrom(key, then);
   if (named === null) return { means: null, vis: null, rv: null };
   if (typeof replay.forwardVisited === "function") {
-    const moved = replay.forwardVisited(named, state.since);
+    const moved = replay.forwardVisited(named, state.since, untilSeq);
     return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
   }
   return { means: replay.forward(named, state.since), vis: null, rv: null };
@@ -248,7 +248,7 @@ export function rootedTarget(link, place, path) {
  * Answers `{text, changed, record, targets}`: the new text or `null`, how many links it changed, the note's record from
  * now on, and the paths it now names. A mark wins over everything else said of the same text.
  */
-export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true, rulesVersion = /** @type {number | null} */ (null) }) {
+export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true, rulesVersion = /** @type {number | null} */ (null), ruleAt = /** @type {any} */ (null) }) {
   const outcomes = new Map();
   const say = (key, outcome) => {
     const held = outcomes.get(key);
@@ -270,13 +270,25 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
     if (trashed || under(means, TRASH)) return { since: tip, pin: means };
     if (means === now) return { since: tip };
-    // A move of this note itself under newer rules than the target's last move is judged by those rules: its owner
-    // had opened the target before moving the note (rule 8). The rules must not be newer still (an opening after the
-    // note's move, or any later access change, keeps the target unreachable).
-    if (vis !== null && carried.rv !== null && typeof replay.lastMove === "function") {
+    // Rule 8 is judged at the moment this note itself moved: a target that was private then (by its move or by the
+    // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
+    // target's own move or a later event before this note's move can supersede its move-time visibility.
+    if (typeof replay.lastMove === "function") {
       const own = replay.lastMove(place, state.since);
       const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || own?.rv === null || own?.rv === undefined || own.rv >= rulesVersion;
-      if (own !== null && own.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
+      if (own !== null && own.rv !== null) {
+        const early = meaningWithVis(replay, place, key, state, own.seq);
+        let earlyVis = early.vis;
+        let earlyRule = null;
+        if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
+          earlyRule = ruleAt(early.means, own.rv);
+          if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) earlyVis = earlyRule.vis;
+        }
+        if (earlyRule === null && earlyVis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) earlyVis = null;
+        if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
+        if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) vis = earlyRule.vis;
+        else if (earlyRule === null && vis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
+      }
     }
     if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
     return { since: tip, to: means, ...(vis === null ? {} : { vis }) };

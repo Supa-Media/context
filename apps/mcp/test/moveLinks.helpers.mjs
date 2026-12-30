@@ -10,7 +10,7 @@ import { isEncryptedNote } from "../src/encryption/format.js";
 import { linkTargetOf, parseLinks } from "../src/links.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
 import { renderAccess } from "../src/privacy/rowAccess.js";
-import { noteBorn } from "../src/workspaceStore/moveLog.js";
+import { noteBorn, ruleVisAt } from "../src/workspaceStore/moveLog.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 export const workspaceId = "ws_moves";
@@ -152,7 +152,7 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
           };
           const plan = (live) => isEncryptedNote(note.text)
             ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since), reach), targets: [] }
-            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null });
+            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv) });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });
           await between(note);

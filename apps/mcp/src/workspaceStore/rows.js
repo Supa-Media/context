@@ -11,6 +11,7 @@ import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
 import { lookedUp } from "./askedOnce.js";
 import { rowsWithin } from "./levelRows.js";
+import { recordRuleVis } from "./moveLog.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
 export const IS_ABOUT = "substr(path, -9) = '/about.md'";
@@ -533,6 +534,7 @@ export function workspaceRows(sql) {
       const held = this.rules(audience);
       if (held !== null && held.accessVersion > rules.accessVersion) return { kept: false, accessVersion: held.accessVersion };
       setMeta(`rules:${audience}`, JSON.stringify(rules));
+      if (audience === "member") recordRuleVis(sql, held, rules);
       return { kept: true, accessVersion: rules.accessVersion };
     },
     rules(audience = "member") {

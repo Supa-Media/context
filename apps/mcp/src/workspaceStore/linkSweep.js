@@ -17,7 +17,7 @@
 
 import { readerReaches, recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
 import { indexableText, isEncryptedNote } from "../encryption/format.js";
-import { LIVE_NOTES_AT, ROW_KEY, rowsPast, setState, stateOf } from "./moveLog.js";
+import { LIVE_NOTES_AT, ROW_KEY, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
 import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
@@ -205,7 +205,9 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         oldest = Math.min(oldest, record.saved, ...[...record.links.values()].filter((state) => !state.mark).map((state) => state.since));
         notes.push({ key, path, etag: objects.head(key).etag, rev: record.rev, record: recordToWire(record), text });
       }
-      return { ...stamp, rulesVersion, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
+      // full-scan-ok: rule visibility changes are small and travel with a repair page so it can judge at a note's move.
+      const ruleVis = all(sql.exec("SELECT kind, path, rv, vis FROM ws_rule_vis"));
+      return { ...stamp, rulesVersion, ruleVis, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
     },
 
     /**
@@ -276,7 +278,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
             : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since), reach)
-          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null }).record;
+          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) }).record;
         writeRecord(sql, key, next);
       }
       if (found.done) empty(true);
