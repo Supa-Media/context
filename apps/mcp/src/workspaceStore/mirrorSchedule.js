@@ -31,3 +31,14 @@ export function mirrorSchedule(store, storage, waitUntil, now = Date.now) {
     },
   };
 }
+
+// With background sends disabled, the alarm is still the sender.
+export async function armMirrorAlarm(storage) {
+  try {
+    const set = await storage.getAlarm();
+    const at = Date.now();
+    if (set === null || set > at) await storage.setAlarm(at);
+  } catch {
+    // The change is queued. The next write or alarm arms the flush again.
+  }
+}

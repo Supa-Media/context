@@ -84,7 +84,7 @@ import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
-import { mirrorSchedule } from "./workspaceStore/mirrorSchedule.js";
+import { mirrorSchedule, armMirrorAlarm } from "./workspaceStore/mirrorSchedule.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
@@ -365,21 +365,8 @@ export class WorkspaceStore {
       mirror: mirrorOutbox(sql),
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
-      // A flush soon. With `CONTEXT_MIRROR_WAITUNTIL` on, `mirrorSender` (below) arms recovery and starts the send at
-      // once. Off (the default), the alarm runs at once, unless one is already set earlier. The promise says when the
-      // alarm is set; a write waits for it before its durable-write wait (`serveWrites.js`), and it never fails.
-      mirrorSoon: () =>
-        mirrorSender
-          ? mirrorSender.soon()
-          : this.state.storage
-              .getAlarm()
-              .then(async (set) => {
-                const at = Date.now();
-                if (set === null || set > at) await this.state.storage.setAlarm(at);
-              })
-              .catch(() => {
-                // The change is queued; the next write or alarm arms the flush again.
-              }),
+      // Register durable recovery before the writer waits for storage (serveWrites.js).
+      mirrorSoon: () => mirrorSender ? mirrorSender.soon() : armMirrorAlarm(this.state.storage),
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
