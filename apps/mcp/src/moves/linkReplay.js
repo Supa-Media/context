@@ -252,7 +252,7 @@ export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() })
  * ordinary link numbers are let go (the ciphertext cannot be read now; they are numbered again at decryption), and the
  * note no longer waits on the row.
  */
-export const sealedWaiting = (note, tip, follow = (pin) => pin) => {
+export const sealedWaiting = (note, tip, follow = (pin, _since) => pin) => {
   const links = new Map();
   for (const [key, state] of note.links) {
     if (state.mark === true) links.set(key, state);
