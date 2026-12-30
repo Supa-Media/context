@@ -80,6 +80,24 @@ test("goes quiet once it is moving again", async () => {
   expect(stuck).toEqual([]);
 });
 
+test("typing, which draws the same list again, does not put the wait off", async () => {
+  render();
+  for (let ms = 0; ms < RESUME_WAITS_MS[0]; ms += 1_000) {
+    await wait(1_000);
+    render({ contextMoves: [move()] });
+  }
+  expect(resumed).toEqual(["m1"]);
+});
+
+test("one that stops again before it is seen to move is still tried again, and then asked for", async () => {
+  answer = async () => ({});
+  render();
+  await wait(600_000);
+  for (let at = 0; at < 3; at += 1) await wait(200_000);
+  expect(resumed).toHaveLength(RESUME_WAITS_MS.length);
+  expect(stuck).toMatchObject([{ id: "m1" }]);
+});
+
 test("waits for a connection", async () => {
   render({ offline: { reachability: "offline" } as Deps["offline"] });
   await wait(600_000);

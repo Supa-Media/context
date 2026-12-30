@@ -83,7 +83,7 @@ export function useNoteReads(deps: NoteReadsDeps) {
    * `read_channel_day` gives a caller who cannot see the path: not found.
    */
   const readRaw = useCallback(
-    async (path: string): Promise<{ text: string; etag: string } | null> => {
+    async (path: string): Promise<{ text: string; etag: string; path: string } | null> => {
       if (workspaceId === null) return null;
       const settled = await raceTimeout(readNote({ workspaceId, path }), {
         ms: OPERATION_TIMEOUT_MS,
@@ -91,7 +91,8 @@ export function useNoteReads(deps: NoteReadsDeps) {
         cancel: (handle) => clearTimeout(handle),
       });
       if (settled.kind !== "value") return null;
-      return { text: settled.value.text, etag: settled.value.etag };
+      // A note moved since is read where it is now, and its `path` says so.
+      return { text: settled.value.text, etag: settled.value.etag, path: settled.value.path || path };
     },
     [readNote, workspaceId],
   );

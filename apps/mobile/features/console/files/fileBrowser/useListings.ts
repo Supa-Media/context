@@ -131,9 +131,7 @@ export function useListings(deps: ListingsDeps) {
    * **It answers whether anything came off the device, and callers have to use
    * that.** A tree redrawn from a cached listing is not a reloaded tree: it is
    * the same picture as before, and if an operation has just changed the bucket
-   * it is a picture that is now wrong. `run` turns that into the same "the file
-   * list did not reload" line a failed refresh has always produced, because it
-   * is the same fact. Swallowing it would put the console back in the state it
+   * it is a picture that is now wrong. `run` reads the list again. Swallowing it would put the console back in the state it
    * already learned not to be in — showing somebody a listing it has no reason
    * to believe.
    */

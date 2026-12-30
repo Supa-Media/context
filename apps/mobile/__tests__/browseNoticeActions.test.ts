@@ -156,6 +156,13 @@ describe("no storage", () => {
   });
 });
 
+test("connected since, the refusal it was opened with does not keep the page up", () => {
+  const storage = { provider: "r2", bucket: "notes", status: "connected" } as unknown as ConsoleData["storage"];
+  const { container, unmount } = mount({ ...noBucketConsole({}), storage } as ConsoleData, () => {});
+  expect(container.querySelectorAll('[data-testid="browse-no-storage"]')).toHaveLength(0);
+  unmount();
+});
+
 test("no storage is said over a folder's page too, not over a note's words", () => {
   const folder = { kind: "folder", path: "1-projects", name: "1-projects", visibility: "private", inherited: "private", exception: false, readOnly: false };
   const root = { path: "", folderDefault: "private", entries: [folder], truncated: false, manifestUsable: true };

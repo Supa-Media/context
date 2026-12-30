@@ -406,7 +406,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
           : restoreFor({
               note,
               pending: offline.pendingFor(forwardedTo ?? path),
-              draft: await offline.draftFor(forwardedTo ?? path, note),
+              // Words kept before the note moved are still under the name it had.
+              draft: (await offline.draftFor(forwardedTo ?? path, note)) ?? (forwardedTo === null ? undefined : await offline.draftFor(path, note)),
             });
         if (note.encrypted === true) {
           offline.dropQueued(path);

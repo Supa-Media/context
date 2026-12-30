@@ -52,14 +52,14 @@ type SavingDeps =
   & Pick<ListingsValues, "refresh">
   & Pick<NoteReadsValues, "readRaw">
   & Pick<TrashedNoteValues, "trashedRef">
-  & Pick<UnsavedWordsValues, "keepWords" | "saveAgainRef" | "wentOn" | "wordsSaved">;
+  & Pick<UnsavedWordsValues, "keepWords" | "refusedHere" | "saveAgainRef" | "wentOn" | "wordsSaved">;
 
 /** Refused saves of one drawing merged in a row before the person is asked. */
 const MAX_DRAWING_MERGES = 5;
 
 export function useSaving(deps: SavingDeps) {
   const {
-    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, keepWords, offlineRef, saveAgainRef, wentOn, wordsSaved, openRun, saveLedger,
+    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, keepWords, offlineRef, refusedHere, saveAgainRef, wentOn, wordsSaved, openRun, saveLedger,
     refresh, renamingRef, saveRuns, saveTimers, workspaceId, writeNote, trashedRef,
     setSelectedPath, unsentCreates, readRaw, readShared,
   } = deps;
@@ -496,8 +496,7 @@ export function useSaving(deps: SavingDeps) {
                 if (moved.stored) device.forgetDraft(moved.to);
               }
               if (!same) return;
-              if (wentOn(path)) void keepWords({ ...from, path, text: newest, baseEtag: null, error: taken });
-              if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: taken });
+              if (refusedHere({ ...from, path, text: newest, baseEtag: null, error: taken })) dispatch({ type: "saveFailed", error: taken });
             });
             return;
           }
@@ -517,8 +516,7 @@ export function useSaving(deps: SavingDeps) {
           if (failure.code === "CONFLICT" && expectedEtag !== null) {
             const refused = failure;
             const refuse = (error: FileError) => {
-              if (wentOn(path)) void keepWords({ ...from, path, text: newest, baseEtag: expectedEtag, error });
-              if (editorRef.current.path === path) dispatch({ type: "saveFailed", error });
+              if (refusedHere({ ...from, path, text: newest, baseEtag: expectedEtag, error })) dispatch({ type: "saveFailed", error });
             };
             const again = (etag: string) => {
               const shown = editorRef.current;
@@ -549,7 +547,7 @@ export function useSaving(deps: SavingDeps) {
               return;
             }
           }
-          if (wentOn(path)) {
+          if (!refusedHere({ ...from, path, text: newest, baseEtag: expectedEtag, error: failure })) {
             /*
               Same rule, and this direction is worse: `saveFailed` would put
               whatever note is open now into `conflict` or `error`, over a
@@ -560,8 +558,7 @@ export function useSaving(deps: SavingDeps) {
               It is not swallowed: the words are kept, saved again, and said
               to be unsaved if that does not work (`useUnsavedWords.ts`).
             */
-            void keepWords({ ...from, path, text: newest, baseEtag: expectedEtag, error: failure });
-            if (editorRef.current.path !== path) return;
+            return;
           }
           /*
             **Two people drawing together is not a conflict.**

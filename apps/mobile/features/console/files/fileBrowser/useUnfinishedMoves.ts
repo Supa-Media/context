@@ -21,6 +21,9 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 /** Waits before each try at a move that stopped. After the last one fails, the person is told. */
 export const RESUME_WAITS_MS = [5_000, 30_000, 120_000] as const;
 
+/** Longer than a move's row takes to say it is moving again. */
+const ROW_LAG_MS = 10_000;
+
 type UnfinishedMovesDeps =
   & Pick<FileActionsValues, "resumeContextMoveAction" | "workspaceId">
   & Pick<BrowserStateValues, "said" | "toasts">
@@ -51,11 +54,16 @@ export function useUnfinishedMoves(deps: UnfinishedMovesDeps): readonly ContextM
 
   const again = useCallback(async (id: string) => {
     tries.current.set(id, (tries.current.get(id) ?? 0) + 1);
-    // A move taken up again changes its row. A refusal leaves it as it was, so nothing else would say to go on.
-    await resumeContextMoveAction({ moveId: id as Id<"contextMoves"> }).catch(() => setTried((count) => count + 1));
+    const goOn = () => setTried((count) => count + 1);
+    // A move taken up again changes its row. A refusal leaves it as it was, so nothing else would say to go on, nor
+    // would one that stopped again before its row was seen to move.
+    await resumeContextMoveAction({ moveId: id as Id<"contextMoves"> }).then(() => void setTimeout(goOn, ROW_LAG_MS), goOn);
   }, [resumeContextMoveAction]);
 
-  const stopped = useMemo(() => contextMoves.filter((move) => move.status === "failed" && move.objects > 0), [contextMoves]);
+  // The list is rebuilt on every draw, a keystroke's included. Only a move that changed may start its wait again.
+  const latest = contextMoves.filter((move) => move.status === "failed" && move.objects > 0);
+  const same = JSON.stringify(latest);
+  const stopped = useMemo(() => latest, [same]);
   useEffect(() => {
     if (!online) return;
     const timers = stopped.flatMap((move) => {
