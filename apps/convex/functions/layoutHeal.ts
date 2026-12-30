@@ -13,12 +13,16 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { scaffoldFiles } from "./lib/scaffold/run";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** The most bindings one `relayMissingLayouts` run looks at, newest first. */
 const RELAY_LAYOUT_SCAN = 1000;
 /** A layout queued this recently is still on its way, or was refused this hour: not asked for again. */
 const RELAY_LAYOUT_PAUSE_MS = 60 * 60 * 1000;
+
+/** The files of the standard layout, by name. */
+const STANDARD_FILES: ReadonlySet<string> = new Set(scaffoldFiles("para").map((file) => file.key));
 
 /** Rows read per path range: enough to find a live one among a few trashed ones. */
 const ROWS_PER_RANGE = 20;
@@ -149,7 +153,8 @@ export const explainMissing = internalQuery({
         other: others.length,
         otherTop: [...new Set(others.map((row) => top(row.path)))].slice(0, 20),
         witness: binding.scaffoldWitness ?? null,
-        missing: binding.scaffoldMissing ?? [],
+        // Our own standard names only: a list left by a folder layout of the owner's can hold their words.
+        missing: (binding.scaffoldMissing ?? []).filter((key) => STANDARD_FILES.has(key)),
       });
     }
     return out;

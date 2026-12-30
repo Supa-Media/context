@@ -229,7 +229,7 @@ export async function scaffoldContext(
   };
   await round(queue);
   // What a round could not write is tried again. The per-key `get` runs again too, so a write that landed although its
-  // answer was lost is skipped, and a note somebody made meanwhile is left alone.
+  // answer was lost is skipped, and a note already there by then is left alone.
   for (const wait of options.retryMs ?? SCAFFOLD_RETRY_MS) {
     const failed = outcomes.flatMap((outcome, index) => (outcome?.kind === "failed" ? [index] : []));
     if (stopped || failed.length === 0) break;

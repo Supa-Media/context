@@ -32,6 +32,8 @@ export async function layStarterNotes(
         }
         // Private, as every note at a personal workspace's root starts.
         const put = await store.put(file.key, file.body, { onlyIf: { absent: true }, tier: "private" });
+        // Refused because the name is taken, yet nothing reads back there: an earlier try left a name with no note.
+        if (put === null && (await store.get(file.key)) === null) throw new Error("name taken, no note");
         (put === null ? skipped : written).push(file.key);
         break;
       } catch {

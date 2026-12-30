@@ -172,6 +172,13 @@ describe("laying them down", () => {
     expect(laid.written).toEqual([]);
   });
 
+  test("a name taken with no note behind it is a failure, not a skip", async () => {
+    const store = memoryStore();
+    store.put = async () => null;
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
+    expect(laid).toEqual({ written: [], skipped: [], failed: ["Start here.md"] });
+  });
+
   test("a write refused once is tried again", async () => {
     const store = memoryStore();
     const put = store.put;

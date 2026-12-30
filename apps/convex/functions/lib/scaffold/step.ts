@@ -130,7 +130,8 @@ export async function scaffoldStep(
     // Named here because a verified binding keeps no error, so nothing else says why a layout is short.
     console.error("scaffold.files_missing", {
       workspaceId: options.workspaceId,
-      missing: result.missing,
+      // The owner's own folder names are theirs: counted, never named.
+      missing: options.structure.template === "para" ? result.missing : result.missing.length,
       error: redactSecrets(result.error ?? "unknown error", options.secrets),
     });
   }

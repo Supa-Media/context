@@ -34,6 +34,10 @@ import {
   refuseNotesWithBodies,
 } from "./keyedFixture.onboard.helpers";
 import { clampScopes, visibilityTierOf } from "../functions/lib/consentScopes";
+import { SCAFFOLD_RETRY_MS } from "../functions/lib/scaffold/run";
+
+// A store that refuses for good is refused at once here, not after the seconds a real one is given.
+(SCAFFOLD_RETRY_MS as number[]).splice(0, SCAFFOLD_RETRY_MS.length, 1);
 
 afterEach(() => {
   vi.unstubAllGlobals();
