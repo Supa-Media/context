@@ -357,6 +357,107 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.match(referencedLedger[0].fingerprint, /^[0-9a-f]{64}$/);
 });
 
+test("non-400 provider refusals are clean 4xx with one ambiguous charge and no retry", async () => {
+  const w = await loginWorld({ approved: false, signIn: false, site: false });
+  w.notes[CARD] = w.notes[CARD].replace("billing: subscription", "billing: " + billing + "\nmodel: " + model);
+  const synthetic = ["sk", "or", "synthetic-fixture-only"].join("-");
+  assert.ok((await saveCredential(w.vault("nora"), { bot: "ledger", billing, secret: synthetic })).ok);
+  const [view] = await w.app({ op: "logins-status" });
+  assert.deepEqual(view.hosts, ["openrouter.ai"]);
+  await w.approve();
+  const assign = await w.start();
+  assert.ok(assign);
+  const body = JSON.stringify({ model: "other", max_tokens: 32, messages: [{ role: "user", content: "Say hello" }], provider: { only: ["other"] }, stream: true });
+  const providerError = (message) => JSON.stringify({
+    type: "error",
+    error: {
+      type: "upstream_refused",
+      code: "upstream_refused",
+      message,
+      metadata: { raw: "raw-body-marker /v1/messages example.org sk-or-synthetic-fixture-only authorization" },
+    },
+  });
+  for (const status of [401, 402, 403]) {
+    const ledger = [];
+    const refused = await w.out(assign, { body }, {
+      site: () => new Response(providerError(`Provider refused private words for https://openrouter.ai/api/v1/messages on ${status}`), { status, headers: { "content-type": "application/json" } }),
+      deps: {
+        flashRefusedAgainMs: [1, 1, 1],
+        flashSpendOf: () => ({
+          begin: async () => true,
+          ambiguous: async (info) => ledger.push({ kind: "ambiguous", info }),
+          cancel: async () => ledger.push({ kind: "cancel" }),
+          settle: async () => ledger.push({ kind: "settle" }),
+        }),
+      },
+    });
+    assert.equal(refused.tries.length, 1, `status ${status} is not retried`);
+    assert.equal(refused.status, 400);
+    assert.equal(refused.code, "upstream_refused");
+    assert.notEqual(refused.code, "charge_unconfirmed");
+    assert.equal(JSON.parse(refused.text).charge, "unconfirmed");
+    assert.ok(refused.text.includes("upstream_refused"));
+    assert.ok(!refused.text.includes("charge_unconfirmed"));
+    assert.equal(refused.spent.length, 0);
+    assert.deepEqual(ledger.map((call) => call.kind), ["ambiguous"]);
+    assert.equal(ledger[0].info.cause, "upstream");
+    assert.equal(ledger[0].info.http, status);
+    const line = refused.lines.find((each) => each.includes('"outcome":"upstream_refused"'));
+    assert.ok(line);
+    const record = JSON.parse(line);
+    assert.equal(record.status, status);
+    assert.doesNotMatch(line, /private words|raw-body-marker|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+    assert.doesNotMatch(refused.text, /private words|raw-body-marker|synthetic-fixture|authorization/i);
+  }
+  for (const status of [401, 402, 403]) {
+    const ledger = [];
+    const referenced = await w.out(assign, { body }, {
+      site: () => new Response(providerError("Provider returned error"), { status, headers: { "content-type": "application/json", "x-generation-id": "gen-1234567890-SyntheticReference" } }),
+      deps: {
+        flashRefusedAgainMs: [1, 1, 1],
+        flashSpendOf: () => ({
+          begin: async () => true,
+          ambiguous: async (info) => ledger.push(info),
+          cancel: async () => ledger.push("cancel"),
+          settle: async () => ledger.push("settle"),
+        }),
+      },
+    });
+    assert.equal(referenced.tries.length, 1);
+    assert.equal(referenced.status, 400);
+    assert.equal(referenced.code, "upstream_refused");
+    assert.equal(JSON.parse(referenced.text).charge, "unconfirmed");
+    assert.equal(ledger.length, 1);
+    assert.equal(ledger[0].cause, "upstream");
+    assert.equal(ledger[0].http, status);
+    assert.match(ledger[0].fingerprint, /^[0-9a-f]{64}$/);
+    assert.doesNotMatch(referenced.text + referenced.lines.join(""), /SyntheticReference|synthetic-fixture|authorization/i);
+  }
+  for (const status of [429, 500]) {
+    const ledger = [];
+    const uncertain = await w.out(assign, { body }, {
+      site: () => new Response(providerError("Provider returned error"), { status, headers: { "content-type": "application/json" } }),
+      deps: {
+        flashRefusedAgainMs: [1, 1, 1],
+        flashSpendOf: () => ({
+          begin: async () => true,
+          ambiguous: async (info) => ledger.push({ kind: "ambiguous", info }),
+          cancel: async () => ledger.push({ kind: "cancel" }),
+          settle: async () => ledger.push({ kind: "settle" }),
+        }),
+      },
+    });
+    assert.equal(uncertain.tries.length, 1);
+    assert.equal(uncertain.status, 502);
+    assert.equal(uncertain.code, "charge_unconfirmed");
+    assert.ok(uncertain.text.includes("charge_unconfirmed"));
+    assert.equal(uncertain.spent.length, 0);
+    assert.deepEqual(ledger.map((call) => call.kind), ["ambiguous"]);
+    assert.equal(ledger[0].info.cause, "upstream");
+    assert.equal(ledger[0].info.http, status);
+  }
+});
+
 test("unreported cost uses the upper pinned tariff and flags it", () => {
   const r = flashCost({ fresh: 1000, cacheRead: 1000, cacheWrite: 1000, output: 1000 }, {});
   assert.equal(r.billed, false);
