@@ -5,7 +5,7 @@ import { fakeGateway } from "../features/meetings/fakeGateway";
 import { fakeRecorder } from "../features/meetings/capture/fake";
 import { loadMeetings } from "../features/meetings/local";
 import { destinationKey } from "../features/meetings/keys";
-import { createHttpGateway } from "../features/meetings/gateway";
+import { createHttpGateway, finalizeBody } from "../features/meetings/gateway";
 import type { MeetingDestination } from "../features/meetings/destination";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { ERRORS, PROTOCOL_VERSION, type MeetingDevice } from "../features/meetings/protocol";
@@ -540,4 +540,26 @@ describe("a folder the gateway would not file into is not swallowed", () => {
     expect(controller.getSnapshot().records.find((r) => r.session.id === id)!.folderRejected)
       .toBeUndefined();
   });
+});
+
+test("a one-tap start pins the private folder even if the default later moves", async () => {
+  const controller = new MeetingsController();
+  const store = memoryStore();
+  let destination = MY_OWN_INBOX;
+  await controller.configure({
+    workspaceId: "ws-1", store, gateway: fakeGateway(), recorder: fakeRecorder(), device: DEVICE,
+    defaultDestination: () => destination, persistDebounceMs: 0,
+  });
+  try {
+    const id = await controller.start({ title: "One tap" });
+    destination = { ...MY_OWN_INBOX, folder: "meetings" };
+    controller.setNotes(id, "Private");
+    await controller.end();
+    await settle();
+    expect(controller.getSnapshot().records.find(r => r.session.id === id)?.destination).toEqual(MY_OWN_INBOX);
+  } finally { controller.reset(); }
+});
+
+test("a queued personal HTTP finalize overrides its old Inbox address", () => {
+  expect(finalizeBody(MY_OWN_INBOX, sessionNamed("mtg_x")).folder).toBe("meetings");
 });

@@ -4,7 +4,7 @@
  * A workspace object answers one call at a time, and reading its meaning index into memory (`objectMeaningWarm`,
  * `workspaceStore/meaningIndex.js` `warm`) holds it for as long as the read takes: in a large workspace, longer than
  * the word search itself. Sent side by side, the word search could queue behind it and come back only when meaning
- * did, so nothing that waits on the word hits alone (the reranker on word hits) could start early. The warm-up is
+ * did, so nothing that waits on the word hits alone could start early. The warm-up is
  * only a head start for the meaning query, which reads the index itself when it was not warmed, so holding it until
  * the word search has answered changes no answer and costs meaning at most the word search's own time, which the
  * query's embedding call covers.

@@ -28,7 +28,7 @@
 
 "use strict";
 
-const { compareListingEntries } = require("./folderRoles.cjs");
+const { compareListingEntries, compareNames } = require("./folderRoles.cjs");
 
 const LISTING_SORTS = Object.freeze([
   "custom",
@@ -51,7 +51,7 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
 /** By name, the way every listing breaks a tie. */
 function byName(a, b) {
-  return String(a.name).localeCompare(String(b.name));
+  return compareNames(String(a.name), String(b.name));
 }
 
 /** `a` before `b` when `a`'s date is later (`newest`), or earlier; an undated row goes after the dated ones. */

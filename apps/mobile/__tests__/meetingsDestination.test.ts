@@ -4,7 +4,7 @@ import { describe, expect, test } from "@jest/globals";
   See `a folder this device will file into is one the gateway accepts` below
   for why the phone cannot import it and why the test must.
 */
-import { MEETINGS_FOLDER, normalizeMeetingFolder } from "@context/meetings";
+import { normalizeMeetingFolder } from "@context/meetings";
 
 import {
   INBOX_FOLDER,
@@ -20,59 +20,6 @@ import {
   type MeetingDestination,
 } from "../features/meetings/destination";
 
-/**
- * Where a meeting goes, decided before the microphone opens.
- *
- * ## The question went, and the rules did not
- *
- * This file used to be about a *sheet*: two offers, an audience line on each,
- * a refusal beside the one you could not take, and a remembered choice. The
- * owner removed the question — *"all meetings from now on should go into
- * inbox/meetings, no need to ask people it will just confuse them"* — and
- * `resolveDestinations` and everything that served it went with the surface
- * that asked, rather than being left in the tree as code with no caller.
- *
- * What survived is what still decides something:
- *
- *  - **`automaticDestination`**, the rule that replaced the question, and the
- *    privacy property it inherited: a meeting lands in the person's *own*
- *    inbox, whatever context they are standing in. That was a rule with a sheet
- *    in front of it; with no sheet there is nothing between the press and the
- *    bucket, so it matters more rather than less.
- *  - **The folder gate**, which is now the settings pane's: somebody can still
- *    type a folder their gateway would refuse, and the two sides have to agree.
- *  - **The routing**, which never had anything to do with the sheet.
- *
- * The reason all of it is a pure module rather than state inside a component is
- * `console/capabilities.ts`'s, verbatim: every guard expressed inside a hook
- * survived a full sabotage sweep untouched, and every guard expressed as a
- * module was held.
- *
- * ## Sabotage record
- *
- * Each of these was applied to `destination.ts`, the suite was run, the named
- * test failed, and the change was reverted.
- *
- *  1. `automaticDestination` resolves the context the person is standing in
- *     rather than their own.
- *     → `standing in a shared workspace does not put the meeting in it` and
- *     `nor does standing in a colleague's personal context` fail.
- *  2. `input.contexts.find((c) => c.kind === "personal")` in place of
- *     `ownPersonalContext` — the `role` half of ownership dropped.
- *     → `a context that is shared but owned is still not where a meeting
- *     lands` fails. Worth noting which test does *not* catch it: every one
- *     that passes a list with a real personal workspace in it.
- *  3. `inboxFolderOf` returns the stored setting without checking it.
- *     → `a stored folder the gateway would refuse falls back to the inbox`
- *     fails.
- *  4. `fileableFolder` returns `true` unconditionally.
- *     → `a folder this device will file into is one the gateway accepts`
- *     fails, naming the folder it let through.
- *  5. `meetingWorkspaceId` falls back to `contexts[0]` for an unknown slug.
- *     → `a context this account cannot reach is null, not a fallback` fails.
- *  6. `parseDestination` skips its `safeNotePath` check.
- *     → `a folder that could not be a bucket key is not a destination` fails.
- */
 
 const OWN: DestinationContext = { slug: "testagent1", kind: "personal", role: "owner" };
 const SHARED: DestinationContext = { slug: "field-notes", kind: "shared", role: "editor" };
@@ -87,7 +34,7 @@ function destinationOf(contexts: readonly DestinationContext[]): MeetingDestinat
 /* -------------------------------------------------------------------------- */
 
 describe("what a press of New meeting records into, with nobody asked", () => {
-  test("a press records into the person's own inbox", () => {
+  test("a press records into the person's own Meetings folder", () => {
     expect(destinationOf([OWN])).toEqual({
       kind: "personalInbox",
       contextSlug: "testagent1",
@@ -95,13 +42,8 @@ describe("what a press of New meeting records into, with nobody asked", () => {
     });
   });
 
-  test("the inbox is the meetings drawer inside it, not the inbox itself", () => {
-    /*
-      `inbox` is where unfiled things arrive; what arrives there is sorted by
-      what it is. A meeting filed loose in the inbox lands beside forwarded
-      mail, which is the regression this constant pins.
-    */
-    expect(INBOX_FOLDER).toBe("inbox/meetings");
+  test("Meetings has its own root", () => {
+    expect(INBOX_FOLDER).toBe("meetings");
   });
 
   test("standing in a shared workspace does not put the meeting in it", () => {
@@ -138,7 +80,7 @@ describe("what a press of New meeting records into, with nobody asked", () => {
   });
 });
 
-describe("where it lands is the workspace's own setting", () => {
+describe("legacy workspace preferences", () => {
   const filedUnder = (meetingsFolder?: string) =>
     destinationOf([{ ...OWN, meetingsFolder }, SHARED]).folder;
 
@@ -146,15 +88,15 @@ describe("where it lands is the workspace's own setting", () => {
     expect(filedUnder(undefined)).toBe(INBOX_FOLDER);
   });
 
-  test("a workspace that has chosen gets its own folder", () => {
-    expect(filedUnder("2-areas/meetings")).toBe("2-areas/meetings");
+  test("old workspace choices cannot change the recording destination", () => {
+    expect(filedUnder("2-areas/meetings")).toBe("meetings");
   });
 
   test("a setting stored with a trailing slash names the same folder", () => {
-    expect(filedUnder("2-areas/meetings/")).toBe("2-areas/meetings");
+    expect(filedUnder("2-areas/meetings/")).toBe("meetings");
   });
 
-  test("a stored folder the gateway would refuse falls back to the inbox", () => {
+  test("a stored folder the gateway would refuse uses Meetings", () => {
     /*
       The setting is validated where it is typed, and this is the second gate:
       a value that reached the store from an older build, another device or a
@@ -221,7 +163,7 @@ describe("the folder somebody types in settings, and what the gateway will take"
 
       A setting is stored as it was typed; `inboxFolderOf` is what a recording
       reads, and it collapses the value the way the gateway collapses it and
-      falls back to the inbox for anything it would not file into. So `ok/a /`
+      uses Meetings for anything it would not file into. So `ok/a /`
       is savable and is never *used*: `ok/a ` is, and the gateway takes it. The
       thing that costs a meeting is a destination the gateway answers 400
       `meeting_invalid` for — the code no client retries — so that is what is
@@ -276,7 +218,7 @@ describe("the folder somebody types in settings, and what the gateway will take"
 
   test("the default this module offers is the folder the gateway files into", () => {
     // The real package, not a copy of its constant.
-    expect(INBOX_FOLDER.startsWith(MEETINGS_FOLDER)).toBe(true);
+    expect(INBOX_FOLDER).toBe("meetings");
     expect(normalizeMeetingFolder(INBOX_FOLDER)).not.toBeNull();
   });
 });
@@ -396,4 +338,14 @@ describe("the workspace a destination names", () => {
     // `@acme` into their own bucket without saying so. The writer refuses.
     expect(meetingWorkspaceId(contexts, "gone")).toBeNull();
   });
+});
+
+test("only an owned personal workspace can recover a pinned former username", () => {
+  const contexts = [
+    { slug: "new", kind: "personal", role: "owner", workspaceId: "self", aliases: ["old"] },
+    { slug: "team", kind: "shared", role: "owner", workspaceId: "team", aliases: ["other"] },
+  ] as const;
+  expect(meetingWorkspaceId(contexts, "old")).toBe("self");
+  expect(meetingWorkspaceId(contexts, "other")).toBeNull();
+  expect(meetingWorkspaceId(contexts.slice(1), null)).toBeNull();
 });

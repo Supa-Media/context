@@ -4,8 +4,9 @@
  * lacks (`completeInto`), and the note saved as the meeting records
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
+import { liveReceipt, liveBatch } from "./liveReceipt";
 import { missingMeetingPart } from "@context/meetings/missingPart";
-import type { MeetingPart } from "@context/meetings/note";
+import { parseDuration, parseMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
@@ -40,12 +41,33 @@ type ReadNote = (args: { workspaceId: string; path: string }) => Promise<{
 export function createNoteSplicer(options: {
   readNote?: ReadNote;
   writeNote: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<{ path: string }>;
-  resolveWorkspaceId: (contextSlug: string | null) => string | null;
+  workspaceFor: (to: MeetingAddress) => string | null;
   now: () => string;
   pathFor: (session: MeetingSession, to: MeetingAddress) => string;
 }) {
   const { now } = options;
   const notePathFor = options.pathFor;
+  // Reading cannot consume proof of the last successful checkpoint. Only
+  // a write whose outcome is genuinely unknown interrupts that chain.
+  const confirmed = new WeakSet<string[]>();
+  type Attempt = Parameters<typeof options.writeNote>[0] & { checkpoint: MeetingCheckpoint };
+  let uncertainWrite: Attempt | undefined;
+  function refused(error: unknown) {
+    const code = toFileError(error).code;
+    return code === "CONFLICT" || code === "NOT_AUTHENTICATED" || code === "PRIVACY_MANIFEST_BUSY";
+  }
+  async function saveCheckpoint(input: Parameters<typeof options.writeNote>[0], checkpoint: MeetingCheckpoint) {
+    try {
+      const saved = await options.writeNote(input);
+      uncertainWrite = undefined;
+      return saved;
+    } catch (error) {
+      // A create conflict can be the retry of a prior commit. Only the
+      // version we actually submitted proves that attempt reached the note.
+      if (!refused(error)) uncertainWrite = { ...input, checkpoint };
+      throw error;
+    }
+  }
 
   /**
    * Add a resumed part to the note it continues, and answer with where it went.
@@ -79,14 +101,15 @@ export function createNoteSplicer(options: {
     continues: MeetingContinuation,
     session: MeetingSession,
   ): Promise<string | null> {
-    const part = {
-      session,
-      offsetMs: continues.offsetMs,
-      previousEndedAt: continues.previousEndedAt,
-    };
-    return spliceInto(workspaceId, continues.path, (text) =>
-      meetingNoteFacts(text)?.meetingId === continues.meetingId ? part : null,
-    );
+    return spliceInto(workspaceId, continues.path, (text) => {
+      const facts = meetingNoteFacts(text);
+      if (facts?.meetingId !== continues.meetingId) return null;
+      return {
+        session,
+        offsetMs: Math.max(continues.offsetMs, facts.recordedMs),
+        previousEndedAt: facts.endedAt ?? continues.previousEndedAt,
+      };
+    });
   }
 
   /**
@@ -103,14 +126,91 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     session: MeetingSession,
-    how: { status: string; checkpoint?: MeetingCheckpoint | null },
+    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
+    assertOwnTranscript(session);
+    const prior = how.checkpoint?.segmentIds;
+    const continuous = prior !== undefined && confirmed.has(prior);
+    let prepared: string | undefined;
     return spliceInto(
       workspaceId,
       path,
       (text) => {
-        const part = missingMeetingPart(text, session, { status: how.status });
+        const note = parseMeetingNote(text);
+        if (note.frontmatter.type !== "meeting" || note.frontmatter["meeting-id"] !== session.id) return null;
+        prepared = undefined;
+        let expected = session;
+        let source = text;
+        const status = note.frontmatter.status;
+        if ((status !== "recording" && status !== "paused") || note.frontmatter.ended) {
+          // Never reopen another tab's final note during a live checkpoint.
+          if (how.status !== "complete") throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+          const facts = meetingNoteFacts(text);
+          const { duration, started } = note.frontmatter;
+          const typed = session.notes?.trim();
+          if (typed && !(note.notes ?? "").includes(typed)) {
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          // A subsequent resume belongs to a different session. Never
+          // splice the initial meeting through its continuation seams.
+          if (facts && facts.parts > 1) {
+            const lines = (note.transcript ?? "").split("\n");
+            const seam = lines.findIndex(line => line.startsWith(RESUMED_PREFIX));
+            if (seam < 0 || filedSegments(lines.slice(0, seam).join("\n"), session) !== session.transcript.length) {
+              throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+            }
+            return null;
+          }
+          if (!facts?.endedAt || typeof started !== "string" ||
+              typeof duration !== "string" || !/^(?:\d{1,8}[sm]|\d{1,5}h [0-5]\dm)$/.test(duration)) {
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          const elapsed = Date.parse(facts.endedAt) - Date.parse(started);
+          if (!Number.isFinite(elapsed) || elapsed < 0) throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          // Older clients can leave duration-ms stale within the same minute.
+          // Bound the rounded interval by wall time, even with pauses or a
+          // restamped end. A visible turn is always evidence of recorded time.
+          const upper = parseDuration(duration) + (duration.endsWith("s") ? 500 : 60_000);
+          const cutoff = Math.max(facts.recordedMs, Math.min(upper, elapsed));
+          const filed = filedSegments(note.transcript ?? "", session);
+          const exact = note.frontmatter["duration-ms"];
+          if (exact === String(session.recordedMs) && facts.endedAt === session.endedAt) return null;
+          const uncertain = session.transcript.slice(filed).some(row =>
+            row.startMs < cutoff);
+          if (uncertain) {
+            // A missing phrase might be a redaction or an unsaved addition.
+            // Park the local copy before advancing either clock.
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          if (session.recordedMs <= cutoff) return null;
+          // A transcript prefix alone says nothing about redactions. Only
+          // later audio is eligible. Typed notes have no trustworthy clock.
+          expected = {
+            ...session,
+            transcript: session.transcript.filter((row, index) => index >= filed && row.startMs >= cutoff),
+            notes: "",
+            flags: (session.flags ?? []).filter(flag => flag.at >= cutoff),
+          };
+          // Keep the real heading, even if typed notes use the same heading.
+          source = splitTranscript(text).head + "\n## Transcript\n";
+        } else {
+          const attempt = uncertainWrite?.workspaceId === workspaceId && uncertainWrite.path === path
+            ? uncertainWrite : undefined;
+          const committed = attempt?.text === text;
+          const old = committed ? attempt.checkpoint : how.checkpoint;
+          // ETags can be content hashes. A restored redaction can carry the same ETag.
+          const batch = liveBatch(text, session, old, continuous || committed);
+          if (batch) {
+            expected = batch.session;
+            source = batch.source;
+            prepared = liveReceipt(batch.base, session, how.status === "complete");
+          }
+        }
+        const part = missingMeetingPart(source, expected, { status: how.status });
+        // A verified live batch already selected exactly its new flags.
+        // Keep marks before the first word when rebuilding a whole turn.
+        if (part && prepared !== undefined) part.session.flags = expected.flags;
         if (part !== null && how.status === "complete") {
           console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
         }
@@ -123,10 +223,22 @@ export function createNoteSplicer(options: {
         with the name. A heading somebody changed in the note is theirs.
       */
       (text) => {
+        text = prepared ?? text;
+        if (how.status !== "complete") return text;
         const was = how.checkpoint?.title;
         if (was === undefined || was === session.title) return text;
         return text.replace(`\n# ${was}\n`, `\n# ${session.title}\n`);
       },
+      session.id,
+      how.next ? async input => {
+        try {
+          if (how.current?.() === false) throw Error("Meeting closed");
+          return await saveCheckpoint(input, how.next!);
+        } catch (error) {
+          if (prior && !refused(error)) confirmed.delete(prior);
+          throw error;
+        }
+      } : undefined,
     );
   }
 
@@ -143,9 +255,10 @@ export function createNoteSplicer(options: {
     to: MeetingAddress,
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
+    current?: () => boolean,
   ): Promise<MeetingCheckpoint | null> {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
-    const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+    const workspaceId = options.workspaceFor(to);
     if (workspaceId === null) return null;
     // Refuse before any words reach the note: a checkpoint is a write too.
     assertOwnTranscript(session);
@@ -156,16 +269,35 @@ export function createNoteSplicer(options: {
     };
     const path = previous?.path ?? notePathFor(session, to);
     const title = previous?.title ?? session.title;
-    if (previous === null) {
+    const segmentWords = session.transcript.map(row => row.text);
+    const flagOffsets = (session.flags ?? []).map(flag => flag.at);
+    const segmentIds = session.transcript.map(row => row.id);
+    const next: MeetingCheckpoint = { path, title, segmentIds, segmentWords, flagOffsets };
+    // Resolve an uncertain create before another write can replace its
+    // evidence. Read failures leave the original attempt available.
+    let create = previous === null;
+    if (create && uncertainWrite?.workspaceId === workspaceId && uncertainWrite.path === path) {
       try {
-        await options.writeNote({ workspaceId, path, text: renderMeetingNote(live, { now: now() }) });
-        return { path, title };
+        await options.readNote({ workspaceId, path });
+        create = false;
+      } catch (error) {
+        if (toFileError(error).code !== "FILE_NOT_FOUND") throw asGatewayError(error);
+      }
+    }
+    if (create) {
+      if (current?.() === false) return null;
+      try {
+        await saveCheckpoint({ workspaceId, path, text: liveReceipt(renderMeetingNote(live, { now: now() }), session) }, next);
+        confirmed.add(segmentIds);
+        return next;
       } catch (error) {
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    await completeInto(workspaceId, path, live, { status: live.state, checkpoint: { path, title } });
-    return { path, title };
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current });
+    if (landed === null) return null;
+    confirmed.add(segmentIds);
+    return { ...next, path: landed };
   }
 
   /**
@@ -179,6 +311,8 @@ export function createNoteSplicer(options: {
     partFor: (text: string) => MeetingPart | null,
     spliceOptions: { seam?: boolean; status?: string } = {},
     before: (text: string) => string = (text) => text,
+    sessionId?: string,
+    save: typeof options.writeNote = options.writeNote,
   ): Promise<string | null> {
     const readNote = options.readNote!;
     for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
@@ -191,12 +325,15 @@ export function createNoteSplicer(options: {
       }
       if (current.encrypted === true || current.readOnly === true) return null;
       const part = partFor(current.text);
-      if (part === null) return null;
+      if (part === null) {
+        const facts = sessionId ? parseMeetingNote(current.text).frontmatter : null;
+        return facts?.type === "meeting" && facts["meeting-id"] === sessionId ? current.path : null;
+      }
       if (continuesMeetingNote(current.text, part)) return current.path;
 
       const text = continueMeetingNote(before(current.text), part, { now: now(), ...spliceOptions });
       try {
-        const landed = await options.writeNote({
+        const landed = await save({
           workspaceId,
           path: current.path,
           text,
@@ -238,4 +375,26 @@ export function assertOwnTranscript(session: MeetingSession): void {
   if (foreign.length === 0) return;
   console.warn(`meeting_transcript_contaminated meeting=${session.id} from=${foreign.join(",")}`);
   throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.contaminatedTranscript);
+}
+
+/** Checkpoint appends may split a turn. Match their actual words in order. */
+function filedSegments(text: string, session: MeetingSession): number {
+  const placeholder = splitTranscript(renderMeetingNote({ ...session, transcript: [] })).transcript;
+  if (text === placeholder) return 0;
+  let count = 0;
+  for (const line of text.split("\n")) {
+    const match = /^\*\*\[([\d:]+)\].*?\*\* — (.+)$/.exec(line);
+    if (!match) continue;
+    const stamp = match[1]!.split(":").reduce((n, v) => n * 60 + Number(v), 0);
+    const first = session.transcript[count];
+    if (!first || Math.floor(first.startMs / 1000) !== stamp) return count;
+    let words = match[2]!.trim();
+    while (words) {
+      const phrase = session.transcript[count]?.text.trim();
+      if (!phrase || (phrase !== words && !words.startsWith(phrase + " "))) return count;
+      words = words.slice(phrase.length).trimStart();
+      count++;
+    }
+  }
+  return count;
 }

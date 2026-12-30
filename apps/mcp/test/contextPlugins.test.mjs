@@ -19,6 +19,7 @@
  * per call — lives in `test.mjs`, because it needs the worker and a session.
  */
 
+import { installationFor } from "../src/apps/installations.js";
 import { R2Store } from "../src/store/r2.js";
 import { renderPluginReport } from "../src/plugins/report.js";
 import {
@@ -151,7 +152,13 @@ export async function runContextPluginChecks(check) {
   */
   check(
     "every Context plugin has a surface its switch actually governs",
-    CONTEXT_PLUGINS.every((plugin) => plugin.context.tools.length > 0)
+    CONTEXT_PLUGINS.every((plugin) => {
+      const app = installationFor(plugin.id);
+      if (!app) return plugin.context.tools.length > 0;
+      const off = withDecision(noDecisions(), plugin.id, false);
+      const tools = contextPluginById("context-" + app.id);
+      return tools?.context.tools.length > 0 && !pluginEnabled(tools, off);
+    })
   );
   check(
     "a tool resolves to the plugin that declares it",

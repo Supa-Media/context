@@ -157,13 +157,13 @@ export type FileOperation =
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
   | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
-  | { kind: "copy"; from: string; to: string }
+  | { kind: "copy"; from: string; to: string; intoShared?: boolean }
   | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  | { kind: "duplicate"; path: string }
+  | { kind: "duplicate"; path: string; intoShared?: boolean }
   | { kind: "archive"; path: string; expectedEtag?: string }
   /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
   | { kind: "archiveTidy" }
@@ -182,7 +182,7 @@ export type FileOperation =
   /** Who read the Messages backup, for Settings › Messages (`lib/messagesBackup/exportLog.ts`); run by the barrier. */
   | { kind: "readMessagesReads" }
   /** A queued move's links followed (`lib/nodes/linkRepair.ts`); run by the barrier. */
-  | { kind: "repairLinks"; pairs: { from: string; to: string }[]; only?: string[]; inbound?: true; queued?: string[]; movedOn?: string[]; expire?: true }
+  | { kind: "repairLinks"; pairs: { from: string; to: string }[]; only?: string[]; inbound?: true; queued?: string[]; movedOn?: string[]; queuedAt?: number; expire?: true }
   | { kind: "delete"; path: string; confirmation: string }
   /**
    * Rows mode: the activity line a tier change records on the file path, for a change written to the rows

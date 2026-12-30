@@ -19,7 +19,6 @@ import {
   onCallAudioMemory,
   readCallAudioMemory,
 } from "../../../meetings/capture";
-import { loadedFolders } from "../../files/browser";
 import { CloudTranscriptionSettings } from "./CloudTranscriptionSettings";
 import { DictationSettings } from "./DictationSettings";
 import { MeetingsDestination } from "./MeetingsDestination";
@@ -50,16 +49,7 @@ import {
  * exact failure `destination.ts` exists to prevent, arriving through a
  * settings panel instead of through a record button.
  *
- * ## This pane is where the two questions live now
- *
- * There used to be a sheet in front of every recording that asked where the
- * meeting should go and offered the whole-call switch. It is gone — pressing
- * New meeting records — so both answers moved here, which is the trade the
- * owner asked for: *"no need to ask people it will just confuse them"*. The
- * folder is a per-context setting. The machine's own audio is not a setting at
- * all any more: it is always recorded (`CallAudio` below says why). The
- * sentence about what happens to the audio is said here too, once, instead of
- * in front of every conversation.
+ * New recordings go to personal Meetings, grouped by month.
  */
 export function MeetingsPanel({
   data,
@@ -73,17 +63,7 @@ export function MeetingsPanel({
     <SettingsPage title={settingsSectionLabel("meetings")}>
       <SettingsGroup>
         {personal ? <ThisMachineCard focus="meetings" /> : null}
-        {/*
-          The sheet still asks before every recording ("asked every time").
-          What is settable is the folder its first offer names.
-        */}
-        <MeetingsDestination
-          workspaceId={current?.id ?? null}
-          kind={current?.kind ?? "personal"}
-          role={current?.role}
-          folder={current?.meetingsFolder}
-          folders={loadedFolders(data.files.listings)}
-        />
+        <MeetingsDestination kind={current?.kind ?? "personal"} />
         {/* On the account, so it is here whichever workspace is open. */}
         {data.demo !== true ? <CloudTranscriptionSettings /> : null}
         {data.demo !== true ? <DictationSettings /> : null}

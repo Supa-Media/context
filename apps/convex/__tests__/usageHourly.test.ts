@@ -328,6 +328,18 @@ describe("retention and deletion", () => {
 });
 
 describe("the gateway route", () => {
+  test("a rejected daily mutation still records the hourly breakdown", async () => {
+    const t = setupTest();
+    process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;
+    const { workspaceId } = await workspace(t, "independent", true);
+    const response = await gatewayPost(t, "/gateway/usage", {
+      events: [{ metric: "mcp.tool_call", workspaceId: "not-an-id" }],
+      hourly: [event(workspaceId)],
+    });
+    expect(response.status).toBe(200);
+    expect(await hourly(t)).toHaveLength(1);
+  });
+
   test("hourly events ride the existing route; old-shape bodies still work", async () => {
     const t = setupTest();
     process.env.GATEWAY_SECRET = TEST_GATEWAY_SECRET;

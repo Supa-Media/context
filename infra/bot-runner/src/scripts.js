@@ -260,6 +260,9 @@ export function runEnvOf(run, extra, worker) {
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
     HELPER_WORKTREES: helperWorktrees.worktreesOff(worker?.HELPER_WORKTREES) ? "0" : "1",
+    // SUPA-520: leave full runs to GitHub, the runner Worker's BOT_LEAVE_FULL_RUNS: only "0" turns it off; a note value cannot.
+    BOT_LEAVE_FULL_RUNS: worker?.BOT_LEAVE_FULL_RUNS === "0" ? "0" : "1",
+    CHECKOUT_TRIAL: "", CHECKOUT_UNTIL: "",
     HELPER_WORKTREE_BASE: `${HOME}/work`,
     ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
@@ -434,6 +437,11 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ] || [ -e ${RUN_DIR}/launched ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
+    `if [ -f /tmp/botrun/trial-write-failed ] && [ ! -L /tmp/botrun/trial-write-failed ]; then
+      IFS= read -r -n 48 cause < /tmp/botrun/trial-write-failed || :
+      case "$cause" in ${helperWorktrees.supervisorCodes.join("|")}) ;; *) cause=stats-write ;; esac
+      printf "\ntrial-write-failed %s\n" "$cause"
+    fi`,
     'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 262144 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
     workLine(),
@@ -446,6 +454,33 @@ export function pollCommand(progress = false) {
  * transcript is read from too); the result is its last `result` line. `memory` is the box's cgroup peak and limit, its
  * out-of-memory kills, and the largest single helper's resident memory, all in bytes (SUPA-241).
  */
+// Runs inside the container. Never return the helper's text, paths, or unchecked fields.
+export function trialResult(stats, events) {
+  if (stats.trialClosed !== true || typeof stats.trialId !== "string" || !/^[a-f0-9-]{36}$/.test(stats.trialId) || !Number.isSafeInteger(stats.trialPulse)) return;
+  const end = events.at(-1);
+  const rows = stats.details;
+  const code = Array.isArray(rows) ? rows.filter(row => row?.worktreeCwd) : [];
+  const proof = {};
+  for (const key of ["launched","registered","concurrent","removed","done"]) {
+    if (!Number.isSafeInteger(stats.trial?.[key])) return;
+    proof[key] = stats.trial[key];
+  }
+  proof.blocked = stats.trial.blocked !== false;
+  const success = end?.type === "result" && end.subtype === "success" && end.is_error === false &&
+    (stats.pendingOutside ?? 0) === 0 && stats.running === 0 && stats.failed === 0 && Array.isArray(stats.toolFailures) && Array.isArray(rows) &&
+    stats.toolFailures.every(failure => Number.isSafeInteger(failure?.outsideCheckout) &&
+      Number.isSafeInteger(failure.outsidePart) && failure.outsidePart > 0 &&
+      rows.some(row => row?.group === failure.outsideCheckout && failure.outsidePart <= (row.parts ?? 1) &&
+        (!row.worktreeCwd || (Number.isSafeInteger(row.firstCheckoutPart) &&
+          row.firstCheckoutPart <= (row.parts ?? 1) && failure.outsidePart < row.firstCheckoutPart)))) &&
+    rows.length === stats.started && !proof.blocked &&
+    rows.every(row => row?.status === "done" && Number.isSafeInteger(row.trialSuccessfulParts) &&
+      row.trialSuccessfulParts > 0 && row.trialSuccessfulParts === (row.parts === undefined ? 1 : row.parts)) &&
+    code.length === proof.done && new Set(code.map(row => row.group)).size === code.length &&
+    code.every(row => Number.isSafeInteger(row.group) && ["checkout","group"].includes(row.worktreeCwd) && row.worktreeCleanup === "complete");
+  return {id:stats.trialId,pulse:stats.trialPulse,proof,success};
+}
+
 export function resultCommand(cgroup = "/sys/fs/cgroup") {
   // The Worker is bundled with keep_names, so a function sent by its source can call esbuild's `__name`, which the box lacks.
   const read = `const __name=(target)=>target;const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
@@ -454,7 +489,7 @@ export function resultCommand(cgroup = "/sys/fs/cgroup") {
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),oomVictims:Array.isArray(stats.oomVictims)?stats.oomVictims:undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure?.code,codexCause:failure?.cause,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
+    `console.log(JSON.stringify({trialResult:(${trialResult.toString()})(stats,events),memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure?.code,codexCause:failure?.cause,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 

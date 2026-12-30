@@ -28,6 +28,8 @@ pub enum Transcription {
 pub struct Settings {
     version: u64,
     pub detection_enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    watch_calls: Option<bool>,
     pub capture_enabled: bool,
     pub ask_before_every_meeting: bool,
     pub blocklist: Vec<String>,
@@ -48,6 +50,7 @@ impl Default for Settings {
         Self {
             version: VERSION,
             detection_enabled: false,
+            watch_calls: Some(true),
             capture_enabled: false,
             ask_before_every_meeting: true,
             blocklist: Vec::new(),
@@ -78,6 +81,19 @@ fn gateway_url(value: &Value) -> Option<String> {
 }
 
 impl Settings {
+    // Older files used one flag for both detection and Automation. Preserve
+    // an explicit false, and never switch Automation on with the new default.
+    pub fn watch_calls(&self) -> bool {
+        self.watch_calls.unwrap_or(self.detection_enabled)
+    }
+
+    pub fn set_watch_calls(&mut self, enabled: bool) {
+        self.watch_calls = Some(enabled);
+        if !enabled {
+            self.detection_enabled = false;
+        }
+    }
+
     /// Every field read on its own: one bad value costs that value.
     pub fn normalize(raw: &Value) -> Self {
         let defaults = Self::default();
@@ -101,6 +117,9 @@ impl Settings {
         Self {
             version: VERSION,
             detection_enabled: flag("detectionEnabled", false),
+            watch_calls: raw["watchCalls"]
+                .as_bool()
+                .or_else(|| raw.get("detectionEnabled").is_none().then_some(true)),
             capture_enabled: flag("captureEnabled", false),
             // A file that says anything but `false` asks.
             ask_before_every_meeting: flag("askBeforeEveryMeeting", true),

@@ -75,7 +75,12 @@ test("an ask closed for the reader is put back as it was: in Asks with its own t
   // The last word is now that it was opened again, so the row says no question until somebody asks one.
   const { excerpt, ...asked } = before;
   assert.equal(excerpt, "Can I spend it?");
-  assert.deepEqual({ ...after, ask: null }, { ...asked, ask: null });
+  // Reopening replaces the temporary wait reference with the stored obligation.
+  // Both views must use the current reference and preserve the original request.
+  assert.equal(before.interaction.id, before.ask);
+  assert.equal(after.interaction.id, after.ask);
+  assert.equal(after.interaction.body, "Can I spend it?");
+  assert.deepEqual(after, { ...asked, ask: after.ask, interaction: { ...asked.interaction, id: after.ask } });
   const line = w.lines(PAIR).at(-1);
   assert.deepEqual([line.from, line.to, line.mailKind, line.text], ["@nora", "role:pos-1", "ask", "Opened this ask again: I want to answer this"]);
   assert.deepEqual([threadOf(w, PAIR).state, threadOf(w, PAIR).waitingOn], ["waiting", "role:pos-1"]);

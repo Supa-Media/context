@@ -14,6 +14,7 @@ import type { CellSpan, TableRegion } from "../tableEdit";
 import type { GridDialect } from "./gridDialect";
 import type { CellAlign, CellRun, TableGrid } from "./tableModel";
 import { typeMark } from "../csvEmbed/typeMark";
+import { stopWritingTable } from "./writingTable";
 
 /**
  * Where each drawn grid's own state lives between redraws.
@@ -225,10 +226,19 @@ export function cellSpanNow(view: EditorView, wrap: HTMLElement, row: number, co
   return spanOf(grid, row, column);
 }
 
+/**
+ * Write what a drawn grid asked for, and keep the grid drawn.
+ *
+ * The note's own caret can be resting at the table's last character, where
+ * Escape and typing the table both leave it. `writingTable` reads a change with
+ * the caret there as the pipes being typed, so the first letter in a cell used
+ * to swap the grid for its source: the cell went, and the rest of the word went
+ * nowhere.
+ */
 export function dispatchPlan(view: EditorView, plan: TransactionSpec | null): boolean {
   if (plan === null) return false;
   if (view.state.readOnly) return false;
-  view.dispatch(plan);
+  view.dispatch(plan, { effects: stopWritingTable() });
   return true;
 }
 

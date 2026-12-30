@@ -11,6 +11,7 @@ import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
 import { FrameToastHost } from "../app/FrameToastHost";
+import { OpeningNoticeDialog } from "../console/files/OpeningNoticeDialog";
 import { useTrashedFixture } from "./trashedFixture";
 import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
@@ -30,6 +31,7 @@ import { INBOX_FOLDER } from "../meetings/destination";
 import { memoryStore } from "../offline/memory";
 import { densityFor } from "../app/frame";
 import type { ConsoleRoute } from "../console/nav";
+import { layoutWriting } from "../console/setup";
 import type { ConsoleData } from "../console/types";
 
 /**
@@ -341,6 +343,7 @@ export function AppFrameVisualFixture({
           <Explorer
             files={data.files}
             contextLabel={current === null ? "Your context" : atName(current.slug)}
+            settingUp={layoutWriting(data.storage, Date.now())}
             activity={data.activity}
             agents={data.agents}
             /*
@@ -439,7 +442,7 @@ export function AppFrameVisualFixture({
                 ? {
                     onJoin: () => {},
                     onNewMeeting: () => {},
-                    resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+                    resume: { path: "meetings/design-review.md", slug: null, onResume: () => {} },
                   }
                 : nextMeeting
                   ? { onJoin: () => {} }
@@ -450,6 +453,7 @@ export function AppFrameVisualFixture({
       >
         {main ?? <BrowsePane data={data} />}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        <OpeningNoticeDialog notice={data.files.openingNotice} />
         {panel ? <OpenAside /> : null}
         {sharing ? (
           <ShareDialog

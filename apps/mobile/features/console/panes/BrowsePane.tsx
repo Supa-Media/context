@@ -48,8 +48,8 @@ import {
   subscribePageCache,
 } from "../files/folderPage/pageCache";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
-import { preloadProjects } from "../files/folderPage/preloadProjects";
-import { areasFolderNow, projectsFolderNow } from "../files/jobIcons/jobFoldersNow";
+import { appInstalled } from "../plugins/contextPlugins";
+import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
 import { NoteIntentContext, ShownNotesContext } from "../files/noteIntent";
 import { FOLDERS_PAGE, useHomeView } from "../home/homeView";
@@ -253,6 +253,7 @@ export function BrowsePane({
     target !== null &&
     target.kind === "folder" &&
     classifyCommsPath(target.path) === null &&
+    (!inProjectsNow(target.path) || appInstalled(data.contextPlugins, "projects")) &&
     !folderPageReady(folderLists, target.path);
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
@@ -283,11 +284,8 @@ export function BrowsePane({
   useEffect(() => {
     if (sharedWorkspace && areasRoot !== null) preloadAreas(folderLists, areasRoot);
   }, [sharedWorkspace, areasRoot, folderLists]);
-  // Each project's page likewise, so opening a project draws at once (`preloadProjects`).
-  const projectsRoot = rootListing?.entries.some((each) => each.kind === "folder" && each.path === projectsFolderNow()) ? projectsFolderNow() : null;
-  useEffect(() => {
-    if (projectsRoot !== null) preloadProjects(folderLists, projectsRoot);
-  }, [projectsRoot, folderLists]);
+  // Reading the workspace root is not an instruction to enumerate Projects.
+  // The navigation preload above shares a single read with the selected page.
   // Whatever the listing on screen names, its folders' front notes are read ahead (`preloadFronts`).
   const shownListing = files.listings[selected?.kind === "folder" ? selected.path : ""];
   useEffect(() => {
@@ -613,6 +611,7 @@ export function BrowsePane({
             fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
             flush={writtenNote}
             centred={didntOpen !== null}
+            grows={layingOut !== null}
             noteComing={noteComing}
             topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
             home={

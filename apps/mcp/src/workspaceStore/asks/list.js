@@ -31,7 +31,8 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { isFinished } from "../ownedProjects.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
-import { MAIL_ROW_TABLES as T, seqOf } from "../mailRows/schema.js";
+import { askedIn } from "../mailRows/asks.js";
+import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { assistantsOf, cardsIn } from "./looks.js";
 import { readerNamed } from "./named.js";
@@ -82,7 +83,7 @@ function projectsFor(store, judge, names, notes) {
   const wanted = names.filter((named) => named !== null);
   if (typeof store.facts?.props !== "function") return () => [];
   const byId = new Map();
-  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({ index: "serve", sheets: false }, sees).projects) byId.set(id, path);
+  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList({ index: "serve", sheets: false }, sees).projects ?? []) byId.set(id, path);
   const pathsOf = (named) => [...new Set([...[...named.ids].flatMap((id) => byId.get(id) ?? []), ...[...named.folders].map((folder) => `${folder}/about.md`)])];
   const paths = [...new Set(wanted.flatMap(pathsOf))];
   const held = new Map();
@@ -113,11 +114,6 @@ function wordsOf(said) {
   const line = String(said ?? "").replace(/^\[topic: [^\]\n]*\] ?/, "").replace(/^\[approval\] ?/, "").replace(/\s+/g, " ").trim();
   if (line === "") return null;
   return line.length <= MAX_ASKED ? line : `${line.slice(0, MAX_ASKED - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
-}
-
-/** The ask's own message, looked up by when it was asked: any number of newer ones may have been written under it. */
-function askedIn(store, thread, at) {
-  return all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? AND seq >= ? AND seq < ? AND at = ? ORDER BY mail_kind = 'ask' DESC, seq LIMIT 1`, thread.id, thread.archived, seqOf(at), seqOf(at + 1), at))[0]?.text;
 }
 
 /** Each ask with its facts. Every note a fact came from is added to `notes`, which the gateway judges again. */

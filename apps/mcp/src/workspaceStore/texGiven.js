@@ -19,8 +19,10 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { TEX_HELPER_OP, serveTexHelper } from "./texHelpers.js";
+import { privateOwnerMail } from "./privateOwnerMail.js";
 import { signsOf } from "./texSigns.js";
 import { TEX_LIMIT_OP, serveTexLimit } from "./texLimits.js";
+import { dayEnds } from "./botSpend.js";
 
 const { cardMailName } = botFolders;
 
@@ -33,9 +35,12 @@ const MAX_MESSAGE = 32 * 1024;
 const NO_PLACE = new Set(["busy", "offline"]);
 /** Offered again after this; from then on the wait ends when the computer has a place (`texBots.js`, "computer_away"). */
 const NEXT_OFFER_MS = 60 * 1000;
+/** The one limit label the marker stores and `texLimits.tell` / `mailPause` accept. */
+const CAP_LIMIT = "bot_limit";
+const RUN = /^[0-9a-f]{64}$/;
 
 const SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS ws_tex_given (run TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot TEXT NOT NULL, owner TEXT NOT NULL, again TEXT, message TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'given', at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_tex_given (run TEXT PRIMARY KEY, bot_id TEXT NOT NULL, bot TEXT NOT NULL, owner TEXT NOT NULL, again TEXT, message TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'given', at INTEGER NOT NULL, cap_stop TEXT)",
   "CREATE INDEX IF NOT EXISTS ws_tex_given_bot ON ws_tex_given (bot_id, state, at)",
   "CREATE INDEX IF NOT EXISTS ws_tex_given_again ON ws_tex_given (again)",
   "CREATE INDEX IF NOT EXISTS ws_tex_given_at ON ws_tex_given (at)",
@@ -49,14 +54,27 @@ const word = (value) => (typeof value === "string" && value !== "" ? value : nul
 export function texGiven(store, { now = Date.now } = {}) {
   const { sql, rows } = store;
   for (const statement of SCHEMA) sql.exec(statement);
+  // R7-safe: old code ignores the nullable column, new code treats a row without it as today.
+  const columns = all(sql.exec("PRAGMA table_info(ws_tex_given)")).map(({ name }) => name);
+  if (!columns.includes("cap_stop")) sql.exec("ALTER TABLE ws_tex_given ADD COLUMN cap_stop TEXT");
   /** Runs being delivered again right now: a second report of one waits its turn. */
   const underway = new Set();
-  const rowOf = (botId, run) => all(sql.exec("SELECT bot_id, bot, owner, again, message, state, at FROM ws_tex_given WHERE run = ? AND bot_id = ?", run, botId))[0] ?? null;
+  const rowOf = (botId, run) => all(sql.exec("SELECT bot_id, bot, owner, again, message, state, at, cap_stop FROM ws_tex_given WHERE run = ? AND bot_id = ?", run, botId))[0] ?? null;
   const cardAt = (botId) => {
     const path = word(rows.byNoteId(botId)?.path);
     return path === null ? null : ((store.areaRoutines?.bots?.cards?.() ?? []).find((card) => card.path === path) ?? null);
   };
-  const settle = (run, state) => sql.exec("UPDATE ws_tex_given SET state = ?, at = ? WHERE run = ?", state, now(), run);
+  const settle = (run, state) => sql.exec("UPDATE ws_tex_given SET state = ?, at = ?, cap_stop = NULL WHERE run = ?", state, now(), run);
+  /** A recorded cap stop that has not expired: bounded by this Eastern day's end, null after midnight (no next-day hold). */
+  const markerOf = (raw, at) => {
+    if (typeof raw !== "string" || raw === "") return null;
+    let kept;
+    try { kept = JSON.parse(raw); } catch { return null; }
+    if (kept?.limit !== CAP_LIMIT) return null;
+    const ends = dayEnds(at);
+    const until = Number.isSafeInteger(kept.until) ? Math.min(kept.until, ends) : ends;
+    return until > at ? { limit: CAP_LIMIT, until } : null;
+  };
 
   /** Whether this row's turn never began because its bot's computers, the only place it may think, had none for it. */
   const noPlace = (row, card) => card !== null && onlyComputerOf(card) !== null && all(sql.exec("SELECT at FROM ws_tex_no_place WHERE bot = ? AND at >= ?", row.bot, row.at)).length > 0;
@@ -78,7 +96,19 @@ export function texGiven(store, { now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_tex_given WHERE at <= ?", at - KEEP_MS);
       sql.exec("INSERT INTO ws_tex_given (run, bot_id, bot, owner, again, message, at) VALUES (?, ?, ?, ?, ?, ?, ?)", run, botId, bot, owner, word(again), kept, at);
       sql.exec("DELETE FROM ws_tex_given WHERE bot_id = ? AND run NOT IN (SELECT run FROM ws_tex_given WHERE bot_id = ? ORDER BY at DESC, rowid DESC LIMIT ?)", botId, botId, MAX_GIVEN);
-      return { ok: true };
+      return { ok: true, ...(privateOwnerMail(store, card, message) ? { privateOwnerMail: true } : {}) };
+    },
+
+    /** The gateway refused this bot run's model call at the cap: mark its original ws_tex_given row, if one is still given. */
+    capStop({ run, bot, limit } = {}) {
+      if (limit !== undefined && limit !== CAP_LIMIT) return { ok: false };
+      if (!RUN.test(typeof run === "string" ? run : "") || word(bot) === null) return { ok: false };
+      const at = now();
+      const found = all(sql.exec("SELECT run FROM ws_tex_given WHERE run = ? AND bot = ? AND state = 'given'", run, bot));
+      if (found.length === 0) return { ok: true, marked: false };
+      const marker = JSON.stringify({ limit: CAP_LIMIT, until: dayEnds(at) });
+      sql.exec("UPDATE ws_tex_given SET cap_stop = ? WHERE run = ? AND bot = ? AND state = 'given'", marker, run, bot);
+      return { ok: true, marked: true };
     },
 
     /** Tex did not take it, so the message goes on the way any untaken one does. */
@@ -114,28 +144,38 @@ export function texGiven(store, { now = Date.now } = {}) {
       const row = rowOf(botId, run);
       if (row === null || row.state !== "given") return { ok: true, did: "before" };
       const card = cardAt(botId);
-      const waits = acted === false && store.texBatch && noPlace(row, card);
-      if (acted !== false || (row.again !== null && !waits)) {
+      // acted:true work is never repeated or queued, with or without a reported limit or a recorded cap stop.
+      if (acted !== false) {
         settle(run, "lost");
         signsOf(store).lost(run, row, true);
         if (card !== null) store.botStates?.changed?.(card.path);
         return { ok: true, did: "marked" };
       }
+      const waits = store.texBatch && noPlace(row, card);
+      const cap = markerOf(row.cap_stop, now());
       // Handed over again already, whether or not anybody heard the answer.
       if (all(sql.exec("SELECT run FROM ws_tex_given WHERE again = ? LIMIT 1", run)).length > 0) return { ok: true, did: "before" };
       if (underway.has(run)) return { ok: false };
       const { type, others = [], ...message } = JSON.parse(row.message);
       // Nobody is left to deliver it to.
       if (card === null) return { ok: true, did: "before" };
-      // Stopped by a day's limit: a fresh grant would meet it too, so its messages wait for the day to end. No place on its
-      // computer is waited for too.
-      if ((word(limit) !== null || waits) && store.texBatch) {
+      // Hold before marked: no place on its computer, a recorded cap stop (even on an already re-delivered row), or a
+      // limit Tex reported on the first delivery. A row.again row with only a reported limit and no cap stop stays marked.
+      const reported = row.again === null && word(limit) !== null;
+      if (store.texBatch && (waits || cap !== null || reported)) {
         const bot = cardMailName(card);
         const waiting = [{ ...message, type, bot }, ...others.map((each) => ({ ...each, bot }))];
-        if (!store.texBatch.heldUntil(card, waiting, null, word(limit) !== null ? until : now() + NEXT_OFFER_MS)) return { ok: false };
+        const holdUntil = word(limit) !== null ? until : cap !== null ? cap.until : now() + NEXT_OFFER_MS;
+        if (!store.texBatch.heldUntil(card, waiting, null, holdUntil)) return { ok: false };
         settle(run, "again");
         signsOf(store).lost(run, row, false);
         return { ok: true, did: "held" };
+      }
+      if (row.again !== null) {
+        settle(run, "lost");
+        signsOf(store).lost(run, row, true);
+        if (card !== null) store.botStates?.changed?.(card.path);
+        return { ok: true, did: "marked" };
       }
       underway.add(run);
       try {
@@ -158,7 +198,7 @@ export function texGiven(store, { now = Date.now } = {}) {
 }
 
 const of = (store) => (store.texGiven ??= texGiven(store));
-const ACTS = new Set(["given", "taken", "over", "dropped", "whose", "lost"]);
+const ACTS = new Set(["given", "taken", "over", "dropped", "whose", "lost", "capStop"]);
 
 /**
  * `ws.bots.texgiven`, `ws.bots.texhelper` (`texHelpers.js`) and `ws.bots.texlimit` (`texLimits.js`), asked by the

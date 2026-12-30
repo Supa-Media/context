@@ -9,8 +9,9 @@ import { SIGNUP_CHANNELS } from "@context/shared";
  * `guest_pass` in place of `invite` (SUPA-121), worked out
  * once by `signupChannelOf` (`@context/shared`) when the account was made, or
  * within the hour after from the first touch its browser sent
- * (`signupChannels.ts`). One row per account, rewritten only once, from
- * `direct` to the person's own answer when no referrer was seen. Only the
+ * (`signupChannels.ts`). One row per account, rewritten only from
+ * `direct` to the person's own answer when no referrer was seen, and when they
+ * change or take back that answer. Only the
  * channel and the `ref` token: the rest of the touch it was read from is not
  * kept here. An account made before
  * this shipped has none, and its row in `@supa` `data/usage/sign-ups.csv`
@@ -24,7 +25,7 @@ export const signupChannelTables = {
     /**
      * Set when the channel is the person's own answer to "How did you hear
      * about us?" (`signupChannels.heard`), asked only when no site or link was
-     * seen. Answered once.
+     * seen. Theirs to change or take back within a day of signing up.
      */
     heard: v.optional(v.boolean()),
     /**

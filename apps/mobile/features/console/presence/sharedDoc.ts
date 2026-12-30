@@ -63,6 +63,8 @@ export interface SharedDoc {
    * not known. Absent where a room merges nothing on its own.
    */
   placeOf?: (shown: string, next: string, at: number) => number | null;
+  /** What the editor held when `text` was merged from it (`UnseenWords.heldFor`). */
+  heldFor?: (text: string) => string | undefined;
 }
 
 /**

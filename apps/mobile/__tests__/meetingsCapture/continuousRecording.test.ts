@@ -1,5 +1,10 @@
+import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
+import { drainSpooledAudio } from "../../features/meetings/capture/spoolDrain";
+import * as appleSpeech from "../../features/meetings/capture/appleSpeech";
+import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS } from "@context/recordings/chunks";
 import type { FakeTranscriber } from "../../features/meetings/capture/transcriber";
 import {
   advance,
@@ -73,7 +78,7 @@ describe("one continuous recording, sliced while it is written", () => {
     iOS 12.4 — while letting one that is already running continue. So a
     rotation is a request for the one thing a backgrounded recorder is not
     allowed to make, once per interval, and the first one after the screen
-    locked ended the meeting. `capture/wav.ts` carries the citation.
+    locked ended the meeting. `@context/recordings/wav` carries the citation.
 
     Every test here is about the same property from a different side: **the
     device is started once and never again**, and the chunks come out of the
@@ -484,3 +489,61 @@ describe("one continuous recording, sliced while it is written", () => {
 });
 
 
+
+describe("on-device iPhone recognition", () => {
+  test("a failed recognition stays on the phone and retries without a network", async () => {
+    let ready = false;
+    const probe = jest.spyOn(appleSpeech, "speechHost").mockReturnValue({
+      speechReady: () => true,
+      authorizeSpeech: async () => true,
+      recognizeMeeting: async () => ready ? "Recovered" : null,
+    });
+    const spool = memorySpool();
+    setAudioSpool(spool);
+    setCaptureOffline(true);
+    try {
+      const { recorder, transcriber } = harness({ platform: "ios" });
+      await recorder.start();
+      mockWriteAudio(3000);
+      await advance(3000);
+      expect(spool.list()).toMatchObject([{ localOnly: true }]);
+      ready = true;
+      const words: string[] = [];
+      await drainSpooledAudio({
+        mine: () => true, owns: () => true,
+        deliver: async (_, segments) => { words.push(...segments.map(s => s.text)); },
+      });
+      expect(words).toEqual(["Recovered"]);
+      expect(spool.list()).toEqual([]);
+      expect(transcriber.chunks).toEqual([]);
+      await recorder.stop();
+    } finally {
+      probe.mockRestore();
+      setCaptureOffline(false);
+    }
+  });
+
+  test("delivers words before Stop in airplane mode with cloud disabled", async () => {
+    const host = {
+      speechReady: () => true,
+      authorizeSpeech: async () => true,
+      recognizeMeeting: jest.fn(async (_wav: string) => "First sentence"),
+    };
+    const probe = jest.spyOn(appleSpeech, "speechHost").mockReturnValue(host);
+    setCaptureOffline(true);
+    try {
+      const { recorder, segments, transcriber } = harness({ platform: "ios" });
+      setTranscriptionConsent(null);
+      expect(recorder.capability.transcribesAt).toBe("device");
+      await recorder.start();
+      mockWriteAudio(3000);
+      await advance(3000);
+      expect(segments).toMatchObject([{ text: "First sentence", startMs: 0, endMs: 3000 }]);
+      expect(transcriber.chunks).toHaveLength(0);
+      await recorder.stop();
+    } finally {
+      setCaptureOffline(false);
+      probe.mockRestore();
+    }
+  });
+});

@@ -33,7 +33,7 @@ export interface StructureChoice {
   template: "para" | "custom";
   folders: CustomFolder[];
   kind?: "personal" | "shared";
-  /** The three starter notes after a fresh layout, and in whose words; absent for none (`lib/workspaces/starters.ts`). */
+  /** The starter note after a fresh layout, and which sign-up it is marked with; absent for none (`lib/workspaces/starters.ts`). */
   starters?: "web" | "tex";
 }
 
@@ -112,7 +112,9 @@ export async function scaffoldStep(
   // and staff's Seal again still reaches anything left plain.
   // The access rows are the only access: a new context's folders take the access their scaffold gives them once
   // their rows exist (`nodesPrivacy.scaffoldFolderDefaults`, which does nothing once the workspace has an access state).
-  if (result.scaffolded) {
+  const completePersonal = result.reason === "created" && options.structure.template === "para" &&
+    options.structure.kind === "personal";
+  if (result.scaffolded || completePersonal) {
     const kind = options.structure.kind === "shared" ? "shared" : "personal";
     const folders =
       options.structure.template === "para" ? [...PARA_FOLDERS] : options.structure.folders.map((entry) => entry.folder);
@@ -121,11 +123,22 @@ export async function scaffoldStep(
       kind,
       folders,
       attempt: 0,
+      ...(completePersonal && { freshLayout: true }),
+    });
+  }
+  if (result.missing.length > 0) {
+    // Named here because a verified binding keeps no error, so nothing else says why a layout is short.
+    console.error("scaffold.files_missing", {
+      workspaceId: options.workspaceId,
+      // The owner's own folder names are theirs: counted, never named.
+      missing: options.structure.template === "para" ? result.missing : result.missing.length,
+      error: redactSecrets(result.error ?? "unknown error", options.secrets),
     });
   }
   // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.
   if (result.reason === "created" && options.structure.starters !== undefined && options.structure.kind === "personal") {
-    const laid = await layStarterNotes(store, options.structure.starters, (event, details) =>
+    const layout = { standardFolders: options.structure.template === "para" };
+    const laid = await layStarterNotes(store, options.structure.starters, layout, (event, details) =>
       console.log(JSON.stringify({ event, workspaceId: options.workspaceId, ...details })),
     );
     result.written.push(...laid.written);

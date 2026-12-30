@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { accountJoined } from "../features/offline/account";
+import { wavFile } from "@context/recordings/wav";
+import { accountJoined, setCurrentAccount } from "../features/offline/account";
 import { currentEpoch, endSession } from "../features/offline/epoch";
-import { chunkIdFor } from "../features/meetings/capture/segments";
+import { chunkIdFor } from "@context/recordings/chunks";
 
 /**
  * The phone's spool, against a file system in a `Map`.
@@ -45,18 +46,30 @@ const mockFileClass = class MockFile {
   get name(): string {
     return this.uri.slice(this.uri.lastIndexOf("/") + 1);
   }
+  get size(): number { return mockFiles.get(this.uri)?.length ?? 0; }
+  open() {
+    const data = mockFiles.get(this.uri);
+    if (!data || typeof data === "string") throw Error("Missing bytes");
+    return {
+      offset: 0,
+      readBytes(length: number) { return data.slice(this.offset, this.offset + length); },
+      close() {},
+    };
+  }
   get exists(): boolean {
     return mockFiles.has(this.uri);
   }
   create(): void {
     mockFiles.set(this.uri, new Uint8Array());
   }
-  write(bytes: Uint8Array): void {
+  textSync() { return Buffer.from(mockFiles.get(this.uri) as Uint8Array).toString(); }
+  write(bytes: Uint8Array | string): void {
     if (mockRefuseWrite) throw new Error("No space left on device.");
-    mockFiles.set(this.uri, bytes);
+    mockFiles.set(this.uri, typeof bytes === "string" ? Buffer.from(bytes) : bytes);
     mockWriteHook?.();
   }
   move(destination: { uri: string }): void {
+    if (mockRefuseWrite) throw Error("No space");
     const body = mockFiles.get(this.uri);
     if (body === undefined) throw new Error("No such file.");
     mockFiles.delete(this.uri);
@@ -115,10 +128,20 @@ const mockDirectoryClass = class MockDirectory {
   }
 };
 
+jest.mock("../features/meetings/capture/appleSpeech", () => ({
+  linkWav(source: string, destination: string) {
+    const audio = mockFiles.get(source);
+    if (!audio) return false;
+    mockFiles.set(destination, audio);
+    return true;
+  },
+}));
+
 jest.mock("expo-file-system", () => ({
   File: mockFileClass,
   Directory: mockDirectoryClass,
   Paths: {
+    get cache() { return new mockDirectoryClass("file:///cache"); },
     get document() {
       return new mockDirectoryClass("file:///documents");
     },
@@ -126,6 +149,7 @@ jest.mock("expo-file-system", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { createExpoSpool } = require("@context/recordings/expo/spool") as typeof import("@context/recordings/expo/spool");
 const { createDeviceSpool } =
   require("../features/meetings/capture/spoolDevice.ts") as typeof import("../features/meetings/capture/spoolDevice");
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -303,6 +327,15 @@ describe("how a chunk leaves", () => {
     expect(mockDirs.has(`file:///documents/meeting-audio/${ONE}`)).toBe(false);
   });
 
+  test("a failed targeted delete cannot be mistaken for an empty directory", () => {
+    const spool = createDeviceSpool();
+    spool.keep({ meetingId: ONE, index: 0, offsetMs: 0, durationMs: 1 },
+      { kind: "bytes", bytes: bytes(1), mimeType: WAV }, currentEpoch());
+    mockRefuseDelete = true;
+    expect(() => spool.forgetMeeting(ONE)).toThrow();
+    expect(spool.list()).toHaveLength(1);
+  });
+
   test("a discarded meeting takes its audio and nobody else's", () => {
     const spool = createDeviceSpool();
     const epoch = currentEpoch();
@@ -359,5 +392,210 @@ describe("how a chunk leaves", () => {
     );
     mockRefuseDelete = true;
     expect(spool.forgetAll("test-account").left).toBeGreaterThan(0);
+  });
+});
+
+test.each([true, false])("recover only the unwritten iPhone tail, cursor advanced = %s", async advanced => {
+  setCurrentAccount("phone");
+  try {
+    const spool = createDeviceSpool();
+    const format = { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 };
+    const source = "file:///cache/ExpoAudio/recording-test.wav";
+    const audio = new Uint8Array(112000);
+    audio.fill(9, 96000);
+    mockFiles.set(source, wavFile(audio, format));
+    const place = { meetingId: ONE, index: 0, offsetMs: 0, durationMs: 3000, localOnly: true, account: "phone" };
+    const link = spool.protectWav(source, place, currentEpoch())!;
+    await spool.restore(undefined);
+    expect(spool.list()).toHaveLength(0);
+    const first = spool.keep(place, { kind: "bytes", bytes: wavFile(audio.slice(0, 96000), format), mimeType: WAV }, currentEpoch())!;
+    if (advanced) {
+      link.advance(1, 3000, 96044);
+      spool.confirm(first);
+    }
+    mockFiles.delete(source);
+    const restored = createDeviceSpool();
+    setCurrentAccount("other");
+    await restored.restore(undefined);
+    expect(restored.list().some(row => row.index === 1)).toBe(false);
+    setCurrentAccount("phone");
+    await restored.restore(undefined);
+    await restored.restore(undefined);
+    expect(restored.list()).toHaveLength(advanced ? 1 : 2);
+    const tail = restored.list().find(row => row.index === 1)!;
+    expect(tail).toMatchObject({ offsetMs: 3000, durationMs: 500, localOnly: true, account: "phone" });
+    expect(mockFiles.get(tail.key)).toEqual(wavFile(audio.slice(96000), format));
+    expect([...mockFiles.keys()].some(key => key.endsWith(".active"))).toBe(false);
+  } finally { setCurrentAccount(null); }
+});
+
+jest.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+jest.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "sha256" },
+  digestStringAsync: async () => "a".repeat(64),
+  randomUUID: () => "00000000-0000-4000-8000-000000000001",
+}));
+jest.mock("@context/recordings/expo/apple", () => ({
+  linkWav: jest.requireMock<typeof import("../features/meetings/capture/appleSpeech")>(
+    "../features/meetings/capture/appleSpeech").linkWav,
+  speechHost: () => ({ authorizeSpeech: async () => true, recognizeMeeting: async () => "spoken" }),
+}));
+jest.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  getRecordingPermissionsAsync: async () => ({ granted: true }),
+  setAudioModeAsync: async () => {},
+  AudioModule: { AudioRecorder: class AudioRecorder {
+    static sequence = 0;
+    uri = jest.requireMock<{ Platform: { OS: string } }>("react-native").Platform.OS === "android"
+      ? "file:///cache/Audio/recording-" + String(++AudioRecorder.sequence).padStart(36, "0") + ".m4a"
+      : "file:///cache/ExpoAudio/recording-test-" + (++AudioRecorder.sequence) + ".wav";
+    addListener() { return { remove() {} }; }
+    async prepareToRecordAsync() {
+      mockFiles.set(this.uri, jest.requireActual<typeof import("@context/recordings/wav")>("@context/recordings/wav").wavFile(new Uint8Array(112000),
+        { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 }));
+    }
+    record() {}
+    async stop() {}
+    release() {}
+  } },
+}));
+
+// Node does not apply Metro's .native.ts resolution.
+jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/sdk/recordingPlatform.native"));
+jest.mock("../features/meetings/capture/spoolDevice", () => jest.requireActual("../features/meetings/capture/spoolDevice.ts"));
+
+test("the Expo SDK persists text from the final half second with no app journal", async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createRecordings } = require("@context/sdk/recordings") as typeof import("@context/sdk/recordings");
+  const scope = { ownerId: "owner", workspaceId: "space", isCurrent: () => true };
+  const first = await createRecordings(scope);
+  const session = await first.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+  const complete = new Promise<void>(resolve => session.subscribe(event => {
+    if (event.type === "state" && event.recording.transcription === "complete") resolve();
+  }));
+  expect((await session.stop()).durationMs).toEqual(3500);
+  await complete;
+  const reopened = await createRecordings(scope);
+  expect((await reopened.transcript(session.id)).map(s => [s.text, s.endMs])).toEqual([["spoken", 3000], ["spoken", 3500]]);
+  expect(await reopened.recover()).toEqual([]);
+  expect([...mockFiles.keys()].some(key => key.endsWith(".localwav") || key.endsWith(".active"))).toBe(false);
+});
+
+test("the production iPhone adapter saves each device slice to the note before retiring its audio", async () => {
+  setCurrentAccount("phone");
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sdkRecorder } = require("../features/meetings/capture/sdkRecorder") as typeof import("../features/meetings/capture/sdkRecorder");
+    const recorder = await sdkRecorder("work");
+    const writes: string[] = [];
+    recorder.onSegment(row => writes.push(row.id));
+    await recorder.start({ sessionId: ONE, systemAudio: false, persistTranscript: async () => {
+      expect([...mockFiles.keys()].some(key => key.endsWith(".localwav"))).toBe(true);
+      writes.push("saved");
+    } });
+    await recorder.stop();
+    await recorder.drain?.();
+    expect(writes).toEqual([ONE + "-0-s000", "saved", ONE + "-1-s000", "saved"]);
+    expect([...mockFiles.keys()].some(key => key.endsWith(".localwav"))).toBe(false);
+  } finally { setCurrentAccount(null); }
+});
+
+test("a failed final seal keeps its protected WAV visible until it can be restored", async () => {
+  setCurrentAccount("phone");
+  try {
+    const spool = createDeviceSpool();
+    const source = "file:///cache/ExpoAudio/last.wav";
+    const format = { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 };
+    mockFiles.set(source, wavFile(new Uint8Array(64000), format));
+    const link = spool.protectWav(source,
+      { meetingId: ONE, account: "phone", index: 0, offsetMs: 0, durationMs: 0, localOnly: true }, currentEpoch())!;
+    expect(spool.interruptedWavs()).toEqual([]);
+    link.interrupted?.();
+    expect(spool.interruptedWavs()).toEqual([ONE]);
+    setCurrentAccount("other");
+    expect(spool.interruptedWavs()).toEqual([]);
+    setCurrentAccount("phone");
+    await spool.restore(undefined);
+    expect(spool.interruptedWavs()).toEqual([]);
+    expect(spool.list()).toMatchObject([{ meetingId: ONE, durationMs: 2000, localOnly: true }]);
+  } finally { setCurrentAccount(null); }
+});
+
+test("Android reopens the input after a failed rotation and still seals the following clip", async () => {
+  const { Platform } = jest.requireMock<{ Platform: { OS: string } }>("react-native");
+  const { createRecordings } = jest.requireActual<typeof import("@context/sdk/recordings")>("@context/sdk/recordings");
+  const spool = createDeviceSpool();
+  const keep = jest.spyOn(spool, "keep").mockReturnValueOnce(null);
+  setCurrentAccount("phone");
+  Platform.OS = "android";
+  jest.useFakeTimers();
+  try {
+    const service = await createRecordings({
+      ownerId: "phone", workspaceId: "work", isCurrent: () => true,
+      attachment: {
+        spool, epoch: currentEpoch(), id: () => ONE, claim: () => true, release() {},
+        commit: async ({ chunkId }) => ({ chunkId, revision: chunkId }),
+      },
+    });
+    const session = await service.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+    await jest.advanceTimersByTimeAsync(8100);
+    expect(keep.mock.calls.map(([place]) => place.index)).toEqual([0, 0, 1]);
+    expect(keep.mock.calls[2]?.[0].offsetMs).toBe(4000);
+    await session.pause();
+    await session.resume();
+    await jest.advanceTimersByTimeAsync(1000);
+    await session.stop();
+    expect(keep.mock.calls[3]?.[0].index).toBe(2);
+    expect(keep.mock.calls[4]?.[0].index).toBe(3);
+  } finally {
+    jest.useRealTimers();
+    Platform.OS = "ios";
+    setCurrentAccount(null);
+  }
+});
+
+describe("Android capture before the final move", () => {
+  const uri = "file:///cache/Audio/recording-" + "a".repeat(36) + ".m4a";
+  const position = { account: "ana", meetingId: ONE, index: 2, offsetMs: 8000, durationMs: 4000 };
+  const open = (account = "ana") => createExpoSpool({
+    currentAccount: () => account, currentTypingEpoch: () => 1, homeOf: id => id,
+    root: "meeting-audio", isMeetingId: id => id === ONE, linkWav: () => false,
+  });
+
+  test("two refused moves survive End and restart, only for the owning account", async () => {
+    const spool = open();
+    const marker = spool.protectAndroid(uri, position, 1);
+    mockFiles.set(uri, bytes(1, 2, 3));
+    await spool.restore();
+    expect(spool.list()).toEqual([]);
+    mockRefuseWrite = true;
+    for (let n = 0; n < 2; ++n) {
+      expect(spool.keep(position, { kind: "file", uri, mimeType: "audio/mp4" }, 1)).toBeNull();
+    }
+    // A crash during the copy on Android 24/25 leaves a truncated target.
+    mockFiles.set("file:///documents/meeting-audio/" + ONE + "/2_8000_4000.m4a", bytes(1));
+    marker.interrupted();
+    expect(spool.list()).toEqual([]);
+    expect(spool.interruptedWavs()).toEqual([ONE]);
+    mockRefuseWrite = false;
+    await open("other").restore();
+    expect(mockFiles.has(uri)).toBe(true);
+    const next = open();
+    await next.restore();
+    await next.restore();
+    expect(next.interruptedWavs()).toEqual([]);
+    expect(next.list()).toEqual([expect.objectContaining({ index: 2, offsetMs: 8000, account: "ana" })]);
+    expect(await next.read(next.list()[0]!)).toBe("AQID");
+  });
+
+  test("refuses unexpected paths and removes the original on consent withdrawal", () => {
+    const spool = open();
+    expect(() => spool.protectAndroid(uri.replace("Audio", "Elsewhere"), position, 1)).toThrow();
+    expect(() => spool.protectAndroid(uri, position, 0)).toThrow();
+    spool.protectAndroid(uri, position, 1).interrupted();
+    mockFiles.set(uri, bytes(1, 2));
+    expect(spool.forgetAll("ana", true)).toEqual({ left: 0 });
+    expect(mockFiles.has(uri)).toBe(false);
+    expect(spool.interruptedWavs()).toEqual([]);
   });
 });

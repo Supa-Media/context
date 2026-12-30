@@ -656,3 +656,16 @@ was reported from a screen recording.
 before that first paint. `onLayout` still keeps the width right afterwards and
 is still the only source on native. `notePage.spec.ts` keeps every frame's
 answer from before the page draws anything and holds that there is only one.
+
+### A saved note can choose its tab and Home Screen icon
+
+Put `favicon: weekly.png` between the opening frontmatter fences of a
+Markdown note. Use a stored workspace picture, or attach a square PNG with
+that name in the same `write_note` call. The writer replaces the name with
+the stored filename and leaves the body alone. No website publish is needed.
+
+The console loads the picture through the open note's image reader after
+save. A missing or unreadable picture falls back to **Set icon** and then
+the Context icon. This leaves the file tree, workspace icon and link preview
+alone. A late download must never change the next tab icon. The checks are
+in `consoleIcon.test.ts` and `uploadedImages.test.mjs`.

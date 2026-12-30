@@ -150,6 +150,11 @@ export interface ThreadPage extends Paged {
 }
 
 export interface AskRow extends ChatSides {
+  /** Position labels in order, starting with the original recipient. */
+  escalation?: string[];
+  escalatedToMe?: boolean;
+  /** Older saved pages have only the source fields. */
+  interaction?: import("@context/sdk").Interaction;
   ask: string;
   /** The mail thread it was asked in; null for one asked on a page, which `note` then names. */
   thread: string | null;
@@ -189,6 +194,7 @@ export interface AskCounts {
   closed_new?: number;
 }
 export interface AsksPage extends Paged {
+  escalationIn?: number;
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];

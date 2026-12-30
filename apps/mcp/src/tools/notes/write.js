@@ -31,7 +31,7 @@ import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } 
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
-import { recordLifecycleActivity } from "../../workspaceStore/lifecycleActivity.js";
+import { checkNoteSave, prepareNoteSave, afterSheetSave } from "../../apps/saveHooks.js";
 import { recordChange } from "../../activity/record.js";
 import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
@@ -52,13 +52,7 @@ import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/a
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
-import { projectIdForWrite } from "../../projects/projectIds.js";
-import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { sheetWriteProblem } from "./sheetWriteProblem.js";
-import { keepLifecycleComments } from "../../projects/lifecycleMigration.js";
-import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
-import { ownRowsProblem } from "../../projects/decisionSheet.js";
-import { noInboxProblem } from "../../projects/assigneeInbox.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
 import { ownFolderSave } from "./ownFolderWrite.js";
@@ -305,7 +299,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // person's change made since they were read.
   const tierKept = exists && (!requestedVisibility || ownPrivate) && !publishedForLink;
   /*
-   * `create_form` NEVER OVERWRITES, AND SAYS SO HERE RATHER THAN LOOKING FIRST.
+   * Create-only callers refuse an existing note here, after visibility checks.
    *
    * A caller that probed for the note itself would be a second existence
    * oracle beside this one, answering under its own rules. This sits *after*
@@ -315,6 +309,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
    * told by the write.
    */
   if (options.mustCreate && exists) {
+    if (options.alreadyExists) return toolError(options.alreadyExists);
     const there = await openNoteBeingWritten(store, path, found);
     return toolError(
       `that note already exists (etag ${there?.etag}). A form block is ordinary Markdown: ` +
@@ -355,18 +350,12 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     const opened = await openNoteBeingWritten(store, path, found);
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
-  if (sheet && path.endsWith("/lifecycle.csv") && storedBody && !isEncryptedNote(storedBody)) {
-    content = keepLifecycleComments(storedBody, content);
-    if (content === null) return toolError("Keep commented lifecycle steps and their IDs when migrating.");
-  }
-  const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
-  if (unproven) return toolError(unproven);
-  // Rows one action alone writes: a step a seat approves (`notes/seatCheck.js`), and a lead's answers (`notes/askLead.js`).
-  const undecided = sheet ? ownRowsProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, options) : null;
-  if (undecided) return toolError(undecided);
-  // A project's new holder, or a new or changed open step's owner, must reach an inbox (`projects/assigneeInbox.js`, `projects/lifecycleOwners.js`).
-  const ownerless = await noInboxProblem(store, path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, { sheet });
-  if (ownerless) return toolError(ownerless);
+  const checked = await checkNoteSave(store, {
+    path, content, sheet, options,
+    previous: storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null,
+  });
+  if (checked.refusal) return toolError(checked.refusal);
+  content = checked.content;
   // A tool's whole-note save that would cut a long note by more than half, as a save made from a part would (`partialEtag.js`).
   if (options.guardShrink === true && storedBody !== null && !isEncryptedNote(storedBody)) {
     const shrunk = shrinkRefusal(path, storedBody, content, args);
@@ -411,17 +400,14 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (stamp && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
-  // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
-  const beforeId = content;
-  if (stamp) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
-  // A position's permanent number, given when its note is saved without one (`projects/positionNumbering.js`, SUPA-281).
-  if (stamp) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
-  // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
-  // (`projects/lifecycleOnCreate.js`).
-  const newProject = !stamp ? null : await phase(store, "write_project_fields", () =>
-    newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
-  );
-  if (newProject?.newProject) content = newProject.content;
+  const prepared = await prepareNoteSave(store, {
+    path, content, previous: storedBody, stamp, access: { scope, rules, overrides },
+    as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null,
+  });
+  content = prepared.content;
+  if (options.requirePrepared && !options.requirePrepared(content)) {
+    return toolError("Required fields were not assigned. Nothing was written. Retry in a minute.");
+  }
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
   // implied publish above widens the note for a link that would then be
@@ -477,9 +463,14 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       // first only to name that generation was a second whole load per write.
       const replace = options.selectedPath ? replaceSelectedNote : replaceNoteText;
       collaborationResult = await phase(store, "write_collab", () =>
-        replace(store, path, { expectedEtag, onlyCurrent: true, text: content }),
+        replace(store, path, {
+          expectedEtag, onlyCurrent: true, text: content,
+          ...(options.selectedPath ? { propertySurface: "mcp" } : {}),
+          ...(options.projectMaintenance ? { projectMaintenance: true } : {}),
+        }),
       );
     } catch (error) {
+      if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
@@ -629,9 +620,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
   const byConsole = isConsoleActor(store.actor);
   const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null, as: options.as ?? null })).catch(() => null);
-  if (sheet) await recordLifecycleActivity([writer, scope, rules, overrides], toolWriteNote, {
+  if (sheet) await afterSheetSave([writer, scope, rules, overrides], toolWriteNote, {
     path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor,
-  }).catch(() => console.log(JSON.stringify({ event: "lifecycle_activity_append_failed" })));
+  });
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {
@@ -651,9 +642,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     ...forms.occupied.map((detail) => `form not collecting yet: ${detail}`),
   ];
   const shareLines = await phase(store, "write_share", () => shareWrittenNote(store, path, args));
-  const projectLines = newProject?.newProject
-    ? await phase(store, "write_lifecycle", () => newProjectLines(store, path, { scope, rules, overrides, tier: desiredVisibility, content: body, sealed: sealedHome }))
-    : [];
+  const appLines = await prepared.afterCommit?.({ tier: desiredVisibility, content: body, sealed: sealedHome }) ?? [];
   // Said after the write, never instead of it: a status outside its folder's list is advice.
   const statusLine = isDrawingPath(path)
     ? null
@@ -682,7 +671,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         : "") +
       (formLines.length ? `\n${formLines.join("\n")}` : "") +
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
-      (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
+      (appLines.length ? `\n${appLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
       (placeLine === null ? "" : `\n${placeLine}`) +
       repairedLine(repaired.fixed)

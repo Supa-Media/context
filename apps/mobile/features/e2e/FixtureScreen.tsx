@@ -3,6 +3,7 @@ import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
+import { LAYOUT_WRITING_WINDOW_MS } from "../console/setup";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
@@ -111,6 +112,8 @@ export interface FixtureParams {
   tex?: string | string[];
   /** `screen=phone-check`: `1` draws the step for an account that may skip it. */
   skip?: string | string[];
+  /** `screen=phone-check`: what the server answers to every press ("wrong", "invalid_phone"). */
+  answer?: string | string[];
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board`, `lanes` or `areas` opens the page in that view (with `redesign=1`, Lanes is there). */
@@ -134,7 +137,7 @@ export interface FixtureParams {
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
   screen?: string | string[];
-  /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
+  /** `screen=heard`: `0` draws the username page without the question; an answer draws it picked. */
   heard?: string | string[];
   /** `one-sign-in`: which step, `welcome` (the default), `code`, `code-wrong` or `name`. */
   step?: string | string[];
@@ -202,6 +205,19 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
   const editor = { ...data.files.editor, path: null, draft: "", baseline: "" };
   return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
+}
+
+const OPENED = Date.now();
+/** `at=set-up`: the folders land 4 seconds after the page opens, and the next draw says they are ready. */
+const justSetUp = (data: ConsoleData): ConsoleData => {
+  const now = settingUp(data);
+  const landed = Date.now() - OPENED > 4_000;
+  return { ...now, files: landed ? { ...now.files, listings: data.files.listings } : now.files, storage: { ...now.storage, scaffoldReason: "created", scaffoldQueuedAt: OPENED + 4_000 - LAYOUT_WRITING_WINDOW_MS } as ConsoleData["storage"] };
+};
+/** A new workspace whose folders are being written (`LayingOutPage`): empty, with nothing open. */
+function settingUp(data: ConsoleData): ConsoleData {
+  const empty = { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: false };
+  return { ...data, demo: false, storage: { ...data.storage, scaffoldQueuedAt: Date.now() } as ConsoleData["storage"], files: { ...data.files, listings: { "": empty }, selectedPath: null, opening: null } };
 }
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
@@ -281,7 +297,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "sheet") return <SheetFixture />;
   if (first(params.screen) === "older-edits") return <OlderEditsFixture at={first(params.at)} />;
   // The shared Banner and its callers. See its own header.
-  if (first(params.screen) === "trash") return <TrashFixture />;
+  if (first(params.screen) === "trash") return <TrashFixture empty={first(params.at) === "empty"} />;
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
@@ -304,7 +320,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
-    return <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
+    const step = <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
+    // `answer=wrong` or `answer=invalid_phone`: the server that says it to every press, for the error states.
+    const answer = first(params.answer);
+    if (answer === undefined) return step;
+    return <ConvexProvider client={{ action: async () => ({ status: answer }), mutation: async () => null } as unknown as ConvexReactClient}>{step}</ConvexProvider>;
   }
   // ⌘K's in: filter and workspace chips, on invented workspaces. See its own header.
   if (first(params.screen) === "palette-filters") return <PaletteFilterFixture />;
@@ -351,6 +371,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
               : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
                 ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
+              : first(params.at) === "setting-up"
+                ? { data: settingUp }
+              : first(params.at) === "set-up"
+                ? { data: justSetUp }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"
@@ -377,8 +401,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     `/welcome` needs a session and a deployment, and the three screens behind
     that step are all layouts — the one class jsdom cannot check.
   */
-  // The handle screen with "How did you hear about us?" under Claim; `heard=0` draws it without the row.
-  if (first(params.screen) === "heard") return <HeardFixture shown={first(params.heard) !== "0"} />;
+  // The handle screen with "How did you hear about us?" above Continue; `HeardFixture` lists its states.
+  if (first(params.screen) === "heard") return <HeardFixture heard={first(params.heard)} state={first(params.state)} />;
 
   // The one sign-in (step 3 of the sign-in redo), for shots beside the sign-in sketch.
   if (first(params.screen) === "one-sign-in") return <OneSignInFixture step={first(params.step)} />;

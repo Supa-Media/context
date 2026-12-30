@@ -1,4 +1,5 @@
 import { compareSorted, type ListingSort } from "@context/shared/src/listingSort.cjs";
+import { compareNames } from "@context/shared/src/folderRoles.cjs";
 import { baseName, displayName, folderLabel, isUnlistedFile, parentPath, restoreTargetFor } from "../files/paths";
 
 /**
@@ -34,6 +35,8 @@ import { baseName, displayName, folderLabel, isUnlistedFile, parentPath, restore
 
 export interface HomeNote {
   path: string;
+  /** Front matter can identify a meeting even after its note moves. */
+  noteType?: string | readonly string[];
   updatedAt?: number;
   title: string;
   /** The note's first paragraph, for the line under a recent note. */
@@ -270,7 +273,7 @@ export function buildHome(input: HomeInput): Home {
     folders: topLevel.filter(folderShown).map(folderOf),
     notes: tagged
       .filter((note) => input.tag !== null || parentPath(note.path) === "")
-      .sort((a, b) => a.title.localeCompare(b.title))
+      .sort((a, b) => compareNames(a.title, b.title))
       .map(noteTile),
   };
 }

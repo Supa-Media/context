@@ -32,6 +32,7 @@ import { FILE_OP_PATHS } from "../src/live/fileOpsRoute.js";
 import { MEETING_SUMMARY_PATH } from "../src/meetings/summarize.js";
 import { MOVER_PAGE_PATH } from "../src/moves/mover.js";
 import { TEX_STORE_PATH } from "../src/texStore/door.js";
+import { SEARCH_STORE_WIPE_PATH } from "../src/searchStoreDoor.js";
 import { THREADS_BACKFILL_PATH } from "../src/http/threadsBackfillDoor.js";
 import { TRY_IT_PATH } from "../src/http/tryItDoor.js";
 import { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH } from "../src/http/texStaffDataDoor.js";
@@ -47,6 +48,7 @@ import { NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
+import { INDEX_PATH } from "../src/apps/indexes.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
 import { BOT_STORES_PATH } from "../src/live/botStoresRoute.js";
 import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
@@ -76,6 +78,7 @@ const ROUTE_SETS = {
   TEXTING_ROUTES: ["/agent/steer", "/agent/events", "/agent/chat", "/agent/cancel", "/agent/go", "/agent/stale"],
   MOVER_PAGE_PATH: [MOVER_PAGE_PATH],
   TEX_STORE_PATH: [TEX_STORE_PATH],
+  SEARCH_STORE_WIPE_PATH: [SEARCH_STORE_WIPE_PATH],
   THREADS_BACKFILL_PATH: [THREADS_BACKFILL_PATH],
   TRY_IT_PATH: [TRY_IT_PATH],
   STAFF_DATA_PATH: [STAFF_DATA_PATH],
@@ -93,6 +96,7 @@ const ROUTE_SETS = {
   NOTE_VISIBILITY_PATH: [NOTE_VISIBILITY_PATH],
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   PROJECT_LIST_PATH: [PROJECT_LIST_PATH],
+  INDEX_PATH: [INDEX_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
   BOT_STORES_PATH: [BOT_STORES_PATH],
   TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],

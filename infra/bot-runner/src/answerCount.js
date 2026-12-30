@@ -10,6 +10,7 @@
  * whichever is more and never both (`usage.js` `measured`).
  */
 
+import { cacheFloor } from "../../../packages/shared/src/cacheWindow.cjs";
 import { countedBody, tokenSplit } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { priceIn, usageCost } from "./ledger.js";
@@ -28,7 +29,7 @@ export const isCounted = (secret) => MODEL_HOSTS.includes(secret.host) && !secre
 
 /** What the intercept needs to count `run` for `who`: ids, the model and its price. `part` is what an unnamed answer is. */
 export const countOf = (who, run, part = "turn") => (typeof run?.countId !== "string" || !who ? null
-  : { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, run: run.countId, part, model: run.model, price: priceIn(run) });
+  : { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, run: run.countId, part, model: run.model, price: priceIn(run), ...(cacheFloor(run.agentCacheFloor) ? { agentCacheFloor: Number(run.agentCacheFloor) } : {}) });
 
 /** Who asked, by the box's header: a helper with its projects' folders, or the bot itself. */
 export function workOf(header, count) {
@@ -47,12 +48,14 @@ const dollars = (count, name, usage, billed) => {
  * `response` with its body read as it passes. `tell(report)` answers whether the gateway took it, and `keep` hands the bot's
  * own object its tokens. `later` keeps the Worker alive for both (`ctx.waitUntil`), so the box never waits for a count.
  */
-export function counting(response, { count, header, tell, keep = async () => {}, later, log = () => {}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), id = crypto.randomUUID() }) {
+export function counting(response, { count, header, tell, observe, cacheOnly = false, keep = async () => {}, later, log = () => {}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), id = crypto.randomUUID() }) {
   if (!response.ok || response.body === null) return response;
   const work = workOf(header, count);
   const body = countedBody(response.body, async (name, usage, more) => {
     const tokens = tokenSplit(usage);
-    if (name === null || !Object.values(tokens).some((each) => each > 0)) return;
+    const measure = () => observe && more.cacheMeasured && tokens.fresh + tokens.cacheWrite + tokens.cacheRead > 0
+      ? observe(tokens).catch(() => log({ event: "cache_measure_failed", bot: count.bot })) : undefined;
+    if (cacheOnly || name === null || !Object.values(tokens).some((each) => each > 0)) return measure();
     const { workspaceId, bot, owner } = count;
     const usd = dollars(count, name, usage, more.usd);
     const input = tokens.fresh + tokens.cacheWrite + tokens.cacheRead;
@@ -66,6 +69,8 @@ export function counting(response, { count, header, tell, keep = async () => {},
       }
       log({ event: "answer_use", ...fields, counted: ok });
     })());
-  });
+    // Schedule both accounting writes before waiting on optional cache tracking.
+    return measure();
+  }, { observeCache: !!observe });
   return new Response(body, response);
 }

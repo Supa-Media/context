@@ -28,7 +28,7 @@ export interface AppChatView {
    */
   send: (
     text: string,
-    options?: { pictures?: readonly Blob[]; files?: readonly PickedFile[]; replyTo?: string | null; seen?: SeenBody | null },
+    options?: { pictures?: readonly Blob[]; files?: readonly PickedFile[]; replyTo?: string | null; seen?: SeenBody | null; accepted?: (id: string) => void },
   ) => void;
   /** Save a file on a row to the device, asked for by id and named as the row names it. Nothing is saved where there is no document. */
   downloadFile: (id: string, name: string) => void;

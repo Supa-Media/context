@@ -222,6 +222,7 @@ export async function authorizeSearchCandidates(store, judgeOrFactory, candidate
   }
   const sql = store.sql;
   const authorized = [];
+  const encrypted = [];
   let yielded = false;
   for (let at = 0; at < candidates.length; at += GREP_JUDGE_ROWS) {
     if (at > 0) {
@@ -235,7 +236,10 @@ export async function authorizeSearchCandidates(store, judgeOrFactory, candidate
       if (live === null) continue;
       if (live.path !== candidate.path || live.etag !== candidate.etag) continue;
       if (!judge.sees(live.row)) continue;
-      if (isEncryptedAt(sql, live)) continue;
+      if (isEncryptedAt(sql, live)) {
+        encrypted.push(index);
+        continue;
+      }
       authorized.push({ rowId: live.rowId, path: live.path, etag: live.etag, index });
     }
   }
@@ -245,6 +249,7 @@ export async function authorizeSearchCandidates(store, judgeOrFactory, candidate
     return { served: false, behind: true };
   }
   let finalAuthorized = authorized;
+  let finalEncrypted = encrypted;
   if (yielded) {
     const finalJudge = makeJudge();
     if (!finalJudge || finalJudge.clearance === null || finalJudge.parsed === null) {
@@ -259,8 +264,18 @@ export async function authorizeSearchCandidates(store, judgeOrFactory, candidate
       if (isEncryptedAt(sql, live)) continue;
       finalAuthorized.push(entry);
     }
+    finalEncrypted = [];
+    for (const index of encrypted) {
+      const candidate = candidates[index];
+      const live = liveNoteAt(sql, candidate.rowId, { texReady });
+      if (live === null) continue;
+      if (live.path !== candidate.path || live.etag !== candidate.etag) continue;
+      if (!finalJudge.sees(live.row)) continue;
+      if (!isEncryptedAt(sql, live)) continue;
+      finalEncrypted.push(index);
+    }
   }
-  return { served: true, authorized: finalAuthorized, checked: candidates.length };
+  return { served: true, authorized: finalAuthorized, encrypted: finalEncrypted, checked: candidates.length };
 }
 
 /**
@@ -378,6 +393,7 @@ export function readSearchPiece(
 export function readSearchRules(store, rows) {
   const membersHome = store.members?.home?.() ?? null;
   const groupNames = typeof store.members?.groupTokens === "function" ? [...store.members.groupTokens()] : [];
+  const memberRules = rows.rules("member");
   let members = null;
   if (membersHome === ACCESS_HOMES.OBJECT && typeof store.members?.list === "function") {
     members = [];
@@ -385,11 +401,13 @@ export function readSearchRules(store, rows) {
     for (;;) {
       const page = store.members.list("members", { after });
       for (const entry of page.rows ?? []) {
-        members.push({
+        const member = {
           userId: String(entry.userId),
           role: String(entry.role ?? "member"),
           groups: Array.isArray(entry.groups) ? entry.groups.map(String) : [],
-        });
+        };
+        const rowNames = typeof store.members.rowGrants?.tokens === "function" ? store.members.rowGrants.tokens(member, memberRules) : null;
+        members.push({ ...member, ...(Array.isArray(rowNames) ? { rowNames } : {}) });
       }
       if (!page.next) break;
       after = page.next;
@@ -397,7 +415,7 @@ export function readSearchRules(store, rows) {
   }
   return {
     served: true,
-    member: rows.rules("member"),
+    member: memberRules,
     guest: rows.rules("guest"),
     membersHome,
     groupNames,

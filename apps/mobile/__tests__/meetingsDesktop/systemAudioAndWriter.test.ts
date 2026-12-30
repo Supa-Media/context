@@ -24,6 +24,7 @@ import {
   meetingsWriterFor,
   memoryStore,
   resetDesktop,
+  setTranscriptionConsent,
   resolveRecorder,
   teardownDesktop,
 } from "./fixtures";
@@ -41,6 +42,19 @@ beforeEach(() => {
 
 afterEach(() => {
   teardownDesktop();
+});
+
+test("a local Mac starts without a machine grant or cloud consent", async () => {
+  setTranscriptionConsent(null);
+  const shell = fakeDesktopBridge({
+    capabilities: { mic: true, localSpeech: true, connection: false },
+  });
+  installShell(shell);
+  const recorder = await resolveRecorder("web");
+  expect(recorder.capability.transcribesAt).toBe("device");
+  await recorder.start({ sessionId: "mtg_desktop", systemAudio: false });
+  expect(shell.lastStart?.localSpeech).toBe(true);
+  await recorder.stop();
 });
 
 describe("system audio is offered only where it exists", () => {
@@ -403,7 +417,7 @@ describe("the shell records it, and the shell writes it", () => {
     expect(shell.writes.every((write) => write.context === null)).toBe(true);
   });
 
-  test("a destination rides as a context name, never as a path", async () => {
+  test("a queued personal recording keeps its workspace and overrides the old folder", async () => {
     const shell = writingShell();
     const gateway = createDesktopGateway(shell.bridge.meetings!);
     await gateway.putNotes({ kind: "personalInbox" as const, contextSlug: "acme", folder: "5-meetings" }, "mtg_1", "notes");
@@ -413,7 +427,7 @@ describe("the shell records it, and the shell writes it", () => {
       { kind: "personalInbox" as const, contextSlug: "acme", folder: "5-meetings" },
       { id: "mtg_1", transcript: [] } as never,
     );
-    expect(shell.writes[1].body).toEqual({ folder: "5-meetings" });
+    expect(shell.writes[1].body).toEqual({ folder: "meetings" });
   });
 
   /**

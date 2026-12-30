@@ -40,6 +40,7 @@ export async function gatewayBuiltinUsageHandler(ctx: ActionCtx, body: Record<st
   const recorded = await ctx.runMutation(internal.functions.builtinModel.recordBuiltinUsage, {
     hashedAccessToken: await hashToken(accessToken),
     expectedWorkspaceId: expected.value,
+    ...(typeof body.botReport === "string" ? { botReport: body.botReport } : {}),
     inputTokens: count("inputTokens"),
     outputTokens: count("outputTokens"),
     decisionTokens: count("decisionTokens"),

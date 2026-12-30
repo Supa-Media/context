@@ -15,6 +15,7 @@ import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
 import { updateMoveVis } from "./moveLog.js";
 import { noteErasedBots } from "./botStores.js";
+import { eraseThreads } from "./threadRetention.js";
 import { coverAbove, trashCovers } from "./trashCovers.js";
 import { rulesOfTrashed } from "./trashList.js";
 import { TRASH_ROOT, treeOps } from "./treeOps.js";
@@ -182,6 +183,7 @@ function erase(ctx, body) {
   const { removed, files, more } = result;
   // A bot whose card is gone for good loses its chats too, on the alarm (`botStores.js`).
   noteErasedBots(ctx.sql, files, ctx.now);
+  eraseThreads(ctx.sql, files);
   // A stamp folder erased for good takes its mover record with it. It goes with the last page, the folder with it.
   if (!more && isStampFolder(body.path)) {
     trashMovers(ctx.sql).drop(body.path);

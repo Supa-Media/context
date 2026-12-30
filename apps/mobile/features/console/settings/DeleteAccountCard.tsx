@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "./rows/SettingsRow";
 
-/** The three buttons under the warning are one size, the width of the longest label. */
+/** The buttons under the warning are one size, the width of the longest label. */
 const ONE_WIDTH = { minWidth: 128 };
 
 /**
@@ -36,21 +36,20 @@ export interface ErasedWorkspace {
 export function DeleteAccountCard({
   deleteAccount,
   erased = [],
-  onDownload,
+  downloadRow,
   onOpen,
 }: {
   deleteAccount: () => Promise<void>;
   /** Workspaces whose notes this erases; empty while loading or when none. */
   erased?: readonly ErasedWorkspace[];
   /** Download everything in the workspace open now. Absent where there is none. */
-  onDownload?: () => void;
+  downloadRow?: React.ReactNode;
   /** Open another workspace, so its download is one press away. */
   onOpen?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
-  const here = erased.find((workspace) => workspace.current);
   const others = erased.filter((workspace) => !workspace.current);
   const run = () => {
     if (working) return;
@@ -72,8 +71,9 @@ export function DeleteAccountCard({
         <RowDetail testID="delete-account-explanation">
           <RowNote>
             This erases your account, your personal workspace and any workspace only you own, with every note in them.
-            People you invited to those lose access. Notes in a bucket of your own stay there, and your name is free for
-            somebody else to claim. Anything on this device that hasn't been sent or saved is deleted too.
+            Download notes and images separately. Check both ZIPs before deleting. Save other attachments separately. People you invited to
+            those lose access. Notes in a bucket of your own stay there, and your name is free for somebody else to
+            claim. Anything on this device that hasn't been sent or saved is deleted too.
           </RowNote>
           {others.map((workspace) => (
             <SettingsRow
@@ -92,18 +92,10 @@ export function DeleteAccountCard({
               }
             />
           ))}
+          {downloadRow}
           <RowButtons stack>
             <RowButton style={ONE_WIDTH} confirm label={working ? "Deleting" : "Delete account"} disabled={working} onPress={run} testID="delete-account" />
             <RowButton style={ONE_WIDTH} label="Cancel" disabled={working} onPress={() => setOpen(false)} testID="delete-account-cancel" />
-            {onDownload === undefined ? null : (
-              <RowButton
-                style={ONE_WIDTH}
-                label={here === undefined || others.length === 0 ? "Download a copy" : `Download @${here.slug}`}
-                accessibilityLabel={here === undefined ? "Download a copy" : `Download every note in @${here.slug}, as a .zip`}
-                onPress={onDownload}
-                testID="delete-account-download"
-              />
-            )}
           </RowButtons>
           {failed ? <RowProblem>That didn't work. Nothing was deleted. Try again.</RowProblem> : null}
         </RowDetail>

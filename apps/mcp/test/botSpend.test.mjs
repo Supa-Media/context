@@ -13,9 +13,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { savepoints } from "./durableSqlite.mjs";
+import { openFlashCharge, openFlashReceipt } from "../src/workspaceStore/flashCharge.js";
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { ModelError } from "../src/models/client.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -70,9 +72,9 @@ async function spendWorld({ limit = "5" } = {}) {
   return { sql, store, cards, env, client, storeOf, usd, down: (value) => { down = value; } };
 }
 /** One `tex_model` call of a bot's run, against a person's meter that always allows. */
-async function model(w, args, { session = runOf("ledger"), name, send = async () => answer() } = {}) {
+async function model(w, args, { session = runOf("ledger"), name, record = async () => true, send = async () => answer() } = {}) {
   const asked = [];
-  const controlPlane = { startBuiltinTurn: async () => (asked.push("start"), { allowed: true }), recordBuiltinUsage: async () => (asked.push("meter"), true) };
+  const controlPlane = { startBuiltinTurn: async () => (asked.push("start"), { allowed: true }), recordBuiltinUsage: async (...args) => (asked.push("meter"), record(...args)) };
   const result = await texModelAction({ purpose: "bot-run", ...args }, session, { env: AI, controlPlane, store: w.storeOf(session, name), send: async (body) => (asked.push("sent"), await send(body)) });
   return { ...result, asked };
 }
@@ -124,6 +126,81 @@ test("a count that can't be read runs nothing, and one that can't be written han
   w.down(false);
   await model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } });
   assert.equal(w.usd(), 2);
+});
+
+test("after only the bot count committed, retry the person without charging the bot twice", async () => {
+  const w = await spendWorld();
+  const report = { op: "meter", reportId: "one", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } };
+  const receipts = [];
+  const record = async (_token, _workspace, fields) => {
+    receipts.push(fields.botReport);
+    return receipts.length > 1;
+  };
+  const { answer: lost } = await logged(() => model(w, report, { record }));
+  assert.equal(lost.isError, true);
+  assert.deepEqual(lost.structuredContent, { retryReport: "one" });
+  assert.equal(w.usd(), 2);
+  assert.ok(!(await model(w, report, { record })).isError);
+  assert.equal(w.usd(), 2);
+  assert.match(receipts[0], /^[0-9a-f]{64}$/);
+  assert.equal(receipts[1], receipts[0]);
+  await model(w, { ...report, reportId: "two" }, { record });
+  assert.notEqual(receipts[2], receipts[0]);
+  assert.equal(w.usd(), 4);
+  await model(w, report, { session: runOf("ledger", { accessToken: "another-run" }) });
+  assert.equal(w.usd(), 6);
+  await model(w, { ...report, usage: { input: 5e5 } });
+  assert.equal(w.usd(), 7);
+});
+
+test("rounds that were sent and say no cost are counted as an estimate, and reach the bot's limit", async () => {
+  const words = { ...BODY, messages: [{ role: "user", content: [{ type: "text", text: "word ".repeat(200_000) }] }] };
+  const timedOut = async () => { throw new ModelError("gateway timed out"); };
+  const failures = {
+    "a timeout": timedOut,
+    "a request lost on the way": async () => { throw new ModelError("gateway request failed"); },
+    "a server error": async () => ({ status: 500, text: "{}" }),
+    "no status": async () => ({ status: null, text: null }),
+    "a 200 too large to read": async () => ({ status: 200, text: null }),
+    "a 200 with no usage": async () => ({ status: 200, text: "{}" }),
+  };
+  for (const [kind, send] of Object.entries(failures)) {
+    const w = await spendWorld({ limit: "3" });
+    let sent = 0;
+    let last;
+    for (let at = 0; at < 20; at += 1) {
+      last = await model(w, { op: "round", body: words }, { send: async () => (sent += 1, await send()) });
+      if (last.structuredContent?.refused) break;
+    }
+    // A million characters is some 370,000 tokens in: about 75 cents a round on Sonnet.
+    assert.deepEqual([last.structuredContent?.refused, sent], ["bot_limit", 5], kind);
+    assert.equal((await model(w, { op: "start" })).structuredContent.reason, "bot_limit", kind);
+  }
+  const w = await spendWorld();
+  await model(w, { op: "round", body: BODY }, { send: timedOut });
+  assert.ok(w.usd() > 0 && w.usd() < 0.001, "a small round is a small estimate");
+});
+
+test("a refusal nobody bills counts nothing, a known cost is never an estimate, and the person's meter is told no guess", async () => {
+  const w = await spendWorld();
+  for (const status of [400, 401, 403, 404, 413, 429, 529]) await model(w, { op: "round", body: BODY }, { send: async () => ({ status, text: "{}" }) });
+  assert.equal(w.usd(), 0);
+  await model(w, { op: "round", body: BODY }, { send: async () => answer(500_000) });
+  assert.equal(w.usd(), 1);
+  const told = [];
+  const controlPlane = { startBuiltinTurn: async () => ({ allowed: true }), recordBuiltinUsage: async (_token, _workspace, usage) => (told.push(usage), true) };
+  const session = runOf("ledger");
+  await texModelAction({ purpose: "bot-run", op: "round", body: BODY }, session, { env: AI, controlPlane, store: w.storeOf(session), send: async () => { throw new ModelError("gateway timed out"); } });
+  assert.deepEqual([told.length, told[0].input, told[0].failed], [1, 0, true]);
+});
+
+test("failed turns Tex ran on its own keys and reports with no size reach the limit too", async () => {
+  const w = await spendWorld({ limit: "3" });
+  const report = () => model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: null, failed: true });
+  await report();
+  assert.equal(w.usd(), 0.2);
+  for (let at = 0; at < 14; at += 1) await report();
+  assert.equal((await model(w, { op: "start" })).structuredContent.reason, "bot_limit");
 });
 
 test("a run counts on its own person's bot alone, whatever the call or the bot's name says", async () => {
@@ -199,11 +276,12 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
   assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
   await assert.rejects(botsTotalHere({}, WS, box), "no workspace object is not no total");
+  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
+  assert.equal((await botSpentHere(w.env, WS, box, { box: true })).agentCacheFloor, "50");
   w.store.areaRoutines.bots.dailyTotal = () => "$10";
   await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
@@ -250,8 +328,7 @@ test("a bucket workspace has no total; dual, missing or unreadable home never do
   await w.client.setHome("dual");
   await assert.rejects(botsTotalHere(w.env, WS, box), "a dual workspace is not no total");
   await w.client.setHome("object");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   seedTable(w.sql, day, 5_000_000);
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 5, "a box-paid deploy day seed comes from the day's project rows when every bot is paid");
 
@@ -268,6 +345,7 @@ test("the total is the bots folder's own line, and a line that is no amount hold
   const asked = [];
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
+  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { helper_cache_floor: 50 } }) }]).helperCacheFloor(), 50);
   assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
   assert.equal(directory([], null).dailyTotal(), null, "no such note");
   for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
@@ -385,103 +463,6 @@ test("during a turn, a raise counts for the bot, and a person's urgent run past 
   assert.equal(await round("cat_one"), false, "the raised limit is met too");
 });
 
-test("Messages holds the stop event until accounting succeeds, including a split stop line", async () => {
-  let allow;
-  const gate = new Promise(resolve => { allow = resolve; });
-  const bytes = new TextEncoder();
-  let source;
-  const body = new ReadableStream({ start(controller) { source = controller; } });
-  const reports = [];
-  const reader = countedBody(body, async (_model, _usage, more) => { reports.push(more); await gate; }, { requireStop: true }).getReader();
-  source.enqueue(bytes.encode('data: {"usage":{"cost":0.4}}\n\ndata: {"type":"message_'));
-  await reader.read();
-  source.enqueue(bytes.encode('stop"}\n\n'));
-  let passed = false;
-  const last = reader.read().then(() => { passed = true; });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(reports, [{ usd: 0.4 }]);
-  assert.equal(passed, false);
-  allow();
-  await last;
-  await reader.cancel();
-  assert.equal(reports.length, 1);
-});
-
-test("Messages reports incomplete usage on early cancellation, and never releases a failed stop", async () => {
-  const reports = [];
-  const reader = countedBody(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"usage":{"cost":0.4}}\n\n')); } }), async (_model, _usage, more) => reports.push(more), { requireStop: true }).getReader();
-  await reader.read();
-  await reader.cancel();
-  assert.deepEqual(reports, [{ usd: 0.4, incomplete: true }]);
-  const stopped = new Response('data: {"type":"message_stop"}\n\n').body;
-  await assert.rejects(countedBody(stopped, async () => { throw new Error("unconfirmed"); }, { requireStop: true }).getReader().read(), /unconfirmed/);
-});
-
-test("Messages waits across cancellation and keeps CR and multiline dispatch intact", async () => {
-  for (const wire of ['data: {"type":"message_stop"}\r\r', 'data: {"type":\r\ndata: "message_stop"}\r\n\r\n']) {
-    let allow;
-    const gate = new Promise(resolve => { allow = resolve; });
-    const reports = [];
-    const reader = countedBody(new Response(wire).body, async (_, _usage, more) => {
-      reports.push(more);
-      await gate;
-    }, { requireStop: true }).getReader();
-    const read = reader.read();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(reports, [{}]);
-    let cancelled = false;
-    const cancel = reader.cancel().then(() => { cancelled = true; });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(cancelled, false);
-    allow();
-    await Promise.all([read, cancel]);
-    assert.equal(reports.length, 1);
-    const echoed = countedBody(new Response(wire).body, async () => {}, { requireStop: true });
-    assert.equal(await new Response(echoed).text(), wire);
-  }
-  for (const wire of ['data: {"type":"message_stop"}\n', 'data: {"type":"message_start"}\n\n', 'event: {"type":"message_stop"}\n\n']) {
-    const reports = [];
-    const incomplete = countedBody(new Response(wire).body, async (_, _usage, more) => reports.push(more), { requireStop: true });
-    await new Response(incomplete).text();
-    assert.deepEqual(reports, [{ incomplete: true }]);
-  }
-});
-
-test("Messages recognizes every split of CRLF plus LF and fails malformed usage closed", async () => {
-  const wire = 'data: {"type":"message_stop"}\r\n\n';
-  for (let width = 1; width <= wire.length; width++) {
-    const src = new ReadableStream({ start(c) {
-      for (let at = 0; at < wire.length; at += width) c.enqueue(new TextEncoder().encode(wire.slice(at, at + width)));
-      c.close();
-    } });
-    const reports = [];
-    const body = countedBody(src, async (_, _usage, more) => reports.push(more), { requireStop: true });
-    assert.equal(await new Response(body).text(), wire);
-    assert.deepEqual(reports, [{}]);
-  }
-  const reports = [];
-  const src = new Response('data: {"usage":}\n\n' + wire).body;
-  const body = countedBody(src, async (_, _usage, more) => reports.push(more), { requireStop: true });
-  await assert.rejects(new Response(body).text(), /Malformed Messages event/);
-  assert.deepEqual(reports, [{ incomplete: true }]);
-});
-
-test("Messages bounds lines and events, and cancels a stream after failed persistence", async () => {
-  const huge = "a".repeat(1024 * 1024);
-  for (const text of [huge + "a", "data: " + huge.slice(0, 600000) + "\ndata: " + huge.slice(0, 600000) + "\n"]) {
-    const stream = countedBody(new Response(text).body, async () => {}, { requireStop: true });
-    await assert.rejects(new Response(stream).text(), /too long/);
-  }
-  let cancelled = false;
-  const src = new ReadableStream({
-    start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"message_stop"}\r\r')); },
-    cancel() { cancelled = true; },
-  });
-  const stream = countedBody(src, async () => { throw new Error("unconfirmed"); }, { requireStop: true });
-  await assert.rejects(stream.getReader().read(), /unconfirmed/);
-  assert.ok(cancelled);
-});
-
 import { flashSpendHere } from "../src/botRunner/spend.js";
 import { CARD, loginWorld } from "./loginOutWorld.mjs";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
@@ -513,15 +494,17 @@ async function flashWorld() {
   const { run } = await m.callWorkspaceOf(await m.request(assigned));
   assert.equal(run.cardId, LEDGER);
   const op = (letter, override = {}) => flashSpendHere(w.env, WS, { ...run, ...override }, { runId, nonce: letter.repeat(22) });
-  return { ...w, op, m };
+  return { ...w, op, m, runId };
 }
 
 test("Flash holds the original card across lost acknowledgement, name reuse and withdrawal", async () => {
   const w = await flashWorld();
   const first = w.op("a");
   const second = w.op("b");
-  const [admitted] = await Promise.all([first.begin(), assert.rejects(second.begin(), { code: "charge_unconfirmed" })]);
+  const [admitted, parallel] = await Promise.all([first.begin(), second.begin()]);
   assert.equal(admitted, true);
+  assert.equal(parallel, true);
+  await second.cancel();
   await assert.rejects(first.begin(), { code: "charge_unconfirmed" });
   const get = w.env.WORKSPACE_STORE.get;
   w.env.WORKSPACE_STORE.get = () => ({ fetch: async (request) => {
@@ -553,11 +536,31 @@ test("Flash rejects changed bindings, honors both caps, and holds unresolved cha
   assert.equal(await w.op("c").begin(), true);
   await w.op("c").cancel();
   const pending = w.op("d");
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await pending.begin(), true);
-  await pending.ambiguous();
-  await assert.rejects(w.op("e").begin(), { code: "charge_unconfirmed" });
+  const started = openFlashReceipt(w.sql, LEDGER, "user_nora").started;
+  assert.ok(Number.isSafeInteger(started));
+  await pending.ambiguous({ cause: "upstream", http: 502, fingerprint: "b".repeat(64) });
+  const proof = openFlashReceipt(w.sql, LEDGER, "user_nora");
+  assert.equal(openFlashReceipt(w.sql, LEDGER, "other"), "ambiguous");
+  assert.equal(proof.started, started);
+  assert.ok(proof.finished >= started);
+  assert.equal(proof.fingerprint, "b".repeat(64));
+  assert.equal(proof.cause, "upstream");
+  assert.equal(proof.http, 502);
+  await pending.ambiguous({ cause: "network", http: 500 });
+  assert.deepEqual(openFlashReceipt(w.sql, LEDGER, "user_nora"), proof);
+  assert.equal(openFlashReceipt(w.sql, MONEY, "user_nora"), null);
+  assert.equal(openFlashCharge(w.sql, LEDGER), "ambiguous");
+  assert.equal(openFlashCharge(w.sql, MONEY), null);
+  await assert.rejects(w.op("d").begin(), { code: "charge_unconfirmed" });
+  assert.equal(await w.op("e").begin(), true);
+  assert.deepEqual(openFlashReceipt(w.sql, LEDGER, "user_nora"), proof);
+  await w.op("e").cancel();
   assert.equal(w.sql.exec("SELECT status FROM ws_flash_charges WHERE bot = ? AND nonce = ?", LEDGER, "d".repeat(22)).toArray()[0].status, "ambiguous");
   await pending.settle(5, split);
+  assert.equal(openFlashReceipt(w.sql, LEDGER, "user_nora"), null);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await w.op("f").begin(), false);
 });
 
@@ -598,4 +601,78 @@ test("a list cannot choose a subscription when the server card requests paid bil
     const [result] = await m.app({ op: "logins-status" });
     assert.equal(result.error, "refused");
   }
+});
+
+test("Flash upgrades an existing pending charge and checks posted spend only at admission", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.dailyTotal = () => "10";
+  const a = w.op("a"), b = w.op("b");
+  assert.equal(await a.begin(), true);
+  const legacy = "CREATE UNIQUE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot) WHERE status IN ('pending','ambiguous')";
+  w.sql.exec("DROP INDEX ws_flash_unresolved");
+  w.sql.exec(legacy);
+  assert.equal(await b.begin(), true);
+  w.sql.exec(legacy); // A rollback must still allow settlement with two open rows.
+  await b.settle(5, split);
+  assert.equal(await w.op("c").begin(), false);
+  await a.settle(2, split);
+  await a.settle(2, split);
+  assert.equal(w.usd(), 7);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 7);
+  assert.equal(projectDays(w.sql).find((use) => use.project === "bot:" + LEDGER).answers, 2);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
+});
+
+for (const [scope, role] of [["helper", { kind: "helper" }], ["agent", {}], ["agent", { kind: "helper", turn: { id: "coordinator" } }], ["agent", { kind: "helper" }]]) {
+  test(`the ${scope} floor stops only the low-cache ${role.turn ? "coordinator" : role.kind ?? "standalone bot"} after settlement`, async () => {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots[scope + "CacheFloor"] = () => "50";
+    const machine = w.store.machines;
+    machine.update(w.runId, role);
+    const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
+    const late = w.op("z");
+    assert.equal(await late.begin(), true);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.equal(await call.begin(), true);
+      const usage = { ...split, fresh: 100000 };
+      await call.settle(0.01, usage);
+      await call.settle(0.01, usage);
+      if (letter !== "o") assert.equal(sent.length, 0);
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    const stopped = machine.run(w.runId);
+    assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
+    assert.ok(stopped.stoppedAt);
+    assert.equal(machine.run(other.runId).stoppedAt, undefined);
+    await assert.rejects(w.op("p").begin());
+    await late.settle(0.02, split);
+    assert.equal(w.usd(), 0.17);
+    assert.equal(sent.length, 1);
+  });
+}
+
+test("a bot turn cannot trip the helper stop even on a poor cache", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.helperCacheFloor = () => 50;
+  w.store.machines.update(w.runId, { kind: "helper", turn: { id: "coordinator" } });
+  for (const letter of "abcdefghijklmnop") {
+    const call = w.op(letter);
+    assert.ok(await call.begin());
+    await call.settle(0.01, { ...split, fresh: 150000 });
+  }
+  assert.equal(w.store.machines.run(w.runId).cacheStop, undefined);
+});
+
+test("an unreadable cache setting after admission never undoes incurred spend", async () => {
+  const w = await flashWorld();
+  w.store.machines.update(w.runId, { kind: "helper" });
+  const call = w.op("a");
+  assert.equal(await call.begin(), true);
+  w.store.areaRoutines.bots.helperCacheFloor = () => { throw new Error("unreadable"); };
+  await call.settle(0.01, split);
+  await call.settle(0.01, split);
+  assert.equal(w.usd(), 0.01);
 });

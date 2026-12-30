@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addRun, addUse, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/projectUse.js";
+import { addRun, addUse, cacheHours, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/projectUse.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { setup, turnOf } from "./machineBotHelpersWorld.mjs";
 
@@ -104,4 +104,15 @@ test("a bot's own turn is counted as a turn", async () => {
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.equal(typeof w.machines.run(said.runId).bot, "string");
   assert.deepEqual(projectDays(sql).map(({ project, part, runs }) => [project, part, runs]), [[`bot:id of bots/${w.machines.run(said.runId).bot}/about.md`, "turn", 1]]);
+});
+
+test("an unavailable hourly counter leaves the daily record intact", () => {
+  const { sql } = durableSqlite();
+  const broken = { exec(query, ...values) {
+    if (query.includes("ws_project_use_hours") || values.includes("ws_project_use_hours")) throw new Error("unavailable");
+    return sql.exec(query, ...values);
+  } };
+  addUse(broken, { projects: [], part: "helper", ...tokens }, 100, NOW);
+  assert.equal(cacheHours(broken), null);
+  assert.equal(projectDays(broken)[0].cached, 600);
 });

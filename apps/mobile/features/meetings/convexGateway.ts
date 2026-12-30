@@ -1,3 +1,4 @@
+import { INBOX_FOLDER } from "./destination";
 import { MEETINGS_FOLDER, meetingNotePath } from "@context/meetings/paths";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress, type MeetingsGateway } from "./gateway";
@@ -137,16 +138,7 @@ import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
  *
  * Either would need the claim the gateway has.
  *
- * ## The tier rule is not bypassed — it is the same machinery
- *
- * `writeNote` authorizes with `authorizeFileAccess` (`minimum: "editor"`) and
- * `writeFile` then refuses any path the caller's own scope cannot see, through
- * `canSee` over the context's `privacy.md`. A meeting note is a note and the
- * folder's rule decides it, with no meetings visibility model and no bypass,
- * which is exactly what `docs/decisions/meetings.md` requires — and this path
- * holds it *more* directly than the gateway did, because it is the same
- * function every note save goes through rather than a second implementation of
- * the same idea.
+ * Both server write routes check private access before creating monthly recordings.
  */
 
 /** What the app hands this writer to reach the control plane. */
@@ -222,10 +214,16 @@ function localAck(session: Pick<MeetingSession, "id" | "state" | "transcript">):
 export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGateway {
   const now = options.now ?? (() => new Date().toISOString());
 
+  function workspaceFor(to: MeetingAddress) {
+    const id = options.resolveWorkspaceId(to?.contextSlug ?? null);
+    // A queued slug may now belong to a workspace the recorder only edits.
+    return to?.kind === "personalInbox" && id !== options.resolveWorkspaceId(null) ? null : id;
+  }
+
   const { continueInto, completeInto, checkpointNote } = createNoteSplicer({
     readNote: options.readNote,
     writeNote: options.writeNote,
-    resolveWorkspaceId: options.resolveWorkspaceId,
+    workspaceFor,
     now,
     pathFor: notePathFor,
   });
@@ -266,9 +264,10 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
         ? undefined
         : async (to: MeetingAddress, session: MeetingSession) => {
             if (session.notePath === null) return;
-            const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+            const workspaceId = workspaceFor(to);
             if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
-            await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+            const verified = await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+            return verified !== null;
           },
 
     async finalize(
@@ -329,7 +328,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
         };
       }
 
-      const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+      const workspaceId = workspaceFor(to);
       if (workspaceId === null) {
         /*
           `unavailable` rather than `invalid` on both branches, so it is retried
@@ -381,7 +380,8 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       let path: string;
       let text: string;
       try {
-        path = checkpoint?.path ?? notePathFor(session, to);
+        const orphanedPersonal = continues && workspaceId === options.resolveWorkspaceId(null);
+        path = checkpoint?.path ?? notePathFor(session, orphanedPersonal ? null : to);
         /*
           Rendered from the meeting as it will be once this write lands, not as
           it is mid-request. `renderMeetingNote` writes `status:
@@ -425,8 +425,11 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             But the note may hold fewer minutes than this device does, so
             what it lacks is spliced in first (`completeInto`).
           */
-          await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
-          return finalAck(session, path);
+          const landed = await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
+          if (landed === null && options.readNote !== undefined) {
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.unverifiedNote);
+          }
+          return finalAck(session, landed ?? path);
         }
         throw asGatewayError(error);
       }
@@ -499,7 +502,7 @@ function finalAck(session: MeetingSession, notePath: string): IngestAck {
  * an older build cannot throw a meeting away.
  */
 function notePathFor(session: MeetingSession, to: MeetingAddress): string {
-  const folder = to?.folder ?? MEETINGS_FOLDER;
+  const folder = to === null || to.kind === "personalInbox" ? INBOX_FOLDER : to.folder;
   try {
     return meetingNotePath(session, { folder });
   } catch {

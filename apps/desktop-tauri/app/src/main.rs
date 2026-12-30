@@ -9,6 +9,8 @@
 
 mod calendar;
 mod connect;
+#[cfg(target_os = "macos")]
+mod device;
 mod dialogs;
 mod flags;
 #[cfg(debug_assertions)]
@@ -20,6 +22,8 @@ mod ipc;
 mod launch;
 mod leave;
 mod machine;
+#[cfg(target_os = "macos")]
+mod meeting_panel;
 mod meetings;
 mod menu;
 mod moving;
@@ -102,6 +106,12 @@ fn main() -> ExitCode {
             context_desktop_bridge::origin::MIRROR_SCHEME,
             |context, request| {
                 let shell = Shell::of(context.app_handle());
+                #[cfg(target_os = "macos")]
+                if request.uri().host() == Some("device")
+                    || context.webview_label() == "device-workspaces"
+                {
+                    return device::serve(shell.as_deref(), context.webview_label(), &request);
+                }
                 offline::serve(
                     &request,
                     shell.as_ref().map_or("", |shell| shell.live.as_str()),
@@ -114,10 +124,14 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             ipc::bridge,
             ipc::bridge_listen,
-            ipc::window_drag
+            ipc::window_drag,
+            #[cfg(target_os = "macos")]
+            device::device_request
         ])
         .setup(move |app| {
             let shell = Shell::start(app.handle(), flags, moved)?;
+            #[cfg(target_os = "macos")]
+            device::install(&shell)?;
             only.listen(shell);
             Ok(())
         })

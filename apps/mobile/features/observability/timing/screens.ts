@@ -1,3 +1,4 @@
+import { nextFrame, returning } from "./pagePerformance";
 import { Platform } from "react-native";
 import { telemetryRoute } from "../privacy";
 import { launchMs } from "../vitals";
@@ -80,6 +81,7 @@ function busyNow(): Set<string> {
 }
 
 interface Open {
+  repeat: boolean;
   kind: "launch" | "open";
   name: string;
   at: number;
@@ -131,6 +133,7 @@ function finish(end: TimingEnd): void {
   // A page nothing ever arrived on (a redirect, a blank first page) has no load to time, but a launch given up on does.
   const began = first ?? (kind === "launch" && end === "stopped" ? until : null);
   if (began !== null && until !== null) noteTiming({ kind, name, end, gap: Math.max(0, until - began) }, at, until);
+  if (kind === "open" && open.repeat && until !== null) noteTiming({ kind: "wait", name: "page-return", end }, at, until);
   open = null;
   changes?.disconnect();
 }
@@ -173,7 +176,7 @@ export function pageOpened(pathname: string): void {
   const at = now();
   if (open !== null && sentOn()) {
     // What the page before it drew was on the way, so the page it ends on is timed from its own first part.
-    Object.assign(open, { name: pageName(pathname), first: null, last: null, lastBusy: null });
+    Object.assign(open, { repeat: returning(pathname), name: pageName(pathname), first: null, last: null, lastBusy: null });
     partChanged();
     return;
   }
@@ -185,7 +188,7 @@ export function pageOpened(pathname: string): void {
   // A page opened from another has just drawn its frame; the first page has drawn nothing yet.
   const drawn = launch ? null : at;
   const began = native() ? Math.max(0, at - launchMs()) : 0;
-  open = { kind: launch ? "launch" : "open", name: pageName(pathname), at: launch ? began : at - pressedAt <= PAGE_PRESS_MS ? pressedAt : at, first: drawn, last: drawn, lastBusy: null, busy: false };
+  open = { repeat: returning(pathname), kind: launch ? "launch" : "open", name: pageName(pathname), at: launch ? began : at - pressedAt <= PAGE_PRESS_MS ? pressedAt : at, first: drawn, last: drawn, lastBusy: null, busy: false };
   if (native()) {
     onBusyChange(partChanged);
     if (launch) partChanged();
@@ -206,6 +209,7 @@ function pressed(): void {
   if (starting()) return;
   used();
   pressedAt = now();
+  nextFrame(pressedAt);
   keepLooking();
 }
 

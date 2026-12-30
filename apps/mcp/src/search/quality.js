@@ -25,6 +25,7 @@ export const TEX_CLIENTS = new Set([
   "context_housekeeping",
   "context_dreams",
   "context_heartbeat",
+  "context_note_run",
 ]);
 
 /** A hit list is capped at this many entries on the wire. */

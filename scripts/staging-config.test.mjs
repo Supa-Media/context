@@ -22,6 +22,12 @@ test('staging gateway has its own origins and presence namespace', () => {
   for (const [, script] of config.split('[env.preview]')[0].matchAll(/script_name = "([^"]+)"/g)) assert.match(script, /-staging$/);
   assert.match(config, /\[\[env.staging.durable_objects.bindings\]\]/);
 });
+test("staging's note runs go to the Tex bound to staging's gateway, and no other environment names one", () => {
+  const toml = read('apps/mcp/wrangler.toml');
+  const staging = toml.split('[env.staging]')[1].split('[env.preview]')[0];
+  assert.match(staging, /\[\[env\.staging\.services\]\]\nbinding = "NOTE_RUNS"\nservice = "context-agent-fresh"\nentrypoint = "TexRoutines"/);
+  assert.equal(toml.match(/binding = "NOTE_RUNS"/g).length, 1);
+});
 test('staging native builds use staging credentials', () => {
   const workflow = read('.github/workflows/deploy-mobile-native.yml');
   assert.match(workflow, /environment: \$\{\{ inputs.profile \}\}/);

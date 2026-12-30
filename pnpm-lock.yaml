@@ -120,6 +120,9 @@ importers:
       '@context/meetings':
         specifier: workspace:*
         version: link:../../packages/meetings
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../../packages/recordings
       '@supa-media/context':
         specifier: workspace:*
         version: link:../../plugins/context
@@ -212,6 +215,12 @@ importers:
       '@context/obsidian-runtime':
         specifier: workspace:*
         version: link:../../packages/obsidian-runtime
+      '@context/projects':
+        specifier: workspace:*
+        version: link:../../packages/projects
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../../packages/recordings
       '@context/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -489,6 +498,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: ^5.2.0
         version: 5.2.0(eslint@8.57.1)
+      fake-indexeddb:
+        specifier: 6.0.1
+        version: 6.0.1
       jest:
         specifier: ^29.7.0
         version: 29.7.0(@types/node@22.20.1)
@@ -692,7 +704,11 @@ importers:
 
   packages/encryption-decryptor: {}
 
-  packages/meetings: {}
+  packages/meetings:
+    dependencies:
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../recordings
 
   packages/native-typescript:
     devDependencies:
@@ -706,10 +722,43 @@ importers:
         specifier: ~5.9.2
         version: 5.9.3
 
+  packages/projects:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/recordings:
+    devDependencies:
+      expo-audio:
+        specifier: ~1.1.1
+        version: 1.1.1(expo-asset@12.0.13(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+      expo-crypto:
+        specifier: ~15.0.9
+        version: 15.0.9(expo@54.0.37)
+      expo-file-system:
+        specifier: ~19.0.24
+        version: 19.0.24(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))
+      expo-modules-core:
+        specifier: ~3.0.30
+        version: 3.0.30(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+      react-native:
+        specifier: 0.81.5
+        version: 0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0)
+
   packages/sandbox: {}
 
   packages/sdk:
     dependencies:
+      '@context/desktop-bridge':
+        specifier: workspace:*
+        version: link:../desktop-bridge
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../recordings
       '@context/shared':
         specifier: workspace:*
         version: link:../shared

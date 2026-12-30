@@ -208,6 +208,7 @@ export function consoleAgentSetup({
     <AgentSetupOverlay
       key={`${current.id}:${connectAgent}`}
       workspaceId={current.id}
+      contexts={data.contexts}
       slug={slug}
       agent={connectAgent}
       onClose={() => router.setParams({ connect: undefined })}

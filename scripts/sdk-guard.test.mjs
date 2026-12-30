@@ -1,6 +1,8 @@
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
@@ -40,6 +42,11 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.equal(uses(imported + ' // propertyEdit.apply()'), false);
   assert.equal(uses('propertyEdit.apply()'), false);
   assert.equal(uses(imported + ' propertyEdit.apply(text, changes)'), true);
+  const narrow = imported.replace("@context/sdk", "@context/sdk/data");
+  assert.equal(uses(narrow + " propertyEdit.apply(text, changes)"), true);
+  assert.equal(uses(narrow + " // propertyEdit.apply()"), false);
+  assert.equal(uses(narrow.replace("/data", "/other") + " propertyEdit.apply()"), false);
+  assert.equal(callsSdk("app.ts", 'import { readNoteDirectory } from "@context/sdk/data"; readNoteDirectory.call()', "readNoteDirectory", "call"), false);
   const [edit, query] = sdkBindings;
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }, query, ...sdkBindings.slice(2)] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
@@ -96,6 +103,18 @@ test("the folder query requires the read binding, the route and the actual fetch
   assert.throws(() => inspectSdk({ entries: inventory(defs) }), /missing tool:list_notes.query/);
 });
 
+test("the folder query cannot lose app attribution or widen the MCP schema", () => {
+  const definitions = structuredClone(baseToolDefinitions());
+  const fields = definitions.find(d => d.name === "list_notes").inputSchema.properties.query.properties;
+  for (const app of [undefined, { type: "string" }, { ...fields.app, enum: ["projects"] }]) {
+    fields.app = app;
+    assert.throws(() => inventory(definitions), /query app ID/);
+  }
+  const [edit, query, ...rest] = sdkBindings;
+  const drop = { ...query, mcp: ({ app, ...input }) => query.mcp(input) };
+  assert.throws(() => inspectSdk({ bindings: [edit, drop, ...rest] }), /missing MCP mapping/);
+});
+
 test("bot controls send the same bot and version through MCP and the console", () => {
   for (const binding of sdkBindings.filter(entry => entry.id.startsWith("bots."))) {
     const op = binding.id.slice(5);
@@ -123,6 +142,19 @@ test("model key MCP handoffs never carry billing or a pasted value", async () =>
   assert.deepEqual(botEnvironmentDisconnect.mcp(ask).arguments.args.bot_run, { op: "environment-disconnect", ...scope, harness: "openrouter" });
 });
 
+test("the SDK carries instruction consent for a single approval through both transports", async () => {
+  const { botLoginsApprove, botLoginsWithdraw, botLoginsStatus } = await import("../packages/sdk/index.js");
+  const input = { bot: "builder", version: "a".repeat(64), keepInstructions: true };
+  const expected = { op: "logins-approve", ...input };
+  assert.deepEqual(botLoginsApprove.call(value => value, input), expected);
+  assert.deepEqual(botLoginsApprove.mcp(input).arguments.args.bot_run, expected);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, all: true }), TypeError);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, keepInstructions: false }), TypeError);
+  for (const binding of [botLoginsWithdraw, botLoginsStatus]) {
+    assert.throws(() => binding.mcp({ bot: input.bot, keepInstructions: true }), TypeError);
+  }
+});
+
 test("SDK preserves explicit shared approval and withdrawal only", async () => {
   const { botLoginsApprove, botLoginsWithdraw, botRestart } = await import("../packages/sdk/index.js");
   const input = { bot: "builder", all: true };
@@ -130,4 +162,41 @@ test("SDK preserves explicit shared approval and withdrawal only", async () => {
   assert.equal(botLoginsWithdraw.mcp(input).arguments.args.bot_run.all, true);
   assert.throws(() => botRestart.mcp(input), TypeError);
   assert.throws(() => botLoginsWithdraw.mcp({ ...input, all: "true" }), TypeError);
+});
+
+test("new aggregate selectors and missing registered aggregates break the gate", () => {
+  const definitions = structuredClone(baseToolDefinitions());
+  const field = definitions.find(d => d.name === "list_notes").inputSchema.properties.query.properties.aggregate;
+  field.properties.op.enum.push("join");
+  assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /unregistered SDK entry: tool:list_notes.query.aggregate.join/);
+  field.properties.op.enum = ["sum", "avg", "min", "max"];
+  assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /missing tool:list_notes.query.aggregate.count/);
+});
+
+test("the mobile operations entry shares registered bindings without importing the data client", async () => {
+  const ops = await import("../packages/sdk/operations.js");
+  const data = await import("../packages/sdk/data.js");
+  const root = await import("../packages/sdk/index.js");
+  assert.equal(typeof data.createDataClient, "function");
+  assert.equal(data.createDataClient, root.createDataClient);
+  assert.equal("createDataClient" in ops, false);
+  assert.equal("defineAction" in ops, false);
+  for (const { client: [, symbol, method] } of sdkBindings) {
+    assert.equal(ops[symbol], root[symbol]);
+    const call = 'import { ' + symbol + ' } from "@context/sdk/operations"; ' + symbol + "." + method + "()";
+    assert.ok(callsSdk("app.ts", call, symbol, method));
+  }
+  assert.equal(callsSdk("app.ts", 'import { defineAction } from "@context/sdk/operations"; defineAction.call()', "defineAction", "call"), false);
+  // Metro follows static re-exports too. An unexported client imported by
+  // queryNotes.js still ships on first load, even when nobody constructs it.
+  const files = new Set([new URL("../packages/sdk/operations.js", import.meta.url).href]);
+  for (const file of files) {
+    const source = ts.createSourceFile(file, readFileSync(new URL(file), "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    for (const statement of source.statements) {
+      const name = statement.moduleSpecifier?.text;
+      if (name?.startsWith("./")) files.add(new URL(name, file).href);
+    }
+  }
+  assert.ok(files.has(new URL("../packages/sdk/queryNotes.js", import.meta.url).href));
+  for (const file of files) assert.doesNotMatch(file, /\/(dataClient|data|index|diagnoseProject)\.js$/);
 });

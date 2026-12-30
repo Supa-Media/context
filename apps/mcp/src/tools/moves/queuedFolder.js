@@ -83,9 +83,10 @@ export async function rowVersionOf(store, path, expected) {
  * means the workspace is not keyed yet, and the note moves the old way. A
  * keyed refusal is an answer, never `null`, because the old way would move
  * the frozen copies the bucket still holds. `objectAsked` says the caller
- * already asked the object (`archive.js`), so it is not asked twice.
+ * already asked the object (`archive.js`), so it is not asked twice, and
+ * `refusals` are what it says, by code, in place of the control plane's own words.
  */
-export async function startKeyedNoteMove(store, scope, source, destination, expectedEtag, privacy, { objectAsked = false } = {}) {
+export async function startKeyedNoteMove(store, scope, source, destination, expectedEtag, privacy, { objectAsked = false, refusals = {} } = {}) {
   if (store?.keyedLayout !== true || typeof store.startQueuedMove !== "function") return null;
   const version = await rowVersionOf(store, source, expectedEtag);
   if (version.conflict) return toolError("conflict: the note changed since you read it; re-read and retry");
@@ -107,6 +108,7 @@ export async function startKeyedNoteMove(store, scope, source, destination, expe
   if (!answer || answer.queued !== true) {
     if (typeof answer?.error !== "string") return null;
     if (answer.error === "FILE_NOT_FOUND") return toolError("not found");
+    if (Object.hasOwn(refusals, answer.error)) return toolError(refusals[answer.error]);
     const message = typeof answer.message === "string" ? answer.message : "the move was refused";
     return toolError(answer.error === "DESTINATION_EXISTS" || answer.error === "CONFLICT" ? `conflict: ${message}` : message);
   }

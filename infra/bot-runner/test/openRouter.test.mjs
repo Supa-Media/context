@@ -197,3 +197,22 @@ test("a DeepSeek card on such a key counts at what its companies charge, cached 
   assert.deepEqual(priceIn({ ...card, price: own, secrets: [props] }), own, "a price the gateway read stands");
   assert.equal(priceIn({ ...card, secrets: [{ ...props, openRouter: { model: "x/y", hosts: ["a"], private: true } }] }), null);
 });
+
+test("Flash keeps a common system prefix across CLI turns without changing prompt content", async () => {
+  const prefix = "x-anthropic-billing-header: cc_version=2.1.358.ecf; cc_entrypoint=sdk-cli;";
+  const marker = (i) => prefix + " cch=a123" + i + "; cc_prompt_id=12345678-1234-1234-1234-12345678901" + i
+    + "; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=" + i + ";";
+  const block = (text) => ({ type: "text", text });
+  const rules = { ...block("Shared rules"), cache_control: { type: "ephemeral" } };
+  for (const i of [1, 2]) {
+    const messages = [{ role: "user", content: marker(i) }];
+    const { sent } = await send({ system: [block(marker(i)), rules, block(marker(1))], messages });
+    const out = await sent[0].json();
+    assert.deepEqual(out.system, [block(prefix), rules, block(marker(1))]);
+    assert.deepEqual(out.messages, messages);
+  }
+  for (const system of [marker(1), [block(marker(1) + " Keep this.")], [block(prefix)], [rules]]) {
+    const { sent } = await send({ system });
+    assert.deepEqual((await sent[0].json()).system, system);
+  }
+});

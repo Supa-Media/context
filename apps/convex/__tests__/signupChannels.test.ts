@@ -204,7 +204,7 @@ describe("a sign-up's ref token", () => {
 });
 
 describe("How did you hear about us?", () => {
-  test("with no referrer the answer becomes the channel, once, and shows as answered", async () => {
+  test("with no referrer the answer becomes the channel and shows as answered; they can change it or take it back", async () => {
     const t = setupTest();
     const userId = await createUser(t, "heard@example.invalid");
     const me = asUser(t, userId);
@@ -213,9 +213,15 @@ describe("How did you hear about us?", () => {
     expect(await me.mutation(api.functions.signupChannels.heard, { answer: "x" })).toBe(true);
     expect((await channelsOf(t, userId)).map((r) => [r.channel, r.heard])).toEqual([["social", true]]);
     expect(await me.query(api.functions.signupChannels.heardAsk, {})).toEqual({ ask: true, answered: "x" });
-    // A second answer changes nothing.
-    expect(await me.mutation(api.functions.signupChannels.heard, { answer: "ai" })).toBe(false);
-    expect((await channelsOf(t, userId)).map((r) => r.channel)).toEqual(["social"]);
+    expect(await me.mutation(api.functions.signupChannels.heard, { answer: "ai" })).toBe(true);
+    expect((await channelsOf(t, userId)).map((r) => [r.channel, r.heard])).toEqual([["ai", true]]);
+    expect(await me.query(api.functions.signupChannels.heardAsk, {})).toEqual({ ask: true, answered: "ai" });
+    // Taken back, they are asked again and may answer again.
+    expect(await me.mutation(api.functions.signupChannels.heard, { answer: null })).toBe(true);
+    expect((await channelsOf(t, userId)).map((r) => [r.channel, r.heard])).toEqual([["direct", undefined]]);
+    expect(await me.query(api.functions.signupChannels.heardAsk, {})).toEqual({ ask: true });
+    expect(await me.mutation(api.functions.signupChannels.heard, { answer: "other" })).toBe(true);
+    expect((await channelsOf(t, userId)).map((r) => r.channel)).toEqual(["other"]);
   });
 
   test("answered before any channel was written, it is the channel", async () => {
@@ -232,6 +238,7 @@ describe("How did you hear about us?", () => {
     await me.mutation(api.functions.signupChannels.fromApp, { touch: { referrer: "https://www.google.com" } });
     expect(await me.query(api.functions.signupChannels.heardAsk, {})).toEqual({ ask: false });
     expect(await me.mutation(api.functions.signupChannels.heard, { answer: "x" })).toBe(false);
+    expect(await me.mutation(api.functions.signupChannels.heard, { answer: null })).toBe(false);
     expect((await channelsOf(t, userId)).map((r) => r.channel)).toEqual(["search"]);
   });
 

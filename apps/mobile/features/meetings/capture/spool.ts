@@ -1,3 +1,4 @@
+import { createChunkClaims } from "@context/recordings";
 import { currentAccount, homeOf } from "../../offline/account";
 import { deviceSpool } from "./spoolDevice";
 import {
@@ -7,8 +8,8 @@ import {
   type ChunkPlacement,
   type SpoolSource,
   type SpooledChunk,
-} from "./spoolShared";
-import { encodeBase64 } from "./wav";
+} from "@context/recordings/spoolShared";
+import { encodeBase64 } from "@context/recordings/wav";
 
 export {
   byMeetingThenIndex,
@@ -18,7 +19,7 @@ export {
   type ChunkPlacement,
   type SpoolSource,
   type SpooledChunk,
-} from "./spoolShared";
+} from "@context/recordings/spoolShared";
 
 /**
  * AUDIO THAT HAS NOT REACHED THE TRANSCRIBER YET, KEPT ON THIS DEVICE UNTIL IT HAS.
@@ -62,8 +63,7 @@ export {
  * ## Why an interface and a seam
  *
  * The device implementation (`spoolDevice.ts`) is `expo-file-system` and exists
- * only in a native bundle; a browser gets `null` (`spoolDevice.web.ts`), and a
- * browser meeting is not spooled — `audio.web.ts` says so on the glass. The
+ * only in a native bundle. Browsers use IndexedDB (`spoolDevice.web.ts`). The
  * seam below is the same arrangement as `setTranscriber`: tests install a spool
  * by this file's own path, and `meetingsCaptureWiring.test.ts` keeps it off the
  * barrel.
@@ -82,16 +82,14 @@ export {
   this process's requests and not about the files: a restart has no requests in
   flight, and everything on disk is then claimable again, which is right.
 */
-const claimed = new Set<string>();
+const claimed = createChunkClaims();
 
 export function claimChunk(chunk: SpooledChunk): boolean {
-  if (claimed.has(chunk.key)) return false;
-  claimed.add(chunk.key);
-  return true;
+  return claimed.claim(chunk.key);
 }
 
 export function releaseChunk(chunk: SpooledChunk): void {
-  claimed.delete(chunk.key);
+  claimed.release(chunk.key);
 }
 
 export function isClaimed(chunk: SpooledChunk): boolean {
@@ -175,9 +173,9 @@ export function memorySpool(
       for (const [key, chunk] of held) if (chunk.account === from) held.set(key, { ...chunk, account: into });
       spoolChanged();
     },
-    forgetAll(account: string | null): { left: number } {
+    forgetAll(account: string | null, cloudOnly = false): { left: number } {
       for (const [key, chunk] of held) {
-        if (account === null || chunk.account !== account) continue;
+        if (account === null || chunk.account !== account || (cloudOnly && chunk.localOnly)) continue;
         held.delete(key);
         bodies.delete(key);
       }

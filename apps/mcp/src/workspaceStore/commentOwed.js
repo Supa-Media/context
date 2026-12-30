@@ -9,6 +9,7 @@
  * and when an answer waits for them, and cleared when neither is so. A position's is `commentRoles.js`.
  */
 
+import { nextTurn } from "../../../../packages/sdk/interactions.js";
 import commentAsksModule from "../../../../packages/shared/src/commentAsks.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { authorKey } from "./commentRecipients.js";
@@ -61,8 +62,8 @@ export function syncPeople(sql, { noteId, thread, state, opens, delegateOf, now 
     if (isPerson(who) && opens(who) === true) wanted.set(who, Math.max(Math.min(Date.parse(at) || now, now), wanted.get(who) ?? 0));
   };
   for (const ask of state.asks) {
-    if (ask.answered !== null) want(ask.by, ask.answered);
-    else if (isPerson(ask.to) && delegateOf(ask.to) === null) want(ask.to, ask.at);
+    const { who, next } = nextTurn(ask.answered === null ? "ask" : "answer", { from: ask.by, to: ask.to });
+    if (next === "accept" || (isPerson(who) && delegateOf(who) === null)) want(who, ask.answered ?? ask.at);
   }
   const open = all(sql.exec("SELECT id, owed_by, opened_at FROM ws_obligations WHERE source = 'comment' AND note_id = ? AND thread = ? AND position IS NULL AND receipt IS NULL", noteId, key));
   for (const row of open) if (!wanted.has(row.owed_by)) owed.settle(row.id, { by: "note", kind: "resolve", at: Math.max(now, row.opened_at) });

@@ -24,6 +24,7 @@
  * selection does not cross, and preserving it is the reason: see `echoes`.
  */
 
+import { caretFoot, listFoot, listRoom } from "./listRoom";
 import { EditorView } from "@codemirror/view";
 import { Compartment, StateEffect } from "@codemirror/state";
 import * as Y from "yjs";
@@ -176,7 +177,7 @@ export function documentHeight(view: EditorView): number {
     style === undefined
       ? 0
       : (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-  return Math.ceil(view.contentDOM.getBoundingClientRect().height + padding);
+  return Math.ceil(Math.max(view.contentDOM.getBoundingClientRect().height + padding, listFoot(view, caretBox(view)?.bottom)));
 }
 
 /**
@@ -522,7 +523,7 @@ export function mountGuest(
       pluginSuggest: pluginSuggestSource(suggests),
       insetBottom: () => inset,
       // The room under the Ask Tex starter's first paragraph (A-P25); see `askSlot`.
-      extra: [extras.extensions, starterAskSlot()],
+      extra: [extras.extensions, starterAskSlot(), listRoom(() => [heights, carets].forEach((each) => each.request()))],
     }),
     parent: root,
   });
@@ -642,7 +643,7 @@ export function mountGuest(
   const carets = coalesce(() => {
     const box = caretBox(view);
     if (box === null) return;
-    bridge.post({ v: PROTOCOL_VERSION, type: "caret", top: box.top, bottom: box.bottom });
+    bridge.post({ v: PROTOCOL_VERSION, type: "caret", top: box.top, bottom: caretFoot(view, box.bottom) });
   }, schedule);
 
   handlers.current = {

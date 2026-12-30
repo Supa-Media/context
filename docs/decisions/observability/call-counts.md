@@ -152,3 +152,48 @@ seconds, the calls behind it were refused, and the `cost` points, which are samp
 
 To read them: `workspace_call_heavy` in the logs of `context-heavy-calls`. Tests:
 `scripts/workspace-store-worker.test.mjs`.
+
+## SDK database budgets
+
+Each resident workspace object shares these initial burst limits across the
+app and MCP. They refill continuously at the listed amount per minute.
+
+| Operation | Attempts | Rows read | Rows written | Statements |
+| --- | ---: | ---: | ---: | ---: |
+| Folder query manifest | 600 | 150,000 | 5,000 | 20,000 |
+| Folder query facts | 600 | 150,000 | 20,000 | 20,000 |
+| Conditional property replacement | 240 | 100,000 | 30,000 | 50,000 |
+| Project discovery, lookup and List facts | 600 | 150,000 | 20,000 | 50,000 |
+| Project counters, numbering merges and lifecycle passes | 240 | 100,000 | 30,000 | 50,000 |
+
+Lifecycle passes reserve 32 calls before discovery. Their separate file
+copies consume that reservation, and the SQL meter measures discovery.
+Number allocation and a numbering merge each require admission. Project
+facts asks share limits across index and fallback work within one request,
+including hidden rows. The object checks up to 20,000 live rows for
+fallback scans and allows 2,000 repairs, 4,000 link rows and 16 MiB of
+repair input. Incomplete repairs can return `retry_query` with derived
+progress retained. A denied admission returns `query_budget_exceeded` and
+the gateway does not repeat the ask.
+
+Admission happens before each phase, with at most 16 active replacements.
+A request can exceed its remaining credits. Completed work reduces the next
+admission balance, with at most one minute of debt. This keeps a save atomic.
+A restart clears the buckets. These are operational defaults for the covered
+operations. They do not cap all workspace traffic, guarantee a billing ceiling
+or count gateway preflight, asynchronous follow-up jobs and unrelated legacy
+routes. A large folder can also hit its per-request work limit even after waiting.
+
+The object emits an `sdk` point to the existing call counts dataset. Its blobs
+are category, phase, surface, admission, app and operation. Its doubles are
+one, read rows, written rows, statements, maximum runs of one SQL string in a
+synchronous section, and a repeat flag. Repeated queries match the immediately
+cached authorized order, page and limit. Common statement shapes can be normal
+batching. Investigate increases together with row totals. No filter, path,
+statement text or SQL binding is sent. App names are allowlisted diagnostic
+hints and never affect authorization or quotas. Missing labels are unknown.
+
+The SDK table in `scripts/object-load.mjs` groups sampled points across workspaces.
+It overlaps the existing object totals. Do not add the two tables together.
+Use the query and save fixtures in `apps/mcp/test/savesTogether.workerd.test.mjs`
+to check actual SQLite counters before changing limits.

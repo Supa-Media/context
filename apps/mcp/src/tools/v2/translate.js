@@ -12,6 +12,7 @@
 import { advertisedSchema, coercedArguments } from "../advertised.js";
 import { appOf } from "../liveList.js";
 import { resultInV2Names } from "./speak.js";
+import { pluginForTool } from "../../plugins/catalog.js";
 import { TRANSLATED_TOOLS, translateV2Params as translateWith } from "../../../../../packages/shared/src/texContract/v2Translate.cjs";
 
 /** v2 names that are translated here. `orient` is answered by itself. */
@@ -27,7 +28,9 @@ export { TRANSLATED_TOOLS };
  *   overrides for tests; by default the advertised schemas and coercion.
  */
 export function translateV2Params(params, store, { schemaFor = advertisedSchema, coerce = coercedArguments, app = appOf(store) } = {}) {
-  return translateWith(params, { schemaFor, coerce, app, previewEnabled: (flag) => store?.env?.[flag] === "on" });
+  // Refusals precede workspace selection. Only the scoped manual knows which
+  // optional actions are enabled. Valid requests still reach the target gate.
+  return translateWith(params, { schemaFor, coerce, app, suggestAction: name => !pluginForTool(name), previewEnabled: (flag) => store?.env?.[flag] === "on" });
 }
 
 /** A translated call's answer in the six tools' words; any other call's as it came (`speak.js`). */

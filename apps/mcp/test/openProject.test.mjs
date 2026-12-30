@@ -165,3 +165,96 @@ test("orient's org guide says to open a project and link it from pull requests",
   assert.ok(text.includes('SUPA-NNN'));
   assert.ok(ORG_GUIDE_REVISION > Date.parse("2026-12-16T19:05:00Z"));
 });
+
+const request = { slug: "gate", title: "Gate", priority: "P2", builder: "Wren" };
+
+test("project slugs strip only literal note suffixes and recognize every front note", () => {
+  for (const slug of ["readcmd", "readcmd.md", "projects/readcmd/README.md", "projects/readcmd/about.md"]) {
+    assert.equal(readOpenProject({ ...request, slug }).fields?.slug, "readcmd", slug);
+  }
+  assert.ok(readOpenProject({ ...request, slug: "a/md" }).error);
+  assert.ok(readOpenProject({ ...request, slug: 99 }).error);
+  assert.doesNotMatch(projectAboutNote(readOpenProject({ ...request, status: "on hold" }).fields), /^assignee:/m);
+});
+
+test("one batched name check and at most one body read for an existing project, including archived and alternate fronts", async () => {
+  for (const path of ["projects", "archive/projects"].flatMap(root =>
+    [".md", "/about.md", "/README.md", "/overview.md", "/index.md"].map(end => root + "/gate" + end))) {
+    const { store, objects, overrides } = memoryStore();
+    objects.set(path, { etag: "prior", text: "---\nid: SUPA-42\n---\n# Earlier" });
+    const before = [...objects];
+    let lookups = 0, names = 0;
+    const reads = [];
+    const get = store.get.bind(store);
+    store.get = key => { reads.push(key); return get(key); };
+    const facts = store.treeFacts;
+    store.treeFacts = async request => {
+      if (request.ask === "jobs") lookups++;
+      if (request.ask === "names") names++;
+      return facts(request);
+    };
+    const result = await open(store, overrides, request);
+    assert.ok(textOf(result).startsWith("already exists: " + path + " (SUPA-42)"));
+    assert.deepEqual([...objects], before);
+    assert.equal(lookups, 0);
+    assert.equal(names, 1);
+    assert.deepEqual(reads, [path]);
+  }
+});
+
+test("a competing insert after the duplicate check cannot be overwritten or given a lifecycle", async () => {
+  const { store, objects, overrides } = memoryStore();
+  const path = "projects/gate/about.md";
+  const winner = { etag: "winner", text: "---\nid: SUPA-7\n---\n# Winner" };
+  store.objectBots = { lifecycleUnreached: async () => {
+    if (!objects.has(path)) objects.set(path, winner);
+    return [];
+  } };
+  const result = await open(store, overrides, request);
+  assert.deepEqual(objects.get(path), winner);
+  assert.ok(!objects.has("projects/gate/lifecycle.csv"));
+  assert.equal(result.isError, true);
+  assert.match(textOf(result), /^conflict: the project was created/);
+  assert.doesNotMatch(textOf(result), /form block/i);
+});
+
+test("a failed duplicate check never creates a project", async () => {
+  for (const failed of ["get", "text"]) {
+    const { store, objects, overrides } = memoryStore();
+    const get = store.get.bind(store);
+    objects.set("archive/projects/gate.md", { etag: "prior", text: "# Existing" });
+    const fail = () => { throw new Error("unavailable"); };
+    store.get = async key => key !== "archive/projects/gate.md" ? get(key) : failed === "get" ? fail() : { text: fail };
+    const result = await open(store, overrides, request);
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /Nothing was written/);
+    assert.ok(!objects.has("projects/gate/about.md"));
+  }
+});
+
+test("a hidden duplicate is never read for its ID", async () => {
+  const { store, objects, overrides } = memoryStore();
+  const get = store.get.bind(store);
+  objects.set("archive/projects/gate.md", { etag: "prior", text: "# Existing" });
+  let opened = false;
+  store.get = async key => key === "archive/projects/gate.md" ? {
+    text: async () => { opened = true; return "---\nid: SUPA-92\n---"; },
+  } : get(key);
+  const result = await toolOpenProject(store, "team", RULES, overrides, { open_project: request });
+  assert.equal(result.isError, true);
+  assert.equal(opened, false);
+  assert.doesNotMatch(textOf(result), /archive|SUPA-92/);
+  assert.ok(!objects.has("projects/gate/about.md"));
+});
+
+test("an unavailable names batch stops creation before reading a body or writing", async () => {
+  const { store, objects, overrides } = memoryStore();
+  const before = [...objects];
+  store.treeFacts = async () => ({ served: false });
+  let reads = 0;
+  store.get = async () => { reads++; return null; };
+  const result = await open(store, overrides, request);
+  assert.equal(result.isError, true);
+  assert.equal(reads, 0);
+  assert.deepEqual([...objects], before);
+});

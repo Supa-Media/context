@@ -13,7 +13,7 @@ import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/prot
 
 /**
  * A homepage visitor's demo meeting: written into the tab's own tree by the
- * app's ordinary meeting writer, into `inbox/meetings`, which the first
+ * app's ordinary meeting writer, into `meetings`, which the first
  * meeting makes (the owner's ask, 2026-09-28).
  */
 
@@ -79,9 +79,10 @@ describe("the homepage's meeting writer", () => {
     return { gateway, tree: () => tree };
   }
 
-  test("files a finished meeting in inbox/meetings, transcript and notes included", async () => {
+  test("files a finished meeting in meetings, transcript and notes included", async () => {
     const { gateway, tree } = tab();
     const ack = await gateway.finalize(homeMeetingDestination("context"), finished());
+    expect(HOME_MEETINGS_FOLDER).toBe("meetings");
     expect(ack.notePath).not.toBeNull();
     expect(ack.notePath!.startsWith(`${HOME_MEETINGS_FOLDER}/`)).toBe(true);
     const text = tree().notes[ack.notePath!]!;
@@ -95,7 +96,7 @@ describe("the homepage's meeting writer", () => {
     const first = await gateway.finalize(homeMeetingDestination("context"), finished());
     const again = await gateway.finalize(homeMeetingDestination("context"), finished());
     expect(again.notePath).toBe(first.notePath);
-    expect(Object.keys(tree().notes).filter((path) => path.startsWith("inbox/"))).toHaveLength(1);
+    expect(Object.keys(tree().notes).filter((path) => path.startsWith("meetings/"))).toHaveLength(1);
   });
 
   test("offers no Resume: there is no reading a note back from the tab", () => {

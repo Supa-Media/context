@@ -17,7 +17,9 @@
  * doing the Archive's job as this reader sees it, or else `root` (the rules' archive), at the first free numbered name,
  * so an archive is one trip with no `jobs` ask before it. It answers `NO_ARCHIVE` with neither, `ARCHIVED` for a note
  * already under the job's folder or any of `roots`, `HIDDEN_DESTINATION` for a destination the caller could not see,
- * and `to` beside an ok answer.
+ * and `to` beside an ok answer. `merge: true` beside them is the app's archive of a folder whose place in Archive is
+ * already a folder: its contents move into the one there, a taken note numbered, as the control plane's archive does
+ * (`archivePath`, `mergeInto`), and `moves` names each move made.
  *
  * Like an access write, a move does not wait for the mirror (`WAIT_FOR_MIRROR`, the owner's 0.1 s call): readers still
  * on Convex's rows may show the old place for the mirror's round trip.
@@ -28,7 +30,7 @@ import { narrowForMoves } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
 import { updateMoveVis } from "./moveLog.js";
-import { WriteOpRefused } from "./writeRefusal.js";
+import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { folderVisibleAtScope } from "./listing.js";
 import { archiveDestination, numberedName } from "../../../../packages/shared/src/archiveMirror.cjs";
@@ -109,10 +111,11 @@ export function move(ctx, body) {
   return archiving ? archiveTo(ctx, body, judge, ops) : moveTo(ctx, body, body.to, judge, ops, trash);
 }
 
-/** `{root: string | null, roots: string[]}`. */
+/** `{root: string | null, roots: string[], merge?: boolean}`. */
 function archiveAsk(value) {
   return value !== null && typeof value === "object" && (value.root === null || text(value.root)) &&
-    Array.isArray(value.roots) && value.roots.length <= 16 && value.roots.every(text);
+    Array.isArray(value.roots) && value.roots.length <= 16 && value.roots.every(text) &&
+    optional(value.merge, (merge) => typeof merge === "boolean");
 }
 
 /** How many numbered names an archive tries, as `firstFreePath` does. */
@@ -132,17 +135,97 @@ function archiveTo(ctx, body, judge, ops) {
   if (root === null) return answerOnly("NO_ARCHIVE");
   if ([...(job === null ? [] : [job]), ...body.archive.roots].some((folder) => under(body.from, folder))) return answerOnly("ARCHIVED");
   const first = archiveDestination(root, body.from);
+  const merging = body.archive.merge === true && source.kind === "folder" && judge.sees({ path: first }) && ctx.lookupLive(first)?.kind === "folder";
   for (let n = 1; n <= ARCHIVE_NAMES; n += 1) {
-    const to = n === 1 ? first : `${parentOf(first)}/${numberedName(first.slice(first.lastIndexOf("/") + 1), n)}`;
+    const to = numbered(first, n);
     if (!judge.sees({ path: to })) return answerOnly("HIDDEN_DESTINATION");
-    const result = moveTo(ctx, body, to, judge, ops, false);
+    if (merging) {
+      // The whole folder judged first as one move to a free name, so a folder doing a job, or holding something hidden
+      // or not the object's to move, is answered as it would be with nothing in its place.
+      const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => judge.sees({ path }), check: true });
+      if (checked.reason === "taken") continue;
+      if (!checked.ok) return refused(checked);
+      if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
+      // Merged only where the caller sees everything inside both, since a folder is then moved by name and a note's
+      // name met: one with a folder or a note held back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
+      const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
+      const open = inside.every((row) => judge.sees({ path: row.path }));
+      if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
+    }
+    const result = moveTo(ctx, body, to, judge, ops, false, { from: body.from, to });
     if (result.answer.code !== "TAKEN") return result;
   }
   return answerOnly("TAKEN");
 }
 
-/** The move of `body.from` to `to`, checked, then made with its narrowing in this transaction. */
-function moveTo(ctx, body, to, judge, ops, trash) {
+/** The `n`th name an archive tries for `path`: the name itself, then `launch (2)`. */
+const numbered = (path, n) => (n === 1 ? path : `${parentOf(path)}/${numberedName(path.slice(path.lastIndexOf("/") + 1), n)}`);
+
+/** Every row at `folder` or under it. */
+function liveUnder(sql, folder) {
+  return sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND (path = ? OR (path >= ? || '/' AND path < ? || '0'))", folder, folder, folder).toArray();
+}
+
+/** The rows directly in `folder`, by name. */
+function childrenOf(sql, folder) {
+  return sql.exec(
+    "SELECT path, kind FROM ws_rows WHERE gone = 0 AND path >= ? || '/' AND path < ? || '0' AND instr(substr(path, length(?) + 2), '/') = 0 ORDER BY path",
+    folder, folder, folder,
+  ).toArray();
+}
+
+/** The most moves one merge makes: one transaction holds the object's one thread for all of them. A bigger one is left to the control plane. */
+export const MERGE_MOVES = 100;
+
+/**
+ * The contents of `body.from` moved into the folder already at `dest`, in this transaction, all or nothing: a folder
+ * both hold is merged the same way, and a taken name arrives numbered. The emptied folder goes as any emptied one does.
+ * Each is the move this op makes on its own, judged afresh, and the first refused rolls every earlier one back.
+ */
+function mergeTo(ctx, body, dest) {
+  const { archive: _archive, expectedEtag: _expectedEtag, ...caller } = body;
+  const moves = [];
+  const files = [];
+  const changes = [];
+  let rules = false;
+  const place = (row, to) => {
+    if (row.kind === "folder" && ctx.lookupLive(to)?.kind === "folder") {
+      const inside = childrenOf(ctx.sql, row.path);
+      for (const child of inside) place(child, `${to}/${child.path.slice(row.path.length + 1)}`);
+      if (inside.length > 0) return;
+    }
+    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    let result = { answer: { ok: false, code: "TAKEN" } };
+    for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
+      result = move(ctx, { ...caller, from: row.path, to: numbered(to, n) });
+    }
+    // Everything here was seen where it was, so what cannot be found is the place it goes to.
+    if (result.answer.code === "NOT_FOUND") throw new WriteBatchStopped({ ok: false, code: "HIDDEN_DESTINATION" });
+    if (result.answer.ok !== true) throw new WriteBatchStopped(result.answer);
+    moves.push({ from: row.path, to: result.answer.to, kind: row.kind === "folder" ? "folder" : "note" });
+    files.push(...result.answer.files);
+    changes.push(...result.changes);
+    rules = rules || result.rules === true;
+  };
+  for (const child of childrenOf(ctx.sql, body.from)) place(child, `${dest}/${child.path.slice(body.from.length + 1)}`);
+  // One archive to whoever asked, so one audit line: the first change's, naming the folder.
+  const audit = auditOf(body, "move", files.length);
+  const told = changes.filter((change) => change.op === "tree");
+  for (const change of told) delete change.record.audit;
+  if (audit !== null) told[0].record.audit = { ...audit, archived: { from: body.from, to: dest } };
+  return {
+    answer: { ok: true, from: body.from, to: dest, count: files.length, at: ctx.now, files, moves },
+    changes,
+    narrows: WAIT_FOR_MIRROR,
+    ...(rules ? { rules: true } : {}),
+  };
+}
+
+/**
+ * The move of `body.from` to `to`, checked, then made with its narrowing in this transaction. `archived` (`{from, to}`)
+ * says it is an archive, so the audit line says so too (`objectRowsMirror.ts`).
+ */
+function moveTo(ctx, body, to, judge, ops, trash, archived) {
   // A caller moves what it sees, to a name it sees: a note may not be set where its mover could not find it again.
   if (!trash && !judge.sees({ path: to })) return answerOnly("NOT_FOUND");
 
@@ -161,8 +244,11 @@ function moveTo(ctx, body, to, judge, ops, trash) {
   // The narrowing is written before the rows move (it reads the row at `from`), and goes to the mirror first.
   let narrowing = null;
   if (!trash) {
-    const narrowed = narrowForMoves(ctx, [{ from: body.from, to }]);
+    // The role and names are the ones the judge read here, as for every other rule about this move.
+    const narrowed = narrowForMoves(ctx, [{ from: body.from, to }], { owner: judge.clearance?.scope === "private", names: judge.clearance?.names ?? new Set() });
     if (!narrowed.ready) return answerOnly("DEFER");
+    // Asked after the check above, so a name the caller cannot see is still "not found", never this.
+    if (narrowed.refused) return answerOnly(narrowed.refused);
     narrowing = narrowed.change;
   }
   const result = ops.move(asked);
@@ -177,7 +263,8 @@ function moveTo(ctx, body, to, judge, ops, trash) {
   if (rerendered) keepRules(ctx, ctx.access.set().version);
   if (!trash) updateMoveVis(ctx.sql, result.logSeq ?? 0);
   const { moved, folders, removed, count, etag, files } = result;
-  const change = treeChange(moved, folders, removed, auditOf(body, "move", count), trash);
+  const audit = auditOf(body, "move", count);
+  const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);
   return {
     // `files`: every file moved, from and to, for a caller that follows them (the search projection, old copies).
     answer: { ok: true, from: body.from, to, count, at: moved.at, files, ...(etag === undefined ? {} : { etag }) },

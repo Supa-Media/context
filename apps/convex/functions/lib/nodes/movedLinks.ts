@@ -25,13 +25,13 @@ type WaitingNote = { key: string; path: string; etag: string; rev: number; recor
 type Waiting =
   | { served: false }
   | { served: true; behind: true }
-  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
+  | { served: true; behind?: undefined; tip: number; base: number; losses: number; started?: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
 type Saved = { served: boolean; saved: boolean; reason?: string; path?: string; blocked?: string[] };
 
 /** The object's link calls, as the store carries them (`apps/mcp/src/store/workspaceRouting.js`). */
 export type LinksInObject = {
   waiting: (fields: { skip?: string[]; since?: number; of?: string[] }) => Promise<Waiting>;
-  live: (fields: { at: number; paths: string[] }) => Promise<{ served: boolean; live: boolean[] }>;
+  live: (fields: { at: number; paths: string[]; to?: string[] }) => Promise<{ served: boolean; live: boolean[]; logged?: (boolean | null)[] }>;
   settle: (fields: { base: number; losses: number; notes: unknown[] }) => Promise<{ served: boolean; stale: string[] }>;
   save: (fields: Record<string, unknown>) => Promise<Saved>;
   expire: () => Promise<{ served: boolean }>;

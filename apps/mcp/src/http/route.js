@@ -64,6 +64,7 @@ import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRou
 import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
 import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
+import { INDEX_PATH, handleIndex } from "../apps/indexes.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { BOT_STORES_PATH, handleBotStores } from "../live/botStoresRoute.js";
@@ -98,6 +99,7 @@ import { MOVER_PAGE_PATH, handleMoverPage } from "../moves/mover.js";
 import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
 import { THREADS_BACKFILL_PATH, handleThreadsBackfill } from "./threadsBackfillDoor.js";
 import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStore/door.js";
+import { SEARCH_STORE_WIPE_PATH, handleSearchStoreWipe } from "../searchStoreDoor.js";
 import { IMAGE_UPLOAD_PATH, handleImageUpload } from "../notes/imageUploads.js";
 import { CREDIT_REST_PATH, handleCreditRest } from "../models/creditRest.js";
 import { handleSearchTestSet, isSearchTestSetPath } from "../search/testSet/door.js";
@@ -126,6 +128,8 @@ export async function route(request, env, ctx) {
     // The control plane reaching Tex's notes (`texStore/door.js`) or a workspace object (`workspaceStore/door.js`), the same way.
     if (url.pathname === TEX_STORE_PATH) return await handleTexStoreDoor(request, env);
     if (url.pathname === WORKSPACE_STORE_PATH) return await handleWorkspaceStoreDoor(request, env);
+    // The control plane wiping a deleted workspace's SearchStore copy (`searchStoreDoor.js`, SUPA-461 R4).
+    if (url.pathname === SEARCH_STORE_WIPE_PATH) return await handleSearchStoreWipe(request, env);
     // The control plane replaying a chat's old texts into its conversations (`threadsBackfillDoor.js`, the replay in Tex's Worker), the same way.
     if (url.pathname === THREADS_BACKFILL_PATH) return await handleThreadsBackfill(request, env);
     // An upload link's PUT (`notes/imageUploads.js`): no person's token and no
@@ -326,7 +330,7 @@ export async function route(request, env, ctx) {
     // A folder page's notes and their front matter, from the workspace's object (`live/folderNotesRoute.js`).
     const folderNotesRoute = path === FOLDER_NOTES_PATH;
     // Every project the reader may see, wherever it sits, for the Projects List (`live/projectListRoute.js`).
-    const projectListRoute = path === PROJECT_LIST_PATH;
+    const projectListRoute = path === PROJECT_LIST_PATH || path === INDEX_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
     // The bots' own chats, for Download as folders (`live/botStoresRoute.js`).
@@ -488,14 +492,18 @@ export async function route(request, env, ctx) {
         store.actor = actorFor(session);
         return handleCollaboration(request, store, session, origin);
       }
-      if (fileOpRoute) return handleFileOp(request, path, store, session);
+      if (fileOpRoute) {
+        // A move is recorded, and told to open editors, as this person's (`live/moveFollow.js`).
+        store.actor = actorFor(session);
+        return handleFileOp(request, path, store, session);
+      }
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session, env?.CONTEXT_PROJECT_INDEX);
       if (projectListRoute) {
-        // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
         store.actor = actorFor(session);
+        if (path === INDEX_PATH) return handleIndex(request, store, session, env);
         return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);

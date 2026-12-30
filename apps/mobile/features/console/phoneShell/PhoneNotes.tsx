@@ -1,8 +1,9 @@
-import { namedAsMeeting } from "../../meetings/pastMeetings";
+import { isPastMeeting } from "../../meetings/pastMeetings";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
@@ -55,6 +56,7 @@ export function PhoneNotes({
   entryOf,
   bulk,
   onMeetings,
+  onRecord,
   countMeetings = true,
   recording = null,
 }: {
@@ -75,6 +77,7 @@ export function PhoneNotes({
   bulk?: (entries: readonly FileEntry[]) => BulkActions;
   /** Every meeting, on a page of their own. */
   onMeetings?: () => void;
+  onRecord?: () => void;
   /** Whether the ones here are all of them, so their number is the page's. */
   countMeetings?: boolean;
   /** The meeting recording now, which has no note yet: it leads Today. */
@@ -133,9 +136,9 @@ export function PhoneNotes({
       testID="phone-note-row"
     />
   );
-  // One row for all of them, whatever folders they are in, once there is one to find.
-  const meetingsHeld = useMemo(() => source.notes.filter((note) => namedAsMeeting(note.path)).length, [source.notes]);
-  const meetingsRow = onMeetings !== undefined && meetingsHeld > 0 && !selecting;
+  // The way in is there before the first recording and while the list loads.
+  const meetingsHeld = useMemo(() => source.notes.filter((note) => isPastMeeting(note.path, note.noteType)).length, [source.notes]);
+  const meetingsRow = onMeetings !== undefined && !selecting;
   const today = named === null && list.groups[0]?.label === "Today";
   const recordingRow =
     recording === null || selecting ? null : (
@@ -145,10 +148,31 @@ export function PhoneNotes({
   return (
     <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
-      {list.pinned.length === 0 && !meetingsRow ? null : <PhoneSection>Pinned</PhoneSection>}
       {!meetingsRow ? null : (
-        <PhoneRow mark={<Icon name="calendar" size={20} color={colors.muted} />} title="Meetings" {...(countMeetings ? { end: `${meetingsHeld}`, label: `Meetings, ${meetingsHeld}` } : {})} onPress={() => onMeetings?.()} testID="phone-meetings-row" />
+        <View style={styles.meetings}>
+          <View style={styles.history}>
+            <PhoneRow
+              mark={<Icon name="calendar" size={20} />}
+              title="Meetings"
+              end={countMeetings && meetingsHeld > 0 ? String(meetingsHeld) : undefined}
+              onPress={onMeetings}
+              testID="phone-meetings-row"
+            />
+          </View>
+          {recording !== null || onRecord === undefined ? null : (
+            <Button
+              kind="quiet"
+              size="lg"
+              label="Record"
+              accessibilityLabel="Record a meeting"
+              icon={({ size }) => <Icon name="mic" size={size} />}
+              onPress={onRecord}
+              testID="phone-meeting-record"
+            />
+          )}
+        </View>
       )}
+      {list.pinned.length === 0 ? null : <PhoneSection>Pinned</PhoneSection>}
       {list.pinned.map(row(howLongAgo))}
       {recordingRow === null || today ? null : (
         <>
@@ -188,6 +212,8 @@ export function PhoneNotes({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flexGrow: 1, backgroundColor: colors.ground },
+    meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
+    history: { flex: 1, minWidth: 0 },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

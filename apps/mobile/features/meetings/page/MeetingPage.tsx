@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SAFE_AREA_MARK } from "../../app/Screen";
 import { noteColumnWidth } from "../../app/columns";
 import type { MenuItem } from "../../console/files/menuItem";
+import { Breadcrumb } from "../../console/files/Breadcrumb";
 import { InkIcon } from "../../console/phoneShell/makeMenu";
 import { useKeyboardUp } from "../../console/phoneShell/useKeyboardUp";
 import { writeClipboard } from "../../design/clipboard";
@@ -12,6 +13,8 @@ import type { IconName } from "../../design/components/Icon";
 import { MoreMenu } from "../../design/components/MoreMenu";
 import { PhoneKey } from "../../console/phoneShell/PhoneKeys";
 import { Text } from "../../design/components/Text";
+import { Button } from "../../design/components/Button";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { useKeyboardRoom } from "../../design/keyboardRoom";
 import { dismissKeyboard } from "../../design/keyboardSticky";
 import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
@@ -25,6 +28,7 @@ import { NotesPad, type NotesPadControls } from "../components/NotesPad";
 import { OpenCallButton } from "../components/OpenCallButton";
 import { meetings } from "../controller";
 import { endedAudioLine, liveAudioLine } from "../keptAudio";
+import { INBOX_FOLDER } from "../destination";
 import { meetingLanding } from "../landing";
 import { renderMeetingNote } from "../note";
 import { noteEditorHref } from "../noteLink";
@@ -33,7 +37,7 @@ import type { MeetingRecord } from "../record";
 import { isLive, UNTITLED_MEETING } from "../session";
 import { useShowsMeeting } from "../shownMeeting";
 import { useMeetingsSnapshot } from "../useMeetings";
-import { LiveFoot } from "./MeetingFoot";
+import { FOOT_ROOM, LiveFoot, overFoot } from "./MeetingFoot";
 import { meetingFacts } from "./meetingFacts";
 import { MeetingOutcome } from "./MeetingOutcome";
 import { MeetingTranscript } from "./MeetingTranscript";
@@ -45,15 +49,15 @@ import { savedLoose } from "./savedLoose";
  * "I'd love to keep it using the existing note page just with a little bit of
  * additions" (Dev, 2026-12-27, who then approved the mock this follows). So it
  * is a note's title, a quiet line under it, and room to write; the additions
- * are the row at the foot (`MeetingFoot`) and the transcript folded at the
+ * are the recorder over its foot (`MeetingFoot`) and the transcript folded at the
  * end. One component on a phone, where it is a page, and on a computer, where
  * it stands where a note would (`features/console/meetingPage/`).
  *
  * ## Before and after End is one page
  *
- * End does not go anywhere: the row goes, the length appears, and the summary
+ * End does not go anywhere: the recorder goes, the length appears, and the summary
  * says it is being written over the notes that were typed. When the note is in
- * the workspace the page becomes that note (`onNote`), which has Resume and
+ * the workspace the page becomes that note (`onNote`), which has Resume beside its facts and
  * Redo summary of its own. It stays only while there is something the note
  * cannot say: it was not sent, not filed, or saved with a loose end.
  *
@@ -63,16 +67,23 @@ import { savedLoose } from "./savedLoose";
  * and the title are uncontrolled and memoised on stable callbacks, so neither
  * hears of it; `meetingsTyping.test.ts` counts the renders.
  */
-export function MeetingPage({ meetingId, wide = false, onBack, onNote }: {
+export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder }: {
   meetingId: string;
   /** Where a note would be, beside the files: no Back key and a note's column. */
   wide?: boolean;
   onBack: () => void;
+  /** Open the folder its note goes in, from the path over the page. */
+  onFolder?: (path: string, slug: string | null) => void;
   /** Its note is written: go to it, in this page's place. */
   onNote: (href: string, path: string, slug: string | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const snapshot = useMeetingsSnapshot();
+  const active = useMemo(() => ({ current: true }), [meetingId]);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, [active]);
   const record = useMemo(() => snapshot.records.find((each) => each.session.id === meetingId) ?? null, [snapshot.records, meetingId]);
   const live = record !== null && isLive(record.session.state);
   useShowsMeeting(live);
@@ -104,8 +115,14 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote }: {
   return (
     <View ref={root} {...(wide ? {} : SAFE_AREA_MARK)} style={[styles.page, { paddingBottom: Math.max(room, wide ? 0 : insets.bottom) }, !wide && { paddingTop: insets.top }]} testID={live ? "live-meeting" : gone === "loading" ? "meeting-loading" : "meeting-note"}>
       <View style={wide ? styles.barWide : styles.bar}>
-        {wide ? <View /> : <PhoneKey icon="chevronLeft" label="Back" onPress={onBack} testID="meeting-back" />}
-        {record === null ? null : <PageActions key={live ? "live" : "ended"} record={record} live={live} touch={!wide} onCopy={copy} onGone={onBack} />}
+        {wide ? (
+          <View style={styles.path}>
+            <Breadcrumb path={path || `${record?.destination?.folder ?? INBOX_FOLDER}/meeting.md`} quiet onSelectFolder={(folder) => onFolder?.(folder, slug)} history={{ canBack: true, canForward: false, onBack, onForward: NOWHERE }} />
+          </View>
+        ) : (
+          <PhoneKey icon="chevronLeft" label="Back" onPress={onBack} testID="meeting-back" />
+        )}
+        {record === null ? null : <PageActions key={live ? "live" : "ended"} record={record} live={live} touch={!wide} onCopy={copy} onGone={() => { if (active.current) onBack(); }} />}
       </View>
       {record === null ? (
         gone === "loading" ? null : (
@@ -113,6 +130,8 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote }: {
             {gone === "dead-link" ? "That link doesn't point at a meeting." : "That meeting is not on this device."}
           </Text>
         )
+      ) : record.discarding ? (
+        <Text style={[styles.quiet, styles.column, wide && styles.columnWide]}>{snapshot.captureError ?? "Removal pending. Try Discard again."}</Text>
       ) : (
         <Written key={meetingId} record={record} live={live} wide={wide} copied={copied} typing={room > 0} />
       )}
@@ -199,7 +218,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
       initialValue={session.notes}
       onChangeText={onChangeText}
       autoFocus={live && session.notes === ""}
-      placeholder={live ? "Write your own notes, or just talk. The summary comes when you end." : "Add what you did not have time to type."}
+      placeholder={live && snapshot.typedOnly ? "Write your notes here." : live ? "Write your own notes, or just talk. The summary comes when you end." : "Add what you did not have time to type."}
       style={wide ? styles.padWide : styles.pad}
       grows
       controls={pad}
@@ -235,7 +254,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
   );
 
   const column = [styles.column, wide && styles.columnWide];
-  const transcript = <MeetingTranscript record={record} live={live} />;
+  const transcript = live && snapshot.typedOnly && session.transcript.length === 0 ? null : <MeetingTranscript record={record} live={live} />;
   /*
     In a browser the page scrolls as one, as a note does. In the app the pad
     keeps a scroller of its own while it records: that is the one the caret is
@@ -246,7 +265,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
   return (
     <>
       {oneScroll ? (
-        <ScrollView ref={page} {...TAKES_FOCUS} style={[styles.fill, styles.noRing]} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled" testID="meeting-scroll">
+        <ScrollView ref={page} {...TAKES_FOCUS} style={[styles.fill, styles.noRing, live && Platform.OS === "web" && CARET_ROOM]} contentContainerStyle={[styles.scrolled, live && styles.scrolledLive]} keyboardShouldPersistTaps="handled" testID="meeting-scroll">
           <View style={[column, styles.stack]}>
             {head}
             {warnings}
@@ -255,7 +274,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
           </View>
         </ScrollView>
       ) : (
-        <View style={[styles.fill, column, styles.stack]}>
+        <View style={[styles.fill, column, styles.stack, styles.underBar]}>
           {head}
           {warnings}
           <View style={styles.fill}>{pads}</View>
@@ -264,7 +283,7 @@ function Written({ record, live, wide, copied, typing }: { record: MeetingRecord
       )}
       {live ? (
         <>
-          <LiveFoot record={record} wide={wide} />
+          {wide && record.typedOnly ? null : <View style={overFoot}><LiveFoot record={record} wide={wide} /></View>}
           {!wide && (keyboardUp || typing) ? <WriteKeys onMark={(mark) => pad.current?.mark(mark)} /> : null}
         </>
       ) : null}
@@ -292,52 +311,69 @@ function WriteKeys({ onMark }: { onMark: (mark: LineMark) => void }) {
   );
 }
 
+/** A browser scrolls the line being typed clear of the recorder over the page's foot, not only into the window. */
+const CARET_ROOM = { scrollPaddingBottom: FOOT_ROOM } as object;
+
 /** A press on a key must not take the focus from the notes, which would put the keyboard away. */
 const HOLDS_FOCUS = Platform.OS === "web" ? ({ onMouseDown: (event: { preventDefault(): void }) => event.preventDefault() } as object) : {};
 
-type Act = "copy" | "discard" | "discard-yes";
+const NOWHERE = () => {};
+
+type Act = "finish" | "copy" | "discard";
 
 /**
  * What else can be done here. Discard is the one thing in the product that
- * destroys a recording, so the first press only turns it into its own question.
+ * destroys a recording, so it asks first, in the app's own dialog.
  */
 function PageActions({ record, live, touch, onCopy, onGone }: { record: MeetingRecord; live: boolean; touch: boolean; onCopy: () => void; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
-  // Asking is a new menu, opened as it arrives; not going through with it leaves that one where it is, keyboard and all.
-  const [asks, setAsks] = useState(0);
-  const items: MenuItem<Act>[] = asking
-    ? [{ id: "discard-yes", label: "Discard for good", detail: "The recording and its transcript are deleted.", danger: true, testID: "meeting-discard-confirm" }]
-    : [
-        { id: "copy", label: "Copy text", leading: <InkIcon name="copy" />, testID: "meeting-copy" },
-        // A part added to a note has nothing of its own on screen to throw away but the sound; the note is kept.
-        ...(live ? [{ id: "discard" as const, label: "Discard recording", leading: <InkIcon name="trash" />, separatorBefore: true, testID: "meeting-discard" }] : []),
-      ];
+  const typed = record.typedOnly === true;
+  const items: MenuItem<Act>[] = [
+    ...(live && typed && !touch ? [{ id: "finish" as const, label: "Finish notes", testID: "meeting-finish-notes" }] : []),
+    ...(record.discarding ? [] : [{ id: "copy" as const, label: "Copy text", leading: <InkIcon name="copy" />, testID: "meeting-copy" }]),
+    // A part added to a note has nothing of its own on screen to throw away but the sound; the note is kept.
+    ...(live || record.discarding ? [{ id: "discard" as const, label: typed ? "Discard notes" : "Discard recording", leading: <InkIcon name="trash" />, separatorBefore: !record.discarding, testID: "meeting-discard" }] : []),
+  ];
+  const discard = () => {
+    setAsking(false);
+    const generation = meetings.held;
+    void meetings.discard(record.session.id).then(() => {
+      if (meetings.held !== generation) return;
+      if (!meetings.getSnapshot().records.some((each) => each.session.id === record.session.id)) onGone();
+    });
+  };
   return (
-    <MoreMenu
-      key={asks}
-      openAtOnce={asking}
-      items={items}
-      label="Meeting actions"
-      touch={touch}
-      onDismiss={() => setAsking(false)}
-      onSelect={(id) => {
-        if (id === "copy") return onCopy();
-        if (id === "discard") return setAsks((n) => n + 1), setAsking(true);
-        setAsking(false);
-        onGone();
-        void meetings.discard(record.session.id);
-      }}
-      testID="meeting-actions"
-    />
+    <>
+      <MoreMenu
+        items={items}
+        label="Meeting actions"
+        touch={touch}
+        onSelect={(id) => {
+          if (id === "finish") return void meetings.end();
+          if (id === "copy") return onCopy();
+          setAsking(true);
+        }}
+        testID="meeting-actions"
+      />
+      {!asking ? null : (
+        <Dialog title={typed ? "Discard these notes?" : "Discard this recording?"} onClose={() => setAsking(false)} testID="meeting-discard-ask">
+          <Text variant="rowSub">{typed ? "The typed notes will be deleted. This cannot be undone." : "The recording, the transcript and what you typed will be deleted. This cannot be undone."}</Text>
+          <DialogActions>
+            <Button label="Cancel" variant="dialog" onPress={() => setAsking(false)} testID="meeting-discard-no" />
+            <Button label="Discard" variant="dialogDanger" onPress={discard} testID="meeting-discard-yes" />
+          </DialogActions>
+        </Dialog>
+      )}
+    </>
   );
 }
 
 /** What is keeping the words from being written, while it records: nothing in the ordinary case. */
 function liveTrouble(record: MeetingRecord, snapshot: ReturnType<typeof useMeetingsSnapshot>): { id: string; line: string; warn: boolean } | null {
   const counts = snapshot.audio[record.session.id];
-  // An app keeps sound it could not send; a browser keeps none, and says so in its own words below.
-  const kept = snapshot.capture.audio && (Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? liveAudioLine(counts, snapshot.offline) : null;
-  if (kept !== null && (snapshot.offline || snapshot.captureError === null)) return { id: "meeting-audio-kept", line: kept, warn: true };
+  // Storage failures must stay visible even while the network is down.
+  const kept = snapshot.capture.audio && (record.session.transcription === "on-device" || Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? liveAudioLine(counts, snapshot.offline, record.session.transcription === "on-device") : null;
+  if (kept !== null && snapshot.captureError === null && (snapshot.offline || (counts?.waiting ?? 0) > 1)) return { id: "meeting-audio-kept", line: kept, warn: record.session.transcription !== "on-device" };
   // This meeting's own failure is newer and truer than what the device can do in general.
   if (snapshot.captureError !== null) return { id: "meeting-transcript-chip", line: snapshot.captureError, warn: true };
   if (!snapshot.capture.audio) return { id: "meeting-transcript-chip", line: snapshot.capture.unavailableReason ?? "Typed notes only.", warn: false };
@@ -361,10 +397,13 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
     fill: { flex: 1, minHeight: 0 },
+    path: { flex: 1, minWidth: 0 },
     noRing: NO_RING,
     bar: { height: layout.phoneTopBar, paddingHorizontal: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    barWide: { height: layout.minTouchTarget, paddingHorizontal: space.x2, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    barWide: { height: layout.noteBarHeight, paddingLeft: 24, paddingRight: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     scrolled: { flexGrow: 1, paddingBottom: space.x8 },
+    scrolledLive: { paddingBottom: FOOT_ROOM + space.x6 },
+    underBar: { paddingBottom: FOOT_ROOM },
     column: { width: "100%", paddingHorizontal: space.x4 },
     columnWide: { alignSelf: "center", maxWidth: noteColumnWidth + layout.notePadX * 2, paddingHorizontal: layout.notePadX, paddingTop: space.x4 },
     stack: { gap: space.x6, paddingTop: space.x4 },
@@ -378,8 +417,8 @@ const makeStyles = (colors: Colors) =>
     body: { fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 26, color: colors.text },
     bodyWide: { fontSize: pointerType.body, lineHeight: 24 },
     faint: { color: colors.muted },
-    pad: { paddingHorizontal: 0, paddingTop: 0, minHeight: 210, fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 26 },
-    padWide: { paddingHorizontal: 0, paddingTop: 0, minHeight: 210, fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 24 },
+    pad: { paddingHorizontal: 0, paddingTop: 0, minHeight: 80, fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 26 },
+    padWide: { paddingHorizontal: 0, paddingTop: 0, minHeight: 80, fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 24 },
     said: { flexGrow: 0, maxHeight: "45%" },
     writeKeys: { height: 48, paddingHorizontal: space.x2, flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     writeKey: { minWidth: layout.minTouchTarget, height: layout.minTouchTarget, alignItems: "center", justifyContent: "center" },

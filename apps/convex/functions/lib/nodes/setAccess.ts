@@ -25,12 +25,14 @@ import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import { effectiveVisibility, visibilityOf, narrowerVisibility, type Visibility } from "../privacy";
+import type { MoveRefusal } from "../fileOps/refusals";
+import { effectiveVisibility, visibilityOf } from "../privacy";
+import { moveOutcome } from "../../../../mcp/src/privacy/landing.js";
 import { putAccessVersion, refreshSnapshot } from "./accessBackfill";
 import { pinnedContextWorkspace } from "../pinnedContext";
 import { scanAccessRows } from "./accessRows";
 import { livePending, PENDING_MAX } from "./pendingAccess";
-import { renderAccess } from "./rowAccess";
+import { renderAccess, type Grantee } from "./rowAccess";
 import { recordRouteChangeAtHandler } from "../websites/routeChangeAt";
 import { treeAudiences } from "../treeAudiences";
 import { stampTreeAudiences } from "../../treeSignals";
@@ -433,53 +435,46 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
   return version;
 }
 
-/** The tier a member's answer is judged by: a list's token counts as private, the narrower answer. */
-function tierOf(visibility: Visibility): "private" | "team" {
-  return visibility === "team" ? "team" : "private";
-}
-
 /**
- * A folder moved into a wider folder keeps its narrowing (`movePrivacy.ts`,
- * `carriedRules`): where the folder was private and the new parent is team,
- * the moved row itself gets base `private`, which the file carried as a
- * private rule at the new name. Written at the old path, before the rows move,
+ * A note or folder moved from a narrower place into a folder open to the whole
+ * team keeps its narrowing (`movePrivacy.ts`,
+ * `carriedRules`): the moved row itself gets base `private`, which the file
+ * carried as a private rule at the new name. Written at the old path, before the rows move,
  * so the move carries it; an undone move keeps it, which is only ever narrower.
  *
  * Nothing else is rewritten: a row with its own base keeps it, as the file
  * kept an explicit exception, and a child that inherits follows its parent.
- */
-export async function narrowRowForMove(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  from: string,
-  to: string,
-): Promise<void> {
-  await narrowRowsForMoves(ctx, workspaceId, [{ from, to }]);
-}
-
-/**
- * `narrowRowForMove` for each move in turn, in one transaction. The rows are read once and read again only after a
- * move narrowed one, so each move is judged by the rules the moves before it left, as one call a move judged them,
- * without a scan of the workspace's rows per note (a batch of 20 read them 20 times, 2026-10-26).
+ *
+ * Each move in turn, in one transaction. The rows are read once and read again only after a move narrowed one, so each
+ * is judged by the rules the moves before it left, without a scan of the workspace's rows per note (a batch of 20 read
+ * them 20 times, 2026-10-26). What each does is `moveOutcome` (`apps/mcp/src/privacy/landing.js`): one its mover may
+ * not make answers its code, with nothing written.
  */
 export async function narrowRowsForMoves(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   moves: readonly { from: string; to: string }[],
-): Promise<void> {
-  let judged: ReturnType<typeof renderAccess> | null = null;
+  mover: { owner: boolean; names: ReadonlySet<string> },
+): Promise<MoveRefusal | null> {
+  let judged: (ReturnType<typeof renderAccess> & { lists: { token: string; grantees: Grantee[] }[] }) | null = null;
   for (const { from, to } of moves) {
-    judged ??= renderAccess(await scanAccessRows(ctx, workspaceId), "member");
-    const { rules, overrides } = judged;
-    const was = tierOf(effectiveVisibility(from, rules, overrides));
-    const there = tierOf(visibilityOf(to, rules));
-    // `narrowerVisibility` of two tiers is the narrower one; a move narrows only where it would widen.
-    const carry = tierOf(narrowerVisibility(was, there) ?? "private");
-    if (carry === there) continue;
+    if (judged === null) {
+      const rows = await scanAccessRows(ctx, workspaceId);
+      judged = { ...renderAccess(rows, "member"), lists: rows.map((row) => ({ token: row.noteId, grantees: row.grantees })) };
+    }
+    const { rules, overrides, lists } = judged;
+    const was = effectiveVisibility(from, rules, overrides);
+    const there = visibilityOf(to, rules);
+    const outcome = moveOutcome(was, there, lists, mover);
+    if (outcome === null) continue;
     const row = await nodeAt(ctx.db, workspaceId, from);
-    if (row === null || row.access?.base === carry) continue;
-    await ctx.db.patch(row._id, { access: { base: carry } });
+    // Its own access goes with it, so nobody is refused it; one with a list and no base is still written down as private.
+    if (row === null || row.access?.base === "private" || (outcome !== "narrow" && was === `@#${row.noteId}`)) continue;
+    // The first row that needs it stops the rest, so nothing has been written.
+    if (outcome !== "narrow") return outcome;
+    await ctx.db.patch(row._id, { access: { base: "private" } });
     await refreshSnapshot(ctx, workspaceId);
     judged = null;
   }
+  return null;
 }

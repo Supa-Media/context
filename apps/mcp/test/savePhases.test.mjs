@@ -160,7 +160,7 @@ test("phaseSpent records a phase its caller timed as phase:<name>, and nothing f
   const mcp = mcpEntry({});
   const store = laySavePhase({}, mcp);
   phaseSpent(store, "search_rerank", 120);
-  for (const [name, ms] of [["search_rerankWords", 3], ["search_rerank", Number.NaN], ["search_rerank", -1], ["search_rerank", "5"]]) phaseSpent(store, name, ms);
+  for (const [name, ms] of [["search_someStep", 3], ["search_rerank", Number.NaN], ["search_rerank", -1], ["search_rerank", "5"]]) phaseSpent(store, name, ms);
   phaseSpent({}, "search_rerank", 3);
   phaseSpent(undefined, "search_rerank", 3);
   assert.deepEqual(mcp.points.map((point) => [point.name, point.ms, point.state]), [["phase:search_rerank", 120, "ok"]]);

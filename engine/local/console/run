@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+(
+ cd "$here/../.."
+ cargo build --offline --locked --release --bin context --target-dir target
+)
+node "$here/build.cjs"
+exec python3 -B "$here/host.py" "$@"

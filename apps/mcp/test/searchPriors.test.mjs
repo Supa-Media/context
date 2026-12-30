@@ -12,6 +12,7 @@
  *   the activity log not demoted             → "the activity log is a log, in any workspace…" fails
  *   archive folders not demoted              → "an archived note is demoted, whatever its name" fails
  *   the inbox communication list ignored     → "an inbox communication folder is a log" fails
+ *   a bot's run notes not demoted            → "a bot's runs, sessions and reviews are logs…" fails
  *   the `@name/` prefix not stripped         → "a workspace prefix is read through" fails
  *   meetings demoted with the logs           → "meetings are not logs" fails
  *   meetings weighed as unfiled Inbox notes  → "meetings are not logs" fails
@@ -63,6 +64,22 @@ test("Tex's log folders are logs; Tex's living notes are not", () => {
   }
   assert.equal(notePrior("tex/about-me.md"), 1);
   assert.equal(notePrior("tex/routines/morning.md"), 1);
+});
+
+test("a bot's runs, sessions and reviews are logs; its card, rules and mail are not", () => {
+  for (const folder of ["helpers", "sessions", "reviews"]) {
+    assert.equal(notePrior(`bots/ada/forge/${folder}/2026-12-24-run-16.md`), LOG_PRIOR, folder);
+    assert.equal(notePrior(`@wedding/bots/ada/forge/${folder}/x.md`), LOG_PRIOR, folder);
+    assert.equal(notePrior(`bots/forge/${folder}/x.md`), LOG_PRIOR, folder);
+  }
+  assert.equal(notePrior("bots/ada/forge/about.md"), 1);
+  assert.equal(notePrior("bots/ada/forge/rules.md"), 1);
+  assert.equal(notePrior("bots/helpers.md"), 1);
+  // A bot named "Reviews": its own card, rules and mail are still not logs, and its runs still are.
+  for (const own of ["about.md", "rules.md", "mail/grace.md"]) assert.equal(notePrior(`bots/ada/reviews/${own}`), 1, own);
+  assert.equal(notePrior("bots/ada/reviews/sessions/x.md"), LOG_PRIOR);
+  assert.equal(notePrior("bots/ada/forge/mail/grace.md"), 1);
+  assert.equal(notePrior("projects/helpers/sessions/plan/x.md"), 1);
 });
 
 test("meetings are not logs", () => {

@@ -255,8 +255,10 @@ describe("the access socket to the object", () => {
 
   test("a token refused at the ticket is named, so everyone holding it gets one replacement", async () => {
     const h = harness();
+    h.access.subscribe(["reach"]);
     h.refusedTickets.push(true);
     await h.flush();
+    expect(h.topics).toEqual([["reach", undefined]]);
     expect(h.sockets).toHaveLength(0);
     await h.runRetry();
     await h.flush();

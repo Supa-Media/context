@@ -1,3 +1,4 @@
+import { meetingMonths } from "./meetingMonths.js";
 /**
  * The workspace object's write ops (`docs/decisions/storage-and-credentials/object-row-writes.md`). Each is
  * `(ctx, body) => {answer, change?, narrows}`, run inside the object's storage transaction by `serveWrites.js`:
@@ -11,6 +12,8 @@ import { dropGrantee } from "./accessDrop.js";
 import { narrowMoves } from "./accessMove.js";
 import { writeNoteVisibility } from "./noteVisibility.js";
 import { TREE_WRITE_OPS } from "./treeWrites.js";
+import { FOLDER_JOB_WRITE_OPS } from "./folderJobWrites.js";
+import { ARRANGE_WRITE_OPS } from "./arrangeWrites.js";
 import { MOVE_WRITE_OPS } from "./moveWrites.js";
 import { PAGE_COPY_WRITE_OPS } from "./pageCopies.js";
 import { MOVE_MANY_WRITE_OPS } from "./moveManyWrites.js";
@@ -161,6 +164,7 @@ function reroutedByJob(ctx, path) {
 
 /** The write ops by name. Every name starts with `ws.write.`. */
 export const WRITE_OPS = Object.freeze({
+  "ws.write.meetingMonths": meetingMonths,
   "ws.write.wrote": wrote,
   "ws.write.access": writeAccess,
   "ws.write.dropGrantee": dropGrantee,
@@ -171,4 +175,6 @@ export const WRITE_OPS = Object.freeze({
   ...MOVE_WRITE_OPS,
   ...MOVE_MANY_WRITE_OPS,
   ...PAGE_COPY_WRITE_OPS,
+  ...ARRANGE_WRITE_OPS,
+  ...FOLDER_JOB_WRITE_OPS,
 });

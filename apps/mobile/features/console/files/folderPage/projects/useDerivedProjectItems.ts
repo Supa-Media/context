@@ -8,7 +8,7 @@
  * neither, never re-fetching all rows on `source.subscribe`.
  */
 
-import { diagnoseProject } from "@context/sdk";
+import { diagnoseProject } from "@context/projects/diagnoseProject";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";
@@ -124,13 +124,14 @@ export function useDerivedProjectItemsState(
       const body = ownBody(source, ownPath) ?? loaded.get(ownPath);
       if (body === undefined || body.kind !== "text") return item;
       const steps = parseLifecycle(body.text);
-      const open = currentSteps(steps);
-      if (open[0]?.state === "parked") held.add(item.path);
       const derived = deriveItemStatus(item, steps);
+      const inactive = derived.status === "finished" ? "Finished" : derived.status === "backlog" ? "Backlog" : null;
+      const open = inactive ? [] : currentSteps(steps);
+      if (open[0]?.state === "parked") held.add(item.path);
       if (!steps.length) return derived;
       const diagnosis = diagnoseProject(item.properties, body.text);
-      const stage = diagnosis.state === "unavailable" ? "Unavailable" :
-        open.map(step => stageLabel(step.id, step.step, step.state)).join(" / ") || "Finished";
+      const stage = inactive ?? (diagnosis.state === "unavailable" ? "Unavailable" :
+        open.map(step => stageLabel(step.id, step.step, step.state)).join(" / ") || "Finished");
       const clocks = open.map(row => ({step: row.step, estimate: row.estimateMinutes ?? 0, at: row.at, active: row.state === "active"}));
       return { ...derived, projectWork: { stage, diagnosis, clocks } };
     });

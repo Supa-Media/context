@@ -57,6 +57,7 @@ import {
 import { beforeFolderMoves } from "../outboxPaths";
 import { draftsWithWords, holdsWords, neverStoredDrafts, NameTaken } from "../keptNew";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
+import { draftOnOpen, handOver, recordWordsIn, type RecordWords } from "../oldDraft";
 import { keptTypingIn } from "../../console/collaboration/record";
 import { noteAnswered } from "../../console/collaboration/replacedNote";
 import type { DrainReport } from "../sync";
@@ -163,6 +164,18 @@ export function buildOfflineNotesApi({
       // type a word, press sign out. Checked when the timer fires.
       if (latest !== null && typing()) void putDraft(store, workspace, latest).catch(() => {});
     }, PERSIST_DEBOUNCE_MS);
+  };
+  const stillMine = () => mine() && maySend(store);
+  const recordWords = async (path: string): Promise<RecordWords | null> => {
+    if (copies === null || !stillMine()) return null;
+    const raw = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+    return stillMine() ? recordWordsIn(raw) : null;
+  };
+  // Reading a sync record may span a draft flush. Never clear a later save.
+  const stillStored = async (draft: Draft) => {
+    const latest = await getDraft(store, workspace, draft.path).catch(() => null);
+    return latest !== null && latest.savedAt === draft.savedAt && latest.text === draft.text &&
+      latest.baseEtag === draft.baseEtag && latest.took === draft.took;
   };
   return {
     ready,
@@ -308,7 +321,6 @@ export function buildOfflineNotesApi({
     },
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
-    // Shown to the account they are filed under alone: to nobody while none is known, or if another signs in during the read.
     keptTyping: async (path) => {
       if (copies === null || !maySend(store)) return null;
       const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
@@ -316,6 +328,38 @@ export function buildOfflineNotesApi({
     },
     noteAnswered: async (path, note) =>
       copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
+    draftFor: async (path, note) => {
+      const draft = workspaceId === null || !stillMine() ? null : await getDraft(store, workspace, path);
+      if (draft === null) return null;
+      const kept = draftOnOpen(draft, await recordWords(path), note);
+      if (kept === "clear" && await stillStored(draft) && stillMine() && draftPending.current?.path !== path) await clearDraft(store, workspace, path).catch(() => {});
+      return typeof kept === "string" || !stillMine() ? null : kept;
+    },
+    handOverDraft: async (path, took) => {
+      if (workspaceId === null || !stillMine()) return;
+      // The newest typing may not be written down yet.
+      const waiting = draftPending.current?.path === path ? draftPending.current : null;
+      if (waiting !== null && (draftHome.get(waiting) ?? workspace) !== workspace) return;
+      const draft = waiting ?? (await getDraft(store, workspace, path).catch(() => null));
+      if (draft === null) return;
+      const kept = handOver(draft, await recordWords(path), took);
+      // Typed on meanwhile, or another session's by now: the next change of the record asks again.
+      if (kept === draft || (waiting === null && !(await stillStored(draft)))) return;
+      if (!stillMine() || (waiting !== null ? draftPending.current !== waiting : draftPending.current?.path === path)) return;
+      if (kept === "clear") {
+        if (waiting !== null) draftPending.current = null;
+        await clearDraft(store, workspace, path).catch(() => {});
+        return;
+      }
+      // A failed write must leave the pending copy for the normal flush.
+      if (waiting !== null) writeDraftDown(kept);
+      try {
+        await putDraft(store, workspace, kept);
+        if (waiting !== null && draftPending.current === kept) draftPending.current = null;
+      } catch {
+        // The pending draft or the previous stored copy still holds the words.
+      }
+    },
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);

@@ -10,7 +10,8 @@ published User-Agents carry a full desktop Chrome string and the generic
 sitemap (`publicPages.ts`) lists only addresses that answer Googlebot with a
 200, self-canonical page that is not `noindex`, and a test fetches every entry
 to hold it to that. `robots.txt` is the apex's own file (`robotsTxt.ts`,
-Cloudflare's managed AI-crawler list with GPTBot and ClaudeBot allowed)
+Cloudflare's managed AI-crawler list with GPTBot and ClaudeBot allowed, and
+Semrush's free tools (SemrushBot-FT) allowed by name since 2026-12-30)
 followed by the sitemap's address, served from the Worker rather than relying
 on Cloudflare's managed robots.txt toggle.
 
@@ -64,3 +65,29 @@ control plane as a workspace name; `worker.test.ts` pins the request body.
 **Tests.** `src/publicPages.test.ts`, `src/icons.test.ts` (robots),
 `src/preview/crawlersAndCards.test.ts` (User-Agents),
 `scripts/public-privacy.test.mjs` (legal documents).
+
+### The plain public pages share one design (Dev2, 2026-12-29)
+
+**Decision.** Guides, each guide, `/mcp`, `/shared-ai-memory`, `/claude`,
+`/grokbot`, `/agents`, `/writing`, the not-found page and the two legal
+documents are drawn in one frame: the homepage's top bar and footer
+(`infra/router/src/pageShell.ts`), one stylesheet and one script
+(`apps/mobile/public/static/public/`). `/guides` sorts cards by topic, with a
+reading time counted from the words; to add a guide, write its words, give it an
+address in `guides.ts` and a card in `guideFront.ts`. The words stay markdown,
+served as they are at `<path>.md` for the guides that have one, so the page and
+the markdown cannot drift. The pages are light only.
+
+A crawler gets the stylesheet, the script, the drawings and the fonts as files,
+not as a link card (`isPageLookFile`): Googlebot draws a page before it judges
+it. The set is closed, so no other address stops answering a crawler with its
+card. The legal documents carry no script, because they are read by reviewers
+that run none.
+
+**What a "simplification" would cost.** A page that writes its own styles again
+is how these pages came to look unfinished. Dropping `isPageLookFile` leaves
+every page bare to Googlebot, and nobody looking at the site would see it.
+
+**Tests.** `infra/router/src/publicPages.test.ts` ("the look the pages share"),
+`infra/router/src/guides.test.ts`, `infra/router/src/markdown.test.ts`,
+`scripts/public-privacy.test.mjs`.

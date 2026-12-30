@@ -44,6 +44,10 @@ jest.mock("convex/react", () => {
   };
 });
 
+// The gateway says the control plane holds this workspace, so the actions here answer for every move.
+const mockGrant = async () => ({ accessToken: "tok", expiresAt: Date.now() + 600_000, scopes: [] });
+jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
+
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const WORKSPACE = "w1";
@@ -136,6 +140,7 @@ let unmount: (() => void) | null = null;
 
 beforeEach(async () => {
   window.localStorage.clear();
+  globalThis.fetch = (async () => ({ ok: false, status: 409, json: async () => ({ error: "not_object" }) } as Response)) as unknown as typeof fetch;
   actions[name("listFiles")] = async (args: never) => {
     const { path } = args as unknown as { path: string };
     const page = BUCKET[path];

@@ -77,6 +77,11 @@ describe("Shared with me's titles from the workspace object", () => {
     const { lk, anaOwn } = await world(t);
     const titles = await asUser(t, lk).action(api.functions.sharedTitles.now, {});
     expect(titles).toEqual([{ workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Launch week plan" }]);
+    const combined = await asUser(t, lk).action(api.functions.sharedTitles.now, { list: true });
+    expect(combined).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({
+      workspaceId: anaOwn, entryPath: "1-projects/plan.md", title: "Launch week plan",
+    })]) });
+    expect(JSON.stringify(combined)).not.toContain("Pay review");
   });
 
   test("a note the recipient may no longer read is never asked about", async () => {

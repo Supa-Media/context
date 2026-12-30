@@ -283,7 +283,7 @@ fn fits_screen(shell: &Shell, (width, height): (f64, f64)) -> bool {
 /// would show its own picker. Its setting removes the function instead. This is
 /// before the first page exists, and `--smoke-load` asks the live page.
 #[cfg(target_os = "macos")]
-fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
+pub(crate) fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
     use objc2::rc::Retained;
     use objc2::{msg_send, sel};
     use objc2_foundation::{NSObject, NSObjectProtocol};
@@ -478,7 +478,14 @@ pub fn push(shell: &Arc<Shell>, event: &BridgeEvent) {
     // Commits are seen on this thread too, so the check and the send agree on
     // which page is up.
     let _ = shell.app.run_on_main_thread(move || {
-        if let Some(listener) = page.page.listener() {
+        let listener = if channel == context_desktop_bridge::channels::SEGMENT {
+            payload["id"]
+                .as_str()
+                .and_then(|id| page.page.segment_listener(id))
+        } else {
+            page.page.listener()
+        };
+        if let Some(listener) = listener {
             let _ = listener.send(json!({ "channel": channel, "payload": payload }));
         }
     });

@@ -1,3 +1,4 @@
+import { folderGateway } from "../features/offline/folderGateway";
 import { describe, expect, test } from "@jest/globals";
 import { queryNotesThroughGateway, aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
@@ -278,12 +279,16 @@ test("a level read keeps the about words it carried, and only an about's", async
 
 test("project metadata survives the gateway; malformed entries fall back to sheet reads", async () => {
   const lifecycle = { path: "p/lifecycle.csv", own: true, etag: "v1", text: "id,step,state\nqa,QA,waiting\n" };
-  const body = { kind: "projectNotes", notes: [
+  const body = { kind: "noteIndex", app: "projects", index: "workspace", version: 1, complete: true, notes: [
     { noteId: "note-p", path: "p/about.md", props: "{}", lifecycle },
     { path: "q/about.md", props: "{}", lifecycle: { ...lifecycle, text: undefined, steps: [] } },
     { path: "r/about.md", props: "{}", lifecycle: { ...lifecycle, sealed: true, text: null } },
   ] };
-  const notes = await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token, fetchImpl: fakeFetch([{ status: 200, body }]) });
+  const sent: { url: string; init: RequestInit }[] = [];
+  const notes = await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token, fetchImpl: fakeFetch([{ status: 200, body }], sent) });
+  expect(sent).toHaveLength(1);
+  expect(sent[0].url).toBe("https://gateway.test/files/index");
+  expect(JSON.parse(String(sent[0].init.body))).toEqual({ app: "projects", index: "workspace", version: 1 });
   expect(notes?.[0].noteId).toBe("note-p");
   expect(notes?.[0].lifecycle).toEqual(lifecycle);
   expect(notes?.[1].lifecycle).toBeUndefined();
@@ -339,4 +344,10 @@ test("a refused query remains refused if renewal fails", async () => {
     fetchImpl: fakeFetch([{ status: 401, body: {} }]),
   };
   await expect(queryNotesThroughGateway(args, { folder: "projects" })).rejects.toThrow("folder_query_refused");
+});
+
+test("the on-demand folder client uses the same SDK query and Projects reader", async () => {
+  const gateway = await folderGateway();
+  expect(gateway.queryNotesThroughGateway).toBe(queryNotesThroughGateway);
+  expect(gateway.projectNotesThroughGateway).toBe(projectNotesThroughGateway);
 });

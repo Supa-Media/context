@@ -368,10 +368,12 @@ export class MailStore {
     this.set({ asks: { ...this.state.asks, loading: true, failed: false } });
     try {
       let page = await this.api.asks(more ? had.next : null);
+      const due = page.escalationIn;
       // Read again as far as it was read before, so rows somebody scrolled to or picked don't leave under them.
       const far = more || had.sections === null ? 0 : rowsOf(had.sections).length;
       while (page.next !== null && rowsOf(page).length < far && current()) page = joined(page, await this.api.asks(page.next));
       if (!current()) return;
+      if (!more) this.paced.deadline(due, () => this.readAsks());
       const old = this.state.asks.sections;
       const stay = staying(page, this.leaving);
       const put = (of: Section) => (more && old !== null ? join(old[of], stay[of], askKey) : stay[of]);
@@ -381,7 +383,10 @@ export class MailStore {
       });
       this.keep();
     } catch {
-      if (current()) this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      if (current()) {
+        if (!more) this.paced.deadline(POLL_MS, () => this.readAsks());
+        this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      }
     }
   }
 

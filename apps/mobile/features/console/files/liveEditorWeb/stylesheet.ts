@@ -6,7 +6,7 @@ import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
 import { transcriptStyles } from "../transcript/styles";
-import { fonts, layout, touchType } from "../../../design/tokens";
+import { darkShadows, fonts, layout, lightShadows, touchType } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
@@ -133,6 +133,10 @@ export function liveEditorCss(colors: Colors): string {
   --lp-line: ${colors.line};
   --lp-line-strong: ${colors.lineStrong};
   --lp-raised: ${colors.surface2};
+  /* The list behind [[ and /, on the paper and shadow every menu has. */
+  --lp-menu: ${colors.menuSurface};
+  --lp-accent: ${colors.accent};
+  --lp-menu-shadow: ${(dark ? darkShadows : lightShadows).popup};
   /* An embedded CSV and the long-table tip (csvEmbed/styles.ts), per the doc-collaboration ui-spec. */
   --lp-soft: ${colors.muted};
   --lp-accent-text: ${colors.accentText};
@@ -191,6 +195,8 @@ export function liveEditorCss(colors: Colors): string {
   height: 100%;
 }
 .cm-lp-root .cm-editor { height: 100%; background: transparent; }
+/* A short note on a phone is shorter than the list that opens in it, which was cut at the note's foot. */
+.cm-lp-root:has(.cm-tooltip-autocomplete) { overflow: visible !important; }
 .cm-lp-root .cm-editor.cm-focused { outline: none; }
 .cm-lp-root .cm-scroller {
   /* The note's text is read in Libron; the interface around it is not. */

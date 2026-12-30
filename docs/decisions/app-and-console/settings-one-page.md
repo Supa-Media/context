@@ -108,6 +108,9 @@ and left the old boxes was sent back: twenty screens that ask for something, or 
 through them. They are the invitation, allowing an AI app, making an account and its code, the username, where notes live, the six
 steps of a new workspace, connecting a source, importing notes, connecting an AI app, Shared with me, Activity and Not found.
 
+**Changed 2026-12-30 (Dev2):** the username page left the settings frame for the sign-in's own (`OneSignInFrame`), so it matches the
+number and code pages before it. It still draws no card, pill or radio list.
+
 - **One frame** (`features/flow/Flow.tsx`): a thin bar with the way out and "2 of 6", the serif title, groups of
   `SettingsRow`s in the 600 column, and at most two buttons of one size at the end. `FlowPage` is a route, `FlowModal` the same
   page over the console. No card, wordmark, stepper or paragraph under the title.

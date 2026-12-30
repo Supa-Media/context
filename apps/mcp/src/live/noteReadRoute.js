@@ -59,11 +59,14 @@ export async function handleNoteRead(request, store, session) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
-  if (body === null || Object.keys(body).some((key) => key !== "path" && key !== "peek")) return json({ error: "invalid_request" }, 400);
+  if (body === null || Object.keys(body).some((key) => key !== "path" && key !== "peek" && key !== "background")) return json({ error: "invalid_request" }, 400);
   if (body.peek !== undefined && body.peek !== true) return json({ error: "invalid_request" }, 400);
   // A look at the words for a folder page's description (`peek`): no editing history is started for it, and it is
   // not counted as an open, since nobody opened the note.
   const peek = body.peek === true;
+  // A queued edit or a folder cell needs the live document version, but nobody opened the note.
+  if (body.background !== undefined && (body.background !== true || peek)) return json({ error: "invalid_request" }, 400);
+  const opened = !peek && body.background !== true;
   const path = typeof body.path === "string" && body.path.length <= MAX_PATH && !body.path.includes("\0") ? normalizePath(body.path) : null;
   if (!path || isPlumbing(path)) return json({ error: "invalid_path" }, 400);
   // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read. A sheet (`.csv`) is
@@ -81,9 +84,9 @@ export async function handleNoteRead(request, store, session) {
   if (read.outcome === "not_served") return notServed();
   if (read.outcome === "unavailable") return json({ error: "unavailable" }, 503);
   // One open by this person, for search to rank by (`search/opens.js`).
-  if (!peek) countPersonOpen(store, path);
+  if (opened) countPersonOpen(store, path);
   // And, for a note with mail, this person's read receipt (`mail/reads.js`).
-  if (!peek) countPersonMailRead(store, path, { userId: session.actorUserId, name: personalNameFor(session), text: read.markdownText });
+  if (opened) countPersonMailRead(store, path, { userId: session.actorUserId, name: personalNameFor(session), text: read.markdownText });
   return json(read.note);
 }
 

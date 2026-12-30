@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAction } from "convex/react";
+import { useEntryMoves } from "../../files/useEntryMoves";
 import { useWriteNote } from "../../files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -32,10 +33,9 @@ export function useTaskHost(
   setDialog: (dialog: Dialog) => void,
 ): TaskHost | undefined {
   const writeNote = useWriteNote();
-  const moveEntry = useAction(api.functions.files.moveEntry);
-  const trashEntry = useAction(api.functions.files.trashEntry);
+  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   const createDirectory = useAction(api.functions.files.createDirectory);
-  const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths } = files;
+  const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths, mayMove } = files;
   const setProperties = source?.setProperties;
   const remember = source?.remember;
   return useMemo(() => {
@@ -72,6 +72,7 @@ export function useTaskHost(
     return {
       io,
       say,
+      ...(mayMove === undefined ? {} : { mayMove }),
       ...(remember === undefined ? {} : { remember }),
       refresh: (folders) => {
         for (const folder of new Set(folders)) ensureListing(folder, true);
@@ -86,5 +87,5 @@ export function useTaskHost(
           }
         : {}),
     };
-  }, [canEdit, canShare, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, setDialog]);
+  }, [canEdit, canShare, workspaceId, writeNote, moveEntry, trashEntry, createDirectory, setProperties, remember, say, ensureListing, copyShareLink, openLinkPaths, mayMove, setDialog]);
 }

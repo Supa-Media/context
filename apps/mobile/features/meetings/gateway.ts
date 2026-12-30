@@ -1,5 +1,5 @@
 import { errorWords } from "../console/files/browser/errorWords";
-import type { MeetingDestination } from "./destination";
+import { INBOX_FOLDER, type MeetingDestination } from "./destination";
 import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { ERRORS, ROUTES } from "./protocol";
@@ -153,6 +153,7 @@ export class MeetingHeldByDevice extends MeetingGatewayError {
 export type MeetingAddress = MeetingDestination | null;
 
 export interface MeetingsGateway {
+  typedWriter?: MeetingsGateway;
   /** Upsert the session's metadata. Idempotent on the session id. */
   putSession(to: MeetingAddress, session: MeetingSession): Promise<IngestAck>;
   /** Append transcript segments. Idempotent on each segment id. */
@@ -195,12 +196,13 @@ export interface MeetingsGateway {
     to: MeetingAddress,
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
+    current?: () => boolean,
   ): Promise<MeetingCheckpoint | null>;
   /**
    * Check a finished meeting against its note once, adding whatever the note
    * lacks. Absent on a writer that cannot read a note back.
    */
-  heal?(to: MeetingAddress, session: MeetingSession): Promise<void>;
+  heal?(to: MeetingAddress, session: MeetingSession): Promise<void | boolean>;
   /**
    * Whether this writer can add a resumed part to a note that already exists.
    *
@@ -402,7 +404,7 @@ function contextRoute(to: MeetingAddress, route: string): string | null {
  */
 export function finalizeBody(to: MeetingAddress, session: MeetingSession): Record<string, unknown> {
   return {
-    ...(to === null ? {} : { folder: to.folder }),
+    ...(to === null ? {} : { folder: to.kind === "personalInbox" ? INBOX_FOLDER : to.folder }),
     ...(typeof session.endedAt !== "string" ? {} : { events: [{ type: "end", at: session.endedAt }] }),
     ...(session.recordedMs > 0 ? { recordedMs: session.recordedMs } : {}),
   };

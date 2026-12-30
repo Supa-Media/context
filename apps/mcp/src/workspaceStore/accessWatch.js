@@ -100,6 +100,7 @@ export function watchPerson(store, access, deps = {}) {
   after("put", byTable);
   after("remove", byTable);
   after("snapshot", byTable);
+  after("markSharedSeen", () => ["shared_seen"]);
   after("revoke", () => ["connections"]);
   after("rotate", () => ["connections"]);
   after("pin", () => null);

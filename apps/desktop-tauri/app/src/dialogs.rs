@@ -74,7 +74,7 @@ fn parented(shell: &Shell, words: Words) -> AsyncMessageDialog {
 }
 
 /// Dialogs open on the main thread and are waited for off it.
-async fn on_main<F>(
+pub(crate) async fn on_main<F>(
     shell: &Arc<Shell>,
     open: impl FnOnce(&Shell) -> F + Send + 'static,
 ) -> Option<F::Output>

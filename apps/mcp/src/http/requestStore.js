@@ -8,6 +8,7 @@
 
 import { attachLinkCalls } from "./routing.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
+import { sendCounters } from "../usage/batch.js";
 import { markPersonActive } from "../usage/mark.js";
 import { countPersonNote, countPersonUse } from "../observability/callCounts.js";
 import { deferredWork } from "../mcp/usage.js";
@@ -46,6 +47,8 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   // A bench run's draft search config (`search/config/benchDraft.js`): only ever set in a bench environment.
   const benchConfig = benchSearchConfigFor(env);
   if (benchConfig) store.searchConfig = benchConfig;
+  // And a bench waits for the reranker however long it takes (`search/config/nodes.js` `rerankStep`).
+  if (env?.BENCH_WORLD === true) store.waitsForRerank = true;
   attachLinkCalls(store, session, controlPlane, env);
   attachImageUploads(store, session, controlPlane, origin, env);
   // The person's newest texts with Tex, rendered by Tex's Worker from their own chat's ledger (`texStore/texViews.js`), for a
@@ -145,9 +148,9 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
         ? new Promise((resolve) => setTimeout(resolve, 0))
             .then(events)
             .then(({ events: counted = [], hourly = [] } = {}) =>
-              controlPlane.reportUsage(counted, hourly),
+              sendCounters(env, controlPlane, counted, hourly),
             )
-        : controlPlane.reportUsage(events);
+        : sendCounters(env, controlPlane, events);
       store.defer(
         sent.catch(() => {
           // A counter that could not be written changes nothing about the

@@ -1,7 +1,7 @@
 /** Read-only projection shared by Projects, a lead, one project and a bot. */
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { diagnoseProject, queryProjects, type NoteRow, type ProjectDiagnosis } from "@context/sdk";
+import { readController, groupFor, type ControllerSnapshot } from "@context/projects/controller";
 import { Icon } from "../../../../design/components/Icon";
 import { Loading } from "../../../../design/components/Loading";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -14,6 +14,8 @@ import { isProjectId } from "./projectIds";
 import { Text } from "../../../../design/components/Text";
 import { type Colors, useThemedStyles } from "../../../../design/theme";
 import type { FolderListSource } from "../../listBlock/model";
+import { useOptionalConsoleData } from "../../../ConsoleDataContext";
+import { appInstalled } from "../../../plugins/contextPlugins";
 
 interface Props {
   source?: FolderListSource | null;
@@ -25,11 +27,9 @@ interface Props {
   /** Front-note paths for the active lead and everyone reporting to that position. */
   targets?: ReadonlySet<string>;
 }
-type RecordRow = { properties: NoteRow["properties"]; title: string; path: string; noteId: string; diagnosis: ProjectDiagnosis };
-type Snapshot = { source: FolderListSource; rows: RecordRow[]; fallback: boolean };
+type Snapshot = ControllerSnapshot & { source: FolderListSource };
 const groups = ["Attention", "Next", "Monitoring", "Done"] as const;
-const groupFor = (state: string) => (state === "complete" ? 3 : state === "monitoring" ? 2 : ["ready", "review", "close"].includes(state) ? 1 : 0);
-function applies(row: Pick<NoteRow,"properties"|"path">, project?: string, holder?: string, inherited?: ReadonlySet<string>) {
+function applies(row: Pick<ControllerSnapshot["rows"][number], "properties" | "path">, project?: string, holder?: string, inherited?: ReadonlySet<string>) {
   const p = row.properties;
   if (!isProjectId(p.id)) return false;
   if (project) return row.path === project;
@@ -44,67 +44,9 @@ function applies(row: Pick<NoteRow,"properties"|"path">, project?: string, holde
   return first?.trim().toLowerCase() === holder.trim().toLowerCase();
 }
 
-/** The query covers immediate notes and child about notes. The signed-in
- * project index also knows other front notes, nested and outside projects. */
-function inQuery(path: string, root: string) {
-  if (!path.startsWith(root + "/")) return false;
-  const name = path.slice(root.length + 1);
-  return name !== "about.md" && (/^[^/]+\.md$/i.test(name) || /^[^/]+\/about\.md$/.test(name));
-}
-
-async function snapshot(source: FolderListSource, root: string, project?: string): Promise<Snapshot> {
-  let notes: NoteRow[] = [];
-  let fallback = false;
-  const queryRoot = !project || inQuery(project, root);
-  if (queryRoot) {
-    try {
-      notes = await queryProjects((page) => source.queryNotes!(page), root);
-    } catch (err) {
-      // Never widen a denied query or treat an incomplete index as an empty folder.
-      if (!(err instanceof Error) || err.message !== "incomplete_properties" || !source.loadProjects) throw err;
-      fallback = true;
-    }
-  }
-  if (fallback || !queryRoot || !project) {
-    const visible = await source.loadProjects?.().catch(() => null);
-    if (!visible && (fallback || !queryRoot)) throw new Error("project_index_unavailable");
-    const supplement = !fallback;
-    const seen = new Set(notes.map((note) => note.noteId));
-    for (const note of visible ?? []) {
-      if (project && note.path !== project) continue;
-      if (supplement && inQuery(note.path, root)) continue;
-      if (!note.noteId) {
-        fallback = true;
-        continue;
-      }
-      if (seen.has(note.noteId)) continue;
-      seen.add(note.noteId);
-      const sheet = note.lifecycle;
-      notes.push({
-        noteId: note.noteId,
-        path: note.path,
-        properties: note.properties as NoteRow["properties"],
-        diagnosis: diagnoseProject(note.properties, sheet?.own && !sheet.sealed ? sheet.text : null),
-      });
-    }
-    if (fallback && !notes.length) throw new Error("incomplete_properties");
-    fallback ||= !visible;
-  }
-  const rows = notes
-    .filter((note) => applies(note, project))
-    .map((note) => ({
-      properties: note.properties,
-      noteId: note.noteId,
-      path: note.path,
-      title: String(note.properties.title || note.properties.id || note.path),
-      diagnosis: note.diagnosis ?? diagnoseProject(note.properties, null),
-    }));
-  rows.sort((a, b) => groupFor(a.diagnosis.state) - groupFor(b.diagnosis.state) || a.title.localeCompare(b.title));
-  return { rows, source, fallback };
-}
-
 export function ControllerPanel(props: Props) {
-  if (!props.source?.queryNotes) return null;
+  const data = useOptionalConsoleData();
+  if (!props.source?.queryNotes || !appInstalled(data?.contextPlugins, "projects")) return null;
   return <Disclosure key={JSON.stringify([props.source.tabKey, props.project, props.folder, props.holder])} {...props} source={props.source} />;
 }
 
@@ -123,7 +65,9 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
     // Discard a superseded snapshot and queue at most one fresh read.
     let reading = false;
     let again = false;
+    let delayed: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
+      if (delayed !== undefined) return;
       if (reading) {
         again = true;
         return;
@@ -131,21 +75,30 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
       reading = true;
       set(null);
       fail(false);
-      do {
+      for (let attempt = 0; attempt < 2; attempt++) {
         again = false;
         try {
-          const value = await snapshot(source, folder, project);
-          if (alive && !again) set(value);
+          const value = await readController(source, { folder, project, include: row => applies(row, project) });
+          if (alive && !again) set({ source, ...value });
         } catch {
-          if (alive && !again) fail(true);
+          again = false;
+          if (alive) fail(true);
         }
-      } while (alive && again);
+        if (!alive || !again) break;
+      }
+      if (alive && again) {
+        delayed = setTimeout(() => {
+          delayed = undefined;
+          void read();
+        }, 30_000);
+      }
       reading = false;
     };
     void read();
     const stop = source.subscribe?.(read);
     return () => {
       alive = false;
+      clearTimeout(delayed);
       stop?.();
     };
   }, [source, folder, project, holder, open, version]);

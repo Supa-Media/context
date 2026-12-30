@@ -283,3 +283,15 @@ describe("the snapshot is a store React can subscribe to", () => {
     expect(controller.getSnapshot()).toBe(before);
   });
 });
+
+test("a failed strict sign-out read preserves the only recovery handle", async () => {
+  const { controller, store } = await harness();
+  await controller.start({ title: "Keep the handle" });
+  await settle();
+  const keys = meetingKeys(await store.keys());
+  expect(keys).toHaveLength(1);
+  await expect(forgetAllMeetings({
+    ...store, get: async () => null, getOrThrow: async () => { throw Error("read failed"); },
+  })).rejects.toThrow("Could not clear");
+  expect(meetingKeys(await store.keys())).toEqual(keys);
+});

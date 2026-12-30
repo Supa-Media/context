@@ -430,3 +430,32 @@ test("a thread is offered to close to whoever may edit its note, and to nobody o
   await close(w, "kim", [waitOf(w, PAIR)]);
   assert.equal(await may("nora"), false);
 });
+
+test("a reached lead resolves the same waiting turn once, with their own signature", async () => {
+  const w = await world();
+  w.env.CONTEXT_FOUR_MESSAGES = "on";
+  const { seedSeats } = await import("./orgSeats.mjs");
+  const chair = (id, kind, actor, parent, title) => ({ id, kind, actor, parent, title, areas: [], path: `organization/positions/${title}/about.md` });
+  seedSeats(w.team.sql, [chair("pos-1", "human", "unora", null, "founder"), chair("pos-2", "bot", "atlas", null, "builder"), chair("pos-3", "bot", "birch", "pos-1", "reviewer")]);
+  await w.put(HUSH, mailNote("Quiet", [{ at: ago(1500), from: "atlas", to: "birch", text: "[topic: Launch] Ready?", mailKind: "ask" }]));
+  const ask = waitOf(w, HUSH);
+  const done = await close(w, "nora", [ask], "Shipped");
+  assert.equal(done.results[0].outcome, "closed", JSON.stringify(done));
+  assert.equal(threadOf(w, HUSH).state, "closed");
+  assert.equal((await close(w, "nora", [ask])).results[0].outcome, "already");
+  assert.deepEqual(receipts(w).map(r => [r.by, r.for_whom, r.reason]), [["unora", "birch", "Shipped"]]);
+});
+
+test("a lead cannot close a newer turn or the other recipients' turns", async () => {
+  const { resolutionOf } = await import("../src/tools/notes/fourMessages.js");
+  const at = ago(1500);
+  const events = mail.parseMail(mailNote("Quiet", [{ at, from: "atlas", to: "birch", text: "[topic: Launch] Ready?", mailKind: "ask" }])).events;
+  const [thread] = threads.threadsOf(events);
+  const turn = { waitOnly: true, who: thread.waitingOn, since: Date.parse(thread.since) };
+  assert.equal(resolutionOf(events, HUSH, thread.id, turn).mailKind, "close");
+  assert.ok(resolutionOf(events, HUSH, thread.id, { ...turn, since: turn.since - 1 }).error);
+  assert.ok(resolutionOf(events, HUSH, thread.id, { ...turn, who: "atlas" }).error);
+  const group = events.map(event => event.at === at ? { ...event, also: ["oak"] } : event);
+  assert.equal(resolutionOf(group, HUSH, thread.id, turn).mailKind, "ack");
+  assert.equal(resolutionOf(group, HUSH, thread.id, { ...turn, waitOnly: false }).mailKind, "close");
+});

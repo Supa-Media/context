@@ -7,4 +7,4 @@
  * says. Renaming one of those because somebody reworded its heading would
  * take a page off the web or a front note off its folder without a word.
  */
-export { nameIsAddress } from "@context/shared/src/linkedHeading";
+export { nameIsAddress } from "@context/shared/src/linkedHeading.cjs";

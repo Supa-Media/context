@@ -20,7 +20,7 @@ const repository = "Supa-Media/context";
 const pullOf = (number, body = "") => ({ number, body, state: "open", head: { sha: head, repo: { full_name: repository } }, base: { repo: { full_name: repository } } });
 const ns = (script, count) => Array.from({ length: count }, (_, i) => ({ script, class: `C${i}` }));
 /** What a finished preview without Tex really makes: the gateway's classes and the emulators' one. */
-const REAL = 13;
+const REAL = 14;
 const finished = (n) => [...ns(`context-mcp-pr${n}`, REAL - 1), ...ns(`context-emulators-pr${n}`, 1)];
 const OWN = { bindings: [{ type: "plain_text", name: "POOL_AUTH", text: "v1" }] };
 const SHARED = { bindings: [{ type: "service", name: "PREVIEW_POOL", service: "context-preview-pool" }] };
@@ -140,10 +140,10 @@ function simulate(start, runs, { hold = true } = {}) {
 }
 
 test("two runs at once: only the first gets room there is one of, and the reserve is never used", () => {
-  const start = ns("context-mcp", NAMESPACE_LIMIT - 35);
+  const start = ns("context-mcp", NAMESPACE_LIMIT - 36);
   const runs = [{ pr: 1580, ends: "success" }, { pr: 1639, ends: "success" }];
   const before = simulate(start, runs, { hold: false });
-  assert.deepEqual(before.results, { 1580: true, 1639: true }, "without a place both count the same 33 free");
+  assert.deepEqual(before.results, { 1580: true, 1639: true }, "without a place both count the same 36 free");
   assert.ok(NAMESPACE_LIMIT - before.highest < RESERVED_NAMESPACES, "and the reserve is spent");
   const after = simulate(start, runs);
   assert.deepEqual(after.results, { 1580: true, 1639: false });
@@ -151,7 +151,7 @@ test("two runs at once: only the first gets room there is one of, and the reserv
 });
 
 test("a failed or a cancelled run gives its room to the next", () => {
-  const start = ns("context-mcp", NAMESPACE_LIMIT - 35);
+  const start = ns("context-mcp", NAMESPACE_LIMIT - 36);
   for (const ends of ["failure", "cancelled"]) {
     const { results, highest } = simulate(start, [{ pr: 1, ends }, { pr: 2, ends: "success" }]);
     assert.deepEqual(results, { 1: true, 2: true }, ends);

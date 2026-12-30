@@ -56,6 +56,8 @@ export interface MenuProps<Id extends string = MenuActionId> {
    * bar.
    */
   anchor?: Anchor;
+  /** As wide as the button it opened from: a field's own answers. */
+  matchAnchorWidth?: boolean;
   /** The heading — the file name. */
   title?: string;
   /** A second line under `title` — the account menu's email under the signed-in name. */
@@ -84,6 +86,7 @@ const BELOW_TOP_BAR = 56;
 export function Menu<Id extends string = MenuActionId>({
   items: pointerItems,
   anchor,
+  matchAnchorWidth = false,
   title,
   titleDetail,
   sheet,
@@ -110,7 +113,7 @@ export function Menu<Id extends string = MenuActionId>({
   const gutter = hasIcons(page);
 
   // Wide enough for the root and the page it may open, so paging does not resize the box.
-  const width = compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
+  const width = matchAnchorWidth && anchor?.width !== undefined ? anchor.width : compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
   const heading = parent === null ? headingFor(title, titleDetail) : 0;
   const height = heightFor(page, true) + heading + (parent === null ? 0 : BACK_ROW_BLOCK);
   const box = placeFrom(

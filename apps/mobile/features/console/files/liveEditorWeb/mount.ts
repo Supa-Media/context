@@ -50,7 +50,7 @@ import { followShowMarkdown } from "./showMarkdown";
 import { pageStyleNonce } from "./styleNonce";
 
 /** A cap on `reported`, for an app that never draws what it is handed. */
-const REPORTS_KEPT = 16;
+const REPORTS_KEPT = 64;
 
 export function mountEditor({
   host,
@@ -138,7 +138,8 @@ export function mountEditor({
           keeps a note nobody else is in behaving exactly as it always did.
         */
         if (!mayPersist({ bound: bound.current, canWrite: presenceRef.current?.canWrite === true })) return;
-        reported.current = [...reported.current.slice(1 - REPORTS_KEPT), text];
+        // The first is what the app last drew, which is where late words are told from (`lateWords.ts`).
+        reported.current = [...reported.current.slice(0, 1), ...reported.current.slice(1).slice(2 - REPORTS_KEPT), text];
         handlers.current.onChange(text);
       },
       onSave: () => {
@@ -223,13 +224,16 @@ export function mountEditor({
         */
         pluginSuggest: pluginSuggestSource(suggesters.current),
         /*
-          No `insetBottom`. A mobile browser shrinks the layout viewport when
-          the keyboard opens rather than drawing over the page, so the
-          scroller is already the size of what can be seen and a margin here
-          would push the caret up by a keyboard that is covering nothing.
-          The iOS half needs one because a WKWebView keeps its full height;
-          see `coveredBottom`.
+          A mobile browser shrinks the page when the keyboard opens, so the
+          keyboard itself needs no room here. The row of keys over it does: it
+          lies on the page, and the last lines of a long note were typed
+          underneath it. The iOS half counts the keyboard too; see `coveredBottom`.
         */
+        insetBottom: () =>
+          [...document.querySelectorAll('[data-testid="note-accessory"], [data-testid="note-accessory-panel"]')].reduce(
+            (sum, row) => sum + row.getBoundingClientRect().height,
+            0,
+          ),
       }),
       /*
         A plugin's read preview, on the same condition as its suggestions and

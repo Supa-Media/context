@@ -1,7 +1,7 @@
 /**
  * Tex in a note's comments (`docs/decisions/texting-assistant/...`, D1 section 3): a run the person asks from a
- * highlight or with ⌘L, answered by Tex as the person, with their own access, and never written anywhere but the
- * note's run log. Context's side: who may ask, the note read as them, and the run asked of Tex's own Worker
+ * highlight or with ⌘L, answered by Tex as the person, with their own access. Context's side: who
+ * may ask, the note read as them, and the run asked of Tex's own Worker
  * (`docs/decisions/texting-assistant/tex-service.md`, "Tex in a note and in mail").
  *
  *  - `POST /tex/note-run` → a streamed `application/x-ndjson` answer: `{type:"step", id, label, state, ms?, source?}` as
@@ -17,7 +17,9 @@
  * Who may: only the console's own client (`context_console`) for the owner of a personal workspace, as
  * `appChatDoor.js` checks it. The workspace named in the body is one the person is a live member of (`session.workspaces`,
  * the control plane's set), or refused; the note is read through the person's own dispatch, so every refusal the tools
- * give is the one this answers. The run never writes the note or the person's 1:1 chat.
+ * give is the one this answers. The run never writes the person's 1:1 chat. It writes notes and acts as Tex in
+ * chat does (Dev2, 2026-12-30), through the person's own tools and only as part of the turn opened here for this ask
+ * (`tools/noteRunTurn.js`); its edit at the highlighted words still goes back to the app, which writes it.
  *
  * The run itself is Tex's, in Tex's Worker, over the `TEXTING` binding (`TexRoutines.noteRun`,
  * Tex's `gateway/agent/noteRunWorker.js`): handed the person's own grant token, the one this request came with,
@@ -30,6 +32,7 @@
  */
 
 import { callToolForSession } from "../tools/session.js";
+import { openNoteRunTurn } from "../tools/noteRunTurn.js";
 import { personalNameFor } from "../../../../packages/shared/src/texContract/identity.cjs";
 import { newLedger } from "../../../../packages/shared/src/texContract/egressLedger.cjs";
 import { logKeyOf, parseRunBody, readNoteAs, targetOf } from "../../../../packages/shared/src/texContract/noteRunFacts.cjs";
@@ -71,9 +74,14 @@ export function readsAs(store, session) {
   return (name, args) => callToolForSession({ name, arguments: args }, store, own);
 }
 
-/** Tex's Worker over the gateway's `TEXTING` binding, when it has the run methods; null without it. */
+/**
+ * Tex's Worker over the gateway's `TEXTING` binding, when it has the run methods; null without it. Only staging binds
+ * `NOTE_RUNS`, and then it is the one asked: a run calls back into the gateway that started it, and staging's `TEXTING`
+ * is bound to production's gateway, which refuses staging's grants (`wrangler.toml`, env staging).
+ */
 export function texWorker(env, method) {
-  return typeof env?.TEXTING?.[method] === "function" && typeof env.TEXTING.runWired === "function" ? env.TEXTING : null;
+  const worker = env?.NOTE_RUNS ?? env?.TEXTING;
+  return typeof worker?.[method] === "function" && typeof worker.runWired === "function" ? worker : null;
 }
 
 /** Whether Tex's config has `run` ("note" or "mail") on, as Tex's Worker answers it; false without the Worker. */
@@ -146,6 +154,10 @@ async function serveRun(request, store, session, env, deps) {
   const noteReadMs = Date.now() - readStarted;
   if (note === null) return refuse(404, NOT_READABLE_MESSAGE);
 
+  // The turn the run's writes are part of, opened here with the person's own ask (`tools/noteRunTurn.js`). Without one
+  // (it could not be kept) the run only reads.
+  const turn = await openNoteRunTurn(store, session, parsed.ask, { path: parsed.path, note: note.note });
+
   const lines = await wired.texting.noteRun({
     grantToken,
     session: sessionFacts(session),
@@ -162,6 +174,7 @@ async function serveRun(request, store, session, env, deps) {
     pending: parsed.pending,
     thread: parsed.thread,
     cell: parsed.cell,
+    ...(turn === null ? {} : { turn }),
   });
   return new Response(lines, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
 }

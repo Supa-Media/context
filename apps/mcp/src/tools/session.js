@@ -1,3 +1,4 @@
+import { appTool } from "../apps/tools.js";
 /**
  * `callToolForSession` — the one path from a client's tool call to a tool: cross-context routing,
  * the per-call scope refusals, argument validation, and then `callTool`. Read off THIS FILE by
@@ -21,7 +22,7 @@ import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
-import { closePlanningAfterTool } from "../projects/planningClose.js";
+import { afterToolSave } from "../apps/editHooks.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { inWordsOf, translateV2Params } from "./v2/translate.js";
 import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
@@ -59,6 +60,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
+import { noteRunHolds } from "./noteRunHolds.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
@@ -74,6 +76,7 @@ import { wordsOfTurn } from "../../../../packages/shared/src/texContract/turnWor
 import { actsOnOwnAccount } from "../../../../packages/shared/src/texContract/groupSession.cjs";
 import { wideningOf } from "../privacy/widening.js";
 import { judgeSubject } from "../privacy/judgeSubject.js";
+import { openingAsk } from "../privacy/openingAsk.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { recordChange } from "../activity/record.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
@@ -147,18 +150,21 @@ async function answeringNoteCap(run) {
  * what is stored and what is replayed, so an approved call routes exactly as
  * the asked one did.
  */
-async function egressGate(suppliedName, supplied, args, { store, session, target, targetStore, into, personSaid }) {
+async function egressGate(suppliedName, supplied, args, { store, session, target, targetStore, into, personSaid, opening }) {
   // Read by the name it is dispatched under (`archive_chat` is `save_context`);
   // stored and replayed as supplied, so a released call routes as asked.
   const name = canonicalToolName(suppliedName);
   // An email or a calendar change always waits for a yes to its exact copy.
   if (Object.hasOwn(HELD_GATES, name)) return await HELD_GATES[name](supplied, { store, session, target });
+  // A run in a note's comments leaves nothing on the app's own connection (`noteRunHolds.js`).
+  const heldNoteRun = noteRunHolds(session, name, args);
+  if (heldNoteRun !== null) return toolError(heldNoteRun);
   // A job on a person's computer never shares or starts a routine, whatever words it passes (`machineRun.js`).
   const widens = () => callWidening(name, args, { target, targetStore, into });
   const heldRun = await machineRunHolds(session, name, args, widens);
   if (heldRun !== null) return toolError(heldRun);
   if (typeof session.sharingJudge === "function" && session.egress?.approved !== true) {
-    const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid });
+    const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid, opening });
     if (refused) return refused;
   }
   if (session.egress?.approved === true) return null;
@@ -256,8 +262,25 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
  * Nor is publishing a website that is already on (`sitePublishOnly`, Dev,
  * 2026-12-11): an owner or editor releasing the site the owner turned on.
  */
-async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
-  const widening = await callWidening(name, args, { target, targetStore, into });
+async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid, opening }) {
+  // The exact-note overrides are the owner's alone, so a team-tier caller is
+  // measured without them, as `scope_info` shows that tier the folder rules.
+  const privacy = async () => {
+    const held = await loadPrivacyState(targetStore);
+    return { rules: held.rules, overrides: target.scope === "private" ? held.overrides : new PrivacyOverrides() };
+  };
+  let widening = await callWidening(name, args, { target, targetStore, into, privacy });
+  // A move where somebody new could open it: asked once for a list, while the list is checked (`moveItems.js`).
+  let opens = null;
+  if (opening === "check" || (opening !== "asked" && args?.dry_run !== true)) {
+    try {
+      opens = await openingAsk(name, args, { privacy, scope: target.scope, whoOpens: targetStore?.whoOpens, group: groupTurn(session, session.labSandbox ?? null) });
+    } catch {
+      return toolError("Not done: Context couldn't check who would be able to open this there. Nothing was changed; try again in a moment.");
+    }
+  }
+  if (opens?.refused !== undefined) return toolError(opens.refused);
+  if (opens !== null) widening = widening === null || widening.elsewhereOnly === true ? { audience: "team", summary: opens.action } : { ...widening, summary: `${widening.summary}, and ${opens.action}`, folderDefaultOnly: false };
   if (widening === null || widening.elsewhereOnly === true) return null;
   // A note made team-visible in a folder that already reads team matches the
   // folder: no judge (the owner, 2026-11-09), and the publish flag the tool
@@ -284,12 +307,24 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
     workspace: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : undefined,
     subject: await judgeSubject(targetStore, args),
     ...(widening.savedKey === true ? { savedKey: true } : {}),
+    ...(opens === null ? {} : { opening: typeof turn?.note === "string" && turn.note !== "" ? "routine" : "person" }),
   });
   if (verdict.allow === true) {
     // Their yes, found in their words, is what the tools' own publish flag asks for.
     if (widening.publishes === true && advertisesTeamConfirmation(name)) args.confirm_team_publish = true;
     await recordChange(store, "judge_allow", session.scope, [], { tool: suppliedName, summary: widening.summary });
     return null;
+  }
+  // The people by name go to the asking model alone, which tells the person.
+  if (opens !== null) {
+    const ask =
+      own !== null
+        ? "Say that sentence to the person and ask whether to go ahead; if they say yes, call it again then."
+        : "Say that sentence to the person and ask whether to go ahead. When they say yes, call again with the same arguments and " +
+          "person_said set to your question and their words exactly as they wrote them.";
+    // In a group chat somebody else's yes is not theirs.
+    const whose = groupTurn(session, session.labSandbox ?? null) ? " Ask the person who asked for this, by name: only their yes counts, not anybody else's in the chat." : "";
+    return { ...toolError(`Not done: this would ${opens.tells} ${ask}${whose}`), asksPerson: true };
   }
   const why = verdict.reason ? ` (${verdict.reason.replace(/\.$/, "")})` : "";
   return toolError(
@@ -303,17 +338,17 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
 }
 
 /** What this call would widen in the workspace it was routed to (`privacy/widening.js`), or null. */
-function callWidening(name, args, { target, targetStore, into }) {
+function callWidening(name, args, { target, targetStore, into, privacy }) {
   const writes = typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
   return wideningOf(name, args, {
     into,
     writes,
     // The exact-note overrides are the owner's alone, so a team-tier caller is
     // measured without them, as `scope_info` shows that tier the folder rules.
-    privacy: async () => {
-      const privacy = await loadPrivacyState(targetStore);
-      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
-    },
+    privacy: privacy ?? (async () => {
+      const held = await loadPrivacyState(targetStore);
+      return { rules: held.rules, overrides: target.scope === "private" ? held.overrides : new PrivacyOverrides() };
+    }),
   });
 }
 
@@ -346,6 +381,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
+  if (params?.name === "tex_threads") return (await import("./texThreads.js")).texThreadsAction(store, params.arguments, session);
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments, session);
   if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
   if (params?.name === "tex_group_read") return (await import("./texGroupRead.js")).texGroupReadAction(params.arguments, session, door);
@@ -429,11 +465,13 @@ export async function callToolForSession(params, store, session, options = {}) {
     const { context, mailbox, person_said: personSaid, ...moving } = call.arguments ?? {};
     const addressing = Object.fromEntries(Object.entries({ context, mailbox, person_said: personSaid }).filter(([, value]) => value !== undefined));
     // Only this fan-out may ask for its folders in one transaction (`FOLDER_BATCH_TOOL`); a client naming it is refused.
+    // Who each item would newly open to is asked while the list is checked, before anything moves, and not again.
     const run = (tool, args) =>
       callToolForSession({ name: tool, arguments: { ...args, ...addressing } }, store, session, {
         appLinks: options.appLinks,
         legacy: true,
         movedItem: true,
+        ...(moving.moves === undefined || moving.dry_run === true ? {} : { opening: args.dry_run === true ? "check" : "asked" }),
         ...(tool === FOLDER_BATCH_TOOL ? { folderBatch: true } : {}),
       });
     return inWordsOf(v2, await moveItems(moving, run));
@@ -639,7 +677,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
           (callTool)(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
         )
       );
-      reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
+      reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);
       return placeAnswerEtags(result, workspaceNameOf(sourceTarget.session));
     }
     // This path never reaches the gate below, so a job's move to another workspace is held here.
@@ -656,8 +694,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
         crossArgs.expected_source_etag
       )
     );
-    reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
-    reportToolUsage(store, params?.name, destinationTarget.session.workspaceId);
+    reportToolUsage(store, params?.name, sourceTarget.session.workspaceId, routed.events);
+    reportToolUsage(store, params?.name, destinationTarget.session.workspaceId, routed.events);
     // A refusal is about the source (its current version); a move done names where the note is now.
     return placeAnswerEtags(result, workspaceNameOf((result?.isError ? sourceTarget : destinationTarget).session));
   }
@@ -740,9 +778,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     workspace whose owner turned forms off is refused with that owner's setting
     and not with the caller's.
   */
-  if (pluginForTool(params?.name)) {
+  const switchName = appTool(params?.name, args)?.name ?? params?.name;
+  if (pluginForTool(switchName)) {
     const off = await disabledToolNames(targetStore);
-    if (off.has(params?.name)) return toolError(disabledToolRefusal(params?.name));
+    if (off.has(switchName)) return toolError(disabledToolRefusal(switchName));
   }
 
   // A note's version names its workspace and note: one from anywhere else is refused, never rerouted (`etagPlace.js`).
@@ -762,6 +801,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       targetStore,
       into: target.workspaceId === session.workspaceId ? null : `@${target.workspaceSlug}`,
       personSaid,
+      opening: options.opening,
     });
     if (held) return held;
   }
@@ -797,8 +837,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
-  // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
-  await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
+  await afterToolSave(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken
@@ -816,7 +855,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would
   // quietly make one tenant's figures include another's work.
-  reportToolUsage(store, params?.name, target.workspaceId);
+  reportToolUsage(store, params?.name, target.workspaceId, routed.events);
   // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
   if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });

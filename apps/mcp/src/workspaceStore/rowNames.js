@@ -86,6 +86,17 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       return held;
     },
 
+    /** The row-token names from `rules` that apply to `member` (`judgedReader` keeps these and drops the rest). */
+    tokens(member, rules) {
+      if (rules === null || rules === undefined) return [];
+      const tokens = new Set();
+      for (const entry of [...(rules.folders ?? []), ...(rules.notes ?? [])]) {
+        if (ROW_NAME.test(entry.visibility)) tokens.add(entry.visibility);
+      }
+      if (tokens.size === 0) return [];
+      return [...this.names(member, [...tokens])];
+    },
+
     /** The member rules held, as they apply to `member`. */
     rules(member, rules) {
       if (rules === null) return rules;

@@ -665,3 +665,21 @@ and a fake file system. That a locked iPhone now records for the length of a
 meeting is the claim this change is *for*, and it cannot be made by this suite —
 it needs a native build and a phone with its screen off. Until somebody has run
 that, the honest statement is that the call iOS refuses is no longer made.
+
+### A Mac can offer notes before the person opens Context (Dec 29, 2026)
+
+The floating control uses the same meeting as the console. A call hint never
+starts a recorder. On a new Mac installation, Watch for meetings checks for
+two-way call audio in supported apps on macOS 14.2 or later. It does not open
+an input or request Automation. Existing stored choices survive upgrades,
+including an older saved false that cannot be distinguished from a refusal.
+The menu bar switch turns off call detection. Calendar reminders keep their
+own timing preference. The Mac carries the chosen calendar event through wake
+so a sleeping console never has to guess which call the person pressed.
+
+Pressing Enter in Ask Tex sends the question to the person's own Tex chat
+with a text attachment containing the current transcript, including a marked
+interim line when available. The attachment stays in that conversation.
+The compact view shows only recent text. Sending that excerpt alone would
+lose the beginning of the call. The meetingOverlay test checks long speech
+and rejects controls from another meeting. The settings tests cover opting out.

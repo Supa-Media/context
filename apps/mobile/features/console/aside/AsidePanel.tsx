@@ -5,6 +5,7 @@ import type { ApprovalsView } from "../../approvals/useApprovals";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
+import type { ResumeHere } from "./MeetingLists";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import { ComputersTab, type ComputersTarget } from "../computers/ComputersTab";
@@ -129,7 +130,7 @@ export function AsidePanel({
   /** Start a meeting, from the top of the Meetings list. `null` hides the button. */
   onNewMeeting?: (() => void) | null;
   /** Carry on a meeting that just stopped, from the top of the Meetings list. `null` hides the row. */
-  resume?: { detail: string; onResume: () => void } | null;
+  resume?: ResumeHere | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
@@ -229,8 +230,8 @@ export function AsidePanel({
       </View>
     ) : null;
 
-  const live = useMeetingsSnapshot().live;
-  const meetingLive = live !== null;
+  const { live, typedOnly } = useMeetingsSnapshot();
+  const meetingLive = live !== null && !typedOnly;
   const setFolded = frame.setAsideFolded;
 
   /*

@@ -16,6 +16,10 @@ on:
     branches: [main]
     paths:
       - "apps/desktop-tauri/**"
+      - "packages/recordings/desktop/**"
+      - "packages/recordings/mac/**"
+      - "packages/recordings/ios/MeetingSpeech.swift"
+      - "packages/recordings/ios/DraftSpeech.swift"
       - "apps/desktop/src/core/shell/bridge.ts"
       - "packages/desktop-bridge/**"
       - ".github/workflows/desktop-tauri.yml"
@@ -45,6 +49,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Compile the local Parakeet engine
+        if: runner.os == 'macOS'
+        run: |
+          library="$(bash ../../packages/recordings/mac/build.sh)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 ../../packages/recordings/mac/check-model.py "$library"
+          fi
+
       - name: Install the system webview
         if: runner.os == 'Linux'
         run: |
@@ -67,6 +79,9 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+      - name: Test standalone recording drivers and encrypted recovery
+        run: cargo test --locked --manifest-path ../../packages/recordings/desktop/Cargo.toml --target-dir target
 
       - name: Build
         run: cargo build --release --locked

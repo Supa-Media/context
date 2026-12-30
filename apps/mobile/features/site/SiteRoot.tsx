@@ -7,6 +7,7 @@ import { useThemedStyles, type Colors } from "../design/theme";
 import { ShareScreen } from "../share/ShareScreen";
 import { PLATFORM_ORIGIN, siteRoutePathFrom } from "./host";
 import { WebsitePage } from "./website/WebsitePage";
+import { pageFavicon } from "./siteFavicon";
 import { useSiteFavicon } from "./useSiteFavicon";
 import { useSitePrefetch, useWebsiteAddress } from "./useWebsiteAddress";
 
@@ -88,6 +89,7 @@ export function SiteRoot({ hostname }: { hostname: string }) {
     binding === undefined || binding === null || view?.kind === "legacy_short_link"
       ? null
       : binding.handle,
+    pageFavicon(view),
   );
 
   if (binding === undefined) return <View style={styles.ground} />;

@@ -353,3 +353,35 @@ test("an agent may start this source, never one of Context's own usage", { skip 
   await w.alice.object.store.objects.put(`notes/${ids.about}.md`, "---\nsource: usage\n---\n");
   assert.equal((await ask()).isError, true);
 });
+
+test("the hourly cache sheet counts closed hours once across projects, with writes as new input", { skip }, async () => {
+  const { w } = await sheetWorld();
+  const { object, bucket } = w.alice;
+  const sql = durableSqlite().sql;
+  const real = object.store.sql;
+  object.store.sql = new Proxy(real, { get: (target, name) => name === "exec" ? (text, ...values) => {
+    if (text.includes("ws_project_use ")) throw new Error("daily storage unavailable");
+    const hourly = text.includes("ws_project_use_hours") || values.includes("ws_project_use_hours");
+    return (hourly ? sql : target).exec(text, ...values);
+  } : target[name] });
+  const id = noteId(53);
+  const key = "files/" + id + ".csv";
+  object.store.rows.put([{ id: "f-cache", path: "data/bots/cache-hours.csv", kind: "file", at: 5, storageKey: key, noteId: id, etag: "e-c" }]);
+  await bucket.put(key, "hour:date,new_tokens:number,cached_tokens:number\n");
+  const hour = Math.floor(w.clock.now / 3600000) * 3600000;
+  const add = (at, part) => addUse(sql, { projects: ["A-1", "A-2"], part, fresh: 10, cacheWrite: 5, cacheRead: 85, output: 7 }, 100, at);
+  // An empty workspace has no hours yet. Reading never needs the daily project table.
+  const first = await arm(w, w.alice, "data/bots/about.md");
+  assert.equal(first.body.last?.outcome, "ok");
+  w.clock.now += 2 * MINUTE;
+  add(hour - 1, "helper");
+  add(hour - 2, "turn");
+  add(hour, "turn");
+  const read = async () => parseSheet(await (await bucket.get(key)).text()).rows.map((row) => ({ ...row }));
+  const prev = { hour: new Date(hour - 3600000).toISOString(), new_tokens: "30", cached_tokens: "170" };
+  assert.equal((await arm(w, w.alice, "data/bots/about.md")).body.last?.outcome, "ok");
+  assert.deepEqual(await read(), [prev]);
+  w.clock.now += 3600000;
+  await dataObject(w, w.alice.pwid).instance.alarm();
+  assert.deepEqual(await read(), [prev, { hour: new Date(hour).toISOString(), new_tokens: "15", cached_tokens: "85" }]);
+});

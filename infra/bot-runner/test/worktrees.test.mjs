@@ -275,10 +275,16 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
   assert.equal(seen.cwd, join(realpathSync(work), WORKTREE_DIR, "wt-1", "context"));
   assert.equal(seen.wt, join(work, WORKTREE_DIR, "wt-1"));
   assert.match(seen.input, /Use the runner's worktree at \$HELPER_WORKTREE/);
-  assert.match(seen.input, /do not change HEAD/);
-  assert.match(seen.input, /use \/tmp for scratch files/);
+  for (const prompt of [seen.input, JSON.parse(seen.agents).helper.prompt]) {
+    assert.match(prompt, /Never switch, rename or detach/);
+    assert.ok(prompt.includes('git push origin "HEAD:refs/heads/$branch"'));
+    assert.ok(prompt.includes('gh pr create --draft --head "$branch"'));
+    assert.ok(prompt.includes("git clone --no-local"));
+    assert.ok(prompt.includes('git -C "$qa" fetch --update-shallow --no-tags origin "$sha"'));
+  }
+  assert.match(seen.input, /use \/tmp for scratch files/i);
   assert.match(JSON.parse(seen.agents).helper.prompt, /Use the runner's worktree at \$HELPER_WORKTREE/);
-  assert.match(JSON.parse(seen.agents).helper.prompt, /use \/tmp for scratch files/);
+  assert.match(JSON.parse(seen.agents).helper.prompt, /use \/tmp for scratch files/i);
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "worktree removed when the helper ends");
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1/);
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
@@ -411,11 +417,11 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   const off = promptOf({ botName: "B", bot: "b", cardPath: "c.md", unified: true, helperWorktrees: false });
   assert.match(on, /\$HELPER_WORKTREE/);
   assert.doesNotMatch(on, /`git worktree add`/);
-  assert.match(on, /do not checkout, switch or detach another branch or commit/);
-  assert.match(on, /use \/tmp for scratch files/);
+  assert.match(on, /Never switch, rename or detach/);
+  assert.match(on, /use \/tmp for scratch files/i);
   assert.match(off, /`git worktree add`/);
   assert.doesNotMatch(off, /\$HELPER_WORKTREE/);
-  assert.doesNotMatch(off, /use \/tmp for scratch files/);
+  assert.doesNotMatch(off, /use \/tmp for scratch files/i);
   const agentsOff = JSON.parse(helperAgentsOf("B", true, "c.md", true, false)).helper.prompt;
   assert.match(agentsOff, /Make your own git worktree/);
   assert.doesNotMatch(agentsOff, /\$HELPER_WORKTREE/);
@@ -423,7 +429,7 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   assert.match(JSON.parse(agentsOn).helper.prompt, /\$HELPER_WORKTREE/);
   const own = JSON.parse(ownWorktreeAgents(agentsOn)).helper.prompt;
   assert.match(own, /Make your own git worktree/);
-  assert.doesNotMatch(own, /\$HELPER_WORKTREE/);
+  assert.doesNotMatch(own, /\$HELPER_WORKTREE|HEAD:refs\/heads|git clone --no-local/);
   assert.match(own, /git worktree add/);
   assert.equal(WORKTREES_RUNNER.includes("$HELPER_WORKTREE"), true);
   assert.equal(WORKTREES_RUNNER.includes("/tmp for scratch files"), true);

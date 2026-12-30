@@ -1,8 +1,7 @@
-//! What the app, the tray and the page may ask of meetings.
-//!
-//! A port of `main/meetings.ts`, `main/consoleCapture.ts` and
-//! `core/detection/loop.ts`. Every call here can block on a dialog, a device or
-//! the network, so none of them belongs on the main thread.
+//! Meeting controls for the app, tray and page. Keep these calls off the main
+//! thread because they can wait on a dialog, audio device or network.
+
+mod console;
 
 use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::thread;
@@ -10,7 +9,6 @@ use std::time::Duration;
 
 use context_desktop_bridge::calendar::Meeting;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::collect::{collect, Collectors};
 use crate::consent::{
@@ -19,7 +17,7 @@ use crate::consent::{
 };
 use crate::controller::{Begin, BeginError, Controller, Deps, SessionView};
 use crate::detect::{detect, next_state, DetectionResult, DetectorState};
-use crate::gateway::{Gateway, MeetingQueue, WriteKind};
+use crate::gateway::{Gateway, MeetingQueue};
 use crate::notices;
 use crate::protocol::{
     is_meeting_id, now_ms, Attendee, Channel, MeetingSource, MeetingState, POLL_MS,
@@ -215,7 +213,15 @@ impl Service {
         self.controller.view()
     }
 
-    /// True while an update or a restart would cost somebody a meeting.
+    pub(crate) fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<serde_json::Value, String> {
+        self.controller.recording_queue(id, action, chunk)
+    }
+
     pub fn recording(&self) -> bool {
         self.controller.recording()
     }
@@ -384,14 +390,14 @@ impl Service {
 
     // --- Starting --------------------------------------------------------
 
-    fn plan(&self) -> Plan {
-        if !self.gateway.connected() {
+    fn plan(&self, local: bool) -> Plan {
+        if !local && !self.gateway.connected() {
             return Plan {
                 channels: vec![],
                 notice: Some(notices::NOT_CONNECTED),
             };
         }
-        if (self.host.settings)().transcription != "cloud" {
+        if !local && (self.host.settings)().transcription != "cloud" {
             return Plan {
                 channels: vec![],
                 notice: Some(notices::ON_DEVICE_UNAVAILABLE),
@@ -421,6 +427,11 @@ impl Service {
         if !settings.capture_enabled {
             return Err(notices::CAPTURE_DISABLED);
         }
+        self.check_blocklist()
+    }
+
+    pub(crate) fn check_blocklist(&self) -> Result<(), &'static str> {
+        let settings = (self.host.settings)();
         let watching = self.watching.lock().unwrap();
         let blocked = watching
             .detector
@@ -440,8 +451,10 @@ impl Service {
         session_from_page: Option<String>,
         subject: Subject,
         plan: Plan,
+        local: bool,
     ) -> Result<Vec<Channel>, BeginError> {
         self.controller.begin(Begin {
+            local,
             queue_writes: session_from_page.is_none(),
             id: session_from_page,
             title: subject.title.unwrap_or_else(|| "Untitled meeting".into()),
@@ -457,8 +470,10 @@ impl Service {
     /// to the log.
     fn why(error: BeginError) -> &'static str {
         match error {
+            BeginError::JournalUnavailable => notices::JOURNAL_UNAVAILABLE,
             BeginError::MicrophoneRefused => notices::MICROPHONE_PERMISSION,
             BeginError::AlreadyRecording => notices::ALREADY_RECORDING,
+            BeginError::NotConnected => notices::NOT_CONNECTED,
             BeginError::NotConsented => notices::CAPTURE_FAILED,
             BeginError::Input(error) => {
                 log::error!("[capture] could not open an input: {error}");
@@ -469,11 +484,16 @@ impl Service {
 
     /// Start a meeting this app files itself.
     fn begin_here(&self, episode: String, subject: Subject) -> Result<(), &'static str> {
-        let plan = self.plan();
+        if self.gateway.owner().is_none() {
+            return Err(notices::NOT_CONNECTED);
+        }
+        let local =
+            context_recordings::local::available() && context_recordings::local::authorize();
+        let plan = self.plan(local);
         if plan.channels.is_empty() {
             return Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN));
         }
-        let started = self.begin(episode, None, subject, plan);
+        let started = self.begin(episode, None, subject, plan, local);
         (self.events)(Event::Changed);
         started.map(drop).map_err(Self::why)
     }
@@ -505,14 +525,36 @@ impl Service {
         mic: bool,
         system_audio: bool,
     ) -> Result<Started, &'static str> {
+        self.start_with_engine(session_id, mic, system_audio, false, false)
+    }
+
+    pub(crate) fn start_with_engine(
+        &self,
+        session_id: &str,
+        mic: bool,
+        system_audio: bool,
+        local: bool,
+        receipts: bool,
+    ) -> Result<Started, &'static str> {
         if self.recording() {
             return Err(notices::ALREADY_RECORDING);
         }
-        if !is_meeting_id(session_id) {
+        if !(is_meeting_id(session_id)
+            || local && context_desktop_bridge::types::is_recording_id(session_id))
+        {
             return Err(notices::NOT_TAKEN);
         }
-        self.allowed()?;
-        let mut plan = self.plan();
+        if local {
+            self.check_blocklist()?;
+        } else {
+            self.allowed()?;
+        }
+        if local && !context_recordings::local::authorize() {
+            return Err(
+                "Allow Speech Recognition for Context in System Settings, then press Record again.",
+            );
+        }
+        let mut plan = self.plan(local);
         plan.channels.retain(|channel| match channel {
             Channel::Mic => mic,
             Channel::System => system_audio,
@@ -531,15 +573,18 @@ impl Service {
             attendees: vec![],
         };
         let opened = self
-            .begin(episode, Some(session_id.to_owned()), subject, plan)
+            .begin(episode, Some(session_id.to_owned()), subject, plan, local)
             .map_err(Self::why)?;
+        if local && receipts {
+            self.controller.expect_receipts(session_id);
+        }
         let view = self.controller.view();
         Ok(Started {
             session_id: session_id.to_owned(),
             mic: opened.contains(&Channel::Mic),
             system_audio: opened.contains(&Channel::System),
             started_at_ms: view.as_ref().map_or_else(now_ms, |view| view.started_at_ms),
-            transcribes_at: "cloud",
+            transcribes_at: if local { "device" } else { "cloud" },
             notice: view.and_then(|view| view.notice),
         })
     }
@@ -552,58 +597,6 @@ impl Service {
 
     pub fn resume(&self) {
         self.controller.resume();
-    }
-
-    /// One write from the page. On disk before this answers; a finalize also
-    /// waits for the gateway, because its answer is where the note landed. One
-    /// whose audio is still here waits for that instead.
-    pub fn write_from_console(
-        &self,
-        session_id: &str,
-        kind: WriteKind,
-        body: Value,
-        context: Option<&str>,
-    ) -> Result<WriteAck, String> {
-        self.controller.address(session_id, context);
-        let audio_waiting = self.controller.audio_waiting(session_id);
-        if kind == WriteKind::Finalize && self.controller.hold_ending(session_id, &body, context) {
-            return Ok(WriteAck {
-                session_id: session_id.to_owned(),
-                queued: true,
-                note_path: None,
-                // At least one, or the page would take the meeting back.
-                audio_waiting: audio_waiting.max(1),
-                rejected: None,
-            });
-        }
-        let owner = self.controller.owner_of(session_id, kind, &body);
-        self.queue
-            .queue(session_id, kind, body, context, owner.as_ref())?;
-        match kind {
-            WriteKind::Finalize => self.queue.drain(),
-            WriteKind::Session => self.queue.request_drain(),
-            WriteKind::Segments | WriteKind::Notes => {}
-        }
-        let standing = self.queue.standing(session_id);
-        let rejected = standing.parked.map(|(code, message)| Rejected {
-            code,
-            message: if message.is_empty() {
-                notices::NOT_TAKEN.to_owned()
-            } else {
-                message
-            },
-        });
-        Ok(WriteAck {
-            session_id: session_id.to_owned(),
-            queued: rejected.is_none() && standing.waiting > 0,
-            note_path: if rejected.is_none() {
-                standing.note_path
-            } else {
-                None
-            },
-            audio_waiting,
-            rejected,
-        })
     }
 
     // --- Ending ----------------------------------------------------------

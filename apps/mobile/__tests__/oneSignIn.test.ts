@@ -392,20 +392,36 @@ describe("where it lands", () => {
     // Taken: said in the first run's words, and nothing is claimed.
     mockAnswers.set(AVAILABLE, { available: false, reason: "taken" });
     await view.type("one-sign-in-name-field", "@nora");
-    expect(view.text()).toContain("Somebody already has @nora");
+    expect(view.text()).toContain("@nora is taken. Try another.");
     await view.press("one-sign-in-name-submit");
     expect(mockMutations.filter((m) => m.name === "functions/workspaces:createWorkspace")).toEqual([]);
     // Free: the @ people type out of habit is dropped, and the personal workspace is made under the handle.
     mockAnswers.set(AVAILABLE, { available: true });
     await view.type("one-sign-in-name-field", "@nora-q");
-    expect(view.text()).toContain("@nora-q is free");
+    expect(view.text()).toContain("@nora-q is available");
     await view.press("one-sign-in-name-submit");
     expect(mockMutations.find((m) => m.name === "functions/workspaces:createWorkspace")?.args).toEqual({
       slug: "nora-q",
       displayName: "nora-q",
       kind: "personal",
     });
-    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/authorize?request_id=abc");
+    // The new workspace has nowhere to keep notes: the first run's storage step comes first, then the link.
+    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new&next=%2Fauthorize%3Frequest_id%3Dabc");
+  });
+
+  test("a new name goes through setup before Tex, even when the list shows the workspace first", async () => {
+    mockAnswers.set(SETTINGS, { on: true, google: false });
+    mockAnswers.set(WORKSPACES, []);
+    const view = mount(LoginGate);
+    await view.type("login-contact", "nora@example.com");
+    await view.press("login-submit");
+    mockAuthenticated = true;
+    await view.type("login-code", "123456");
+    expect(view.byId("one-sign-in-name")).not.toBeNull();
+    mockAnswers.set(WORKSPACES, HAS_HANDLE);
+    await act(async () => view.rerender());
+    expect((landAfterSignIn as jest.Mock).mock.calls).toHaveLength(1);
+    expect((landAfterSignIn as jest.Mock).mock.calls[0]![0]).toBe("/welcome?resume=new");
   });
 });
 

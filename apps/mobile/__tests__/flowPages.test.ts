@@ -77,8 +77,10 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     expect(BANNED.filter((pattern) => pattern.test(source)).map(String)).toEqual([]);
   });
 
+  // The username page alone stands on the sign-in's frame, as the number and code pages before it do (Dev2, 2026-12-30).
   test("and it is built on the shared frame or rows", () => {
-    const loose = SCREENS.filter((screen) => !/flow\/Flow(End)?"|SettingsRow"/.test(readFileSync(join(FEATURES, screen), "utf8")));
+    const shared = (screen: string) => (screen === "onboarding/steps/NameStep.tsx" ? /<OneSignInFrame\b/ : /flow\/Flow(End)?"|SettingsRow"/);
+    const loose = SCREENS.filter((screen) => !shared(screen).test(readFileSync(join(FEATURES, screen), "utf8")));
     expect(loose).toEqual([]);
   });
 
@@ -102,7 +104,7 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     recording. SABOTAGE: `<Dot tone="ok" />` in any other file fails.
   */
   test("no page marks a status with a coloured dot", () => {
-    const marks = ["console/aside/AsideStrip.tsx", "meetings/components/RecordingPill.tsx"];
+    const marks = ["console/aside/AsideStrip.tsx"];
     const all = (dir: string): string[] =>
       readdirSync(join(FEATURES, dir), { withFileTypes: true }).flatMap((entry) => {
         const at = dir === "" ? entry.name : `${dir}/${entry.name}`;

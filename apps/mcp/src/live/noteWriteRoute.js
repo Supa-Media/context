@@ -33,6 +33,7 @@ import { noteWriteTarget, replaceSelectedNote } from "../../../../packages/sdk/i
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
+import { isFiledRecording } from "../../../../packages/meetings/src/note.js";
 import { canSee, effectiveVisibility, isPlumbing, isTexKey, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { json } from "../http/responses.js";
@@ -51,10 +52,8 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
-import { stampProjectIdAfterSave } from "../projects/projectIds.js";
-import { closePlanningAfterAppSave } from "../projects/planningClose.js";
+import { afterAppSave } from "../apps/editHooks.js";
 import { callToolForSession } from "../tools/session.js";
-import { stampPositionNumberAfterSave } from "../projects/positionNumbering.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
@@ -222,6 +221,7 @@ export async function handleNoteWrite(request, store, session) {
     result = await replace(store, path, { expectedEtag, text });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    if (code === "WRITE_BUDGET_EXCEEDED") return json({ error: "write_budget_exceeded", code }, 429);
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
@@ -245,16 +245,14 @@ export async function handleNoteWrite(request, store, session) {
     await projectWrittenNoteAfterResponse(store, { path, content: result.text, version: result.etag, visibility });
   }
   await announceCommittedToPresence(store, path, result);
-  // A cell edits only the selected field. A later stamp could assign an ID,
-  // fill a deliberately cleared owner or even land after a move.
-  if (!asked.onlyCurrent) {
-    if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
-    // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
-    stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
-    stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  if (!asked.onlyCurrent && result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
+  if (!asked.onlyCurrent || result.text !== storedText) {
+    afterAppSave(store, session, {
+      path, committed: result, previous: storedText, callTool: callToolForSession,
+      mode: asked.onlyCurrent ? "selected" : "whole",
+      access: asked.onlyCurrent ? null : { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) },
+    });
   }
-  // Its planning step closes itself once its note has the facts and typing has paused (`projects/planningClose.js`).
-  if (result.text !== storedText) closePlanningAfterAppSave(store, session, path, result.text, callToolForSession);
   return written(path, result.etag, result.text);
 }
 
@@ -264,6 +262,8 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   const memo = await memoGate(store, { path, stored: null, next: text, who: memoWho(store) });
   if (memo) return refusedMemo(memo);
   const inherited = visibilityOf(path, rules);
+  if ((inherited !== "private" || effectiveVisibility(path, rules, overrides) !== "private") &&
+      isFiledRecording(path, text)) return notServed(store, "hidden");
   // A folder held back to a group, or a team reader creating where the folder is not open to them: the control
   // plane's save answers, as it always has, with the same refusal as a hidden note.
   if (inherited !== "private" && inherited !== "team") return notServed(store, "group_folder");
@@ -327,8 +327,9 @@ async function created(store, session, rules, overrides, path, text, put) {
   });
   await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   await announceWriteToPresence(store, { path, noteId: put.noteId, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
-  stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null, { scope: session.scope, rules, overrides, tier: visibility });
-  stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null, { workspaceSlug: session.workspaceSlug });
-  closePlanningAfterAppSave(store, session, path, text, callToolForSession);
+  afterAppSave(store, session, {
+    path, mode: "whole", committed: { text, etag: put.etag }, previous: null,
+    access: { scope: session.scope, rules, overrides, tier: visibility }, callTool: callToolForSession,
+  });
   return written(path, put.etag, text);
 }

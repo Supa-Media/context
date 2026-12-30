@@ -107,7 +107,7 @@ export async function toolSearchEmail(store, scope, rules, overrides, args) {
   const fallback = !answer?.ok || standIns.length > 0;
   const folders = [...new Set(standIns.map((mailbox) => mailbox.folder))];
   if (fallback && folders.length === 0) folders.push(...underInbox((await inboxFolders(store)).folders, MAIL_FOLDER));
-  const notes = fallback ? await notesHits(store, scope, rules, overrides, query, folders) : [];
+  const notes = fallback ? await notesHits(store, scope, rules, overrides, query, folders) : { hits: [], busy: false, error: null };
 
   const lines = [];
   if (answer?.ok && answer.results.length > 0) {
@@ -129,13 +129,14 @@ export async function toolSearchEmail(store, scope, rules, overrides, args) {
   }
   if (fallback) {
     if (lines.length > 0) lines.push("");
-    if (notes.length > 0) {
+    if (notes.busy) lines.push(`Some of their synced mail notes could not be searched: ${notes.error ?? "Search is catching up. Try again in a few seconds."}`);
+    if (notes.hits.length > 0) {
       lines.push("From their synced mail notes instead, which may miss mail (fetch the path; pass messages: true for the bodies):");
-      for (const hit of notes) {
+      for (const hit of notes.hits) {
         lines.push(`- ${hit.key}`);
         for (const snippet of (hit.snippets ?? []).slice(0, 2)) lines.push(`    ${oneLine(snippet)}`);
       }
-    } else {
+    } else if (!notes.busy) {
       lines.push("Nothing matched in their synced mail notes either.");
     }
   }
@@ -242,17 +243,24 @@ function namedMailboxes(list) {
 /** The synced mail notes under these folders, through the same search and privacy engine as any note. */
 async function notesHits(store, scope, rules, overrides, query, folders) {
   const words = notesQueryOf(query);
-  if (words === "") return [];
+  if (words === "") return { hits: [], busy: false, error: null };
   const hits = [];
+  let busy = false;
+  let error = null;
   for (const folder of folders) {
     try {
       const found = await searchOne(store, scope, rules, overrides, words, folder);
+      if (found?.busy === true) {
+        busy = true;
+        error = found.error ?? null;
+        continue;
+      }
       hits.push(...found.hits);
     } catch {
       // A search that cannot run leaves the rest to answer.
     }
   }
-  return hits.slice(0, NOTE_HITS);
+  return { hits: hits.slice(0, NOTE_HITS), busy, error };
 }
 
 export { parseEmailId };

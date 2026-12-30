@@ -22,6 +22,7 @@
  * one does.
  */
 
+import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { queryFolderFacts } from "./noteQuery.js";
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
@@ -32,9 +33,11 @@ import { indexableText } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
-import { folderJobsAnswer } from "./jobsAnswer.js";
+import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
+import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { projectWork, ProjectLimit } from "./projectWork.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -61,6 +64,9 @@ const PATH_LENGTH = 4096;
 // Bound synchronous parsing on the write path. For larger bodies, invalidate
 // both caches inside the transaction. The first interested read rebuilds them.
 const EAGER_BYTES = 1024 * 1024;
+// A long relative prefix can expand into every target. Limit the transient
+// JSON and UTF-8 copies used for hashing. Beyond this, compare the rows.
+const LINK_STAMP_CHARS = 256 * 1024;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_facts (
@@ -69,7 +75,8 @@ const SCHEMA = [
     props TEXT,
     sealed INTEGER NOT NULL DEFAULT 0,
     whole INTEGER NOT NULL DEFAULT 1,
-    place TEXT
+    place TEXT,
+    links_at TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS ws_links (key TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_facts_unlisted ON ws_facts (key) WHERE whole = 0`,
@@ -116,6 +123,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     sql.exec(`UPDATE ws_facts SET etag = '' WHERE props LIKE '%"type":"meeting"%'`);
   }
 
+  if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'links_at'")).length === 0) {
+    sql.exec("ALTER TABLE ws_facts ADD COLUMN links_at TEXT");
+  }
+
   /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
   function notes(where = "", ...binds) {
     const found = all(
@@ -141,18 +152,37 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   /** Facts a reader can trust for this note: read at its current text, and not cut short. */
   const parsed = (note) => local(note) && note.parsed === note.etag && !movedSince(note) && Number(note.whole) === 1;
 
-  /** Read one note's text and keep what it says. */
-  function read(note, saved) {
-    const found = saved === undefined ? objects.get(note.key, {}) : saved;
-    // Read repairs run outside a save transaction. If interrupted, a move
-    // back to the former path must not make half-replaced links look current.
-    // Move candidates also use whole=0 to include unparsed sources.
-    if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
-    sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
-    if (found === null || found.body === undefined) {
-      sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);
-      return;
+  // The ordered link projection has its own stamp on the facts row. A
+  // property edit usually changes none of it. Bind the stamp to the version
+  // and place too so an older writer updating just those fields invalidates it.
+  const oldLinks = (key, limit = -1) => all(sql.exec("SELECT rowid AS id, kind, target FROM ws_links WHERE key = ? LIMIT ?", key, limit));
+  function keepLinks(key, links, version, place, previous) {
+    if (!links.length) {
+      sql.exec("DELETE FROM ws_links WHERE key = ?", key);
+      return null;
     }
+    let stamp = null;
+    if (links.reduce((sum, [, target]) => sum + target.length, 0) <= LINK_STAMP_CHARS) {
+      const digest = etagHex(new TextEncoder().encode(JSON.stringify(links)));
+      stamp = version + ":" + (place ?? "") + ":" + digest;
+      const same = sql.exec(
+        "SELECT 1 FROM ws_facts WHERE key = ? AND etag != '' AND links_at = etag || ':' || coalesce(place, '') || ':' || ?",
+        key, digest,
+      );
+      if (all(same).length) return stamp;
+    }
+
+    // A cold stamp or a changed target costs at most one note's old rows.
+    // linkRowsOf emits each (kind, target) once. Keep common rows in place.
+    const pending = new Map(links.map(pair => [pair[0] + ":" + pair[1], pair]));
+    for (const row of previous ?? oldLinks(key)) {
+      if (!pending.delete(row.kind + ":" + row.target)) sql.exec("DELETE FROM ws_links WHERE rowid = ?", row.id);
+    }
+    for (const [kind, target] of pending.values()) sql.exec("INSERT INTO ws_links (key, kind, target) VALUES (?, ?, ?)", key, kind, target);
+    return stamp;
+  }
+
+  function derive(note, found) {
     const text = new TextDecoder().decode(found.body);
     const props = propsOf(text);
     // An encrypted note's links are inside its ciphertext: none kept, which is what a rewrite does with it too.
@@ -160,21 +190,64 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // A first save can precede its tree row. Cache the fields now, but leave
     // the shared etag stale until we can resolve links against the real path.
     const links = note.path ? linkRowsOf(note.path, plain) : [];
-    const place = note.path && holdsRelativeLink(plain) ? note.path : null;
     const json = props === null ? null : JSON.stringify(props);
     const whole = links.length <= LINK_ROWS && (json === null || json.length <= PROPS_BYTES);
-    for (const [kind, target] of links.slice(0, LINK_ROWS)) {
-      if (kind === "path" || kind === "name") sql.exec("INSERT INTO ws_links (key, kind, target) VALUES (?, ?, ?)", note.key, kind, target);
+    return { props, plain, links, json, whole };
+  }
+
+  // A preview uses the same completeness rules as a repair, without updating the cache.
+  const work = projectWork(sql, objects);
+  function preview(note) {
+    work.repair(note);
+    const found = objects.get(note.key, {});
+    if (!found?.body || found.etag !== note.etag) return null;
+    const { whole, props } = derive(note, found);
+    return whole ? props : null;
+  }
+
+  /** Read one note's text and keep what it says. */
+  function read(note, saved, repair) {
+    const projectRepair = saved === undefined && !repair ? work.repair(note) : null;
+    repair ??= projectRepair;
+    const found = saved === undefined ? objects.get(note.key, {}) : saved;
+    // Read repairs run outside a save transaction. If interrupted, a move
+    // back to the former path must not make half-replaced links look current.
+    // Move candidates also use whole=0 to include unparsed sources.
+    const markStale = () => {
+      if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
+    };
+    const previous = repair ? oldLinks(note.key, repair.left + 1) : undefined;
+    if (repair && (repair.left -= previous.length) < 0) {
+      if (projectRepair) throw new ProjectLimit("retry_query");
+      return;
     }
+    if (found === null || found.body === undefined) {
+      markStale();
+      sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
+      sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);
+      return;
+    }
+    const { props, plain, links, json, whole } = derive(note, found);
+    // Reserve the entire replacement before changing anything. The next
+    // query can restart at this note without observing a partial repair.
+    if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) {
+      if (projectRepair) throw new ProjectLimit("retry_query");
+      return;
+    }
+    markStale();
+    const place = note.path && holdsRelativeLink(plain) ? note.path : null;
+    const version = note.path ? found.etag : "";
+    const stamp = keepLinks(note.key, links.slice(0, LINK_ROWS), version, place, previous);
     sql.exec(
-      `INSERT INTO ws_facts (key, etag, props, sealed, whole, place) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole, place = excluded.place`,
+      `INSERT INTO ws_facts (key, etag, props, sealed, whole, place, links_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET etag = excluded.etag, props = excluded.props, sealed = excluded.sealed, whole = excluded.whole, place = excluded.place, links_at = excluded.links_at`,
       note.key,
-      note.path ? found.etag : "",
+      version,
       whole ? json : null,
       props === null ? 1 : 0,
       whole ? 1 : 0,
       place,
+      stamp,
     );
     note.place = place;
     note.parsed = found.etag;
@@ -224,11 +297,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     return catchUp(byPath) ? byPath : null;
   };
 
-  function jobsFor(folderSees) {
-    // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
-    const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
-    return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
-  }
+  const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // Each lifecycle sheet's steps at the version handed over, for the Projects List (`projectSheets.js`).
   const sheets = projectSheets({ sql });
@@ -237,13 +306,13 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
   // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = projectIndex({ sql, objects, read, unread, sheets, isProject });
+  const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work });
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
-  return {
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sheets,
-      uncached,
+  return work.guard({
+    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: { sheets },
+      uncached, repairLimit: 2 * LINK_ROWS,
     }),
     /** Called inside the body transaction, never from the private Tex store. */
     projectBody(key, saved) {
@@ -266,7 +335,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, index, sheets, table, root: projectsRoot }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
@@ -323,10 +392,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      * `{ask: "props", paths}`: each named note the reader may see, with its props (`propsOf` as JSON) at the
      * version they were read at; a sealed note's props are `null`; a note with no facts is absent.
      */
-    props({ paths, folderListing = false }, sees) {
+    props({ paths, folderListing = false, projectList = false }, sees) {
       let remaining = 4 * 1024 * 1024;
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
+      let bytes = PROJECT_BYTES;
+      function append(row) {
+        if (projectList && (bytes -= projectSize(row) + 1) < 0) throw new ProjectLimit();
+        props.push(row);
+      }
       for (const path of asked) {
         const note = notes("AND r.path = ?", path).get(path);
         // Judged before it is read, so a path the reader may not see is never read.
@@ -342,12 +416,12 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
           if (facts === undefined) continue;
           const json = facts === null ? null : JSON.stringify(facts);
           if (json !== null && (remaining -= new TextEncoder().encode(json).length) < 0) continue;
-          props.push({ path, ...(note.noteId && facts !== null ? { noteId: note.noteId } : {}), version: note.etag, sealed: facts === null, props: json });
+          append({ path, ...(note.noteId && facts !== null ? { noteId: note.noteId } : {}), version: note.etag, sealed: facts === null, props: json });
           continue;
         }
         const row = all(sql.exec("SELECT props, sealed FROM ws_facts WHERE key = ?", note.key))[0];
         if (!row) continue;
-        props.push({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
+        append({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });
       }
       return { served: true, props };
     },
@@ -443,14 +517,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      * (`jobsAnswer.js`, Convex's `gatewayFacts` `jobs` branch). `folderSees` is the reader's `folderVisibleAtScope`.
      */
     jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
-  };
+    folderSurvey: (_fields, _sees, folderSees) => folderSurvey(sql, folderSees),
+  });
 }
 
 /**
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

@@ -46,6 +46,7 @@ import { Text } from "./Text";
 export function Dialog({
   title,
   accessibleName,
+  describedBy,
   children,
   onClose,
   sheet,
@@ -65,6 +66,8 @@ export function Dialog({
   title: string;
   /** The card's name for a screen reader, when it is not the title itself. */
   accessibleName?: string;
+  /** The id of the words a screen reader hears after the name, for a dialog that is a question. */
+  describedBy?: string;
   children: ReactNode;
   onClose: () => void;
   /** Force the phone's card or the computer's. Omitted, an unanchored dialog follows the window. */
@@ -157,11 +160,13 @@ export function Dialog({
             onPhone && styles.phoneCard,
             placed !== null && [styles.anchored, placed],
             moving?.card,
+            describedBy !== undefined && styles.heard,
           ]}
           onPress={() => {}}
           accessibilityLabel={accessibleName ?? title}
           role={alert ? "alertdialog" : "dialog"}
           aria-modal
+          {...(describedBy === undefined ? {} : { "aria-describedby": describedBy, tabIndex: -1 as const })}
           testID={testID ?? (onPhone ? "dialog-sheet" : "dialog-card")}
         >
           <View style={styles.head} onLayout={tellRoom ? (event) => setHeadHeight(event.nativeEvent.layout.height) : undefined}>
@@ -292,7 +297,8 @@ export function placeAnchored(
 
 /**
  * Focus arriving on the scrim from outside the dialog goes to its first
- * field instead.
+ * field instead, or, in a dialog with words to hear and no field, to the card,
+ * so a screen reader starts with its name and those words.
  *
  * A dialog opened from a menu sheet opened while that sheet was closing: the
  * sheet gave focus back to the button that raised it, which took it from the
@@ -308,7 +314,7 @@ function intoFirstField(event: NativeSyntheticEvent<TargetedEvent>) {
   if (dom.target !== scrim) return;
   const from = dom.relatedTarget;
   if (from instanceof Node && scrim.contains(from)) return;
-  const field = scrim.querySelector<HTMLElement>("input, textarea");
+  const field = scrim.querySelector<HTMLElement>("input, textarea") ?? scrim.querySelector<HTMLElement>("[aria-describedby][aria-modal]");
   // After the trap's own walk, which goes on to the next thing it can focus once this one has let go.
   if (field !== null) setTimeout(() => field.focus(), 0);
 }
@@ -334,6 +340,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     paddingHorizontal: 24,
     boxShadow: shadows.popup,
   },
+  /** Holds focus so it is read out; the ring belongs to the buttons in it. */
+  heard: { outlineWidth: 0, outlineStyle: "none" as never },
   /** On a phone the card is the same card, in the middle, close to the window's sides. */
   phoneScrim: { padding: PHONE_AROUND.scrim },
   phoneCard: { maxWidth: 460, paddingTop: PHONE_AROUND.top, paddingBottom: PHONE_AROUND.bottom, paddingHorizontal: 20 },

@@ -44,6 +44,9 @@ export function openRouterChoice(value) {
   if (typeof model !== "string" || !MODEL.test(model) || !Array.isArray(hosts) || hosts.length === 0 || hosts.length > 8) return null;
   return hosts.every((host) => typeof host === "string" && HOST.test(host)) ? { model, hosts: [...hosts], private: value.private !== false } : null;
 }
+// On a computer the CLI addresses Anthropic's API locally. Its per-turn metadata precedes even the shared
+// instructions, breaking prefix reuse. For pinned Flash keep the same attribution as the CLI on a custom URL.
+const CLI_TURN = /^(x-anthropic-billing-header: cc_version=\d+\.\d+\.\d+\.[a-f0-9]{3}; cc_entrypoint=sdk-cli;) cch=[a-f0-9]{5}; cc_prompt_id=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}; cc_turn_origin=sdk; cc_prompt_index=\d+; cc_turn_index=\d+;$/;
 const PATHS = new Set(["/api/v1/messages", "/api/v1/messages/count_tokens"]);
 
 const refused = (status, type, message) => Response.json({ type: "error", error: { type, message } }, { status });
@@ -63,6 +66,8 @@ export async function openRouterRequest(request, url, headers, picked = true) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return refused(400, "invalid_request_error", "The request isn't JSON.");
   if (choice === true && body.model === "deepseek-v4-pro") return refused(400, "invalid_request_error", "Only DeepSeek Flash runs on an OpenRouter key.");
   const kept = Object.fromEntries(FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
+  const first = Array.isArray(kept.system) && kept.system[0];
+  if (choice === true && first?.type === "text" && typeof first.text === "string") first.text = first.text.replace(CLI_TURN, "$1");
   if (Array.isArray(body.messages)) kept.messages = body.messages.map((each) => (Array.isArray(each?.content) ? { ...each, content: withoutDocuments(each.content) } : each));
   if (Array.isArray(body.tools)) {
     kept.tools = body.tools.filter(isOwnTool);

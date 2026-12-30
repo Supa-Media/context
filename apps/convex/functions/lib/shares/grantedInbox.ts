@@ -66,6 +66,7 @@ export async function grantedItemsFor(
   userId: Id<"users">,
   shared: ReadonlySet<string>,
   asks?: TitleAsk[],
+  nodes?: Map<object, Id<"nodes">>,
 ): Promise<GrantedItem[]> {
   const grants = await outsiderGrantsFor(ctx, userId);
   const workspaces = new Map<Id<"workspaces">, { slug: string; displayName: string; kind: "personal" | "shared" } | null>();
@@ -99,7 +100,7 @@ export async function grantedItemsFor(
 
     // A grant already opens the note to its holder (`guestCanSee`), so its title may be told.
     if (grant.kind === "file") asks?.push({ workspaceId: grant.workspaceId, path: grant.path });
-    items.push({
+    const item: GrantedItem = {
       kind: "grant",
       workspaceId: grant.workspaceId,
       slug: workspace.slug,
@@ -113,7 +114,9 @@ export async function grantedItemsFor(
       sharedByName: sharer?.name ?? null,
       title: titleFromProps(grant.props) ?? fallbackTitle(grant.path, grant.kind),
       createdAt: grant.at,
-    });
+    };
+    items.push(item);
+    nodes?.set(item, grant.nodeId);
   }
   return items;
 }

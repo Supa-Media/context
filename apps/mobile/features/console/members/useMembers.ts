@@ -72,8 +72,10 @@ export function useMembers(options: {
   // (`useObjectAccess`); Convex is asked only for the topics it does not.
   const objectMembers = useObjectAccess<MemberSummary[]>("workspace", workspaceId, "members");
   const objectInvites = useObjectAccess<InvitationSummary[]>("workspace", workspaceId, "invites");
-  const membersServed = objectMembers.served;
-  const invitesServed = objectInvites.served;
+  // Let the workspace socket answer first. A refusal or a slow topic
+  // starts only its own fallback, and a late answer replaces it.
+  const membersFallback = !objectMembers.served && !objectMembers.pending;
+  const invitesFallback = !objectInvites.served && !objectInvites.pending;
 
   // An empty spec rather than a conditional hook: the selected context changes
   // as somebody clicks around the rail, and a hook that appears and disappears
@@ -85,7 +87,7 @@ export function useMembers(options: {
   // lapsed mid-session — unmounted the entire console rather than this card.
   // Here the error is a value, and `failure` below draws it.
   //
-  // `workspaceId` and the two served flags are the only dependencies (all
+  // `workspaceId` and the two fallback flags are the only dependencies (all
   // primitives), and the `api` references are reached for *inside* the memo:
   // `api` is a proxy that mints a new object on every property access, and one
   // in a dependency array makes the spec unstable, which makes `useSubscription`
@@ -96,17 +98,17 @@ export function useMembers(options: {
     const out: RequestForQueries = {};
     // Who owns it, as opposed to co-owning it: the object's members list does not say (`workspaces.ownership`).
     out.ownership = { query: api.functions.workspaces.ownership, args: { workspaceId } };
-    if (!membersServed) {
+    if (membersFallback) {
       out.members = { query: api.functions.workspaces.listMembers, args: { workspaceId } };
     }
-    if (!invitesServed) {
+    if (invitesFallback) {
       out.invitations = {
         query: api.functions.invitations.listInvitations,
         args: { workspaceId },
       };
     }
     return Object.keys(out).length === 0 ? EMPTY_QUERY_SPEC : out;
-  }, [workspaceId, membersServed, invitesServed]);
+  }, [workspaceId, membersFallback, invitesFallback]);
 
   const results = useQueries(spec);
   const rawMembers = objectMembers.served ? objectMembers.rows : results.members;

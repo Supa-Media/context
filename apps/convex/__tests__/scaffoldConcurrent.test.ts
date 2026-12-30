@@ -5,7 +5,8 @@
  * setup time. The files are independent, so they now go out a few at a time. The add-only guard is unchanged: a key
  * that is already there is skipped, never overwritten, and results still read in file order.
  *
- * Sabotage (checked): set `SCAFFOLD_CONCURRENCY` to 1 and the first case fails.
+ * Sabotage (checked): set `SCAFFOLD_CONCURRENCY` to 1 and the first case fails; drop the retry loop in
+ * `scaffoldContext` and the last two fail.
  */
 
 import { describe, expect, test } from "vitest";
@@ -63,10 +64,44 @@ describe("laying out a new workspace", () => {
     const put = store.put.bind(store);
     (store as { put: unknown }).put = (key: string, body: string) =>
       key === "areas/about.md" ? Promise.reject(new Error("refused")) : put(key, body);
-    const result = await scaffoldContext(store, { structureTemplate: "para" });
+    const result = await scaffoldContext(store, { structureTemplate: "para", retryMs: [1, 1] });
     expect(result.reason).toBe("partial");
     expect(result.missing).toEqual(["areas/about.md"]);
     expect(result.error).toBe("refused");
     expect(result.written).toContain("archive/about.md");
+  });
+
+  test("tries a refused write again, so one bad moment does not cost a folder (Dev2, 2026-12-30)", async () => {
+    const store = slowStore({});
+    const put = store.put.bind(store);
+    let refusals = 2;
+    const tried: string[] = [];
+    (store as { put: unknown }).put = (key: string, body: string) => {
+      tried.push(key);
+      return key === "archive/about.md" && refusals-- > 0 ? Promise.reject(new Error("refused")) : put(key, body);
+    };
+    const result = await scaffoldContext(store, { structureTemplate: "para", retryMs: [1, 1] });
+    expect(result.reason).toBe("created");
+    expect(result.missing).toEqual([]);
+    expect(result.error).toBeUndefined();
+    // Only the refused file is tried again.
+    expect(tried).toHaveLength(scaffoldFiles("para").length + 2);
+  });
+
+  test("a write that landed although its answer was lost is not written over", async () => {
+    const store = slowStore({});
+    const put = store.put.bind(store);
+    let lost = false;
+    (store as { put: unknown }).put = async (key: string, body: string) => {
+      const answer = await put(key, body);
+      if (key !== "archive/about.md" || lost) return answer;
+      lost = true;
+      store.raw.set(key, "edited meanwhile");
+      throw new Error("connection reset");
+    };
+    const result = await scaffoldContext(store, { structureTemplate: "para", retryMs: [1] });
+    expect(result.reason).toBe("created");
+    expect(result.skipped).toContain("archive/about.md");
+    expect(store.raw.get("archive/about.md")).toBe("edited meanwhile");
   });
 });

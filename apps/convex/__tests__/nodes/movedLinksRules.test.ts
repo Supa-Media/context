@@ -222,6 +222,43 @@ describe("a sealed note the log reached", () => {
   });
 });
 
+describe("a queued move against the log's start", () => {
+  const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
+  const answering = (logged: boolean | null | undefined) =>
+    ({
+      live: async ({ paths }: { paths: string[] }) => ({
+        served: true,
+        live: paths.map(() => false),
+        ...(logged === undefined ? {} : { logged: paths.map(() => logged) }),
+      }),
+    }) as unknown as LinksInObject;
+
+  test("a move the log held and emptied is not pre-log, even when the queue time reads before the start", async () => {
+    const pairs = pairsNow(PAIR, [], 500);
+    pairs.follow({ moved: [], base: 5, tip: 5, started: 1_000 });
+    expect([...(await pairs.beforeLog(answering(true)))]).toEqual([]);
+    expect([...pairs.renames()]).toEqual([["a/foo.md", "b/foo.md"]]);
+  });
+
+  test("a move the log never held is pre-log, even when the queue time reads after the start", async () => {
+    const pairs = pairsNow(PAIR, [], 5_000);
+    pairs.follow({ moved: [], base: 5, tip: 5, started: 1_000 });
+    expect([...(await pairs.beforeLog(answering(false)))]).toEqual([["a/foo.md", "b/foo.md"]]);
+    expect([...pairs.renames()]).toEqual([]);
+  });
+
+  test("an object that cannot say whether it held the move falls back to the queue time and start", async () => {
+    for (const said of [undefined, null] as const) {
+      for (const [queuedAt, started, pre] of [[500, 1_000, true], [1_500, 1_000, false], [5_000, undefined, false], [5_000, 0, false]] as const) {
+        const pairs = pairsNow(PAIR, [], queuedAt);
+        pairs.follow({ moved: [], base: 5, tip: 5, ...(started === undefined ? {} : { started }) });
+        expect([...(await pairs.beforeLog(answering(said)))], `${said} ${queuedAt} against ${started}`).toEqual(pre ? [["a/foo.md", "b/foo.md"]] : []);
+        expect([...pairs.renames()]).toEqual(pre ? [] : [["a/foo.md", "b/foo.md"]]);
+      }
+    }
+  });
+});
+
 describe("the save of a note's rewritten names", () => {
   const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
   const ROWS = [row(1, "a/foo.md", "b/foo.md")];

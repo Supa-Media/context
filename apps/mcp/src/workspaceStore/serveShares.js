@@ -7,14 +7,20 @@
  *   `lib/shares/entryNote.ts` `liveEntryOf`.
  * - `ws.share.list` `{path}` → `{served, row, own, inherited}`: the live row at `path` (`row: null` when none), its own
  *   grant record when that has a setting, else the nearest folder above it that has one. Mirrors `lib/nodes/shareList.ts`.
+ * - `ws.share.opening` `{action, items, owner}` → `{served, pairs, leaves}`: the settings a copy, move or archive would take
+ *   each item between (`../privacy/opening.js`), before anything is written. An archive names no `to`.
  *
  * Served only once the notes live here (home `object`); before that the control plane's own rows answer.
  */
 
+import { archiveDestination } from "../../../../packages/shared/src/archiveMirror.cjs";
+import { archiveRoot } from "../privacy/engine.js";
+import { openingLeaves, openingPairs } from "../privacy/opening.js";
 import { HOMES } from "./api.js";
+import { folderJobsAnswer } from "./jobsAnswer.js";
 import { WorkspaceRowRefused } from "./rows.js";
 
-export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list" });
+export const SHARE_OPS = Object.freeze({ ENTRY: "ws.share.entry", LIST: "ws.share.list", OPENING: "ws.share.opening" });
 
 const KINDS = new Set(["file", "folder"]);
 
@@ -65,9 +71,29 @@ function listAnswer(store, fields) {
   return answer;
 }
 
+const ACTIONS = new Set(["move", "copy", "archive"]);
+const MAX_ITEMS = 500;
+const text = (value) => typeof value === "string" && value !== "" && value.length <= 4096 && !value.includes("\0");
+
+function openingAnswer(store, { action, items, owner }) {
+  if (!ACTIONS.has(action) || typeof owner !== "boolean") throw new WorkspaceRowRefused("an opening names its action and who asks");
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) throw new WorkspaceRowRefused("an opening names its items");
+  if (!items.every((item) => text(item?.from) && (action === "archive" || text(item.to)))) throw new WorkspaceRowRefused("an item names where from and where to");
+  const rows = typeof store.access?.judged === "function" ? store.access.judged() : null;
+  // No access set held: the control plane's own rows answer.
+  if (rows === null) return { served: false };
+  if (action !== "archive") return { served: true, pairs: openingPairs(rows, { action, items, owner }), leaves: openingLeaves(rows, { action, items }) };
+  const root = folderJobsAnswer(store.rows.folderRoles(), () => true).jobs.archive ?? archiveRoot(store.access.render("member")?.folders ?? []);
+  // No archive: the archive itself says so.
+  if (root === null) return { served: true, pairs: [], leaves: [] };
+  const placed = items.map(({ from }) => ({ from, to: archiveDestination(root, from) }));
+  return { served: true, pairs: openingPairs(rows, { action, owner, items: placed }), leaves: openingLeaves(rows, { action, items: placed }) };
+}
+
 /** One of the share reads above, or null for any other op. */
 export function shareCall(store, op, fields) {
-  if (op !== SHARE_OPS.ENTRY && op !== SHARE_OPS.LIST) return null;
+  if (!Object.values(SHARE_OPS).includes(op)) return null;
   if (store.rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+  if (op === SHARE_OPS.OPENING) return Response.json(openingAnswer(store, fields));
   return Response.json(op === SHARE_OPS.ENTRY ? entryAnswer(store.rows, fields) : listAnswer(store, fields));
 }

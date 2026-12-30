@@ -29,12 +29,15 @@ const { runSettings, runsOnCloudflare, runsOnComputer } = botRunner;
 const word = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
 
 /** The item the runner keeps: kind and where, no text. */
-export function itemOf(message) {
+export function itemOf(message, { keepOrigin = false } = {}) {
   const item = { type: word(message?.type, 20) ?? "mail" };
   for (const key of ["note", "area", "from", "thread", "topic", "form"]) {
     const value = word(message?.[key]);
     if (value !== undefined && value !== "") item[key] = value;
   }
+  // Only the private Tex batch retains this identifier. Never expose it to a model or another runner.
+  if (keepOrigin && message.mailProof) item.mailProof = message.mailProof;
+  if (keepOrigin && message.mailOriginId) item.mailOriginId = message.mailOriginId;
   // Which open rows a timed wake is for: ids, paths and names, no words (`workspaceStore/wakePlan.js`).
   if (item.type === "work" && message.plan && typeof message.plan === "object") item.plan = message.plan;
   return item;
@@ -160,7 +163,7 @@ const NO_BATCH = Object.freeze({ joined: () => false, opened: () => false, waiti
 export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}, batch = () => null, box = () => null }, today) {
   // `again` names a run Tex lost (`workspaceStore/texGiven.js`), which this message makes up for: Tex's side alone reads it.
   return (given) => {
-    const { again, batch: ended, ...rest } = given;
+    const { again, batch: ended, mailProof: proof, ...rest } = given;
     const message = again === undefined && ended === undefined ? given : rest;
     let card = null;
     try {
@@ -181,10 +184,15 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     const taking = waits ? { botId: null, upTo: 0, messages: [] } : held.waiting(card);
     const all = [...(ended === true ? [] : [message]), ...taking.messages];
     if (all.length === 0) return Promise.resolve(NOT_TAKEN);
+    // clearForHook can remove words for a note only the grant reads. Carry
+    // the opaque locator separately, never in the webhook or the model's words.
+    // threadSources rechecks the grant against the note on every access.
+    const mailOriginId = all[0].mailOriginId;
+    const mailProof = all.length === 1 && !all[0].others?.length ? (all[0].mailProof ?? proof) : null;
     const [first, ...others] = all.map((each) => clear(each));
     const said = { ...messageOf({ ...first, ...(others.length > 0 ? { others } : {}) }), urgent: ended !== true && message.hold !== "coalesced" && messageOf(message).urgent };
     const backup = backupCardOf(card);
-    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}), ...(backup === null ? {} : { backup: true }) });
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(mailProof ? { mailProof } : {}), ...(mailOriginId ? { mailOriginId } : {}), ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}), ...(backup === null ? {} : { backup: true }) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
       .then((response) => response.json())
