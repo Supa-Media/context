@@ -10,7 +10,8 @@ import { parseNote, noteTitle } from "../../share/markdown";
 import { emojiPictures } from "../../share/emojiPictures";
 import { publishedImages } from "../../share/publishedImages";
 import { NoteBody } from "../../share/NoteBody";
-import { headLink, pageIcon } from "../../app/homeScreen";
+import { pageFavicon } from "../siteFavicon";
+import { headLink, pageIcon, touchIconAddress } from "../../app/homeScreen";
 import { PLATFORM_ORIGIN, siteHostname } from "../host";
 import { ensureSiteSerifLoaded, siteSerif } from "../siteFonts";
 import { SiteFrame, useSiteSize } from "./SiteFrame";
@@ -64,10 +65,24 @@ export function WebsitePage({
   const title = view.kind === "page" ? view.title : view.kind === "authentication_required" ? "Members only" : "Nothing here";
   useDocumentTitle(view.kind === "page" && view.routePath === "/" ? name : `${title} · ${name}`);
 
-  const icon = pageIcon(view, handle, siteHostname() !== null);
+  const icon = pageFavicon(view) ?? pageIcon(view, handle, siteHostname() !== null);
+  const route = view.kind === "page" ? view.routePath : null;
   useEffect(() => {
-    if (icon && typeof document !== "undefined") return headLink(document, "apple-touch-icon", icon);
-  }, [icon]);
+    if (!icon || typeof document === "undefined") return;
+    const remove = headLink(document, "apple-touch-icon", icon);
+    if (!icon.startsWith("data:") || !route || !handle || location.protocol !== "https:") return remove;
+    let active = true;
+    let cleanup = remove;
+    void touchIconAddress(icon, handle, route).then((href) => {
+      if (!active || href === icon) return;
+      remove();
+      cleanup = headLink(document, "apple-touch-icon", href);
+    }).catch(() => {}); // Keep the inline picture when the browser cannot hash it.
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [icon, handle, route]);
 
   // A site with its own design draws its own frame (`DesignedSite`); on
   // native, where there is no document to draw it in, it has the default look.

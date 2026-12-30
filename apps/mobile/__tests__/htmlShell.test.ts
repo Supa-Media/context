@@ -9,7 +9,7 @@ import {
   LIBRON_STYLESHEET_HREF,
   LIBRON_STYLESHEET_ID,
 } from "../features/design/fonts.web";
-import { installsConsole } from "../features/app/homeScreen";
+import { installsConsole, touchIconAddress } from "../features/app/homeScreen";
 import { darkColors, lightColors } from "../features/design/tokens";
 
 /**
@@ -233,6 +233,12 @@ describe("the files the origin serves from `public/`", () => {
       expect(installsConsole(url, "/console")).toBe(false);
       expect(installsConsole("/console", url)).toBe(false);
     }
+  });
+
+  test("an inline icon has the public picture address the router serves", async () => {
+    expect(await touchIconAddress("data:image/png;base64,iVBORw0KGgo=", "acme", "/about us")).toBe(
+      "/_site/picture/acme/e1e10747c2374f621aa59fefede6ef99dc6acdb41b267ab4af408d5529f89ea8.png?path=%2Fabout%20us",
+    );
   });
 
   test("the manifest is JSON, and says what an installed window opens into", () => {

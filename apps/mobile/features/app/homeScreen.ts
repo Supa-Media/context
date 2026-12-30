@@ -46,6 +46,17 @@ export function pageIcon(
   return `${base}?path=${encodeURIComponent(page.routePath)}&v=${version}`;
 }
 
+/** Signed-in readers receive inline pictures. Use the same public address
+ * as the edge so the Home Screen installer can fetch the icon separately. */
+export async function touchIconAddress(data: string, handle: string, route: string): Promise<string> {
+  const type = /^data:image\/(png|jpeg|webp|gif);base64,/.exec(data)?.[1];
+  if (!type || !globalThis.crypto?.subtle) return data;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const extension = type === "jpeg" ? "jpg" : type;
+  return `/_site/picture/${encodeURIComponent(handle)}/${hash}.${extension}?path=${encodeURIComponent(route)}`;
+}
+
 export function headLink(doc: Document, rel: "manifest" | "apple-touch-icon", href: string) {
   const link = doc.createElement("link");
   link.rel = rel;
