@@ -41,6 +41,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-30",
+    text: "Opening Projects no longer assigns IDs. Owners can run project_ids and pass the returned after value with the same options to continue a bounded pass. Omit after with path.",
+  },
+  {
     date: "2026-12-28",
     text: 'Query front matter with fetch { id: "products/", args: { query: { where: { price: { lt: 50 } }, sort: { price: "asc" }, limit: 10 } } }. Repeat with query.cursor set to nextCursor. In list_notes pass prefix and query.',
   },
@@ -863,7 +867,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "96a17084";
+export const TOOL_SHAPE = "a66d4416";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
