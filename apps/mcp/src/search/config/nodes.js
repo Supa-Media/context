@@ -218,6 +218,7 @@ async function wordsStep(input, io) {
 /** `meaning` (nominates): the nearest passages to the query's embedding in every workspace at once (`meaningMatches`). */
 async function meaningStep(input, io) {
   const byMeaning = {};
+  const meaningBusy = {};
   const embed = io.ctx.embed;
   await Promise.all(
     input.workspaces.map(async (ws) => {
@@ -226,9 +227,10 @@ async function meaningStep(input, io) {
       byMeaning[ws.name] = await phase(store, "meaning", () =>
         meaningMatches(store, { query: input.query, scope, prefix, isVisible: (path) => canSee(path, scope, rules, overrides), ...(embed ? { embed } : {}), ...draftNumbers(io, ["minScore"]) }),
       );
+      meaningBusy[ws.name] = store.meaningBusy === true;
     }),
   );
-  return carry(input, input.workspaces, { byMeaning });
+  return carry(input, input.workspaces, { byMeaning, meaningBusy });
 }
 
 /**
@@ -242,7 +244,8 @@ function visibleStep(input, io) {
   for (const ws of input.workspaces) {
     // Words off nominates nothing by words; a workspace whose word search failed is left out.
     const found = input.byWords === undefined ? { hits: [], matchCount: 0, matchCountIsFloor: false } : input.byWords[ws.name];
-    if (!found) {
+    if (!found || (found.busy === true && !ws.here)) {
+      // A workspace whose word search failed or is busy is left out and named, never silently treated as empty.
       unreached.push(ws.name);
       continue;
     }
@@ -257,6 +260,8 @@ function visibleStep(input, io) {
       matches: matches === null ? null : matches.filter((match) => may(match.path)),
       // Whether meaning was asked and answered at all (null: off), and whether it found anything, before any filter.
       meaning: matches === null ? "off" : matches.length > 0 ? "on" : "none",
+      // Meaning could not run (busy/behind): word results stay and the answer says meaning matches are missing.
+      meaningBusy: input.meaningBusy?.[ws.name] === true,
     });
   }
   return carry({ ...input, unreached }, workspaces);
@@ -308,7 +313,7 @@ const snippetsStep = perWorkspace(async (ws, _input, io) => {
  * be read is dropped; each workspace's answer then takes the word search's hit shape (`answerHits`).
  */
 async function codeStep(input, io) {
-  const out = await perWorkspace((ws) => ({ name: ws.name, here: ws.here, found: answerHits(ws.found, ws.entries, { query: ruleQuery(input) ?? undefined, meaning: ws.meaning }) }))(input, io);
+  const out = await perWorkspace((ws) => ({ name: ws.name, here: ws.here, found: answerHits(ws.found, ws.entries, { query: ruleQuery(input) ?? undefined, meaning: ws.meaning }), meaningBusy: ws.meaningBusy === true }))(input, io);
   return { ...out, to: input.several ? "several" : "one" };
 }
 
@@ -326,6 +331,8 @@ async function rerankStep(input, io) {
   const ws = input.answer ? null : input.workspaces[0];
   const hits = input.answer?.hits ?? ws?.found.hits ?? [];
   const same = input.answer ? { answer: input.answer } : carry(input, input.workspaces);
+  // A busy word search returns an error. Do not fetch openings for an unusable answer.
+  if (input.answer?.busy === true || ws?.found.busy === true) return same;
   const wanted = typeof input.boost === "string" && input.boost.trim() !== "" ? bareName(input.boost) : null;
   const notes = hits.map((hit) => {
     // Where the note lives is what the merge says (`from`), never read off the key: a folder of the person's own may be
@@ -380,7 +387,15 @@ function answerStep(input, io) {
   if (input.answer) return { answer: { ...input.answer, hits: input.answer.hits.map(({ from: _from, ...hit }) => hit) } };
   const ws = input.workspaces?.[0];
   if (!ws) return { answer: { ...NOTHING } };
-  return { answer: { ...ws.found, hits: ws.found.hits.map((hit) => markPrivate(hit, hit.key, io?.ctx?.opened?.get(ws.name))), searched: [ws.name], unreached: [] } };
+  return {
+    answer: {
+      ...ws.found,
+      hits: ws.found.hits.map((hit) => markPrivate(hit, hit.key, io?.ctx?.opened?.get(ws.name))),
+      searched: [ws.name],
+      unreached: [],
+      ...(ws.meaningBusy === true ? { meaningBusy: true } : {}),
+    },
+  };
 }
 
 /**
@@ -438,6 +453,7 @@ function fuseStep(input, io) {
       crossWorkspace: hits.some((hit) => hit.key.startsWith("@")),
       searched: workspaces.map(({ name }) => name),
       unreached,
+      ...(workspaces.some((w) => w.meaningBusy === true) ? { meaningBusy: true } : {}),
     },
   };
 }

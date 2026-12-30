@@ -937,6 +937,7 @@ test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
+test/searchSplitRouting.test.mjs
 test/checkInChatgpt.test.mjs
 test/linkedCreate.test.mjs
 test/serverForAllTurns.test.mjs
@@ -947,5 +948,6 @@ test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
+test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs

@@ -16,6 +16,7 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
 import { hasTable } from "./hasTable.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { searchServeConfigured } from "../searchSplitFlags.js";
 
 /** Where a person's Tex keys start (`store/texRouting.js`). */
 const PERSON_TEX = ["tex", "person"].join("/");
@@ -45,9 +46,12 @@ const TRIGGER_PREFIX = "ws_search_outbox_";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** `CONTEXT_SEARCH_OUTBOX`: "on" enables the trigger outbox, anything else is "off". */
+/**
+ * `CONTEXT_SEARCH_OUTBOX`: "on" enables the trigger outbox, anything else is "off".
+ * Routing (`CONTEXT_SEARCH_SPLIT_SERVE` set) needs the outbox, so configuring routing turns it on too.
+ */
 export function searchOutboxMode(env) {
-  return env?.CONTEXT_SEARCH_OUTBOX === "on" ? "on" : "off";
+  return env?.CONTEXT_SEARCH_OUTBOX === "on" || searchServeConfigured(env) ? "on" : "off";
 }
 
 /**
@@ -90,6 +94,14 @@ export function searchOutbox(sql) {
       trimmed_to INTEGER NOT NULL DEFAULT 0,
       generation TEXT NOT NULL
     )`,
+    // Workspaces that are never searched still produce change rows. Bound that backlog,
+    // and use the same gap marker as ack so a returning reader rebuilds from current notes.
+    `CREATE TRIGGER IF NOT EXISTS ${TRIGGER_PREFIX}retention AFTER INSERT ON ${OUTBOX_TABLE}
+      WHEN NEW.seq > 65536 AND NEW.seq % 256 = 0
+      BEGIN
+        DELETE FROM ${OUTBOX_TABLE} WHERE seq <= NEW.seq - 65536;
+        UPDATE ${META_TABLE} SET trimmed_to = NEW.seq - 65536 WHERE id = 1 AND trimmed_to < NEW.seq - 65536;
+      END`,
     "CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)",
     `CREATE TRIGGER IF NOT EXISTS ${TRIGGER_PREFIX}row_in AFTER INSERT ON ws_rows BEGIN
       INSERT INTO ${OUTBOX_TABLE} (row_id, kind, key, tex)
