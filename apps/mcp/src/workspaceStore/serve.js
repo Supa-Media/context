@@ -254,7 +254,7 @@ function answerFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
@@ -305,7 +305,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   }
   // Write ops: the change and its mirror entry land in one transaction; they check and pin their workspace themselves (`serveWrites.js`).
   // `timing` is the object's `fetch`'s view of the call (`serveWrites.js` `timesOf`).
-  if (op === "ws.write.folderJob" && await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
@@ -684,7 +683,6 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           members: membersState(store),
         });
       case "ws.home":
-        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) return Response.json({ error: "home_changed" }, { status: 409 });
         rows.setHome(fields.home);
         store.moveLinks?.refresh();
         return Response.json({ home: rows.home() });

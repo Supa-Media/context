@@ -12,7 +12,7 @@ import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PLAN, world, rowIdOf, rowOf, seedState, recordFor, auditOf, type T } from "./objectAccessMirror.helpers";
-import { copyStale, TREE_COPY_STOP_FLAG, treeCopyStopped } from "../functions/lib/nodes/treeCopyStop";
+import { TREE_COPY_STOP_FLAG, treeCopyStopped } from "../functions/lib/nodes/treeCopyStop";
 
 const TO = "1-projects/renamed.md";
 
@@ -124,45 +124,5 @@ describe("a stopped copy", () => {
     const audits = await auditOf(w.t, "access.list");
     expect(audits).toHaveLength(1);
     expect(audits[0]?.details).toMatchObject({ removedCount: 2, copyStopped: true });
-  });
-});
-
-describe("durable recovery guard", () => {
-  const copies = internal.functions.workspaceObjectsRows;
-  const stale = (t: T, workspaceId: Id<"workspaces">) => t.run(ctx => copyStale(ctx, workspaceId));
-  test("a new member resumes writes but cannot certify a stale tree, even after a successful delta", async () => {
-    const { t, ws, owner } = await world();
-    await t.mutation(copies.recordHome, { workspaceId: ws, home: "object", now: 1 });
-    await setFlag(t, owner, "people", [owner]);
-    expect(await moveWithAudit(t, ws, owner)).toMatchObject({ reason: "stopped" });
-    const first = await t.query(copies.recordFor, { workspaceId: ws });
-    expect(first?.treeCopyStoppedAt).toBeGreaterThan(0);
-    await moveWithAudit(t, ws, owner);
-    expect((await t.query(copies.recordFor, { workspaceId: ws }))?.treeCopyStoppedAt).toBe(first?.treeCopyStoppedAt);
-    await addMember(t, ws, "other@example.test");
-    expect(await stopped(t, ws)).toBe(false);
-    expect(await moveWithAudit(t, ws, owner)).toEqual({ applied: true });
-    expect(await stale(t, ws)).toBe(true);
-    await expect(t.mutation(copies.recordHome, { workspaceId: ws, home: "dual", now: 2 })).rejects.toThrow("TREE_RECOVERY_REQUIRED");
-  });
-
-  test("a historical stop is idempotent, scoped to the object's workspace and independent of the flag", async () => {
-    const { t, ws, other } = await world();
-    await t.mutation(copies.recordHome, { workspaceId: ws, home: "object", now: 1 });
-    await expect(t.mutation(copies.recordHome, { workspaceId: other, home: "object", now: 1, markPriorStop: true })).rejects.toThrow("NOT_OBJECT_HOME");
-    expect(await stale(t, ws)).toBe(false);
-    for (let i = 0; i < 2; i++) await t.mutation(copies.recordHome, { workspaceId: ws, home: "object", now: 1, markPriorStop: true });
-    expect(await stale(t, ws)).toBe(true);
-    expect(await stale(t, other)).toBe(false);
-  });
-
-  test("a missing workspace or an ambiguous record cannot authorize fallback", async () => {
-    const { t, ws, other } = await world();
-    await t.run(async (ctx) => {
-      await ctx.db.delete(other);
-      for (let i = 0; i < 2; i++) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home: "object", since: 1 });
-    });
-    expect(await stale(t, other)).toBe(true);
-    expect(await stale(t, ws)).toBe(true);
   });
 });

@@ -8,7 +8,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
-import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
@@ -47,19 +46,15 @@ function world() {
   const told = [];
   const store = { sql, rows, objects: texObjects(sql), members: workspaceMembers(sql), mirror, transact, flushMirror: async () => ({ done: true }), mirrorSoon: () => {}, onTreeChange: (change) => told.push(change) };
   const held = (id) => rows.get([id])[0];
-  store.facts = workspaceFacts(sql, store.objects);
-  const call = async (op, fields) => {
+  const arrange = async (fields) => {
     const response = await serveWorkspaceStore(store, new Request("https://object.test/", {
       method: "POST",
-      headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) },
+      headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.write.arrange" })) },
       body: JSON.stringify({ workspaceId: WS, scope: "team", ...fields }),
     }));
     return { status: response.status, ...(await response.json()) };
   };
-  const arrange = fields => call("ws.write.arrange", fields);
-  const job = (job, path, scope = "team") => call("ws.write.folderJob", { job, path, scope });
-  const survey = () => call("ws.facts", { ask: "folderSurvey", audience: "member" });
-  return { rows, mirror, told, held, arrange, job, survey };
+  return { rows, mirror, told, held, arrange };
 }
 
 test("an order is written in steps of ten, notes and folders alike, with nothing for the mirror", async () => {
@@ -174,52 +169,4 @@ test("a call that is not an arrangement of one folder's own rows is refused", as
   ];
   for (const fields of bad) assert.equal((await w.arrange(fields)).status, 422, JSON.stringify(fields).slice(0, 80));
   assert.equal(w.held("a").order, null);
-});
-
-test("a job follows a folder through a pushed move and a full copy without freezing its other fields", async () => {
-  const w = world();
-  assert.deepEqual(await w.job("projects", "other", "private"), { status: 200, ok: true });
-  assert.deepEqual(w.told.flatMap(change => change.paths).sort(), ["other", "projects"]);
-  assert.equal(w.mirror.pending(10).length, 0);
-  const moved = ROWS.map(row => row.id === "o" ? { ...row, path: "new", sort: "custom", at: 2 } : { ...row, at: 2 });
-  w.rows.put(moved);
-  assert.deepEqual([w.held("o").role, w.held("o").path, w.held("o").sort], ["projects", "new", "custom"]);
-  assert.equal(w.held("d").role, "none");
-  w.rows.snapshot({ epoch: "e", last: true, rows: moved });
-  assert.deepEqual([w.held("o").role, w.held("d").role], ["projects", "none"]);
-  w.rows.setHome("dual");
-  assert.equal((await w.job("projects", "projects")).code, "NOT_HOME");
-  assert.equal((await w.survey()).served, false);
-  w.rows.put(moved);
-  assert.equal(w.held("o").role, null);
-});
-
-test("a job cannot change a hidden holder or be given to a hidden target", async () => {
-  const w = world();
-  for (const path of ["projects/secret", "projects/a.md", "absent"]) assert.equal((await w.job("clients", path)).code, "FILE_NOT_FOUND");
-  assert.equal((await w.job("clients", "projects/secret", "private")).ok, true);
-  assert.equal((await w.job("clients", "projects/launch")).code, "FILE_NOT_FOUND");
-  assert.equal((await w.job("clients", null)).code, "FILE_NOT_FOUND");
-  assert.equal(w.held("hid").role, "clients");
-  assert.equal((await w.job("clients", null, "private")).ok, true);
-  assert.equal(w.held("hid").role, "none");
-  assert.equal((await w.job("projects", null)).code, "PATH_INVALID");
-  assert.equal((await w.job("website", "projects")).code, "PATH_INVALID");
-  assert.equal((await w.job("clients", "projects")).code, "DESTINATION_EXISTS");
-});
-
-test("survey filters hidden jobs and folders and still resolves jobs deeper than the suggestion limit", async () => {
-  const w = world();
-  w.rows.put([
-    { id: "deep", path: "projects/launch/a", at: 3, kind: "folder" },
-    { id: "deeper", path: "projects/launch/a/b", at: 3, kind: "folder", role: "clients" },
-    { ...ROWS[2], role: "teams", at: 3 },
-  ]);
-  const result = await w.survey();
-  assert.equal(result.served, true);
-  assert.equal(result.jobs.teams, null);
-  assert.equal(result.jobs.clients, "projects/launch/a/b");
-  assert.deepEqual(result.folders.filter(row => row.path.startsWith("projects")), [
-    { path: "projects" }, { path: "projects/launch" }, { path: "projects/launch/a" },
-  ]);
 });

@@ -40,7 +40,7 @@ import { liveNodeAt } from "./lib/nodes/paths";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
 import { putAccessVersion, refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { recordAudit } from "./lib/audit";
-import { stopTreeMirror, TREE_COPY_STOPPED } from "./lib/nodes/treeCopyStop";
+import { treeCopyStopped, TREE_COPY_STOPPED } from "./lib/nodes/treeCopyStop";
 import { personalNameFor } from "./lib/filesFns/access";
 import { internal } from "../_generated/api";
 
@@ -98,7 +98,7 @@ export const access = internalMutationMirrored({
   returns: answerValidator,
   handler: async (ctx, args): Promise<MirrorAccessAnswer> => {
     // A stopped copy still takes the audit, activity line and retier below (`treeCopyStop.ts`).
-    const answer = (await stopTreeMirror(ctx, args.workspaceId)) ? TREE_COPY_STOPPED : await applyAccess(ctx, args);
+    const answer = (await treeCopyStopped(ctx, args.workspaceId)) ? TREE_COPY_STOPPED : await applyAccess(ctx, args);
     // Written whether or not the rows applied: the object made the change either way, as `auditTreeChange` does for a tree move.
     if (args.record.audit !== undefined) await auditVisibility(ctx, args.workspaceId, args.record.path, args.record.audit);
     return answer;
@@ -246,7 +246,7 @@ export const pending = internalMutationMirrored({
   handler: async (ctx, { workspaceId, record }): Promise<MirrorAccessAnswer> => {
     const actorUserId = record.actorUserId === undefined ? undefined : ctx.db.normalizeId("users", record.actorUserId) ?? undefined;
     if (record.actorUserId !== undefined && actorUserId === undefined) return refused("bad_actor");
-    if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
+    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
@@ -307,7 +307,7 @@ export const dropGrantee = internalMutationMirrored({
     if (userId === null) return refused("bad_grantee");
     const actorUserId = ctx.db.normalizeId("users", record.actorUserId);
     if (actorUserId === null) return refused("bad_actor");
-    if (await stopTreeMirror(ctx, workspaceId)) {
+    if (await treeCopyStopped(ctx, workspaceId)) {
       // The rows stay as they were; the control plane's audit line for the take-away is still written, as
       // `removeUserGrantsIn` writes it, with the count the object dropped.
       await recordAudit(ctx, {
@@ -347,7 +347,7 @@ export const narrowBases = internalMutationMirrored({
   returns: answerValidator,
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorAccessAnswer> => {
     if (record.rows.length > 500) return refused("bad_record");
-    if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
+    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

@@ -325,14 +325,3 @@ test("a snapshot naming a row the object removed stays gone against a staged row
   live.rows.snapshot({ epoch: "e5", last: true, rows: [pushedNote("f1", `${TRASH}/a.md`, NOW + 10, { objectAt: NOW + 1 })] });
   assert.equal(live.rows.get(["f1"]).length, 1, "objectAt >= own_at: live");
 });
-
-test("a dual snapshot cannot replace the live tree after cutover", { skip }, () => {
-  const { rows } = fresh();
-  rows.setHome("dual");
-  rows.snapshot({ epoch: "old", expectedHome: "dual", rows: [{ id: "old", path: "old.md", kind: "file", at: 1 }] });
-  rows.setHome("object");
-  rows.put([{ id: "live", path: "live.md", kind: "file", at: 2 }]);
-  assert.throws(() => rows.snapshot({ epoch: "old", expectedHome: "dual", rows: [], last: true }), WorkspaceRowRefused);
-  assert.equal(rows.byPath("live.md").id, "live");
-  assert.equal(rows.byPath("old.md"), null);
-});

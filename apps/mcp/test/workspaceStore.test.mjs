@@ -153,9 +153,7 @@ test("a Tex note's row points elsewhere, and only a caller who may see it is tol
 test("home starts at the bucket and moves only to a known home; backfill is stamped", { skip }, async () => {
   const { ws } = await seeded();
   assert.equal((await ws.state()).home, HOMES.BUCKET);
-  await ws.setHome(HOMES.OBJECT, HOMES.BUCKET);
-  await assert.rejects(() => ws.setHome(HOMES.DUAL, HOMES.BUCKET));
-  assert.equal((await ws.state()).home, HOMES.OBJECT);
+  await ws.setHome(HOMES.OBJECT);
   await ws.markBackfilled(123);
   assert.deepEqual(await ws.state(), { home: "object", backfilledAt: 123, encryption: null, rows: 4, accessVersion: 1, members: { home: "convex", members: 0, invites: 0, reachPending: 0 } });
   await assert.rejects(() => ws.setHome("elsewhere"));

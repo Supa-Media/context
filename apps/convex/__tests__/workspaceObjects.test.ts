@@ -354,7 +354,6 @@ describe("the switch", () => {
       return await serveWorkspaceStore(store, new Request("https://workspace-store.internal/door", { method: "POST", headers: { "x-tex-call": call }, body }));
     }) as typeof fetch;
     try {
-      store.rows.setHome("dual");
       // A row the object holds that Convex trashed before the flip, written long ago.
       await direct.rows.put([{ id: "gone-row", noteId: null, path: "old.md", kind: "file", storageKey: null, etag: null, size: null, collaborates: false, uploaded: null, role: null, order: null, archiveOf: null, at: 1 }]);
       await t.mutation(internal.functions.workspaceObjectsRows.recordHome, { workspaceId, home: "dual", now: Date.now() });
@@ -376,14 +375,6 @@ describe("the switch", () => {
       const held = (await direct.rows.list({} as never)) as { rows: Array<{ id: string; path: string }> };
       expect(held.rows.map((row) => row.path)).toEqual(["plan.md"]);
       expect(store.rows.rules("member")).not.toBeNull();
-      const before = ops.length;
-      for (const home of ["dual", "bucket"] as const) {
-        expect(await t.action(internal.functions.workspaceObjects.setHome, { workspaceId, home, force: true }))
-          .toEqual({ ok: false, reason: "TREE_RECOVERY_REQUIRED" });
-      }
-      expect(ops).toHaveLength(before);
-      expect(store.rows.home()).toBe("object");
-      expect(await t.query(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })).toBe("object");
     } finally {
       globalThis.fetch = fetchBefore;
       process.env = env;

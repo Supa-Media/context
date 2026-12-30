@@ -41,22 +41,3 @@ export function folderJobsAnswer(rows, folderSees) {
   for (const [job, path] of Object.entries(answer.jobs)) jobs[job] = path !== null && folderSees(path) ? path : null;
   return { served: true, jobs, roots: answer.roots.filter(folderSees) };
 }
-
-export function heldFolderJobs(sql, folderSees) {
-  // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
-  const rows = sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`).toArray();
-  return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
-}
-
-/** Settings suggests folders within the first three levels. Resolve the jobs
- * separately so a deeper holder is never mistaken for an unassigned job. */
-export function folderSurvey(sql, folderSees) {
-  const rows = sql.exec(`SELECT path, role FROM ws_rows
-    WHERE gone = 0 AND kind = 'folder' AND path NOT LIKE '%/%/%/%'
-    AND path <> '.context/trash' AND path NOT LIKE '.context/trash/%'
-    ORDER BY length(path) - length(replace(path, '/', '')), path LIMIT 4000`).toArray();
-  const folders = rows.filter(row => folderSees(row.path))
-    .map(row => typeof row.role === "string" ? { path: row.path, role: row.role } : { path: row.path });
-  const { jobs } = heldFolderJobs(sql, folderSees);
-  return { served: true, jobs, folders };
-}

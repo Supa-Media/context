@@ -80,7 +80,6 @@ describe("the object's encryption flag follows the data key", () => {
     const gateway = gatewayFor(String(workspaceId));
     try {
       expect((await gateway.direct.state()).encryption).toBeNull();
-      await gateway.direct.setHome("dual");
       expect(await switchToObject(t, workspaceId)).toEqual({ ok: true });
       expect(gateway.ops).toContain("ws.encryption");
       expect((await gateway.direct.state()).encryption).toBe("none");
@@ -95,7 +94,6 @@ describe("the object's encryption flag follows the data key", () => {
     await t.run((ctx) => ctx.db.insert("workspaceDataKeys", { workspaceId, generation: "k1", encryptedDataKey: "sealed-fixture", createdAt: 1 }));
     const gateway = gatewayFor(String(workspaceId));
     try {
-      await gateway.direct.setHome("dual");
       expect(await switchToObject(t, workspaceId)).toEqual({ ok: true });
       expect((await gateway.direct.state()).encryption).toBe("keyed");
     } finally {
