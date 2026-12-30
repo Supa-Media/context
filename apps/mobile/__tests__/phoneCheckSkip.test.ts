@@ -32,7 +32,7 @@ jest.mock("convex/react", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { PhoneCheckScreen } from "../features/auth/PhoneCheckScreen";
-import { PHONE_CHECK_EMPTY, PHONE_CHECK_WHY } from "../features/auth/phoneCheck";
+import { PHONE_CHECK_EMPTY, PHONE_CHECK_WHY, confirmError } from "../features/auth/phoneCheck";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,6 +101,46 @@ describe("skipping the phone step", () => {
   test("on the code step the skip is gone", () => {
     const view = mount({ canSkip: true, initialSentTo: "+15555550100" });
     expect(view.byId("phone-check-skip")).toBeNull();
+    view.unmount();
+  });
+});
+
+describe("the code step after something went wrong", () => {
+  const type = async (view: ReturnType<typeof mount>, value: string) => {
+    const field = view.byId("phone-check-code") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const code = (view: ReturnType<typeof mount>) => view.byId("phone-check-code") as HTMLInputElement;
+
+  test("a check that never came back empties the boxes, so the same code can be typed again", async () => {
+    const view = mount({ initialSentTo: "+15555550100" });
+    mockSend.mockRejectedValueOnce(new Error("offline"));
+    await type(view, "123456");
+    expect(view.text()).toContain(confirmError("failed")!);
+    expect(code(view).value).toBe("");
+    view.unmount();
+  });
+
+  test("typing again clears the last error and the red boxes", async () => {
+    const view = mount({ initialSentTo: "+15555550100" });
+    mockSend.mockResolvedValueOnce({ status: "wrong", phone: "" });
+    await type(view, "123456");
+    expect(code(view).getAttribute("aria-invalid")).toBe("true");
+    await type(view, "1");
+    expect(code(view).getAttribute("aria-invalid")).not.toBe("true");
+    expect(view.byId("phone-check-page")!.querySelector('[role="alert"]')).toBeNull();
+    view.unmount();
+  });
+
+  test("a resend refused for the number leaves no red field behind on the number step", async () => {
+    const view = mount({ initialSentTo: "+15555550100" });
+    mockSend.mockResolvedValueOnce({ status: "invalid_phone", phone: "" });
+    await act(async () => view.byId("phone-check-resend")!.click());
+    await act(async () => view.byId("phone-check-change")!.click());
+    expect(view.byId("phone-check-number")!.getAttribute("aria-invalid")).not.toBe("true");
     view.unmount();
   });
 });

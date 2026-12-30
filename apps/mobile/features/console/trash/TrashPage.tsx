@@ -12,7 +12,7 @@ import { PageTitle } from "../../design/components/PageTitle";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { type Colors, useThemedStyles } from "../../design/theme";
-import { space, touchType } from "../../design/tokens";
+import { pointerType, space, touchType } from "../../design/tokens";
 import { toFileError } from "../files/browser";
 import { useObjectMoves } from "../files/useObjectMoves";
 import type { TrashListing } from "./gatewayTrashList";
@@ -41,7 +41,7 @@ import { Loading } from "../../design/components/Loading";
  * The list is the workspace object's list through the gateway (or
  * `trash.listTrash` when the object is not the one to answer; see `useTrashListing`), which
  * shows only what this person could see before it was trashed. A refused list
- * shows no rows, only the unavailable line. Restore is the ordinary `restoreTrashEntry`; the row
+ * shows the unavailable line, and only the rows put back from here. Restore is the ordinary `restoreTrashEntry`; the row
  * stays where it is when the server says it is back, saying so with Open in
  * Restore's place, until the page closes.
  */
@@ -117,12 +117,12 @@ export function TrashView({
   const { height } = useWindowDimensions();
   const back = new Set(restored.map((item) => item.trash));
   // The server's list drops what went back; the page keeps its row until it closes.
-  const items = soonestFirst([...restored, ...(listing?.items ?? []).filter((item) => !back.has(item.trash))]);
+  const items = soonestFirst([...restored, ...(refused ? [] : listing?.items ?? []).filter((item) => !back.has(item.trash))]);
   const keepDays = listing?.keepDays ?? 30;
   const failed = failure !== null || refused;
   const empty = !failed && listing !== undefined && items.length === 0;
   // The way out: a close beside the tree, and on a phone, where this is a page of its own, the way back.
-  const leave = compact ? <BackButton to="Home" touch alone onPress={onClose} label={trashCopy.close} testID="trash-close" /> : (
+  const leave = compact ? <BackButton to="Home" touch alone onPress={onClose} testID="trash-close" /> : (
     <View style={styles.close}>
       <CloseButton onPress={onClose} label={trashCopy.close} testID="trash-close" />
     </View>
@@ -160,8 +160,14 @@ export function TrashView({
         </Text>
       ) : null}
 
-      {refused ? null : listing === undefined && items.length === 0 ? (
-        <Loading words="Loading the trash" />
+      {items.length === 0 ? (
+        refused ? null : listing === undefined ? (
+          <Loading words="Loading the trash" />
+        ) : (
+          <Text variant="meta" style={styles.muted} testID="trash-empty">
+            {trashCopy.empty}
+          </Text>
+        )
       ) : (
         <>
           <ListGroup testID="trash-list">
@@ -179,7 +185,7 @@ export function TrashView({
               />
             ))}
           </ListGroup>
-          {listing?.more ? (
+          {listing?.more && !refused ? (
             <Text variant="meta" style={styles.muted}>
               {trashCopy.more}
             </Text>
@@ -232,6 +238,7 @@ function TrashRow({
       icon={item.kind === "folder" ? "folder" : "file"}
       title={name}
       oneLine
+      stacked
       sub={
         compact ? (
           <>
@@ -279,7 +286,7 @@ const makeStyles = (colors: Colors) =>
     empty: { flexGrow: 1, justifyContent: "center" },
     // `EmptyState` keeps its own margin, which the page's would double.
     emptyPhone: { marginHorizontal: -space.x4 },
-    lede: { color: colors.muted },
+    lede: { fontSize: pointerType.ui, lineHeight: 20, color: colors.muted },
     ledePhone: { fontSize: touchType.ui, lineHeight: 24 },
     failure: { color: colors.critText },
     muted: { color: colors.muted },

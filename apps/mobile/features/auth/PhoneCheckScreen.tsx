@@ -96,10 +96,18 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
       if (result.status === "joined") setJoined(true);
       else if (result.status !== "confirmed") setCode("");
     } catch {
+      // The boxes send on their sixth digit, so full ones would leave nothing to press.
+      setCode("");
       setError(confirmError("failed"));
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Typing again answers the last error. */
+  const retype = (value: string) => {
+    setCode(value);
+    setError(null);
   };
 
   const skip = async () => {
@@ -129,13 +137,14 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
         <CodeStep
           to={phoneForDisplay(sentTo)}
           where="texts"
-          flow={{ code, error, resent, setCode, verify: confirm }}
+          flow={{ code, error, resent, setCode: retype, verify: confirm }}
           busy={busy}
           onResend={() => void send()}
           onChange={() => {
             setSentTo(null);
             setCode("");
             setError(null);
+            setBadNumber(false);
             setResent(false);
           }}
           ids="phone-check"
@@ -185,7 +194,7 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
       </View>
       <View style={styles.links}>
         {canSkip ? <TextLink style={styles.plainLink} label="Skip for now" disabled={busy} onPress={() => void skip()} testID="phone-check-skip" /> : null}
-        <TextLink style={styles.plainLink} label="Use another account" disabled={busy} onPress={() => switchAccount("/")} testID="phone-check-sign-out" />
+        <TextLink style={styles.plainLink} label="Use another account" onPress={() => switchAccount("/")} testID="phone-check-sign-out" />
       </View>
     </OneSignInFrame>
   );

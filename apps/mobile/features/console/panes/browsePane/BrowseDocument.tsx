@@ -51,6 +51,7 @@ import { useAnnounceOpenNote } from "../../map/live/announce";
 import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
+import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
 import { useMailSlot } from "../../mailPage/MailSlot";
 import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
 import { useVaultPage } from "../../vault/VaultPage";
@@ -366,7 +367,11 @@ export function BrowseDocument({
             trashRoute.closeTrash();
             files.select(path);
           }}
-          onClose={trashRoute.closeTrash}
+          onClose={() => {
+            trashRoute.closeTrash();
+            // A phone's way out says Home, so it goes there, whatever note was under this page.
+            if (compact && files.selectedPath !== null) goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files);
+          }}
         />
       </DocumentPage>
     ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : mapRoute?.open && current !== null && current !== undefined ? (
