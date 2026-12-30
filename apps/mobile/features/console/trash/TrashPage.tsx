@@ -132,7 +132,7 @@ export function TrashView({
     return (
       <View style={[styles.page, compact && styles.pagePhone]} testID="trash-page">
         {leave}
-        <View style={[styles.empty, compact && styles.emptyPhone, { minHeight: Math.max(EMPTY_MIN, height - EMPTY_ROOM) }]}>
+        <View style={[styles.empty, compact && styles.emptyPhone, { minHeight: Math.max(EMPTY_MIN, height - (compact ? EMPTY_ROOM_PHONE : EMPTY_ROOM)) }]}>
           <EmptyState icon="trash" level={1} headline={trashCopy.empty} detail={trashCopy.emptyDetail(keepDays)} testID="trash-empty" />
         </View>
       </View>
@@ -142,7 +142,7 @@ export function TrashView({
   return (
     <View style={[styles.page, compact && styles.pagePhone]} testID="trash-page">
       {compact ? leave : null}
-      <View style={styles.head}>
+      <View style={[styles.head, !compact && styles.headWide]}>
         <View style={styles.headText}>
           <PageTitle compact={compact} level={1}>
             {trashCopy.heading}
@@ -199,6 +199,7 @@ export function TrashView({
 /** The empty page's words sit in the middle of the screen: its height, less what is above and below them, never under this. */
 const EMPTY_MIN = 280;
 const EMPTY_ROOM = 260;
+const EMPTY_ROOM_PHONE = 288;
 
 function TrashRow({
   item,
@@ -280,6 +281,7 @@ const makeStyles = (colors: Colors) =>
     page: { flexGrow: 1, paddingTop: space.x8, paddingBottom: space.x8, gap: space.x5 },
     pagePhone: { paddingTop: 0 },
     head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
+    headWide: { marginBottom: space.x1 },
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
     // Its × lines up with the ends of the rows' buttons, so the drawing's empty side hangs outside the column.
     close: { flexDirection: "row", justifyContent: "flex-end", marginRight: -10 },
