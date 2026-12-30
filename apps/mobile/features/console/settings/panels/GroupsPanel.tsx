@@ -120,6 +120,7 @@ function GroupRow({
           {group.members.map((member) => (
             <SettingsRow
               key={member.userId}
+              wrap
               nested
               title={memberLabel(member)}
               value={member.live ? undefined : "No longer a member of this workspace"}
