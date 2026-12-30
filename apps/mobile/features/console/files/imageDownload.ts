@@ -49,12 +49,18 @@ function imagesFolder(notes: readonly ZipEntry[]): string {
 }
 
 /** Only the exported copy gets local links. A rejected read leaves the original target intact. */
-export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage) {
+export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage, signal?: AbortSignal) {
   const folder = imagesFolder(notes);
   const pending = new Map<string, Set<string>>();
   const references = new Map<ZipEntry, (Link & { leaf: string })[]>();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let until = Date.now() + 8;
   for (const note of notes) {
+    if (signal && Date.now() >= until) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      signal.throwIfAborted();
+      until = Date.now() + 8;
+    }
     if (!isNotePath(note.path)) continue;
     const refs = [];
     const text = decoder.decode(note.bytes);
@@ -82,6 +88,7 @@ export async function withNoteImages(notes: readonly ZipEntry[], read: ReadImage
   const used = new Set<string>();
   for (const [leaf, paths] of pending) {
     for (const path of paths) {
+      signal?.throwIfAborted();
       try {
         const picture = await read(path, leaf);
         if (!picture?.size || !picture.type.startsWith("image/")) continue;

@@ -146,18 +146,18 @@ export function useFileActions(deps: FileActionsDeps) {
   const listChatLedgersAction = useAction(api.functions.texLedgerExport.listChatLedgersForExport);
   // The bots' own chats, for the whole workspace's download, from the gateway (`botStoresDownload.ts`).
   const readBotStores = useCallback(
-    (id: Id<"workspaces">) =>
-      collectBotStores({ origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
+    (id: Id<"workspaces">, signal?: AbortSignal) =>
+      collectBotStores({ signal, origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
     [mintGrant, slug, workspaceId],
   );
   // Keep the reader and its picture cache scoped to this download and workspace.
-  const includeImages = useCallback((id: Id<"workspaces">, notes: Parameters<typeof withNoteImages>[0]) => {
+  const includeImages = useCallback((id: Id<"workspaces">, notes: Parameters<typeof withNoteImages>[0], signal?: AbortSignal) => {
     const origin = gatewayOriginFrom(MCP_ENDPOINT);
     const reader = origin && liveFiles({
       url: origin + "/files/attachment",
       token: async refresh => (await mintGrant({ workspaceId: id }, refresh)).accessToken,
     });
-    return withNoteImages(notes, reader ? reader.read : async () => null);
+    return withNoteImages(notes, reader ? reader.read : async () => null, signal);
   }, [mintGrant]);
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);

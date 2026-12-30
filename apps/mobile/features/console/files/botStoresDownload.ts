@@ -20,6 +20,7 @@ const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const CHAT = /^[A-Za-z0-9_][A-Za-z0-9_.:@+=-]{0,127}$/;
 
 export interface BotStoresTarget {
+  signal?: AbortSignal;
   /** The gateway's origin; null when the endpoint is not a URL. */
   origin: string | null;
   /** The workspace's name without its `@`, when known. */
@@ -81,6 +82,7 @@ function pageOf(body: Body | null): LedgerPage {
 function asker(target: BotStoresTarget, fetchImpl: typeof fetch) {
   let token: string | null = null;
   const send = async (body: Body, bearer: string) => {
+    target.signal?.throwIfAborted();
     const abort = new AbortController();
     const deadline = setTimeout(() => abort.abort(), BOT_STORES_TIMEOUT_MS);
     try {
@@ -96,9 +98,11 @@ function asker(target: BotStoresTarget, fetchImpl: typeof fetch) {
     }
   };
   return async (body: Body): Promise<Body | null> => {
+    target.signal?.throwIfAborted();
     token ??= await target.mint(false);
     let reply = await send(body, token);
     if (reply.status === 401) {
+      target.signal?.throwIfAborted();
       token = await target.mint({ rejected: token });
       reply = await send(body, token);
     }

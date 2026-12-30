@@ -131,22 +131,43 @@ export class ZipTooLarge extends Error {}
 
 /** The archive, as bytes. */
 export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
+  const writer = writeZip(entries);
+  let step = writer.next();
+  while (!step.done) step = writer.next();
+  return step.value;
+}
+
+/** Same writer for folders and workspaces. Yield between slices so Cancel can run. */
+export async function buildZipAsync(entries: readonly ZipEntry[], signal: AbortSignal) {
+  const writer = writeZip(entries);
+  for (;;) {
+    signal.throwIfAborted();
+    const step = writer.next();
+    if (step.done) return step.value;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+}
+
+function* writeZip(entries: readonly ZipEntry[]): Generator<void, Uint8Array> {
+  let until = Date.now() + 8;
   if (entries.length > 0xffff) throw new ZipTooLarge("Too many files for one ZIP. Download smaller folders.");
   const encoder = new TextEncoder();
-  const prepared = entries.map((entry) => {
+  const prepared = [];
+  for (const entry of entries) {
+    if (Date.now() >= until) { yield; until = Date.now() + 8; }
     const name = zipPath(entry.path);
     if (name === "") throw new ZipTooLarge(`an entry with no usable name: ${entry.path}`);
     const nameBytes = encoder.encode(name);
     if (entry.bytes.length > ZIP32_LIMIT) {
       throw new ZipTooLarge(`${name} is too large for a zip archive`);
     }
-    return {
+    prepared.push({
       nameBytes,
       bytes: entry.bytes,
       crc: crc32(entry.bytes),
       stamp: dosStamp(entry.modified ?? new Date()),
-    };
-  });
+    });
+  }
 
   const localSize = prepared.reduce(
     (total, one) => total + 30 + one.nameBytes.length + one.bytes.length,
@@ -162,6 +183,7 @@ export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
   let at = 0;
 
   for (const one of prepared) {
+    if (Date.now() >= until) { yield; until = Date.now() + 8; }
     offsets.push(at);
     writeUint32(out, at, 0x04034b50);
     writeUint16(out, at + 4, 20); // version needed: 2.0, which is `store` plus folders
@@ -184,6 +206,7 @@ export function buildZip(entries: readonly ZipEntry[]): Uint8Array {
 
   const centralAt = at;
   for (let index = 0; index < prepared.length; index += 1) {
+    if (Date.now() >= until) { yield; until = Date.now() + 8; }
     const one = prepared[index];
     writeUint32(out, at, 0x02014b50);
     // Unix paths. A DOS origin makes some extractors reinterpret UTF-8 names as OEM.

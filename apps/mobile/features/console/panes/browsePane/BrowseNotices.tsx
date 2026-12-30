@@ -1,3 +1,4 @@
+import { DownloadRow } from "../../settings/DownloadRow";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
@@ -100,6 +101,7 @@ export function BrowseNotices({
         the wrong way round.
       */}
 
+      <DownloadRow data={data} browse />
       {setupPromptVisible(setup) && current?.id !== undefined ? (
         <SetupPrompt
           setup={setup}

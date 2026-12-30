@@ -86,12 +86,12 @@ export interface CollectOutcome {
 export async function collectNotes(
   paths: readonly string[],
   readBatch: (paths: string[]) => Promise<readonly ReadResult[]>,
-  options: { batchSize?: number } = {},
+  options: { batchSize?: number; signal?: AbortSignal; progress?: (done: number) => void } = {},
 ): Promise<CollectOutcome> {
   const batchSize = Math.max(1, options.batchSize ?? READ_BATCH);
   const entries: ZipEntry[] = [];
   const missed: string[] = [];
-  let pending = [...paths];
+  let pending = [...new Set(paths)];
 
   for (let round = 0; round < MAX_ROUNDS && pending.length > 0; round += 1) {
     const deferred: string[] = [];
@@ -99,9 +99,12 @@ export async function collectNotes(
 
     for (let at = 0; at < pending.length; at += batchSize) {
       const batch = pending.slice(at, at + batchSize);
-      const results = await readBatch(batch);
+      options.signal?.throwIfAborted();
+      const results = await readBatch(batch).catch(() => []);
+      options.signal?.throwIfAborted();
       const answered = new Set<string>();
       for (const result of results) {
+        if (!batch.includes(result.path) || answered.has(result.path)) continue;
         answered.add(result.path);
         if (result.outcome === "read") {
           entries.push({ path: result.path, bytes: new TextEncoder().encode(result.note.text) });
@@ -125,6 +128,7 @@ export async function collectNotes(
       for (const path of batch) {
         if (!answered.has(path)) missed.push(path);
       }
+      options.progress?.(entries.length + missed.length);
     }
 
     // Progress, or stop. A server that defers the same paths without ever
@@ -138,6 +142,7 @@ export async function collectNotes(
   }
   missed.push(...pending);
 
+  options.progress?.(entries.length + missed.length);
   // Stable order, so two downloads of one folder produce the same archive and
   // a diff between them is about the notes.
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -218,11 +223,12 @@ export const OLD_COPIES_FOLDER = "Old copies";
 export async function collectOldCopies(
   list: () => Promise<readonly string[] | null>,
   readBatch: (paths: string[]) => Promise<readonly ReadResult[]>,
+  signal?: AbortSignal,
 ): Promise<CollectOutcome & { short: boolean }> {
   const paths = await list();
   if (paths === null) return { entries: [], missed: [], short: true };
   if (paths.length === 0) return { entries: [], missed: [], short: false };
-  const { entries, missed } = await collectNotes(paths, readBatch);
+  const { entries, missed } = await collectNotes(paths, readBatch, { signal });
   return {
     entries: entries.map((entry) => ({ ...entry, path: `${OLD_COPIES_FOLDER}/${entry.path}` })),
     missed,
