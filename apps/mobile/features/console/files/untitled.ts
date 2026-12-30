@@ -56,6 +56,9 @@ export function untitledStem(now: Date): string {
 /** What a new thing of this kind is called before anybody has named it. */
 export type UntitledKind = "note" | "drawing" | "sheet" | "folder";
 
+/** What is made on the press, with no name asked for. */
+export type QuickKind = Exclude<UntitledKind, "folder">;
+
 function suffixFor(kind: UntitledKind): string {
   if (kind === "note") return ".md";
   if (kind === "drawing") return ".excalidraw.md";

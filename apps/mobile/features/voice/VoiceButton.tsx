@@ -136,9 +136,8 @@ export function VoiceButton({
    *    `oneMicrophone.test.ts` exists for; the key has since gone and the
    *    condition has not, because what it protects is the corner rather than the
    *    glyph.
-   *  - **The console at every pointer density**, because the corner is kept
-   *    empty of a floating control (the `+` that took it went on Dec 9 2026)
-   *    and there is one corner. The microphone did not lose its door in the
+   *  - **The console at every pointer density**, because the corner is the
+   *    `+`'s (`features/console/CreateButton.tsx`) and there is one corner. The microphone did not lose its door in the
    *    trade: "Dictate here" is on the
    *    note's own context menu, where the caret is, and `startDictation` is how
    *    it reaches this component.
@@ -308,6 +307,16 @@ export function VoiceButton({
   // Every hook above this line, so the yield cannot change their order.
   if (meetingRunning) return null;
 
+  /*
+    The console's `+` floats in this corner at this same height, over the note,
+    so a dock at the bottom lay under it: Discard, or the end of a failure's
+    sentence. With no microphone of ours at rest the dock lifts by the `+`'s
+    height and the dock's own gap. The phone's `+` is in the bottom row, which
+    `floatingStackBottom` already clears.
+  */
+  const clearsCorner = microphoneElsewhere && !compact;
+  const dockBottom = clearsCorner ? bottom + FAB_SIZE + DOCK_GAP : bottom;
+
   if (live) {
     // Keep the editor focused until the click lands. Otherwise hiding the
     // keyboard toolbar moves Stop and Discard out from under the touch.
@@ -315,7 +324,7 @@ export function VoiceButton({
       ? { onMouseDown: (event: { preventDefault(): void }) => event.preventDefault() } as unknown as ViewProps
       : {};
     return (
-      <View style={[styles.dock, { bottom }, onBar]} pointerEvents="box-none">
+      <View style={[styles.dock, { bottom: dockBottom }, onBar]} pointerEvents="box-none">
         <View {...keepCaret} style={styles.capsule} testID="voice-capsule">
           <Text variant="mini" style={styles.liveLabel}>
             {state.name === "stopping" ? "Finishing" : "Dictating"}
@@ -360,17 +369,7 @@ export function VoiceButton({
   if (microphoneElsewhere && !asking && state.name !== "failed") return null;
 
   /*
-    The console's `+` floats in this corner at this same height, so a failure
-    card drawn at the dock's bottom lay under it — the `+` covering the end of
-    the sentence. With no microphone of ours at rest the dock lifts by the
-    `+`'s height and the dock's own gap, so the card sits above it exactly
-    where it would sit above our own button. The phone's `+` is in the bottom
-    row, which `floatingStackBottom` already clears.
-  */
-  const clearsCorner = microphoneElsewhere && !compact;
-  const dockBottom = clearsCorner ? bottom + FAB_SIZE + DOCK_GAP : bottom;
-  /*
-    The arithmetic above is right only if both docks measure from the same
+    The arithmetic of `dockBottom` is right only if both docks measure from the same
     edges, and on the console they do not: the `+` is the frame's, this is the
     note pane's, which sits inside a padded region. So while a card is up
     beside the `+`, the dock is placed from where the `+` actually is —

@@ -480,9 +480,8 @@ describe("meetings that have already been recorded", () => {
 
 describe("the Meetings panel's own starts", () => {
   /**
-   * The corner's `+` went on Dec 9 2026. New meeting and Resume are the two of
-   * its rows that have no other desktop home, so they sit at the top of this
-   * list, and nowhere else.
+   * New meeting and Resume sit at the top of this list. The corner's `+` starts
+   * a meeting too; Resume is only here and on the meeting's own note.
    */
   test("New meeting is at the top of the list, and starts one", () => {
     let asked = 0;

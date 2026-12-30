@@ -85,25 +85,27 @@ describe("the phone reaches a destination with nothing opened first", () => {
     app.unmount();
   });
 
-  test("a pointer console draws no floating +, on a folder page or on the map", () => {
+  test("a computer's + is in the corner, on a folder and on the live map, and the microphone is not", () => {
     /*
-      The corner's + went on Dec 9 2026. Its two rows that were not files, New
-      meeting and Resume, are at the top of the Meetings panel instead
-      (`asidePanelRender.test.ts`), and the file rows are the file list's own
-      New menu. So the desktop layout mounts nothing in the corner, on any route,
-      and the corner holds no second control beside the microphone either.
+      It came back (Seyi, 2026-12-30) after #664 took it out. This holds
+      the layout to drawing it with no note open; that it makes each thing is
+      `createButton.test.ts`.
     */
     mockConsoleState.pathname = "/console/@nora";
     const folder = mountConsole(1280);
-    expect(folder.find("console-create")).toBeNull();
+    expect(folder.find("console-create")).not.toBeNull();
     expect(folder.find("voice-button")).toBeNull();
+    folder.press(folder.find("console-create"));
+    for (const label of ["New note", "New table", "New drawing", "New meeting", "New folder"]) {
+      expect([label, document.body.textContent?.includes(label)]).toEqual([label, true]);
+    }
     folder.unmount();
 
-    // Restored by `afterEach`, not here: see the note there.
-    mockConsoleState.pathname = "/console/map";
+    mockConsoleState.query = { map: "1" };
     const map = mountConsole(1280);
-    expect(map.find("console-create")).toBeNull();
+    expect(map.find("console-create")).not.toBeNull();
     map.unmount();
+    mockConsoleState.query = {};
   });
 
   test("a phone draws no floating + at all, because its bottom row carries one", () => {

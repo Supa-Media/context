@@ -31,6 +31,7 @@
 import { sortOfId } from "./menuSort";
 import type { FileBrowser } from "./browser";
 import type { MenuActionId, MenuTarget } from "./menu";
+import type { QuickKind } from "./untitled";
 import { parentPath, restoreTargetFor } from "./paths";
 import type { Visibility } from "./types";
 import type { UsageButton } from "@context/shared";
@@ -52,8 +53,8 @@ export type Dialog =
    */
   | { kind: "create"; folder: string }
   | { kind: "newFolder"; folder: string }
-  /** A quick note from Home where the Inbox is not this person's to write in (`NewNoteWhere`). */
-  | { kind: "newNoteWhere" }
+  /** A quick note, table or drawing from Home where the Inbox is not this person's to write in (`NewNoteWhere`). */
+  | { kind: "newNoteWhere"; make?: QuickKind }
   | { kind: "rename"; path: string }
   | { kind: "move"; path: string }
   | { kind: "archive"; path: string }

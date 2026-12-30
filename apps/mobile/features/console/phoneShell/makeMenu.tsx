@@ -10,6 +10,8 @@ export interface Makes {
   photo?: () => void;
   /** A new CSV, which only the New key offers. */
   csv?: () => void;
+  /** A new drawing, which only a computer's corner + offers. */
+  drawing?: () => void;
 }
 
 export type MakeId = "folder" | "record" | "photo";

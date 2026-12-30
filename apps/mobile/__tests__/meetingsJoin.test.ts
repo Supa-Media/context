@@ -26,7 +26,7 @@ import { setCallAudioStorage, noteCallAudioShare } from "../features/meetings/ca
  *     that needs its share prompt does not spend the press on the call` fails.
  *  2. `joinStartInput` keeping the person themself among the guests. → `the
  *     meeting is named after the event, with its guests` fails.
- *  3, 4. (The next-up pill's two checks left with the pill, Dec 9 2026: the floating + it sat beside is gone.)
+ *  3, 4. (The next-up pill's two checks left with the pill, Dec 9 2026.)
  *  5. `mergeAnswer` dropping the meetings kept for an unanswered calendar. →
  *     `a meeting from B is kept when B is in unanswered` fails.
  *  6. `AsideStrip` drawing the card while the Meetings tab is open. → `the card
