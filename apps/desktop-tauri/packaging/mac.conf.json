@@ -1,4 +1,4 @@
 {
   "mainBinaryName": "Context",
-  "bundle": { "resources": { "../packaging/out/device/": "device/" } }
+  "bundle": { "resources": { "../packaging/out/dist/device/": "device/" } }
 }
