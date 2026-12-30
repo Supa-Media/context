@@ -407,7 +407,11 @@ export function useOpenNote(deps: OpenNoteDeps) {
         const pending = offline.pendingFor(forwardedTo ?? path);
         const draft = note.encrypted ? null : await offline.draftFor(forwardedTo ?? path, note);
         // Moved by somebody else, its words can still be under the name they were typed under (`useUnsavedWords.ts`).
-        const left = note.encrypted || forwardedTo === null || draft !== null ? null : await offline.draftFor(path, note);
+        // Or in the queue under it, refused because the note is not there: they are one draft either way.
+        const parked = forwardedTo === null || pending !== undefined ? undefined : offline.pendingFor(path);
+        const left: Draft | null = note.encrypted || forwardedTo === null || draft !== null ? null
+          : parked?.state === "conflicted" ? { path, text: parked.text, baseEtag: parked.baseEtag, savedAt: parked.updatedAt }
+          : await offline.draftFor(path, note);
         const restored = note.encrypted ? undefined : restoreFor({ note, pending, draft: draft ?? left });
         if (note.encrypted === true) {
           offline.dropQueued(path);

@@ -138,7 +138,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     if (device.reachability === "offline" || leaving.current.some((at) => within(path, at))) return;
     if (one.moved === true) {
       const now = await readRaw(path);
-      if (kept.current.get(path) !== one || !wentOn(path)) return;
+      if (kept.current.get(path) !== one || !wentOn(path) || !alive.current || !device.maySave()) return;
       if (now === null && (await strayed(one))) return;
       if (kept.current.get(path) !== one || !wentOn(path)) return;
       if (now === null) return void keepWords({ ...one, error: null });
@@ -321,6 +321,11 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         release(path);
         offlineRef.current.rememberDraft({ path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() });
         offlineRef.current.forgetDraft(path);
+        if (offlineRef.current.pendingFor(path)?.text === draft.text) {
+          offlineRef.current.dropQueued(path);
+          // Whatever was asked of the folder waited behind them.
+          offlineRef.current.drain();
+        }
         resave(settled, draft.text);
       }
     }
@@ -436,7 +441,13 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   /** Words waiting for a note in here go into it first, so Restore has them. Those that can't yet stop it. */
   const trashEntry = useCallback<typeof trashOnServer>((args) => whileLeaving(args.path, async () => {
     for (const one of [...kept.current.values()]) {
-      if (one.stuck || !within(one.path, args.path)) continue;
+      if (one.away === true || !within(one.path, args.path)) continue;
+      if (one.stuck) {
+        // Asked for because the note was changed; it can have been taken out of here since.
+        const now = one.baseEtag === null ? null : await readRaw(one.path);
+        if (now !== null && now.path !== one.path) elsewhere(one);
+        continue;
+      }
       // Somebody else's newer version, or a note that is gone: these words have nowhere to go, and it is being deleted.
       if (!(await putIn(args.workspaceId, one))) continue;
       one.device.forgetDraft(one.path);
