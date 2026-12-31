@@ -161,7 +161,11 @@ export function moveReplay(rows) {
         seen = next.seq;
       }
     },
-    /** Every row that carried the note at `path` since `since`, oldest first, as `{seq, rv, from, to}`. */
+    /**
+     * Every row that carried the note at `path` since `since`, oldest first, as `{seq, rv, from, to, after}`: `from`
+     * and `to` are the row's own paths (a folder row names a folder), and `after` is the note's own path just after
+     * that row, which is what a per-suffix `visMap` is keyed by.
+     */
     moves(path, since) {
       const found = [];
       let at = path;
@@ -173,8 +177,8 @@ export function moveReplay(rows) {
           if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
         }
         if (last === null) break;
-        if (last.lost) { found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, lost: true }); break; }
-        found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to });
+        if (last.lost) { found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at, lost: true }); break; }
+        found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, after: at });
         at = last.from + at.slice(last.to.length);
         before = last.seq;
       }
@@ -277,6 +281,51 @@ export function rootedTarget(link, place, path) {
 }
 
 /**
+ * Rule 8 at every move this note itself made since the link state's `since`: a target that was private then (by its
+ * move or by the rules at that version) leaves the link as it was, even if the target opens or moves later. The rules
+ * at the target's own move or a later event before this note's move can supersede its move-time visibility.
+ * Answers `{mark, vis}`: whether the link must be left alone, and `vis` narrowed by the rules at the last own move.
+ */
+export function judgeOwnMoves({ replay, place, key, state, carried, vis, ruleAt, rulesVersion, reaches }) {
+  let outVis = vis;
+  if (typeof replay?.lastMove !== "function" && typeof replay?.moves !== "function") return { mark: false, vis: outVis };
+  const allOwn = typeof replay.moves === "function"
+    ? replay.moves(place, state.since)
+    : [replay.lastMove(place, state.since)].filter((own) => own !== null);
+  // A move into or out of the trash is a place change (rule 7), not a move that judges the target's visibility.
+  const ownMoves = allOwn.filter((own) => !under(own.from, TRASH) && !(typeof own.to === "string" && under(own.to, TRASH)));
+  for (const own of ownMoves) {
+    if (own.lost === true) return { mark: true, vis: outVis };
+    const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
+    if (ownRv === null) continue;
+    const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || ownRv >= rulesVersion;
+    const early = meaningWithVis(replay, place, key, state, own.seq);
+    let earlyVis = early.vis;
+    let earlyRule = null;
+    let ruleChecked = false;
+    if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
+      earlyRule = ruleAt(early.means, ownRv);
+      ruleChecked = true;
+      if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
+        earlyVis = earlyVis === null ? earlyRule.vis : narrowerVisibility(earlyVis, earlyRule.vis);
+      }
+    }
+    const noHistory = typeof ruleAt !== "function" || (ruleChecked && earlyRule === null);
+    if (noHistory && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
+    const checkMeans = typeof early.means === "string" && under(early.means, TRASH)
+      ? early.means.replace(/^\.context\/trash\/[^/]+\//, "")
+      : early.means;
+    if (earlyVis !== null && typeof checkMeans === "string" && !reaches(checkMeans, earlyVis)) return { mark: true, vis: outVis };
+    if (own.seq === ownMoves[ownMoves.length - 1].seq) {
+      if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
+        outVis = outVis === null ? earlyRule.vis : narrowerVisibility(outVis, earlyRule.vis);
+      } else if (noHistory && outVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) outVis = null;
+    }
+  }
+  return { mark: false, vis: outVis };
+}
+
+/**
  * What becomes of every link in one note, read at log number `tip`.
  *
  * `live(path)`: whether a file stands at `path` then. `reaches(path, vis)`: whether everyone who reads this note may
@@ -305,44 +354,9 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     let vis = carried.vis;
     if (means === null && now === null && typeof state.pin !== "string") return { since: tip };
     if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
-    // Rule 8 is judged at every move this note itself made: a target that was private then (by its move or by the
-    // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
-    // target's own move or a later event before this note's move can supersede its move-time visibility.
-    if (typeof replay.lastMove === "function" || typeof replay.moves === "function") {
-      const allOwn = typeof replay.moves === "function"
-        ? replay.moves(place, state.since)
-        : [replay.lastMove(place, state.since)].filter((own) => own !== null);
-      // A move into or out of the trash is a place change (rule 7), not a move that judges the target's visibility.
-      const ownMoves = allOwn.filter((own) => !under(own.from, TRASH) && !(typeof own.to === "string" && under(own.to, TRASH)));
-      for (const own of ownMoves) {
-        if (own.lost === true) return { mark: true };
-        const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
-        if (ownRv === null) continue;
-        const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || ownRv >= rulesVersion;
-        const early = meaningWithVis(replay, place, key, state, own.seq);
-        let earlyVis = early.vis;
-        let earlyRule = null;
-        let ruleChecked = false;
-        if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
-          earlyRule = ruleAt(early.means, ownRv);
-          ruleChecked = true;
-          if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
-            earlyVis = earlyVis === null ? earlyRule.vis : narrowerVisibility(earlyVis, earlyRule.vis);
-          }
-        }
-        const noHistory = typeof ruleAt !== "function" || (ruleChecked && earlyRule === null);
-        if (noHistory && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
-        const checkMeans = typeof early.means === "string" && under(early.means, TRASH)
-          ? early.means.replace(/^\.context\/trash\/[^/]+\//, "")
-          : early.means;
-        if (earlyVis !== null && typeof checkMeans === "string" && !reaches(checkMeans, earlyVis)) return { mark: true };
-        if (own.seq === ownMoves[ownMoves.length - 1].seq) {
-          if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
-            vis = vis === null ? earlyRule.vis : narrowerVisibility(vis, earlyRule.vis);
-          } else if (noHistory && vis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) vis = null;
-        }
-      }
-    }
+    const own = judgeOwnMoves({ replay, place, key, state, carried, vis, ruleAt, rulesVersion, reaches });
+    if (own.mark) return { mark: true };
+    vis = own.vis;
     // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
     // A trash pin carries; a private move-time poison still leaves the link alone (checked at the pre-trash path).
     if (trashed || under(means, TRASH)) {
@@ -404,14 +418,28 @@ export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() })
  * ordinary link numbers are let go (the ciphertext cannot be read now; they are numbered again at decryption), and the
  * note no longer waits on the row.
  */
-export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches = (_path, _vis) => false) => {
+export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches = (_path, _vis) => false, judge = {}) => {
+  const { place = null, replay = null, ruleAt = null, rulesVersion = null } = judge ?? {};
   const links = new Map();
   for (const [key, state] of note.links) {
     if (state.mark === true) links.set(key, state);
     else if (typeof state.pin === "string") {
       const moved = follow(state.pin, state.since);
       const now = typeof moved === "string" ? moved : moved?.at;
-      const vis = typeof moved === "object" && moved !== null ? moved.vis ?? null : null;
+      let vis = typeof moved === "object" && moved !== null ? moved.vis ?? null : null;
+      const rv = typeof moved === "object" && moved !== null ? moved.rv ?? null : null;
+      // Rule 8 is judged at every move the linking note itself made before it was sealed, before its pin's original
+      // `since` is advanced to the tip: once advanced, those moves are behind it forever. If the moves cannot be
+      // judged here, fail closed and leave the link alone.
+      const canJudge = typeof place === "string" && replay !== null && (typeof replay.moves === "function" || typeof replay.lastMove === "function");
+      if (canJudge) {
+        const own = judgeOwnMoves({ replay, place, key, state, carried: { vis, rv }, vis, ruleAt, rulesVersion, reaches });
+        if (own.mark) { links.set(key, { mark: true }); continue; }
+        vis = own.vis;
+      } else if (state.since < tip) {
+        links.set(key, { mark: true });
+        continue;
+      }
       // Never point a link where its note's readers may not go (`reachableRenames`/rule 8): a target private at the
       // move stays unreachable even if its owner opens it to the team later; the link is left alone for good. A
       // target in the trash is still carried (rule 7).

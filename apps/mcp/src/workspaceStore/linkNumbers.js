@@ -11,7 +11,7 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { UNSURE, linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote } from "../moves/linkReplay.js";
+import { UNSURE, OLD_COPIES, judgeOwnMoves, linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote, under } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, ruleVisAt, stateOf } from "./moveLog.js";
@@ -266,6 +266,22 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
     const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach, rulesVersion: held?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) });
     return { record: settled.record, bytes: settled.text === null ? null : new TextEncoder().encode(settled.text) };
   };
+  /** Rules, reachability and rule history for one note's current place, or `null` when no rules are held. */
+  const rulesNow = (place) => {
+    const workspace = typeof store === "function" ? store() : store;
+    const held = workspace?.rows?.rules?.("member") ?? null;
+    if (held === null) return null;
+    const { rules, overrides } = parsedRules(held);
+    const reader = effectiveVisibility(place, rules, overrides);
+    return {
+      rulesVersion: held.accessVersion ?? null,
+      ruleAt: (target, rv) => ruleVisAt(sql, target, rv),
+      reaches: (path, seen) => {
+        if (!canSee(path, "private", rules, overrides, null)) return false;
+        return readerReaches(reader, effectiveVisibility(path, rules, overrides), seen);
+      },
+    };
+  };
   const step = (key, bytes, old) => {
     const tip = stateOf(sql, "seq");
     const held = readRecord(sql, key);
@@ -293,10 +309,16 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
     const moved = old !== null && sealedOld && movedSince(sql, key, held.saved);
     const marked = [...held.links.values()].some((state) => state.mark === true || typeof state.pin === "string");
     const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0 || marked);
-    // Encrypting a note whose own move is still waiting (it moved while plaintext before any repair): remember where
-    // each path link pointed from the place it was written, as a pin at that target, so decryption still follows the
-    // move after the sealed save advances `saved` past it.
-    const pendingSeal = old !== null && !sealedOld && sealedNew && movedSince(sql, key, held.saved);
+    // Encrypting a plaintext note while moves it still waits on are in the log (its own, or its links' targets): remember
+    // where each path link pointed from the place and number it was written at, as a pin at that target, so decryption
+    // still follows the move after the sealed save advances `saved` past it. Rule 8 at the note's own moves is judged
+    // now, before those moves pass behind the seal; a link it hides or that cannot be judged is left alone for good.
+    const plainSeal = old !== null && !sealedOld && sealedNew;
+    const earliest = Math.min(
+      held.saved,
+      ...[...held.links.values()].filter((state) => state.mark !== true && typeof state.pin !== "string" && typeof state.since === "number").map((state) => state.since),
+    );
+    const pendingSeal = plainSeal && stateOf(sql, "seq") > earliest;
     let record;
     let replacement = null;
     if (sealedNew) {
@@ -308,17 +330,44 @@ export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
       let flag = moved ? 2 : held.flag;
       if (pendingSeal) {
         const place = placeOf(sql, key);
-        const then = place === null ? null : replayNow().back(place, held.saved);
-        if (place === null || then === null || then === UNSURE) {
+        if (place === null) {
           // Where the note stood when its links were numbered cannot be told: fail closed like a sealed move.
           links = new Map();
           flag = 2;
         } else {
+          const replay = replayNow();
+          const ctx = rulesNow(place);
           links = new Map(keep);
+          const ownBySince = new Map();
           for (const linkKey of linkCounts(decode(old.whole())).keys()) {
             if (links.has(linkKey)) continue;
+            const state = linkState(held, linkKey);
+            if (state.mark === true) { links.set(linkKey, { mark: true }); continue; }
+            if (typeof state.pin === "string") { links.set(linkKey, state); continue; }
+            const since = state.since;
+            const then = replay.back(place, since);
+            if (then === UNSURE || then === null) { links.set(linkKey, { mark: true }); continue; }
             const target = readFrom(linkKey, then);
-            if (typeof target === "string") links.set(linkKey, { since: held.saved, pin: target });
+            if (typeof target !== "string") continue;
+            const walked = replay.forwardVisited(target, since, Infinity, true);
+            let ownMoves = ownBySince.get(since);
+            if (ownMoves === undefined) {
+              ownMoves = typeof replay.moves === "function" ? replay.moves(place, since) : [];
+              ownBySince.set(since, ownMoves);
+            }
+            const affected = ownMoves.length > 0 || walked.at !== target || walked.poison === true || walked.rv !== null || walked.vis !== null;
+            if (!affected) continue;
+            if (walked.at === UNSURE || walked.at === null || (typeof walked.at === "string" && under(walked.at, OLD_COPIES))) {
+              links.set(linkKey, { mark: true });
+              continue;
+            }
+            if (ctx === null) { links.set(linkKey, { mark: true }); continue; }
+            const own = judgeOwnMoves({
+              replay, place, key: linkKey, state, carried: { vis: walked.vis ?? null, rv: walked.rv ?? null }, vis: walked.vis ?? null,
+              ruleAt: ctx.ruleAt, rulesVersion: ctx.rulesVersion, reaches: ctx.reaches,
+            });
+            if (own.mark) { links.set(linkKey, { mark: true }); continue; }
+            links.set(linkKey, { since, pin: target });
           }
         }
       }

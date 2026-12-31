@@ -146,8 +146,8 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     const rows = all(sql.exec("SELECT COUNT(*) AS n FROM ws_move_log"))[0].n;
     // Keep what the log held, so a repair can still tell a logged move it emptied from one made before the log began.
     // full-scan-ok: moves the whole log to its emptied history, once each time the log empties.
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map) SELECT seq, src, dst, lost, at, vis, rv, vis_map FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map) SELECT seq, src, dst, 1, at, NULL, NULL, NULL FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map, legacy) SELECT seq, src, dst, lost, at, vis, rv, vis_map, legacy FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map, legacy) SELECT seq, src, dst, 1, at, NULL, NULL, NULL, 0 FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
     // Pending dirty rows stay pending: their seq now lives in ws_move_old, and refreshDirtyVis settles them there.
@@ -290,7 +290,12 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         const next = isEncryptedNote(raw)
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since, Infinity, true), reach)
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since, Infinity, true), reach, {
+              place: path,
+              replay: numbers.replayNow(),
+              ruleAt: (target, rv) => ruleVisAt(sql, target, rv),
+              rulesVersion: heldRules?.accessVersion ?? null,
+            })
           : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) }).record;
         writeRecord(sql, key, next);
       }

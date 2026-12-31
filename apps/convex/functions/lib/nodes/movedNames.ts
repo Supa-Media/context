@@ -143,7 +143,7 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       if (note === undefined || isEncryptedNote(note.text)) return 0;
       const next = rewrite(note.text);
       if (next === null) return 0;
-      const pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; rowsOmitted?: boolean; rowsCut?: boolean };
+      let pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; rowsOmitted?: boolean; rowsCut?: boolean };
       const wire = recordFromWire(note.record as never);
 
       // Every link the rewrite actually changed, bare names included: the names pass writes `[[bar]]` and `[f](bar.md)`
@@ -212,8 +212,9 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
         if (pairs.follow(second)) return null;
         const same = second.notes[0];
         if (same === undefined || second.tip !== page.tip || second.base !== page.base || second.losses !== page.losses || same.etag !== note.etag || same.rev !== note.rev) return null;
-        if ((second as { rowsCut?: boolean }).rowsCut === true) return 0;
+        if ((second as { rowsCut?: boolean }).rowsCut === true) return null;
         page = second;
+        pageRules = second as typeof pageRules;
         note = same;
       }
 
@@ -280,9 +281,9 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
           if (move.lost === true) return false;
           const row = bySeq.get(move.seq);
           if (row === undefined || typeof row.to !== "string") return false;
-          // The path this note stood at just after this row: its next move's source, or its final path. Vis-map
-          // suffixes are relative to that path, never to the final path once the note moved again.
-          const atPath = (chain[index + 1] as { from?: string } | undefined)?.from ?? target;
+          // The note's own path just after this row (a folder row names a folder, not the note). Vis-map suffixes are
+          // relative to that path, never to the final path once the note moved again.
+          const atPath = (move as { after?: string }).after;
           if (typeof atPath !== "string") return false;
           if (atPath !== row.to && !atPath.startsWith(`${row.to}/`)) return false;
           const suffix = atPath === row.to ? "" : atPath.slice(row.to.length + 1).replace(/^\/+/, "");

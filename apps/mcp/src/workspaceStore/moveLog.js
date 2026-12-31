@@ -24,12 +24,12 @@ import { parsedRules } from "./parsedRules.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 const TABLES = [
-  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT)",
+  "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT, legacy INTEGER NOT NULL DEFAULT 0)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
   // The rows the log has emptied: kept only so a repair can tell a move the log held and emptied from one made before
   // the log began, without comparing two clocks. Dropped with the log when the switch is off.
-  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT)",
+  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, vis TEXT, rv INTEGER, vis_map TEXT, legacy INTEGER NOT NULL DEFAULT 0)",
   // Asked by the place a link's note stands at now, so a move since its number is a lookup and not a read of the log.
   "CREATE INDEX IF NOT EXISTS ws_move_log_src ON ws_move_log (src)",
   "CREATE INDEX IF NOT EXISTS ws_move_log_dst ON ws_move_log (dst)",
@@ -74,11 +74,15 @@ export const bumpState = (sql, name) => {
 
 function wireRows(found) {
   return found.map((row) => {
+    const base = { seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1 };
+    // A row written before move-row visibility existed has neither `vis` nor `visMap`, so callers keep treating it as
+    // legacy instead of a new object's explicit unknown visibility after the columns were added.
+    if (Number(row.legacy) === 1) return base;
     let visMap = null;
     if (typeof row.vis_map === "string") {
       try { visMap = JSON.parse(row.vis_map); } catch { visMap = null; }
     }
-    return { seq: Number(row.seq), from: row.src, to: row.dst ?? null, lost: Number(row.lost) === 1, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv), visMap };
+    return { ...base, vis: row.vis ?? null, rv: row.rv === null || row.rv === undefined ? null : Number(row.rv), visMap };
   });
 }
 
@@ -86,8 +90,8 @@ function wireRows(found) {
 export function rowsPast(sql, since, limit = -1) {
   const found = all(
     sql.exec(
-      `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE seq > ?
-       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
+      `SELECT seq, src, dst, lost, vis, rv, vis_map, legacy FROM ws_move_log WHERE seq > ?
+       UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map, 0 AS legacy FROM ws_move_lost WHERE seq > ? ORDER BY seq LIMIT ?`,
       since, since, limit,
     ),
   );
@@ -115,30 +119,42 @@ export function rowsLineage(sql, paths, limit = LINEAGE_ROWS) {
   const queue = [...new Set(paths.filter((path) => typeof path === "string" && path !== ""))];
   let cut = false;
   while (queue.length > 0 && !cut) {
-    const path = queue.pop();
-    if (visited.has(path)) continue;
-    visited.add(path);
-    const prefixes = JSON.stringify(lineagePrefixes(path));
+    // Take one batch of newly reached paths and ask for all their prefixes in one query, not one per visited path.
+    const frontier = [];
+    while (queue.length > 0 && frontier.length < 128) {
+      const path = queue.pop();
+      if (visited.has(path)) continue;
+      visited.add(path);
+      frontier.push(path);
+    }
+    if (frontier.length === 0) continue;
+    const prefixes = new Set();
+    for (const path of frontier) for (const prefix of lineagePrefixes(path)) prefixes.add(prefix);
+    const marks = JSON.stringify([...prefixes]);
     // full-scan-ok: the prefixes are exact keys of the src/dst indexes; this walks only the note's own lineage.
     const rows = all(
       sql.exec(
-        `SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_old WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
-         UNION ALL SELECT seq, src, dst, lost, vis, rv, vis_map FROM ws_move_log WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
-         UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map FROM ws_move_lost WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))`,
-        prefixes, prefixes, prefixes, prefixes, prefixes, prefixes,
+        `SELECT seq, src, dst, lost, vis, rv, vis_map, legacy FROM ws_move_old WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
+         UNION ALL SELECT seq, src, dst, lost, vis, rv, vis_map, legacy FROM ws_move_log WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))
+         UNION ALL SELECT seq, src, dst, 1 AS lost, NULL AS vis, NULL AS rv, NULL AS vis_map, 0 AS legacy FROM ws_move_lost WHERE src IN (SELECT value FROM json_each(?)) OR dst IN (SELECT value FROM json_each(?))`,
+        marks, marks, marks, marks, marks, marks,
       ),
     );
     for (const row of rows) {
       const seq = Number(row.seq);
       const src = row.src;
       const dst = row.dst;
-      if (typeof dst === "string") {
-        // The path the note stood at before this row, to keep walking backward through folder moves.
-        if (path === dst || path.startsWith(`${dst}/`)) queue.push(src + path.slice(dst.length));
+      for (const path of frontier) {
+        const srcCarries = typeof src === "string" && (path === src || path.startsWith(`${src}/`));
+        const dstCarries = typeof dst === "string" && (path === dst || path.startsWith(`${dst}/`));
+        if (!srcCarries && !dstCarries) continue;
+        if (dstCarries) queue.push(src + path.slice(dst.length));
+        // The note's own path after a row that carried it (or a folder above it) keeps walking forward through later moves.
+        if (srcCarries && typeof dst === "string") queue.push(dst + path.slice(src.length));
         // A row landing inside the path (a folder of it moving, or a later move) keeps walking forward.
-        if (dst === path || dst.startsWith(`${path}/`)) queue.push(dst);
+        if (typeof dst === "string" && (dst === path || dst.startsWith(`${path}/`))) queue.push(dst);
+        if (typeof src === "string") queue.push(src);
       }
-      if (typeof src === "string") queue.push(src);
       if (found.has(seq)) continue;
       if (found.size >= limit) { cut = true; break; }
       found.set(seq, row);
@@ -176,6 +192,11 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   // A log started before this change has no history of what it emptied: until the log next starts, a move missing
   // from its rows is not proof it never held it (`history` 0 makes the repair fall back to the queue time and start).
   const hadHistory = hasTable(sql, "ws_move_old");
+  const hadColumn = (table, column) => {
+    try { sql.exec(`SELECT ${column} FROM ${table} LIMIT 0`); return true; } catch { return false; }
+  };
+  const logBeforeVis = hasTable(sql, "ws_move_log") && !hadColumn("ws_move_log", "vis");
+  const oldBeforeVis = hasTable(sql, "ws_move_old") && !hadColumn("ws_move_old", "vis");
   for (const statement of TABLES) sql.exec(statement);
   // An object that kept the log before `vis` was added gets the column here; SQLite refuses a second one.
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis TEXT"); } catch { /* already there */ }
@@ -185,7 +206,15 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN vis TEXT"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN rv INTEGER"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN legacy INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_move_old ADD COLUMN legacy INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_dirty ADD COLUMN expect_rv INTEGER"); } catch { /* already there */ }
+  // Rows already in the log when visibility columns were first added came from an object that kept none: mark them
+  // legacy so they stay followed as before, not mistaken for explicit unknown visibility.
+  // full-scan-ok: one-time upgrade of an existing log, once when visibility columns are first added.
+  if (logBeforeVis) sql.exec("UPDATE ws_move_log SET legacy = 1"); // full-scan-ok: one-time upgrade of an existing log.
+  // full-scan-ok: one-time upgrade of an existing emptied history, once when visibility columns are first added.
+  if (oldBeforeVis) sql.exec("UPDATE ws_move_old SET legacy = 1"); // full-scan-ok: one-time upgrade of an existing emptied history.
   seedRuleVis(sql);
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);

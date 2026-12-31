@@ -256,13 +256,19 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       const text = typeof value === "string" ? value : decoder.decode(value);
       const written = await objects.put(target, text, onlyIf ? { onlyIf } : {});
       if (written === null) return null;
-      // A `beforePut` rewrite (links settled as a note is decrypted) is what landed; hand those bytes back too.
+      // A `beforePut` rewrite (links settled as a note is decrypted) is what landed; hand those bytes back too. If the
+      // landed bytes cannot be read back, hand nothing back rather than the caller's pre-rewrite text to the backup.
       let body = text;
+      let readable = true;
       if (written.replaced === true) {
         const landed = objects.get(target);
         if (landed?.body !== undefined) body = decoder.decode(landed.body);
+        else {
+          readable = false;
+          console.log(JSON.stringify({ event: "collab_replaced_readback_missing" }));
+        }
       }
-      writes.push({ key: target, body, etag: written.etag, size: written.size });
+      if (readable) writes.push({ key: target, body, etag: written.etag, size: written.size });
       return { etag: written.etag };
     },
     async delete(keys) {

@@ -122,7 +122,12 @@ export async function repairMovedLinks(
           changed: 0,
           record: movedOwn(note.path, wire.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), (path, seen) => canReach(note.path, path, seen)),
+            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), (path, seen) => canReach(note.path, path, seen), {
+              place: note.path,
+              replay,
+              ruleAt: hasRuleVis ? ruleAt : null,
+              rulesVersion: page.rulesVersion ?? null,
+            }),
           targets: [],
         };
       }

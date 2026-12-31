@@ -151,7 +151,7 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
             return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
           };
           const plan = (live) => isEncryptedNote(note.text)
-            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), reach), targets: [] }
+            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), reach, { place: note.path, replay, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv), rulesVersion: heldRules?.accessVersion ?? null }), targets: [] }
             : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(raw.sql, target, rv) });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });
