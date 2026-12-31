@@ -4,8 +4,8 @@
 //
 // Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `delegateOfPrincipal`
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
-// no inbox" fails; drop `NOT (${LIFECYCLE_KEYS})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
-// `!isLifecycleRow(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
+// no inbox" fails; drop `NOT (${appAsks.keptWhere})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
+// `!appAsks.isKept(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
 // Waiting on (SUPA-207, `CONTEXT_LIFECYCLE_WAITING_ON`): drop the `blockedOn` branch of `saved` → "a step waiting on someone
 // leaves its owner" fails; drop `+waiting` from `modeNow` → "turning the flag on re-reads" fails; drop the `unknown.push` for
 // `waiting_on` → "a waiting_on name with no inbox" fails; drop the `waiting` branch of `botCheck.js` `lifecycleLine` → "the line" fails.

@@ -91,10 +91,10 @@ describe("notes on this Mac", () => {
   test("search finds a note by its name and by its words, once each, inside the folder asked", async () => {
     await put("area/budget.md", "budget numbers");
     await put("other.md", "the budget again");
-    const found = async (prefix?: string) => (await files.searchContext({ query: "budget", prefix })).hits.map((hit) => hit.path).sort();
+    const found = async (prefix?: string) => (await files.searchContext("budget", prefix)).hits.map((hit) => hit.path).sort();
     expect(await found()).toEqual(["area/budget.md", "other.md"]);
     expect(await found("area/")).toEqual(["area/budget.md"]);
-    expect((await files.searchContext({ query: "  " })).hits).toEqual([]);
+    expect((await files.searchContext("  ")).hits).toEqual([]);
   });
 
   test("the list of notes leaves sheets out unless they are asked for", async () => {

@@ -25,18 +25,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { SearchDenied } from "../features/console/search/gatewaySearch";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-const mockClient = { action: jest.fn() };
-const mockEligible = [
-  { workspaceId: "ws_alice", slug: "alice", displayName: "Alice" },
-  { workspaceId: "ws_team", slug: "team", displayName: "Team" },
-];
-
-jest.mock("convex/react", () => ({
-  useConvex: () => mockClient,
-  useQueries: () => ({ contexts: { eligible: mockEligible, notEligible: [] } }),
+const mockGateway = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+jest.mock("../features/console/search/useSearchGateway", () => ({
+  useSearchGateway: () => mockGateway,
 }));
 
 import {
@@ -68,7 +63,7 @@ function page(cursor: string | null, ...slugs: string[]) {
       matchCount: 1,
       matchCountIsFloor: false,
     })),
-    eligibleCount: 2,
+    searchableCount: 2,
   };
 }
 
@@ -78,15 +73,18 @@ interface Mounted {
   unmount: () => void;
 }
 
-type Gateway = Parameters<typeof useBlendedSearch>[0]["gateway"];
+const contexts = [
+  { workspaceId: "ws_alice", slug: "alice", displayName: "Alice", role: "owner" },
+  { workspaceId: "ws_team", slug: "team", displayName: "Team", role: "member" },
+];
 
-function mount(query: string, gateway: Gateway = null): Mounted {
+function mount(query: string, slugs: string[] = []): Mounted {
   const seen: { current: BlendedSearchView | null } = { current: null };
   const host = document.createElement("div");
   let root: Root | null = null;
 
   function Probe({ q }: { q: string }) {
-    seen.current = useBlendedSearch({ query: q, slugs: [], gateway });
+    seen.current = useBlendedSearch({ query: q, slugs, contexts });
     return null;
   }
 
@@ -121,7 +119,7 @@ function deferred() {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockClient.action.mockReset();
+  mockGateway.mockReset();
 });
 
 afterEach(() => {
@@ -130,7 +128,7 @@ afterEach(() => {
 
 describe("a request the question outlived", () => {
   test("does not leave 'Load more' loading forever", async () => {
-    mockClient.action.mockImplementation(async () => page("cursor-1", "alice"));
+    mockGateway.mockImplementation(async () => page("cursor-1", "alice"));
 
     const app = mount("review cycle");
     // The debounce, then the first page.
@@ -141,7 +139,7 @@ describe("a request the question outlived", () => {
 
     // A second page that has not come back yet.
     const slow = deferred();
-    mockClient.action.mockImplementation(async () => await slow.promise);
+    mockGateway.mockImplementation(async () => await slow.promise);
     act(() => {
       app.view().loadMore();
     });
@@ -152,7 +150,7 @@ describe("a request the question outlived", () => {
     // request is left hanging so only the stale settle below moves anything.
     app.retype("review cycles");
     const never = deferred();
-    mockClient.action.mockImplementation(async () => await never.promise);
+    mockGateway.mockImplementation(async () => await never.promise);
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
@@ -169,22 +167,23 @@ describe("a request the question outlived", () => {
   });
 
   test("does not leave 'Retry' retrying forever", async () => {
-    mockClient.action.mockImplementation(async () => page(null, "alice"));
+    mockGateway.mockImplementation(async () => page(null, "alice"));
     const app = mount("review cycle");
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
 
     const slow = deferred();
-    mockClient.action.mockImplementation(async () => await slow.promise);
+    mockGateway.mockImplementation(async () => await slow.promise);
     act(() => {
       app.view().retry("ws_team");
     });
     expect(app.view().retrying).toBe("ws_team");
+    expect(mockGateway.mock.calls[1]?.[1]).toEqual(contexts.map(({ workspaceId }) => expect.objectContaining({ workspaceId })));
 
     app.retype("review cycles");
     const never = deferred();
-    mockClient.action.mockImplementation(async () => await never.promise);
+    mockGateway.mockImplementation(async () => await never.promise);
     await act(async () => {
       jest.advanceTimersByTime(400);
     });
@@ -201,7 +200,7 @@ describe("a request the question outlived", () => {
 describe("an answer the question outlived during the debounce", () => {
   test("is dropped rather than drawn under the newer query", async () => {
     const first = deferred();
-    mockClient.action.mockImplementation(async () => await first.promise);
+    mockGateway.mockImplementation(async () => await first.promise);
     const app = mount("review cycle");
     await act(async () => {
       jest.advanceTimersByTime(400);
@@ -209,7 +208,7 @@ describe("an answer the question outlived during the debounce", () => {
 
     // Another letter, and the old answer lands before the new debounce fires.
     const second = deferred();
-    mockClient.action.mockImplementation(async () => await second.promise);
+    mockGateway.mockImplementation(async () => await second.promise);
     app.retype("review cycles");
     await act(async () => {
       first.resolve(page(null, "alice"));
@@ -229,59 +228,67 @@ describe("an answer the question outlived during the debounce", () => {
   });
 });
 
-/*
- * The search tune-up (Dev2's pick, 2026-10-27): the words are drawn without
- * waiting for meaning, and meaning joins below them. Sabotage, as measured:
- * awaiting the meaning half before drawing the words reddens the first
- * expectation; prepending its rows reddens the last.
- */
-describe("the words first, the meaning after", () => {
-  test("words are drawn while meaning is still out, and meaning joins below them", async () => {
-    const meaning = deferred();
-    mockClient.action.mockImplementation(async (_fn: unknown, args: unknown) =>
-      (args as { half?: string }).half === "meaning" ? await meaning.promise : page(null, "alice"),
-    );
-    const app = mount("review cycle");
-    await act(async () => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(app.view().results.map((row) => row.slug)).toEqual(["alice"]);
-    expect(app.view().state).not.toBe("searching");
+describe("the gateway is the only server for search", () => {
+  test("words and meaning arrive together in gateway order, then load more sends its cursor", async () => {
+    const first = page("10", "team", "alice");
+    mockGateway.mockResolvedValueOnce({
+      ...first, results: [first.results[0], { ...first.results[1], meaningOnly: true }],
+    }).mockResolvedValueOnce(page(null, "team"));
+    const app = mount("deut 23");
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(mockGateway).toHaveBeenCalledTimes(1);
+    expect(app.view().results.map(row => [row.slug, !!row.meaningOnly])).toEqual([["team", false], ["alice", true]]);
+    await act(async () => { app.view().loadMore(); });
+    expect(mockGateway.mock.calls[1]?.[2]).toBe("10");
+    expect(app.view().hasMore).toBe(false);
+    expect(app.view().results.map(row => row.slug)).toEqual(["team", "alice"]);
+    app.unmount();
+  });
 
-    const joined = page(null, "team");
-    await act(async () => {
-      meaning.resolve({ ...joined, results: joined.results.map((row) => ({ ...row, meaningOnly: true, close: true })) });
-      await Promise.resolve();
-    });
-    expect(app.view().results.map((row) => [row.slug, row.meaningOnly === true])).toEqual([
-      ["alice", false],
-      ["team", true],
-    ]);
+  test("a refused gateway search never forwards the question to a second service", async () => {
+    mockGateway.mockResolvedValue(null);
+    const app = mount("deut 23");
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(mockGateway).toHaveBeenCalledTimes(1);
+    expect(app.view().state).toBe("failed");
+    expect(app.view().results).toEqual([]);
+    app.unmount();
+  });
+
+  test("a stale workspace chip cannot broaden the query", async () => {
+    const app = mount("deut 23", ["departed"]);
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(mockGateway).not.toHaveBeenCalled();
+    expect(app.view().results).toEqual([]);
     app.unmount();
   });
 });
 
-describe("the gateway's search first (owner, 2026-11-04)", () => {
-  test("its answer is the page, in one go, and the control plane is not asked", async () => {
-    const gateway = jest.fn(async () => page(null, "team", "alice") as never);
-    const app = mount("deut 23", gateway as Gateway);
+describe("revocation during a search", () => {
+  test.each(["loadMore", "retry"])("%s cannot leave refused results visible", async action => {
+    mockGateway.mockResolvedValueOnce(page("10", "alice", "team")).mockRejectedValueOnce(new SearchDenied());
+    const app = mount("garden");
+    await act(async () => { jest.advanceTimersByTime(400); });
     await act(async () => {
-      jest.advanceTimersByTime(400);
+      if (action === "loadMore") app.view().loadMore();
+      else app.view().retry("ws_team");
     });
-    expect(gateway).toHaveBeenCalledTimes(1);
-    expect(mockClient.action).not.toHaveBeenCalled();
-    expect(app.view().results.map((row) => row.slug)).toEqual(["team", "alice"]);
+    expect(app.view().answer).toBeNull();
+    expect(app.view().results).toEqual([]);
+    expect(app.view().denied).toBe(true);
     app.unmount();
   });
 
-  test("no answer from it asks the control plane as before", async () => {
-    mockClient.action.mockImplementation(async () => page(null, "alice"));
-    const app = mount("deut 23", (async () => null) as Gateway);
-    await act(async () => {
-      jest.advanceTimersByTime(400);
+  test("the next page removes previously displayed snippets from a failed source", async () => {
+    const next = page(null, "alice", "team");
+    mockGateway.mockResolvedValueOnce(page("10", "alice", "team")).mockResolvedValueOnce({
+      ...next, sources: next.sources.map(row => row.slug === "team" ? { ...row, state: "failed" } : row),
     });
-    expect(mockClient.action).toHaveBeenCalled();
-    expect(app.view().results.map((row) => row.slug)).toEqual(["alice"]);
+    const app = mount("garden");
+    await act(async () => { jest.advanceTimersByTime(400); });
+    await act(async () => { app.view().loadMore(); });
+    expect(app.view().results.map(row => row.slug)).toEqual(["alice"]);
+    expect(app.view().answer?.results.map(row => row.slug)).toEqual(["alice"]);
     app.unmount();
   });
 });

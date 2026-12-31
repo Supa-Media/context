@@ -89,6 +89,8 @@ export function useLiveConsoleData(
      * subscribed only then (see `useAdvanced`). Absent is closed.
      */
     auditOpen?: boolean;
+    /** Any Settings section can show the Plugins entry. */
+    settingsOpen?: boolean;
     /** Browse subscribes only while the shared welcome needs the account's connections. */
     deferConnections?: boolean;
     sharingOpen?: boolean;
@@ -415,6 +417,7 @@ export function useLiveConsoleData(
     isOwner,
     storage,
     auditOpen: options.auditOpen === true,
+    settingsOpen: options.settingsOpen === true,
     sharingOpen: options.sharingOpen === true,
   });
 

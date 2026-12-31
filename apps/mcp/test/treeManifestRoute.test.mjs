@@ -273,3 +273,44 @@ test("a hidden folder looks exactly like an absent sibling under a visible paren
     assert.equal(await response.text(), JSON.stringify({ kind: "listing", ...expected }));
   }
 });
+
+test("links ask for note names only, archives include sheets and keep the tree cursor", async () => {
+  const cursor = "areas/data.csv";
+  const { store, asked } = handlerStore(served([entry("areas/a.md"), entry(cursor)], [], cursor));
+  for (const paths of ["notes", "notesAndSheets"]) {
+    const response = await handleTreeManifest(request({ paths }), store, TEAM);
+    assert.deepEqual(await response.json(), {
+      kind: "notePaths", paths: paths === "notes" ? ["areas/a.md"] : ["areas/a.md", cursor], cursor,
+    });
+  }
+  assert.equal(asked[0].mark, undefined);
+  for (const body of [{ paths: true }, { paths: "notes", since: null }, { paths: "notes", scope: "private" }]) {
+    assert.equal((await handleTreeManifest(request(body), store, TEAM)).status, 400);
+  }
+  assert.equal(asked.length, 2);
+});
+
+test("a privacy disagreement or incomplete page gives no paths and no cursor", async () => {
+  const page = served([entry("areas/a.md")]);
+  for (const partial of [
+    served([entry("private/secret.md", "private")]), { ...page, cursor: "private/secret.md" },
+    { ...page, truncated: true }, { ...page, manifestUsable: false },
+  ]) {
+    const { store } = handlerStore(partial);
+    const response = await handleTreeManifest(request({ paths: "notesAndSheets" }), store, TEAM);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "unavailable" });
+  }
+});
+
+test("only a confirmed legacy home without a pending permission change can use the previous path reader", async () => {
+  for (const home of ["bucket", "dual", null, "object"]) {
+    for (const behind of [false, true]) {
+      const { store } = handlerStore(served([]), { home });
+      store.objectReading.behind = behind;
+      const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
+      const legacy = (home === "bucket" || home === "dual") && !behind;
+      assert.equal((await response.json()).error === "legacy_tree", legacy);
+    }
+  }
+});

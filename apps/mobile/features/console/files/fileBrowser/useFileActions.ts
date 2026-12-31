@@ -23,6 +23,7 @@ import { useObjectMoves } from "../useObjectMoves";
 import { NOTE_VISIBILITY_FLAG, visibilityThroughObject } from "../objectNoteVisibility";
 import { useFlag } from "../../../flags/useFlag";
 import { objectServes } from "./objectServes";
+import { visibleNotePaths } from "./visibleNotePaths";
 import { listOneFolder } from "./folderListing";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
@@ -100,7 +101,6 @@ function useCloudFileActions(deps: FileActionsDeps) {
   );
   const readNoteAction = useAction(api.functions.files.readNote);
   const readNotesAction = useReadNotes();
-  const searchContextAction = useAction(api.functions.files.searchContext);
   /*
     A note is opened by the gateway, read in its workspace's object by the one copy of the editing-history engine
     (`gatewayNoteRead.ts`, Dev2 2026-11-11). The control plane's `readNote` answers only what the gateway hands back
@@ -135,31 +135,33 @@ function useCloudFileActions(deps: FileActionsDeps) {
       return note !== null && typeof note.text === "string" && note.encrypted !== true ? note.text : null;
     });
   }, [onDevice, readNote, workspaceId]);
-  /*
-    The bar asks the gateway first, the same search an AI client runs (`search/gatewaySearch.ts`), and the
-    control plane's `searchContext` only when no answer came back from it (the search revamp, 2026-11-04).
-  */
-  const searchContext = useCallback<typeof searchContextAction>(
-    async (args) => {
+  // The workspace search is read-only. The palette handles a failed request
+  // using its device copy, without forwarding the query to another service.
+  const searchContext = useCallback(
+    async (query: string, prefix?: string) => {
       const url = appSearchUrl(MCP_ENDPOINT);
-      if (url !== null && slug !== null) {
-        const answer = await searchThroughGateway({
-          url,
-          token: async (refresh) => (await mintGrant({ workspaceId: args.workspaceId }, refresh)).accessToken,
-          query: args.query,
-          slug,
-          ...(args.prefix === undefined ? {} : { prefix: args.prefix }),
-        });
-        if (answer !== null) return answer as Awaited<ReturnType<typeof searchContextAction>>;
-      }
-      return await searchContextAction(args);
+      if (url === null || slug === null || workspaceId === null) throw new Error("Search unavailable");
+      const answer = await searchThroughGateway({
+        url,
+        token: async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
+        query,
+        slug,
+        ...(prefix === undefined ? {} : { prefix }),
+      });
+      if (answer === null) throw new Error("Search unavailable");
+      return answer;
     },
-    [searchContextAction, mintGrant, slug],
+    [workspaceId, mintGrant, slug],
   );
-  const reportSearchScreen = useMutation(api.functions.searchTimings.reportScreen);
-  const reportSearchOpen = useMutation(api.functions.searchTimings.reportOpen);
-  const reportSearchAgain = useMutation(api.functions.searchTimings.reportAgain);
-  const notePathsAction = useAction(api.functions.files.notePaths);
+  const legacyPaths = useAction(api.functions.files.notePaths);
+  const notePathsAction = useCallback<typeof legacyPaths>(async (args) => {
+    const mint = minter.current;
+    const paths = await visibleNotePaths({
+      url: treeUrl(MCP_ENDPOINT), withSheets: args.withSheets === true,
+      token: async refresh => (await mint({ workspaceId: args.workspaceId }, refresh)).accessToken,
+    });
+    return paths === null ? legacyPaths(args) : { kind: "notePaths" as const, paths };
+  }, [legacyPaths]);
   const exportAccessAction = useAction(api.functions.exportAccess.exportAccess);
   const listOldCopiesAction = useAction(api.functions.oldCopies.listForExport);
   const readOldCopiesAction = useAction(api.functions.oldCopies.readForExport);
@@ -304,7 +306,7 @@ function useCloudFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, moved, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
+    workspaceId, moved, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImage, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,

@@ -653,7 +653,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
      */
     /**
      * Of `names` (owner cells, `;` lists allowed), the plain names that reach no inbox: no bot card and no person with a
-     * delegate bot. The write-time owner check (`projects/lifecycleOwners.js`) refuses a step owned only by these.
+     * delegate bot. The write-time owner check (`packages/projects/rules/inbox.js`) refuses a step owned only by these.
      */
     unreached(names = []) {
       const found = [];

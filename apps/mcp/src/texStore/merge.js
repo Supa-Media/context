@@ -49,9 +49,12 @@ export const MERGE_OPS = new Set(["merge_out", "merge_page", "merge_ledger", "me
 const CALL = "x-tex-call";
 const ORIGIN = "https://tex-store.internal";
 const PAGE_KEYS = 200;
-const PAGE_BYTES = 8 * 1024 * 1024;
+/** Small, because the isolate that answers a page holds other objects too, and a page is in memory more than once. */
+const PAGE_BYTES = 2 * 1024 * 1024;
 const LEDGER_ROWS = 500;
-const LEDGER_BYTES = 8 * 1024 * 1024;
+const LEDGER_BYTES = 2 * 1024 * 1024;
+/** How much of a ledger is held at once while its digest is made. */
+const DIGEST_CHARS = 1024 * 1024;
 
 const rows = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -78,6 +81,40 @@ function objectList(objects) {
   return listed;
 }
 
+/**
+ * How many of the next ledger rows hold at most `chars`, and always one: sized first, then read whole. A read stopped
+ * early stays open in the runtime, and nothing in the object can drop a table until it is collected.
+ */
+function fits(sql, after, binds, chars) {
+  const sizes = rows(sql.exec(`SELECT length(entry) AS size FROM ledger WHERE ${after} ORDER BY chat, seq LIMIT ?`, ...binds, LEDGER_ROWS + 1));
+  let held = 0;
+  let count = 0;
+  while (count < Math.min(sizes.length, LEDGER_ROWS) && (count === 0 || held + Number(sizes[count].size) <= chars)) held += Number(sizes[count++].size);
+  return { count, more: sizes.length > count };
+}
+
+/**
+ * A digest of one ledger's rows in order, made a piece at a time: each piece's digest starts from the one before. Read
+ * whole, a long chat's ledger ran its object out of memory (2026-12-30). The same in Context's `merge.js` and Tex's `copyIn.js`.
+ */
+async function ledgerDigest(sql, chat) {
+  let digest = "";
+  let total = 0;
+  let first = null;
+  let seq = -Number.MAX_SAFE_INTEGER;
+  for (;;) {
+    const { count } = fits(sql, "chat = ? AND seq > ?", [chat, seq], DIGEST_CHARS);
+    if (count === 0) return { rows: total, first, digest };
+    const piece = rows(sql.exec("SELECT seq, id, at, kind, entry FROM ledger WHERE chat = ? AND seq > ? ORDER BY chat, seq LIMIT ?", chat, seq, count));
+    first ??= String(piece[0].id);
+    seq = Number(piece.at(-1).seq);
+    total += piece.length;
+    const text = piece.map((row) => JSON.stringify([Number(row.seq), String(row.id), Number(row.at), String(row.kind), String(row.entry)])).join("\n");
+    const made = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${digest}\n${text}`)));
+    digest = Array.from(made, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+}
+
 /** Each ledger's manifest row and a digest of its rows in order: what a copy must match exactly. */
 async function ledgerList(sql) {
   // Both tables are made by `texLedger` before any host calls here.
@@ -91,10 +128,7 @@ async function ledgerList(sql) {
   }));
   const out = [];
   for (const chat of chats) {
-    const kept = rows(sql.exec("SELECT seq, id, at, kind, entry FROM ledger WHERE chat = ? ORDER BY seq", chat.chat));
-    const text = kept.map((row) => JSON.stringify([Number(row.seq), String(row.id), Number(row.at), String(row.kind), String(row.entry)])).join("\n");
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-    out.push({ ...chat, rows: kept.length, first: kept.length > 0 ? String(kept[0].id) : null, digest: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("") });
+    out.push({ ...chat, ...(await ledgerDigest(sql, chat.chat)) });
   }
   // A row whose chat has no manifest is still the chat's: counted, so a copy that drops it does not match.
   const orphans = Number(rows(sql.exec("SELECT COUNT(*) AS n FROM ledger WHERE chat NOT IN (SELECT chat FROM ledger_chats)"))[0]?.n ?? 0);
@@ -157,17 +191,19 @@ function readNotesPage(buffer) {
 /** One page of ledger rows after `[chat, seq]`, in (chat, seq) order, as they were kept. */
 export function ledgerAfter(sql, after) {
   const [chat, seq] = Array.isArray(after) && typeof after[0] === "string" && Number.isSafeInteger(after[1]) ? after : ["", -Number.MAX_SAFE_INTEGER];
-  const found = rows(sql.exec("SELECT chat, seq, id, at, kind, entry FROM ledger WHERE chat > ? OR (chat = ? AND seq > ?) ORDER BY chat, seq LIMIT ?", chat, chat, seq, LEDGER_ROWS + 1));
-  const out = [];
-  let bytes = 0;
-  for (const row of found.slice(0, LEDGER_ROWS)) {
-    const size = String(row.entry).length;
-    if (out.length > 0 && bytes + size > LEDGER_BYTES) break;
-    out.push({ chat: String(row.chat), seq: Number(row.seq), id: String(row.id), at: Number(row.at), kind: String(row.kind), entry: String(row.entry) });
-    bytes += size;
-  }
+  // The pair compared as one, so the read starts at `after` and never walks the rows before it.
+  const where = "(chat, seq) > (?, ?)";
+  const { count, more } = fits(sql, where, [chat, seq], LEDGER_BYTES);
+  const out = rows(sql.exec(`SELECT chat, seq, id, at, kind, entry FROM ledger WHERE ${where} ORDER BY chat, seq LIMIT ?`, chat, seq, count)).map((row) => ({
+    chat: String(row.chat),
+    seq: Number(row.seq),
+    id: String(row.id),
+    at: Number(row.at),
+    kind: String(row.kind),
+    entry: String(row.entry),
+  }));
   const last = out.at(-1);
-  return { rows: out, more: found.length > out.length, last: last ? [last.chat, last.seq] : after ?? null };
+  return { rows: out, more, last: last ? [last.chat, last.seq] : after ?? null };
 }
 
 /** The person's old store's copy removed, past its write guard: the tables a Tex store keeps (`objects.js` `DEFAULT_TABLES`). */

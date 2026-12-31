@@ -226,7 +226,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       const paths = (await everyNote()).map((node) => node.path).filter((path) => withSheets === true || isMarkdown(path));
       return { kind: "notePaths" as const, paths };
     },
-    searchContext: async ({ query, prefix }: { query: string; prefix?: string }) => {
+    searchContext: async (query: string, prefix?: string) => {
       const words = query.trim();
       const under = prefix === undefined || prefix === "" ? undefined : await folderId(prefix.replace(/\/$/, ""));
       const named = words === "" ? [] : (await everyNote(undefined, under)).filter((node) => node.name.toLowerCase().includes(words.toLowerCase()));

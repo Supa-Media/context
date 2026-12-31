@@ -97,6 +97,8 @@ jest.mock("expo-router", () => ({
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexProvider } from "convex/react";
 import { RootScreen } from "../features/home/RootScreen";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useManagedInstalls } from "../features/console/plugins/useManagedInstalls";
 import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
 import { landingStep } from "../features/console/lastPlace";
 import * as cache from "../features/offline/cache";
@@ -128,7 +130,7 @@ function offlineClient(observed: string[] = []) {
     watchQuery: (query: FunctionReference<"query">) => { observed.push(getFunctionName(query)); return watch(); },
     watchPaginatedQuery: watch,
     mutation: () => new Promise(() => {}),
-    action: () => new Promise(() => {}),
+    action: (action: FunctionReference<"action">) => { observed.push(getFunctionName(action)); return new Promise(() => {}); },
     connectionState: () => ({ isWebSocketConnected: false }),
   } as never;
 }
@@ -230,6 +232,75 @@ describe("what `/console` resolves to, with nothing answering", () => {
     );
     return latest as unknown as ConsoleData;
   }
+
+  test("opening a workspace skips managed plugin pointers until Settings first opens", async () => {
+    await seedLastGoodVisit();
+    const observed: string[] = [];
+    const client = offlineClient(observed);
+    const reads = () => observed.filter(name => name === "functions/files:listManagedPlugins");
+    const root = createRoot(document.createElement("div"));
+    function Probe({ settingsOpen }: { settingsOpen: boolean }) {
+      useLiveConsoleData({ settingsOpen });
+      return null;
+    }
+    const render = async (settingsOpen: boolean) => {
+      await act(async () => root.render(createElement(ConvexProvider, { client }, createElement(Probe, { settingsOpen }))));
+    };
+    try {
+      await render(false);
+      expect(reads()).toHaveLength(0);
+      await render(true);
+      expect(reads()).toHaveLength(1);
+      await render(false);
+      await render(true);
+      expect(reads()).toHaveLength(1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("a late plugin answer or refresh cannot follow an owner to another workspace", async () => {
+    const resolves: ((name: string) => void)[] = [];
+    const client = {
+      action: () => new Promise(resolve => resolves.push(id => resolve({
+        available: true, installs: [{ id, version: null, repository: null }], truncated: false,
+      }))),
+    } as never;
+    const root = createRoot(document.createElement("div"));
+    const states: string[] = [];
+    let refresh = async () => {};
+    function Probe({ id, role }: { id: string; role: string }) {
+      const view = useManagedInstalls({ workspaceId: id as Id<"workspaces">, role, settingsOpen: true });
+      if (view.state !== "withheld") refresh = view.read;
+      states.push(view.state === "ready" ? view.installs[0]!.id : view.state);
+      return null;
+    }
+    const render = async (id: string, role = "owner") => {
+      await act(async () => root.render(createElement(ConvexProvider, { client }, createElement(Probe, { id, role }))));
+    };
+    try {
+      await render("one");
+      const previous = refresh;
+      await render("two");
+      await act(async () => resolves[1]!("current"));
+      await act(async () => {
+        resolves[0]!("old");
+        await previous();
+      });
+      expect(resolves).toHaveLength(2);
+      expect(states).not.toContain("old");
+      expect(states.at(-1)).toBe("current");
+      await render("two", "member");
+      await act(async () => refresh());
+      expect(resolves).toHaveLength(2);
+      expect(states.at(-1)).toBe("withheld");
+      await render("two");
+      expect(resolves).toHaveLength(3);
+      expect(states.at(-1)).toBe("loading");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 
   test("the context list is this device's, and the console knows it has one", async () => {
     await seedLastGoodVisit();

@@ -56,11 +56,6 @@ export function deviceActions(
     readEmojiAction: refuse,
     storeNoteImageAction: refuse,
 
-    // Timings of a cloud search say nothing about one made here.
-    reportSearchScreen: async () => null,
-    reportSearchOpen: async () => null,
-    reportSearchAgain: async () => null,
-
     submitFormAction: refuse,
     voteFormAction: refuse,
     updateSubmissionAction: refuse,

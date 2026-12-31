@@ -7,6 +7,7 @@
  * only once Cloudflare confirms the index is gone.
  */
 
+import { convexMeaningRebuild } from "./background";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
@@ -41,6 +42,7 @@ export async function enableMeaningHandler(
 ): Promise<{ scheduled: boolean }> {
   const now = Date.now();
   const row = await meaningRowFor(ctx, args.workspaceId);
+  if (args.auto && !convexMeaningRebuild()) return { scheduled: false };
   if (args.auto === true && row !== null) return { scheduled: false };
   if (row !== null && row.enabled && row.status !== "failed") return { scheduled: false };
   // Settled rows need no workspace or account reads on the 15-minute walk.
@@ -53,7 +55,7 @@ export async function enableMeaningHandler(
       enabled: true,
       ...(args.by ? { enabledBy: args.by } : {}),
       enabledAt: now,
-      status: "provisioning",
+      status: convexMeaningRebuild() ? "provisioning" : "ready",
       createdAt: now,
       updatedAt: now,
     });
@@ -63,13 +65,14 @@ export async function enableMeaningHandler(
       enabledBy: args.by,
       optedOut: undefined,
       enabledAt: now,
-      status: "provisioning",
+      status: convexMeaningRebuild() ? "provisioning" : "ready",
       errorCode: undefined,
       errorCause: undefined,
       error: undefined,
       updatedAt: now,
     });
   }
+  if (!convexMeaningRebuild()) return { scheduled: false };
   await ctx.scheduler.runAfter(0, internal.functions.meaningProvision.provisionMeaningIndex, {
     workspaceId: args.workspaceId,
   });
@@ -251,6 +254,14 @@ export const MEANING_RETRY_MS = 15 * 60 * 1000;
 export const MEANING_CONFIG_RETRY_MS = 6 * 60 * 60 * 1000;
 const MEANING_SWEEP_BATCH = 50;
 
+/** A pending activity pass may cover the first daily check only. Without
+ * progress, the following check must run even if another edit arrived. */
+const DAILY_GRACE_MS = 15 * 60_000;
+
+function imminent(at: number | undefined, now: number) {
+  return at !== undefined && now < at && at <= now + MEANING_FRESHEN_MS;
+}
+
 /**
  * Restart what stopped: a stalled `backfilling` chain, a `ready` index due its
  * daily catch-up, and a failure whose code says waiting will fix it (which
@@ -262,13 +273,23 @@ const MEANING_SWEEP_BATCH = 50;
 export async function sweepMeaningHandler(ctx: MutationCtx): Promise<{ started: number }> {
   const now = Date.now();
   let started = 0;
-  const due = async (status: "backfilling" | "ready" | "failed", olderThan: number) =>
-    await ctx.db
+  const due = (status: "backfilling" | "ready" | "failed", olderThan: number) =>
+    ctx.db
       .query("meaningIndexes")
-      .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - olderThan))
-      .take(MEANING_SWEEP_BATCH);
+      .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - olderThan));
 
-  for (const row of [...(await due("backfilling", MEANING_STALL_MS)), ...(await due("ready", MEANING_REFRESH_MS))]) {
+  // Leave deferred rows due until a pass records progress. Look past
+  // up to one batch of them so a busy page cannot mask the next one.
+  const ready = [];
+  let scanned = 0;
+  for await (const row of due("ready", MEANING_REFRESH_MS)) {
+    const recentlyDue = now - row.updatedAt < MEANING_REFRESH_MS + DAILY_GRACE_MS;
+    if (row.enabled && !(recentlyDue && imminent(row.freshenAt, now))) ready.push(row);
+    scanned += 1;
+    if (ready.length === MEANING_SWEEP_BATCH || scanned === 2 * MEANING_SWEEP_BATCH) break;
+  }
+  const stalled = await due("backfilling", MEANING_STALL_MS).take(MEANING_SWEEP_BATCH);
+  for (const row of [...stalled, ...ready]) {
     if (!row.enabled) continue;
     // Touched now, so the next sweep does not start a second chain over it,
     // and an archived workspace's row is not read first by every sweep.
@@ -281,7 +302,7 @@ export async function sweepMeaningHandler(ctx: MutationCtx): Promise<{ started: 
     });
     started += 1;
   }
-  for (const row of await due("failed", MEANING_RETRY_MS)) {
+  for (const row of await due("failed", MEANING_RETRY_MS).take(MEANING_SWEEP_BATCH)) {
     if (!row.enabled) continue;
     if (await workspaceArchived(ctx.db, row.workspaceId)) {
       await ctx.db.patch(row._id, { updatedAt: now });
@@ -311,17 +332,19 @@ export async function sweepMeaningHandler(ctx: MutationCtx): Promise<{ started: 
  * for a quiet workspace. Never throws: a derivative never fails the change.
  */
 export async function freshenMeaningAfterActivity(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (!convexMeaningRebuild()) return false;
   try {
     const row = await meaningRowFor(ctx, workspaceId);
     if (row === null || !row.enabled || row.status !== "ready") return false;
     const now = Date.now();
-    if ((row.freshenAt ?? 0) > now) return false;
-    await ctx.db.patch(row._id, { freshenAt: now + MEANING_FRESHEN_MS });
+    if (imminent(row.freshenAt, now)) return false;
     await ctx.scheduler.runAfter(MEANING_FRESHEN_MS, internal.functions.files.runFileOperation, {
       workspaceId,
       scope: "private",
       operation: { kind: "projectMeaning", passes: MEANING_PASS_CHAIN },
     });
+    // A refused schedule must not suppress the daily repair.
+    await ctx.db.patch(row._id, { freshenAt: now + MEANING_FRESHEN_MS });
     return true;
   } catch {
     return false;

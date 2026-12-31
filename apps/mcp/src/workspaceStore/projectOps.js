@@ -16,7 +16,7 @@ function sheetHandedOver(store, fields) {
 const watched = (answer) => (store, fields, sees) => (store.lifecycleAsks === undefined ? { served: false } : { served: true, ...answer(store, fields, sees) });
 
 export const projectOps = Object.freeze({
-  // Names only, no note read (`projects/lifecycleOwners.js`).
+  // Names only, no note read (`packages/projects/rules/inbox.js`).
   "ws.lifecycle.unreached": watched((store, fields) => ({ unreached: store.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) })),
   "ws.lifecycle.stale": watched((store, _fields, sees) => ({ paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] })),
   "ws.lifecycle.unknown": watched((store, _fields, sees) => ({ unknown: store.lifecycleAsks.unknown(sees) })),

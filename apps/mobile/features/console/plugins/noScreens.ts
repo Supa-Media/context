@@ -1,0 +1,40 @@
+/** `bundledScreens.ts` in a console built without the app (`noApps.ts`): a folder's rows as its notes say them, and nothing drawn beside them. */
+import { baseName, type FolderAppItems, type FolderAppViews } from "@context/sdk/folder";
+
+const nothing = () => null;
+const NO_PAGE = { listed: [], listedKnown: true, byPlace: false, placesKnown: true };
+const NO_PLACES = {};
+const NONE_HELD: ReadonlySet<string> = new Set();
+
+export const folderItems: Omit<FolderAppItems, "Checks"> = {
+  isItem: () => false,
+  nameOf: (item) => baseName(item.path),
+  openWork: () => null,
+};
+export const FolderChecks: FolderAppItems["Checks"] = nothing;
+
+export const folderViews: FolderAppViews = {
+  page: {
+    usePage: () => NO_PAGE,
+    notes: (_folder, notes) => notes,
+    rows: ({ items }) => items,
+    useRows: (items) => ({ items, known: true, held: NONE_HELD }),
+    usePlaces: () => NO_PLACES,
+  },
+  board: {
+    loops: [],
+    inLoop: () => true,
+    keeps: () => undefined,
+    lanes: () => [],
+    dropFor: () => () => {},
+    newName: "Untitled",
+    useCard: nothing,
+    CardSteps: nothing,
+  },
+  widths: { list: 0, panel: 0, narrow: 0 },
+  List: nothing,
+  Places: nothing,
+  PlacesHead: nothing,
+  panel: { Health: nothing, Steps: nothing, Links: nothing },
+};
+export const folderRebuilt = folderViews;

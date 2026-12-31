@@ -253,6 +253,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         lifecycle={first(params.lifecycle) === "1"}
         noInbox={first(params.noinbox) === "1"}
         parked={first(params.parked) === "1"}
+        at={first(params.at)}
         {...(view === "list" || view === "board" || view === "lanes" || view === "areas" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />

@@ -7,7 +7,7 @@
  * `turns` and `answered`, how many of the bots' own turns were answered that day, are not Context's to count. Whoever
  * keeps the sheet writes them, and a run never changes them.
  *
- * Then what each project's bot runs used each day (`workspaceStore/projectUse.js`) into `project-days.csv` beside it, for a
+ * Then what each project's bot runs used each day (`workspaceStore/runUse.js`) into `project-days.csv` beside it, for a
  * workspace that made that sheet. Helpers' rows are what a project cost; a bot's own turns have a row for the bot. It names
  * only the projects and bots the whole team can see; any other has its id and no name.
  *
@@ -16,7 +16,7 @@
 
 import { frontMatterFields } from "./about.js";
 import { withoutTextExtension } from "../../../../../packages/shared/src/fileKinds.cjs";
-import { BOT, UNNUMBERED } from "../../workspaceStore/projectUse.js";
+import { BOT, UNNUMBERED } from "../../workspaceStore/runUse.js";
 import { mergeSynced } from "./keep.js";
 import { sourceFolderOf } from "./run.js";
 import { armerReader, failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";

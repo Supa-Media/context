@@ -77,8 +77,8 @@ export function ConsolePalette({
         reachability={data.files.sync?.reachability ?? "unknown"}
         render={({ search: asked, accessory, bar, everywhere, read }) => (
       <Palette
-        items={loadedInScope(findOrCreate === undefined ? paletteItems : spaced(paletteItems), everywhere?.narrowed ?? null, current?.slug ?? null)}
-        recent={findOrCreate === undefined ? recent : spaced(recent)}
+        items={asked?.hideLocal ? [] : loadedInScope(findOrCreate === undefined ? paletteItems : spaced(paletteItems), everywhere?.narrowed ?? null, current?.slug ?? null)}
+        recent={asked?.hideLocal ? [] : findOrCreate === undefined ? recent : spaced(recent)}
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
         findOrCreate={findOrCreate}
         emptyHeading={findOrCreate === undefined ? undefined : "Recent"}
@@ -154,7 +154,7 @@ export function ConsolePalette({
             : undefined
         }
         lookIn={
-          places === undefined
+          places === undefined || asked?.hideLocal
             ? undefined
             : lookInFor({ ...places, scope, scopes: phoneScopes(scope, setScope, everywhere), ...placeOpeners(data, () => setPaletteOpen(false)) })
         }

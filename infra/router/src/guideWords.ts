@@ -303,7 +303,7 @@ Stay on your computer, and use Context in your browser. The iPhone app can’t p
 
 Your notes are now inside a folder called \`Imports\`, and they’re private until you share them.
 
-**Pictures don’t open in Context yet.** Your notes keep all their words, but a note that had a picture says “Image not found” in its place. Files over 4.5 MB, like long recordings, are skipped. Your ZIP still has all of them, so keep it.
+Pictures come with the notes they’re in. Files over 4.5 MB, like long recordings and very large photos, are skipped. Your ZIP still has all of them, so keep it.
 
 ## 3. Check that it all came over
 

@@ -31,6 +31,7 @@ import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { logCheck } from "./botCheckLog.js";
+import { appAsks } from "../apps/bindings/asks.js";
 import { helperOfNote } from "./botMail.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId, obligations } from "./obligations.js";
@@ -193,25 +194,18 @@ const mailKindOf = (row) => (row.kind === "routine" ? "routine" : Number(row.ask
  * Whether a line in `thread` answers this row: a mail ask only in its own thread (change 2); a routine, a comment
  * item and a legacy row (one per note, kept before threads) by any line in the note, as before. No thread: any row.
  */
-const answeredIn = (thread) => (row) => !isLifecycleRow(row) && (thread === null || (row.kind !== "mail" && row.kind !== "board") || Number(row.legacy ?? 0) === 1 || row.thread_key === thread);
-
-/**
- * A lifecycle step's row (`lifecycleAsks.js`): kept past the age and size limits, and never answered, closed or cleared
- * by the bot's own lines or closes. Only a save of the project's `lifecycle.csv` that moves the step drops it.
- */
-const LIFECYCLE_KEYS = "kind = 'doc' AND thread_key LIKE 'lifecycle:%'";
-export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_key === "string" && row.thread_key.startsWith("lifecycle:");
+const answeredIn = (thread) => (row) => !appAsks.isKept(row) && (thread === null || (row.kind !== "mail" && row.kind !== "board") || Number(row.legacy ?? 0) === 1 || row.thread_key === thread);
 
 /** What the size limit keeps: what is owed before a group's messages, and the newest of each. */
 const KEPT_FIRST = `addressed IS '${TO_GROUP}', at DESC`;
 
 /**
  * The obligation a queue row is, for the obligation log (SUPA-255): the id `obligations.js` gives the same ask (source,
- * note, thread, bot), so one held in both is logged once. Null for a row that owes nothing, and for a lifecycle step's
- * row, which `lifecycleAsks.js` logs itself (a step that moves on is fulfilled, a recipient change reassigned).
+ * note, thread, bot), so one held in both is logged once. Null for a row that owes nothing, and for a row
+ * only a save moves on, which the app that keeps it logs itself (`apps/objectAsks.js`).
  */
 export function queueObligation(row) {
-  if (row === null || typeof row !== "object" || isLifecycleRow(row) || !isOwedAsk(row)) return null;
+  if (row === null || typeof row !== "object" || appAsks.isKept(row) || !isOwedAsk(row)) return null;
   const source = row.kind === "mail" ? "mail" : row.kind === "routine" ? "routine" : "comment";
   const kind = row.kind === "mail" ? "mail" : row.kind === "routine" ? "routine" : row.kind === "doc" ? "doc" : "comment";
   const thread = row.kind === "routine" ? String(row.area ?? "") : String(row.thread_key ?? "");
@@ -251,12 +245,12 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
     // What the age and size limits drop unanswered is logged `stale`, before it goes; one already fulfilled is not
     // open in the log, so it is never marked stale (SUPA-255).
     const going = [
-      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
-      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT)),
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${appAsks.keptWhere})`, at - BOT_INBOX_KEPT_MS)),
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${appAsks.keptWhere}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${appAsks.keptWhere}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT)),
     ];
     for (const row of going) logLeft("stale", row, at, { by: "queue" });
-    sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
-    sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT);
+    sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${appAsks.keptWhere})`, at - BOT_INBOX_KEPT_MS);
+    sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${appAsks.keptWhere}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${appAsks.keptWhere}) ORDER BY ${KEPT_FIRST} LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
 
   /** The item's path now, or null when its note is gone. */
@@ -405,9 +399,9 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
       const name = mailJoinName(bot);
       if (name === "") return { closed: 0 };
       const key = keyOf(noteId, note);
-      const waiting = waitingIn(name, key).filter((row) => !isLifecycleRow(row));
+      const waiting = waitingIn(name, key).filter((row) => !appAsks.isKept(row));
       if (waiting.length === 0) return { closed: 0 };
-      sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND NOT (${LIFECYCLE_KEYS})`, name, key);
+      sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND NOT (${appAsks.keptWhere})`, name, key);
       for (const row of waiting) {
         logLeft("cleared", row, now(), { by: name, outcome: "closed" });
         events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "bot", where, reason, at: now() });

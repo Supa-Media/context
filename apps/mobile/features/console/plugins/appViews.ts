@@ -1,12 +1,13 @@
 import { registerUI, type Binding } from "@context/sdk/ui";
-import { projectsPresentation } from "./bundledApps";
+import { folderPresentation } from "./bundledApps";
 import { appInstalled, type ContextPluginsView } from "./contextPlugins";
 
 // Only shipped presentations can register views. Components stay in their
 // existing chunks and are bound by the host that draws each surface.
-export const appViews = registerUI([projectsPresentation]);
-export const projectAppId = projectsPresentation.id;
+export const appViews = registerUI(folderPresentation === null ? [] : [folderPresentation]);
 export const projectList = appViews.folder("projects");
+/** The app that keeps the Projects folder; empty in a console built without one, where nothing is bound to it. */
+export const projectAppId = projectList?.app ?? "";
 export const projectController = appViews.surface(projectAppId, "controller");
 
 export function installedView<T>(

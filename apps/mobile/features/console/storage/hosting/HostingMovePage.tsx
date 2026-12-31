@@ -2,6 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
 import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { radii } from "../../../design/tokens/radii";
 import { FlowButton } from "../../../flow/Flow";
 import { RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
 import type { HostingMove, HostingMovePlan, HostingMoveState } from "../hostingMove";
@@ -98,6 +99,6 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    track: { height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: "hidden" },
-    fill: { height: "100%", borderRadius: 3, backgroundColor: colors.accent },
+    track: { height: 6, borderRadius: radii.pill, backgroundColor: colors.line, overflow: "hidden" },
+    fill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.accent },
   });

@@ -9,7 +9,7 @@
     "apps/mcp/src/texStore/alarms.js": 1,
     "apps/mcp/src/texStore/frozen.js": 1,
     "apps/mcp/src/texStore/ledger.js": 1,
-    "apps/mcp/src/texStore/merge.js": 3,
+    "apps/mcp/src/texStore/merge.js": 2,
     "apps/mcp/src/texStore/move.js": 1,
     "apps/mcp/src/texStore/rounds.js": 1,
     "apps/mcp/src/texStore/warm.js": 1,

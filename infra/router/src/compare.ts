@@ -93,7 +93,6 @@ Mem closes on January 15, 2027, and its notes have been read-only since December
 
 - You want your notes only on your own device. Look at [Obsidian](/compare/obsidian).
 - You want databases, or an Android or Windows app. Look at [Notion](/compare/notion).
-- Your notes are full of pictures. Pictures from Mem don’t open in Context yet.
 - You only want a copy of your notes for now. Mem’s [own guide](https://help.mem.ai/migration/save-a-copy) shows how to download one before January 15, 2027.
 
 ## Pick Context if

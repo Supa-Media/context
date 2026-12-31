@@ -67,6 +67,25 @@ test("while a store is handed over it answers reads and holds a write back; a ca
   assert.deepEqual(w.passed, []);
 });
 
+test("a long ledger is listed and read out in pieces, never held whole", async () => {
+  const w = await filled();
+  for (let i = 0; i < 80; i += 1) await w.notes().ledger.append(CHAT, [{ ...say(`l${i}`), text: `${i} `.padEnd(100_000, "x") }]);
+  const digest = crypto.subtle.digest, sizes = [];
+  crypto.subtle.digest = function (name, bytes) { return sizes.push(bytes.byteLength), digest.call(crypto.subtle, name, bytes); };
+  const manifest = await w.hand("hand_out").then((r) => r.json()).finally(() => (crypto.subtle.digest = digest));
+  assert.equal(manifest.ledger.chats[0].rows, 82);
+  assert.ok(sizes.length > 6 && Math.max(...sizes) < 1_300_000, String(sizes));
+  const ids = [];
+  for (let after = null, pages = 1; ; pages += 1) {
+    const body = await w.hand("hand_ledger", { after }).then((r) => r.text()), page = JSON.parse(body);
+    assert.ok(body.length < 2_300_000);
+    ids.push(...page.rows.map((row) => row.id));
+    if (!page.more) { assert.ok(pages >= 4); break; }
+    after = page.last;
+  }
+  assert.deepEqual(ids, ["t1", "t2", ...Array.from({ length: 80 }, (_, i) => `l${i}`)]);
+});
+
 test("a hand-over that never finished runs out, and its late end is refused", async () => {
   const w = await filled();
   await w.hand("hand_out");

@@ -21,30 +21,14 @@ import { obligations } from "./obligations.js";
 import { seatsFromNotes } from "./orgChart.js";
 import { namesIn } from "./lineNames.js";
 import { isFinished } from "./ownedProjects.js";
+import { FINISHED, prepareFinishes } from "./projectAsks.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";
 
-/** The thread of a person's ask to accept a finished project, as `assignee` is the one of a project given to them. */
-export const FINISHED = "finished";
 /** Finished projects one check-in lists at most: the ones waiting longest. */
 const MAX_SHOWN = 10;
 
-const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_finishes (note_id TEXT PRIMARY KEY, finished_by TEXT NOT NULL, asker TEXT NOT NULL, status TEXT NOT NULL, accepted TEXT NOT NULL, at INTEGER NOT NULL)";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const said = (value) => (Array.isArray(value) ? value.join(", ") : value === null || value === undefined ? "" : String(value)).trim();
-const made = new WeakSet();
-
-function prepare(sql) {
-  if (made.has(sql)) return;
-  sql.exec(SCHEMA);
-  made.add(sql);
-}
-
-/** How the project whose `about.md` is `noteId` was finished, `{by, status, at}`, while its asker has not settled it; else null. */
-export function finishOf(sql, noteId) {
-  prepare(sql);
-  const row = all(sql.exec("SELECT finished_by, status, at FROM ws_project_finishes WHERE note_id = ?", noteId))[0];
-  return row === undefined ? null : { by: row.finished_by, status: row.status, at: Number(row.at) };
-}
 
 /** What the bot that asked for it is told. */
 export const finishedAsk = (by, status) =>
@@ -59,7 +43,7 @@ export const finishedAsk = (by, status) =>
  *   `askerOf`: the bot (its mail name) or person (`@handle`) an `owner:` line names first, or null.
  */
 export function projectFinished(sql, { pathOf, askerOf, accountOf = () => null, soon = () => {}, enabled = () => true, now = Date.now }) {
-  prepare(sql);
+  prepareFinishes(sql);
   const isPerson = (asker) => asker.startsWith("@");
 
   function settled(noteId, asker) {
