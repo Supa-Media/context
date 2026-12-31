@@ -5,7 +5,9 @@ import {
   HIDDEN_HEIGHT_SOURCE,
   MEASURE_SOURCE,
   SIZES,
+  SECTION_SHOT_HEIGHT,
   parseShootRequest,
+  sectionSource,
   publicHttpsUrl,
   shoot,
   type BrowserLike,
@@ -25,7 +27,7 @@ const MEASURED: Measurements = {
   textLength: 120,
 };
 
-function fakeBrowser(options: { pageHeight?: number; failOn?: number; slowOn?: number; blank?: boolean; loads?: () => Promise<void> } = {}) {
+function fakeBrowser(options: { pageHeight?: number; failOn?: number; slowOn?: number; blank?: boolean; loads?: () => Promise<void>; section?: number } = {}) {
   const calls: string[] = [];
   let opened = 0;
   let closed = false;
@@ -54,6 +56,7 @@ function fakeBrowser(options: { pageHeight?: number; failOn?: number; slowOn?: n
           if (source === MEASURE_SOURCE) return MEASURED as T;
           // Like the app: content as tall as the page, laid out to the screen.
           if (source === HIDDEN_HEIGHT_SOURCE) return Math.max(0, (options.pageHeight ?? 1500) - screen) as T;
+          if (source.includes("scrollIntoView")) return (options.section ?? -1) as T;
           return undefined as T;
         },
         async screenshot() {
@@ -159,7 +162,20 @@ describe("photographing a page", () => {
   it("cuts a very long page at the cap and says so", async () => {
     const fake = fakeBrowser({ pageHeight: MAX_SHOT_HEIGHT * 3 });
     const [shot] = (await shoot(fake.browser, { url: "https://context.lc/@atlas", sizes: ["phone"] })).shots;
-    expect(shot).toMatchObject({ height: MAX_SHOT_HEIGHT, truncated: true });
+    expect(shot).toMatchObject({ height: MAX_SHOT_HEIGHT, truncated: true, below: MAX_SHOT_HEIGHT * 2 });
+  });
+
+  it("starts the picture at a section, says what is below it, and names the headings when nothing says those words", async () => {
+    const request = parseShootRequest({ url: "https://context.lc/@atlas", sizes: ["phone"], section: " Photos " })!;
+    expect(request.section).toBe("Photos");
+    const seen = fakeBrowser({ pageHeight: MAX_SHOT_HEIGHT * 3, section: 700 });
+    expect((await shoot(seen.browser, request)).shots[0]).toMatchObject({ height: SECTION_SHOT_HEIGHT, truncated: true, below: 700 });
+    expect((await shoot(fakeBrowser({ section: 0 }).browser, request)).shots[0]).toMatchObject({ truncated: false });
+    const none = await shoot(fakeBrowser().browser, request);
+    expect(none.failures).toEqual([{ size: "phone", reason: 'nothing on the page says "Photos". Its headings: h1 Welcome' }]);
+    for (const section of ["", 4, "x".repeat(201)]) expect(parseShootRequest({ url: "https://context.lc/", section })).toBeNull();
+    // The words go in as data: they can never end the script they are in.
+    expect(() => new Function(`return ${sectionSource('a"); alert(1); ("').replace("})()", "})")}`)).not.toThrow();
   });
 
   it("a width that fails is reported, the others still come back, and the browser is closed", async () => {

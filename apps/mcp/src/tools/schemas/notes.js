@@ -197,6 +197,7 @@ export function noteWriteToolDefinitions() {
                 items: { type: "string", enum: ["phone", "tablet", "desktop"] },
                 description: "screenshot: which widths; all three when left out.",
               },
+              section: { type: "string", description: "screenshot: a heading on the page to start the picture at, for a part further down a long page." },
               inspect: {
                 type: "string",
                 description:
