@@ -160,6 +160,23 @@ test("a row that had no ID before is never given one: it was no row to the app",
   assert.equal(sheetSaveProblem(PLANTS, before, renamed), null);
 });
 
+test("a column may keep a part of its cell: the number after a word, or what stands before the mark that ends it", () => {
+  const noted = (keeps, more = {}) => ({ ...PLANTS, columns: [...PLANTS.columns, { name: "tag", type: "text", keeps, ...more }] });
+  const read = (keeps, value) => readDeclared(noted(keeps), `id,plant,tag\na,Leek,"${value}"\n`).rows[0].values.tag;
+  const lost = { numberAfter: "lost" };
+  assert.deepEqual(["key abc · lost 12", "lost 3", "almost 4", "lost some, lost 5", "lost 7th", "lost 0", "lost 12345", "key abc", ""].map((value) => read(lost, value)), ["12", "3", "", "5", "", "0", "", "", ""]);
+  const before = { before: ["[seen: key", "[seen: no"] };
+  assert.deepEqual(["Grew well [seen: key abc]", "[seen: key abc]", "Grew [seen: key] well", "Grew well", "Grew [seen: twice]"].map((value) => read(before, value)), ["Grew well", "", "Grew [seen: key] well", "Grew well", "Grew [seen: twice]"]);
+  // The save is checked on the whole cell, and lands as it is.
+  assert.equal(sheetSaveProblem(noted(lost), null, "id,plant,state,sown_on,count,tag\na,Leek,sown,,,key abc\n"), null);
+  const started = performance.now();
+  for (const keeps of [lost, before]) read(keeps, "lost [seen: key ".repeat(40_000) + "]");
+  assert.ok(performance.now() - started < 1_000);
+  garden([noted(lost)]);
+  for (const refused of [{}, { numberAfter: "" }, { numberAfter: "a", before: ["b"] }, { before: [] }, { before: "b" }, { after: "a" }, null, "lost"]) assert.throws(() => garden([noted(refused)]), /Invalid app manifest/);
+  for (const more of [{ lookup: true }, { type: "number" }, { values: ["a"] }, { required: true }]) assert.throws(() => garden([noted(lost, more)]), /Invalid app manifest/);
+});
+
 test("an old mistake stops nothing, whatever else was wrong with its row or its file", () => {
   // Its row gets the ID it lacked, by a tool changing another row.
   const nameless = `${HEAD},Leek,eaten,,,\nb,Kale,sown,,,\n`;

@@ -21,6 +21,11 @@ export type SheetColumn = Readonly<{
   values?: readonly string[];
   /** Each value may carry its reason: `skipped (not needed)`. */
   reasons?: true;
+  /**
+   * The part of a cell the row index keeps, for one that holds more than it should: the number after a word, of four
+   * digits at most, or the text before the last of some marks, where that opens the `[note]` that ends the cell. The file keeps all of it.
+   */
+  keeps?: Readonly<{ numberAfter: string }> | Readonly<{ before: readonly string[] }>;
   /** A file may lose it, as it moves between shapes the app reads. Never with `required`. */
   removable?: true;
   /** Found fast. At most four a sheet. */

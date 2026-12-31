@@ -161,6 +161,24 @@ const take = await recordings.start({
 })
 ```
 
+## Record as an app
+
+`createRecordings` above is the device layer. The host uses it. An app with its own screens is handed an
+`AppRecordings` (types in `@context/sdk/recordings`), made by the host for that app by name. It covers:
+
+| Part | For |
+|---|---|
+| `recorder` | A recorder for one workspace. The app gives the recording its id and gets words and plain trouble back |
+| `unsent` | Audio kept because its words are not stored yet: how much, send it, forget it after a confirmed discard |
+| `consent` | Whether audio may leave the device. The question is Context's own; the app only says where to draw it |
+| `live` | Loudness and the words being heard now, for drawing |
+| `tabs` | Which recordings another tab of the browser is making |
+| `microphone` | Say the app has the microphone, so dictation waits |
+
+An app reaches only its own recordings. Another app's id answers as if there were no such recording. It never gets audio,
+a clip, a token, who else has the microphone, or which consent words the person agreed to. Resolve `deliver` and
+`persistTranscript` only once the words are stored, because the audio is deleted next.
+
 ## Dictate a message
 
 Use `createDictation()` from `@context/sdk/recordings` for temporary speech
