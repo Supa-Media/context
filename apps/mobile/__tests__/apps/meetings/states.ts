@@ -239,10 +239,7 @@ export const SCREENS: readonly Screen[] = [
   },
 ];
 
-/**
- * The frame's offer to carry the meeting on, said in words. The note's own page draws it (`PropertyChips`), and says
- * nothing there of one that would not carry on, though the frame tells it.
- */
+/** The frame's offer to carry the meeting on, said in words. The note's own page draws it, with its failure (`PropertyChips`). */
 function Offer({ name }: { name: string }): ReactElement {
   const offer = useContext(NoteResume);
   return h(Fragment, null, offer === null ? `no offer on ${name}` : offer.writing ? "writing" : h("button", { "data-testid": "offer", onClick: offer.onResume }, offer.failed ? "Could not resume" : "Resume"));
