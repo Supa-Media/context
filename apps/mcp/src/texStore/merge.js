@@ -95,7 +95,7 @@ function fits(sql, after, binds, chars) {
 
 /**
  * A digest of one ledger's rows in order, made a piece at a time: each piece's digest starts from the one before. Read
- * whole, a long chat's ledger ran its object out of memory (2026-12-30). Tex's `chatStore/copyIn.js` makes the same one.
+ * whole, a long chat's ledger ran its object out of memory (2026-12-30). The same in Context's `merge.js` and Tex's `copyIn.js`.
  */
 async function ledgerDigest(sql, chat) {
   let digest = "";
