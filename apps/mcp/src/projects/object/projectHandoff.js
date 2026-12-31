@@ -20,7 +20,6 @@
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
-import { personNamed } from "../../workspaceStore/personNamed.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -58,7 +57,7 @@ export function botNamed(words, { bots, seats = () => [] }) {
 function botByHandle(app, words) {
   const [name] = namesIn(words);
   if (!String(words).trim().startsWith("@") || name === undefined || !app.areasRoot()) return null;
-  if (personNamed({ facts: app.facts, rows: app.rows, areasRoot: app.areasRoot }, name) !== null) return null;
+  if (app.people.named(name) !== null) return null;
   return botNamed(name, { bots: app.bots() });
 }
 
@@ -68,7 +67,7 @@ export function reachedPerson(app, words, seats) {
   if (name === undefined) return null;
   const wanted = mailJoinName(name);
   const seat = seats().find((each) => each.kind === "human" && each.handle && [each.id, each.name, each.title].some((said) => typeof said === "string" && mailJoinName(said) === wanted));
-  const person = personNamed({ facts: app.facts, rows: app.rows, areasRoot: app.areasRoot }, seat?.handle ?? name);
+  const person = app.people.named(seat?.handle ?? name);
   return person !== null && app.lifecycleAsks?.unreached?.([person]).length === 0 ? person : null;
 }
 

@@ -5,7 +5,6 @@
  * path, and never stops the save.
  */
 
-import { propsOf } from "../../workspaceStore/commentReach.js";
 
 function holderSaved(app, path, noteId, { written, hand = null }) {
   try {
@@ -13,7 +12,7 @@ function holderSaved(app, path, noteId, { written, hand = null }) {
     // The one it was passed to starts now, not at its next hourly look (`projectHandoff.js`, SUPA-473).
     if (change?.to && change.to !== change.from && app.projectHandoff === true) app.soon(change.to);
     // A save ends its time with the manager (`projectLimits.js`). A row alone landing after its bytes is no second save.
-    const props = written || change ? propsOf(app.facts, path) : null;
+    const props = written || change ? app.props(path) : null;
     if (written || change) app.projectLimits?.saved(noteId, change, props?.cant);
     // Finished: it waits with whoever asked for it (`projectFinished.js`, SUPA-493).
     app.projectFinished?.saved(noteId, change, props, hand);

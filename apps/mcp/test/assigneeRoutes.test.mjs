@@ -30,6 +30,7 @@ function world({ enabled = true, orgCore = false } = {}) {
   const inbox = botInbox(sql, { rows, now: () => clock });
   const watch = assigneeRoutesWatch(appDb(sql), {
     rows,
+    isMail: (path) => path.includes("/mail/"),
     noteText: (id) => notes.get(id)?.text ?? null,
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),

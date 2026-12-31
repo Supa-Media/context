@@ -4,10 +4,7 @@
  */
 
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./assigneeRoutes.js";
-import { delegateOf } from "../../workspaceStore/commentReach.js";
 import { lifecycleAsksWatch } from "./lifecycleAsks.js";
-import { personNamed } from "../../workspaceStore/personNamed.js";
-import { texAssists } from "../../workspaceStore/principals.js";
 import { projectFinishedHere } from "./projectFinished.js";
 import { projectHandoffOn, refusedFor } from "./projectHandoff.js";
 import { projectHolders } from "./projectHolders.js";
@@ -24,15 +21,16 @@ const STALLS_GAP_MS = 60_000;
 /** `host` is what the object hands an app (`../../apps/objectHost.js`). `app` is that, with the parts of Projects beside it. */
 function start(host) {
   const app = { ...host };
-  const { env, arm, bots, inbox, orgCore, sees, tell, db, rows, noteText, facts, areasRoot } = host;
+  const { env, arm, bots, inbox, orgCore, sees, tell, db, rows, noteText, isMail, facts, areasRoot, props, people } = host;
   const projectsRoot = () => facts.jobs({}, null, () => true)?.jobs?.projects ?? null;
   const assigneeRoutes = assigneeRoutesWatch(db, {
     rows,
     noteText,
+    isMail,
     inbox,
     isBot: (name) => (bots()?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
-    delegateOf: (handle) => (texAssists({ bots: bots(), facts, areasRoot }, handle) ? "tex" : delegateOf(bots(), facts, areasRoot, handle)),
-    personOf: (name) => personNamed({ facts, rows, areasRoot }, name),
+    delegateOf: people.assistantOf,
+    personOf: people.named,
     enabled: () => assigneeRoutingOn(env),
     orgCore,
   });
@@ -40,6 +38,7 @@ function start(host) {
     rows,
     noteText,
     facts,
+    people,
     bots,
     inbox,
     sees,
@@ -58,7 +57,9 @@ function start(host) {
   // leaves its owner's check and shows for whoever it waits on (off by default).
   app.lifecycleAsks = lifecycleAsksWatch(db, {
     rows,
-    facts,
+    props,
+    people,
+    returned: () => facts.projectsReturned(),
     inbox,
     bots,
     areasRoot,
@@ -77,7 +78,7 @@ function start(host) {
   facts.projectSheetRows?.(env?.CONTEXT_LIFECYCLE_ROWS === "on" ? (noteIds, withRows) => host.sheetsWhole("lifecycle", noteIds, withRows) : null);
   app.projectHandoff = projectHandoffOn(env);
   app.projectHolders = projectHolders(db, {
-    facts,
+    props,
     projectsRoot,
     nameOf: (name) => {
       const card = bots()?.cardOf?.(name) ?? null;

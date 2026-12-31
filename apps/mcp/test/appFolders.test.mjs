@@ -66,17 +66,6 @@ test("what Projects takes from inside the gateway is listed", () => {
     "approvals/dependencyReplay.js",
     "encryption/format.js",
     "tools/notes/seatSubagent.js",
-    "workspaceStore/botMail.js",
-    "workspaceStore/commentReach.js",
-    "workspaceStore/obligations.js",
-    "workspaceStore/orgChart.js",
-    "workspaceStore/personNamed.js",
-    "workspaceStore/positionRoutines.js",
-    "workspaceStore/principals.js",
-    "workspaceStore/readLimit.js",
-    "workspaceStore/rows.js",
-    "workspaceStore/treeOps.js",
-    "workspaceStore/workWake.js",
   ]);
 });
 
@@ -104,35 +93,8 @@ test("Projects' part of the object is handed the database and never holds the ob
   assert.match(code("workspaceStore/obligations.js"), /\bsql\b/, "the scan sees code");
 });
 
-// Pure words and dates. This list only shrinks.
-test("Projects' part of the object imports only plain functions from it", () => {
-  const taken = {};
-  const parsed = [];
-  for (const from of files.filter((name) => name.startsWith("projects/object/"))) {
-    for (const [, names, spec] of readFileSync(new URL(from, SRC), "utf8").matchAll(/^import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/gm)) {
-      const to = new URL(spec, new URL(from, SRC)).href.slice(SRC.href.length);
-      parsed.push(`${from} ${to}`);
-      if (!to.startsWith("workspaceStore/")) continue;
-      const file = to.slice("workspaceStore/".length);
-      taken[file] ??= new Set();
-      for (const name of names.split(",")) if (name.trim() !== "") taken[file].add(name.trim().split(/\s+as\s+/)[0]);
-    }
-  }
-  // The object, what hands an app its part, and any import that doesn't name what it takes.
-  const reached = imports.filter((one) => one.from.startsWith("projects/object/") && /^(workspaceStore|apps\/)/.test(one.to));
-  assert.ok(reached.length > 20, "the scan sees them");
-  assert.deepEqual(reached.filter((one) => !one.to.startsWith("workspaceStore/") || !parsed.includes(`${one.from} ${one.to}`)), []);
-  assert.deepEqual(Object.fromEntries(Object.entries(taken).sort().map(([file, names]) => [file, [...names].sort()])), {
-    "botMail.js": ["areaOfMailNote"],
-    "commentReach.js": ["delegateOf", "propsOf"],
-    "obligations.js": ["ROLE_MAIL_DUE_MS", "obligationId"],
-    "orgChart.js": ["positionByIdOrAlias"],
-    "personNamed.js": ["personNamed"],
-    "positionRoutines.js": ["positionHolderBot"],
-    "principals.js": ["deadLetterOwnerOf", "delegateOfPrincipal", "principalOf", "texAssists"],
-    "readLimit.js": ["ReadLimit"],
-    "rows.js": ["IS_ABOUT"],
-    "treeOps.js": ["underHiddenRoot"],
-    "workWake.js": ["movable", "notFree", "workWakeOn"],
-  });
+test("Projects' part of the object imports nothing from it, nor from what hands it its part", () => {
+  const own = imports.filter((one) => one.from.startsWith("projects/object/"));
+  assert.ok(own.length > 20, "the scan sees them");
+  assert.deepEqual(own.filter((one) => /^(workspaceStore|apps\/)/.test(one.to)), []);
 });

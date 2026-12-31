@@ -45,6 +45,7 @@ import { appDb } from "../apps/objectDb.js";
 import { notePropertiesOf } from "./noteProperties.js";
 import { readBudget, sizeOf } from "./readBudget.js";
 import { ReadLimit } from "./readLimit.js";
+import { underHiddenRoot } from "./treeOps.js";
 import { positionNumberAsks } from "./positionNumbers.js";
 import { SWEEP_KEYS, noteIndex } from "./noteIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -309,7 +310,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs });
+  const started = apps.start({ db: appDb(sql), notes, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
   const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
