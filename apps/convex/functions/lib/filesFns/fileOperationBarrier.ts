@@ -547,10 +547,8 @@ export async function runFileOperationHandler(
   */
   const treeChange = treeChangeOf(args.operation as FileOperation);
   const privacyBefore = treeChange?.narrows === true ? await loadPrivacyState(store).catch(() => null) : null;
-  // A move inside this context adds no note, so it runs in the cap's
-  // relocation window (`store/noteCap.js`). Copying, duplicating, restoring
-  // from the trash and a move in from another context all add one, and stay
-  // capped.
+  // A move inside this context adds no note, so it runs in the cap's relocation window (`store/noteCap.js`). Copying,
+  // duplicating, restoring from the trash and a move in from another context all add one, and stay capped.
   const listing = { store };
   attachQueueMove(ctx, args, listing.store, bucket, projection);
   attachTreeListing(ctx, args.workspaceId, listing.store);
