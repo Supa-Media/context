@@ -312,7 +312,8 @@ export function queryNotesThroughGateway(
     const result = await postWithGrant({ ...options, retainDenial: true, url: url.href, body: JSON.stringify(body) });
     if (stopped()) throw new ReadCancelled();
     if (result?.status === 401 || result?.status === 403) throw new Error("folder_query_refused");
-    if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
+    if (result === null) throw new Error("note_query_unreached");
+    if (result.status !== 200) throw new Error((result.body as { error?: string })?.error ?? "note_query_unavailable");
     return result.body;
   }, input);
 }

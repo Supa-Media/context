@@ -219,13 +219,18 @@ test("rows stay while nobody answers, and go when the reader is refused", async 
   await changed(null);
   await asked[1]!.answer([{ error: "offline" }]);
   expect(at.textContent).toBe(SOUP + LINK + LIST);
-  await changed(null);
-  await asked[2]!.answer([{ error: "refused" }]);
-  expect(at.textContent).toBe(SOUP + LINK);
-  await changed(null);
-  await asked[3]!.answer([{ error: "offline" }]);
-  expect(at.textContent).toBe(SOUP + LINK);
   expect(onFault).not.toHaveBeenCalled();
+  await changed(null);
+  await asked[2]!.answer([{ error: "note_query_unavailable" }]);
+  expect(at.textContent).toBe(SOUP + LINK + LIST);
+  expect(onFault.mock.calls).toEqual([[{ part: "rows", name: "beds", why: "note_query_unavailable" }]]);
+  await changed(null);
+  await asked[3]!.answer([{ error: "refused" }]);
+  expect(at.textContent).toBe(SOUP + LINK);
+  await changed(null);
+  await asked[4]!.answer([{ error: "offline" }]);
+  expect(at.textContent).toBe(SOUP + LINK);
+  expect(onFault).toHaveBeenCalledTimes(1);
 });
 
 describe("what a page costs", () => {

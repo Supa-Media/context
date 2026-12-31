@@ -65,7 +65,8 @@ describe("reading", () => {
     expect(await answer(new Error("Can't read work/secret plan.md"))).toEqual({ error: "unavailable" });
     expect(await answer("nothing")).toEqual({ error: "unavailable" });
     expect(await answer(new ReadCancelled())).toEqual({ error: "offline" });
-    expect(await answer(new Error("note_query_unavailable"))).toEqual({ error: "offline" });
+    expect(await answer(new Error("note_query_unreached"))).toEqual({ error: "offline" });
+    expect(await answer(new Error("note_query_unavailable"))).toEqual({ error: "note_query_unavailable" });
   });
 
   test("a read the connection was lost under is no answer, whatever it says", async () => {

@@ -110,11 +110,12 @@ function useAnswer(host: TogetherHost | null, folder: string | null, key: string
         again = false;
         const answer = await askerOf(data)(key);
         if (!live) return;
-        const unreached = "error" in answer && answer.error === "offline";
-        // Nobody answered, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
-        setHeld((held) => (unreached && held?.data === data && held.key === key ? held : { data, key, answer }));
+        const why = "error" in answer ? answer.error : null;
+        // Nobody could say, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
+        const unsaid = why === "offline" || why === "note_query_unavailable";
+        setHeld((held) => (unsaid && held?.data === data && held.key === key ? held : { data, key, answer }));
         // Nothing on the reader's device names what they may not see.
-        if ("error" in answer && answer.error !== "refused" && !unreached) onError(answer.error);
+        if (why !== null && why !== "refused" && why !== "offline") onError(why);
       } while (again);
       asking = false;
     };
