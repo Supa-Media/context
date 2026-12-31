@@ -558,7 +558,7 @@ export interface DesktopBridge {
    * older Mac apps.
    */
   moveWorkspace?: MoveWorkspace;
-  /** Open or focus the Mac workspace window. */
+  /** Older Mac apps only, without `localNotes`: their separate window for these notes. No app since then has one. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */
   hostLocalWorkspace?(workspaceId: string, approval: string): Promise<void>;

@@ -19,7 +19,7 @@ pub fn install(shell: &Arc<Shell>) -> tauri::Result<()> {
     let app = &shell.app;
     let menu = Menu::with_items(
         app,
-        &[&context(app)?, &edit(app)?, &view(app)?, &windows(app)?],
+        &[&context(shell)?, &edit(app)?, &view(app)?, &windows(app)?],
     )?;
     app.set_menu(menu)?;
     // The items' own shortcuts still work. A bar above the console's own would
@@ -46,7 +46,8 @@ fn item(
     item.build(app)
 }
 
-fn context(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+fn context(shell: &Shell) -> tauri::Result<Submenu<Wry>> {
+    let app = &shell.app;
     let about = AboutMetadata {
         name: Some("Context".into()),
         version: Some(app.package_info().version.to_string()),
@@ -54,9 +55,18 @@ fn context(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
     };
     let menu = SubmenuBuilder::new(app, "Context");
     #[cfg(target_os = "macos")]
-    let menu = menu
-        .item(&item(app, "on-device", "Workspaces on This Mac…", None)?)
-        .separator();
+    let menu = if crate::device::has_unhosted(shell) {
+        // Made in a window this app no longer has, and the console can't open them.
+        menu.item(&item(
+            app,
+            "save-kept",
+            "Save Notes Kept Only on This Mac…",
+            None,
+        )?)
+        .separator()
+    } else {
+        menu
+    };
     menu.about(Some(about))
         .item(&item(app, "update", "Check for Updates...", None)?)
         .separator()
@@ -110,13 +120,9 @@ fn windows(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 }
 
 fn chosen(shell: &Arc<Shell>, event: &MenuEvent) {
-    #[cfg(target_os = "macos")]
-    if crate::device::view_command(shell, event.id().as_ref()) {
-        return;
-    }
     match event.id().as_ref() {
         #[cfg(target_os = "macos")]
-        "on-device" => crate::device::show(shell),
+        "save-kept" => crate::device::save_unhosted(shell),
         "update" => shell.updates.check(shell),
         "quit" => shell.quit(),
         "reload" => window::reload(shell),

@@ -693,6 +693,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
 - [A mock runs only when the reader presses Run](./app-and-console/live-mocks.md#a-mock-runs-only-when-the-reader-presses-run-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
+- [A workspace on this Mac opens in the main window](./app-and-console/one-window-on-the-mac.md) (2026-12-31)
 
 ## [Meetings](./meetings.md)
 

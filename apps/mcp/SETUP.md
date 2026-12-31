@@ -60,9 +60,12 @@ Examples:
 On a gateway and Mac build with device sharing, connect an AI client to
 `https://<host>/mcp/device`. This endpoint has its own three-tool catalog.
 The existing `/mcp` endpoint keeps its regular catalog. The Mac must be
-awake and online with its workspace window open. The owner must opt into
+awake, online and running Context. The owner must opt into
 MCP for the named recipient. That allows the recipient's authorized MCP
 apps to access this selection through Context.
+
+Only Mac apps from before January 2027 can start such a share. The app after
+them has no screen for it yet.
 
 1. Sign in as the recipient using Context OAuth and authorize the shared
    workspace. Call `device_shares` with `{}` to discover its workspace ID and
@@ -83,7 +86,7 @@ apps to access this selection through Context.
 A conflict means the name or version no longer matches. Read again before
 deciding how to proceed. A lost reply can mean the Mac already committed
 the change. Check the result on the Mac or read again when connected.
-Never automatically retry a write. Closing the local window stops sharing.
+Never automatically retry a write. Quitting Context stops sharing.
 The gateway forwards the requested data and keeps no replica of the notes.
 
 ### The slug in the URL is a selector, never a boundary

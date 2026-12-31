@@ -1,6 +1,7 @@
 //! Local, single-workspace Context engine. All transports use Command.
 pub mod device;
 mod index;
+pub mod keepsake;
 pub mod moves;
 mod shared;
 mod tree;

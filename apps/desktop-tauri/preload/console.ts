@@ -26,7 +26,7 @@ declare const __CONTEXT_SHELL__: {
   shell: { app: string; version: string; platform: string };
   /** Whether this computer's store opened. */
   offlineStore: boolean;
-  /** Whether this build includes the local workspace UI. */
+  /** Whether this build can keep workspaces on this computer. */
   localWorkspaces: boolean;
 };
 
@@ -43,7 +43,6 @@ const SHELL_CHANNELS = {
   dictate: "context:dictate",
   recordingQueue: "context:recording-queue",
   offlineStore: "context:offline-store",
-  openLocalWorkspaces: "context:open-local-workspaces",
   hostLocalWorkspace: "context:host-local-workspace",
   localNotes: "context:local-notes",
   moveWorkspace: "context:move-workspace",
@@ -124,7 +123,6 @@ function install(): void {
           spelling: Object.freeze({ check }),
           ...(shell.platform === "macos" ? {
             ...(__CONTEXT_SHELL__.localWorkspaces ? {
-              deviceSharing: true,
               localNotes: (workspaceId: string, command: Record<string, unknown>) =>
                 ask(SHELL_CHANNELS.localNotes, { workspaceId, command }),
               moveWorkspace: (workspaceId: string, request: { action: string; to?: string; approval?: string }) => {
@@ -133,9 +131,6 @@ function install(): void {
               },
               hostLocalWorkspace: async (workspaceId: string, approval: string) => {
                 await ask(SHELL_CHANNELS.hostLocalWorkspace, { workspaceId, approval });
-              },
-              openLocalWorkspaces: async () => {
-                await ask(SHELL_CHANNELS.openLocalWorkspaces);
               },
             } : {}),
             recordingPreview: (id: string) => ask("context:recording-queue", { id, action: "preview" })

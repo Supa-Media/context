@@ -24,7 +24,6 @@ fi
 
 rustup target add "$target"
 build_runner "$target"
-bash "$tauri_folder/packaging/device-assets.sh"
 (cd "$tauri_folder/app" && APPLE_SIGNING_IDENTITY="-" tauri build --target "$target" --bundles app \
   --config ../packaging/bundle.conf.json --config ../packaging/mac.conf.json "${extra[@]}" -- --locked)
 built="$tauri_folder/target/$target/release/bundle/macos/$name.app"

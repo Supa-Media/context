@@ -13,6 +13,12 @@ function localHost() {
 
 export const canHostLocally = () => typeof localHost() === "function";
 
+/** A Mac app from before the console could read local notes. It opens them in a window of its own when asked to host. */
+export const opensOwnWindow = () => {
+  const bridge = Platform.OS === "web" ? getDesktopBridge() : null;
+  return canHostLocally() && typeof bridge?.openLocalWorkspaces === "function" && bridge.localNotes === undefined;
+};
+
 // The console approves only the selected ID. The native server supplies its
 // own identity and grant. Neither grant crosses the bridge.
 export function useLocalHosting() {
