@@ -15,3 +15,4 @@ export { transcriptionFor, seedSession, seedProjection, can, applyMeetingEvent, 
 export { liveReceipt, receiptHolds, leftOut, liveBatch } from "./liveReceipt";
 export { EMPTY_MEETING_REPORT, drainMeetings, writerFor, type DrainDeps, type MeetingDrainReport } from "./sync";
 export { createNoteSplicer, assertOwnTranscript } from "./noteSplice";
+export { removalLanding } from "./removal";

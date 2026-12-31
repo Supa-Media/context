@@ -253,6 +253,7 @@ describe("a meeting that was stuck", () => {
     };
     await app.controller.sync();
     await settle();
+    // It had ended, so its note is kept.
     expect(onlyNote(notes).text).toBe(before);
   });
 });

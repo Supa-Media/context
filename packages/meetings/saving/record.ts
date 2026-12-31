@@ -3,6 +3,7 @@ import { parseCheckpoint, type MeetingCheckpoint } from "./checkpoint";
 import { parseDestination, type MeetingDestination } from "./destination";
 import { ERRORS } from "../src/protocol.js";
 import type { MeetingSession, TranscriptSegment } from "../src/protocol.js";
+import { parseRemoval, type Removal } from "./removal";
 import { hasNothingCaptured } from "./state";
 import { MEETING_WRITE_SENTENCES } from "./sentences";
 
@@ -53,7 +54,7 @@ export interface MeetingAck {
 }
 
 
-export interface MeetingRecord {
+export interface MeetingRecord extends Removal {
   /** Bumped when this shape changes; a record from another version is discarded. */
   version: 1;
   workspaceId: string;
@@ -64,8 +65,6 @@ export interface MeetingRecord {
   savedChunks?: string[];
   /** Device-only queue handle. Never part of MeetingSession or a sync request. */
   localQueue?: string;
-  /** A confirmed discard awaiting device cleanup. Never sync or replay. */
-  discarding?: true;
   acked: MeetingAck;
   /**
    * Where this meeting is going, or `null` when nobody was asked.
@@ -588,7 +587,7 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
       is what it was.
     */
     destination: parseDestination(record.destination),
-    ...(record.discarding === true && { discarding: true as const }),
+    ...parseRemoval(record),
     ...(typeof record.localQueue === "string" && /^rec_[a-f0-9]{32}$/.test(record.localQueue)
       ? { localQueue: record.localQueue } : {}),
     ...(Array.isArray(record.savedChunks) ? {

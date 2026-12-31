@@ -81,7 +81,7 @@ export interface MeetingView {
   readonly destination: { readonly workspace: string; readonly folder: string } | null;
   readonly notePath: string | null;
   readonly summary: string | null;
-  /** `null` while it records normally and once its note is written, unless this device's copy then turns out to differ. */
+  /** For a discarded one, set once only its saved note is left to move to the trash. `null` while it records normally and once its note is written, unless this device's copy then turns out to differ. */
   readonly outcome: MeetingOutcome | null;
   /** Empty until its note is written. */
   readonly looseEnds: readonly LooseEnd[];
