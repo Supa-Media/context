@@ -17,7 +17,7 @@ import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.
 import { TexObjectRefused } from "../../../../packages/shared/src/texContract/texStoreWire.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 import { MARKER_KEY } from "../encryption/primitives.js";
-import { canSee, isPlumbing } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, isPlumbing } from "../privacy/engine.js";
 import { isNoteId } from "../store/noteIdKeys.js";
 import { ACCESS_HOMES } from "./access.js";
 import { HOMES } from "./api.js";
@@ -43,6 +43,7 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** The names the Mac's engine keeps: no control characters or backslashes, no spaces at either end. */
 const PLAIN_NAME = /^(?!\s)[^\p{Cc}\\]*[^\s\p{Cc}\\]$/u;
 
+const idOf = (row) => row.noteId ?? row.id;
 const refuse = (code, extra = {}) => ({ ok: false, code, ...extra });
 
 const ownersEye = (store, actor) => judgeFor(store.rows, { scope: "private", groups: [], userId: actor }, store.members);
@@ -236,6 +237,7 @@ function settle(store, { place, server }) {
     if (mark !== null && mark.server !== server) return refuse("ANOTHER_MAC");
     store.hosting.set(null);
     store.binding.clear();
+    store.macPeople?.clear();
     return { ok: true };
   }
   if (mark?.server !== server) return refuse("ANOTHER_MAC");
@@ -274,7 +276,8 @@ async function applyOne(store, actor, workspaceId, op, writes) {
     }
     // Its owner was told a note made on the Mac is private to them: closed before anyone can open the workspace, or not
     // kept at all. An open folder never opens it.
-    if (teamsEye(store)(op.path)) {
+    // One whoever reads its folder already read on the Mac is not (`matches` closes every other by name).
+    if (op.placed !== true && teamsEye(store)(op.path)) {
       const closed = run("ws.write.noteVisibility", { path: op.path, visibility: "private", actor: { userId: actor, role: "owner" } });
       if (closed.ok !== true) {
         run("ws.write.trash", { path: op.path });
@@ -341,15 +344,50 @@ async function apply(store, actor, workspaceId, { server, ops }) {
   return { ok: true, results };
 }
 
+/** A note's id as the cloud keeps it (`context_engine::moves::cloud_id`): one made on a Mac is a random v4. */
+const cloudId = (id) => (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/.test(id) ? `${id.slice(0, 14)}7${id.slice(15)}` : id);
+
+/**
+ * Who each place was opened to or closed for while it was on the Mac (`macPeople.js`), made the cloud's own rules. Then
+ * every note that was its owner's alone there is closed here, whatever its folder says. Nobody reads here until the
+ * control plane has switched, so this comes first and the switch waits for all of it.
+ */
+function carryAccess(store, actor, workspaceId, { folders, closed }) {
+  const list = Array.isArray(closed) ? closed : [];
+  const places = folders !== null && typeof folders === "object" ? folders : {};
+  const caller = { workspaceId, scope: "private", userId: actor };
+  const set = (row, base, grantees) =>
+    runWriteOp(store, WRITE_OPS["ws.write.access"], { ...caller, path: row.path, kind: row.kind, base, grantees, workspaceKind: "shared", actor: { userId: actor, role: "owner" } }).answer.ok === true;
+  const rowOf = ({ id, kind }) =>
+    kind === "note" ? store.rows.byNoteId(cloudId(id)) : store.rows.liveByNoteId(id, "folder")[0] ?? store.rows.get([id])[0] ?? (typeof places[id] === "string" ? store.rows.byPath(places[id]) : null);
+  const spoken = new Set();
+  for (const held of store.macPeople?.kept() ?? []) {
+    const row = rowOf(held);
+    if (row === null) continue;
+    if (!set(row, held.base, held.people.map(({ kind, id, role }) => ({ kind, id, role })))) return false;
+    spoken.add(idOf(row));
+  }
+  for (const id of list) {
+    const row = typeof id === "string" && !spoken.has(id) ? store.rows.byNoteId(id) : null;
+    if (row === null) continue;
+    const { rules, overrides } = parsedRules(store.rows.rules("member") ?? { folders: [], notes: [] });
+    if (effectiveVisibility(row.path, rules, overrides) !== "private" && !set(row, "private", [])) return false;
+  }
+  return true;
+}
+
 /** Whether the copy here is what the Mac holds: asked before the control plane is, so the switch is of one whole copy. */
-function matches(store, actor, { server, digest, known }) {
+async function matches(store, actor, workspaceId, { server, digest, known, folders, closed }) {
   const mark = store.hosting.get();
   if (mark === null) return { ok: true };
   if (mark.place !== "mac" || mark.server !== server || !Array.isArray(known)) return refuse("ANOTHER_MAC");
   // What the Mac never held (filed here meanwhile by the control plane) is nobody's loss and is left alone.
   const ids = new Set(known);
   const { items } = inventory(store, actor);
-  return digestOf(items.filter((item) => item.kind === "note" && ids.has(item.id)), { access: false }) === digest ? { ok: true } : refuse("CHANGED");
+  if (digestOf(items.filter((item) => item.kind === "note" && ids.has(item.id)), { access: false }) !== digest) return refuse("CHANGED");
+  const carried = await store.hosting.during(async () => carryAccess(store, actor, workspaceId, { folders, closed }));
+  await store.mirrorSoon?.();
+  return carried ? { ok: true } : refuse("ACCESS");
 }
 
 export const MOVE_PATH = "/hosting-move";
@@ -384,7 +422,7 @@ export async function serveHostingMove(store, { workspace, actor }, body) {
     case "adopt": return adopt(store, body);
     case "settle": return settle(store, body);
     case "apply": return await apply(store, actor, workspace, body);
-    case "matches": return matches(store, actor, body);
+    case "matches": return await matches(store, actor, workspace, body);
     default: return refuse("BAD_CALL");
   }
 }

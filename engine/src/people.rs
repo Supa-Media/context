@@ -1,0 +1,517 @@
+//! What somebody other than the owner may do with the notes here.
+//!
+//! The workspace object decides who a person is and which folders and notes are open to them, and sends that with
+//! every command as settings by id: no name of anything closed leaves this Mac. Here the nearest setting from a note
+//! upwards wins, as it does in the cloud, read in the same SQLite transaction as the note itself.
+//!
+//! A setting says who a place is open to, and this Mac says what may be read by it. A note is `placed` under the
+//! folder it arrived in, was shared in, or was put in by somebody who was already let in there. One its owner made or
+//! moved here is not, so it stays closed to everybody else until the owner shares it or the folder it is in.
+use crate::{body, index, record, tree, Command, Engine, Error, Node, Result, Role};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+/// Where the owner's Delete puts things, and so everybody's.
+const TRASH: &str = "trash";
+/// The audience every member is in. Any other names one list, which only its owner may change.
+const TEAM: &str = "team";
+
+const VIEW: u8 = 1;
+const EDIT: u8 = 2;
+
+/// How far one person may go in one place, and which audience lets them in.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Reach(u8, String);
+
+/// One person's settings by id. `root` is for another owner of the workspace; nobody else has one.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    #[serde(default)]
+    pub root: Option<Reach>,
+    pub set: HashMap<String, Reach>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Asked {
+    List {
+        parent: Option<String>,
+    },
+    Find {
+        path: String,
+    },
+    Read {
+        id: String,
+    },
+    Query {
+        text: Option<String>,
+        folder: Option<String>,
+    },
+    /// `private` is what the owner's own command carries. What is made here is as open as the folder it is in.
+    Create {
+        parent: Option<String>,
+        name: String,
+        kind: String,
+        #[serde(default, rename = "private")]
+        _private: bool,
+        markdown: Option<String>,
+    },
+    Save {
+        id: String,
+        expected: i64,
+        markdown: String,
+    },
+    Move {
+        id: String,
+        expected: i64,
+        parent: Option<String>,
+        name: String,
+    },
+    Trash {
+        id: String,
+        expected: i64,
+    },
+}
+
+/// The owner's own word on a place, passed on by the workspace object once it is kept there.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shared {
+    pub id: String,
+    /// Open to somebody besides the owner.
+    pub open: bool,
+    /// Open to everybody in the workspace.
+    pub team: bool,
+    /// Places with a setting of their own, which this one does not reach.
+    #[serde(default)]
+    pub kept: HashSet<String>,
+}
+
+/// `own`: open to the team by its own setting, whatever folder it is in.
+pub(crate) fn init(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS placed(
+             id TEXT PRIMARY KEY NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+             parent TEXT, own INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;",
+    )?;
+    Ok(())
+}
+
+fn place(db: &Connection, id: &str, own: bool) -> Result<()> {
+    db.execute(
+        "INSERT INTO placed(id,parent,own) SELECT id,parent,?2 FROM nodes WHERE id=?1
+         ON CONFLICT(id) DO UPDATE SET parent=excluded.parent, own=excluded.own",
+        params![id, own],
+    )?;
+    Ok(())
+}
+
+struct Row {
+    parent: Option<String>,
+    name: String,
+    kind: String,
+    version: i64,
+    placed: bool,
+}
+
+/// The whole tree as one person sees it.
+struct Seen<'a> {
+    rows: HashMap<String, Row>,
+    rules: &'a Rules,
+    /// Folders closed to them that hold something open: shown as the way to it, and nothing more.
+    way: HashSet<String>,
+}
+
+/// The setting that lets them in: how far, for whom, and where it is set.
+struct Let<'a> {
+    level: u8,
+    audience: &'a str,
+    from: Option<&'a str>,
+}
+
+impl<'a> Seen<'a> {
+    fn new(db: &Connection, rules: &'a Rules) -> Result<Self> {
+        let rows = db
+            .prepare_cached(
+                "SELECT n.id,n.parent,n.name,n.kind,n.version,p.id IS NOT NULL
+                 FROM nodes n LEFT JOIN placed p ON p.id=n.id AND p.parent IS n.parent",
+            )?
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    Row {
+                        parent: r.get(1)?,
+                        name: r.get(2)?,
+                        kind: r.get(3)?,
+                        version: r.get(4)?,
+                        placed: r.get(5)?,
+                    },
+                ))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut seen = Self {
+            rows,
+            rules,
+            way: HashSet::new(),
+        };
+        let mut way = HashSet::new();
+        for id in seen.rows.keys().filter(|id| seen.reach(id).is_some()) {
+            let mut above = seen.rows[id].parent.as_ref();
+            while let Some(up) = above.filter(|up| !way.contains(*up)) {
+                way.insert(up.clone());
+                above = seen.rows.get(up).and_then(|row| row.parent.as_ref());
+            }
+        }
+        seen.way = way;
+        Ok(seen)
+    }
+
+    /// The nearest setting from here up decides, and only through rows that are where they were let in.
+    fn reach(&self, id: &str) -> Option<Let<'_>> {
+        let mut at = id;
+        for _ in 0..=self.rows.len() {
+            let (key, row) = self.rows.get_key_value(at)?;
+            if !row.placed {
+                return None;
+            }
+            if let Some(Reach(level, audience)) = self.rules.set.get(at) {
+                return (*level >= VIEW).then_some(Let {
+                    level: *level,
+                    audience,
+                    from: Some(key),
+                });
+            }
+            match &row.parent {
+                Some(up) => at = up,
+                None => {
+                    let Reach(level, audience) = self.rules.root.as_ref()?;
+                    return (*level >= VIEW).then_some(Let {
+                        level: *level,
+                        audience,
+                        from: None,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// One they may read. Closed and absent are the same answer.
+    fn open(&self, id: &str) -> Result<Let<'_>> {
+        self.reach(id).ok_or(Error::NotFound)
+    }
+
+    fn editable(&self, id: &str) -> Result<Let<'_>> {
+        let held = self.open(id)?;
+        if held.level < EDIT {
+            return Err(Error::Forbidden);
+        }
+        Ok(held)
+    }
+
+    fn shown(&self, id: &str) -> bool {
+        self.reach(id).is_some() || self.way.contains(id)
+    }
+
+    fn node(&self, id: &str) -> Result<Value> {
+        let row = self.rows.get(id).ok_or(Error::NotFound)?;
+        let mut path = row.name.clone();
+        let mut above = row.parent.as_ref();
+        while let Some(up) = above {
+            let row = self.rows.get(up).ok_or(Error::NotFound)?;
+            path = format!("{}/{path}", row.name);
+            above = row.parent.as_ref();
+        }
+        let held = self.reach(id);
+        let team = held.as_ref().is_some_and(|held| held.audience == TEAM);
+        let mut node = json!(Node {
+            id: id.into(),
+            parent: row.parent.clone(),
+            name: row.name.clone(),
+            kind: row.kind.clone(),
+            version: row.version,
+            private: !team,
+            team,
+            path,
+        });
+        node["editable"] = json!(held.is_some_and(|held| held.level >= EDIT));
+        Ok(node)
+    }
+
+    fn below(&self, id: &str) -> Vec<&str> {
+        let mut inside: HashMap<&str, Vec<&str>> = HashMap::new();
+        for (key, row) in &self.rows {
+            if let Some(up) = &row.parent {
+                inside.entry(up).or_default().push(key);
+            }
+        }
+        let mut found = vec![];
+        let mut pending = vec![id];
+        while let Some(at) = pending.pop() {
+            for child in inside.remove(at).unwrap_or_default() {
+                found.push(child);
+                pending.push(child);
+            }
+        }
+        found
+    }
+
+    /// Everything inside goes with a folder, so all of it has to be theirs to change.
+    fn whole(&self, id: &str) -> Result<()> {
+        for inside in self.below(id) {
+            if self.reach(inside).is_none_or(|held| held.level < EDIT) {
+                return Err(Error::Forbidden);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Engine {
+    /// One command from somebody the workspace object let in, by the settings it sent.
+    pub fn execute_for(&mut self, rules: &Rules, request: Value) -> Result<Value> {
+        let asked: Asked = serde_json::from_value(request)
+            .map_err(|_| Error::Invalid("Invalid command".into()))?;
+        let reads = matches!(
+            asked,
+            Asked::List { .. } | Asked::Find { .. } | Asked::Read { .. } | Asked::Query { .. }
+        );
+        if self.still && !reads {
+            return Err(Error::Conflict("this workspace is moving".into()));
+        }
+        let tx = self.db.transaction_with_behavior(if reads {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        })?;
+        let answer = answer(&tx, rules, asked)?;
+        tx.commit()?;
+        Ok(answer)
+    }
+
+    /// The owner shared a place or closed it. What is in it follows, but for what has a setting of its own.
+    pub fn share(&mut self, shared: &Shared) -> Result<()> {
+        if self.still {
+            return Err(Error::Conflict("this workspace is moving".into()));
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tree::get(&tx, &shared.id, Role::Owner)?;
+        let mut pending = vec![shared.id.clone()];
+        while let Some(id) = pending.pop() {
+            tx.execute(
+                "UPDATE nodes SET private=?2 WHERE id=?1",
+                params![id, !shared.team],
+            )?;
+            if shared.open {
+                place(&tx, &id, shared.team && id == shared.id)?;
+            }
+            let inside: Vec<String> = tx
+                .prepare_cached("SELECT id FROM nodes WHERE parent=?1")?
+                .query_map([&id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            pending.extend(inside.into_iter().filter(|id| !shared.kept.contains(id)));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Everything that came from the cloud is where the cloud's own rules know it.
+    pub(crate) fn place_all(&mut self) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO placed(id,parent,own)
+             SELECT n.id, n.parent, n.private=0 AND COALESCE(p.private,1)=1
+             FROM nodes n LEFT JOIN nodes p ON p.id=n.parent",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// The notes here that whoever is let into their folder may read. The rest are the owner's alone.
+    pub fn placed(&self) -> Result<HashSet<String>> {
+        Ok(self
+            .db
+            .prepare(
+                "SELECT n.id FROM nodes n JOIN placed p ON p.id=n.id AND p.parent IS n.parent",
+            )?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
+    let seen = Seen::new(db, rules)?;
+    let sorted = |ids: Vec<&String>| -> Result<Value> {
+        let mut nodes = ids
+            .into_iter()
+            .map(|id| seen.node(id))
+            .collect::<Result<Vec<_>>>()?;
+        nodes.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+        Ok(json!(nodes))
+    };
+    match asked {
+        Asked::List { parent } => {
+            if let Some(id) = &parent {
+                folder(&seen, id)?;
+            }
+            sorted(
+                seen.rows
+                    .iter()
+                    .filter(|(id, row)| row.parent == parent && seen.shown(id))
+                    .map(|(id, _)| id)
+                    .collect(),
+            )
+        }
+        Asked::Find { path } => match tree::find(db, &path, Role::Owner)? {
+            Some(node) if seen.shown(&node.id) => seen.node(&node.id),
+            _ => Ok(Value::Null),
+        },
+        Asked::Read { id } => {
+            if !seen.shown(&id) {
+                return Err(Error::NotFound);
+            }
+            let markdown = match seen.rows[&id].kind.as_str() {
+                "note" => {
+                    seen.open(&id)?;
+                    Some(body(db, &id, None)?)
+                }
+                _ => None,
+            };
+            Ok(json!({"node":seen.node(&id)?,"markdown":markdown}))
+        }
+        Asked::Query { text, folder: at } => {
+            let within: Option<HashSet<&str>> = at
+                .as_ref()
+                .map(|id| folder(&seen, id).map(|()| seen.below(id).into_iter().collect()))
+                .transpose()?;
+            let found = index::query(db, text.as_deref(), &Value::Null)?;
+            sorted(
+                found
+                    .iter()
+                    .filter(|id| seen.reach(id).is_some())
+                    .filter(|id| within.as_ref().is_none_or(|w| w.contains(id.as_str())))
+                    .collect(),
+            )
+        }
+        Asked::Create {
+            parent,
+            name,
+            kind,
+            markdown,
+            ..
+        } => {
+            // The top of a workspace is its owner's.
+            let up = parent.ok_or(Error::Forbidden)?;
+            if !seen.shown(&up) {
+                return Err(Error::NotFound);
+            }
+            let team = match seen.reach(&up) {
+                Some(held) if held.level >= EDIT => held.audience == TEAM,
+                _ => return Err(Error::Forbidden),
+            };
+            if kind == "folder" && markdown.is_some() {
+                return Err(Error::Invalid("folders cannot hold Markdown".into()));
+            }
+            let node = tree::create(db, Some(&up), &name, &kind, !team)?;
+            if kind == "note" {
+                record(db, &node, markdown.as_deref().unwrap_or_default())?;
+            }
+            place(db, &node.id, false)?;
+            Seen::new(db, rules)?.node(&node.id)
+        }
+        Asked::Save {
+            id,
+            expected,
+            markdown,
+        } => {
+            seen.editable(&id)?;
+            Engine::apply(
+                db,
+                Role::Owner,
+                Command::Save {
+                    id: id.clone(),
+                    expected,
+                    markdown,
+                },
+            )?;
+            Seen::new(db, rules)?.node(&id)
+        }
+        Asked::Move {
+            id,
+            expected,
+            parent,
+            name,
+        } => {
+            let from = seen.editable(&id)?;
+            let stays = seen.rows[&id].parent == parent;
+            if !stays {
+                seen.whole(&id)?;
+                // The top is its owner's, and a folder they can't see is no folder.
+                let to = seen.editable(parent.as_ref().ok_or(Error::Forbidden)?)?;
+                // Moving is never a way to open a note to more people. One with a setting of its own takes it along.
+                let same = from.from == Some(id.as_str())
+                    || from.from == to.from
+                    || (from.audience == TEAM && to.audience == TEAM);
+                if !same {
+                    return Err(Error::Forbidden);
+                }
+            }
+            let own: bool = db
+                .query_row("SELECT own FROM placed WHERE id=?1", [&id], |r| r.get(0))
+                .optional()?
+                .unwrap_or(false);
+            tree::relocate(db, &id, parent.as_deref(), &name, expected)?;
+            place(db, &id, own)?;
+            Seen::new(db, rules)?.node(&id)
+        }
+        Asked::Trash { id, expected } => {
+            seen.editable(&id)?;
+            seen.whole(&id)?;
+            let trash = match tree::find(db, TRASH, Role::Owner)? {
+                Some(node) if node.kind == "folder" => node,
+                Some(_) => return Err(Error::Conflict("no trash folder".into())),
+                None => tree::create(db, None, TRASH, "folder", true)?,
+            };
+            let taken: HashSet<String> = tree::list(db, Some(&trash.id), Role::Owner)?
+                .into_iter()
+                .map(|node| node.name)
+                .collect();
+            let name = free(&seen.rows[&id].name, &taken);
+            // Not placed there, so it is the owner's alone from now on.
+            tree::relocate(db, &id, Some(&trash.id), &name, expected)?;
+            Ok(json!({"trashed":id}))
+        }
+    }
+}
+
+fn folder(seen: &Seen, id: &str) -> Result<()> {
+    if !seen.shown(id) {
+        return Err(Error::NotFound);
+    }
+    if seen.rows[id].kind != "folder" {
+        return Err(Error::Invalid("expected a folder".into()));
+    }
+    Ok(())
+}
+
+/// `name`, or the first free "name 2".
+fn free(name: &str, taken: &HashSet<String>) -> String {
+    let (stem, end) = match name.rsplit_once('.') {
+        Some((stem, end)) if !stem.is_empty() => (stem, format!(".{end}")),
+        _ => (name, String::new()),
+    };
+    let mut found = name.to_owned();
+    let mut n = 2;
+    while taken.contains(&found) {
+        found = format!("{stem} {n}{end}");
+        n += 1;
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests;

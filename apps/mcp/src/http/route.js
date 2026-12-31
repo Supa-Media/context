@@ -233,7 +233,7 @@ export async function route(request, env, ctx) {
       // `/.well-known/oauth-protected-resource/@seyi/mcp` before the root form,
       // so the slug can arrive in the prefix or in the suffix. Either way it
       // describes the same resource.
-      const resourcePath = ["/mcp/device", "/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
+      const resourcePath = ["/mcp/chatgpt/v2", "/mcp/chatgpt"].find(
         (resource) => path === "/.well-known/oauth-protected-resource" + resource
       ) ?? null;
       return protectedResourceMetadata(origin, slug || wellKnown.slug, resourcePath);

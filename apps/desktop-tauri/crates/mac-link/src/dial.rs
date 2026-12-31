@@ -21,6 +21,8 @@ const SOCKET_PATH: &str = "/messages/mac/socket";
 const DIAL_WAIT: Duration = Duration::from_secs(20);
 /// An ask is an op and its few arguments; anything longer is not the gateway's.
 const MAX_FRAME: usize = 1024 * 1024;
+/// A large note, and what the person saving it may open.
+const MAX_NOTE_FRAME: usize = 4 * 1024 * 1024;
 
 /// Why there is no connection, as far as the wait before the next try depends on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,61 +42,22 @@ pub struct OwnRoute<'a> {
     pub workspace: &'a str,
     pub machine: &'a str,
     pub share: &'a str,
+    /// Which copy this is. One that says so also answers for other people.
+    pub server: &'a str,
     /// Percent-encoded: a computer's name is any text, a header is not.
     pub computer: &'a str,
-}
-
-pub struct WorkspaceRoute<'a> {
-    pub workspace: &'a str,
-    pub reader: &'a str,
-    pub machine: &'a str,
-    pub share: &'a str,
-    pub owner_at: u64,
-    pub reader_at: u64,
-    pub editable: bool,
-    pub mcp: bool,
 }
 
 impl Dialler {
     pub async fn dial(&self, gateway: &str, token: &str) -> Result<Socket, Failed> {
         let url = socket_url(gateway).ok_or(Failed::Unreachable)?;
-        self.open(url, token, &[]).await
+        self.open(url, token, &[], MAX_FRAME).await
     }
 
-    /// Shares use a separate socket. The messages protocol and job permissions
-    /// never accept workspace reads.
-    pub async fn workspace(
-        &self,
-        gateway: &str,
-        token: &str,
-        route: WorkspaceRoute<'_>,
-    ) -> Result<Socket, Failed> {
-        let base = socket_url(gateway).ok_or(Failed::Unreachable)?;
-        let url = format!(
-            "{}/device-workspace/socket",
-            base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
-        );
-        let owner_at = route.owner_at.to_string();
-        let reader_at = route.reader_at.to_string();
-        let mut headers = vec![
-            ("x-device-owner-at", owner_at.as_str()),
-            ("x-device-reader-at", reader_at.as_str()),
-            ("x-workspace-id", route.workspace),
-            ("x-reader-id", route.reader),
-            ("x-device-id", route.machine),
-            ("x-share-id", route.share),
-        ];
-        if route.editable {
-            headers.push(("x-device-access", "edit"));
-        }
-        if route.mcp {
-            headers.push(("x-device-mcp", "allow"));
-        }
-        self.open(url, token, &headers).await
-    }
-
-    /// The owner's own notes, for their other devices and connected apps. The
-    /// gateway takes who is asking from the credential, never from here.
+    /// A workspace kept here, for its owner's other devices and the people it
+    /// is shared with. A socket of its own: the messages protocol and job
+    /// permissions never accept workspace reads. The gateway takes who is
+    /// asking from the credential, never from here.
     pub async fn own_workspace(
         &self,
         gateway: &str,
@@ -112,8 +75,9 @@ impl Dialler {
             ("x-device-id", route.machine),
             ("x-share-id", route.share),
             ("x-device-name", route.computer),
+            ("x-device-server", route.server),
         ];
-        self.open(url, token, &headers).await
+        self.open(url, token, &headers, MAX_NOTE_FRAME).await
     }
 
     async fn open(
@@ -121,6 +85,7 @@ impl Dialler {
         url: String,
         token: &str,
         headers: &[(&'static str, &str)],
+        largest: usize,
     ) -> Result<Socket, Failed> {
         let tls = match self.tls.get() {
             Some(tls) => tls,
@@ -144,8 +109,8 @@ impl Dialler {
             );
         }
         let limits = WebSocketConfig {
-            max_message_size: Some(MAX_FRAME),
-            max_frame_size: Some(MAX_FRAME),
+            max_message_size: Some(largest),
+            max_frame_size: Some(largest),
             ..WebSocketConfig::default()
         };
         let dialling = connect_async_tls_with_config(

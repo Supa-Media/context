@@ -1,12 +1,14 @@
-// An owner's own Mac behind the real gateway, relay and tools. Fakes: who a token is, the socket, and the Mac's rows.
+// A Mac that keeps a workspace, behind the real gateway, relay and tools. Fakes: who a token is, the socket, and the Mac's rows.
 import { fakeMac } from "../../mobile/__tests__/support/fakeMac.ts";
 import { attachContextOpener, onceEach } from "../src/http/contextOpener.js";
 import { handleDeviceWorkspace } from "../src/http/deviceWorkspace.js";
 import { resolveSession } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 import { deviceRelay } from "../src/workspaceStore/deviceRelay.js";
 
 export const NAME = "Test Mac";
+export const COPY = "a393b270-2015-41b4-86a8-28d8ced6ca54";
 const ALL = ["context:read", "context:write", "context:private"];
 const personal = (who) => ({ workspaceId: `ws_${who}`, slug: who, role: "owner", kind: "personal", grantedNames: [] });
 const local = (role) => ({ workspaceId: "ws_local", slug: "studio", role, kind: "shared", hosting: "local", grantedNames: [] });
@@ -20,7 +22,11 @@ export const PEOPLE = {
   stranger: [personal("stranger")],
 };
 
-export function localWorld() {
+/** `given`: a real workspace object's store and storage, for one that moved to a Mac, under its own id. */
+export function localWorld({ store: given = null, sql = durableSqlite().sql, workspaceId: home = "ws_local" } = {}) {
+  /** What the control plane says of each person now: a test changes it as an owner would. */
+  const people = structuredClone(PEOPLE);
+  for (const rows of Object.values(people)) for (const row of rows) if (row.workspaceId === "ws_local") row.workspaceId = home;
   const config = { time: Date.now(), live: new Set(["grant_mac"]), silent: false, onCommand: null };
   const mac = fakeMac();
   const objects = new Map();
@@ -32,13 +38,14 @@ export function localWorld() {
     const relay = deviceRelay({
       acceptWebSocket: (ws, tags) => sockets.push(Object.assign(ws, { tags })),
       getWebSockets: (tag) => sockets.filter((ws) => ws.tags.includes(tag)),
-      storage: { get: async (key) => held.get(key), put: async (key, value) => void held.set(key, structuredClone(value)) },
-    }, {
+      storage: { sql, get: async (key) => held.get(key), put: async (key, value) => void held.set(key, structuredClone(value)) },
+    }, Object.assign(Object.create(given), given === null ? {
       // A workspace hosted on a Mac has no rows and no members in its object.
       rows: { workspaceId: () => null, home: () => "bucket", list: () => ({ rows: [] }) },
       members: { home: () => "convex", getMeta: () => null, member: () => null, list: () => ({ rows: [] }) },
+    } : {}, {
       reach: (id) => ({ call: async (_op, { grantIds }) => ({ all: true, live: id === "ws_owner" || id === "ws_partner" ? grantIds.filter((grant) => config.live.has(grant)) : [] }) }),
-    }, async () => new Map(), {
+    }), {
       now: () => config.time, timeoutMs: 60,
       pair: () => {
         const ws = {
@@ -46,7 +53,7 @@ export function localWorld() {
           send(value) {
             this.sent.push(value);
             const asked = JSON.parse(value === "device:pong" ? "null" : value);
-            if (asked?.type === "own") setTimeout(() => answer(ws, asked), 0);
+            if (asked !== null && asked.type !== "ready") setTimeout(() => answer(ws, asked), 0);
           },
           serializeAttachment(value) { this.data = structuredClone(value); },
           deserializeAttachment() { return structuredClone(this.data); },
@@ -56,20 +63,21 @@ export function localWorld() {
       },
       upgraded: () => new Response("opened"),
     });
-    async function answer(ws, { id, command }) {
+    async function answer(ws, { type, id, command, rules }) {
       if (config.silent) return;
-      const reply = await mac.localNotes("ws_local", command);
+      if (type === "person") config.rules = rules;
+      const reply = type === "own" ? await mac.localNotes(home, command) : type === "share" ? mac.share(command) : mac.localNotesFor(rules, command);
       if (config.onCommand?.(command, ws, relay) === "gone") return;
       relay.message(ws, JSON.stringify({ type: "result", id, status: reply.ok ? 200 : reply.status, ...(reply.ok ? { data: { result: reply.value } } : {}) }));
     }
-    objects.set(name, { relay, sockets, held });
+    objects.set(name, { relay, sockets, held, kept: () => relay.people.kept().length });
     return objects.get(name);
   }
 
   const env = { WORKSPACE_STORE: { idFromName: (name) => name, get: (name) => ({ fetch: (req) => objectNamed(name).relay.fetch(req) }) } };
   const controlPlane = (who, grant) => ({ resolveSession: async () => ({
     grantId: "grant_app", clientId: "context_console", actorUserId: who, defaultWorkspaceId: `ws_${who}`,
-    scopes: ALL, workspaces: PEOPLE[who], expiresAt: Date.now() + 3_600_000, ...grant,
+    scopes: ALL, workspaces: people[who], expiresAt: Date.now() + 3_600_000, ...grant,
   }) });
 
   async function request(path, who, { grant = {}, headers = {}, body } = {}) {
@@ -83,15 +91,15 @@ export function localWorld() {
   }
 
   return {
-    config, mac, env, objectNamed,
-    sockets: () => objectNamed("workspace:ws_local").sockets,
+    config, mac, env, objectNamed, people,
+    sockets: () => objectNamed(`workspace:${home}`).sockets,
     /** The Mac app dials for its owner. */
     connect: (who = "owner", { grant = {}, headers = {} } = {}) => request("/device-workspace/socket", who, {
       grant: { grantId: "grant_mac", clientId: "mcp_desktop", clientDesktopShell: true, ...grant },
-      headers: { Upgrade: "websocket", "x-device-access": "own", "x-workspace-id": "ws_local", "x-device-id": "mac", "x-share-id": "own", "x-device-name": encodeURIComponent(NAME), ...headers },
+      headers: { Upgrade: "websocket", "x-device-access": "own", "x-workspace-id": home, "x-device-id": "mac", "x-share-id": "own", "x-device-name": encodeURIComponent(NAME), "x-device-server": COPY, ...headers },
     }),
     /** The app on another device asks. */
-    app: (command, who = "owner", { grant = {}, workspaceId = "ws_local" } = {}) => request("/device-workspace/own", who, { grant, body: { workspaceId, command } }),
+    app: (command, who = "owner", { grant = {}, workspaceId = home } = {}) => request("/device-workspace/own", who, { grant, body: { workspaceId, command } }),
     /** A connected AI app calls a tool. */
     async tool(name, args, who = "owner", { grant = {}, options = {} } = {}) {
       const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, { clientId: "mcp_client", ...grant }), "header");

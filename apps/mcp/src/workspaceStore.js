@@ -683,7 +683,8 @@ export class WorkspaceStore {
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
-    this.devices = deviceRelay(this.state, this.store, (people) => createControlPlane(this.env).profilesFor(people));
+    this.devices = deviceRelay(this.state, this.store);
+    this.store.macPeople = this.devices.people;
     this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");

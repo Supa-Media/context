@@ -6,8 +6,8 @@
  * reads `orient`, `search`, `fetch` and `write` here as it does anywhere. No text, name or path is kept or logged: the
  * activity log, search index, mail and usage figures of a workspace in the cloud have no part in it.
  *
- * Who may ask is decided in `http/ownMac.js`: the owner, on a connection that reads private notes. Anybody else is told
- * where the workspace is and nothing about the Mac, not even whether it is on.
+ * Who may ask is decided in `http/ownMac.js`, and what each of them may open by the workspace object with every command.
+ * A person who isn't its owner gets the same tools over what they may open, and nothing that says there is more.
  *
  * An etag is `<row id>-<version>`, as the app's own is, so a write names the row it was read from and never lands on
  * another note that has taken the path since.
@@ -79,7 +79,7 @@ function notePath(value, what) {
 }
 
 /** The Mac as rows: every answer is asked again, so nothing here can be stale. */
-function rowsOn(run) {
+function rowsOn(run, role) {
   async function ask(command) {
     const response = await run(command);
     const body = await response.json().catch(() => ({}));
@@ -111,7 +111,7 @@ function rowsOn(run) {
   });
 
   return {
-    ask, find, open, folder, create,
+    role, ask, find, open, folder, create,
     notes: (text, under) => ask({ op: "query", ...(text === undefined ? {} : { text }), ...inside(under) }),
     top: () => ask({ op: "list" }),
   };
@@ -215,7 +215,7 @@ async function searchNotes(mac, { query, prefix }) {
   if (typeof query !== "string" || query === "") return toolError("query required");
   const hits = await findNotes(mac, query, prefix);
   if (hits.length === 0) {
-    return toolText("(no matches)\n\nThis searched the words in the notes on your Mac, not their meaning. Try the term the person would have typed, or call orient to see which folders exist.");
+    return toolText("(no matches)\n\nThis searched the words in the notes, not their meaning. Try the term the person would have typed, or call orient to see which folders exist.");
   }
   const shown = hits.slice(0, HITS);
   return toolText(
@@ -250,13 +250,13 @@ function surveyOf(top, notes) {
   };
 }
 
-async function orient(mac, args, { workspace }) {
+async function orient(mac, args, { workspace, whose }) {
   const [top, notes] = await Promise.all([mac.top(), mac.notes()]);
   const front = top.find((node) => node.kind === "note" && node.name === "index.md");
   const page = front === undefined ? null : capWhole(asRead(await mac.open(front.id)));
   return toolText([
-    `# ${workspace}, kept on your Mac`,
-    `${notes.length === 1 ? "1 note" : `${notes.length} notes`}. They live on the Mac and answer while it is on and online; Context keeps no copy.`,
+    `# ${workspace}, kept on ${whose}`,
+    `${notes.length === 1 ? "1 note" : `${notes.length} notes`}. They live on that Mac and answer while it is on and online.`,
     page === null ? "No front page here yet. `index.md` is where the person's own conventions go; offer to write one." : `## Front page (index.md)\n\n${page.content[0].text}`,
     `## Folders\n\n${renderStructure(surveyOf(top, notes))}`,
     `## What works here\n\n${WORKS} Pass context: "${workspace}" on every call.` +
@@ -359,7 +359,7 @@ async function moveSeveral(mac, args, kind) {
       await relocate(mac, move);
     } catch (error) {
       if (at === 0) throw error;
-      refuse(`${wordsFor(error, "That workspace")} ${at} of ${checked.length} had already moved:\n${lines.slice(0, at).join("\n")}`);
+      refuse(`${wordsFor(error, "That workspace", mac.role)} ${at} of ${checked.length} had already moved:\n${lines.slice(0, at).join("\n")}`);
     }
   }
   return toolText(`moved ${kind}s: ${checked.length}\n${lines.join("\n")}${NOT_RELINKED}`);
@@ -404,46 +404,50 @@ const given = (value) => value !== undefined && value !== null && value !== fals
 export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap }) {
   const { target } = hosted;
   const workspace = `@${String(target.workspaceSlug).toLowerCase()}`;
-  if (!hosted.reachable) return toolError(onMacWords(workspace, target.role));
-  if (toolIsWriting(name) && !hasScope(target, SCOPE_WRITE)) {
+  if (!hosted.reachable) return toolError(onMacWords(workspace));
+  const whose = target.role === "owner" ? "your Mac" : "its owner's Mac";
+  // Somebody shared one note to edit in a workspace they otherwise read: the Mac says which that is.
+  const mayEdit = hasScope(target, SCOPE_WRITE) || (target.role === "member" && target.grantScopes?.includes(SCOPE_WRITE));
+  if (toolIsWriting(name) && !mayEdit) {
     return toolError(writesAnywhere(target)
       ? `permission denied: you have read-only access to ${workspace}.`
       : "permission denied: this connection holds a read-only grant. Reconnect the client with write access from the Context dashboard.");
   }
   const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
-  if (tool === null) return toolError(`${workspace} is on your Mac, and that isn't available there. ${WORKS}`);
+  if (tool === null) return toolError(`${workspace} is on ${whose}, and that isn't available there. ${WORKS}`);
   if (given(raw.source_context) || given(raw.destination_context)) return toolError(moveAcrossMacWords(hosted));
   const badArguments = toolArgumentRefusal(name, supplied, target.scope);
   if (badArguments) return toolError(badArguments);
   const { args, refusal } = takePartialEtags(name, Object.fromEntries(Object.entries(raw).filter(([key]) => !PLACE.includes(key))));
   if (refusal) return toolError(refusal);
   const extra = tool.takes === null ? undefined : Object.keys(args).find((key) => given(args[key]) && !tool.takes.includes(key) && !tool.ignores?.includes(key));
-  if (extra !== undefined) return toolError(`${workspace} is on your Mac, where ${name} doesn't take "${extra}". Nothing was done. ${WORKS}`);
+  if (extra !== undefined) return toolError(`${workspace} is on ${whose}, where ${name} doesn't take "${extra}". Nothing was done. ${WORKS}`);
   // The version names its own row, so no lookup is needed to place it.
   const wrongPlace = await checkEtagPlaces(args, { workspace, store: null });
   if (wrongPlace) return toolError(wrongPlace);
   try {
-    return placeAnswerEtags(await tool.run(rowsOn(hosted.run), args, { workspace, fetchCap }), workspace);
+    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap }), workspace);
   } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
-    return toolError(wordsFor(error, workspace));
+    return toolError(wordsFor(error, workspace, target.role));
   }
 }
 
-function wordsFor(error, workspace) {
+function wordsFor(error, workspace, role) {
   if (error instanceof Refused) return error.message;
   if (!(error instanceof MacSaidNo)) throw error;
   switch (error.code) {
     case "conflict": return "conflict: something with that name is already there, or the note changed since it was read. Nothing was changed by this step; read it again and retry.";
     case "not_found": return "not found";
-    case "invalid_request": return "invalid path or text: your Mac couldn't save that. Check the name, and the properties at the top of the note.";
-    default: return macWords(workspace, error.code, { mac: error.detail.mac ?? null, seen: error.code !== MAC_ASLEEP || error.detail.seen === true });
+    case "forbidden": return "permission denied: you can't change that here. Nothing was changed by this step.";
+    case "invalid_request": return "invalid path or text: the Mac couldn't save that. Check the name, and the properties at the top of the note.";
+    default: return macWords(workspace, error.code, { mac: error.detail.mac ?? null, seen: error.code !== MAC_ASLEEP || error.detail.seen === true }, role);
   }
 }
 
 /** A move with a Mac on either side. Copying is the person's to ask for, so nothing is done halfway. */
 export function moveAcrossMacWords(hosted) {
   const name = `@${String(hosted.target.workspaceSlug).toLowerCase()}`;
-  if (!hosted.reachable) return onMacWords(name, hosted.target.role);
-  return `${name} is on your Mac, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
+  if (!hosted.reachable) return onMacWords(name);
+  return `${name} is on ${hosted.target.role === "owner" ? "your" : "its owner's"} Mac, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
 }

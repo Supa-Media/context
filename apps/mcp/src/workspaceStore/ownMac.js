@@ -1,10 +1,5 @@
 /**
- * The owner's own notes on their own Mac, for their other devices and connected AI apps (SUPA-544).
- *
- * A workspace hosted on a Mac keeps no notes, no rows and no member list in its object, so nothing here is decided from
- * rows. Every fact comes from the gateway's own session check, made again for each request: the workspace is hosted
- * locally and the caller owns it. The Mac's socket answers one account, the one that dialled it, so another owner of
- * the same workspace, a member and a stranger all find no connection.
+ * What may be asked of the Mac a workspace is kept on, and what is said when it doesn't answer (SUPA-544).
  *
  * Commands and answers pass through memory. What is kept is the Mac's name, so an owner can be told which computer to
  * open. It is told to that owner alone.
@@ -15,8 +10,12 @@ import { json } from "../http/responses.js";
 export const MAC_ASLEEP = "mac_asleep";
 /** A change was handed to the Mac and no answer came back: it may have been saved. */
 export const MAC_UNCERTAIN = "mac_uncertain";
+/** The Mac is on, with a Context app from before it answered anybody but its owner. */
+export const MAC_OLD = "mac_old";
 /** A note is one command, so a command is at most a large note. */
 export const OWN_COMMAND_BYTES = 1_000_000;
+/** What one person may open, by id: about 20,000 places. With a note it fits the largest frame the Mac takes. */
+export const PERSON_RULES_BYTES = 2_000_000;
 /** The Mac says it is there every 25 seconds: two missed is asleep. */
 export const OWN_STALE_MS = 60_000;
 /** The Mac answers from its own disk. */
@@ -27,7 +26,7 @@ const nodeId = (value) => typeof value === "string" && value.length > 0 && value
 const words = (value) => typeof value === "string";
 const bytes = (value) => new TextEncoder().encode(value).length;
 
-const CHANGES = new Set(["create", "save", "move"]);
+const CHANGES = new Set(["create", "save", "move", "trash"]);
 export const changesNotes = (command) => CHANGES.has(command?.op);
 
 /** The console's own commands and nothing else. A note is never destroyed from here: Delete moves it to trash. */
@@ -52,9 +51,21 @@ export function validOwnCommand(command) {
   }
 }
 
+/** Somebody else's: an owner's own but for a note's history, and a Delete that finds the trash itself. */
+export function validPersonCommand(command) {
+  if (command?.op !== "trash") return command?.op !== "history" && validOwnCommand(command);
+  const { id, expected } = command;
+  return Object.keys(command).length === 3 && nodeId(id) && Number.isSafeInteger(expected) && expected > 0;
+}
+
 const reply = (value, status) => json(value, status, { "Cache-Control": "no-store" });
 export const macTooLarge = () => reply({ error: "too_large" }, 413);
 export const macUncertain = () => reply({ error: MAC_UNCERTAIN }, 504);
+
+export const macBusy = () => reply({ error: "busy" }, 429);
+export const macOld = () => reply({ error: MAC_OLD }, 503);
+/** Said to anybody the Mac isn't their own: that it is not there, and not which computer it is. */
+export const personAsleep = () => reply({ error: MAC_ASLEEP, mac: null, seen: true }, 503);
 
 /** `{command}` too large to send, by the same measure at each door. */
 export const ownTooLarge = (command) => bytes(JSON.stringify(command)) > OWN_COMMAND_BYTES;

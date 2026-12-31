@@ -123,28 +123,39 @@ test("what a Mac can't do is said, and nothing is asked of it", async () => {
   assert.equal(w.mac.asked.length, before);
 });
 
-test("other people are told it is on its owner's Mac, awake or not, and strangers nothing", async () => {
+test("other people get the same tools over what is shared, and nothing that says there is more", async () => {
   const w = await world();
-  const before = w.mac.asked.length;
-  const ways = [["search", { query: "spring" }], ["fetch", { id: PLAN }], ["orient", {}], ["write", { action: "save", args: { path: "x.md", content: "x" } }]];
+  await w.save({ path: "projects/hidden/dollars.md", content: "spring dollars" });
+  const { id } = (await (await w.app({ op: "find", path: "projects/plan" })).json()).result;
+  const nobody = w.tool("fetch", { id: PLAN }, "member");
+  assert.match((await nobody).text, /not found/);
+  await w.app({ op: "share", id, kind: "folder", base: "team", people: [], expected: 0 });
   for (const who of ["member", "editor"]) {
-    for (const [tool, args] of ways) {
-      const on = await w.tool(tool, args, who);
-      assert.match(on.text, /kept on its owner's Mac, so it can't be opened from here/);
-      assert.equal(on.text.includes(NAME), false);
-      const off = await localWorld().tool(tool, args, who);
-      assert.deepEqual(on, off);
+    assert.match((await w.tool("fetch", { id: PLAN }, who)).text, /visibility: team[^]*Ten dollars/);
+    for (const [tool, args] of [["search", { query: "spring dollars" }], ["orient", {}], ["fetch", { id: "projects/" }], ["fetch", { id: "projects/hidden/dollars.md" }], ["fetch", { id: "projects/hidden/" }]]) {
+      const { text } = await w.tool(tool, args, who);
+      assert.doesNotMatch(text.replace(args.id ?? "", ""), /hidden|your Mac|Test Mac/, `${who} ${tool} ${text}`);
     }
+    assert.match((await w.tool("orient", {}, who)).text, /kept on its owner's Mac\n\n1 note\./);
   }
+  const edit = { path: PLAN, edits: [{ old: "spring", new: "autumn" }] };
+  assert.match((await w.save(edit, "member")).text, /permission denied/);
+  assert.equal((await w.save(edit, "editor")).error, false);
+  assert.match((await w.save({ path: "projects/hidden/x.md", content: "x" }, "editor")).text, /permission denied|conflict/);
   const stranger = await w.tool("fetch", { id: PLAN }, "stranger");
   const invented = await w.tool("fetch", { id: PLAN, context: "@nobody-has-this" }, "stranger");
   assert.deepEqual(stranger, invented);
-  // The owner's own team-only and read-only connections.
-  assert.match((await w.tool("fetch", { id: PLAN }, "owner", { grant: { scopes: ["context:read", "context:write"] } })).text, /private notes/);
+  // The owner's own team-only connection reads what the team does, and a read-only one writes nothing.
+  const teamOnly = { grant: { scopes: ["context:read", "context:write"] } };
+  assert.equal((await w.tool("fetch", { id: PLAN }, "owner", teamOnly)).error, false);
+  assert.match((await w.tool("fetch", { id: "projects/hidden/dollars.md" }, "owner", teamOnly)).text, /not found/);
   const readOnly = { grant: { scopes: ["context:read", "context:private"] } };
   assert.match((await w.save({ path: "x.md", content: "x" }, "owner", readOnly)).text, /read-only/);
-  assert.equal(w.mac.asked.length, before);
   assert.equal((await w.tool("fetch", { id: PLAN }, "owner", readOnly)).error, false);
+  // Tex is somebody's assistant here, not a member.
+  assert.match((await w.tool("fetch", { id: PLAN }, "member", { grant: { clientId: "context_texts" } })).text, /this connection can't open it/);
+  w.config.silent = true;
+  assert.equal((await w.tool("orient", {}, "member")).text, "@studio is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.");
 });
 
 test("a Mac that is asleep is said plainly, everywhere", async () => {
@@ -174,7 +185,8 @@ test("orient's list of other workspaces names it without waiting for the Mac", a
     throw Object.assign(new HostedOnMac({}, { workspaces: [] }, { workspaceId: "ws_local" }), { reachable });
   })).section;
   assert.match(await survey("owner", true), /Kept on your Mac\. It answers while that Mac is on and online/);
-  assert.match(await survey("member", false), /kept on its owner's Mac/);
+  assert.match(await survey("member", true), /Kept on its owner's Mac\. It answers while/);
+  assert.match(await survey("member", false), /this connection can't open it/);
   assert.match(noStorageWords({ workspaceId: "w", workspaceSlug: "studio", workspaces: [{ workspaceId: "w", hosting: "local" }] }), /kept on a Mac/);
   assert.match(noStorageWords({ workspaceId: "w", workspaces: [{ workspaceId: "w" }] }), /no reachable storage/);
 });

@@ -35,7 +35,7 @@ fn row_node(row: &Row<'_>) -> rusqlite::Result<Node> {
 
 // UNION deduplicates IDs, so even corrupt cycles terminate. A valid chain
 // must reach a root. Reject missing ancestry rather than expose an orphan.
-pub(super) fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
+fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Node>> {
     let mut stmt = db.prepare_cached(
         "WITH RECURSIVE chain(id,parent) AS (
             SELECT id,parent FROM nodes WHERE id=?1
@@ -65,16 +65,38 @@ pub(super) fn ancestors(db: &Connection, id: &str, role: Role) -> Result<Vec<Nod
 }
 
 pub fn get(db: &Connection, id: &str, role: Role) -> Result<Node> {
-    with_path(ancestors(db, id, role)?)
+    with_path(db, ancestors(db, id, role)?)
 }
 
-pub(super) fn with_path(mut chain: Vec<Node>) -> Result<Node> {
+/// Whether the team reads this by a setting of its own, though the folder it is in is closed to them. Only while it is
+/// where it was when that was said.
+pub(super) fn own(db: &Connection, id: &str) -> Result<bool> {
+    let kept: bool = db
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='placed')")?
+        .query_row([], |r| r.get(0))?;
+    if !kept {
+        return Ok(false);
+    }
+    Ok(db
+        .prepare_cached(
+            "SELECT p.own FROM placed p JOIN nodes n ON n.id=p.id AND n.parent IS p.parent
+             WHERE p.id=?1",
+        )?
+        .query_row([id], |r| r.get(0))
+        .optional()?
+        .unwrap_or(false))
+}
+
+fn with_path(db: &Connection, mut chain: Vec<Node>) -> Result<Node> {
     let path = chain
         .iter()
         .map(|n| n.name.as_str())
         .collect::<Vec<_>>()
         .join("/");
-    let team = chain.iter().all(|n| !n.private);
+    let mut team = true;
+    for node in &chain {
+        team = !node.private && (team || own(db, &node.id)?);
+    }
     let mut node = chain.pop().ok_or(Error::NotFound)?;
     node.path = path;
     node.team = team;
@@ -121,7 +143,7 @@ pub fn list(db: &Connection, parent: Option<&str>, role: Role) -> Result<Vec<Nod
     for item in stmt.query_map(params![parent, role == Role::Owner], row_node)? {
         let mut node = item?;
         node.path = format!("{}{}", prefix, node.name);
-        node.team &= team;
+        node.team = !node.private && (team || own(db, &node.id)?);
         entries.push(node);
     }
     Ok(entries)

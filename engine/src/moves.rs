@@ -154,7 +154,7 @@ impl Engine {
         Ok(())
     }
 
-    /// What is really stored, read back text by text. `reach` answers who can open each one through its folders,
+    /// What is really stored, read back text by text. `reach` answers who can open each one where it is,
     /// rather than what is set on it alone.
     pub fn inventory(&self, reach: bool) -> Result<Vec<Item>> {
         type Row = (Option<String>, String, String, bool);
@@ -168,13 +168,16 @@ impl Engine {
         let mut items = Vec::with_capacity(nodes.len());
         for (id, (parent, name, kind, private)) in &nodes {
             let mut path = name.clone();
-            let mut team = !private;
+            let team = if reach {
+                tree::get(&self.db, id, crate::Role::Owner)?.team
+            } else {
+                !private
+            };
             let mut above = parent.as_ref();
             let mut depth = 0;
             while let Some(up) = above {
-                let (next, name, _, private) = nodes.get(up).ok_or(Error::NotFound)?;
+                let (next, name, _, _) = nodes.get(up).ok_or(Error::NotFound)?;
                 path = format!("{name}/{path}");
-                team &= !(reach && *private);
                 above = next.as_ref();
                 depth += 1;
                 if depth > nodes.len() {
@@ -308,6 +311,7 @@ impl Device {
             }
             let ids: Vec<String> = copy.inventory(false)?.into_iter().map(|i| i.id).collect();
             copy.remember(ids.iter().map(String::as_str))?;
+            copy.place_all()?;
             drop(copy);
             let arriving = self.arriving(id)?;
             crate::device::titled(name, slug)?;
@@ -527,7 +531,7 @@ mod tests {
             json!({"op":"create","name":"N.md","kind":"note","private":true,"markdown":"mine"});
         let made = device.execute_hosted("ws_a", create.clone()).unwrap();
         assert!(device.retire("ws_a").is_err());
-        let session = device.share_writer("ws_a", "ws_a").unwrap();
+        let session = device.hosted_writer("ws_a").unwrap();
         device.still("ws_a", true).unwrap();
         assert!(device.execute_hosted("ws_a", create.clone()).is_err());
         assert!(session
