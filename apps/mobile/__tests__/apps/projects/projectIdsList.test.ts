@@ -1,5 +1,5 @@
 /**
- * The id is what makes a project (Dev, 2026-12-07, part 4 of SUPA-182; `folderPage/projects/projectIds.ts`,
+ * The id is what makes a project (Dev, 2026-12-07, part 4 of SUPA-182; `screens/logic/projectIds.ts`,
  * `projects/sheetPrs.ts`, docs/decisions/app-and-console/project-ids.md).
  *
  * Sabotage record, each confirmed to fail a case here:

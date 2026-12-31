@@ -3,7 +3,7 @@
  */
 
 /**
- * The Projects List (`folderPage/projects/RankedList.tsx`), grouped by
+ * The Projects List (`screens/old/RankedList.tsx`), grouped by
  * priority P0 to P4 (Dev, 2026-12-08, replacing the rank): its groups and rows, what a drop on a group or row means (`dropPlans.ts`), and
  * the health word, owner and "N days ago" a row ends with.
  */
