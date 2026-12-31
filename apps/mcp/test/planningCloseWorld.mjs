@@ -109,18 +109,30 @@ export async function inWorld(options, work) {
       setWebSocketAutoResponse() {},
     };
     const object = new WorkspaceStore(state, env);
-    env.WORKSPACE_STORE = { idFromName: (name) => name, get: () => ({ fetch: (request) => object.fetch(request) }) };
+    // Every name is this workspace but an old refresh token's index, which is an object of its own.
+    const indexes = new Map();
+    const objectOf = (name) => {
+      if (!name.startsWith("token:")) return object;
+      if (!indexes.has(name)) {
+        const own = durableSqlite();
+        indexes.set(name, new WorkspaceStore({ ...state, id: { toString: () => name }, storage: { ...state.storage, sql: own.sql, transactionSync: own.transact } }, env));
+      }
+      return indexes.get(name);
+    };
+    env.WORKSPACE_STORE = { idFromName: (name) => name, get: (name) => ({ fetch: (request) => objectOf(name).fetch(request) }) };
     const store = object.ready();
     store.rows.pinWorkspace(PWID);
 
     const token = objectToken("access", PWID, "a".repeat(43));
     const aiToken = objectToken("access", PWID, "b".repeat(43));
+    // A connection with full access, for what only the owner may run.
+    const ownerToken = objectToken("access", PWID, "c".repeat(43));
     const client = workspaceClient(env, PWID);
     const access = client.access;
     await access.pin(USER);
     await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
-    const grant = async (grantId, clientId, held) => ({ grantId, clientId, clientName: clientId, workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(held), refreshHash: await sha256Hex(`${held}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 });
-    await access.connections.put([await grant("gApp", "context_console", token), await grant("gClaude", "claude", aiToken)]);
+    const grant = async (grantId, clientId, held) => ({ grantId, clientId, clientName: clientId, workspaceId: PWID, scopes: grantId === "gOwner" ? ["context:read", "context:write", "context:private"] : ["context:read", "context:write"], tokenHash: await sha256Hex(held), refreshHash: await sha256Hex(`${held}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 });
+    await access.connections.put([await grant("gApp", "context_console", token), await grant("gClaude", "claude", aiToken), await grant("gOwner", "claude_owner", ownerToken)]);
     await access.setHome(ACCESS_HOMES.OBJECT);
     await access.flags.put({ flags: [], at: 1 });
     await client.setHome("object");
@@ -160,14 +172,14 @@ export async function inWorld(options, work) {
       await settle();
       while (pending.length) await Promise.all(pending.splice(0));
     };
-    const tool = async (name, args) => {
-      const response = await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, aiToken);
+    const tool = async (name, args, held = aiToken) => {
+      const response = await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, held);
       const raw = await response.text();
       const body = JSON.parse(raw.startsWith("{") ? raw : raw.split("\n").find((line) => line.startsWith("data: ")).slice(6));
       return { text: body.result?.content?.[0]?.text ?? raw, isError: body.result?.isError === true || body.error !== undefined };
     };
     const world = {
-      env, store, files, lines, settled, tool, post, token,
+      env, store, files, lines, settled, tool, post, token, ownerToken,
       /** A tool's save, and everything it sets off behind the answer. */
       write: async (args) => {
         const answer = await tool("write", args);

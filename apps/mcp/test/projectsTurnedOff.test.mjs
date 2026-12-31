@@ -6,53 +6,24 @@ import assert from "node:assert/strict";
 
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
-import { ENABLEMENT_KEY, readEnablement, setPluginEnabled } from "../src/plugins/enablement.js";
+import { readEnablement } from "../src/plugins/enablement.js";
 
-let inWorld = null;
+let inSwitched = null;
 let skip = false;
 try {
   await import("node:sqlite");
-  ({ inWorld } = await import("./planningCloseWorld.mjs"));
+  ({ inSwitched } = await import("./projectsSwitchedWorld.mjs"));
 } catch (error) {
   if (error?.code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw error;
   skip = "node:sqlite is not in this Node";
 }
 
-const APP = "context-app-projects";
 const TEMPLATE = "id,step,type,owner,done when\nbrief,Write the brief,blocking,project owner,the brief exists\nlive,Go live,blocking,project owner,it is live\n";
 const FACTS = "status: in progress\npriority: P2\nestimate: 3 hours\nbuilder: Forge";
 const ABOUT = "projects/orbit/about.md";
 const SHEET = "projects/orbit/lifecycle.csv";
 const project = (title, lines = "status: to do") => `---\n${lines}\n---\n# ${title}\n\nWords.\n`;
 
-/** The workspace, with its switch file read and written as the console does, and every read of it counted. */
-const inSwitched = (notes, work) =>
-  inWorld({ notes }, async (w) => {
-    const at = `/bucket-alice/${ENABLEMENT_KEY}`;
-    const seen = { reads: 0 };
-    w.files.beforeGet = (key) => { if (key === at) seen.reads += 1; };
-    const settings = {
-      capabilities: { conditionalWrite: true },
-      get: async () => {
-        const kept = w.files.kept.get(at);
-        return kept ? { etag: kept.etag, text: async () => new TextDecoder().decode(kept.body) } : null;
-      },
-      put: async (_key, text) => {
-        w.files.kept.set(at, { body: new TextEncoder().encode(text), etag: `"s${text.length}"` });
-        return { etag: "s" };
-      },
-    };
-    const raw = (text) => settings.put(ENABLEMENT_KEY, text);
-    const turn = (on, id = APP) => setPluginEnabled(settings, id, on);
-    const read = async (path) => (await w.tool("fetch", { id: path })).text;
-    const reads = async (run) => {
-      seen.reads = 0;
-      await run();
-      await w.settled();
-      return seen.reads;
-    };
-    return await work({ ...w, settings, raw, turn, read, reads });
-  });
 /** `many` ordinary notes landed in the workspace's object, as an import leaves them. */
 async function imported(w, many) {
   for (let n = 0; n < many; n += 1) {
