@@ -10,8 +10,7 @@
   ],
   "areas to organization": [
     "console/files/folderPage/areas/AreaPanel.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx",
-    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/organization/SeatDialog.tsx",
-    "console/files/folderPage/areas/PanelGoal.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx"
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/organization/SeatDialog.tsx"
   ],
   "bots to areas": [
     "console/agentMail/live/LiveBotMore.tsx takes console/files/folderPage/areas/useAreaRoutineState.ts",
@@ -28,7 +27,6 @@
     "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/organization/DelegateBar.tsx"
   ],
   "organization to areas": [
-    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/areas/panelFields.tsx",
     "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/areas/seat.ts",
     "console/files/folderPage/organization/SeatDialog.tsx takes console/files/folderPage/areas/seat.ts",
     "console/orgApp/chart/ChartPeek.web.tsx takes console/files/folderPage/areas/Trend.tsx",
