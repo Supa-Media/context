@@ -106,6 +106,8 @@ export interface FixtureParams {
    * this note, `#anchor` and all, as the real route's `?note=` is read.
    */
   note?: string | string[];
+  /** `screen=collaboration`: `computer` for a note kept on somebody's computer. */
+  place?: string | string[];
   /** `screen=mail-page`: `1` draws the whole app window with Agent Mail open in it, as its file tree shows it. */
   frame?: string | string[];
   user?: string | string[];
@@ -229,7 +231,7 @@ function settingUp(data: ConsoleData): ConsoleData {
 }
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
-  if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} onComputer={first(params.place) === "computer"} />;
   if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.

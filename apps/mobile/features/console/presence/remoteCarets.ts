@@ -263,8 +263,8 @@ interface CaretState {
   lastMoved: Map<string, number>;
 }
 
-/** Your own other device has not moved for `OWN_CARET_MS`. */
-const ownCaretStill = StateEffect.define<null>();
+/** Only the time has moved on: a name flag fades, or your own other device has been still for `OWN_CARET_MS`. */
+const timePassed = StateEffect.define<null>();
 
 const caretState = StateField.define<CaretState>({
   create(): CaretState {
@@ -274,14 +274,16 @@ const caretState = StateField.define<CaretState>({
     let next = value;
     for (const effect of transaction.effects) {
       // The time is what changed: a new state is what draws the carets again.
-      if (effect.is(ownCaretStill)) next = { ...next };
+      if (effect.is(timePassed)) next = { ...next };
       if (!effect.is(setRemoteCarets)) continue;
       const now = Date.now();
       const lastMoved = new Map(value.lastMoved);
       for (const member of effect.value) {
         const previous = value.members.find((one) => one.id === member.id);
-        // Your own other device counts from when it moves here, not from when it is first seen.
-        if (previous ? previous.head !== member.head || previous.anchor !== member.anchor : !member.isYou) {
+        // Your own other device counts from when it moves, not from when its place is first heard: a reconnect joins
+        // with no place and then says where it was left.
+        const moved = previous === undefined ? !member.isYou : previous.head !== member.head || previous.anchor !== member.anchor;
+        if (moved && !(member.isYou && previous?.head === null)) {
           lastMoved.set(member.id, now);
         }
       }
@@ -366,9 +368,8 @@ const caretLabelTimer = EditorView.updateListener.of((update: ViewUpdate) => {
   if (!update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setRemoteCarets)))) return;
   const view = update.view;
   window.setTimeout(() => {
-    // A no-op transaction: the decoration facet recomputes against a newer
-    // `Date.now()` and the label drops out.
-    if (view.dom.isConnected) view.dispatch({});
+    // The carets are drawn again against a newer `Date.now()`, and the label drops out.
+    if (view.dom.isConnected) view.dispatch({ effects: timePassed.of(null) });
   }, CARET_LABEL_MS + 50);
 });
 
@@ -377,12 +378,12 @@ const ownCaretTimer = ViewPlugin.fromClass(class {
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(private readonly view: EditorView) {}
   update(update: ViewUpdate) {
-    if (!update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setRemoteCarets)))) return;
+    if (!update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setRemoteCarets) || effect.is(timePassed)))) return;
     clearTimeout(this.timer);
     const { members, lastMoved } = update.state.field(caretState);
     const moved = members.flatMap((member) => (member.isYou && lastMoved.has(member.id) ? [lastMoved.get(member.id)!] : []));
     const left = moved.map((at) => at + OWN_CARET_MS - Date.now()).filter((ms) => ms > 0);
-    if (left.length > 0) this.timer = setTimeout(() => this.view.dispatch({ effects: ownCaretStill.of(null) }), Math.max(...left) + 50);
+    if (left.length > 0) this.timer = setTimeout(() => this.view.dispatch({ effects: timePassed.of(null) }), Math.min(...left) + 50);
   }
   destroy() {
     clearTimeout(this.timer);

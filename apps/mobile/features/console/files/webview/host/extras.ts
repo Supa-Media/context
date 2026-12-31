@@ -131,9 +131,11 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       post({ v: PROTOCOL_VERSION, type: "thread", thread });
     },
     setCarets: (members) => {
-      if (members.length === 0 && carets.length === 0) return;
-      carets = members;
-      post({ v: PROTOCOL_VERSION, type: "carets", members });
+      // What Tex is writing for somebody comes with their row, a piece at a time, and is not a caret.
+      const next = members.map(({ tex: _tex, ...caret }) => caret);
+      if (JSON.stringify(next) === JSON.stringify(carets)) return;
+      carets = next;
+      post({ v: PROTOCOL_VERSION, type: "carets", members: next });
     },
     setNoteName: (name) => {
       if (name === noteName) return;

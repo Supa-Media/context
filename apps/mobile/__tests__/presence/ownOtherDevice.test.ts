@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import * as Y from "yjs";
-import { OWN_CARET_MS, remoteCarets, setCaretDocument, setRemoteCarets } from "../../features/console/presence/remoteCarets";
+import { CARET_LABEL_MS, OWN_CARET_MS, remoteCarets, setCaretDocument, setRemoteCarets } from "../../features/console/presence/remoteCarets";
 import type { PresenceMember } from "../../features/console/presence/protocol";
 import { cursorPosition } from "../../features/console/presence/sync";
 import { member } from "./fixtures";
@@ -53,4 +53,30 @@ test("somebody else's caret is there from the first and stays", () => {
   expect(drawn()).toEqual(["@ben"]);
   jest.advanceTimersByTime(OWN_CARET_MS * 2);
   expect(drawn()).toHaveLength(1);
+});
+
+test("a parked device that reconnects is not one you are typing on", () => {
+  show(at(5, { id: "again", anchor: null, head: null }));
+  show(at(5, { id: "again" }));
+  expect(drawn()).toEqual([]);
+  show(at(6, { id: "again" }));
+  expect(drawn()).toEqual(["You"]);
+});
+
+test("each of your devices goes in its own time", () => {
+  show(at(3), at(4, { id: "tablet" }));
+  show(at(5), at(4, { id: "tablet" }));
+  jest.advanceTimersByTime(OWN_CARET_MS - 2_000);
+  show(at(5), at(7, { id: "tablet" }));
+  expect(drawn()).toHaveLength(2);
+  jest.advanceTimersByTime(3_000);
+  expect(drawn()).toHaveLength(1);
+  jest.advanceTimersByTime(OWN_CARET_MS);
+  expect(drawn()).toEqual([]);
+});
+
+test("a name fades on a note where nothing else happens", () => {
+  show(at(3, { id: "ben", name: "@ben", isYou: false }));
+  jest.advanceTimersByTime(CARET_LABEL_MS + 1_000);
+  expect(drawn()).toEqual([""]);
 });
