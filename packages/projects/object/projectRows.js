@@ -19,10 +19,10 @@
  * **Who may see a project** is asked of `sees` for each row, on every call, and kept nowhere.
  */
 
-import { projectIdNumber } from "../projectPaths.js";
-import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
-import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
-import { PROJECT_COLUMNS, filledAt } from "../../../../../packages/projects/rules/projectColumns.js";
+import { projectIdNumber } from "../rules/projectPlace.js";
+import { isNotePath } from "../../shared/src/fileKinds.cjs";
+import { isFinished } from "../rules/ownedProjects.js";
+import { PROJECT_COLUMNS, filledAt } from "../rules/projectColumns.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 
 /** Rows one call reads again from their notes at most: a first fill is spread over calls, never one heavy one. */

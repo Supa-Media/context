@@ -1,6 +1,6 @@
 /**
  * Who Projects reaches from inside the real workspace object, read from the workspace's own cards, seats and person cards
- * (`src/projects/object/projectObject.js` over `src/apps/objectHost.js` and `objectPeople.js`). The watches' own tests
+ * (`packages/projects/object/projectObject.js` over `src/apps/objectHost.js` and `objectPeople.js`). The watches' own tests
  * hand them stand-ins for these; here the object does. Fake values only.
  *
  * Sabotage, confirmed, each caught here:

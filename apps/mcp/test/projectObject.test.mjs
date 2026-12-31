@@ -1,5 +1,5 @@
 /**
- * Projects as the workspace object runs it (`src/projects/object/projectObject.js`): each thing it registers reaches the
+ * Projects as the workspace object runs it (`packages/projects/object/projectObject.js`): each thing it registers reaches the
  * real watch behind it, asked through the object's own check-in, close, save, move and alarm. Fake values only.
  *
  * Sabotage: take any one hook out of `start`, or `gap` or `onMove` off the stalls job → the assertion naming it fails.

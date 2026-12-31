@@ -22,14 +22,14 @@
  * What it keeps: paths, times and mail names. Never a note's words.
  */
 
-import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import botFolders from "../../shared/src/botFolders.cjs";
 import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
-import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../../../../../packages/projects/rules/projectTimeline.js";
-import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../../../../../packages/projects/rules/ownedProjects.js";
-import { roomNow } from "../../../../../packages/projects/rules/projectRoom.js";
+import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../rules/projectTimeline.js";
+import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../rules/ownedProjects.js";
+import { roomNow } from "../rules/projectRoom.js";
 import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
+import areaBots from "../../shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
 const { mailJoinName } = areaBots;

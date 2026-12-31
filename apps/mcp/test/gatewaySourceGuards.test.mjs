@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -31,7 +32,7 @@ function sources(dir = SRC) {
   return out;
 }
 
-const FILES = sources();
+const FILES = gatewayFolders().flatMap((folder) => sources(fileURLToPath(new URL(`../../../${folder}/`, import.meta.url))));
 
 test("the scan sees the entry file and the modules split out of it", () => {
   const paths = new Set(FILES.map((file) => file.path));

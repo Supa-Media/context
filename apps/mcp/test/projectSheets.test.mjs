@@ -1,4 +1,4 @@
-// The project index's lifecycle part (src/projects/object/projectSheets.js; SUPA-310, the brief at
+// The project index's lifecycle part (packages/projects/object/projectSheets.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). A project's lifecycle is served only at the version its sheet row
 // holds now, from the sheet the app would read; anything else is left out, so the app reads it as before.
 //
@@ -15,13 +15,14 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { isEncryptedNote } from "../src/encryption/format.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleSteps } from "../src/projects/objectRules.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { sheetCatalog } from "../src/apps/sheetCatalog.js";
 import { sheetIndex } from "../src/workspaceStore/sheetIndex.js";
-import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/projects/object/projectSheets.js";
-import { LIFECYCLE_CHECKS } from "../src/projects/object/projectIdFacts.js";
+import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/projects/objectRules.js";
+import { LIFECYCLE_CHECKS } from "../src/projects/objectRules.js";
 import { MARKER_KEY } from "../src/encryption/primitives.js";
 
 let DatabaseSync = null;
@@ -152,7 +153,7 @@ test("a sheet kept in the older shape is left out and named stale until it is ha
   if (process.env.LIFECYCLE_ROWS === "on") sql.exec("DELETE FROM ws_sheet_files");
   sql.exec("UPDATE ws_project_sheets SET steps = ? WHERE path = 'projects/kitchen/lifecycle.csv'", JSON.stringify([{ id: "brief", step: "Write the brief", state: "active" }]));
   assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);
-  const sheets = projectSheets({ db: appDb(sql) });
+  const sheets = projectSheets({ isSealed: isEncryptedNote, db: appDb(sql) });
   assert.deepEqual(sheets.stale(), ["projects/kitchen/lifecycle.csv"]);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k1", SHEET("active"));
   assert.deepEqual(sheets.stale(), []);
@@ -165,7 +166,7 @@ test("a sweep reads nothing until a sheet's row changes, and waits where only a 
   let clock = 1_000;
   let looks = 0;
   const counted = { ...sql, exec: (query, ...binds) => ((looks += /LEFT JOIN ws_project_sheets/.test(query) ? 1 : 0), sql.exec(query, ...binds)) };
-  const sheets = projectSheets({ db: appDb(counted), now: () => clock });
+  const sheets = projectSheets({ isSealed: isEncryptedNote, db: appDb(counted), now: () => clock });
   assert.deepEqual(sheets.stale(), []);
   assert.equal(looks, 1, "a start looks once");
   sheets.stale();
@@ -190,7 +191,7 @@ test("a sweep reads nothing until a sheet's row changes, and waits where only a 
 
 test("a sheet too long to keep, a blank one and a sealed one are not named stale for ever", { skip }, async () => {
   const { ws, sql } = await seeded();
-  const sheets = projectSheets({ db: appDb(sql) });
+  const sheets = projectSheets({ isSealed: isEncryptedNote, db: appDb(sql) });
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600, 60_020);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", `id,step,note\na,A,${"x".repeat(60_000)}\n`);
   assert.deepEqual(sheets.stale(), []);
@@ -215,7 +216,7 @@ test("an archived project carries no lifecycle and is not counted", { skip }, as
 
 test("project-index backfill finds old and changed sheets, respects visibility and retries after a pass", { skip }, async () => {
   const { ws, sql } = await seeded();
-  const sheets = projectSheets({ db: appDb(sql) });
+  const sheets = projectSheets({ isSealed: isEncryptedNote, db: appDb(sql) });
   await sheetRow(ws, "archive/old/lifecycle.csv", "a1");
   await sheetRow(ws, "lifecycle.csv", "root1");
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);

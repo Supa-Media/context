@@ -17,7 +17,7 @@
  * What it keeps: per note, the assignee name, the assistant and the time. Never the words of the note.
  */
 
-import { assigneeOf } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { assigneeOf } from "../rules/ownedProjects.js";
 
 const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;

@@ -3,7 +3,7 @@
  * "Build proactive mode by letting managers move work to free bots?": "Yes, managers move it"). A free bot takes nothing
  * by itself and writes to nobody: whoever assigns the work decides.
  *
- * Every `LOOK_MS` each managed bot's runner is asked how many of its helpers run. Nothing is started by it.
+ * Every `SHARE_LOOK_MS` each managed bot's runner is asked how many of its helpers run. Nothing is started by it.
  *
  *   - **Overloaded:** every helper is busy. It stays so while no more than one is free, because a helper that ends is
  *     replaced within a minute or two. Its projects that it could move, and that no thread of this run is or was on, wait.
@@ -21,13 +21,13 @@
  * handoffs and the hourly look. What it keeps: note paths, bot names, priorities and times. Never a word of a note.
  */
 
-import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
-import { LIMIT_MS } from "../../../../../packages/projects/rules/standingStill.js";
+import botRunner from "../../shared/src/botRunner.cjs";
+import { LIMIT_MS } from "../rules/standingStill.js";
 
 const { runSettings } = botRunner;
 
 /** How often the runners are asked. */
-export const LOOK_MS = 10 * 60 * 1000;
+export const SHARE_LOOK_MS = 10 * 60 * 1000;
 /** How long a project waits, and a bot is free, before either is told. */
 export const STEADY_MS = 30 * 60 * 1000;
 /** Idle helpers a free bot has at least. */
@@ -153,7 +153,7 @@ export function shareWork(db, { movable, notFree, bots, cardOf, statusOf, tasksO
     /** One look at every bot: `{full, waiting, free, told}`, counts only. */
     async run(at = now()) {
       if (!enabled()) return null;
-      lookAt = at + LOOK_MS;
+      lookAt = at + SHARE_LOOK_MS;
       const answers = await heard(at);
       const kept = new Map(waits().map((row) => [row.path, row]));
       const waiting = new Set();

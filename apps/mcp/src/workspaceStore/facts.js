@@ -31,7 +31,7 @@ import { bareNameOf } from "../tree/links.js";
 import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
 import { propsOf } from "../tree/props.js";
 import { resolveNeighbors } from "../tree/neighbors.js";
-import { indexableText } from "../encryption/format.js";
+import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
@@ -320,7 +320,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, tooMuch: (code) => new ReadLimit(code) });
+  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
   const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });

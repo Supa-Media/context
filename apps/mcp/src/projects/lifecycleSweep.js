@@ -25,7 +25,7 @@ export const SWEEP_HOLD_MS = 300;
 
 /**
  * A sheet's text as stored, with the etag it was read at (the project index keeps its steps only at that version,
- * `projects/object/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
+ * `packages/projects/object/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
  */
 async function sheetText(store, path) {
   // Timed as `phase:sweep_sheet_read`, so a trace names this read apart from the other `ws.collab.read` callers (SUPA-322).

@@ -8,7 +8,7 @@ to do with projects.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. `projects/object/` is what runs inside the workspace object |
+| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. Only the wiring: the rules are in `packages/projects`, and what runs inside the workspace object is `packages/projects/object/` |
 | `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
 | `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
 | `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
@@ -47,8 +47,13 @@ second app then breaks the first.
 ## The workspace object's files, by owner
 
 `apps/mcp/src/workspaceStore` holds nothing of Projects': its 27 files there moved
-to `projects/object/`, and the object reaches them only through the lists in
-`apps/bindings/`. The labels say who owns the files of other apps still in it.
+to `packages/projects/object/`, and the object reaches them only through the lists in
+`apps/bindings/`. They import nothing of the gateway's, as nothing in an app
+package may, and the object hands them all they use ("What an app is handed in
+the object", below). Both SQL guards (`check-do-sqlite-scans.mjs`,
+`check-note-walks.mjs`), and every other guard over the gateway's source, read each
+`packages/*/object/` too (`scripts/gatewayFolders.mjs`).
+The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
@@ -74,7 +79,7 @@ The object names no app. It runs what `apps/bindings/object.js` lists: an app
 there gives its timed jobs and a `start` that returns what it does when a note
 is stored, once its text has changed, and when the tree changes
 (`apps/objectApps.js` has the contract). Projects registers
-`projects/object/projectObject.js`.
+`packages/projects/object/projectObject.js`.
 
 - An app's hook that throws is logged as `object_app_failed` with the app and
   the hook. It never fails the save or stops another app's.

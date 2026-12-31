@@ -318,7 +318,7 @@ test("Tex in the position under theirs is their assistant whatever bot the card 
 
 test("a human step remains in their inbox without dispatching their delegate twice", async () => {
   const w = await office();
-  const { keepOwnSteps, STEP_REQUESTS } = await import("../src/projects/object/ownSteps.js");
+  const { keepOwnSteps, STEP_REQUESTS } = await import("../src/projects/objectRules.js");
   const noteId = "0199a000-0000-7000-8000-000000000002";
   const path = "projects/fair/lifecycle.csv";
   await w.space.make(noteId, path, "id,step\nv,Venue");

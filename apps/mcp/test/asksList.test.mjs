@@ -16,7 +16,7 @@ import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { serveAsksList } from "../src/workspaceStore/asks/list.js";
 import { serveAsksLeave, withLooks } from "../src/workspaceStore/asks/looks.js";
 import { docAskKey } from "../src/workspaceStore/docAskLines.js";
-import { projectPlaces, projectsNamed } from "../src/projects/object/projectsNamed.js";
+import { projectPlaces, projectsNamed } from "../src/projects/objectRules.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailReader } from "../src/workspaceStore/mailRows/reader.js";

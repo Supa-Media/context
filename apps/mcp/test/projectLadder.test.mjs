@@ -1,4 +1,4 @@
-// Who a project goes up to: its owner, its area's owner, the org lead (`src/projects/object/projectLadder.js`, SUPA-473).
+// Who a project goes up to: its owner, its area's owner, the org lead (`packages/projects/object/projectLadder.js`, SUPA-473).
 // Made-up people, bots and areas. The real wiring, over notes, is in `obligationLogNewProject.test.mjs`.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { positionByIdOrAlias } from "../src/workspaceStore/orgChart.js";
-import { areasUp, leadSeat, projectLadder } from "../src/projects/object/projectLadder.js";
+import { areasUp, leadSeat, projectLadder } from "../src/projects/objectRules.js";
 
 const bot = (id, actor, parent, areas = [], more = {}) => ({ id, kind: "bot", actor, parent, areas, ...more });
 const person = (id, handle, parent, areas = []) => ({ id, kind: "human", actor: `user-${id}`, handle, parent, areas });

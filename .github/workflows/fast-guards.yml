@@ -141,7 +141,7 @@ jobs:
 
       # ── AND THE GUARD OVER EVERY WORKER, NOT JUST THE GATEWAY ────────────
       #
-      # `check-worker-fetch-options.mjs` scans four Worker source trees: the
+      # `check-worker-fetch-options.mjs` scans every Worker source tree: the
       # gateway, the email worker, the router and the transcribe worker. Its
       # only host was `mcp.yml`'s `Test Gateway`, which is `ci-scope`d to
       # `@context/mcp` plus five named packages — so a pull request touching
@@ -286,7 +286,7 @@ jobs:
           }
           JS
           node scripts/check-gateway-imports.mjs --self-test
-          node scripts/check-gateway-imports.mjs apps/mcp/src
+          node scripts/check-gateway-imports.mjs
 
       - name: Gateway health probe can still fail
         run: node scripts/health-check-gateway.mjs --self-test

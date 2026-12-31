@@ -30,9 +30,9 @@
  */
 
 import { assigneeAnswer } from "./assigneeRoutes.js";
-import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
+import { shortWords } from "../../shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
-import { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../../../../../packages/projects/rules/standingStill.js";
+import { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../rules/standingStill.js";
 
 /** How often the held projects are looked over. */
 export const LOOK_MS = 15 * 60 * 1000;

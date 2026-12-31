@@ -17,9 +17,9 @@
  * `docs/decisions/app-and-console/project-handoff.md`.
  */
 
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
+import areaBots from "../../shared/src/areaBots.cjs";
+import botFolders from "../../shared/src/botFolders.cjs";
+import { namesIn } from "../../shared/src/plainWords.cjs";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;

@@ -3,7 +3,7 @@
 // its cursor or the set of files the gateway can open for this query.
 import { diagnoseProject } from "../../../../packages/projects/diagnoseProject.js";
 import { isSealed } from "../apps/sealed.js";
-import { drawnSheet, lifecycleCandidatesOf } from "./object/projectSheets.js";
+import { drawnSheet, lifecycleCandidatesOf } from "../../../../packages/projects/object/projectSheets.js";
 
 const BATCH = 32;
 const MAX_COLD = 8;

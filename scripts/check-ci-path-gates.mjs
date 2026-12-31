@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertUnitSlices, fullCheckSuites, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
 import { convexGatewayReads } from "./convex-gateway-reads.mjs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
@@ -239,7 +240,10 @@ export function guardRoots(script, root = ROOT) {
   // root the moment somebody removes it, and drops it **silently** — fewer
   // roots to cover is a guard that passes for the wrong reason, which is the
   // failure shape this whole file exists for.
-  const roots = [...block[1].matchAll(/^\s*"([^"]+)",?\s*$/gm)].map((match) => match[1]);
+  // `...gatewayFolders()` is the gateway's source and every app package's part of it, read from the tree.
+  const roots = [...block[1].matchAll(/^\s*(?:"([^"]+)"|\.\.\.(gatewayFolders)\(\)),?\s*$/gm)].flatMap(
+    ([, named, listed]) => (listed ? gatewayFolders(root) : [named]),
+  );
   if (roots.length === 0) throw new Error(`read no roots from ${script}; the reader is wrong`);
   return roots;
 }
@@ -605,8 +609,10 @@ export function selfTest() {
   // Pinned rather than "more than zero": the reader above drops a root it
   // cannot parse, and dropping one is the direction that makes this guard
   // quietly weaker. A legitimate change to the list fails here and gets read.
-  if (guardRoots("scripts/check-worker-fetch-options.mjs").length !== 4) {
-    throw new Error("check-worker-fetch-options.mjs no longer declares the four roots read here");
+  const gateway = gatewayFolders();
+  const fetchRoots = guardRoots("scripts/check-worker-fetch-options.mjs");
+  if (gateway[0] !== "apps/mcp/src" || fetchRoots.length !== gateway.length + 3) {
+    throw new Error("check-worker-fetch-options.mjs no longer declares the roots read here");
   }
 
   /*

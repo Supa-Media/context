@@ -20,9 +20,10 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 
 const ROOTS = [
-  "apps/mcp/src",
+  ...gatewayFolders(),
   "infra/email-worker/src",
   "infra/router/src",
   // No `fetch` in here today — it reaches Workers AI through a binding rather

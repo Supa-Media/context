@@ -11,10 +11,10 @@
  */
 
 import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
+import { siteRootFor } from "./siteNotes";
 import { namesWebsite, realSitePath, siteNameOf } from "./siteRoot";
 
 type LensArgs<Operation> = { workspaceId: Id<"workspaces">; operation: Operation };
@@ -88,10 +88,9 @@ export async function siteLens(
   const operation = args.operation as FileOperation;
   const paths = lensPaths(operation);
   if (!paths.some(namesWebsite)) return null;
-  // A tree that cannot answer leaves the name as asked: judged there, it reads as private.
-  const root = await ctx
-    .runQuery(internal.functions.websites.siteRootNow, { workspaceId: args.workspaceId })
-    .catch(() => DEFAULT_WEBSITE_ROOT);
+  // Nobody able to say fails the read. Guessing the default name read a nested site as an empty one, and an empty
+  // scan counts as clean: it took every page down and wiped the copies Publish keeps.
+  const root = await siteRootFor(ctx, args.workspaceId);
   if (root === DEFAULT_WEBSITE_ROOT) return null;
   const carried = translated(operation, root);
   // The folder is never under a root folder called `website` (`siteRoot`), so a carried path names it no more.
