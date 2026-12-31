@@ -414,13 +414,35 @@ describe("route: a short link's card is an image, not a page", () => {
 });
 
 describe("route: where people guess sign-up is", () => {
-  it.each(["/signup", "/signup/", "/?page=signup", "/?page=signup&ref=invite"])(
+  it.each(["/signup", "/signup/", "/?page=signup"])(
     "%s moves to /login, where a new person signs up",
     (path) => {
       expect(at(`https://context.lc${path}`)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
       expect(at(`https://context.lc${path}`, SLACKBOT_UA)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
     },
   );
+
+  it.each(["/signup?utm_source=google&utm_medium=organic&ref=x&token=secret", "/?page=signup&utm_source=google&utm_medium=organic&ref=x&token=secret"])(
+    "retains approved source codes for %s without forwarding other parameters",
+    (path) => {
+      expect(at(`https://context.lc${path}`)).toEqual({
+        kind: "redirect",
+        location: "https://context.lc/login?utm_source=google&ref=x",
+      });
+    },
+  );
+
+  it.each([
+    "/signup?utm_source=user123&ref=secret-token&utm_medium=email",
+    "/?page=signup&utm_source=google-user123&ref=https%3A%2F%2Fexample.com",
+    "/signup?utm_source=GOOGLE&ref=instagram%40example.com",
+    "/signup?utm_source=secret&utm_source=google&ref=secret&ref=x",
+  ])("drops unapproved and identifying values for %s", (path) => {
+    expect(at(`https://context.lc${path}`)).toEqual({
+      kind: "redirect",
+      location: "https://context.lc/login",
+    });
+  });
 
   it("stays on a preview's own host", () => {
     expect(at("https://pr-1.preview.context.lc/signup")).toEqual({
