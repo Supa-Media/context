@@ -40,5 +40,14 @@ Organization is to follow. Their screens and the bots' shared one folder,
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 
+## The gateway's half
+
+- **Opening a note and changing its front matter is nobody's**
+  (`tools/notes/noteChange.js`). Both `manage area` and a bot's own settings
+  are written that way, and Bots took it from Areas' tool.
+- **Moving code between owners must not cost a request more.**
+  `areaCosts.workerd.test.mjs` counts the rows each Areas request reads and
+  writes, and `pnpm check` runs it for a change to any of them.
+
 Reversing it puts three owners back in one folder, and taking one out breaks
 the other two.

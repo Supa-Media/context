@@ -22,13 +22,11 @@ import { toolBotLogins } from "./botLoginCount.js";
 import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
-import { setNoteProperty } from "../../lists/setProperty.js";
 import { normalizePath } from "../../notes/paths.js";
 import { factJobs, factProps } from "../../tree/facts.js";
 import { isVisibleTextFile } from "../../orient/survey.js";
 import { toolError, toolText } from "../results.js";
-import { toolReadNote } from "./read.js";
-import { toolWriteNote } from "./write.js";
+import { change, openNote, textOf } from "./noteChange.js";
 import { attachProjects } from "./attachProjects.js";
 import { toolBindBot, toolSetupBot } from "./botBind.js";
 import { helperRefusal, toolEndHelper, toolStartHelper } from "./botHelpers.js";
@@ -49,8 +47,6 @@ const REACHES = new Set(["webhook", "mail"]);
 const MAX_RULES = 20;
 const MAX_TEXT = 300;
 
-const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
-
 /** `@dev2` → `dev2`, `Finance Bot` → `finance-bot`: the note a holder's card is kept under, as the app names it. */
 export function cardSlug(holder) {
   const slug = String(holder ?? "")
@@ -70,42 +66,6 @@ export function metricLine(name, target) {
 }
 
 const metricKey = (name) => String(name ?? "").trim().replace(/,/g, "").replace(/\s+/g, " ").toLowerCase();
-
-/** A note as this connection reads it: `{path, etag, body}`, `{missing}` when it is not there for it, or `{error}`. */
-export async function openNote(store, scope, rules, overrides, path) {
-  const result = await toolReadNote(store, scope, rules, overrides, path);
-  const text = textOf(result);
-  if (result.isError) {
-    if (/^(not found|no note)/i.test(text) || /not found/i.test(text)) return { missing: true };
-    return { error: text };
-  }
-  const split = text.indexOf("\n\n");
-  const header = split === -1 ? text : text.slice(0, split);
-  const body = split === -1 ? "" : text.slice(split + 2);
-  const etag = /^etag:\s*(\S+)/m.exec(header)?.[1];
-  return { path, etag, body };
-}
-
-/** Applies `[key, value]` changes to one note (made when `create`), with one retry on a concurrent edit. */
-export async function change(store, scope, rules, overrides, path, changes, { create = false, images } = {}) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const opened = await openNote(store, scope, rules, overrides, path);
-    if (opened.error) return { error: `${path}: ${opened.error}. Check the area's path with orient { area }, then try again.` };
-    if (opened.missing && !create) return { error: `${path} isn't there, or this connection can't see it. Check the area with orient { area }, or pass create: true to make a sub-area.` };
-    let text = opened.missing ? "" : opened.body;
-    for (const [key, value] of changes) {
-      const next = setNoteProperty(text, key, value);
-      if (next.error) return { error: `${path}: ${next.error}. Fix that note's front matter with write, then try again.` };
-      text = next.text;
-    }
-    if (!opened.missing && text === opened.body) return { unchanged: true };
-    const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, ...(opened.etag ? { expected_etag: opened.etag } : {}), ...(images ? { images } : {}) });
-    if (written.isError && textOf(written).startsWith("conflict") && attempt === 0) continue;
-    if (written.isError) return { error: `${path}: ${textOf(written)}. Read the note, then try again.` };
-    return { wrote: true, created: opened.missing === true };
-  }
-  return { error: `${path} kept changing, so nothing more was written. Wait a moment, then try again.` };
-}
 
 /** The workspace's metrics, by name, from the data folder's `metrics/` notes this connection can see. */
 async function metricNames(store, scope, rules, overrides) {
