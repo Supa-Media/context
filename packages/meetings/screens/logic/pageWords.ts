@@ -56,13 +56,15 @@ export function soundLeft(meeting: MeetingView, { waiting, kept }: Sound, offlin
 /** Whether End has been answered with a try at saving that gave up, and only a press will try again. */
 export const gaveUp = (meeting: MeetingView): boolean => meeting.phase === "failed" && meeting.outcome?.kind !== "refused";
 
+/** Said while the summary is being written this moment. */
+export const WRITING = "Writing the summary…";
 /** What the summary is waiting for, in the words that are true of it. */
 export function summaryWaits(meeting: MeetingView, sound: Sound, offline: boolean): string {
   if (meeting.phase === "saved" || gaveUp(meeting)) return "No summary yet. Your own notes are below, as you typed them.";
   const left = soundLeft(meeting, sound, offline);
   if (left !== null) return left;
   if (offline) return "The summary is written when you are back online. Your notes are safe on this device.";
-  return meeting.tried ? "The summary is written once the meeting is sent." : "Writing the summary…";
+  return meeting.tried || meeting.outcome?.kind === "refused" ? "The summary is written once the meeting is sent." : WRITING;
 }
 
 export interface Trouble {

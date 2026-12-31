@@ -78,7 +78,7 @@ function led(box: HTMLElement): string[] {
 function asToday(box: HTMLElement): void {
   const all = box.querySelector('[data-testid="meetings-page"] > div > div > div:last-child');
   all?.replaceWith(...all.childNodes);
-  box.querySelector('[data-testid="meeting-rejection"] + [data-testid="meeting-edit-note"]')?.remove();
+  box.querySelector('[data-testid="meeting-facts"] + [data-testid="meeting-edit-note"]')?.remove();
 }
 
 beforeEach(() => {

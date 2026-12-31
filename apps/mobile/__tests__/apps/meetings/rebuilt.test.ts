@@ -154,8 +154,6 @@ function Pressed({ name }: { name: string }): ReactElement {
 function barless([bar, ...rest]: Element[]): Element[] {
   const own = bar!.cloneNode(true) as Element;
   own.firstElementChild!.remove();
-  // A saved meeting that says what its note has not got leads to the note as well, which the old page did not (`page.test.ts`).
-  for (const each of rest) each.querySelector('[data-testid="meeting-rejection"] + [data-testid="meeting-edit-note"]')?.remove();
   return [own, ...rest];
 }
 function page(wide: boolean, id: string, more: object = {}): ReactElement {

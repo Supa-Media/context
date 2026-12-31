@@ -30,7 +30,8 @@ export function RecorderBar({ app, meeting, hear, wide }: { app: MeetingsApp; me
           <Clock app={app} id={meeting.id} />
           {ending ? <Text style={styles.quiet} numberOfLines={1} testID="meeting-ending">Saving the end…</Text> : paused && wide ? <Text style={styles.quiet} numberOfLines={1} testID="meeting-paused">Paused</Text> : null}
         </View>
-        {notesOnly ? null : <PauseButton app={app} bare={width > 0 && width < 360} size={wide ? "md" : "lg"} paused={paused} disabled={ending} testID="meeting-pause" />}
+        {/* While it ends there is nothing to pause, and its room is the words'. */}
+        {notesOnly || ending ? null : <PauseButton app={app} bare={width > 0 && width < 360} size={wide ? "md" : "lg"} paused={paused} testID="meeting-pause" />}
         <Button
           kind="primary"
           style={fixed.button}
