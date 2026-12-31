@@ -193,6 +193,8 @@ export class Wire {
       count: count(each.count),
       unread: each.unread === true,
       ...(each.muted === true ? { muted: true as const } : {}),
+      ...(each.archived === true ? { archived: true as const } : {}),
+      ...(timeOf(each.back_at) === null ? {} : { back_at: timeOf(each.back_at)! }),
       closed_by: this.id(each.closed_by),
       reason: word(each.reason),
       ...answeredOf(each),
@@ -284,7 +286,7 @@ export class Wire {
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, ...(count(answer.escalationIn) > 0 ? { escalationIn: count(answer.escalationIn) } : {}), you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, ...(count(answer.escalationIn) > 0 ? { escalationIn: count(answer.escalationIn) } : {}), ...(count(answer.backIn) > 0 ? { backIn: count(answer.backIn) } : {}), you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

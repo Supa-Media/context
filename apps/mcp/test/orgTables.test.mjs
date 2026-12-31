@@ -14,7 +14,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { orgAreasAsk, orgChart, orgChartFacts, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgAreasAsk, orgChart, seatsFromNotes } from "../src/workspaceStore/orgChart.js";
+import { orgChartFacts } from "../src/workspaceStore/orgChartFacts.js";
 import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { noteProperties } from "../src/lists/properties.js";

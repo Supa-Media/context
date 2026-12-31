@@ -1,6 +1,6 @@
 /** Asks the reader put off: the times offered, the words for when one is back, and its move out of the list and in again. Pure. */
 
-import type { HeldAsks } from "./held";
+import type { HeldAsks, MailState } from "./held";
 import type { AskRow } from "./types";
 import { clockAt, dayAt } from "./words";
 
@@ -55,9 +55,9 @@ export function fieldTime(at: number): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
-/** The first of them to come back, in milliseconds, or null. */
-export const firstBack = (asks: HeldAsks): number | null => {
-  const times = (asks.sections?.later ?? []).flatMap((row) => (row.back_at == null ? [] : [Date.parse(row.back_at)]));
+/** The first of them to come back, an ask or a whole topic, in milliseconds, or null. */
+export const firstBack = ({ asks, threads }: Pick<MailState, "asks" | "threads">): number | null => {
+  const times = [...(asks.sections?.later ?? []), ...Object.values(threads).flatMap(({ open }) => open.rows ?? [])].flatMap((row) => (row.back_at == null ? [] : [Date.parse(row.back_at)]));
   return times.length === 0 ? null : Math.min(...times);
 };
 

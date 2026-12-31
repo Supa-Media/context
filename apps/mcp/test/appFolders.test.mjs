@@ -52,7 +52,7 @@ test("Projects reaches into another app's folder only from the offline rehearsal
 });
 
 // The workspace object ends with nothing about projects in it. What still reads a Projects file is listed, and only shrinks.
-const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps)\.js$/;
+const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps|shareWork)\.js$/;
 
 test("the workspace object reads Projects' files only where this list says", () => {
   assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
@@ -67,9 +67,10 @@ test("the workspace object reads Projects' files only where this list says", () 
     "workspaceStore/flashCharge.js",
     "workspaceStore/loginRuns.js",
     "workspaceStore/mailRows/asks.js",
-    "workspaceStore/serve.js",
     "workspaceStore/serveBotCheck.js",
     "workspaceStore/serveMachines.js",
-    "workspaceStore/shareWork.js",
   ]);
+  assert.deepEqual(users.filter((one) => one.from === "workspaceStore.js").map((one) => one.to), ["workspaceStore/projectStalls.js"]);
+  // Everything else reaches the object through the one list of apps with work in it.
+  assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectObject.js").map((one) => one.from), ["apps/bindings/object.js"]);
 });

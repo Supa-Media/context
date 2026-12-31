@@ -32,14 +32,18 @@ export async function smallDataStateOf(db: DatabaseReader, workspaceId: Id<"work
 export async function ensureSmallDataState(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<SmallDataState> {
   const found = await smallDataStateOf(ctx.db, workspaceId);
   if (found !== null) return found;
-  const id = await ctx.db.insert("smallDataState", {
+  const id = await ctx.db.insert("smallDataState", initialState(workspaceId));
+  return (await ctx.db.get(id))!;
+}
+
+function initialState(workspaceId: Id<"workspaces">) {
+  return {
     workspaceId,
     forwardingVersion: 0,
     forwardingExported: 0,
     iconsVersion: 0,
     iconsExported: 0,
-  });
-  return (await ctx.db.get(id))!;
+  };
 }
 
 /** Whether the workspace's bucket files have been read in. */
@@ -62,25 +66,37 @@ function leased(state: SmallDataState | null, now: number): boolean {
 }
 
 /**
+ * Inspect once. Call the returned function once, in this same mutation,
+ * only after confirming the workspace has storage and is eligible to run.
+ */
+export async function planSmallDataSync(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number) {
+  const state = await smallDataStateOf(ctx.db, workspaceId);
+  if (!syncWanted(state) || leased(state, now)) return null;
+  return async () => {
+    if (state === null) await ctx.db.insert("smallDataState", { ...initialState(workspaceId), syncAt: now });
+    else await ctx.db.patch(state._id, { syncAt: now });
+    await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
+      workspaceId,
+      scope: "private",
+      operation: { kind: "nodesSmallData" },
+    });
+  };
+}
+
+/**
  * Schedule one sync when one is wanted and none holds the workspace. A
  * workspace with no bucket bound has nothing to import from or write to, and
  * is left alone. Returns whether one was scheduled.
  */
 export async function requestSmallDataSync(ctx: MutationCtx, workspaceId: Id<"workspaces">, now = Date.now()): Promise<boolean> {
-  const state = await smallDataStateOf(ctx.db, workspaceId);
-  if (!syncWanted(state) || leased(state, now)) return false;
+  const schedule = await planSmallDataSync(ctx, workspaceId, now);
+  if (!schedule) return false;
   const binding = await ctx.db
     .query("storageBindings")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .first();
   if (binding === null) return false;
-  const row = state ?? (await ensureSmallDataState(ctx, workspaceId));
-  await ctx.db.patch(row._id, { syncAt: now });
-  await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-    workspaceId,
-    scope: "private",
-    operation: { kind: "nodesSmallData" },
-  });
+  await schedule();
   return true;
 }
 

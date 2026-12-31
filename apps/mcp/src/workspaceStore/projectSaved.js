@@ -1,13 +1,11 @@
 /**
  * What a project's `about.md` sets off in the workspace object, when its bytes are saved and when its tree row lands
  * or moves: its lifecycle asks are read again, and its holder is noted (`projectHolders.js`, SUPA-255: a project's
- * `assignee:` handed on, or its status done, is an obligation fulfilled). A bot's own card may change what Agent Mail shows of it (`botStates.js`). A failure is a code in the log, never a
+ * `assignee:` handed on, or its status done, is an obligation fulfilled). A failure is a code in the log, never a
  * path, and never stops the save.
  */
 
 import { propsOf } from "./commentReach.js";
-
-const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 
 function holderSaved(store, path, noteId, { written, hand = null }) {
   try {
@@ -24,15 +22,12 @@ function holderSaved(store, path, noteId, { written, hand = null }) {
   }
 }
 
-/** A note's bytes changed (`texObjects` `onPut`, with `change.changed` true): `key` is `notes/<id>.md`. */
-export function aboutSaved(store, key, { saver = null, own = false } = {}) {
-  const noteId = NOTE_KEY.exec(key)?.[1];
-  const path = noteId && store?.rows.byNoteId(noteId)?.path;
-  if (!path?.endsWith("/about.md")) return;
+/** A note's text changed, once its row says where it is. */
+export function aboutSaved(store, { noteId, path }, { saver = null, own = false } = {}) {
+  if (!path.endsWith("/about.md")) return;
   store.lifecycleAsks.treeChanged({ paths: [path] });
   // Not `own`: from the app, by the person themselves, not through an AI client of theirs (`noteSavers.js`).
   holderSaved(store, path, noteId, { written: true, hand: own === true ? null : saver });
-  store.botStates?.cardSaved(path);
 }
 
 /** A tree change: a new project's row lands after its bytes, so its first holder is seen here, not on the save. */

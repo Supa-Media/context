@@ -179,3 +179,30 @@ describe("born on its object", () => {
     }
   });
 });
+
+test("the hourly sweep skips bindings and members for a finished, leased or cooling-down workspace", async () => {
+  const t = convexTest(schema, modules);
+  const done = await workspace(t, "personal", "managed");
+  const leased = await workspace(t, "personal", "managed");
+  const cooling = await workspace(t, "personal", "managed");
+  await t.run(async ctx => {
+    const moved = { home: "object", access: "object", personAccess: "object", texting: "object", since: 1 } as const;
+    await ctx.db.insert("workspaceObjectHomes", { workspaceId: done, ...moved });
+    await ctx.db.insert("workspaceObjectHomes", { workspaceId: leased, home: "dual", since: 1, moveLeaseUntil: 100 });
+    await ctx.db.insert("workspaceObjectHomes", { workspaceId: cooling, home: "dual", since: 1, moveTriedAt: 1 });
+    const read = vi.spyOn(ctx.db, "query");
+    try {
+      const { moveCandidates } = await import("../functions/workspaceObjectsMoveRows");
+      expect(await moveCandidates(ctx.db, 10)).toEqual([]);
+      expect(read.mock.calls.map(call => call[0])).not.toContain("storageBindings");
+      expect(read.mock.calls.map(call => call[0])).not.toContain("workspaceMembers");
+    } finally {
+      read.mockRestore();
+    }
+  });
+  const partial = await workspace(t, "personal", "managed");
+  await t.run(ctx => ctx.db.insert("workspaceObjectHomes", {
+    workspaceId: partial, home: "object", access: "object", personAccess: "object", since: 1,
+  }));
+  expect(await t.query(internal.functions.workspaceObjectsMoveRows.toMove, { now: 10 })).toEqual([partial]);
+});

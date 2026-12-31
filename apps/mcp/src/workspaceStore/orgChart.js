@@ -16,9 +16,8 @@
  */
 import { isPositionNotePath, preferFolders } from "../organization/positionPaths.js";
 import { isLinkedActor, positionsFromNotes } from "../organization/positionsFromNotes.js";
-import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
+import { linkedActors, TEXT_VERSION } from "./actorLinks.js";
 import { lookedUp } from "./askedOnce.js";
-import { workspaceFacts } from "./facts.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
 import { botCardsSaved } from "./botCards.js";
@@ -32,16 +31,6 @@ const ASK_PATHS = 1_000;
 
 /** Each object's facts and whether CONTEXT_ORG_CORE numbers its positions, keyed by its SQLite handle. */
 const sources = new WeakMap();
-
-/** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
-export function orgChartFacts(sql, objects, orgCore, actorLinks, moveLog) {
-  const facts = workspaceFacts(sql, objects, { followsMoves: moveLog === "on" });
-  prepareActorLinks(sql, actorLinks === "on");
-  registerOrgSource(sql, { facts, orgCore, actorLinks });
-  prepareOrgTables(sql);
-  // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
-  return Object.assign(facts, { orgAreas: (_fields, sees) => orgAreasAsk(sql, sees) });
-}
 
 /**
  * Called once where the object builds its store (`workspaceStore.js`): `facts` is its `workspaceFacts`, `orgCore`

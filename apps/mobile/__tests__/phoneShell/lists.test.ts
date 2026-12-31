@@ -151,4 +151,8 @@ describe("where the phone shell is drawn", () => {
     expect(shell).toContain('const list = over !== null || (mailOpen ? shell.mailNew !== null : page === "list" || (page === "work" && (workPage?.back ?? null) === null));');
     expect(shell).toMatch(/\) : !list \|\| selecting \? null : mail === undefined \? \(\s*<PhoneTabBar/);
   });
+  test("the home New key offers the phone's make menu a drawing too (SUPA-545, pass-1 finding 3)", () => {
+    const shell = source("phoneShell/PhoneShell.tsx");
+    expect(shell).toMatch(/newKeyFor\(\{ note: makes\.note\?\.onPress, csv: makes\.csv, drawing: makes\.drawing, meeting: makes\.record \}/);
+  });
 });

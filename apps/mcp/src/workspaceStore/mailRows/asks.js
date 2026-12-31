@@ -30,7 +30,7 @@ import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE, seqOf } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
-import { isLater, putOff, setLater } from "./later.js";
+import { isLater, putOff, dropWhole, setLater } from "./later.js";
 import { progressOf } from "./progress.js";
 import { spoken } from "./words.js";
 import { chainNames, inboxQueue } from "./escalations.js";
@@ -124,14 +124,14 @@ function openAsks(ctx, now) {
     // Tex has it (`../texInbox.js`): on its person's list for Tex to go through, and not on their page until it is theirs.
     const tex = section === 0 && row.handled_by === TEX && reader.texSeats.size > 0;
     if (tex && ctx.withTex !== true) continue;
-    found.push({ ref: row.ref, section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
+    found.push({ ref: row.ref, ...(row.source === "mail" ? { thread: `${row.note_id}:${row.thread}` } : {}), section, path, ...(tex ? { tex } : {}), seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
   }
   const waits = openWaits(ctx, now).filter((wait) => !(wait.section === 0 && asked.has(`${wait.id}|you`)) && !(wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)));
   const settled = settledIn(ctx, waits);
   for (const wait of waits) {
     if (settled(wait)) continue;
     const path = store.rows.byNoteId(wait.noteId)?.path ?? null;
-    if (path !== null) found.push({ ref: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
+    if (path !== null) found.push({ ref: wait.id, thread: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
   }
   for (const each of found) each.left = 1;
   if (ctx.leftFirst === true) {
@@ -146,18 +146,27 @@ const askId = (ref) => (typeof ref === "number" ? refOf(ref) : `wait-${ref}`);
 
 /**
  * On the page (`ctx.page`), what the reader put off is taken out of what waits on them, soonest back first. One asked
- * again since it was put off waits as any other.
+ * again since it was put off waits as any other. One whose thread they archived still waits: only a time takes it out.
  */
 function apart(ctx, found, now) {
   if (ctx.page !== true) return { found, later: [] };
   const off = putOff(ctx.sql, ctx.reader.person, now);
-  if (off.size === 0) return { found, later: [] };
+  const asides = ctx.asides();
+  if (off.size === 0 && asides.size === 0) return { found, later: [] };
   const backAt = (each) => {
+    const whole = each.section === 0 && each.thread !== undefined ? asides.get(each.thread) : undefined;
+    if (whole?.whole === true && !whole.archived && !whole.due) return whole.until;
     const put = each.section === 0 ? off.get(askId(each.ref)) : undefined;
     return put !== undefined && each.at <= put.at ? put.until : null;
   };
   const later = found.flatMap((each) => (backAt(each) === null ? [] : [{ each, until: backAt(each) }])).sort((a, b) => a.until - b.until);
   return { found: found.filter((each) => backAt(each) === null), later };
+}
+
+/** How long until the first topic they put off is back, for the page to read again then: only it knows of one in a chat it has not opened. */
+function backIn(ctx, now) {
+  const next = Math.min(...[...ctx.asides().values()].filter((each) => !each.archived && !each.due).map((each) => each.until));
+  return Number.isFinite(next) ? { backIn: next - now } : {};
 }
 
 /**
@@ -167,8 +176,16 @@ function apart(ctx, found, now) {
 export function putAsksOff(ctx, { asks, until }) {
   const { person } = ctx.reader;
   if (person === null || !isLater({ asks, until }, ctx.now)) return { served: true, ok: false, error: "invalid" };
-  const mine = new Set(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => askId(each.ref)));
+  const mine = new Map(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => [askId(each.ref), each.thread]));
   if (!asks.every((ask) => mine.has(ask))) return { served: true, ok: false, error: "not_found" };
+  const threads = asks.flatMap((ask) => mine.get(ask) ?? []);
+  ctx.withAsides = true;
+  // A topic put off whole is off by its asks from here, so the ones not named keep their time.
+  for (const [ask, thread] of mine) {
+    const whole = threads.includes(thread) && !asks.includes(ask) ? ctx.asides().get(thread) : undefined;
+    if (whole?.whole === true && !whole.archived && !whole.due) setLater(ctx.sql, person, [ask], whole.until, ctx.now);
+  }
+  dropWhole(ctx.sql, person, threads);
   setLater(ctx.sql, person, asks, until, ctx.now);
   return { served: true, ok: true };
 }
@@ -362,5 +379,5 @@ export function readAsks(ctx, { next }) {
   // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
   looksFor(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
   const put = off.filter(({ each }) => rows.has(each.ref)).map(({ each, until }) => ({ ...askOf(ctx, each, rows.get(each.ref), now), back_at: until }));
-  return { ...answer, ...(!pinned && ctx.nextEscalation ? { escalationIn: ctx.nextEscalation - now } : {}), ...(put.length > 0 ? { later: put } : {}), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
+  return { ...answer, ...(!pinned && ctx.nextEscalation ? { escalationIn: ctx.nextEscalation - now } : {}), ...(put.length > 0 ? { later: put } : {}), ...backIn(ctx, now), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
 }

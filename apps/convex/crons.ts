@@ -84,8 +84,8 @@ crons.interval(
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
-/** A personal workspace that never got its five starting folders gets them (`functions/layoutHeal.ts`). */
-crons.interval("lay out starting folders that never landed", { hours: 1 }, internal.functions.layoutHeal.relayMissingLayouts, {});
+/** Daily recovery for missed setup events. Each page schedules the next. */
+crons.interval("lay out starting folders that never landed", { hours: 24 }, internal.functions.layoutHeal.relayMissingLayouts, { page: null });
 crons.interval("stamp share links with their note's id", { hours: 24 }, internal.functions.shares.stampEntryNoteIds, {});
 
 /**
@@ -139,12 +139,7 @@ crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyD
  */
 crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, { includeOldCopies: true });
 
-/**
- * Grant founding Premium to accounts still owed it (`lib/billing/founding.ts`),
- * so accounts made before it shipped do not wait for the next sign-up. Once
- * the hundred are granted it returns at its first read.
- */
-crons.interval("grant founding Premium", { hours: 1 }, internal.functions.foundingPremium.catchUp, {});
+// Founding Premium runs on account creation. The manual catch-up remains available.
 
 /**
  * One bounded check for lost row and permission pushes. Normal writes schedule their own
@@ -196,24 +191,13 @@ crons.interval(
   internal.functions.agentTurns.purgeOldAgentTurns,
 );
 
-crons.interval(
-  "sweep tool failures past their retention",
-  { hours: 1 },
-  internal.functions.mcpToolFailures.purgeOldToolFailures,
-);
-
-crons.interval(
-  "sweep usage person-days past their retention",
-  { hours: 1 },
-  internal.functions.usagePeople.prune,
-  {},
-);
-
+// One hourly mutation handles these three small, indexed analytics batches.
+// Each table retains its own cutoff and independent cap of 500 rows.
 crons.interval(
   "sweep app vitals past their retention",
   { hours: 1 },
   internal.functions.appVitals.prune,
-  {},
+  { includeReports: true },
 );
 
 /**
@@ -544,11 +528,11 @@ crons.interval(
  * schedules it again.
  *
  * The one exception: a person with the `mail.in-notes` feature flag gets their
- * Gmail copied again (owner, 2026-11-08; `lib/googleSync/mailCopy.ts`). Each
- * minute it starts a Gmail-only pass on their due connections, and nobody
- * else's; the pass asks the flag again before it opens a credential.
+ * Gmail copied again (owner, 2026-11-08; `lib/googleSync/mailCopy.ts`).
+ * Cloudflare pushes wake an individual mailbox. Recover missed notifications
+ * every five minutes. Each pass checks the flag again before reading mail.
  */
-crons.interval("copy mail into notes for flagged people", { minutes: 1 }, internal.functions.mailCopy.startFlagged, {});
+crons.interval("copy mail into notes for flagged people", { minutes: 5 }, internal.functions.mailCopy.startFlagged, {});
 
 /**
  * Custom domains: restart a check run whose next check went missing, re-read

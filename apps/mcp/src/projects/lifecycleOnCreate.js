@@ -274,3 +274,4 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
 export { lifecycleEvidenceProblem, withLifecycleColumns } from "../../../../packages/projects/rules/lifecycleEvidence.js";
 export { keepLifecycleComments } from "../../../../packages/projects/rules/lifecycleComments.js";
 export { LIFECYCLE_FILE, lifecycleCopy, missingFields, missingFieldsLine, projectFieldsApply, templateCandidates, withOwner };
+export { closePlanning, planningFactsReady, samePlanningFacts } from "../../../../packages/projects/planningClose.js";

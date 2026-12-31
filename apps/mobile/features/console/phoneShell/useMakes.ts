@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
+import { folderOnScreen, newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
 import type { Dialog } from "../files/actions";
 import { noteWriter } from "../files/noteWriter";
 import { isUntitled } from "../files/untitled";
@@ -33,6 +33,8 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
   }, [files, path, status, presenceNow]);
 
   const folder = quickNoteFolder(data);
+  // A new folder goes where the person is looking; from Home that is the workspace root, not the Inbox a note falls back to.
+  const here = folderOnScreen(data);
   const addPhoto = async (into: string) => {
     const picked = await pickPhoto();
     if (picked === null) return;
@@ -49,7 +51,7 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
           note: { onPress: () => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" })), ...(folder === null ? {} : { onIntent: () => files.ensureListing(folder) }) },
           csv: make("sheet"),
           drawing: make("drawing"),
-          folder: () => setBarDialog({ kind: "newFolder", folder: "" }),
+          folder: () => setBarDialog({ kind: "newFolder", folder: here }),
         }
       : {}),
     ...(onRecord === null ? {} : { record: onRecord }),

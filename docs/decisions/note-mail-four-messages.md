@@ -86,7 +86,10 @@ The gateway says how the reader may end each thread, `ends`, and the app draws t
 | `done` | Mark done | Nobody owes anything in it |
 | null | none | It is somebody else's to end |
 
-Undo is offered only for `done`. An accept, a take back or a can't has been told to the other side, so what changes it
+Remind me later and Archive follow that key on every open row, whatever `ends` says: they end nothing, and change only the
+reader's own list ([note-mail-rows](./note-mail-rows.md)).
+
+Undo is offered only for `done`, and for those two. An accept, a take back or a can't has been told to the other side, so what changes it
 is a reply. In a group the box says "To" and who it asks (`parts/AskTo.tsx`): a tag picks them, a reply starts from
 whoever is replied to, and with no one the box says that no one will answer.
 

@@ -1,10 +1,12 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
 import { interactionRequest as interactions } from "@context/sdk/interactions";
+import { mailArchive, mailBringBack, mailLater } from "@context/sdk/operations";
 import type { MailApi } from "../data/types";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
 import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";
 import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
+import { NOT_ASIDE } from "../data/aside";
 import { NOT_BACK, NOT_LATER } from "../data/later";
 import { NOT_MUTED, NOT_UNMUTED } from "../data/quiet";
 import { NOT_UNREAD } from "../data/unread";
@@ -124,6 +126,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
+    },
+    aside: async (threads, until, shown) => {
+      const answer = await (until === "reply" ? mailArchive.call(ask, { threads, shown }) : until === null ? mailBringBack.call(ask, { threads }) : mailLater.call(ask, { threads, until, shown }));
+      const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
+      if (answer?.status === 200 && said?.ok === true) return null;
+      return typeof said?.problem === "string" && said.problem !== "" ? said.problem : NOT_ASIDE;
     },
     start: ({ chat, topic, text, key, asks }) => act(interactions.ask({ ...startOf(chat), topic, text, key, asks }), NOT_SENT, MAY_HAVE_SENT),
     group: async (chat, change) => {

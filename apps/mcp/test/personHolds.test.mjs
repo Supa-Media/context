@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { seedSeats } from "./orgSeats.mjs";
-import { aboutSaved } from "../src/workspaceStore/aboutSaved.js";
+import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
 import { assigneeAnswer } from "../src/workspaceStore/assigneeRoutes.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
@@ -36,7 +36,7 @@ function world() {
   const save = (assignee) => {
     w.props.assignee = assignee;
     w.at = w.clock;
-    aboutSaved(store, "notes/n1.md");
+    aboutSaved(store, { noteId: "n1", path: PATH });
   };
   save("worker");
   return Object.assign(w, { sql, save, tick: (ms) => (w.clock += ms), run: () => limits.run(), raised: () => limits.raisedNow()("n1", w.props.assignee) });

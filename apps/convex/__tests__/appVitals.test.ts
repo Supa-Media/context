@@ -74,3 +74,29 @@ describe("app vitals", () => {
     expect(body.vitals).toEqual([{ at: now - DAY, platform: "android", kind: "start", ms: 2400, session: S2 }]);
   });
 });
+
+test("the hourly report sweep keeps each cutoff and leaves manual vitals-only runs isolated", async () => {
+  const t = setupTest();
+  const now = Date.parse("2026-12-31T12:00:00Z");
+  for (const age of [91, 90, 31, 30]) {
+    const at = now - age * DAY;
+    await t.mutation(internal.functions.usagePeople.mark, { people: [{ person: S1, kind: "called" }], at });
+    await t.run(async ctx => {
+      await ctx.db.insert("appVitals", { at, platform: "web", kind: "session", session: S1 });
+      await ctx.db.insert("mcpToolFailures", { at, day: new Date(at).toISOString().slice(0, 10),
+        kind: "app", tool: "read", cause: "refused", why: "test" });
+    });
+  }
+  const ages = async () => t.run(async ctx => {
+    const result: number[][] = [];
+    for (const table of ["appVitals", "usagePeopleDaily", "mcpToolFailures"] as const) {
+      const rows = await ctx.db.query(table).take(5);
+      result.push(rows.map(row => (now - row.at) / DAY).sort((a, b) => a - b));
+    }
+    return result;
+  });
+  await t.mutation(internal.functions.appVitals.prune, { at: now });
+  expect(await ages()).toEqual([[30], [30, 31, 90, 91], [30, 31, 90, 91]]);
+  await t.mutation(internal.functions.appVitals.prune, { at: now, includeReports: true });
+  expect(await ages()).toEqual([[30], [30, 31, 90], [30, 31, 90]]);
+});

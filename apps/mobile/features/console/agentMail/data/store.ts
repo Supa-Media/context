@@ -6,8 +6,8 @@
  */
 
 import { leave, MAY_HAVE_HANDED, NOT_CLOSED, NOT_REOPENED, quieted, without, type Leaving } from "./closing";
-import { moveLater, turnIn, NOT_BACK, NOT_LATER } from "./later";
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
+import { Asides } from "./asides";
 import { inTurn, notTheirs, refusedOf } from "./inTurn";
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, Handed, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
@@ -47,8 +47,14 @@ export class MailStore {
   /** What the last close took out, and what an undo has put back while it is on its way. */
   private undoable: Taken = NONE;
   private returning: Taken = NONE;
-  /** Asks being put off or brought back, until a read has shown it. */
-  private readonly putting = new Map<string, number | null>();
+  /** Topics and asks being put aside, or brought back. */
+  readonly asides = new Asides({
+    api: () => this.api,
+    get: () => this.state,
+    set: (change) => this.set(change),
+    read: (chat) => Promise.all([this.backAgain(), ...(chat === null || this.state.threads[chat] === undefined ? [] : [this.readThreads(chat)])]),
+    recount: (chat, count) => this.recount(chat, count),
+  });
   /** The pins as the last read had them, and those pressed that no read has shown yet (`pins.ts`). */
   private saidPins: readonly ChatRow[] = [];
   private readonly pressed = new Map<string, ChatRow | null>();
@@ -368,18 +374,19 @@ export class MailStore {
     this.set({ asks: { ...this.state.asks, loading: true, failed: false } });
     try {
       let page = await this.api.asks(more ? had.next : null);
-      const due = page.escalationIn;
+      const back = page.backIn;
+      const due = Math.min(page.escalationIn ?? Infinity, back ?? Infinity);
       // Read again as far as it was read before, so rows somebody scrolled to or picked don't leave under them.
       const far = more || had.sections === null ? 0 : rowsOf(had.sections).length;
       while (page.next !== null && rowsOf(page).length < far && current()) page = joined(page, await this.api.asks(page.next));
       if (!current()) return;
-      if (!more) this.paced.deadline(due, () => this.readAsks());
+      if (!more) this.paced.deadline(due, async () => void (await (back === undefined ? this.readAsks() : this.dueAgain())));
       const old = this.state.asks.sections;
       const stay = staying(page, this.leaving);
       const put = (of: Section) => (more && old !== null ? join(old[of], stay[of], askKey) : stay[of]);
       this.set({
         people: this.meet(page.people),
-        asks: [...this.putting].reduce((asks, [ask, until]) => moveLater(asks, ask, until), putBack({ ...this.state.asks, sections: each(put), counts: stay.counts, next: page.next, loading: false }, this.returning)),
+        asks: this.asides.overAsks(putBack({ ...this.state.asks, sections: each(put), counts: stay.counts, next: page.next, loading: false }, this.returning)),
       });
       this.keep();
     } catch {
@@ -404,7 +411,7 @@ export class MailStore {
       const page = without(await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null })), this.shutting);
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
-      this.setThreads(chat, (had) => ({
+      this.setThreads(chat, (had) => this.asides.over(chat, {
         ...had,
         closedCount: page.closed_count,
         open: { ...had.open, rows: more ? join(had.open.rows ?? [], page.threads, threadKey) : page.threads, next: page.next, loading: false },
@@ -425,7 +432,7 @@ export class MailStore {
       const page = await this.api.threads(chat, { closed: true, next: more ? list!.next : null });
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
-      this.setThreads(chat, (had) => ({
+      this.setThreads(chat, (had) => this.asides.over(chat, {
         ...had,
         closed: { ...had.closed, rows: more ? join(had.closed.rows ?? [], page.threads, threadKey) : page.threads, next: page.next, loading: false },
       }));
@@ -666,29 +673,9 @@ export class MailStore {
     this.changed(rowsOf(back));
     return results;
   }
-  /** One of the reader's own put off until then, or with null brought back: moved as it is pressed, and put back, with why, where the server would not. */
-  async putOff(ask: string, until: number | null): Promise<string | null> {
-    const was = this.state.asks.sections?.later.find((row) => row.ask === ask)?.back_at ?? null;
-    this.putting.set(ask, until);
-    this.set({ asks: moveLater(this.state.asks, ask, until) });
-    this.turnOf(ask);
-    const problem = await this.api.later([ask], until).catch(() => (until === null ? NOT_BACK : NOT_LATER));
-    // Pressed again since: that press says how it ends.
-    if (this.putting.get(ask) !== until) return problem;
-    if (problem === null) await this.backAgain();
-    if (this.putting.get(ask) !== until) return problem;
-    this.putting.delete(ask);
-    if (problem !== null) this.set({ asks: moveLater(this.state.asks, ask, was === null ? null : Date.parse(was)) });
-    this.turnOf(ask);
-    return problem;
-  }
-  /** The time of one put off has come: the list and its chat's row are read again. */
-  readonly backAgain = () => Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
-  /** The chat of this ask says it is the reader's turn while any of its asks is. */
-  private turnOf(ask: string): void {
-    const turn = turnIn(this.state.asks, ask);
-    if (turn !== null) this.recount(turn.chat, (row) => ({ ...row, waiting_on_you: turn.mine }));
-  }
+  private readonly backAgain = () => Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
+  /** The time of one put off has come: the asks, its chat's row and its own are read again. */
+  readonly dueAgain = () => Promise.all([this.backAgain(), ...Object.entries(this.state.threads).flatMap(([chat, { open }]) => (open.rows?.some((each) => each.back_at !== undefined) ? [this.readThreads(chat)] : []))]);
   /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
   answerAsk(ask: string, text: string): Promise<AsksDone> {
     return this.goingFirst([ask], () => this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: MAY_HAVE_SENT })), NOT_SENT);

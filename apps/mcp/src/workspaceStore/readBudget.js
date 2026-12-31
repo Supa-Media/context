@@ -1,18 +1,13 @@
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 import { ReadLimit } from "./readLimit.js";
-const projectSize = value => new TextEncoder().encode(JSON.stringify(value)).length;
+const sizeOf = value => new TextEncoder().encode(JSON.stringify(value)).length;
 
-// All of these facts asks run synchronously on one object. A request may use
-// both the index and its fallback. They share one allocation, including work
-// for hidden rows. The rolling SQL meter separately charges completed work.
-const reads = new Set(["workspaceIndex", "projectIds", "projectIdFind", "projectList", "projectSheetsHeld", "projectIndexParity", "areaProjects"]);
-export function projectOperation(fields) {
-  if (fields.ask === "projectIdNext" || (fields.ask === "projectIds" && fields.lifecyclePass === true)) return { op: "maintenance", app: "projects", batch: fields.ask === "projectIds" };
-  if (reads.has(fields.ask) || (fields.ask === "props" && fields.projectList === true)) return { op: "indexes", app: fields.ask === "workspaceIndex" ? fields.app : "projects" };
-  return null;
-}
-
-export function projectWork(sql, objects) {
+/**
+ * What one ask may read (`facts.js`). A budgeted ask runs synchronously on one object, and may use both an index and its
+ * fallback, so they share one allowance, work for hidden rows included. The rolling SQL meter separately charges
+ * completed work.
+ */
+export function readBudget(sql, objects) {
   let active;
   function run(work) {
     if (active) return work();
@@ -21,10 +16,10 @@ export function projectWork(sql, objects) {
       const answer = work();
       let remaining = INDEX_BYTES;
       const { projects, props, notes, ...other } = answer;
-      remaining -= projectSize(other) + 16;
+      remaining -= sizeOf(other) + 16;
       if (remaining < 0) throw new ReadLimit();
       for (const row of projects ?? props ?? notes ?? []) {
-        if ((remaining -= projectSize(row) + 1) < 0) throw new ReadLimit();
+        if ((remaining -= sizeOf(row) + 1) < 0) throw new ReadLimit();
       }
       return answer;
     } catch (error) {
@@ -58,8 +53,9 @@ export function projectWork(sql, objects) {
     return active.links;
   }
 
-  function guard(api) {
-    for (const ask of [...reads, "props"]) {
+  /** `api` with each ask named in `asks` budgeted; `props` only where it reads for an app's list. */
+  function guard(api, asks) {
+    for (const ask of [...asks, "props"]) {
       const fn = api[ask];
       api[ask] = function (fields, ...rest) {
         if (ask === "props" && !fields?.projectList) return fn.call(this, fields, ...rest);
