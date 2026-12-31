@@ -614,3 +614,19 @@ holds one note: typing in another writes the waiting one at once.
 Only untitled Markdown notes are covered: a note is not renamed before its
 first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
 this.
+
+## A full browser drops saved copies, never unsent words (2026-12-31)
+
+Every note opened on the web leaves its live-sync record in `localStorage`, and
+nothing bounded them. Once the browser's five megabytes were full, a store
+opened as one that can't be written, so Record took typed notes only and a
+reload lost the meeting: its page said "That meeting is not on this device." A
+write that doesn't fit now drops copies the server can give again (cached notes
+and listings, and live-sync records with nothing pending and no recovery), the
+largest first, until it fits with a megabyte to spare, and is tried once more.
+Queued edits, drafts, meetings, the live-sync record of a note with either, and
+any record that can't be read are never dropped, whoever's they are. Where the
+write still doesn't fit, the copies are put back, and it fails and says so as
+before. In the desktop app nothing goes that its second copy also holds until
+the two have been compared. What it costs is a note read again from the server.
+`apps/mobile/__tests__/offlineMakeRoom.test.ts` fails without this.
