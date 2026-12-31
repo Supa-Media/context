@@ -73,7 +73,7 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
   if (object === null) throw new Error("take-away: object unreachable");
   if (step.scope === "workspace") {
     // A fold puts the account it moved into, a group change its members' new groups; with the workspace's name, as a first put needs.
-    if (step.puts !== undefined && step.puts.rows.length > 0 && failed(await object.members.put(step.puts.rows, { workspace: step.puts.workspace }))) throw new Error("take-away: member put refused");
+    if (step.puts !== undefined && failed(await object.members.put(step.puts.rows, { workspace: step.puts.workspace }))) throw new Error("take-away: member put refused");
     for (const userIds of chunks(step.userIds)) if (failed(await object.members.remove(userIds, at))) throw new Error("take-away: members refused");
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;

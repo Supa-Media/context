@@ -20,7 +20,8 @@ own object is signed in from the `reach` rows there, never from the control plan
 it: the owner's phone and AI apps were told "no reachable storage", and the Mac's own dial was refused. So `reach` and
 the workspace object's record of itself carry `hosting: "local"`, and each switch sends both again
 (`lib/accessHandOff/refreshCopies.ts`). A Mac that dials before its sign-in's rows have caught up is told to try again
-(503), because a refusal stops it until its app restarts. Held by `apps/mcp/test/usernameAliases.test.mjs`,
+(503), because after a refusal it rests five minutes. The workspace object is told without its members: writing
+those again from the control plane could bring back somebody it had just removed. Held by `apps/mcp/test/usernameAliases.test.mjs`,
 `apps/mcp/test/ownMac.test.mjs` and `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`.
 
 ## Who is let in

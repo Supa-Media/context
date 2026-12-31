@@ -148,6 +148,12 @@ test("a session from a person's own object says which workspace is on a Mac, and
   // A write that names no workspace writes what the object was last told.
   await studio.members.put([{ ...member, groups: ["crew"], at: 30 }]);
   assert.equal(await hostingIn(), "local");
+  // Told alone, with no members, it brings back nobody it had removed, and the next member write says so.
+  await studio.members.remove(["uBob"], 32);
+  await studio.members.put([], { workspace: { slug: "studio", kind: "shared", hosting: "local" } });
+  assert.equal((await studio.members.get("uBob")).member, null);
+  await studio.members.put([{ ...member, at: 35 }]);
+  assert.equal(await hostingIn(), "local");
   // Back in the cloud, nothing says so any more.
   await studio.members.put([{ ...member, at: 40 }], { workspace: { slug: "studio", kind: "shared" } });
   assert.equal(await hostingIn(), undefined);

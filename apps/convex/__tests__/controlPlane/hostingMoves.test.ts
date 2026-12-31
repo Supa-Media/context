@@ -76,15 +76,15 @@ test("every sign-in is told where it lives, on each switch: the people's own obj
     const row = (await reachOf(ctx, alice, 1)).rows.find((entry) => entry.workspaceId === workspaceId);
     for (const entry of reach) await ctx.db.delete(entry._id);
     if (job !== undefined) await ctx.db.delete(job._id);
-    return { sent: reach.length, object: step?.scope === "workspace" ? step.puts?.workspace : undefined, row: row?.hosting };
+    return { sent: reach.length, object: step?.scope === "workspace" ? step.puts : undefined, row: row?.hosting };
   });
   await told();
   await approve("mac");
   await toMac();
-  expect(await told()).toEqual({ sent: 1, object: { slug: "move-example", kind: "shared", hosting: "local" }, row: "local" });
+  expect(await told()).toEqual({ sent: 1, object: { rows: [], workspace: { slug: "move-example", kind: "shared", hosting: "local" } }, row: "local" });
   await approve("cloud");
   await toCloud();
-  expect(await told()).toEqual({ sent: 1, object: { slug: "move-example", kind: "shared" }, row: undefined });
+  expect(await told()).toEqual({ sent: 1, object: { rows: [], workspace: { slug: "move-example", kind: "shared" } }, row: undefined });
 });
 
 test("it comes back only from the Mac that holds it", async () => {

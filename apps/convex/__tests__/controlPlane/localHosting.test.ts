@@ -28,12 +28,16 @@ test("a display name with a tab produces usable Mac metadata on activation and r
 });
 
 test("one console approval pairs the existing workspace, never creating a cloud binding or exposing the device", async () => {
-  const { t, workspaceId, owner, approve, link, session } = await setup();
+  const { t, workspaceId, aliceWs, owner, approve, link, session } = await setup();
   const success = { ok: true, workspaceId, name: "Example", slug: "local-example" };
   await session(); // A warm grant cache must observe the hosting change.
   expect(await approve()).toEqual(success);
   expect(await link({ approval: "bb".repeat(32) })).toMatchObject({ ok: false });
+  // The people's own objects sign them in, and are told on the pairing itself.
+  await t.run((ctx) => ctx.db.insert("workspaceObjectHomes", { workspaceId: aliceWs, home: "bucket", since: 0, personAccess: "object" }));
   expect(await link()).toEqual(success);
+  const sent = await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect());
+  expect(sent.filter((entry) => entry.workspaceId === aliceWs && entry.tables.includes("reach"))).toHaveLength(1);
   expect(await approve()).toEqual(success);
   expect(await link()).toEqual(success);
   expect(await link({ serverId: serverId.replace(/^a/, "b") })).toMatchObject({ ok: false });
