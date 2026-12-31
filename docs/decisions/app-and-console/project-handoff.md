@@ -35,7 +35,7 @@ its next hourly look.
   its `ask:` line; for one with an assistant, the assistant sees it first. It comes back to the bot that passed it
   (`projectHolders.js` `passedBy`), which is woken, when the ask is settled, with the words they settled it with, or
   after a day with nothing saved, so that bot follows up. Only then does it go up the ladder.
-- **A project goes only to somebody with a mailbox** (`apps/mcp/src/projects/assigneeInbox.js`; Seyi, 2026-12-26: "we
+- **A project goes only to somebody with a mailbox** (`packages/projects/rules/inbox.js`; Seyi, 2026-12-26: "we
   have to make sure they can only choose assignees with a mailbox"). A bot had passed one back to a Claude project's
   thread, which no mail reaches. A save through a tool that gives a project to a name with no inbox is refused, with who
   to name instead. A bot with a card has one, and so has a person with an assistant: the project is an ask in that
