@@ -126,7 +126,6 @@ function heldStore(ledger, { withToken = true } = {}) {
     reportWebsiteChange: async () => {},
     reportRoutineChange: async () => {},
     reportContextMove: async () => {},
-    reportSearchTiming: async () => {},
     reportActivity: async () => {},
   };
   if (withToken) {

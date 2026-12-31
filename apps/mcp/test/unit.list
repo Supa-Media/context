@@ -488,7 +488,7 @@ test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs
-test/searchQuality.test.mjs
+test/searchTelemetry.test.mjs
 test/texJob.test.mjs
 test/texDevResponseCap.test.mjs
 test/agentBrowserLease.test.mjs
@@ -980,7 +980,6 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
-test/searchBatch.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/objectAsks.test.mjs
