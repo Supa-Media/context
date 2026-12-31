@@ -52,7 +52,7 @@ import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
 import { areaKey } from "../../../../../packages/shared/src/plainWords.cjs";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
+import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectFolders, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
 const MAX_ROOTS = 8;
@@ -85,15 +85,8 @@ function rootsOf(value) {
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, work, isHidden, tooMuch, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+export function projectIdAsks({ db, notes, notesUnder, parsed, stale, read, propertiesOf, work, isHidden, tooMuch, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
   const counters = db.counters();
-
-  // Discovery and its fallback run synchronously. Reuse the same live
-  // notes, including the facts that read(note) repaired in this request.
-  function liveNotes() {
-    work.scan();
-    return notes();
-  }
 
   /** Every project's id-holding note: `[{path, id}]`, unfiltered. */
   function projects(byPath, roots, dryRun) {
@@ -122,7 +115,9 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
    * Every live note whose front matter holds an id: `[{path, id, updatedAt}]`, unfiltered, wherever it sits. Notes whose text
    * changed are repaired first. On exhaustion keep progress and refuse the whole answer, including the ID floor.
    */
-  function idHolders(byPath = liveNotes(), withKeys = false) {
+  function idHolders(withKeys = false) {
+    work.scan();
+    const byPath = notes();
     for (const note of byPath.values()) {
       if (!stale(note)) continue;
       read(note);
@@ -248,7 +243,7 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
     const only = wanted === false && Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, IDS_ASKED) : null;
     const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
     const mode = index === null ? "off" : projectIndexMode(switched);
-    if (mode === "off") return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)) };
+    if (mode === "off") return { served: true, numbered: numbered(), projects: listed(idHolders(withKeys)) };
     if (mode === "serve") {
       const indexed = index.holders(only, withKeys);
       if (indexed !== null && wanted === false) return { served: true, numbered: numbered(), projects: listed(indexed), index: { answered: "index" } };
@@ -256,9 +251,9 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
         const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
         return { served: true, numbered: numbered(), projects, index: { ...projectHealth(index), lifecycles, answered: "index" } };
       }
-      return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)), index: { ...projectHealth(index), answered: "fallback" } };
+      return { served: true, numbered: numbered(), projects: listed(idHolders(withKeys)), index: { ...projectHealth(index), answered: "fallback" } };
     }
-    const projects = listed(idHolders(undefined, withKeys));
+    const projects = listed(idHolders(withKeys));
     const indexed = index.holders();
     if (indexed !== null) {
       const shadow = listed(indexed);
@@ -345,8 +340,9 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
     projectIds({ roots, label, purpose }, sees) {
       const listed = [];
       const dryRun = purpose === "preview";
-      const byPath = liveNotes();
-      const found = projects(byPath, rootsOf(roots), dryRun);
+      // The projects folders alone: a workspace can hold far more notes than one ask reads, few of them projects.
+      const asked = rootsOf(roots);
+      const found = projects(notesUnder(projectFolders(asked)), asked, dryRun);
       // Judged over every project, whoever asks: the time alone is kept, and `projectList` says it.
       if (!dryRun && purpose !== "list" && found.every(({ id }) => id !== null)) {
         db.mark(NUMBERED_KEY, now());
@@ -369,7 +365,7 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
       if (dryRun || (purpose === "backfill" && settled)) return result;
       // Count hidden IDs and IDs outside the project folders too. Never send their paths.
       const ours = twice ? own : isOwn(ownLabels(label));
-      const holders = (index?.holders() ?? idHolders(byPath)).filter(({ id }) => ours(id));
+      const holders = (index?.holders() ?? idHolders()).filter(({ id }) => ours(id));
       const top = holders.reduce((high, { id }) => Math.max(high, projectIdNumber(id) ?? 0), 0);
       return { ...result, repeats: repeatsOf(holders, sees), last: last(), top };
     },

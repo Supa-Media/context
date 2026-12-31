@@ -44,6 +44,7 @@ import { appFacts } from "../apps/bindings/facts.js";
 import { appDb } from "../apps/objectDb.js";
 import { notePropertiesOf } from "./noteProperties.js";
 import { readBudget, sizeOf } from "./readBudget.js";
+import { folderRanges } from "./folderRanges.js";
 import { ReadLimit } from "./readLimit.js";
 import { underHiddenRoot } from "./treeOps.js";
 import { positionNumberAsks } from "./positionNumbers.js";
@@ -153,6 +154,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     const byPath = new Map();
     for (const note of found) byPath.set(note.path, note);
     return byPath;
+  }
+
+  /** The live notes under these folders, or every one where a folder's name can't be looked up; counted against the ask's allowance. */
+  function notesUnder(folders) {
+    const under = folderRanges(folders);
+    work.scan(under);
+    if (under !== null) return notes(under.where, ...under.binds);
+    // note-walk-ok: A folder whose name SQLite can't fold has no index to be found by; `work.scan` refuses it past the ask's allowance.
+    return notes();
   }
 
   const local = (note) => typeof note.key === "string" && isWorkspaceObjectKey(note.key) && typeof note.etag === "string";
@@ -310,7 +320,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, tooMuch: (code) => new ReadLimit(code) });
+  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
   const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
