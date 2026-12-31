@@ -102,7 +102,7 @@ function mount() {
     const [note, setNote] = useState<string | null>(null);
     useNoteAddress(browser, { contextId: "w1", note }, "w1", (next) => {
       written.push(next);
-      setTimeout(() => act(() => setNote(next)), 0);
+      setTimeout(() => act(() => setNote(next)), addressTakes);
     });
     tabs = useTabs(browser, "w1", phone);
     return null;
@@ -113,6 +113,9 @@ function mount() {
     container.remove();
   };
 }
+
+/** How long the address bar takes to say what it was told. */
+let addressTakes = 0;
 
 async function settle() {
   await act(async () => {
@@ -131,6 +134,7 @@ const named = (name: string) => calls.filter((call) => call.name === fn(name)).m
 beforeEach(() => {
   calls.length = 0;
   written = [];
+  addressTakes = 0;
   phone = false;
   topGone = false;
   texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n", [TOP]: "Ideas.\n" };
@@ -325,6 +329,22 @@ describe("deleting the open note", () => {
     await settle();
     expect(browser.editor.path).toBeNull();
     expect(projects).not.toContain(NOTE);
+  });
+
+  test("refused before the address has said nothing is open, the note still comes back and stays", async () => {
+    await openNote();
+    actions[fn("trashEntry")] = async () => {
+      throw new Error("nope");
+    };
+    addressTakes = 40;
+    written = [];
+    act(() => browser.destroy(NOTE));
+    await until(() => browser.editor.path === NOTE);
+    expect(written).toEqual([null]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(browser.editor.path).toBe(NOTE);
+    expect(written).toEqual([null, NOTE]);
   });
 
   test("refused after Undo was pressed, it is simply back", async () => {
