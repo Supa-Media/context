@@ -10,3 +10,8 @@ export { MEETING_WRITE_SENTENCES } from "./sentences";
 export { hasNothingCaptured, isLive } from "./state";
 export { wouldBeLost, unsavedMeetings, type StoredMeetings } from "./unsaved";
 export { meetingsWaiting, type MeetingsWaiting } from "./waiting";
+export { MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type LeavingWords, type MeetingsGateway } from "./port";
+export { transcriptionFor, seedSession, seedProjection, can, applyMeetingEvent, projectLog, elapsedMs, acceptsTranscript, normalizeMeetingTitle, UNTITLED_MEETING, type MeetingProjection, type SeedInput } from "./projection";
+export { liveReceipt, receiptHolds, leftOut, liveBatch } from "./liveReceipt";
+export { EMPTY_MEETING_REPORT, drainMeetings, writerFor, type DrainDeps, type MeetingDrainReport } from "./sync";
+export { createNoteSplicer, assertOwnTranscript } from "./noteSplice";
