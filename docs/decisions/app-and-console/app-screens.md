@@ -13,8 +13,9 @@ look like the console.
   around it. A host that supplies nothing fails with a sentence.
 - **A control goes in only when it fits a second app.** On this date the Areas
   and Meetings screens were typechecked against the contract, and what both
-  asked for was added. Dialogs, switches and notices are left for the first app
-  that moves and needs them.
+  asked for was added. Dialogs, switches, notices and table rows came with
+  Meetings, the first app that needed them (SUPA-543, 2026-12-31); a control
+  only Meetings would use stays in its package.
 - **Nothing in the controls' contract names an app's fields, statuses or words.**
 
 Copying the design system into the SDK was the other choice. It would have moved
