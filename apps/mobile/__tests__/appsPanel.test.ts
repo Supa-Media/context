@@ -10,7 +10,7 @@
  *  4. What an app that is off still has on this device is named under it, and deleting it asks first.
  *  5. An app that stops routines says how many before it can be turned off.
  */
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppsPanel, AppsWaitingOverride } from "../features/console/settings/panels/AppsPanel";
@@ -271,7 +271,7 @@ describe("an app whose routines stop with it", () => {
     const { sent, asked, at, press } = asking(() => new Promise((done) => (answer = done)));
     expect(asked).toEqual([]);
     await press("app-switch-context-app-areas");
-    expect(asked).toEqual(["areas"]);
+    expect(asked).toEqual(["context-app-areas"]);
     expect(at("app-stops-context-app-areas")!.textContent).toBe("Counting its routines…");
     await press(YES);
     expect(sent).toEqual([]);
@@ -287,6 +287,18 @@ describe("an app whose routines stop with it", () => {
     expect(at("app-stops-context-app-areas")!.textContent).toBe(stopsWords(null));
     await press(YES);
     expect(sent).toEqual([["context-app-areas", false]]);
+  });
+
+  test("a count that never comes keeps nobody waiting", async () => {
+    jest.useFakeTimers();
+    try {
+      const { at, press } = asking(() => new Promise(() => {}));
+      await press("app-switch-context-app-areas");
+      await act(async () => jest.advanceTimersByTime(8_000));
+      expect(at("app-stops-context-app-areas")!.textContent).toBe(stopsWords(null));
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("asked again, it is counted again", async () => {
@@ -309,7 +321,7 @@ describe("an app whose routines stop with it", () => {
   });
 
   test("only a whole number in the gateway's answer counts", () => {
-    expect(stopsIn({ served: true, stops: { areas: 2 } }, "areas")).toBe(2);
-    for (const body of [null, { served: false }, { stops: null }, { stops: {} }, { stops: { areas: "2" } }, { stops: { areas: -1 } }, { stops: { areas: 1.5 } }]) expect(stopsIn(body, "areas")).toBeNull();
+    expect(stopsIn({ known: true, routines: 2 })).toBe(2);
+    for (const body of [null, "2", { known: false }, { routines: 2 }, { known: true }, { known: true, routines: "2" }, { known: true, routines: -1 }, { known: true, routines: 1.5 }]) expect(stopsIn(body)).toBeNull();
   });
 });

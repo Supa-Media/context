@@ -131,7 +131,8 @@ page says how many first.*
   due in between is never sent (`workspaceStore/routineClock.js`). A position's
   own routines are Organization's and carry on. Run now sends nothing either.
 - **The question says how many before it can be answered.** The page asks
-  `POST /files/area-routines` with `stops: true`, and Turn off waits for the
+  Areas' own read, `areas.stopping` (`packages/areas/stopping.js`), which an
+  agent gets from `orient { about: "health" }`, and Turn off waits for the
   number for eight seconds at most. A number that can't be had is said, and
   never keeps the app on (`plugins/routineStops.ts`).
 - **Off is the build without Areas, for one workspace.** The folder is ordinary

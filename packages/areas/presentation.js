@@ -4,7 +4,8 @@ export const areasPresentation = {
   name: "Areas",
   version: "0.1.0",
   // `manage area` is Context's own tool, which also sets up bots, so it stays when Areas is off (`apps/mcp/src/apps/parts.js`).
-  actions: [],
+  // The Apps page asks the one read it has before the switch goes off.
+  actions: [{ id: "stopping", permission: "notes.read", agent: { tool: "orient", args: { about: "health" } } }],
   // No `startsOff` yet: every workspace keeps Areas until the ones that use it have that recorded.
   ui: {
     description: "Owners, goals, metrics and routines",

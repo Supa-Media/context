@@ -7,6 +7,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { areasApp } from "../../../packages/areas/manifest.js";
+import { runAppRead } from "../src/apps/run.js";
+import { appRead } from "../src/apps/tools.js";
+import { APP_ACTION_PATH } from "../src/http/appActionRoute.js";
 import { CONTEXT_PLUGINS } from "../src/plugins/catalog.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { inSwitched } from "./projectsSwitchedWorld.mjs";
@@ -14,6 +18,7 @@ import { inSwitched } from "./projectsSwitchedWorld.mjs";
 const APP = "context-app-areas";
 const ABOUT = "areas/finance/about.md";
 const ROUTINE = "areas/finance/routines/daily/close.md";
+const ASK = { workspaceId: "pAlice", app: "areas", action: "stopping", args: {} };
 const NOTES = {
   [ABOUT]: "---\nowner: Ledger\n---\n# Finance\n",
   [ROUTINE]: "---\nat: 9:00 am\n---\nClose the books.\n",
@@ -62,3 +67,24 @@ test("turned off, nobody holds an area and none can be set; on again, everything
     assert.equal((await area()).text, before);
     assert.deepEqual(await words(), written);
   }, { undecided: true }));
+
+test("the Apps page and orient's health say how many routines stop, until Areas is off", () =>
+  inSwitched(NOTES, async (w) => {
+    const screen = async () => {
+      const response = await w.post(APP_ACTION_PATH, ASK, w.token);
+      return [response.status, await response.json()];
+    };
+    const { tool, args } = areasApp.actions.find(({ id }) => id === "stopping").agent;
+    const health = async () => (await w.tool(tool, args)).text;
+    w.store.areaRoutines.run();
+    assert.deepEqual(await screen(), [200, { known: true, routines: 1 }]);
+    assert.match(await health(), /1 routine runs for areas here\. Turning Areas off stops it\./);
+    await w.turn(false, APP);
+    assert.deepEqual(await screen(), [403, { error: "app_off" }]);
+  }));
+
+test("a count the object can't give is unknown, never none", async () => {
+  const count = (answer) => runAppRead(appRead("areas", "stopping"), { store: { objectBots: { state: async () => answer } }, args: {} });
+  assert.deepEqual(await count({ stops: {} }), { known: true, routines: 0 });
+  for (const answer of [null, { routines: [] }]) assert.deepEqual(await count(answer), { known: false });
+});

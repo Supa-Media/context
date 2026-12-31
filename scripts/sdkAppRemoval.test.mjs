@@ -215,7 +215,7 @@ const registration = (file, app) => file?.startsWith(BINDINGS + "/") === true &&
 test("taking one app out of the gateway leaves the others registered", () => {
   const files = [...sources.keys()].filter(file => file.startsWith(BINDINGS + "/"));
   const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
-  assert.deepEqual(of("areas"), ["catalog", "parts", "routines"]);
+  assert.deepEqual(of("areas"), ["actions", "catalog", "notes", "parts", "routines"]);
   assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
   assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
 });

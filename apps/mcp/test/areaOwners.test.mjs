@@ -50,6 +50,8 @@ test("every answer about an area is handed Organization's part", () => {
 
 test("only the app bindings reach into Areas", () => {
   assert.deepEqual(crossings(files.filter((name) => !name.startsWith("areas/")), (name) => name.startsWith("areas/")).sort(), [
+    "apps/bindings/actions.js takes areas/stopping.js",
+    "apps/bindings/notes.js takes areas/stopping.js",
     "apps/bindings/parts.js takes areas/parts.js",
     "apps/bindings/routines.js takes areas/routineSource.js",
   ]);

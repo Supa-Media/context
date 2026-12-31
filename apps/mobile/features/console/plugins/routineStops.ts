@@ -1,44 +1,41 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { readApp } from "@context/sdk/operations";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { cloudContext } from "../cloudId";
 import { useOptionalConsoleData } from "../ConsoleDataContext";
-import { postDataSync } from "../files/data/dataSync";
-import { areaRoutinesUrl } from "../files/folderPage/useAreaRoutineState";
+import { appReadOrigin, appReadSend, type AppReadSend } from "../files/folderPage/appHost/appReadSend";
 import { MCP_ENDPOINT } from "../placeholderData";
 
-/** Asks how many routines stop with one app, by its short id. Null when it can't be counted. */
-type AskStops = (app: string) => Promise<number | null>;
+/** Asks how many routines stop with one app, by the id its switch goes by. Null when it can't be counted. */
+type AskStops = (id: string) => Promise<number | null>;
 export type RoutineStops = number | "counting" | null;
 
-/** The apps whose routines stop with them, by the id their switch goes by, so the page asks for no others. */
-const WITH_ROUTINES: ReadonlySet<string> = new Set(["context-app-areas"]);
-export const hasRoutines = (id: string) => WITH_ROUTINES.has(id);
+/** The apps whose routines stop with them, by the id their switch goes by, each with its own read. The page asks for no others. */
+const READS: Readonly<Record<string, (send: AppReadSend) => Promise<unknown>>> = {
+  "context-app-areas": (send) => readApp.call(send, { app: "areas", action: "stopping" }),
+};
+export const hasRoutines = (id: string) => Object.hasOwn(READS, id);
 
-const TIMEOUT_MS = 8_000;
+/** A page about to change something waits no longer than this for a number. */
+const WAIT_MS = 8_000;
 
-/** The number for `app` in the gateway's answer (`apps/mcp/src/http/areaRoutinesRoute.js` `stops`), or null. */
-export function stopsIn(body: unknown, app: string): number | null {
-  const stops = (body as { stops?: Record<string, unknown> } | null)?.stops;
-  const count = typeof stops === "object" && stops !== null && Object.hasOwn(stops, app) ? stops[app] : null;
-  return typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
+/** The number in the read's answer (`packages/areas/stopping.js`), or null. */
+export function stopsIn(body: unknown): number | null {
+  const { known, routines } = (body ?? {}) as { known?: unknown; routines?: unknown };
+  return known === true && typeof routines === "number" && Number.isInteger(routines) && routines >= 0 ? routines : null;
 }
 
 function useAskGateway(): AskStops {
   const data = useOptionalConsoleData();
   const mint = useConsoleGrant();
   const here = data === null || data.demo ? null : cloudContext(data);
-  const url = here === null ? null : areaRoutinesUrl(MCP_ENDPOINT, here.slug);
-  return async (app) => {
-    if (here === null || url === null) return null;
+  const origin = here === null ? null : appReadOrigin(MCP_ENDPOINT, here.slug);
+  return async (id) => {
+    if (here === null || origin === null || !hasRoutines(id)) return null;
     const workspaceId = here.id;
-    const answer = await postDataSync({
-      url,
-      token: async (refresh) => (await mint({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
-      payload: { workspaceId, stops: true },
-      timeoutMs: TIMEOUT_MS,
-    });
-    return answer?.status === 200 ? stopsIn(answer.body, app) : null;
+    const send = appReadSend({ origin, workspaceId, token: async (refresh) => (await mint({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken });
+    return stopsIn(await READS[id]!(send));
   };
 }
 
@@ -51,8 +48,16 @@ export function useRoutineStops(id: string): RoutineStops {
   const [stops, setStops] = useState<RoutineStops>("counting");
   useEffect(() => {
     let live = true;
-    void ask(id.replace(/^context-app-/, "")).catch(() => null).then((count) => live && setStops(count));
-    return () => void (live = false);
+    const say = (count: number | null) => {
+      if (live) setStops(count);
+      live = false;
+    };
+    const timer = setTimeout(() => say(null), WAIT_MS);
+    void ask(id).then(say, () => say(null));
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: a number that moved while it is read helps nobody
   }, []);
   return stops;
