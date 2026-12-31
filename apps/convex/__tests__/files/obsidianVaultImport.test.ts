@@ -375,5 +375,24 @@ describe("Obsidian vault import", { timeout: 60_000 }, () => {
     expect(database).not.toContain("137,80,78,71");
   });
 
+  // `initialCapabilities()` starts every binding at `conditionalWrite: false`, so an import must read first there:
+  // trusting a precondition the backend ignores would overwrite the customer's own note.
+  test.each([
+    ["is create-only, so it cannot overwrite a file that already exists", {}],
+    ["does not lose an existing file on a backend whose conditional writes were never proven", { conditionalWrite: false, ignoreIfMatch: true }],
+  ])("%s", async (_name, backend) => {
+    const f = await fixture(backend);
+    const owner = asUser(f.t, f.owner);
+    const bytes = new TextEncoder().encode("# Replacement\n");
+    const job = await owner.mutation(api.functions.files.startVaultImport, {
+      workspaceId: f.workspaceId, strategy: "merge", sourceFingerprint: "vault-create-only",
+      totalFiles: 1, totalBytes: bytes.byteLength, totalBatches: 1,
+    });
+    const result = await owner.action(api.functions.files.importVaultJobBatch, {
+      workspaceId: f.workspaceId, jobId: job.jobId, sourceFingerprint: "vault-create-only", batchIndex: 0,
+      files: [{ path: "index.md", bytes: bytes.buffer, contentType: "text/markdown; charset=utf-8" }],
+    });
+    expect(result).toMatchObject({ createdFiles: 0, skippedFiles: 1 });
+    expect(await bodyAtPath(f, "index.md")).toBe("# Context\n");
+  });
 });
-

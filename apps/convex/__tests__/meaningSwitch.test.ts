@@ -132,7 +132,18 @@ describe("the owner's switch", () => {
 });
 
 describe("what storage and deletion leave behind", () => {
-  test("a storage disconnect releases the index ", async () => {
+  test("deleting a workspace releases its index", async () => {
+    const t = deployment();
+    const owner = await createUser(t, "teardown@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "teardown", { kind: "shared" });
+    await seedRow(t, workspaceId, { status: "ready" });
+    await asUser(t, owner).mutation(api.functions.account.deleteWorkspace, { workspaceId, confirmSlug: "teardown" });
+    expect(await row(t, workspaceId)).toMatchObject({ status: "releasing", enabled: false });
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.some((job) => job.name.includes("releaseMeaningIndex"))).toBe(true);
+  });
+
+  test("a storage disconnect releases the index", async () => {
     const t = deployment();
     const { workspaceId } = await workspace(t, "unplugged");
     await seedRow(t, workspaceId, { status: "ready" });

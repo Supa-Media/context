@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import {
   asUser,
@@ -61,6 +61,19 @@ describe("who may answer a callback", () => {
       code: "code-1",
     });
     expect(consumed).toBe(null);
+  });
+
+  /** Sabotage: drop `requireGoogleProductsEnabled` from `consumeGoogleAttemptAndExchange`. */
+  test("a product switched off after the attempt began is refused at the callback", async () => {
+    const { t, owner, workspaceId } = await personalScenario();
+    const state = await parkedAttempt(t, workspaceId, owner, { products: ["calendar"] });
+    vi.stubEnv("CALENDAR_CONNECT_ENABLED", "false");
+    const consume = t.mutation(internal.functions.googleConnect.consumeGoogleAttemptAndExchange, {
+      hashedState: await hashToken(state),
+      hashedCompletion: await hashToken(COMPLETION),
+      code: "code-1",
+    });
+    await expect(consume).rejects.toThrow("Connecting Calendar is not enabled");
   });
 
   test("never-issued, spent and expired are one answer", async () => {

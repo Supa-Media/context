@@ -50,7 +50,7 @@ import {
   sweepStalledBackfillsHandler,
 } from "./lib/fastSearchFns/internal";
 import { stateValidator } from "./lib/fastSearchFns/validators";
-export type { FastSearchStatus, SearchableContext } from "./lib/fastSearchFns/validators";
+export type { FastSearchStatus } from "./lib/fastSearchFns/validators";
 
 /**
  * What the settings screen draws.
@@ -177,10 +177,6 @@ export const disable = mutation({
   returns: v.object({ state: stateValidator }),
   handler: (ctx, args) => disableHandler(ctx, args),
 });
-
-/* -------------------------------------------------------------------------- */
-/*                     which contexts a blended search may ask                */
-/* -------------------------------------------------------------------------- */
 
 // -- internals ------------------------------------------------------------
 

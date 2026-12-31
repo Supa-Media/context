@@ -89,6 +89,28 @@ describe("nodes: a folder's listing stays in the folder", () => {
 });
 
 describe("nodes: tenant isolation", () => {
+  test("one workspace's rows, privacy and served marker are never another's", async () => {
+    const t = convexTest(schema, modules);
+    const alpha = await workspace(t, "iso-a");
+    const beta = await workspace(t, "iso-b");
+
+    await seedTreeRows(t, beta, [{ path: "secret/beta.md", etag: "b" }]);
+    await translateMirror(t, beta, { invalid: false, folders: [{ prefix: "secret/", visibility: "private" }], notes: [] });
+
+    const listed = await t.query(internal.functions.nodes.listLive, { workspaceId: alpha, limit: 100 });
+    expect(listed.rows).toEqual([]);
+    expect(await t.query(internal.functions.nodes.served, { workspaceId: alpha })).toBeNull();
+
+    // And the other way round: beta sees its own rows, and only them.
+    expect(rowsOf(await t.query(internal.functions.nodes.listLive, { workspaceId: beta, limit: 100 }))).toEqual([
+      "secret/beta.md",
+    ]);
+    // Rules are the rows now: beta's version is the one its own `secret/` row makes, and alpha's is not it.
+    const betaVersion = await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: beta });
+    expect(betaVersion).toMatch(/^rows:/);
+    expect(betaVersion).not.toBe(await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: alpha }));
+  });
+
   test("patch and remove refuse a row that belongs to another workspace", async () => {
     const t = convexTest(schema, modules);
     const alpha = await workspace(t, "cross-a");
