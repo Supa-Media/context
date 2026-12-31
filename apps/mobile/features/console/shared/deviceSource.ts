@@ -163,15 +163,17 @@ function deviceRequest(origin: URL, workspaceId: string, route: "list" | "read" 
   });
 }
 
-export async function approveHost(endpoint: string, workspaceId: string, approval: string, access: string) {
+export async function approveHost(endpoint: string, workspaceId: string, approval: string, access: string, move?: "mac" | "cloud") {
   const url = new URL(endpoint);
   if (url.protocol !== "https:" || !id(workspaceId)) throw new Error("Invalid workspace");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const reply = await deviceRequest(url, workspaceId, "approve", access, { approval }, controller.signal, globalThis.fetch);
+    const reply = await deviceRequest(url, workspaceId, "approve", access, move ? { approval, move } : { approval }, controller.signal, globalThis.fetch);
     if (reply.status === 409 || reply.status === 403) {
-      throw Object.assign(new Error("Hosting unavailable"), { hostingStatus: reply.status });
+      const said: unknown = move ? await reply.json().catch(() => null) : null;
+      const refusal = record(said) && typeof said.message === "string" ? { refusal: said.message } : {};
+      throw Object.assign(new Error("Hosting unavailable"), { hostingStatus: reply.status, ...refusal });
     }
     if (!reply.ok || (await reply.json()).workspaceId !== workspaceId) throw new Error("Hosting unavailable");
   } finally {

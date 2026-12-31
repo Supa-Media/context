@@ -46,6 +46,7 @@ const SHELL_CHANNELS = {
   openLocalWorkspaces: "context:open-local-workspaces",
   hostLocalWorkspace: "context:host-local-workspace",
   localNotes: "context:local-notes",
+  moveWorkspace: "context:move-workspace",
 } as const;
 
 function install(): void {
@@ -126,6 +127,10 @@ function install(): void {
               deviceSharing: true,
               localNotes: (workspaceId: string, command: Record<string, unknown>) =>
                 ask(SHELL_CHANNELS.localNotes, { workspaceId, command }),
+              moveWorkspace: (workspaceId: string, request: { action: string; to?: string; approval?: string }) => {
+                const { action, to, approval } = request;
+                return ask(SHELL_CHANNELS.moveWorkspace, { workspaceId, action, ...(to ? { to } : {}), ...(approval ? { approval } : {}) });
+              },
               hostLocalWorkspace: async (workspaceId: string, approval: string) => {
                 await ask(SHELL_CHANNELS.hostLocalWorkspace, { workspaceId, approval });
               },

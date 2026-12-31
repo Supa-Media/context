@@ -1,0 +1,76 @@
+# Storage and credentials: moving a workspace between Context Cloud and a Mac
+
+### A workspace moves by copying, comparing and one switch; nothing is deleted
+
+*Asked for by Dev2, 2026-12-31 (SUPA-544).* Until now a Mac could only host a workspace that was made empty for it.
+An owner can now move a shared workspace from Context Cloud to their own Mac, and back.
+
+**The switch is one field.** `workspaces.localServerHash` says which Mac holds the live notes. While it is set the
+control plane gives out no storage binding (`getBindingRow`), so the cloud copy is a backup nobody opens. Moving back
+clears it. Both directions need the primary owner's approval, given in the console, good for five minutes, for one
+direction and one use (`functions/lib/workspaces/hostingMoves.ts`). Only the Mac app's own client can spend it.
+
+**The Mac does the copying**, a bounded step a call, under its own grant
+(`apps/desktop-tauri/crates/device-link/src/moves.rs`). Nothing runs between two calls. The page passes a direction and
+the approval, and never sees a note, a path on disk or the server's id.
+
+To the Mac:
+
+1. List the cloud's folders and notes, and read each text into a copy that nothing lists or opens (`moving`).
+2. List again. What was edited, moved, added or deleted during the copy is copied again.
+3. With the approval: hold the cloud still for writers (a 90-second lease the Mac renews), list and read what changed
+   once more, and compare. The comparison is one digest over every id, path, text hash and whether the team reads it,
+   computed from what is really stored on each side.
+4. The workspace object compares that digest with its own and closes. Only then is the control plane asked to switch.
+5. The copy becomes the workspace on the Mac in one rename.
+
+Back to the cloud, the Mac lists what the cloud has, sends what differs, and repeats until there is nothing left to
+send. With the approval it stops changes on the Mac, sends the last ones, and the switch happens only if both digests
+match. The Mac's copy is then renamed to `backup-<n>` and is not listed.
+
+**A failure leaves it where it was.** Before the switch the original is untouched and usable. The unfinished copy is
+kept so that a retry copies only what is missing; Cancel removes it.
+
+**A lost answer is asked again.** Each side writes down that it asked before it asks. Until the answer is heard, neither
+side takes a change: one that landed on the losing side would be lost. The Mac asks again when the owner opens the
+workspace, and the control plane gives the same Mac the same answer. The hold in the cloud ends with an answer, never
+with the clock once the control plane has been asked (`src/workspaceStore/hostingMark.js`).
+
+### What happens to everything that is not a note's text
+
+| What | To the Mac | Back to the cloud |
+| --- | --- | --- |
+| Folders and names | Kept, with their ids | A rename or move on the Mac is made there as one |
+| History | Stays in the cloud copy | Carries on: a changed note is saved as a new version. Versions made on the Mac stay on the Mac |
+| Members, groups, shares, links | Stay in the cloud, and open nothing meanwhile | In force again. Somebody removed meanwhile stays removed |
+| A note the team cannot read | Private on the Mac | Its own rules again. One made private on the Mac, or put in a private folder there, is closed before anyone can open it |
+| A note deleted on the Mac | | Goes to the workspace's trash |
+| A note the Mac never had | | Left alone |
+| Pictures, PDFs, sheets, other files | The move does not start | |
+
+Who can read a note never grows in either direction. The alternative for files, leaving them behind with a warning, was
+turned down: notes would point at pictures that are not there.
+
+**What does not move**, each said in the review in words: a personal workspace; one with files, a published website or
+notes locked with a key; notes the owner cannot open; names the Mac's engine cannot keep; a workspace not yet on its
+workspace object.
+
+### Limits
+
+- A workspace that was made on a Mac and never lived in Context Cloud has no storage there to move into, so it cannot
+  move yet.
+- Each return leaves one full backup on the Mac's disk.
+- If a return stops halfway, the cloud's backup is partly newer than it was. Nobody opens it, and the next try finishes
+  it.
+- If the Mac is lost, its owner cannot yet choose to go back to the cloud's backup.
+- The workspace's managed bucket catches up after a return through the usual repair.
+
+### The tests that fail if this is reversed
+
+- `crates/device-link/src/moves/tests.rs` fails every call of a move in turn, both before it lands and after, with and
+  without the app quitting, and checks one whole workspace each time. It also edits the cloud at every point of a copy.
+- `tests/real.rs`, ignored by default, runs the Mac's code against the gateway's own route and workspace object:
+  `cargo test -p context-device-link real -- --ignored`.
+- `engine/src/moves.rs` and `apps/mcp/test/hostingMove.test.mjs` hold the same digest, to the letter.
+- `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`: another owner, member, client or Mac, a spent or
+  other-way approval, and a blocked workspace all switch nothing.

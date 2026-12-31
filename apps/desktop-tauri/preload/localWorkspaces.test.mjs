@@ -75,3 +75,17 @@ test("local notes send only the workspace id and the command, on the Mac alone",
   assert.equal(install({ localWorkspaces: false }).desktop.localNotes, undefined);
   assert.equal(install({ origin: "https://example.org" }).desktop, undefined);
 });
+
+test("a move sends only the workspace id, the step and the approval, on the Mac alone", async () => {
+  const { desktop, calls } = install();
+  calls.length = 0;
+  const approval = "ad".repeat(32);
+  assert.equal(await desktop.moveWorkspace("ws_alpha", { action: "step", to: "mac", approval, serverId: "ignored" }), "ignored");
+  await desktop.moveWorkspace("ws_alpha", { action: "cancel" });
+  assert.deepEqual(calls.map(([, { channel, payload }]) => [channel, payload]), [
+    ["context:move-workspace", { workspaceId: "ws_alpha", action: "step", to: "mac", approval }],
+    ["context:move-workspace", { workspaceId: "ws_alpha", action: "cancel" }],
+  ]);
+  assert.equal(install({ platform: "linux" }).desktop.moveWorkspace, undefined);
+  assert.equal(install({ localWorkspaces: false }).desktop.moveWorkspace, undefined);
+});

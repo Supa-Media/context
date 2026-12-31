@@ -1,7 +1,7 @@
 //! Mac-only, separate from the cloud window and its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell};
 use context_connection::TokenSource;
-use context_device_link::{Selection, Shares};
+use context_device_link::{Moves, Selection, Shares};
 use context_engine::device::Device;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -48,6 +48,7 @@ pub fn install(shell: &Shell) -> tauri::Result<()> {
         .app
         .manage(WindowAccount(Mutex::new(shell.connection.owner())));
     shell.app.manage(Shares::default());
+    shell.app.manage(Moves::default());
     shell.app.manage(Mutex::new(Device::new(
         shell.data_dir.join("device-workspaces"),
     )));
@@ -83,6 +84,28 @@ pub async fn notes(shell: &Arc<Shell>, payload: Value) -> Value {
     tauri::async_runtime::spawn_blocking(move || {
         let device = shell.app.state::<Mutex<Device>>();
         context_device_link::local_notes(shell.connection.as_ref(), device.inner(), payload)
+    })
+    .await
+    .unwrap_or_else(|_| json!({"ok":false,"status":503}))
+}
+
+/// One step of a move between Context Cloud and this Mac (`context_device_link::Moves`). Off the main thread: a step
+/// reads and hashes notes between its calls.
+pub async fn move_step(shell: &Arc<Shell>, payload: Value) -> Value {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = payload["workspaceId"].as_str().map(str::to_owned);
+        let device = shell.app.state::<Mutex<Device>>();
+        let said = tauri::async_runtime::block_on(shell.app.state::<Moves>().answer(
+            shell.connection.as_ref(),
+            device.inner(),
+            payload,
+        ));
+        // What a share showed is a backup from here on, or not here yet. Either way it is not the workspace.
+        if let Some(id) = id.filter(|_| said["value"]["step"] == "done") {
+            shell.app.state::<Shares>().stop(&id);
+        }
+        said
     })
     .await
     .unwrap_or_else(|_| json!({"ok":false,"status":503}))

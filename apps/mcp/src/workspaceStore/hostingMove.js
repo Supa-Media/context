@@ -64,6 +64,7 @@ function inventory(store, actor) {
   const paths = new Set();
   const odd = { files: [], hidden: 0, names: [], missing: [], twice: [] };
   let bytes = 0;
+  // full-scan-ok: a move carries every folder and note, and only its owner's Mac asks, a few times a move.
   for (const row of all(store.sql.exec("SELECT id, note_id, path, kind, storage_key FROM ws_rows WHERE gone = 0 ORDER BY path"))) {
     if (row.path === "" || isPlumbing(row.path)) continue;
     const { path } = row;

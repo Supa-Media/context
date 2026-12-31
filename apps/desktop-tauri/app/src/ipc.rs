@@ -42,6 +42,11 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     if channel == "context:local-notes" {
         return Ok(crate::device::notes(&shell, payload).await);
     }
+    // Nor here: a long copy carries on while another app is in front.
+    #[cfg(target_os = "macos")]
+    if channel == "context:move-workspace" {
+        return Ok(crate::device::move_step(&shell, payload).await);
+    }
     #[cfg(target_os = "macos")]
     if channel == "context:open-local-workspaces" || channel == "context:host-local-workspace" {
         if shell.app.config().build.frontend_dist.is_none() {

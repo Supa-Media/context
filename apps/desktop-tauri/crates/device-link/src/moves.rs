@@ -352,10 +352,17 @@ impl<D: Door> Run<'_, D> {
     }
 
     async fn step(&self, s: &mut Session, approval: Option<&str>) -> Result<Value, Stop> {
-        match self.device(|d| d.asked(self.id))? {
-            Some("mac") => return self.commit(NONE_GIVEN, false).await,
-            Some(_) => return self.give_back(NONE_GIVEN, false).await,
-            None => {}
+        if let Some(way) = self.device(|d| d.asked(self.id))? {
+            let settled = match way {
+                "mac" => self.commit(NONE_GIVEN, false).await,
+                _ => self.give_back(NONE_GIVEN, false).await,
+            };
+            // Heard now that it never happened: the move is where it was before it asked.
+            return match settled {
+                Err(why) if self.device(|d| d.asked(self.id))?.is_some() => Err(why),
+                Err(_) => Ok(at("copying", 0, 0)),
+                done => done,
+            };
         }
         match s.to {
             To::Mac => self.arrive(s, approval).await,

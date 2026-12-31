@@ -774,6 +774,35 @@ async fn an_unanswered_switch_cannot_be_cancelled_and_is_settled_by_asking_again
         "done"
     );
     assert_eq!(mac.texts(), cloud.0.lock().unwrap().texts());
+
+    // Asked for and never heard at all: asking again says so, and the notes here can change again.
+    {
+        let mut state = cloud.0.lock().unwrap();
+        state.lose = Some((state.calls.len() + 4, Lost::Before));
+    }
+    let list = cloud.0.lock().unwrap().notes.len().div_ceil(2);
+    assert_eq!(list, 4);
+    let said = mac
+        .say(&cloud, json!({"action":"step","to":"cloud","approval":YES}))
+        .await;
+    assert_eq!(
+        (
+            &said["status"],
+            cloud.0.lock().unwrap().calls.last().unwrap().as_str()
+        ),
+        (&json!(503), "return")
+    );
+    let new = json!({"op":"create","kind":"note","name":"late.md","markdown":""});
+    assert!(mac.run(new.clone()).is_err());
+    assert_eq!(
+        mac.say(&cloud, json!({"action":"step","to":"cloud"})).await,
+        json!({"ok":true,"value":{"step":"copying","done":0,"total":0}})
+    );
+    assert_eq!(
+        mac.say(&cloud, json!({"action":"status"})).await["value"]["pending"],
+        Value::Null
+    );
+    assert!(mac.run(new).is_ok());
 }
 
 #[tokio::test]
@@ -851,134 +880,4 @@ fn only_a_named_refusal_counts_as_one() {
     }
 }
 
-/// The gateway's route and workspace object themselves, over a pipe.
-struct Real(
-    tokio::sync::Mutex<(
-        std::process::ChildStdin,
-        std::io::BufReader<std::process::ChildStdout>,
-    )>,
-);
-impl Door for Real {
-    async fn ask(&self, body: Value) -> Result<Value, No> {
-        use std::io::{BufRead, Write};
-        let mut pipe = self.0.lock().await;
-        writeln!(pipe.0, "{body}").unwrap();
-        let mut line = String::new();
-        pipe.1.read_line(&mut line).unwrap();
-        let mut said: Value = serde_json::from_str(&line).unwrap();
-        heard(said["status"] == 200, said["answer"].take())
-    }
-}
-impl Real {
-    async fn texts(&self) -> Vec<(String, String, bool)> {
-        let items = self.ask(json!({"action":"list"})).await.unwrap()["items"].take();
-        let mut all = vec![];
-        for item in items
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|i| i["kind"] == "note")
-        {
-            let read = self
-                .ask(json!({"action":"read","ids":[item["id"]]}))
-                .await
-                .unwrap();
-            let text = |v: &Value| v.as_str().unwrap().to_owned();
-            all.push((
-                text(&item["path"]),
-                text(&read["notes"][0]["text"]),
-                item["team"] == true,
-            ));
-        }
-        all
-    }
-    async fn go(&self, mac: &Mac, to: &str) {
-        mac.ready_through(self, to).await;
-        self.ask(json!({"action":"approve","move":to})).await.ok();
-        let said = mac
-            .say(self, json!({"action":"step","to":to,"approval":YES}))
-            .await;
-        assert_eq!(said, json!({"ok":true,"value":{"step":"done"}}));
-    }
-}
-
-/// Needs node and an installed `apps/mcp`: `cargo test -p context-device-link real -- --ignored`.
-#[tokio::test]
-#[ignore]
-async fn the_real_workspace_object_agrees() {
-    let mcp = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../mcp");
-    let notes = json!({"projects/a.md":"# A\n","projects/b.md":"---\nk: 1\n---\n# B é\n","projects/deep/c.md":"","projects/gone.md":"bye\n","hr/pay.md":"secret\n"});
-    let mut node = std::process::Command::new("node")
-        .args([
-            "--experimental-transform-types",
-            "--disable-warning=ExperimentalWarning",
-            "--import",
-            "./test/tsRegister.mjs",
-            "test/hostingMoveDoor.mjs",
-        ])
-        .arg(notes.to_string())
-        .current_dir(mcp)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let out = std::io::BufReader::new(node.stdout.take().unwrap());
-    let cloud = Real(tokio::sync::Mutex::new((node.stdin.take().unwrap(), out)));
-    let mac = Mac::new();
-    let before = cloud.texts().await;
-    assert_eq!(before.len(), 5);
-    cloud.go(&mac, "mac").await;
-    assert_eq!(mac.texts(), before);
-
-    let projects = mac.folder_at("projects").0;
-    let (a, v) = mac.id_at("projects/a.md");
-    let (b, bv) = mac.id_at("projects/b.md");
-    mac.run(json!({"op":"save","id":a,"expected":v,"markdown":"# A two\n"}))
-        .unwrap();
-    mac.run(json!({"op":"move","id":a,"expected":v + 1,"parent":projects,"name":"t.md"}))
-        .unwrap();
-    mac.run(json!({"op":"move","id":b,"expected":bv,"parent":projects,"name":"a.md"}))
-        .unwrap();
-    mac.run(json!({"op":"move","id":a,"expected":v + 2,"parent":projects,"name":"b.md"}))
-        .unwrap();
-    let (deep, dv) = mac.folder_at("projects/deep");
-    mac.run(json!({"op":"move","id":deep,"expected":dv,"parent":projects,"name":"deeper"}))
-        .unwrap();
-    let (pay, pv) = mac.id_at("hr/pay.md");
-    mac.run(json!({"op":"move","id":pay,"expected":pv,"parent":projects,"name":"pay.md"}))
-        .unwrap();
-    let new = mac
-        .run(json!({"op":"create","kind":"folder","name":"new","parent":projects}))
-        .unwrap();
-    for (name, private) in [("n.md", false), ("mine.md", true)] {
-        mac.run(json!({"op":"create","kind":"note","name":name,"parent":new["id"],"private":private,"markdown":name})).unwrap();
-    }
-    let shut = mac
-        .run(json!({"op":"create","kind":"folder","name":"shut","private":true}))
-        .unwrap();
-    let (c, cv) = mac.id_at("projects/deeper/c.md");
-    mac.run(json!({"op":"move","id":c,"expected":cv,"parent":shut["id"],"name":"c.md"}))
-        .unwrap();
-    let (gone, version) = mac.id_at("projects/gone.md");
-    {
-        let mut device = mac.device.lock().unwrap();
-        let writer = device.hosted_writer("ws_one").unwrap();
-        let delete = context_engine::Command::Delete {
-            id: gone,
-            expected: version,
-        };
-        writer
-            .lock()
-            .unwrap()
-            .execute(context_engine::Role::Owner, delete)
-            .unwrap();
-    }
-    let here = mac.texts();
-    cloud.go(&mac, "cloud").await;
-    assert_eq!(cloud.texts().await, here);
-    assert!(mac.run(json!({"op":"list"})).is_err());
-    cloud.go(&mac, "mac").await;
-    assert_eq!(mac.texts(), here);
-    let _ = node.kill();
-    let _ = node.wait();
-}
+mod real;
