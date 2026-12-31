@@ -15,6 +15,7 @@ import { grantedNamesFor } from "../grantedNames";
 import { accessRowsOf } from "../nodes/accessRows";
 import { governingRowOf } from "../nodes/governingRow";
 import { editNameFor } from "../nodes/rowAccess";
+import { copyStale } from "../nodes/treeCopyStop";
 
 /** What the caller is writing, as far as a member's grant is concerned. */
 export interface MemberWrite {
@@ -44,6 +45,10 @@ export async function memberMayWrite(
   write: MemberWrite,
 ): Promise<boolean> {
   if (write.formBlocks || !isCanonicalPath(write.path)) return false;
+  // Convex's nodes/nodeAccess rows for a workspace on its object are frozen since 2026-12-26: a grant revoked in the
+  // object after that would still look live here, so this door fails closed (`treeCopyStop.ts`). A member's save then
+  // refuses until the gateway has a member edit-grant door or the check moves to the object.
+  if (await copyStale(ctx, workspaceId)) return false;
   const membership = await ctx.db
     .query("workspaceMembers")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))

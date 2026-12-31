@@ -12,12 +12,20 @@
  * - `ws.access.state` → `{version, rows, parity}`.
  * - `ws.access.render` `{audience}` → `{rules}`: the rules rendered from the held set, for a parity read. Nothing
  *   judges a read by them yet.
+ * - `ws.access.edit` `{userId, path}` → `{edit}` or `{edit: false, unavailable: true}`: whether a live workspace
+ *   `member` holds an edit grant on the row governing `path`, from the rows this object holds now (`rowNames.js`
+ *   `editVerdict`), or that this object cannot tell yet (an open narrowing mark, no access set, unsettled parity).
+ *   The gateway's member write door asks it and answers its retryable 503 for the latter.
  */
 
+import { waitForMarks } from "./marks.js";
+import { memberEditVerdict } from "./memberEdit.js";
 import { settleStore } from "./pageCopies.js";
 import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
 import { trashCovers } from "./trashCovers.js";
+
+export const MEMBER_EDIT_OP = "ws.access.edit";
 
 /**
  * Keep a push's access set, record how its rendering compares with the push's rules, and lay over both what this object
@@ -92,10 +100,20 @@ function keepAccess(store, fields, rules, before = null) {
 }
 
 /** One of the calls above, or null for any other op. */
-export function accessCall(store, op, fields) {
-  if (op !== "ws.access.check" && op !== "ws.access.state" && op !== "ws.access.render") return null;
-  if (!store.access) throw new WorkspaceRowRefused("this object keeps no access rows");
+export async function accessCall(store, op, fields) {
+  if (op !== "ws.access.check" && op !== "ws.access.state" && op !== "ws.access.render" && op !== MEMBER_EDIT_OP) return null;
+  if (!store.access) {
+    if (op === MEMBER_EDIT_OP) return Response.json({ edit: false, unavailable: true });
+    throw new WorkspaceRowRefused("this object keeps no access rows");
+  }
   switch (op) {
+    case MEMBER_EDIT_OP: {
+      // A narrowing the control plane took and this object has not pushed yet: wait for its push, and if it is still
+      // open this object cannot tell (`grantView.js` waits the same way; `marks.js`). A member's save must not judge
+      // by older rows, nor be parked as a terminal refusal for a transient state.
+      if (await waitForMarks(store.marks ?? null)) return Response.json({ edit: false, unavailable: true });
+      return Response.json(memberEditVerdict(store, fields.userId, fields.path));
+    }
     case "ws.access.check": {
       const rules = fields.rules ?? {};
       const answer = store.access.check(fields.access, rules);

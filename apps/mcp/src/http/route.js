@@ -64,7 +64,7 @@ import { handleCollaboration } from "../live/collaborationRoute.js";
 import { recordPersonSheetRead } from "../data/sync/sheetReads.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../live/noteReadRoute.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRoute.js";
-import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
+import { handleNoteWrite, NOTE_WRITE_PATH, reachesMemberWriteDoor } from "../live/noteWriteRoute.js";
 import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { INDEX_PATH, handleIndex } from "../apps/indexes.js";
@@ -431,7 +431,11 @@ export async function route(request, env, ctx) {
         : path === "/inbox"
           ? SCOPE_CAPTURE
           : SCOPE_READ;
-      if (!hasScope(session, needed)) {
+      // The app's whole-note save is also open to a workspace `member` through the object's edit-grant door
+      // (`noteWriteRoute.js`): the route-level write scope never covers a member because `clampScopes` removes it,
+      // and the handler refuses unless the object says the member holds edit on the row governing the path.
+      const memberNoteWrite = noteWriteRoute && reachesMemberWriteDoor(session);
+      if (!hasScope(session, needed) && !memberNoteWrite) {
         // A meeting client is owed one of the contract's error codes, not the
         // OAuth challenge the MCP transport answers with; it names the one
         // missing scope for the same incremental-consent reason.

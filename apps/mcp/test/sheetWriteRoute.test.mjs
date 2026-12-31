@@ -68,7 +68,16 @@ test("a locked sheet stays locked, and a sheet changed between the look and the 
   const plain = kept.get(key);
   const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
   kept.set(key, new TextEncoder().encode(locked));
-  assert.deepEqual(await save(w, { path, text: "id\nb\n", expectedEtag: made.body.etag }), NOT_SERVED);
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(" ")); };
+  try {
+    assert.deepEqual(await save(w, { path, text: "id\nb\n", expectedEtag: made.body.etag }), NOT_SERVED);
+  } finally {
+    console.log = realLog;
+  }
+  const logged = lines.map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((entry) => entry?.event === "app_save_not_served");
+  assert.equal(logged?.reason, "encrypted");
   assert.deepEqual(sheetIn(kept), [locked]);
   kept.set(key, plain);
   // Somebody else's save lands after this one looked and before it puts.
@@ -106,7 +115,7 @@ test("a sheet whose text is in Tex's own store is handed back, whatever folder i
     get: async () => ({ key: "tex/person:u1/files/0199a000-0000-7000-8000-000000000009.csv", etag: "e1", text: async () => "id\n" }),
     put: () => assert.fail("nothing is put"),
   };
-  const answers = { conflict: said("conflict"), written: said("written"), notServed: (_store, why) => ["notServed", why] };
+  const answers = { conflict: said("conflict"), written: said("written"), notServed: (why) => ["notServed", why] };
   assert.deepEqual(await writeSheet(store, { scope: "private" }, [], new Map(), { path: "areas/plan.csv", text: "id\na\n", expectedEtag: "e1" }, answers), ["notServed", "tex"]);
 });
 

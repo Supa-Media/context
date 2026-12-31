@@ -44,6 +44,8 @@ import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
+import { serveMemberFilePut } from "./memberFilePut.js";
+import { blocksMemberHold, enterMemberHoldMutation, MEMBER_HOLD_OP, MEMBER_RELEASE_OP, serveMemberFileHold, serveMemberFileRelease } from "./memberHold.js";
 import { serveCreateNote } from "./createNote.js";
 import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
@@ -329,6 +331,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
   const { rows } = store;
+  // A member's bucket sheet save is in flight under an object-issued hold: every call that can change access,
+  // rows or marks waits for it (and a racing new hold is refused), so nothing narrows between its check and its put.
+  let releaseHold = null;
+  if (blocksMemberHold(op)) {
+    releaseHold = await enterMemberHoldMutation(store);
+    if (releaseHold === null) return Response.json({ busy: true }, { status: 503 });
+  }
+  try {
   if (isIndexCall(op) && store.sql) return serveIndex(store.sql, op, fields); // An index object is never a workspace: none pins one.
   // A person object's calls (`workspaceStore/access.js`): the personal workspace's reach, shares and connections.
   if (isPersonCall(op) && store.person) {
@@ -381,7 +391,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).
-    const access = accessCall(store, op, fields);
+    const access = await accessCall(store, op, fields);
     if (access !== null) return access;
     // The share reads the share links and dialog make, unfiltered (`serveShares.js`).
     const share = shareCall(store, op, fields);
@@ -769,6 +779,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.collab.replace":
         // A whole-note save's editing history in one call (`collabReplace.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabReplace(store, fields));
+      case "ws.file.memberPut":
+        // A member's sheet save, edit grant re-checked synchronously with the conditional put (`memberFilePut.js`).
+        return Response.json(await serveMemberFilePut(store, fields));
+      case MEMBER_HOLD_OP:
+        // A member's bucket-held sheet save: grant and marks re-checked, with a hold over the bucket write.
+        return Response.json(await serveMemberFileHold(store, fields));
+      case MEMBER_RELEASE_OP:
+        return Response.json(serveMemberFileRelease(store, fields));
       case "ws.collab.commit":
         // A live edit from the app's editor, committed here in one call (`collabReplace.js`); `{served: false}` sends it back.
         return Response.json(await serveCollabCommit(store, fields));
@@ -794,5 +812,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   } catch (error) {
     if (error instanceof WorkspaceRowRefused || error instanceof AccessRowRefused || error instanceof WorkspaceMarkRefused || error instanceof FactAskRefused || error instanceof BindingRowRefused || error instanceof SearchAskRefused || error instanceof MeaningAskRefused || error instanceof MailAskRefused || error instanceof OpensRefused) return Response.json({ error: "refused", message: error.message }, { status: 422 });
     throw error;
+  }
+  } finally {
+    releaseHold?.();
   }
 }

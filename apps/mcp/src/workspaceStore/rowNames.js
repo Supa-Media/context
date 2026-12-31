@@ -3,7 +3,7 @@
  * what `ws.open` answers. Neither adds a name the reader did not bring.
  */
 
-import { CHAT_HOMES_FOLDER } from "./accessRows.js";
+import { CHAT_HOMES_FOLDER, governingAccessRow } from "./accessRows.js";
 import { rulesEtag } from "./accessWrite.js";
 
 const ROW_NAME = /^@#([a-z0-9-]{8,64})(!edit)?$/;
@@ -43,6 +43,23 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     return known !== null && (member.groups.includes(known) || !carried(known));
   };
 
+  /**
+   * Whether `grantee` gives `member` edit, strictly: a group or address is answered only when its fact is known
+   * (`grantFacts.js`), never on an unknown one. `members` and `accounts` grants apply to every live member, as
+   * `accessNamesFor` matches them.
+   */
+  const editApplies = (grantee, member) => {
+    if (grantee.kind === "user") return grantee.id === member.userId;
+    if (grantee.kind === "members" || grantee.kind === "accounts") return true;
+    if (grantee.kind === "email") return facts?.of("email", grantee.id) === member.userId;
+    if (grantee.kind === "group") {
+      if (!Array.isArray(member.groups) || member.groups.length === 0) return false;
+      const known = facts?.of("group", grantee.id);
+      return typeof known === "string" && known !== "" && member.groups.includes(known);
+    }
+    return false;
+  };
+
   /** Whether the rules held were rendered from the set held, at its version. */
   const decides = () => {
     const version = access.version();
@@ -50,6 +67,28 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
     if (access.minted() === version) return true;
     const parity = access.parity();
     return parity?.version === version && parity.audiences?.member?.equal === true;
+  };
+
+  /**
+   * Whether `member` may write `path` by an edit grant on the row that governs it, read against the rows this object
+   * holds now: `{edit: true}`, `{edit: false}`, or `{edit: false, unavailable: true}` when this object cannot judge
+   * yet (no access set held, rules not rendered from it, parity unsettled). The control plane's `memberMayWrite`
+   * reads rows frozen since Dec 26; this is the object-side check the gateway's write door uses. Everything else
+   * fails closed: no live member, no governing row, an unresolvable grant or a sealed chat home all answer no.
+   */
+  const editVerdict = (member, path) => {
+    if (member === null || member === undefined || member.role !== "member") return { edit: false };
+    if (typeof path !== "string" || path === "") return { edit: false };
+    // The sealed chat homes are never an edit grant's to open, even under an outer folder's grant.
+    if (inChatHomes(path)) return { edit: false };
+    if (access.version() === null) return { edit: false, unavailable: true };
+    if (!decides()) return { edit: false, unavailable: true };
+    const judged = access.judged();
+    if (judged === null) return { edit: false, unavailable: true };
+    const governing = governingAccessRow(judged, path);
+    if (governing === null || typeof governing.noteId !== "string" || governing.noteId === "") return { edit: false };
+    const grants = [...governing.grantees, ...access.leftOut().filter((entry) => entry.token === governing.noteId)];
+    return { edit: grants.some((grantee) => grantee.role === "edit" && editApplies(grantee, member)) };
   };
 
   /** By token, for each of `ids` with a row here: whether its view name, and its edit name, apply to `member`. */
@@ -113,6 +152,14 @@ export function memberRowGrants(sql, access, rows, facts = null, { now = Date.no
       const close = (entry) => (closed.has(idOf(entry)) ? { ...entry, visibility: "private" } : entry);
       const narrowed = { ...rules, folders: rules.folders.map(close), notes: rules.notes.map(close) };
       return { ...narrowed, etag: rulesEtag(narrowed, rules.accessVersion) };
+    },
+
+    /** Whether `member` may write `path` by an edit grant on the row that governs it, with "cannot tell yet" kept. */
+    editVerdict,
+
+    /** Whether `member` may write `path`, as a boolean: false when this object cannot judge yet too. */
+    mayEdit(member, path) {
+      return editVerdict(member, path).edit === true;
     },
   };
 }

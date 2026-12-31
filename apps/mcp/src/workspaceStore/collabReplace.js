@@ -28,6 +28,7 @@
 import { CollaborationError, commitUpdate, replaceText } from "@context/collaboration";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { HOMES, isRevisionKey, documentStateId } from "./api.js";
+import { MEMBER_EDIT_REFUSED, MEMBER_EDIT_UNAVAILABLE, memberEditVerdict } from "./memberEdit.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
@@ -325,10 +326,24 @@ function sizesOf(puts, key) {
 const wantsRecord = (fields) => typeof fields.workspaceId === "string" && Number.isFinite(fields.record?.at);
 
 /**
+ * Whether a member's save still holds the edit grant here, checked synchronously just before the flush so a narrowing
+ * push or mark that landed while the engine ran refuses it (code-guide F3). `null` when it does; a refusal says
+ * whether the grant is gone (`INSUFFICIENT_ROLE`) or the object cannot tell yet (`MEMBER_EDIT_UNAVAILABLE`, a mark
+ * still open or access unsettled), which the gateway answers as a retryable 503.
+ */
+function memberEditRefusal(store, memberEdit, path) {
+  const verdict = memberEditVerdict(store, memberEdit?.userId, path);
+  if (verdict.unavailable === true) return { code: MEMBER_EDIT_UNAVAILABLE.code, message: MEMBER_EDIT_UNAVAILABLE.message };
+  if (verdict.edit !== true) return { code: MEMBER_EDIT_REFUSED.code, message: MEMBER_EDIT_REFUSED.message };
+  return null;
+}
+
+/**
  * Serve one replacement. `store` is the object's ready store (`{rows, sql, objects}`); `fields` is
- * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, unseen?, record?, writer?}`: the row's version
- * and its old name, as the id layer resolved them, `record: {at}` to record the new version here too, and `writer`, who
- * is saving, for a memo (`memoCheck.js`). `onlyCurrent`
+ * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, unseen?, record?, writer?, memberEdit?}`: the row's version
+ * and its old name, as the id layer resolved them, `record: {at}` to record the new version here too, `writer`, who
+ * is saving, for a memo (`memoCheck.js`), and `memberEdit: {userId}` for a workspace member's save (re-checked at the
+ * flush). `onlyCurrent`
  * defaults to true (an agent's whole-note write); the app's exact-base replacement (`/collaboration`) sends false and
  * keeps its merge.
  */
@@ -393,6 +408,12 @@ export async function serveInObject(store, fields, run, { transact = store.trans
     const stored = measure(() => storedTextAt(objects, key));
     try {
       const result = await run(engine.store, path);
+      // A member's edit grant may have been revoked, narrowed or marked behind while the engine ran: judge it again
+      // right before the flush, synchronously (`noteWriteRoute.js` member door).
+      if (judged && fields.memberEdit !== undefined) {
+        const memberRefused = measure(() => memberEditRefusal(store, fields.memberEdit, path));
+        if (memberRefused !== null) return timed({ served: true, error: memberRefused, writes: [], deletes: [] });
+      }
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
       const refused = judged ? measure(() => memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer })) : null;
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });

@@ -64,11 +64,20 @@ export async function commitLiveUpdate(store, path, input) {
  */
 export async function replaceLiveText(store, path, input) {
   if (typeof store?.replaceInObject === "function") {
-    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false, ...(input.unseen === true ? { unseen: true } : {}) });
+    const answer = await store.replaceInObject(path, {
+      expectedEtag: input.expectedEtag,
+      text: input.text,
+      onlyCurrent: false,
+      ...(input.unseen === true ? { unseen: true } : {}),
+      ...(input.memberEdit !== undefined ? { memberEdit: input.memberEdit } : {}),
+    });
     if (answer?.served === true) {
       if (answer.error) throw refusal(answer.error);
       if (answer.result && typeof answer.result === "object") return answer.result;
     }
   }
+  // A member's save is only judged by the object that holds the grant; never run it through the gateway's engine.
+  // Not served means the object could not judge yet (not held, a row moved): retryable, never a terminal refusal.
+  if (input.memberEdit !== undefined) throw refusal({ code: "MEMBER_EDIT_UNAVAILABLE", message: "the workspace object did not judge this save" });
   return await replaceText(store, path, input);
 }

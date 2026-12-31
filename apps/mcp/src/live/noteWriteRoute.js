@@ -70,6 +70,27 @@ const MAX_ETAG = 512;
 /** The note itself, its JSON quoting, and the two short fields beside it. */
 const MAX_BODY_BYTES = MAX_COLLABORATION_NOTE_BYTES * 2 + 8 * 1024;
 
+/**
+ * Whether a session may reach this route without `context:write`: a workspace `member` on the app's own client, whose
+ * console grant `clampScopes` clamped to read. The object judges the one path (`ws.access.edit`); the route checks no
+ * other write is opened by this.
+ */
+export function reachesMemberWriteDoor(session) {
+  return (
+    session?.role === "member" &&
+    session?.actorClientId === CONSOLE_CLIENT_ID &&
+    typeof session?.actorUserId === "string" &&
+    session.actorUserId !== ""
+  );
+}
+
+/** A canonical path: no empty, `.` or `..` segment and no backslash, as the control plane's member write requires
+ * (`apps/convex/functions/lib/filesFns/memberWrite.ts` `isCanonicalPath`). */
+function isCanonicalPath(path) {
+  if (path === "" || path.includes("\\")) return false;
+  return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
 /** The control plane's own words for each conflict (`apps/convex/functions/lib/fileOps/writing.ts`), so the app's
  * outbox and editor say what they said before. */
 export const CONFLICT_MESSAGES = Object.freeze({
@@ -89,6 +110,19 @@ const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONL
 /** A value an app's own CSV file can't hold (`sheetWrite.js`): said, never handed to the control plane, which doesn't check. */
 const refusedSheet = (message) => json({ error: "invalid_request", code: "SHEET_VALUE", message }, 422);
 const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
+/** The control plane's refusal for a member with no edit grant on the row (`workspaceAuth.ts` `requireWorkspaceRole`). */
+const refusedMember = () => json({ error: "forbidden", code: "INSUFFICIENT_ROLE", message: 'This action requires the "editor" role or higher.' }, 403);
+
+/**
+ * A member save the workspace object refused or could not judge yet at write/flush time: a judged denial is the
+ * terminal `INSUFFICIENT_ROLE`, and "cannot tell yet" is a retryable `503 unavailable` (code-guide F4).
+ */
+function memberWriteAnswer(error, memberDoor) {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "MEMBER_EDIT_UNAVAILABLE") return json({ error: "unavailable" }, 503);
+  if (code === "INSUFFICIENT_ROLE" && memberDoor) return refusedMember();
+  return null;
+}
 
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
@@ -128,7 +162,7 @@ function parse(body) {
   if (!normalized) return null;
   // `sentPath` is the name as the app sent it, which a link's id is made from on both routes.
   const linked = pressedAt === undefined ? {} : { pressedAt, sentPath: path };
-  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
+  return { workspaceId, path: normalized, canonical: isCanonicalPath(path), text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -138,14 +172,15 @@ const written = (path, etag, text) =>
 /**
  * Serves one save for `session` on `store`, the request's own store (`objectReading` names the workspace's object
  * and its home). `route.js` has already checked the write scope; it is checked again here, so this function is safe
- * on its own.
+ * on its own. A workspace `member` reaches it only through the object's edit-grant door (`ws.access.edit`).
  */
 export async function handleNoteWrite(request, store, session) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (session?.actorClientId !== CONSOLE_CLIENT_ID) {
     return json({ error: "forbidden", error_description: "Only the Context app saves here; an AI client saves with write_note." }, 403);
   }
-  if (!hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
+  const memberDoor = session?.role === "member";
+  if (memberDoor ? !reachesMemberWriteDoor(session) : !hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(body);
@@ -156,6 +191,28 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, expectedEtag } = asked;
   let { text } = asked;
+  if (memberDoor) {
+    // A member's only write is a whole-note update over a version they read, never a create or a linked note, with a
+    // canonical path and no form block — the control plane's member rules (`lib/filesFns/memberWrite.ts`).
+    if (!asked.canonical || asked.expectedEtag === undefined || asked.pressedAt !== undefined || parseFormBlocks(text).length > 0) {
+      return refusedMember();
+    }
+    const reading = store?.objectReading ?? null;
+    if (reading === null || reading.client === null) return json({ error: "unavailable" }, 503);
+    // Where the notes do not live in their object the control plane's rows are live; the route's not_object hands it
+    // there as before. Objects that hold them answer the edit grant here, from the rows they hold now.
+    if (reading.home === "object") {
+      if (reading.behind === true || typeof reading.client.grants?.memberEdit !== "function") return json({ error: "unavailable" }, 503);
+      let allowed;
+      try {
+        allowed = await reading.client.grants.memberEdit({ userId: session.actorUserId, path });
+      } catch {
+        return json({ error: "unavailable" }, 503);
+      }
+      if (allowed?.unavailable === true) return json({ error: "unavailable" }, 503);
+      if (allowed?.edit !== true) return refusedMember();
+    }
+  }
   if (touchesBotsTotal(path) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
   }
@@ -165,6 +222,14 @@ export async function handleNoteWrite(request, store, session) {
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed(store, "not_object");
+  // An object-home workspace's rows are the live ones; a member's save the object would not take is refused here,
+  // never handed to the control plane's frozen copy (`the object answer is authoritative`). A non-object home was
+  // handed back above, where the control plane's own rows still move.
+  const unserved = (reason) => {
+    if (!memberDoor) return notServed(store, reason);
+    console.log(JSON.stringify({ event: "app_save_member_refused", reason, workspaceId: store?.actor?.workspaceId ?? null }));
+    return refusedMember();
+  };
   // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
   // (`positionMemorySave.js`, SUPA-235). Asked before any answer that hands the save to the control plane, a sheet's
   // included, so a refused save is said here and never made there.
@@ -174,21 +239,37 @@ export async function handleNoteWrite(request, store, session) {
   if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
   // Markdown and sheets: pictures and the old access file stay with the control plane's save.
   const sheet = isSheetPath(path) && !asked.onlyCurrent && asked.pressedAt === undefined;
-  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
+  if ((!sheet && !path.endsWith(".md")) || path.toLowerCase() === PRIVACY_KEY) return unserved("not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
-  if (/^tex\//i.test(path) || inChatHome(store, path)) return notServed(store, "tex");
-  if (isEncryptedNote(text)) return notServed(store, "envelope");
-  if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return notServed(store, "too_large");
+  if (/^tex\//i.test(path) || inChatHome(store, path)) return unserved("tex");
+  if (isEncryptedNote(text)) return unserved("envelope");
+  if (byteSize(text) > MAX_COLLABORATION_NOTE_BYTES) return unserved("too_large");
   // A form's response file is seeded by the control plane's save (`fileOps` `ensureFormResponseFiles`).
-  if (parseFormBlocks(text).length > 0) return notServed(store, "form");
+  if (parseFormBlocks(text).length > 0) return unserved("form");
 
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   const { rules, overrides } = privacy;
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
-  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
+  if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return memberDoor ? refusedMember() : notServed(store, "hidden");
 
-  if (sheet) return await writeSheet(store, session, rules, overrides, { path, text, expectedEtag }, { conflict, notServed, written, refusedSheet });
+  if (sheet) {
+    try {
+      return await writeSheet(
+        store,
+        session,
+        rules,
+        overrides,
+        { path, text, expectedEtag, ...(memberDoor ? { memberEdit: { userId: session.actorUserId, path } } : {}) },
+        { conflict, notServed: unserved, written, refusedSheet },
+      );
+    } catch (error) {
+      if (error?.code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("member_edit_refused");
+      const mapped = memberWriteAnswer(error, memberDoor);
+      if (mapped !== null) return mapped;
+      throw error;
+    }
+  }
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
@@ -205,11 +286,11 @@ export async function handleNoteWrite(request, store, session) {
   }
   if (stored === null && asked.onlyCurrent) return conflict("gone");
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
-  if (isTexKey(stored.key)) return notServed(store, "tex");
+  if (isTexKey(stored.key)) return unserved("tex");
   const storedText = await stored.text();
-  if (isEncryptedNote(storedText)) return notServed(store, "encrypted");
+  if (isEncryptedNote(storedText)) return unserved("encrypted");
   if (!collaborationSupported(store) || !collaborationEligible(path, storedText) || byteSize(storedText) > MAX_COLLABORATION_NOTE_BYTES) {
-    return notServed(store, "not_collaborative");
+    return unserved("not_collaborative");
   }
   if (expectedEtag === undefined) return conflict("exists", stored.etag);
   if (asked.onlyCurrent && !propertyEdit.matchesCell(storedText, text)) return conflict("changed");
@@ -222,9 +303,10 @@ export async function handleNoteWrite(request, store, session) {
 
   let result;
   try {
-    // Merged from the version the app read, inside the note's object (`collaborationInObject.js`).
+    // Merged from the version the app read, inside the note's object (`collaborationInObject.js`). A member's save
+    // carries who is saving, so the object re-checks the edit grant as it flushes (`collabReplace.js`).
     const replace = asked.onlyCurrent ? replaceSelectedNote : replaceLiveText;
-    result = await replace(store, path, { expectedEtag, text });
+    result = await replace(store, path, { expectedEtag, text, ...(memberDoor ? { memberEdit: { userId: session.actorUserId } } : {}) });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (code === "WRITE_BUDGET_EXCEEDED") return json({ error: "write_budget_exceeded", code }, 429);
@@ -232,9 +314,14 @@ export async function handleNoteWrite(request, store, session) {
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
     if (code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
+    // "Cannot tell yet" at the object's flush (a narrowing mark still open, access unsettled): retryable, not a
+    // terminal refusal the app would park as rejected.
+    if (code === "MEMBER_EDIT_UNAVAILABLE") return json({ error: "unavailable" }, 503);
+    if (code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("member_edit_refused");
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
-    // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before.
-    if (code !== "") return notServed(store, "engine_refused");
+    // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before;
+    // for an object-home member the object's answer is final, so it is refused here instead.
+    if (code !== "") return unserved("engine_refused");
     return json({ error: "unavailable" }, 503);
   }
   if (typeof result?.text !== "string" || typeof result?.etag !== "string") return json({ error: "unavailable" }, 503);

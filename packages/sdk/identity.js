@@ -15,11 +15,14 @@ export async function noteWriteTarget(store, path, noteId) {
 
 // The object checks the selected row and the document together. Never retry
 // a decline or a lost receipt through a path-based or bucket write.
-export async function replaceSelectedNote(store, path, { expectedEtag, text, propertySurface = "app" }) {
-  const answer = await store.replaceInObject?.(path, { expectedEtag, text, onlyCurrent: true, propertySurface });
+export async function replaceSelectedNote(store, path, { expectedEtag, text, propertySurface = "app", memberEdit }) {
+  const answer = await store.replaceInObject?.(path, { expectedEtag, text, onlyCurrent: true, propertySurface, ...(memberEdit !== undefined ? { memberEdit } : {}) });
   if (answer?.served === true) {
     if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
     if (typeof answer.result?.etag === "string" && typeof answer.result.text === "string") return answer.result;
   }
+  // A member's save is judged only by the object that holds the grant: an answer it did not serve is retryable
+  // (the object could not judge yet), never a conflict with the note.
+  if (memberEdit !== undefined) throw Object.assign(new Error("The workspace object could not judge this save yet."), { code: "MEMBER_EDIT_UNAVAILABLE" });
   throw Object.assign(new Error("The note changed. Refresh the list and try again."), { code: "CONFLICT" });
 }

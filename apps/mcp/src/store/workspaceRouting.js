@@ -229,8 +229,48 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
 
   const plainOptions = (options) => {
     if (!options || typeof options !== "object") return options;
-    const { onlyIf: _onlyIf, ...rest } = options;
+    const { onlyIf: _onlyIf, memberEdit: _memberEdit, ...rest } = options;
     return rest;
+  };
+
+  const memberEditOf = (options) => {
+    const member = options?.memberEdit;
+    if (!member || typeof member !== "object" || typeof member.userId !== "string" || member.userId === "") return null;
+    return { userId: member.userId, ...(typeof member.path === "string" && member.path !== "" ? { path: member.path } : {}) };
+  };
+  const memberUnavailable = (message = "the workspace object could not judge this save yet") => Object.assign(new Error(message), { code: "MEMBER_EDIT_UNAVAILABLE" });
+  const memberRefused = (message = 'This action requires the "editor" role or higher.') => Object.assign(new Error(message), { code: "INSUFFICIENT_ROLE" });
+  const memberAnswerError = (answer) => {
+    if (answer?.code === "INSUFFICIENT_ROLE") return memberRefused(typeof answer.message === "string" && answer.message !== "" ? answer.message : undefined);
+    return memberUnavailable(typeof answer?.message === "string" && answer.message !== "" ? answer.message : undefined);
+  };
+  /**
+   * One member save on a key the object cannot write (a bucket-held sheet, `files/<id>.csv` in production). The object
+   * re-checks the grant and marks and opens a hold in the same call (`ws.file.memberHold`, `memberHold.js`); every
+   * call that could narrow the grant waits while the hold is live, so the bucket put inside `write` cannot be
+   * separated from its check by a revocation or narrowing mark. The hold is released in `finally`.
+   */
+  const withMemberHold = async (member, key, write) => {
+    if (typeof member.path !== "string" || member.path === "") throw memberUnavailable();
+    if (typeof client.memberFileHold !== "function" || typeof client.memberFileRelease !== "function") throw memberUnavailable();
+    let answer;
+    try {
+      answer = await client.memberFileHold({ path: member.path, key, memberEdit: { userId: member.userId } });
+    } catch (error) {
+      if (error?.code === "MEMBER_EDIT_UNAVAILABLE" || error?.code === "INSUFFICIENT_ROLE") throw error;
+      throw memberUnavailable();
+    }
+    if (answer?.served !== true) throw memberAnswerError(answer);
+    if (typeof answer.token !== "string" || answer.token === "") throw memberUnavailable();
+    try {
+      return await write();
+    } finally {
+      try {
+        await client.memberFileRelease({ token: answer.token });
+      } catch {
+        // The hold expires by itself at `MEMBER_HOLD_TTL_MS`.
+      }
+    }
   };
 
   for (const method of ["get", "head"]) {
@@ -260,13 +300,52 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   if (typeof store.put === "function") {
     wrapped.put = async (key, value, options = {}) => {
       const routed = await sides(key);
-      if (routed === null) return await store.put(key, value, options);
+      const member = memberEditOf(options);
+      // A malformed member save never falls back to an ordinary put: fail closed, retryable.
+      if (options?.memberEdit !== undefined && options?.memberEdit !== null && member === null) throw memberUnavailable();
+      if (routed === null) {
+        // A key the bucket holds (a sheet's `files/<id>.csv` in production): the object cannot write it, so it
+        // judges the grant and holds every narrowing change while this gateway writes the bucket.
+        if (member === null) return await store.put(key, value, options);
+        const { memberEdit: _memberEdit, ...clean } = options;
+        return await withMemberHold(member, key, async () => await store.put(key, value, clean));
+      }
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
       const who = writer();
       // The saver rides on note writes: an object key under `notes/`, or a key whose name ends in `.md` as written (a bare `.md`
       // name too). `isNotePath` also takes `.MD`, which the earlier `endsWith` check did not, so the written ending is kept.
       const putOptions = who?.userId && typeof key === "string" && (key.startsWith("notes/") || ((isNotePath(key) || key.slice(key.lastIndexOf("/") + 1) === ".md") && key.slice(-3) === ".md")) ? { ...options, saver: who.userId } : options;
-      const written = await routed.primary.put(key, bytes, putOptions);
+      let written;
+      if (member !== null && routed.primary === object) {
+        // A member's sheet save: the object re-checks the edit grant and narrowing marks in the same call as its
+        // conditional put (`ws.file.memberPut`, `memberFilePut.js`), so a grant changed after the door answered lands
+        // nothing. A refused save never falls back to the gateway's engine or the bucket alone.
+        if (typeof value !== "string" || typeof member.path !== "string" || member.path === "") throw memberUnavailable();
+        if (typeof client.memberFilePut !== "function") throw memberUnavailable();
+        let answer;
+        try {
+          answer = await client.memberFilePut({
+            path: member.path,
+            key,
+            text: value,
+            expectedEtag: options?.onlyIf?.etagMatches,
+            memberEdit: { userId: member.userId },
+            ...(typeof putOptions?.saver === "string" && putOptions.saver !== "" ? { saver: putOptions.saver } : {}),
+            ...(putOptions?.own === true ? { own: true } : {}),
+          });
+        } catch (error) {
+          if (error?.code === "MEMBER_EDIT_UNAVAILABLE" || error?.code === "INSUFFICIENT_ROLE") throw error;
+          throw memberUnavailable();
+        }
+        if (answer?.served !== true) throw memberAnswerError(answer);
+        written = answer.written ?? null;
+      } else if (member !== null) {
+        // Any other primary (dual home): the object holds the grant for the bucket put as it does for a bucket key.
+        const { memberEdit: _memberEdit, ...clean } = putOptions;
+        written = await withMemberHold(member, key, async () => await routed.primary.put(key, bytes, clean));
+      } else {
+        written = await routed.primary.put(key, bytes, putOptions);
+      }
       if (written !== null) {
         // A save's `beforePut` may rewrite what is stored (a note's links as it is decrypted): mirror and prune the
         // bytes that actually landed, not the caller's original text. If those bytes cannot be read back, mirror
@@ -396,7 +475,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   };
 
   if (typeof client.collab?.replace === "function") {
-    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null, propertySurface, maintenanceApp }) => {
+    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null, propertySurface, maintenanceApp, memberEdit = null }) => {
       if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
       // `sentAt` lets the object say how long the call waited before it ran (`collabReplace.js` `waited`).
       const sentAt = now();
@@ -409,6 +488,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         ...(onlyCurrent === false ? { onlyCurrent: false } : {}),
         ...(unseen === true ? { unseen: true } : {}),
         ...(Number.isFinite(record?.at) ? { record: { at: record.at } } : {}),
+        ...(memberEdit !== null && typeof memberEdit === "object" && typeof memberEdit.userId === "string" ? { memberEdit: { userId: memberEdit.userId } } : {}),
         ...withWriter(),
         sentAt,
       });

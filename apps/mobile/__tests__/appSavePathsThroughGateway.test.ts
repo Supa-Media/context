@@ -8,9 +8,10 @@ import { writeNoteWith } from "../features/meetings/noteCalls";
 /**
  * The app's remaining whole-note saves (notes off Convex, part (c), approved by the owner on 2026-11-29) take
  * `useWriteNote`: through the gateway into the workspace object (`files.app-saves-in-objects` launched to everyone on
- * 2026-12-07), the control plane's `files.writeNote` while the workspace's slug is unknown, and whenever the gateway hands a save back
- * (an envelope or a locked note, a form, a Tex note). The admin AI notes, a locked note's envelope and a meeting's
- * note are the three moved here. Removing a lock stays on `files.removeNoteEncryption`: the gateway has no door for it.
+ * 2026-12-07), and the control plane's `files.writeNote` only when the gateway answers 409 `not_object` (an envelope
+ * or a locked note, a form, a Tex note) or the save is a kind the gateway does not take. The admin AI notes, a locked
+ * note's envelope and a meeting's note are the three moved here. Removing a lock stays on
+ * `files.removeNoteEncryption`: the gateway has no door for it.
  *
  * Sabotage, confirmed (applied, run, named case failing, reverted):
  *  1. `useMeetings.ts` back on `writeNoteThrough(convex)` fails "every moved save path takes useWriteNote".
@@ -78,6 +79,12 @@ describe("every moved save path takes useWriteNote", () => {
 
   test("removing a lock is still the control plane's own door", () => {
     expect(source("features/console/encryption/useNoteEncryption.ts")).toMatch(/useAction\(api\.functions\.files\.removeNoteEncryption\)/);
+  });
+
+  test("a save's slug is resolved for its own workspace, not from a possibly truncated workspace list", () => {
+    const code = source("features/console/files/useWriteNote.ts");
+    expect(code).toMatch(/api\.functions\.workspaces\.listMyWorkspaces[\s\S]*workspaceId/);
+    expect(code).not.toMatch(/api\.functions\.workspaces\.getWorkspace/);
   });
 
   test("outside useWriteNote, only the meetings' Convex-client writer and the outbox's type name files.writeNote", () => {
