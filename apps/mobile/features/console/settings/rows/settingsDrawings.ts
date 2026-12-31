@@ -86,3 +86,7 @@ export const SETTINGS_ICONS = [
   ...Object.keys(FROM_JOBS),
   "trash",
 ] as readonly SettingsIconName[];
+
+/** The icon that goes by `id`, its own name or the built-in folder it draws, so a list of apps names none of them. */
+export const settingsIconFor = (id: string): SettingsIconName | undefined =>
+  SETTINGS_ICONS.find((name) => name === id || (has(FROM_JOBS, name) && FROM_JOBS[name] === id));

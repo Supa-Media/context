@@ -2,7 +2,7 @@
 
 ## A Context plugin is Obsidian's manifest with one extra key, and no bundle
 
-`apps/mcp/src/plugins/catalog.js` declares five, in Obsidian's own manifest
+`apps/mcp/src/plugins/catalog.js` declares its built-in ones, in Obsidian's own manifest
 shape — `id`, `name`, `version`, `minAppVersion`, `description`, `author`,
 `authorUrl`, `isDesktopOnly`, spelled the way Obsidian spells them. Everything
 Context needs that Obsidian has no concept of goes under a single `context`

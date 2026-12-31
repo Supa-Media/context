@@ -7,3 +7,5 @@
 export { projectsPresentation as folderPresentation } from "@context/projects/presentation";
 export { readProjectIndex as readFolderIndex } from "@context/projects/projectDirectory";
 export { projectsReads as folderReads } from "@context/projects/screens/logic/reads";
+
+export { meetingsPresentation as recordingPresentation } from "@context/meetings/presentation";

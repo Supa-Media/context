@@ -8,6 +8,7 @@ export async function admitAppAction(store, { app, action }) {
     const answer = await binding.client.facts({ ask: "appAction", app, action });
     return answer?.served === true && answer.admitted === true && !answer.error;
   } catch {
-    return false;
+    // Kept elsewhere for now, its notes don't come through the object, so an object that can't answer refuses nobody.
+    return binding.home !== "object";
   }
 }

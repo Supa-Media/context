@@ -5,6 +5,7 @@ import { useMeetingsSnapshot } from "../../../meetings/useMeetings";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
+import { useMeetingsOn } from "../../plugins/meetingsOn";
 import { placeLine } from "../../storage/macHost";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { preloadFronts } from "../../files/folderPage/pageCache";
@@ -80,6 +81,7 @@ export function PhoneTopPage({
   const { bulk } = useMemo(() => folderMenuFor(""), [folderMenuFor]);
   const shell = usePhoneShell();
   const router = useRouter();
+  const meetingsOn = useMeetingsOn(data);
   const { live } = useMeetingsSnapshot();
   // One picked back up is its own note, already on the list.
   const recording = live === null || live.continues !== undefined ? null : { title: live.session.title === UNTITLED_MEETING ? "New meeting" : live.session.title, paused: live.session.state === "paused", onOpen: () => router.push(meetingHref(live.session.id)) };
@@ -99,7 +101,7 @@ export function PhoneTopPage({
         onShownNotes={files.prefetchShown}
         entryOf={entryOf}
         bulk={bulk}
-        onMeetings={() => router.push(MEETINGS_ROUTE)}
+        onMeetings={meetingsOn ? () => router.push(MEETINGS_ROUTE) : undefined}
         onRecord={live === null ? shell.recordMeeting : undefined}
         // A shared workspace's own are some of them: that page lists the person's own as well.
         countMeetings={current?.kind !== "shared"}

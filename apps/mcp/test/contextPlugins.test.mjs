@@ -428,7 +428,7 @@ export async function runContextPluginChecks(check) {
   check(
     "an off plugin is reported as off, with what that costs",
     rendered.includes("(context-meetings) — off") &&
-      rendered.includes("The two meeting tools disappear")
+      rendered.includes("Assistants lose the two meeting tools")
   );
   check(
     "an on plugin names the tools it is the reason for",

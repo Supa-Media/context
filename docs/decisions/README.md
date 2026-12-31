@@ -708,6 +708,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting lands at an ordinary path, and nothing about it is namespaced
 - The Mac app is signed by a workflow nobody's branch can start, and builds honestly unsigned until then
 - What is deliberately not built
+- Meetings is an app with a switch, and it is on until an owner turns it off
 - Consent is the customer's, and the product may never make recording invisible
 - A `finalizing` session has a deadline, because the gateway does not need one
 - Silence is not a transcript, and the engine's own evidence is what says so

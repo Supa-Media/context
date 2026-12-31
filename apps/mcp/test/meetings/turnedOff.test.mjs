@@ -3,8 +3,7 @@
  * as one whole note, and that note opens like any other. Only the two meeting tools go. A harness of its own, because
  * the switch belongs to the whole workspace.
  *
- * Both names are switched off: today's plugin, and the app Meetings becomes once its manifest is registered
- * (`packages/meetings/manifest.js`), so this holds across that change.
+ * Both switches are off: the app's own, and the one for its tools (`packages/meetings/presentation.js`).
  *
  * Sabotage: the meeting routes answering 404 while the switch is off fails 7 of these.
  */

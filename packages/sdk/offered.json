@@ -1,5 +1,26 @@
 {
   "actions": {},
   "folders": {},
-  "indexes": {}
+  "indexes": {
+    "meetings.notes": {
+      "columns": {
+        "attendees": {
+          "list": true
+        },
+        "duration": {
+          "text": true
+        },
+        "project": {
+          "text": true,
+          "filter": true
+        },
+        "started": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    }
+  }
 }

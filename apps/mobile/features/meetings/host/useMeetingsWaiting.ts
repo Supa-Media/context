@@ -20,6 +20,11 @@ export function useWaitingOver(controller: MeetingsController, app: MeetingsApp,
       const words = wordsOnlyHere(records, ids);
       return words === "" ? null : () => writeClipboard(words);
     };
+    /** One by its name, since deleting is for good; more by how many. */
+    const which = (ids: readonly string[]) => {
+      const title = ids.length === 1 ? records.find(({ session }) => session.id === ids[0])?.session.title.trim() : undefined;
+      return title === undefined || title === "" ? (ids.length === 1 ? "1 meeting" : `${ids.length} meetings`) : `“${title}”`;
+    };
     const lines: WaitingOnDevice[] = [];
     if (unsaved.length > 0) {
       const one = unsaved.length === 1;
@@ -29,22 +34,23 @@ export function useWaitingOver(controller: MeetingsController, app: MeetingsApp,
         send: { label: "Send now", busy: "Sending…", failed: "It couldn't be sent just now. It's still on this device.", run: () => sendWaiting(controller, app, unsaved) },
         copy: copy(unsaved),
         remove: {
-          question: one ? "Delete the rest of 1 meeting?" : `Delete the rest of ${unsaved.length} meetings?`,
-          means: `${goes(soundIn(unsaved), copy(unsaved) !== null)} Notes already saved stay.`,
+          question: `Delete the rest of ${which(unsaved)}?`,
+          means: `${goes(soundIn(unsaved), copy(unsaved) !== null)} Saved notes stay.`,
           run: () => deleteWaiting(app, unsaved),
         },
       });
     }
     if (onlyHere.length > 0) {
       const one = onlyHere.length === 1;
-            lines.push({
+      const what = !soundIn(onlyHere) ? "words" : copy(onlyHere) === null ? "sound" : "words and sound";
+      lines.push({
         id: "meetings-only-here",
-        words: one ? "1 saved meeting has something that is only on this device." : `${onlyHere.length} saved meetings have something that is only on this device.`,
+        words: one ? `1 saved meeting has ${what} that ${what === "sound" ? "is" : "are"} only on this device.` : `${onlyHere.length} saved meetings have ${what} that ${what === "sound" ? "is" : "are"} only on this device.`,
         send: null,
         copy: copy(onlyHere),
         remove: {
-          question: one ? "Delete what 1 saved meeting has only here?" : `Delete what ${onlyHere.length} saved meetings have only here?`,
-          means: `${goes(soundIn(onlyHere), copy(onlyHere) !== null)} The saved notes stay.`,
+          question: `Delete what is only here of ${which(onlyHere)}?`,
+          means: `${goes(soundIn(onlyHere), copy(onlyHere) !== null)} Saved notes stay.`,
           run: () => deleteWaiting(app, onlyHere),
         },
       });
@@ -58,7 +64,7 @@ export function useWaitingOver(controller: MeetingsController, app: MeetingsApp,
           ? one ? "1 deleted meeting's saved note is not in the trash yet." : `The saved notes of ${removing.length} deleted meetings are not in the trash yet.`
           : one ? "1 deleted meeting is still on this device." : `${removing.length} deleted meetings are still on this device.`,
         // Already agreed to, so it is not asked again.
-        send: { label: "Delete now", busy: "Deleting…", failed: "It couldn't be deleted. Try again.", run: () => deleteWaiting(app, removing) },
+        send: { ...(noteOnly ? { label: "Move to trash", busy: "Moving…", failed: "It couldn't be moved to the trash. Try again." } : { label: "Delete now", busy: "Deleting…", failed: "It couldn't be deleted. Try again." }), run: () => deleteWaiting(app, removing) },
         copy: null,
         remove: null,
       });
@@ -69,5 +75,5 @@ export function useWaitingOver(controller: MeetingsController, app: MeetingsApp,
 
 function goes(sound: boolean, words: boolean): string {
   if (!sound) return "The words leave this device for good.";
-  return words ? "The words and the sound leave this device for good. Copy takes only the words." : "The sound leaves this device for good.";
+  return words ? "The words and sound leave this device for good, and Copy takes only the words." : "The sound leaves this device for good.";
 }

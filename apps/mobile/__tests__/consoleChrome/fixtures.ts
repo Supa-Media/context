@@ -49,6 +49,8 @@ export const mockConsoleState: {
   everywhere?: { contexts: { contexts: unknown[] }; answer: unknown };
   /** The context on screen: `w1` is the owner's own, `w2` one where this person is an editor. */
   selectedContextId?: string;
+  /** The open workspace's switches, as `ConsoleData.contextPlugins`; none served by default. */
+  contextPlugins?: unknown;
   /** The address's query, as `useGlobalSearchParams` returns it. */
   query: Record<string, string>;
   /** Every `router.setParams` the console made, oldest first. */
@@ -259,6 +261,7 @@ function mockConsoleData(): never {
       },
     ],
     selectedContextId: mockConsoleState.selectedContextId ?? "w1",
+    ...(mockConsoleState.contextPlugins === undefined ? {} : { contextPlugins: mockConsoleState.contextPlugins }),
     selectContext: () => {},
     graph: { nodes: [], edges: [] },
     stats: [],
@@ -323,6 +326,8 @@ afterEach(() => {
   delete mockConsoleState.search;
   delete mockConsoleState.everywhere;
   delete mockConsoleState.selectedContextId;
+  delete mockConsoleState.contextPlugins;
+  mockConsoleState.query = {};
   navigated.length = 0;
 });
 
@@ -396,6 +401,8 @@ export function mountConsole(width = 1440) {
     byLabel: (label: string) =>
       container.querySelector<HTMLElement>(`[aria-label="${label}"]`),
     container,
+    /** Draw it again on what `mockConsoleState` says now, as a console whose data changed does. */
+    again: () => act(() => root.render(createElement(ConsoleLayout as never))),
     unmount: () => {
       act(() => root.unmount());
       container.remove();

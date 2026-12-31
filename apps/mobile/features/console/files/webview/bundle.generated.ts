@@ -245,7 +245,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/writing/typedMarks.ts": "5a27ce1c20d08611e7ae21af9aac621e894e0901f2fe74fb1fd3cbb846495e4c",
   "apps/mobile/features/console/files/writing/writingKeys.ts": "eb42b334e4c2de4a2d354810068ba5df409e59ef5f15eba876c54f6cfa5c7922",
   "apps/mobile/features/console/presence/agentName.ts": "10578c78a2c1d5c31046a5f6d076d1827699fdbbbe061ceecaaa7ca761604bf9",
-  "apps/mobile/features/console/settings/rows/settingsDrawings.ts": "70801aa0218c385462961ecea866757369be2193d7e820a70804008ccaab76cd",
+  "apps/mobile/features/console/settings/rows/settingsDrawings.ts": "e919ec250990bd128f559bf0fd5d3cc8f5023fc2917e3ab224d4762029b7ea40",
   "apps/mobile/features/design/components/icons/strokes.ts": "75a590de36f42567fceabc14502440e19785a047dd7beb2acb1ece99167826bd",
   "apps/mobile/features/design/components/menuGeometry.ts": "434d71a586cd5825760fc41ca64508e1f735f73570fa98dc4840ab2dcabd45f8",
   "apps/mobile/features/design/components/menuIcons.ts": "cabbeb5a2c285a7ffaeaa0875982c8a82eed2a0d5755f7864249d2774c0a2264",

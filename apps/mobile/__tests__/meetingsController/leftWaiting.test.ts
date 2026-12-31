@@ -186,7 +186,7 @@ describe("what the page draws", () => {
   test("sound alone has no Copy, and the question doesn't speak of one", () => {
     const snapshot = { records: [held("m")], audio: { m: { kept: 1, waiting: 0 } } };
     const page = lines({ subscribe: () => () => {}, getSnapshot: () => snapshot } as never);
-    expect(page.drawn()[0]).toMatchObject({ copy: null, remove: { means: "The sound leaves this device for good. The saved notes stay." } });
+    expect(page.drawn()[0]).toMatchObject({ copy: null, remove: { means: "The sound leaves this device for good. Saved notes stay." } });
     page.done();
   });
 
@@ -196,7 +196,7 @@ describe("what the page draws", () => {
     await quiet();
     const page = lines(controller);
     const [line] = page.drawn();
-    expect(line).toMatchObject({ send: null, words: "1 saved meeting has something that is only on this device." });
+    expect(line).toMatchObject({ send: null, words: "1 saved meeting has words that are only on this device." });
     await act(async () => { expect(await line!.remove!.run()).toBe(true); });
     expect(page.drawn()).toEqual([]);
     expect(place.notes.size).toBe(1);

@@ -7,6 +7,10 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
+    "./presentation": {
+      "types": "./presentation.d.ts",
+      "default": "./presentation.js"
+    },
     "./screens": "./screens/index.ts",
     "./saving": "./saving/index.ts",
     "./screens/everywhere": "./screens/everywhere.ts",

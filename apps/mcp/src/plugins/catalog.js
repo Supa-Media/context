@@ -144,15 +144,6 @@ export const CONTEXT_PLUGINS = Object.freeze([
       "read_image disappears from connected clients, so an AI client can no longer open a picture from this context. Every image stays exactly where it is, still shows in your notes, and still renders in Obsidian.",
   }),
   contextPlugin({
-    id: "meetings",
-    name: "Meetings",
-    description: "Recorded meetings, their transcripts and their summaries, read as notes.",
-    tools: ["list_meetings", "read_meeting"],
-    surfaces: ["Console"],
-    offMeans:
-      "The two meeting tools disappear from connected clients, so an AI client can no longer list or read them. Nothing stops being recorded, no transcript is deleted, and the console still shows them.",
-  }),
-  contextPlugin({
     id: "chats",
     name: "Chat history",
     description: "A day of a connected chat channel, read as a note.",

@@ -123,7 +123,7 @@ export function VoiceButton({
   startDictation?: number | null;
   compact: boolean;
   /** Hands off to `useMeetingFlow`, which owns the meeting's own consent sheet. */
-  onRecordMeeting: () => void;
+  onRecordMeeting: (() => void) | null;
   /**
    * Whether this corner belongs to something else, so no microphone is drawn
    * at rest.
@@ -287,7 +287,7 @@ export function VoiceButton({
 
   const beginMeeting = useCallback(() => {
     setAsking(false);
-    onRecordMeeting();
+    onRecordMeeting?.();
   }, [onRecordMeeting]);
 
   /*
@@ -426,7 +426,7 @@ export function VoiceButton({
             notePath={page.notePath}
             compact={compact}
             onDictate={beginDictation}
-            onRecordMeeting={beginMeeting}
+            onRecordMeeting={onRecordMeeting === null ? null : beginMeeting}
             onCancel={dismiss}
           />
         ) : null}

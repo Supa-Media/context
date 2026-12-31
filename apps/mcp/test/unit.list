@@ -420,3 +420,4 @@ test/stepsAnswered.test.mjs
 test/areaUse.test.mjs
 test/appParts.test.mjs
 test/machineHost.test.mjs
+test/meetingsApp.test.mjs

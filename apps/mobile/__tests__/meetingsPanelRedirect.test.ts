@@ -37,6 +37,8 @@ jest.mock("../features/meetings/MeetingsListScreen", () => ({
 }));
 
 jest.mock("../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => null }));
+const mockAsk = async () => ({ plugins: [], settingsError: null });
+jest.mock("convex/react", () => ({ ...jest.requireActual<object>("convex/react"), useAction: () => mockAsk }));
 
 const MeetingsRoute = (require("../app/(app)/meetings/index") as { default: () => null }).default;
 // Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.

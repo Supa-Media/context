@@ -67,7 +67,7 @@ export function AsideStrip({
   /** An AI waits for a yes on one of the vault's keys (its first use, or a card at a checkout). */
   vaultWaiting?: boolean;
   tabs: readonly AsideTab[];
-  showing: AsideTab;
+  showing: AsideTab | null;
   recording: boolean;
   /** Whether the panel beside the rail is open; the tab showing is filled only then. */
   open?: boolean;
