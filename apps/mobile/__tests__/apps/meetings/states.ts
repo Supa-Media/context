@@ -154,7 +154,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "asking before it is discarded", device: device([running()]), press: ["meeting-actions", "meeting-discard"], says: ["Discard this recording?", "This cannot be undone."] },
       { name: "being discarded", device: device([record({ state: "recording" }, { discarding: true })]), says: ["Removal pending. Try Discard again."] },
       { name: "writing the summary", device: device([over("finalizing")]), says: ["Summary", "Writing the summary…", "My notes"], lacks: ["Pause"] },
-      { name: "waiting to be sent", device: device([over("finalizing", {}, { attempts: 1 })]), says: ["Not in your bucket yet", "The summary is written once the meeting is sent."] },
+      { name: "waiting to be sent", device: device([over("finalizing", {}, { attempts: 1 })]), says: ["Not in your workspace yet", "The summary is written once the meeting is sent."] },
       { name: "ended offline", device: device([over("finalizing")], { offline: true }), says: ["The summary is written when you are back online."] },
       { name: "ended with sound waiting", device: device([over("finalizing")], { audio: waiting(2) }), says: ["2 pieces of this recording are still being transcribed"] },
       { name: "nothing in it", device: device([over("empty", { notes: "", transcript: [], emptyReason: null })]), says: ["Nothing was recorded and no notes were typed.", "Record again"], lacks: ["Summary"] },

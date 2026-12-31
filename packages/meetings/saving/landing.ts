@@ -135,13 +135,13 @@ export function meetingLanding(record: MeetingRecord): MeetingLanding | null {
 
   return {
     kind: "pending",
-    title: "Not in your bucket yet",
+    title: "Not in your workspace yet",
     // The shell's own sentence when it is the one holding it: "queued on this
     // machine" says where the meeting is, which "this device" only implies.
     detail:
       record.handedOver === true && record.lastError !== undefined
         ? record.lastError
-        : "It is kept on this device and sent as soon as your context answers.",
+        : "It is kept on this device and sent as soon as your workspace answers.",
     retry: null,
   };
 }
@@ -182,13 +182,13 @@ const NOTHING_CAPTURED = "NOTHING_CAPTURED";
  */
 export function rejectionNotice(rejection: { code: string; message: string }): string {
   if (rejection.code === ERRORS.forbidden) {
-    return "This machine's access to your context was refused. Connect it again from Settings.";
+    return "This computer can't save to your workspace any more. Connect it again in Settings.";
   }
   if (rejection.code === ERRORS.conflict) {
     return "Something else changed this meeting while it was being written. Try again.";
   }
   if (rejection.code === ERRORS.invalid) {
-    return `Your context would not accept it: ${rejection.message}`;
+    return `Your workspace would not take it: ${rejection.message}`;
   }
   return rejection.message;
 }
@@ -211,7 +211,7 @@ export function rejectionNotice(rejection: { code: string; message: string }): s
  * about a record and both surfaces say it.
  */
 export const FOLDER_REJECTED_NOTICE =
-  "Your context did not file this meeting in the folder you chose, so this is where the note is. Move it if you want it elsewhere.";
+  "This meeting could not go in the folder you chose, so its note is here. Move it if you want it elsewhere.";
 
 /**
  * Is this a meeting somebody has to do something about?
