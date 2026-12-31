@@ -43,13 +43,14 @@ function open(options: { device?: unknown; isOwner?: boolean } = { device: () =>
     readNote: jest.fn(async (_: { path: string }) => note("one", 1)),
     landed: [] as [string, any][],
     gone: [] as string[][],
+    order: [] as string[],
   };
   let stamp = 0;
   const deps = {
     options, workspaceId: "w1", workspaceGenerationRef: { current: { epoch: 1 } }, listFiles: world.listFiles, readNote: world.readNote,
     dispatch: (action: any) => void (world.editor.current = editorReducer(world.editor.current, action)),
     editorRef: world.editor, expanded: new Set(), selectedPath: "a.md", nextListingStamp: () => ++stamp, openRun: { current: 1 },
-    landPage: (folder: string, next: any) => void world.landed.push([folder, next]), onVanished: (paths: string[]) => void world.gone.push(paths),
+    landPage: (folder: string, next: any) => (world.order.push("landed"), void world.landed.push([folder, next])), onVanished: (paths: string[]) => (world.order.push("gone"), void world.gone.push(paths)),
     listings: { "": page(["a.md"]) }, offlineRef: { current: { reachability: "online" } },
   };
   const Probe = () => (useMacLive(deps as any), null);
@@ -75,7 +76,9 @@ test("a signal brings the open note's new words, and a list only when the list c
   await signal("tree");
   await pass(GATHER_MS);
   expect(w.landed).toEqual([["", page(["b.md"])]]);
-  expect(w.gone).toEqual([]);
+  // Said before the list lands without it, so its tab is held when the tab strip looks.
+  expect(w.gone).toEqual([["a.md"]]);
+  expect(w.order.slice(-2)).toEqual(["gone", "landed"]);
 });
 
 test("words being typed are never replaced, whether typed before the look or during it", async () => {

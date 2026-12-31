@@ -175,7 +175,7 @@ export function SheetView({ path, sheetRow, text, readOnly: canNotEdit, people =
   const towardRow = useRef<((row: number | null) => boolean) | null>(null);
   const { commit, undo } = useSheetHistory(path, text, onChangeText);
   // Each names its row or column by where it is now, so a newer version waits until they are done.
-  const busy = editing !== null || menu !== null || rowMark !== null;
+  const busy = editing !== null || menu !== null || rowMark !== null || notes.open?.thread === null;
   useEffect(() => (busy ? holdOpenNote() : undefined), [busy]);
   useEffect(() => {
     setSelection(null);

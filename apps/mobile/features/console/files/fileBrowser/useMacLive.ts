@@ -18,7 +18,7 @@ import { inTurns } from "../device/inTurns";
 import type { EditorState } from "../editor";
 import { openNoteHeld, openNoteReplaced } from "../openEdits";
 import { opensAsDocument } from "../paths";
-import type { OpenNote } from "../types";
+import type { FolderListing, OpenNote } from "../types";
 import { openObjectTree } from "./objectTree";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -81,6 +81,15 @@ export function useMacLive(deps: MacLiveDeps): void {
     let running = false;
     const current = () => live && latest.current.workspaceGenerationRef.current.epoch === epoch;
 
+    // The open note last said to have left its name, so one that is gone is said to be once.
+    let left: string | null = null;
+    /** Moved or gone, by itself or with a folder above it: `useFollowMoves` finds out which, and keeps its tab meanwhile. */
+    const leave = ({ path, etag }: EditorState) => {
+      if (path === null || left === `${path}\n${etag}`) return;
+      left = `${path}\n${etag}`;
+      latest.current.onVanished([path]);
+    };
+
     const readFolders = async () => {
       let answering = true;
       await inTurns(onScreen.current, AT_ONCE, async (folder) => {
@@ -91,6 +100,10 @@ export function useMacLive(deps: MacLiveDeps): void {
         try {
           const page = await latest.current.listFiles({ workspaceId: onMac, path: folder });
           if (!current() || JSON.stringify(page) === JSON.stringify(before)) return;
+          // Said before the list is drawn without it, which would close its tab. One never saved is in no list yet.
+          const open = latest.current.editorRef.current;
+          const listed = (entries: FolderListing["entries"]) => entries.some((entry) => entry.path === open.path);
+          if (open.etag !== null && listed(before.entries) && !listed(page.entries)) leave(open);
           latest.current.landPage(folder, page, started, true, false);
         } catch (error) {
           if (!current()) return;
@@ -102,8 +115,6 @@ export function useMacLive(deps: MacLiveDeps): void {
       });
     };
 
-    // The version last said to have left its name, so a note that is gone is said to be once.
-    let left: string | null = null;
     const readOpenNote = async (kind: "note" | "tree") => {
       const { editorRef, openRun, readNote } = latest.current;
       const before = editorRef.current;
@@ -122,9 +133,7 @@ export function useMacLive(deps: MacLiveDeps): void {
       // Anything opened, typed or saved since makes this answer the older one.
       if (!current() || openRun.current !== run || now.path !== path || now.etag !== before.etag) return;
       if (note === null || note.path !== path) {
-        // Moved or gone, by itself or with a folder above it: `useFollowMoves` finds out which.
-        if (left !== before.etag) latest.current.onVanished([path]);
-        left = before.etag;
+        leave(before);
         return;
       }
       left = null;
@@ -139,8 +148,9 @@ export function useMacLive(deps: MacLiveDeps): void {
       wanted = null;
       running = true;
       try {
-        if (kind === "tree") await readFolders();
-        if (kind !== null && current()) await readOpenNote(kind);
+        // The note first: gone with its folder, it is said before the folder goes.
+        if (kind !== null) await readOpenNote(kind);
+        if (kind === "tree" && current()) await readFolders();
       } finally {
         running = false;
         if (live && wanted !== null) timer ??= setTimeout(() => void run(), wait());
