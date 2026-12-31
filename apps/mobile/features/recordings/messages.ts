@@ -16,6 +16,19 @@ export const INTERRUPTED =
 export const NO_TRANSCRIBER =
   "This meeting is not being transcribed — the app could not reach transcription. Your notes still land in your bucket.";
 
+/** One clip did not go, and it is kept. Said only while the cloud may have it later. */
+export const NOT_YET = "Not transcribed yet. The audio is saved and will be sent later.";
+
+/**
+ * Somebody muted looks exactly like a transcriber that has stopped, so a long quiet stretch says it is quiet. A pause
+ * between sentences does not: a line per pause teaches people to ignore the line that matters. The Mac's own words.
+ */
+export const NO_SPEECH =
+  "No speech was heard in the last stretch of audio, so nothing was transcribed from it. Recording continues.";
+
+/** This browser has no recorder at all. */
+export const BROWSER_CANNOT = "This browser can't record meetings.";
+
 /** A caller bug, refused loudly. */
 export const NO_SESSION_ID =
   "This meeting had no id to record against, so nothing was captured. Start the meeting again.";
@@ -42,6 +55,9 @@ export const TAB_ONLY =
 */
 export const SYSTEM_AUDIO_UNSHARED = "Only your voice is being recorded.";
 
+/** The share was stopped from the browser's own bar, mid-meeting. */
+export const SYSTEM_AUDIO_ENDED = "Call audio stopped. Your voice is still being recorded.";
+
 /** Said, quietly, when the person chose to record the room with no call. */
 export const CALL_AUDIO_ROOM = "Recording the room.";
 
@@ -65,9 +81,13 @@ export const CAPTURE_MESSAGES: readonly string[] = Object.freeze([
   MIC_LOST,
   INTERRUPTED,
   NO_TRANSCRIBER,
+  NOT_YET,
+  NO_SPEECH,
+  BROWSER_CANNOT,
   TAB_ONLY,
   NO_SESSION_ID,
   SYSTEM_AUDIO_UNSHARED,
+  SYSTEM_AUDIO_ENDED,
   CALL_AUDIO_ROOM,
   ALREADY_RECORDING,
 ]);

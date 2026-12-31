@@ -40,14 +40,14 @@ describe("the capability, probed rather than assumed", () => {
     const recorder = await recordings.recorder("work");
     expect(recorder.capability.audio).toBe(false);
     expect(recorder.capability.transcribesAt).toBe("nowhere");
-    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/i);
+    expect(recorder.capability.unavailableReason).toBe("This browser can't record meetings.");
   });
 
   test("a browser with no getUserMedia is a notepad too", async () => {
     removeGetUserMedia();
     const recorder = await recordings.recorder("work");
     expect(recorder.capability.audio).toBe(false);
-    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/i);
+    expect(recorder.capability.unavailableReason).toBe("This browser can't record meetings.");
   });
 
   /**

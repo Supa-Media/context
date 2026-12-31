@@ -39,3 +39,11 @@ all three, and older notes in this folder that name them describe that code. Wha
 recorder people use before they went: `__tests__/recordingsLive/`, `meetingsCaptureWeb/` and `meetingsDesktop/` drive it.
 Two of their rules were replaced, not lost: a send that falls behind keeps its clip on the device instead of dropping
 it, and a second Record on the same meeting is refused instead of ignored.
+
+### What the recorder says about words that do not come
+
+One line at a time, and it goes when it stops being true, or when the recording is paused or ends. A clip the cloud did not take says it is kept and will be sent
+later, only where that is true: never without the person's yes to the cloud, and never in the signed-out demo. A pause
+says nothing, because a line per pause teaches people to ignore the line that matters; 20 seconds of it does. Neither
+takes the place of "Something else took the microphone", which stays until it is back. The words are in
+`features/recordings/messages.ts`, held by `recordingsLive/web.test.ts`.

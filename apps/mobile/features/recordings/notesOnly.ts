@@ -1,4 +1,5 @@
 import { nextRecorderState } from "@context/recordings/recorder";
+import { BROWSER_CANNOT } from "./messages";
 import type { AppRecorder, RecorderState } from "./recorder";
 
 /**
@@ -37,7 +38,7 @@ export function notesOnlyRecorder(platform: "ios" | "android" | "web"): AppRecor
       transcribesAt: "nowhere",
       unavailableReason:
         platform === "web"
-          ? "This browser can't hear the meeting, so this is a typed session. Your notes still land in your bucket."
+          ? BROWSER_CANNOT
           : "Audio capture isn't switched on in this build, so this is a typed session. Your notes still land in your bucket.",
     },
     get state() {

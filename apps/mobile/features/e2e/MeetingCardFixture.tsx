@@ -19,12 +19,12 @@ import { useColors } from "../design/theme";
  * `primer` (the first-time note) or `settings` (the Settings › Meetings row
  * for a browser that stopped being asked). The controller's snapshot is set
  * directly: nothing records, nothing syncs. The sentences are copies: nothing
- * outside recording may import its words. `ended` and `desktop` are not said by
- * the recorder today; they show how a longer warning fits.
+ * outside recording may import its words. `desktop` is not said by the
+ * recorder today; it shows how a longer warning fits.
  */
 const WARNINGS: Record<string, string> = {
   unshared: "Only your voice is being recorded.",
-  ended: "Call audio stopped. Only your voice is being recorded.",
+  ended: "Call audio stopped. Your voice is still being recorded.",
   desktop:
     "Only your voice is being recorded. Allow Context in System Settings > Privacy & Security > Screen & System Audio Recording, then restart the meeting.",
 };
