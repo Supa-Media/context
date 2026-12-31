@@ -24,7 +24,7 @@ export function noteQuestions(bindings) {
     },
     /** A parsed sheet, with the columns its app needs before its rows change. */
     sheetForRows: (path, sheet) => answering("sheetForRows").reduce((next, app) => app.sheetForRows(path, next), sheet),
-    /** A sheet's text as its app keeps it in the index, or null when no app here keeps any. */
+    /** A sheet's text as its app may keep it in an index, one for each way it does, or null when no app here keeps any. */
     indexedSheet(text) {
       const [app] = answering("indexedSheet");
       return app === undefined ? null : app.indexedSheet(text);

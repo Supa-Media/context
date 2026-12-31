@@ -9,7 +9,7 @@
 const text = (name, more = {}) => ({ name, type: "text", removable: true, ...more });
 
 export const lifecycleSheet = {
-  id: "lifecycle", version: 2, file: "lifecycle.csv", key: "id",
+  id: "lifecycle", version: 3, file: "lifecycle.csv", key: "id",
   columns: [
     { name: "id", type: "text", required: true },
     { name: "step", type: "text", required: true },

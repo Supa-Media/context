@@ -95,15 +95,19 @@ test("one sheet, a page of sheets and their versions are read from the rows too,
 
 test("a sheet above many projects is read once an answer", async (t) => {
   const w = await world(t, true);
-  const sheets = projectSheets({ db: appDb(w.store.sql) });
-  let reads = 0;
-  sheets.readRows((...asked) => ((reads += 1), w.store.sheets.whole("projects", "lifecycle", ...asked)));
-  w.store.rows.put([{ id: "s-top", noteId: id(300), path: "projects/lifecycle.csv", kind: "file", storageKey: `files/${id(300)}.csv`, etag: "top", size: 40, at: 2 }]);
+  w.store.rows.put([
+    { id: "s-top", noteId: id(300), path: "projects/lifecycle.csv", kind: "file", storageKey: `files/${id(300)}.csv`, etag: "top", size: 40, at: 2 },
+    ...[7, 8, 9].map((n) => ({ id: `n-1${n}`, noteId: id(310 + n), path: `projects/q${n}/about.md`, kind: "file", storageKey: `notes/${id(310 + n)}.md`, etag: `q${n}`, at: 2 })),
+  ]);
+  for (const n of [7, 8, 9]) w.store.objects.put(`notes/${id(310 + n)}.md`, `---\nid: SUPA-5${n}\n---\n# Q${n}\n`);
   await w.call("ws.form.saved", { path: "projects/lifecycle.csv", text: "id,step\nbrief,Write\n", etag: "top" });
-  const read = new Map();
-  for (const slug of ["x", "y", "z"]) assert.equal(sheets.lifecycleOf(`projects/${slug}/about.md`, () => true, read).text, "id,step\nbrief,Write\n");
+  await w.settle();
+  const { whole } = w.store.sheets;
+  let reads = 0;
+  w.store.sheets.whole = (...asked) => ((reads += asked[2].includes(id(300)) ? 1 : 0), whole(...asked));
+  const { projects } = await w.call("ws.facts", { ask: "projectList", label: "SUPA", index: "serve", scope: "private", groups: [], audience: "member" });
+  assert.deepEqual(projects.filter(({ path }) => path.startsWith("projects/q")).map(({ lifecycle }) => lifecycle.text), Array(3).fill("id,step\nbrief,Write\n"));
   assert.equal(reads, 1);
-  assert.equal(sheets.lifecycleOf("projects/x/about.md", () => false, read), null);
 });
 
 test("a header today's copy can't read shows its steps, and one it can loses none of them", () => {
