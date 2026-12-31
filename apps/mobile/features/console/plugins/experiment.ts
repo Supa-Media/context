@@ -26,21 +26,19 @@
  *
  * `pluginsInUse` is the switch for one person, and it is not a nicety. Hiding
  * a section takes its controls with it, and the controls here are the only
- * place a context can turn a built-in off, see what a vault plugin was allowed
+ * place a context can see what a vault plugin was allowed
  * to do, or remove one. Taking that away from somebody who is already using it
  * would be deprecation doing the one thing it promises not to: changing what
  * is running. So a context that has plugins keeps the screen that manages
  * them, and a context that does not never learns it existed.
  *
- * **Known cost, stated rather than discovered later:** the five built-ins
- * (forms, images, meetings, chats, contacts) are all default-enabled, so
- * hiding this section hides their off switches from everybody who has not
- * already used one. That is a real subtraction and it is the owner's call,
- * not a side effect — if those switches need a home of their own, that is a
- * separate change and this file is not in its way.
+ * **The built-ins have a page of their own** since 2026-12-30: Settings › Apps,
+ * on everybody's list. Until then this section held their only off switches and
+ * hid them from everybody who had not already used one, so a built-in moved off
+ * its default no longer keeps this row.
  */
 
-import type { ContextPluginsView } from "./contextPlugins";
+import type { GrantsView } from "./grants";
 import type { ManagedInstallsView } from "./managedInstalls";
 import type { PluginsView } from "./plugins";
 
@@ -70,11 +68,8 @@ export const PLUGINS_EXPERIMENT = process.env.EXPO_PUBLIC_EXPERIMENTAL_PLUGINS =
  *    which nothing puts there but a person pressing Install. Loaded on arrival
  *    rather than on a press, so it is a signal that is actually present when
  *    the settings list is drawn.
- *  - **A built-in moved off its default.** Every one of the five ships on, so
- *    `enabled` alone says nothing; `enabled !== defaultEnabled` says the
- *    person has been here and changed something. Comparing against the
- *    catalogue's own default rather than hard-coding `true` keeps this honest
- *    when a later built-in ships off.
+ *  - **A plugin somebody allowed to run.** What it may do is reviewed and taken
+ *    back on this page only.
  *  - **A vault plugin the scan found.** Weakest in practice and correct to
  *    keep: `PluginsView` rests at `idle` because a scan is an event rather
  *    than a subscription, so this is usually silent — but when it has an
@@ -88,18 +83,13 @@ export const PLUGINS_EXPERIMENT = process.env.EXPO_PUBLIC_EXPERIMENTAL_PLUGINS =
  */
 export function pluginsInUse(views: {
   plugins: PluginsView;
-  contextPlugins: ContextPluginsView;
   pluginInstalls: ManagedInstallsView;
+  pluginGrants: GrantsView;
 }): boolean {
   if (views.pluginInstalls.state === "ready" && views.pluginInstalls.installs.length > 0) {
     return true;
   }
-  if (
-    views.contextPlugins.state === "ready" &&
-    views.contextPlugins.plugins.some((plugin) => plugin.enabled !== plugin.defaultEnabled)
-  ) {
-    return true;
-  }
+  if ((views.pluginGrants.grants?.length ?? 0) > 0) return true;
   if (views.plugins.state !== "ready") return false;
   /*
     Both counts, because they can disagree honestly: `found` is a floor when
@@ -117,8 +107,8 @@ export function pluginsInUse(views: {
  */
 export function showPluginsSection(views: {
   plugins: PluginsView;
-  contextPlugins: ContextPluginsView;
   pluginInstalls: ManagedInstallsView;
+  pluginGrants: GrantsView;
 }): boolean {
   return PLUGINS_EXPERIMENT || pluginsInUse(views);
 }

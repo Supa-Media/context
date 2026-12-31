@@ -64,7 +64,7 @@ const catalog = registerUI([app])
 const binding = catalog.folder("team")
 ```
 
-`catalog.settings` supplies the existing Plugins screen. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
+`catalog.settings` supplies the Apps page in Settings. `ui.offMeans` is what the page says before an app goes off; its first sentence alone is shown beside an app that is off, so lead with what becomes of its notes. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
 
 ### Draw a screen
 

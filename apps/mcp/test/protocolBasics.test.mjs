@@ -340,7 +340,7 @@ export async function runProtocolBasicsChecks() {
     "a call to a switched-off tool is refused by name, with the way to undo it",
     refusedForm?.isError === true &&
       refusedForm.content?.[0]?.text?.includes("Markdown forms") === true &&
-      refusedForm.content[0].text.includes("Plugins") &&
+      refusedForm.content[0].text.includes("Settings → Apps") &&
       lacks(refusedForm.content[0].text, "unknown tool")
   );
   // The same switch, reached through v2: `write` with the `vote` action is

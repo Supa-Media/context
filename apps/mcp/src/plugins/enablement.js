@@ -370,6 +370,6 @@ export function disabledToolRefusal(toolName) {
   if (!manifest) return null;
   return (
     `${manifest.name} is turned off in this context, so ${toolName} is unavailable. ` +
-    "An owner can turn it back on under Settings → Plugins."
+    "An owner can turn it back on under Settings → Apps."
   );
 }
