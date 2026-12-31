@@ -156,6 +156,19 @@ test("mail drafts come back from the kept page, blank boxes are not kept, and a 
   expect(page.drafts()).toBeNull();
 });
 
+test("leaving Mail keeps the address it was showing, including a deep link never moved", () => {
+  const router = { push: jest.fn(), replace: jest.fn() };
+  const page = pageReturnFor("w10", "private", "@ada");
+  const deep: MailAddress = { ...MAIL_HOME, note: "inbox/mail/direct/x.md", thread: "t_9" };
+  const route = routeMail(router as never, true, "w10", "supa", { me: "@ada", address: deep, pageReturn: page });
+  route.closeMail();
+  expect(page.address()).toEqual(deep);
+  router.push.mockClear();
+  const again = routeMail(router as never, false, "w10", "supa", { me: "@ada", pageReturn: page });
+  again.openMail();
+  expect(router.push).toHaveBeenCalledWith("/mail/supa/inbox/mail/direct/x.md?thread=t_9");
+});
+
 test("Mail opens at the address it was last showing when page return is passed, and at home without it", () => {
   const router = { push: jest.fn(), replace: jest.fn() };
   const page = pageReturnFor("w10", "private", "@ada");

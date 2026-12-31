@@ -60,7 +60,11 @@ export function routeMail(
     router[how](mailHref(slug, to));
   };
   const openMail = () => openWhenHere(() => go(pageReturn?.address() ?? MAIL_HOME, "push"));
-  const closeMail = () => router.push(behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls }));
+  const closeMail = () => {
+    // Leaving Mail keeps the address it was showing, including a deep link that was opened directly and never moved.
+    pageReturn?.keepAddress(address);
+    router.push(behind === null ? browseHref(slug, { cleanUrls }) : noteHref(slug, behind, undefined, { cleanUrls }));
+  };
   return {
     open,
     workspaceId,
@@ -221,8 +225,14 @@ export function useConsoleMailRoute(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `said` is `address`.
     [available, router, open, said, workspaceId, me, slug, selectedPath, cleanUrls, pageReturn],
   );
-  const old = asked === true ? route?.go : undefined;
-  useEffect(() => void old?.(MAIL_HOME, "replace"), [old]);
+  const old = asked === true && workspaceId !== null && slug !== undefined ? { workspaceId, slug } : undefined;
+  useEffect(() => {
+    // The legacy `?mail=1` redirect is not a visit to Mail home: replace straight to it without overwriting the address
+    // the person last had open in Mail.
+    if (old === undefined) return;
+    router.replace(mailHref(old.slug, MAIL_HOME));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `old` says the same workspace and slug.
+  }, [old?.workspaceId, old?.slug]);
   // Another note, another workspace, another page or panel, or Mail itself: a wait for it is over.
   useEffect(() => () => void stopWaitingForMail(), [selectedPath, workspaceId, open, beside]);
   const last = useRef(selectedPath);

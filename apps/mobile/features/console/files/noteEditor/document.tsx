@@ -471,7 +471,7 @@ export function noteDocument(view: NoteView) {
           editable={editable}
           typingSoon={typingSoon}
           presence={presence}
-          scrollMemory={noteScroll}
+          scrollMemory={compact ? null : noteScroll}
           /*
             The accessory bar's keys go out through *this* `onChange`, which
             is the whole reason they are the editor's own commands rather than

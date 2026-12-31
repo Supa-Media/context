@@ -72,8 +72,9 @@ const clientFor = (count: number | undefined, flags: readonly string[]) => ({
 }) as unknown as ConvexReactClient;
 
 export function PhoneShellFixture() {
-  const { at, talk, notes, fixes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; fixes?: string; flags?: string }>();
-  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ fixes, flags })));
+  const { at, talk, notes, fixes, flags } = useLocalSearchParams<{ at?: string; talk?: string; notes?: string; fixes?: string; flags?: string | string[] }>();
+  const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
+  const [client] = useState(() => clientFor(counted(notes), fixtureFlags({ fixes: one(fixes), flags: one(flags) })));
   useState(() => standInForTex(talk === "now"));
   return (
     <ConvexProvider client={client}>
