@@ -229,8 +229,8 @@ real once. The same day the owner said they hate leaving flags that might be for
 removed, never extended.
 
 - **Launched, with no flag left:** bots on Tex (`bots.on-tex`), a grant for each run (`bots.grant-per-run`) and the work
-  list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back at once by Tex's own
-  `TEX_BOT_TURNS`, with no deploy.
+  list (`bots.work-list`). One bot goes back by its card's `system:` line. All of them go back by turning
+  the step `botRun` off in Tex's config and deploying Tex; its switch `TEX_BOT_TURNS` was removed 2026-12-30.
 - **Removed, because nothing read them:** `bots.one-home` and `bots.engine-choice`. Tex's own switch holds choosing an engine.
 - **A rule in place of a flag:** our cloud's box for a bot's coding helpers (`bots.helpers-box` until 2026-12-26) opens for
   bots whose person edits `@context-lc`, and for nobody else ([bot-box-helpers](./bot-box-helpers.md)). It is only for
