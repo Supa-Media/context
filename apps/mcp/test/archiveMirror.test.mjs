@@ -526,7 +526,7 @@ test("a hidden merge child moves aside to a numbered name clear of visible sourc
   assert.equal(effectiveVisibility("archive/projects/pack/secret0 (3).md", rules.rules, rules.overrides), "private");
 });
 
-test("a hidden case-folded note twin of the visible archive base name leaves the visible numbered arrival team-visible", async () => {
+test("a hidden case-folded note twin displaced at the archive base leaves its fold-mate private and the arrival team-visible", async () => {
   const { store } = objectStore([]);
   const HIDDEN_TWIN = "0190aaaa-0000-7000-8000-0000000004b1";
   store.rows.put([
@@ -555,14 +555,18 @@ test("a hidden case-folded note twin of the visible archive base name leaves the
   })).json();
 
   assert.equal(answer.ok, true, JSON.stringify(answer));
-  assert.equal(pathOf(store, "row-src-a"), "archive/projects/a (2).md");
-  assert.equal(pathOf(store, "row-arch-taken"), "archive/projects/a.md");
-  assert.equal(pathOf(store, "row-arch-twin"), "archive/projects/A (2) (2).md");
+  assert.equal(pathOf(store, "row-src-a"), "archive/projects/a.md");
+  const takenPath = pathOf(store, "row-arch-taken");
+  const twinPath = pathOf(store, "row-arch-twin");
+  assert.notEqual(takenPath.toLowerCase(), "archive/projects/a.md");
+  assert.notEqual(twinPath.toLowerCase(), "archive/projects/a.md");
+  assert.notEqual(takenPath.toLowerCase(), twinPath.toLowerCase());
   const after = store.access.set();
   const live = store.access.liveOf();
   const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
-  assert.equal(effectiveVisibility("archive/projects/a (2).md", rules.rules, rules.overrides), "team");
-  assert.equal(effectiveVisibility("archive/projects/A (2) (2).md", rules.rules, rules.overrides), "private");
+  assert.equal(effectiveVisibility("archive/projects/a.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility(takenPath, rules.rules, rules.overrides), "private");
+  assert.equal(effectiveVisibility(twinPath, rules.rules, rules.overrides), "private");
 });
 
 test("a nested hidden split destination folder with its own access record leaves the restored visible folder team-visible", async () => {

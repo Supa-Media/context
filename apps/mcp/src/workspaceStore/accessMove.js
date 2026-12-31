@@ -22,6 +22,10 @@ import { WriteOpRefused } from "./writeRefusal.js";
 
 const MAX_MOVES = 500;
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 1024 && !value.includes("\0");
+const fold = (path) => path.normalize("NFC").toLowerCase();
+/** What a record renders as to a member (`visibilityFor`). */
+const memberVis = (record) =>
+  record.base === "team" ? "team" : record.grantees.length > 0 ? `@#${record.token}` : "private";
 
 /** The member rules as the privacy engine reads them. */
 function judged(rules) {
@@ -85,10 +89,6 @@ export function pinCarriedAccess(ctx, moves) {
   // An access record's stored path is stale after an object move (moves never rewrite `ws_access.path`; rendering
   // reads the live row's path). Ancestors are matched by where they stand now, as the control plane does.
   const liveOf = ctx.access.liveOf();
-  const fold = (path) => path.normalize("NFC").toLowerCase();
-  /** What a record renders as to a member (`visibilityFor`). */
-  const memberVis = (record) =>
-    record.base === "team" ? "team" : record.grantees.length > 0 ? `@#${record.token}` : "private";
   let rules = null;
   let lasting = null;
   let version = null;
@@ -159,6 +159,74 @@ export function pinCarriedAccess(ctx, moves) {
   if (pinned.length === 0) return { ready: true, change: null };
   keepRules(ctx, version);
   return { ready: true, version, change: { op: "narrowBases", record: { rows: pinned, baseVersion: set.version, version }, objectAt: version } };
+}
+
+/**
+ * Pin every live note a narrowing note override folds onto, before the row carrying that override moves
+ * (`files.whole-folder-moves`): a private or listed note override narrows its case-folded twin only while it stands
+ * at the folding path, so moving that row (or the folder holding it) aside must not widen the twin. Each covered
+ * twin keeps its current visibility on its own record (base `private`, with the deciding override's grantees when it
+ * was a list), on the object and in the mirror. Rows under `from` travel with it and are left to the move.
+ */
+export function pinFoldCoveredBy(ctx, from) {
+  const set = judgingSet(ctx);
+  if (set === null) return { ready: false, change: null };
+  const member = ctx.access.memberRules(ctx.now);
+  const rules = judged(member.rules);
+  const leaving = (path) => path === from || path.startsWith(`${from}/`);
+  const covers = member.rules.notes.filter((note) => note.visibility !== "team" && leaving(note.path));
+  if (covers.length === 0) return { ready: true, change: null };
+  const without = new PrivacyOverrides();
+  for (const note of member.rules.notes) if (!leaving(note.path)) without.set(note.path, note.visibility);
+  const liveOf = ctx.access.liveOf();
+  const pinned = [];
+  const seen = new Set();
+  for (const cover of covers) {
+    const folded = fold(cover.path);
+    const candidates = ctx.sql.exec(
+      "SELECT id, path, kind, note_id FROM ws_rows WHERE gone = 0 AND lower(path) = lower(?) AND path <> ?",
+      cover.path, cover.path,
+    ).toArray();
+    for (const row of candidates) {
+      if (seen.has(row.id) || row.kind !== "file" || leaving(row.path)) continue;
+      if (fold(row.path) !== folded) continue;
+      const now = effectiveVisibility(row.path, rules.folders, rules.overrides);
+      if (now === "team") continue;
+      if (effectiveVisibility(row.path, rules.folders, without) === now) continue;
+      let grantees = [];
+      if (now.startsWith("@#")) {
+        const id = now.slice(2);
+        const rec = set.rows.find(
+          (record) =>
+            record.kind === "file" &&
+            (record.token === id || fold(liveOf(record)) === fold(row.path)) &&
+            memberVis(record) === now,
+        );
+        if (rec !== undefined) grantees = rec.grantees;
+      }
+      seen.add(row.id);
+      pinned.push({ row, token: row.note_id ?? row.id, grantees });
+    }
+  }
+  if (pinned.length === 0) return { ready: true, change: null };
+  const version = Math.max(ctx.now, set.version + 1);
+  for (const { row, token, grantees } of pinned) {
+    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: "private", grantees }, version);
+  }
+  keepRules(ctx, version);
+  return {
+    ready: true,
+    version,
+    change: {
+      op: "narrowBases",
+      record: {
+        rows: pinned.map(({ row, grantees }) => ({ rowId: row.id, base: "private", ...(grantees.length > 0 ? { grantees } : {}) })),
+        baseVersion: set.version,
+        version,
+      },
+      objectAt: version,
+    },
+  };
 }
 
 /** `ws.write.narrowMoves`: `{moves: [{from, to}]}`. Answers `{ok, version, pinned}`, or `NOT_READY`. */

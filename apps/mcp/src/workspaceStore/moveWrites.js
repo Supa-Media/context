@@ -34,7 +34,7 @@
  */
 
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
-import { narrowForMoves, pinCarriedAccess } from "./accessMove.js";
+import { narrowForMoves, pinCarriedAccess, pinFoldCoveredBy } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
 import { moveLogKept, stateOf, updateMoveVis } from "./moveLog.js";
@@ -400,7 +400,10 @@ function carryChild(ctx, body, from, to, ops) {
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
   // A hidden row that inherited its setting from an ancestor left behind keeps its own copy on its record, so the
-  // move into a visible folder never widens it.
+  // move into a visible folder never widens it. Every live twin its narrowing override folds onto is pinned first
+  // too, so moving the override away never widens that twin to team.
+  const covered = pinFoldCoveredBy(ctx, from);
+  if (!covered.ready) return answerOnly("NOT_READY");
   const pinned = pinCarriedAccess(ctx, [{ from, to }]);
   if (!pinned.ready) return answerOnly("NOT_READY");
   const result = ops.move(asked);
@@ -408,9 +411,10 @@ function carryChild(ctx, body, from, to, ops) {
   keepRules(ctx, ctx.access.set().version);
   if (result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   const change = treeChange(result.moved, result.folders, result.removed, null, false);
+  const pinChanges = [covered.change, pinned.change].filter((entry) => entry !== null);
   return {
     answer: { ok: true, from, to, count: result.count, at: result.moved.at, files: result.files },
-    changes: pinned.change === null ? [change] : [pinned.change, change],
+    changes: [...pinChanges, change],
     narrows: WAIT_FOR_MIRROR,
     rules: true,
   };
@@ -542,7 +546,12 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
         // A case-folded sibling the caller sees — a visible row, or a hidden folder holding visible content — holds
         // the name: a merge numbers past it at every name, as main's archive merge does for a visible sibling
         // (`moveTo` still refuses `TWIN` on a direct move). A hidden folder carrying visible descendants is judged
-        // as a visible arrival too.
+        // as a visible arrival too, including one standing exactly at a numbered target.
+        const exactOccupant = ctx.lookupLive(candidate);
+        if (
+          exactOccupant !== null && !visible(candidate) &&
+          exactOccupant.kind === "folder" && hasVisibleInside(ctx.sql, candidate, visible)
+        ) continue;
         const twins = caseTwinRows(ctx.sql, candidate);
         const visibleTwin = twins.some(
           (twin) => visible(twin.path) || (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
@@ -641,6 +650,13 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
     if (narrowed.refused) return answerOnly(narrowed.refused);
     narrowing = narrowed.change;
   }
+  let covered = { ready: true, change: null };
+  if (!trash && whole) {
+    // A whole-folder move carries hidden rows; a narrowing note override it moves away must not leave a folded twin
+    // behind that widens to team.
+    covered = pinFoldCoveredBy(ctx, body.from);
+    if (!covered.ready) return answerOnly("NOT_READY");
+  }
   const result = ops.move(asked);
   // Every refusal was decided by the check above in this same transaction, so this cannot refuse; if it ever does,
   // throwing rolls the narrowing back with it.
@@ -668,9 +684,9 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
     // `files`: every file the caller may see moved, from and to, for a caller that follows them (the search projection, old copies).
     // `twins`: the moves the Archive made with it, for the records beside the rows and never for the caller to read.
     answer: { ok: true, from: body.from, to, count: visibleCount, at: moved.at, files: answerFiles, ...(followed.moves.length === 0 ? {} : { twins: followed.moves }), ...(etag === undefined ? {} : { etag }) },
-    changes: [...(narrowing === null ? [] : [narrowing]), change, ...followed.changes],
+    changes: [...(narrowing === null ? [] : [narrowing]), ...(covered.change === null ? [] : [covered.change]), change, ...followed.changes],
     narrows: WAIT_FOR_MIRROR,
-    ...(narrowing === null && !rerendered ? {} : { rules: true }),
+    ...(narrowing === null && covered.change === null && !rerendered ? {} : { rules: true }),
   };
 }
 
