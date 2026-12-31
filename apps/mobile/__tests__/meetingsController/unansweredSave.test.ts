@@ -2,7 +2,7 @@ import { bucket, onlyNote, writerOver } from "./checkpointFixture";
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { fakeSegment } from "../../features/meetings/capture/fake";
-import { MEETING_WRITE_SENTENCES } from "../../features/meetings/convexGateway";
+import { meetingLanding } from "../../features/meetings/landing";
 import { harness, memoryStore, settle } from "./fixtures";
 
 /**
@@ -102,9 +102,10 @@ describe("a save nobody answered", () => {
     await app.controller.sync();
     await settle();
     expect(onlyNote(notes).text).not.toContain("withheld");
-    // Which of the two is wanted is the person's call, so the words wait on the device and say so.
+    // The words did arrive, so putting the note back was somebody's choice: they stay on the device, and are not offered.
     const [record] = app.controller.getSnapshot().records;
-    expect(record!.rejection?.message).toBe(MEETING_WRITE_SENTENCES.editedCopy);
+    expect(record).toMatchObject({ leftOver: [], session: { state: "complete" } });
+    expect(onlyNote(notes).frontmatter.status).toBe("complete");
     expect(record!.session.transcript.map(({ text }) => text)).toEqual(["opening", "withheld"]);
   });
 
@@ -167,7 +168,7 @@ describe("a save nobody answered", () => {
     const [record] = tab.controller.getSnapshot().records;
     expect(record!.session.transcript[0]!.text).toBe("revised words");
     expect(onlyNote(notes).text).not.toContain("revised words");
-    expect(record!.rejection?.message).toBe(MEETING_WRITE_SENTENCES.editedCopy);
+    expect(meetingLanding(record!)).toMatchObject({ title: "This device has a different copy", retry: null });
   });
 
   test("the note is asked before the save goes again, and a finished meeting keeps no copy of it", async () => {
@@ -231,7 +232,8 @@ describe("a save nobody answered", () => {
     // Not in the note, so never called saved: still here, and said so.
     const [record] = tab.controller.getSnapshot().records;
     expect(onlyNote(notes).text).not.toContain("middle");
-    expect(record!.rejection?.message).toBe(MEETING_WRITE_SENTENCES.editedCopy);
+    expect(record).toMatchObject({ leftOver: ["b"], session: { state: "complete" } });
+    expect(onlyNote(notes).frontmatter.status).toBe("complete");
     expect(record!.session.transcript.map(({ text }) => text)).toEqual(["opening", "middle"]);
   });
 });

@@ -47,6 +47,19 @@ export function receiptHolds(text: string, session: MeetingSession, { segmentIds
   return stored !== null && segmentIds.every(id => ids.has(token(session, id))) && flagOffsets.every(at => marks.has(String(at)));
 }
 
+/**
+ * The phrases a live note is not known to hold, when nobody can say whether they never arrived or were taken out. The
+ * receipt and the last save the device knows was answered both say what arrived. With neither, none can be named.
+ */
+export function leftOut(text: string, session: MeetingSession, checkpoint?: MeetingCheckpoint | null): string[] {
+  const h = header(text);
+  const stored = h && h.at >= 0 ? liveIds.exec(h.lines[h.at]!) : null;
+  const tokens = new Set(stored?.[1]?.split(",") ?? []);
+  const known = checkpoint?.segmentIds;
+  if (!stored && !known) return [];
+  return session.transcript.map(({ id }) => id).filter(id => !tokens.has(token(session, id)) && !known?.includes(id));
+}
+
 function uncertain(): never {
   throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
 }

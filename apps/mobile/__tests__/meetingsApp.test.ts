@@ -171,6 +171,23 @@ describe("what a screen reads", () => {
 });
 
 describe("what a press answers", () => {
+  test("trying again says so when words left out of a finished note are still only here", async () => {
+    const app = await opened();
+    const id = await started(app);
+    app.recorder.emit(fakeSegment("s1", 0, "hello"));
+    const record = app.controller.snapshot.records[0]!;
+    const finished = { ...record, leftOver: ["s1"], acked: { ...record.acked, segmentIds: ["s1"], finalized: true }, session: { ...record.session, state: "complete" as const, notePath: "meetings/a.md" } };
+    app.controller.set({ ...app.controller.snapshot, live: null, records: [finished] });
+    expect(app.state.meeting(id)).toMatchObject({
+      phase: "saved", notePath: "meetings/a.md", looseEnds: [], needsNotice: false,
+      outcome: { kind: "refused", title: "Some words are only on this device", retry: true },
+    });
+    expect(await app.actions.retry(id)).toEqual({ ok: false, why: "failed" });
+    app.controller.set({ ...app.controller.snapshot, records: [{ ...finished, leftOver: [] }] });
+    expect(app.state.meeting(id)?.outcome).toMatchObject({ title: "This device has a different copy", retry: false });
+    expect(await app.actions.retry(id)).toEqual({ ok: false, why: "not-now" });
+  });
+
   test("nothing here throws before the meetings are read", async () => {
     const { controller } = await harness();
     controller.reset();

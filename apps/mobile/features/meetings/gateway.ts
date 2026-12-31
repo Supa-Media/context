@@ -152,6 +152,25 @@ export class MeetingHeldByDevice extends MeetingGatewayError {
  */
 export type MeetingAddress = MeetingDestination | null;
 
+/**
+ * How a finalize says that it finished the note without some of the words. They are named on the device before the note
+ * is written, so an app that stops in between still knows the finished note is short.
+ */
+export interface LeavingWords {
+  /** What an earlier finalize of this meeting named. */
+  before: readonly string[] | undefined;
+  /** What this device has named since, by another tab. Asked when the note turns out to be finished already. */
+  stored?(): Promise<readonly string[] | undefined>;
+  /** Finish the note there is, and never make one. */
+  existing: boolean;
+  /** `false` when the meeting is gone from this device, and nothing may be written for it. */
+  keep(segmentIds: readonly string[]): Promise<boolean>;
+  /** Set when the note was finished without these. */
+  left?: readonly string[];
+  /** Set when the note was already finished. */
+  finished?: true;
+}
+
 export interface MeetingsGateway {
   typedWriter?: MeetingsGateway;
   /** Upsert the session's metadata. Idempotent on the session id. */
@@ -186,7 +205,10 @@ export interface MeetingsGateway {
     continues?: MeetingContinuation | null,
     /** Where the note was saved while recording: finalize completes it there. */
     checkpoint?: MeetingCheckpoint | null,
+    leaving?: LeavingWords,
   ): Promise<IngestAck>;
+  /** Add words a finished note was left without, because the person asked. Twice is once. `false`: not that note. */
+  addLeftOver?(to: MeetingAddress, session: MeetingSession, segmentIds: readonly string[], current?: () => boolean): Promise<boolean>;
   /**
    * Save a meeting that is still recording into its note, and answer where.
    * Absent on a writer that cannot read a note back to add to it. A failure

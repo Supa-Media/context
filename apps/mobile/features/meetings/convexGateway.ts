@@ -1,7 +1,8 @@
+import { ConvexError } from "convex/values";
 import { INBOX_FOLDER } from "./destination";
 import { MEETINGS_FOLDER, meetingNotePath } from "@context/meetings/paths";
 import { toFileError } from "../console/files/browser";
-import { MeetingGatewayError, type MeetingAddress, type MeetingsGateway } from "./gateway";
+import { MeetingGatewayError, type LeavingWords, type MeetingAddress, type MeetingsGateway } from "./gateway";
 import { renderMeetingNote } from "./note";
 import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
@@ -220,7 +221,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     return to?.kind === "personalInbox" && id !== options.resolveWorkspaceId(null) ? null : id;
   }
 
-  const { continueInto, completeInto, checkpointNote, settle } = createNoteSplicer({
+  const { continueInto, completeInto, checkpointNote, settle, addLeftOver } = createNoteSplicer({
     readNote: options.readNote,
     writeNote: options.writeNote,
     workspaceFor,
@@ -270,11 +271,19 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             return verified !== null;
           },
 
+    addLeftOver: async (to, session, segmentIds, current) => {
+      if (session.notePath === null) return false;
+      const workspaceId = workspaceFor(to);
+      if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
+      return addLeftOver(workspaceId, session.notePath, session, segmentIds, current);
+    },
+
     async finalize(
       to: MeetingAddress,
       session: MeetingSession,
       continues?: MeetingContinuation | null,
       checkpoint?: MeetingCheckpoint | null,
+      leaving?: LeavingWords,
     ): Promise<IngestAck> {
       /*
         THE ONE GUARD THIS DOOR CAN STILL HAVE, ON THE ONE FACT THAT SURVIVES
@@ -414,6 +423,8 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       }
 
       try {
+        // Refused as a note already there would be, so it is completed below or found to be missing.
+        if (leaving?.existing) throw new ConvexError({ code: "CONFLICT", message: "" });
         const landed = await options.writeNote({ workspaceId, path, text });
         return finalAck(session, landed.path);
       } catch (error) {
@@ -428,9 +439,14 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             But the note may hold fewer minutes than this device does, so
             what it lacks is spliced in first (`completeInto`).
           */
-          const landed = await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
+          const landed = await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint, leaving });
           if (landed === null && options.readNote !== undefined) {
             throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.unverifiedNote);
+          }
+          // Another tab may have finished it short. It named the words on this device before it did.
+          if (leaving?.finished && !leaving.left) {
+            leaving.left = await leaving.stored?.();
+            if (leaving.left) await leaving.keep(leaving.left);
           }
           return finalAck(session, landed ?? path);
         }
