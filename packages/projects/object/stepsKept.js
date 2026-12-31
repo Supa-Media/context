@@ -132,8 +132,10 @@ export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, 
           last = noteId;
           const row = rows.byNoteId?.(noteId);
           // Moved, gone, saved since or read under other rules: the next hand-over reads it, and there is nothing to hold it against until then.
-          if (row?.path !== path || row.etag !== etag || !(mode.startsWith("project-") || mode === rules())) continue;
-          const found = compare(noteId, path, rests(path));
+          if (row?.path !== path || row.etag !== etag) continue;
+          const resting = rests(path);
+          if (resting ? !mode.startsWith("project-") : mode !== rules()) continue;
+          const found = compare(noteId, path, resting);
           count.sheets += 1;
           if (found.same) count.same += 1;
           else if (found.unsure) count.unsure += 1;

@@ -112,6 +112,14 @@ test("a step's start stays what the save made of it, whoever is added and whatev
   assert.deepEqual(await w.said("lifecycle_steps_check", () => w.save(A, OWNERS.replace("2026-12-06T15:00:00Z", "").replace("Nora Quill,Keeper; Nobody Here", "Keeper,"), "a3")), [{ same: false, asks: 1, since: 1, on: "save" }], "known: whoever is left was asked later");
 });
 
+test("an ask older than the record of when it was owed still has the time the step before was done", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS, "a1");
+  w.change("DELETE FROM ws_obligation_open");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), []);
+  assert.deepEqual(await w.said("lifecycle_steps_looked", w.some), [], "it was looked at");
+});
+
 test("the look over every sheet sees an inbox that moved since a save, counts them all, and rests after", async (t) => {
   const w = await world(t);
   await w.save(A, OWNERS, "a1");
@@ -153,6 +161,8 @@ test("a sheet read under other rules is left to its next reading, and with the i
   const w = await looks(t, 3, { sheets: blank });
   w.change("UPDATE ws_lifecycle_files SET mode = 'before' WHERE note_id = 'n00'");
   w.change("UPDATE ws_lifecycle_files SET etag = 'older' WHERE note_id = 'n01'");
+  // Let go while its project was parked, which it no longer is.
+  w.change("INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES ('n03', 'n03/lifecycle.csv', 'e', 1, 'project-parked')");
   w.start().some();
   assert.deepEqual(w.read, ["n02"]);
   const off = await looks(t, 3, { enabled: () => false });
