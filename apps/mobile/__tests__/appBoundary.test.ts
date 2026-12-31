@@ -9,6 +9,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { appScreens } from "./appScreens";
 
 const features = join(__dirname, "../features");
 const screens = join(__dirname, "../../../packages/projects/screens");
@@ -38,13 +39,15 @@ test("only the wiring names the Projects package", () => {
   expect(naming.sort()).toEqual(wiring);
 });
 
-test("the Projects screens import only the SDK, shared helpers, their own package and React", () => {
-  const own = filesOf(screens);
-  expect(own.length).toBeGreaterThan(20);
-  const outside = own.flatMap((file) =>
-    imports(screens, file)
-      .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/\w+(\.js)?$|(old\/|logic\/)?\w+$)/.test(name))
-      .map((name) => `${file} imports ${name}`),
+test("an app's screens import only the SDK, shared helpers, their own package and React", () => {
+  expect(appScreens).toContain(screens);
+  expect(filesOf(screens).length).toBeGreaterThan(20);
+  const outside = appScreens.flatMap((folder) =>
+    filesOf(folder).flatMap((file) =>
+      imports(folder, file)
+        .filter((name) => !/^(@context\/(sdk|shared)(\/|$)|react(-native)?$|\.\.\/(src\/)?\w+(\.js)?$|(old\/|logic\/)?\w+$)/.test(name))
+        .map((name) => `${relative(join(__dirname, "../../.."), folder)}/${file} imports ${name}`),
+    ),
   );
   expect(outside).toEqual([]);
 });

@@ -7,6 +7,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { appScreensHere } from "./appScreens";
 
 const MOVED = [
   "features/console/trash/TrashPage.tsx",
@@ -30,7 +31,7 @@ describe("screens moved onto the kit Loading", () => {
   });
 
   it("no screen draws the platform's spinner", () => {
-    const sources = ["app", "features", "../../packages/projects/screens"].flatMap((dir) =>
+    const sources = ["app", "features", ...appScreensHere].flatMap((dir) =>
       readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
         .filter((file) => /\.tsx?$/.test(file))
         .map((file) => join(dir, file)),

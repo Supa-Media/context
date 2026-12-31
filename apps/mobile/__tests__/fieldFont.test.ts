@@ -24,6 +24,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { FIELD_MIN_PHONE, fieldFontSize } from "../features/design/fieldFont";
 import { TextField } from "../features/design/components/Input";
+import { appScreens } from "./appScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -94,7 +95,7 @@ function sources(dir: string): string[] {
 
 describe("every TextInput in the app", () => {
   const root = join(__dirname, "..");
-  const withFields = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))]
+  const withFields = [...sources(join(root, "features")), ...sources(join(root, "app")), ...appScreens.flatMap(sources)]
     // The element, not a type such as `NativeSyntheticEvent<TextInputKeyPressEventData>` or `useRef<TextInput>`.
     .filter((path) => /<TextInput\b(?!>)/.test(readFileSync(path, "utf8")))
     .map((path) => relative(root, path));
