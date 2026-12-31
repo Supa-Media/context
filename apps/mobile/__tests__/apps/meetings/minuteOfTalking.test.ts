@@ -5,10 +5,10 @@
 /**
  * What a minute of talking makes each Meetings screen draw again: the clock every second, the sound ten times a second
  * and a line of words every five, through the real controller. The number is the elements handed to React as JSX, which
- * is the same on every machine; what is made with `createElement` is not counted, so a rebuilt page is written as JSX too. On 2026-12-31 the five came to 16,005, 9,298, 7,316, 8,210 and 4,918; each limit is a quarter
- * over, so a change to a shared control has room, and only goes down. All meetings is the dearest because each line of
- * words draws all of its rows again, though none of them changed. A rebuilt page has to cost less than the page it
- * replaces (SUPA-543).
+ * is the same on every machine; what is made with `createElement` is not counted, so a rebuilt page is written as JSX
+ * too. On 2026-12-31 the five came to 16,005, 9,298, 7,316, 8,210 and 4,918; each limit is a quarter over, so a change
+ * to a shared control has room, and only goes down. All meetings is the dearest because each line of words draws all of
+ * its rows again, though none of them changed. A rebuilt page has to cost less than the page it replaces (SUPA-543).
  *
  * SABOTAGE, each applied, run and reverted: the table's clock at a second instead of a minute fails
  * "all meetings" (78,958); the page listening to the sound itself, and not only its meter, fails "a meeting" on both.
