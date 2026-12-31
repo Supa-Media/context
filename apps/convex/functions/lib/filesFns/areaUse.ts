@@ -24,8 +24,8 @@ export const areaUseValidator = v.object({
   kind: v.literal("areaUse"),
   use: v.union(areaUse, v.null()),
   why: v.union(v.literal("noDoor"), v.literal("notHome"), v.literal("failed"), v.literal("unclear"), v.null()),
-  /** With `keep`: whether it is used (`unsure` where that isn't known, kept on as well), its switch before, and what was done. */
-  keep: v.union(v.object({ used: v.union(v.literal("yes"), v.literal("no"), v.literal("unsure")), was: switchFound, recorded: v.boolean(), told: v.boolean() }), v.null()),
+  /** With `keep`: whether it is used (`unsure` where that isn't known, kept on as well), its switch before (`failed`: its storage gave none), and what was done. */
+  keep: v.union(v.object({ used: v.union(v.literal("yes"), v.literal("no"), v.literal("unsure")), was: v.union(switchFound, v.literal("failed")), recorded: v.boolean(), told: v.boolean() }), v.null()),
 });
 export type AreaUseAnswer = Infer<typeof areaUseValidator>;
 
@@ -68,7 +68,10 @@ export async function areaUseHere(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   if (keep === undefined) return { kind: "areaUse", use, why, keep: null };
   const used = usedIn(use);
   const record = keep === "record" && used !== "no";
-  const { was, states } = await settings(!record);
+  // The count still stands where the switch file can't be reached.
+  const found = await settings(!record).catch(() => null);
+  if (found === null) return { kind: "areaUse", use, why, keep: { used, was: "failed", recorded: false, told: false } };
+  const { was, states } = found;
   return { kind: "areaUse", use, why, keep: { used, was, recorded: record && was === "undecided", told: record && states !== null && (await tell(ctx, workspaceId, states)) } };
 }
 

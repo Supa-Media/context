@@ -27,20 +27,27 @@ const CODES = ["STORAGE_NOT_CONNECTED", "STORAGE_FAILED", "STORAGE_UNSAFE", "CON
 
 /**
  * Workspaces with at least one of each. `unanswered` is one nothing is known about, by its reason in `why`, `partly` one
- * with an `about.md` that couldn't be read. `quietRoutine` has routines and no other use. `toKeep` is used or not known.
+ * with an `about.md` that couldn't be read. `quietRoutine` has routines, no other use and no choice
+ * made, so they would stop. `toKeep` is used or not known, and `missed` those of them whose switch couldn't be reached or,
+ * once recorded, whose object wasn't told.
  */
 export function census(ids, call, keep = "look") {
-  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0, quietRoutine: 0, why: {}, switch: {}, toKeep: 0, recorded: 0, told: 0 };
+  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0, quietRoutine: 0, missed: 0, why: {}, switch: {}, toKeep: 0, recorded: 0, told: 0 };
   const tally = (of, key) => { of[key] = (of[key] ?? 0) + 1; };
   for (const workspaceId of ids) {
     let use = null;
+    let found = null;
     try {
       const answer = call("functions/files:runFileOperation", { workspaceId, scope: "private", operation: { kind: "areaUse", keep } });
       if (answer?.kind !== "areaUse" || !answer.keep) throw new Error("no answer");
       use = answer.use;
+      found = answer.keep;
       if (!use) tally(totals.why, answer.why);
       tally(totals.switch, answer.keep.was);
-      if (answer.keep.used !== "no") totals.toKeep += 1;
+      if (answer.keep.used !== "no") {
+        totals.toKeep += 1;
+        if (answer.keep.was === "failed" || (keep === "record" && !answer.keep.told)) totals.missed += 1;
+      }
       if (answer.keep.recorded) totals.recorded += 1;
       if (answer.keep.told) totals.told += 1;
     } catch (error) {
@@ -59,7 +66,7 @@ export function census(ids, call, keep = "look") {
     if (use.routines > 0) totals.routine += 1;
     if (use.due > 0) totals.routineDue30Days += 1;
     if (use.owned > 0 || use.measured > 0 || use.due > 0) totals.ownerGoalOrDue += 1;
-    else if (use.routines > 0) totals.quietRoutine += 1;
+    if (use.routines > 0 && found.used === "no" && ["undecided", "failed"].includes(found.was)) totals.quietRoutine += 1;
   }
   return totals;
 }
@@ -84,7 +91,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (expected !== undefined) {
       const why = refusal(totals, Number(expected));
       if (why !== null) throw new Error(`nothing recorded: ${why}`);
-      console.log(`area-use-census, recorded: ${JSON.stringify(census(ids, convex, "record"))}`);
+      const after = census(ids, convex, "record");
+      console.log(`area-use-census, recorded: ${JSON.stringify(after)}`);
+      // Each of these would lose Areas once it starts off. Run it again, or look at why.
+      if (after.missed + after.unanswered > 0) process.exitCode = 1;
     }
   } catch (error) {
     console.error(`area-use-census: ${error.message}`);

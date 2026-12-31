@@ -22,7 +22,7 @@ const call = (name, { workspaceId, operation }) => {
 
 test("a workspace counts once for each kind of use, and one that can't answer is no zero", () => {
   const totals = census(["empty", "owned", "sent", "away", "broken"], call);
-  assert.deepEqual(totals, { workspaces: 5, unanswered: 2, partly: 1, folder: 3, areas: 2, owner: 1, goalOrMetric: 1, routine: 1, routineDue30Days: 1, ownerGoalOrDue: 2, quietRoutine: 0, why: { notHome: 1, STORAGE_NOT_CONNECTED: 1 }, switch: { undecided: 3, on: 1 }, toKeep: 3, recorded: 0, told: 0 });
+  assert.deepEqual(totals, { workspaces: 5, unanswered: 2, partly: 1, folder: 3, areas: 2, owner: 1, goalOrMetric: 1, routine: 1, routineDue30Days: 1, ownerGoalOrDue: 2, quietRoutine: 0, missed: 0, why: { notHome: 1, STORAGE_NOT_CONNECTED: 1 }, switch: { undecided: 3, on: 1 }, toKeep: 3, recorded: 0, told: 0 });
   const { recorded, told } = census(["empty", "owned", "sent", "away"], call, "record");
   assert.deepEqual({ recorded, told }, { recorded: 2, told: 3 });
 });
@@ -31,6 +31,15 @@ test("a list with nothing or a hole in it is refused", () => {
   assert.deepEqual(idsOf([{ _id: "a" }, { _id: "b" }, { _id: "a" }]), ["a", "b"]);
   assert.throws(() => idsOf([]), /listing/);
   assert.throws(() => idsOf([{ _id: "a" }, {}]), /listing/);
+});
+
+test("a routine beside no other use counts only where it would stop, and a switch that can't be reached is named", () => {
+  const at = (keep) => census(["one"], () => ({ kind: "areaUse", use: { ...none, areas: 1, routines: 2 }, why: null, keep: { recorded: false, told: false, ...keep } }));
+  const said = (keep) => { const { quietRoutine, missed } = at(keep); return [quietRoutine, missed]; };
+  assert.deepEqual(said({ used: "no", was: "undecided" }), [1, 0]);
+  assert.deepEqual(said({ used: "no", was: "failed" }), [1, 0]);
+  assert.deepEqual(said({ used: "no", was: "on" }), [0, 0]);
+  assert.deepEqual(said({ used: "unsure", was: "failed" }), [0, 1]);
 });
 
 test("nothing is recorded after a count far from the expected one, or beside a routine that would stop", () => {
