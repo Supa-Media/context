@@ -109,7 +109,7 @@ test("a week partly past what the sheets keep is not counted again from the peop
 });
 
 test("sign-ups.csv says who is staff, on the rows it already held too, and keeps the rest of a held row", async () => {
-  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff"]);
+  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff", "site", "referrer", "utm_source", "utm_medium", "path"]);
   const [sam, bea, old, blank] = await Promise.all(["uSam", "uBea", "uOld", "uBlank"].map((id) => usagePersonId(KEY, id)));
   const held = new Map([
     [sam, { person: sam, day: "2026-11-01", channel: "search", day1_active: "1", ref: "x-post", staff: "" }],

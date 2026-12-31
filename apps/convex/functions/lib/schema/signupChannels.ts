@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { SIGNUP_CHANNELS } from "@context/shared";
+import { firstTouchValidator, signupSiteValidator } from "../waitlistCampaign";
 
 /**
  * The one channel each account signed up through (Dev2, 2026-11-28): `ai`,
@@ -11,11 +12,12 @@ import { SIGNUP_CHANNELS } from "@context/shared";
  * within the hour after from the first touch its browser sent
  * (`signupChannels.ts`). One row per account, rewritten only from
  * `direct` to the person's own answer when no referrer was seen, and when they
- * change or take back that answer. Only the
- * channel and the `ref` token: the rest of the touch it was read from is not
- * kept here. An account made before
- * this shipped has none, and its row in `@supa` `data/usage/sign-ups.csv`
- * stays `unknown`. Deleted with the account.
+ * change or take back that answer. Beside the channel it keeps the cleaned
+ * first web touch, the `ref` token and the site (`context` or `tex`) the
+ * sign-up or sign-in came from (SUPA-523, Sayo's yes 2026-12-31), which
+ * `@supa` `data/usage/sign-ups.csv` reads. An account made before this
+ * shipped has none, and its row in `sign-ups.csv` stays `unknown`. Deleted
+ * with the account.
  */
 export const signupChannelTables = {
   signupChannels: defineTable({
@@ -36,6 +38,19 @@ export const signupChannelTables = {
      * made before this shipped; nothing is backfilled.
      */
     ref: v.optional(v.string()),
+    /**
+     * Which site the account signed up or signed in from: `context` for context.lc, `tex` for tex.lc.
+     * Client-asserted and validated to these two values (`isSignupSite`); never used for admission,
+     * authentication, referrals, rewards or rate limits. Kept beside the channel for `@supa`
+     * `data/usage/sign-ups.csv`.
+     */
+    site: v.optional(signupSiteValidator),
+    /**
+     * The cleaned first web touch the channel was read from (referrer origin, utm source and medium,
+     * ref and landing path; `storedTouchOf`), kept beside the channel so a sign-up by texting Tex does
+     * not lose a web visit. Absent when no web touch was seen.
+     */
+    touch: v.optional(firstTouchValidator),
   })
     .index("by_user", ["userId"])
     .index("by_at", ["at"]),

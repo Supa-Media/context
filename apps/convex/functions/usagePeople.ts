@@ -21,7 +21,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import type { SignupChannel } from "@context/shared";
+import type { FirstTouch, SignupChannel, SignupSite } from "@context/shared";
 import { dayKey } from "./lib/usage";
 import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 import { testUserIds } from "./lib/testAccounts";
@@ -107,7 +107,7 @@ export interface UsageExport {
   /** Accounts' own texts in group chats (`lib/groupTexter.ts`): who and when, never which chat. */
   groupTexts: { at: number; userId: string }[];
   /** A new account, with its sign-up channel and `ref` token when they were recorded (`signupChannels.ts`), else none. */
-  signups: { at: number; userId: string; channel?: SignupChannel; ref?: string }[];
+  signups: { at: number; userId: string; channel?: SignupChannel; ref?: string; site?: SignupSite; touch?: FirstTouch }[];
   /**
    * Reports people sent about a bug: the app's bug button, Tex by text or in a group chat, or another AI's
    * `report_problem`. Never one about content, never one still sending. Its reference (the event id the person was
@@ -228,6 +228,8 @@ export const exportRows = internalQuery({
         userId: user._id as string,
         ...(row === undefined ? {} : { channel: row.channel }),
         ...(row?.ref === undefined ? {} : { ref: row.ref }),
+        ...(row?.site === undefined ? {} : { site: row.site }),
+        ...(row?.touch === undefined ? {} : { touch: row.touch }),
       };
     });
 

@@ -192,6 +192,26 @@ describe("a phone let in off the waitlist", () => {
     expect(await setup(t, "ada")).toEqual({ status: "too_many" });
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });
+
+  test("keeps the first valid texted site on the setup row and records it on the new account's sign-up channel (SUPA-523)", async () => {
+    const t = setupTest();
+    await admit(t);
+    // An unknown site is dropped, not refused.
+    expect((await agentPost(t, "/agent-texts/setup", { phone: PHONE, flow: "model", peek: true, site: "https://evil.example" })).body).toEqual({ status: "ask_name" });
+    expect((await t.run((ctx) => ctx.db.query("textSetups").unique()))?.site).toBeUndefined();
+    // The first valid site stands on the setup row.
+    await agentPost(t, "/agent-texts/setup", { phone: PHONE, flow: "model", peek: true, site: "tex" });
+    expect((await t.run((ctx) => ctx.db.query("textSetups").unique()))?.site).toBe("tex");
+    await agentPost(t, "/agent-texts/setup", { phone: PHONE, flow: "model", peek: true, site: "context" });
+    expect((await t.run((ctx) => ctx.db.query("textSetups").unique()))?.site).toBe("tex");
+    expect(await setup(t, "Ada")).toMatchObject({ status: "set_up", handle: "ada" });
+    await drainScheduled(t);
+    const user = await t.run((ctx) => ctx.db.query("users").withIndex("by_phone", (q) => q.eq("phone", PHONE)).unique());
+    const channel = await t.run((ctx) => ctx.db.query("signupChannels").withIndex("by_user", (q) => q.eq("userId", user!._id)).unique());
+    expect([channel?.channel, channel?.site]).toEqual(["tex", "tex"]);
+    // The setup row is deleted when the setup completes, so its site is not kept longer.
+    expect(await t.run((ctx) => ctx.db.query("textSetups").collect())).toEqual([]);
+  });
 });
 
 describe("a phone that may not be set up", () => {

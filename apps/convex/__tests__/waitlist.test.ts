@@ -333,6 +333,17 @@ describe("which landing page a person saw", () => {
     expect(await row(t, "plain@studio.test")).not.toHaveProperty("landing");
   });
 
+  test("a site that is not context or tex is dropped and the join still succeeds", async () => {
+    const t = setupTest();
+    for (const [i, site] of ["https://evil.example", "context.lc", "Context"].entries()) {
+      const email = `osite${i}@studio.test`;
+      expect(await t.mutation(api.functions.waitlist.enter, { email, site })).toMatchObject({ status: "joined" });
+      expect((await row(t, email))?.site).toBeUndefined();
+    }
+    await t.mutation(api.functions.waitlist.enter, { email: "texsite@studio.test", site: "tex", touch: { path: "/" } });
+    expect((await row(t, "texsite@studio.test"))?.site).toBe("tex");
+  });
+
   test("staff see the joins and the admissions grouped by landing page, with none for the rest", async () => {
     const t = setupTest();
     const as = await staff(t);

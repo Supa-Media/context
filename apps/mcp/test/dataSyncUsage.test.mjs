@@ -27,7 +27,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { LANDING_PATHS, ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, SIGNUP_SITES, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { writeSignupTotal } from "../src/data/sync/signupTotal.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
@@ -58,7 +58,7 @@ test("an owner of the named workspace arms it, and all its sheets fill, by perso
   assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0", staff: "0" });
   assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0", staff: "0" });
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" }]);
+  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0", site: "", referrer: "", utm_source: "", utm_medium: "", path: "" }]);
   const replies = await w.usage.sheet("replies");
   assert.deepEqual(replies.rows.map((row) => [row.kind, row.seconds, row.answered]).sort(), [["one", "", "0"], ["one", "4.2", "1"]]);
   const calls = await w.usage.sheet("calls");
@@ -417,7 +417,7 @@ test("returning means active on another day in the 7 before; a day-1 mark is nev
   assert.ok(today.filter((row) => row.returning === "1").length <= today.filter((row) => row.active === "1").length);
   assert.equal(rows.activity.some((row) => row.person === "not-a-mac"), false);
   const old = await usageRows({ signups: [{ at: Date.parse("2026-01-01T10:00:00Z"), userId: "uOld" }] }, { key: KEY, held: { activity: new Map(), signups: new Map([[await usagePersonId(KEY, "uOld"), { day1_active: "1", channel: "invite" }]]) }, now: NOW });
-  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0" });
+  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "", ai_day1: "", ai_minutes: "", staff: "0", site: "", referrer: "", utm_source: "", utm_medium: "", path: "" });
 });
 
 test("a person id is a MAC under its own key, never the search log's, and never the account", async () => {
@@ -520,6 +520,12 @@ test("the gateway's channel list is the shared classifier's", () => {
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
   assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  const sites = /export const SIGNUP_SITES = \[([^\]]*)\]/.exec(shared)?.[1];
+  assert.ok(sites, "SIGNUP_SITES is still a literal list");
+  assert.deepEqual([...SIGNUP_SITES], [...sites.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  const segments = /export const LANDING_SEGMENTS = \[([\s\S]*?)\] as const/.exec(shared)?.[1];
+  assert.ok(segments, "LANDING_SEGMENTS is still a literal list");
+  assert.deepEqual([...LANDING_PATHS].sort(), ["/", "/other", ...[...segments.matchAll(/"([a-z]+)"/g)].map((m) => `/${m[1]}`)].sort());
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
@@ -553,7 +559,35 @@ test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is k
   for (const who of ["uUrl", "uQuery", "uSpace"]) assert.equal(byPerson.get(await usagePersonId(KEY, who)).ref, "", who);
   assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
   assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "ref"));
-  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff"]);
+  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref", "ai_day1", "ai_minutes", "staff", "site", "referrer", "utm_source", "utm_medium", "path"]);
+});
+
+test("a sign-up's site and first web touch: the export fills them, held values survive, bad values are dropped", async () => {
+  const at = Date.parse("2026-11-30T10:00:00Z");
+  const held = new Map([
+    [await usagePersonId(KEY, "uHeld"), { channel: "tex", day1_active: "0", site: "context", referrer: "https://t.co", utm_source: "x", utm_medium: "social", path: "/" }],
+  ]);
+  const rows = await usageRows(
+    {
+      signups: [
+        { at, userId: "uSite", channel: "tex", site: "tex", touch: { referrer: "https://www.google.com", source: "google", medium: "organic", path: "/a" } },
+        { at, userId: "uHeld", channel: "tex" },
+        { at, userId: "uBad", channel: "tex", site: "https://evil.example", touch: { referrer: "https://evil.example/path?q=secret", source: "free text with spaces", medium: "x".repeat(65), path: "/ok" } },
+      ],
+    },
+    { key: KEY, held: { activity: new Map(), signups: held }, now: NOW },
+  );
+  const byPerson = new Map(rows.signups.map((row) => [row.person, row]));
+  const site = byPerson.get(await usagePersonId(KEY, "uSite"));
+  assert.deepEqual([site.site, site.referrer, site.utm_source, site.utm_medium, site.path], ["tex", "https://www.google.com", "google", "organic", "/a"]);
+  const kept = byPerson.get(await usagePersonId(KEY, "uHeld"));
+  assert.deepEqual([kept.site, kept.referrer, kept.utm_source, kept.utm_medium, kept.path], ["context", "https://t.co", "x", "social", "/"]);
+  const bad = byPerson.get(await usagePersonId(KEY, "uBad"));
+  assert.deepEqual([bad.site, bad.referrer, bad.utm_source, bad.utm_medium, bad.path], ["", "", "", "", ""]);
+  assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
+  // A bad export value never clears a held cell: the bad row had no held cell, and the held one keeps its values.
+  assert.deepEqual([kept.site, kept.referrer, kept.utm_source, kept.utm_medium, kept.path], ["context", "https://t.co", "x", "social", "/"]);
+  assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "site"));
 });
 
 test("the gateway's ref token is the shared cleaner's", () => {
@@ -569,7 +603,7 @@ test("a sign-ups sheet made before the ref column gains it: the tagged account's
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref", "ai_day1", "ai_minutes", "staff"]);
+  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref", "ai_day1", "ai_minutes", "staff", "site", "referrer", "utm_source", "utm_medium", "path"]);
   const bea = await usagePersonId(KEY, "uBea");
   const byPerson = new Map(signups.rows.map((row) => [row.person, row]));
   assert.deepEqual([byPerson.get(bea).channel, byPerson.get(bea).ref], ["other", "x-contextdotlc"]);

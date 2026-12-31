@@ -53,6 +53,8 @@ export const enter = mutation({
     campaign: v.optional(adCampaignValidator),
     // The first touch (`@context/shared` `FirstTouch`), for the sign-up channel.
     touch: v.optional(firstTouchValidator),
+    // Which site the join was made on (`context` or `tex`); cleaned by `signUpOrigin`, so an unknown value is dropped.
+    site: v.optional(v.string()),
     // Set by the iOS and Android apps. A sign-up made inside the app is never
     // reported to X or Meta: a hashed address sent to an ad network from an
     // app is "tracking" under Apple's App Privacy rules, which the app neither

@@ -30,7 +30,21 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   channel, `day1_active` = active that day or the next, and `ref`, the
   first touch's `ref` parameter cleaned to a short token such as
   `x-contextdotlc` (never a URL or another query key; empty for an account
-  made before it shipped, nothing backfilled; Billy, 2026-12-01), `ai_day1`,
+  made before it shipped, nothing backfilled; Billy, 2026-12-01), `site`
+  (`context` for context.lc or `tex` for tex.lc), `referrer` (the first web
+  touch's http(s) origin only), `utm_source` and `utm_medium` (bounded label
+  tokens) and `path` (the landing segment from the fixed list, `/` or
+  `/other`), the last five approved by Sayo's own words on 2026-12-31
+  (SUPA-523; relayed through Tex at 2:19 PM ET / 19:21Z) after the written
+  privacy review in `organization/areas/product/steve-jobs/Privacy and
+  security/2026-12-30-supa-523-touch-privacy-review.md` (PASS with 8
+  conditions on brief r-e151a837). The account keeps the same `site` and
+  cleaned first web touch beside the channel on `signupChannels` until the
+  account is deleted; an admitted phone with no account may keep its pending
+  site and touch as optional fields on its existing admitted `waitlist` row
+  for up to 24 hours, cleared when the account is made and by a scheduled
+  24-hour sweep. Old rows stay blank and a held cell is never cleared by an
+  export; the sheet stays owners-only for 400 days. `ai_day1`,
   `ai_minutes` and `staff` (below); 400 days),
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
@@ -163,7 +177,9 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 - **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
 - **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
   change, and no bot gains private reading.
-- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window. The
+  2026-12-31 privacy review for `sign-ups.csv`'s `site`, `referrer`, `utm_source`, `utm_medium` and `path` columns
+  and the 24-hour pending admitted-phone fields is that review (SUPA-523).
 
 Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
 

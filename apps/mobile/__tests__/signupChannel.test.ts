@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { firstTouchFromLocation, firstTouchOf, landingSegmentOf, referrerOriginOf, refTokenOf, SIGNUP_CHANNELS, signupChannelOf } from "@context/shared";
+import { firstTouchFromLocation, firstTouchOf, landingSegmentOf, referrerOriginOf, refTokenOf, SIGNUP_CHANNELS, signupChannelOf, signupSiteOf } from "@context/shared";
 
 /**
  * The one sign-up channel classifier (`packages/shared/src/signupChannel.ts`) and the first touch it reads. The
@@ -113,6 +113,19 @@ describe("the classifier", () => {
     for (const referrer of ["", "https://x.com/", "https://weird.example/", "https://google.com/"]) {
       expect(SIGNUP_CHANNELS).toContain(at(referrer));
     }
+  });
+});
+
+describe("the sign-up site", () => {
+  test("tex.lc and context.lc map to their fixed site names; anything else is unknown", () => {
+    expect(signupSiteOf("tex.lc")).toBe("tex");
+    expect(signupSiteOf("www.tex.lc")).toBe("tex");
+    expect(signupSiteOf("context.lc")).toBe("context");
+    expect(signupSiteOf("www.context.lc")).toBe("context");
+    expect(signupSiteOf("staging.context.lc")).toBe("context");
+    expect(signupSiteOf("tex.lc:443")).toBe("tex");
+    expect(signupSiteOf("evil.example")).toBeUndefined();
+    expect(signupSiteOf(undefined)).toBeUndefined();
   });
 });
 

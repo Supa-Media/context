@@ -1,6 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { adCampaignValidator, firstTouchValidator } from "../waitlistCampaign";
+import { adCampaignValidator, firstTouchValidator, signupSiteValidator } from "../waitlistCampaign";
 
 /**
  * Who asked to be let in, and who has been.
@@ -71,6 +71,19 @@ export const waitlistTables = {
      * (`signupChannels.ts`).
      */
     touch: v.optional(firstTouchValidator),
+    /** Which site the join was made on (`context` for context.lc, `tex` for tex.lc), when known. */
+    site: v.optional(signupSiteValidator),
+    /**
+     * An admitted phone's first web touch and site from phone sign-in (`phoneSignIn.start`), kept until the
+     * account is made: optional fields on this existing admitted row only, never a new row. First touch wins,
+     * never read for admission, code sending or any response, cleared when the account is made, and deleted
+     * by the scheduled 24-hour sweep (`phoneSignIn.clearPendingPhoneOrigin`) and lazily on expiry.
+     * `storedTouchOf` cleans the touch before it is written.
+     */
+    pendingTouch: v.optional(firstTouchValidator),
+    pendingSite: v.optional(signupSiteValidator),
+    /** When the pending touch and site were written (ms); the 24-hour window starts here. */
+    pendingAt: v.optional(v.number()),
     admittedAt: v.optional(v.number()),
     admittedBy: v.optional(v.id("users")),
     /**
