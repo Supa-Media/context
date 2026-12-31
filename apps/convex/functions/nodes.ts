@@ -11,14 +11,12 @@
 
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
 import { treeServesNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { readerMirror } from "./lib/nodes/readerRules";
 import { liveNode } from "./lib/nodes/facts";
 import { mirrorRules } from "./lib/nodes/log";
 import { canSee } from "./lib/privacy";
-import { migrationPaused } from "./lib/nodes/pause";
 import { nodePaths } from "./lib/nodes/paths";
 
 /** Rows one `listLive` call returns at most. */
@@ -161,24 +159,15 @@ export const teamShareable = internalQuery({
  */
 export const served = internalQuery({
   // `guest`: the rules a pin reader is judged by (`lib/pinnedReaders.ts`). A member's when absent.
-  // `treeOnly`: the caller asks only whether the tree serves and pages none of the copy's rows (`factFill.ts`).
   args: {
     workspaceId: v.id("workspaces"),
     audience: v.optional(v.union(v.literal("member"), v.literal("guest"))),
-    treeOnly: v.optional(v.boolean()),
   },
   returns: v.union(v.null(), v.object({ mirror: v.union(v.null(), mirrorValidator) })),
-  handler: async (ctx, { workspaceId, audience, treeOnly }) => {
+  handler: async (ctx, { workspaceId, audience }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
     // A workspace on its object that could not answer is not served: nothing falls back to Convex (SUPA-93).
-    if (treeOnly !== true && (await copyStale(ctx, workspaceId))) return null;
+    if (await copyStale(ctx, workspaceId)) return null;
     return { mirror: await readerMirror(ctx, workspaceId, audience ?? "member") };
   },
-});
-
-/** Whether staff paused the migration (`lib/nodes/pause.ts`). */
-export const paused = internalQuery({
-  args: {},
-  returns: v.boolean(),
-  handler: async (ctx): Promise<boolean> => await migrationPaused(ctx.db),
 });

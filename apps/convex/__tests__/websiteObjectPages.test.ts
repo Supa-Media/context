@@ -3,7 +3,7 @@
  * so a page made since has no row there: the site must find it, judge it and publish it by the object's word.
  *
  * SABOTAGE (temporary local edits, reverted): drop `SERVICE_READS` from `consoleLayer.ts` → "a page made after"
- * fails; make `publishedNotes` ask `nodeFacts.publishedRows` whatever the home → the served, private and unanswered
+ * fails; make `publishedNotes` answer an empty list whatever the object says → the served, private and unanswered
  * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
  * drop the `canSee` filter in `heldNotes` → the private case fails.
  */

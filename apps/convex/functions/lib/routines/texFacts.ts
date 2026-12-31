@@ -11,7 +11,7 @@
  * So a routine whose facts nobody holds, and whose row keys it in a Tex object, is read there, through the
  * gateway's door with a ticket for this workspace's own objects (`lib/texStore.ts`), and parsed with the same
  * `propsOf` the facts are. Only its props are kept, exactly what the facts would have held; the text is dropped.
- * A read that fails leaves the routine waiting, as before, for the next scan.
+ * A read that fails leaves the routine waiting for the next scan.
  */
 
 import type { Id } from "../../../_generated/dataModel";

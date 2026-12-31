@@ -1,0 +1,17 @@
+/** Stands before `functions/lib/nodes/objectFacts.ts` in the tests (`vitest.config.ts`, `object-stand-in`). */
+import type * as Real from "../../functions/lib/nodes/objectFacts";
+// @ts-expect-error `?real` names the same module, past the stand-in.
+import * as past from "../../functions/lib/nodes/objectFacts.ts?real";
+import { homeIsObject } from "./home";
+
+// @ts-expect-error as above
+export * from "../../functions/lib/nodes/objectFacts.ts?real";
+const real = past as typeof Real;
+/** Loaded when asked, never kept: each test file loads its own helpers. */
+const standIn = () => import("../factsStandIn.helpers");
+
+export const objectFactRows: typeof Real.objectFactRows = async (ctx, workspaceId) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectFactRows(ctx, workspaceId) : await (await standIn()).standInRows(ctx, workspaceId);
+
+export const objectFileKeys: typeof Real.objectFileKeys = async (ctx, workspaceId, roots) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectFileKeys(ctx, workspaceId, roots) : await (await standIn()).standInFileKeys(ctx, workspaceId, roots);

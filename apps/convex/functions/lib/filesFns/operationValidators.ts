@@ -227,10 +227,9 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("projectIndex"), passes: v.optional(v.number()) }),
   /** Remove a `ready` database's rows for notes that are gone; scheduled only, like `projectIndex`. */
   v.object({ kind: v.literal("pruneIndex"), passes: v.optional(v.number()) }),
-  /** The Convex tree's facts fill (`lib/nodes/run.ts`); scheduled only. */
-  v.object({ kind: v.literal("nodesFactFill"), passes: v.optional(v.number()) }),
+  /** The small files' import and write (`lib/smallData/sync.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesSmallData") }),
-  /** A folder List's notes from the Convex tree's facts (`folderNotes.ts`). */
+  /** A folder List's notes from the object's facts (`folderNotes.ts`). */
   v.object({ kind: v.literal("folderNotes"), folder: v.string(), subfolders: v.boolean(), cursor: v.optional(v.string()) }),
   /** The chaos score for this reader (`chaosOps.ts`). */
   v.object({ kind: v.literal("chaosScore"), folder: v.optional(v.string()) }),

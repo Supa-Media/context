@@ -54,18 +54,10 @@ export function attachTreeListing(ctx: ActionCtx, workspaceId: Id<"workspaces">,
     jobs: async () => await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId }),
     // A move's link rewrite reads only the notes these name (`fileOps/references.ts`).
     // Where the notes live in their object, it answers from the text it holds (`objectFacts.ts`).
-    links: async ({ sources, names }) => {
-      const fromObject = await objectCandidates(await objectRows(), [...sources], [...names]);
-      if (fromObject !== undefined) return fromObject;
-      return await ctx.runQuery(internal.functions.nodeFacts.candidates, { workspaceId, sources, names });
-    },
+    links: async ({ sources, names }) => await objectCandidates(await objectRows(), [...sources], [...names]),
     // Only the object looks these up; anywhere else the rewrite lists.
     moveLinks: async (ask) => await objectMoveLinks(await objectRows(), ask),
-    linking: async (paths) => {
-      const fromObject = await objectLinking(await objectRows(), paths);
-      if (fromObject !== undefined) return fromObject;
-      return await ctx.runQuery(internal.functions.nodeLinkSources.linking, { workspaceId, paths });
-    },
+    linking: async (paths) => await objectLinking(await objectRows(), paths),
   };
   Object.defineProperty(store, "treeListing", { value: listing, enumerable: false, configurable: true });
 }

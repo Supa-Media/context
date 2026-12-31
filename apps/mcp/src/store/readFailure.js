@@ -1,7 +1,7 @@
 /**
  * Why one note's read failed, as a fixed word an operator can act on.
  *
- * The background readers (the Convex tree's facts fill, the search indexers)
+ * The background readers (the search indexers)
  * skip a note whose read throws and try it again on the next pass. That is
  * right for a hiccup and wrong for a note that will never read: the
  * workspace sat on "Indexing 4 of 6" for good with nothing to say why

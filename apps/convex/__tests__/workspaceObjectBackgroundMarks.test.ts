@@ -3,12 +3,11 @@
  * so the gateway can stop asking the control plane, beside every object read, whether the object is behind.
  *
  * Production's report of narrowing writes that opened no mark (`workspaceObjectMarks.report`, 2026-11-02, 72 hours)
- * named the fact fill's `nodeFacts.record` (43 writes) and `bugNotes.shareWithTeam` (3). Here: a fact fill is not a narrowing at all; the trash's
+ * named `bugNotes.shareWithTeam` (3) and the facts Convex once kept (43). Here: the trash's
  * erasure is the object's own (`ws.write.erase`), and a narrowing that still
  * skipped the object is held to "behind" by the push that carries it, even when that push fails.
  *
- * Sabotage, each confirmed to fail a case here: put `sealed` back among the fields that place a row (the facts drop is
- * recorded as unmarked), let the trash's erasure claim rows in Convex again where the notes live in the object (the erase case sees no `ws.write.erase`),
+ * Sabotage, each confirmed to fail a case here: let the trash's erasure claim rows in Convex again where the notes live in the object (the erase case sees no `ws.write.erase`),
  * and drop the drain's cover for
  * unmarked entries (the object serves the old share with no behind while the push fails).
  */
@@ -56,29 +55,6 @@ async function inObject(paths: string[] = []) {
 }
 
 describe("background writers tell the object first", () => {
-  test("a fact fill that lands where the notes live in the object writes nothing, and is not recorded as unmarked", async () => {
-    const { t, workspaceId } = await inObject();
-    await t.mutation(internal.functions.nodeFacts.record, { workspaceId, notes: [{ path: "plans/a.md", links: [], props: null }] });
-    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first());
-    // The object keeps this note's facts (`facts-in-objects.md`); the control plane keeps none, so the pass leaves the
-    // row as it was (`background-tree-writers.md`).
-    expect(row?.sealed).toBeUndefined();
-    expect(await unmarked(t)).toEqual([]);
-  });
-
-  test("dropping an encrypted note's facts where the notes live in the object narrows nothing, and is not recorded as unmarked", async () => {
-    const { t, workspaceId } = await inObject();
-    // Seeded straight into the table, as a fill from before the home switched left it.
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first();
-      if (row !== null) await ctx.db.patch(row._id, { sealed: true });
-    });
-    await t.mutation(internal.functions.nodeFactsDrop.drop, { workspaceId, cursor: null });
-    const row = await t.run(async (ctx) => await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "plans/a.md")).first());
-    expect(row?.sealed).toBeUndefined();
-    expect(await unmarked(t)).toEqual([]);
-  });
-
   test("emptying the trash where the notes live in the object asks the object to erase, and opens no mark", async () => {
     const trashed = ".context/trash/2026-09-01T05-00-00-000Z/plans/old.md";
     const { t, workspaceId, ops, stores } = await inObject([trashed]);

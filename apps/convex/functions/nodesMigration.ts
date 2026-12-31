@@ -13,15 +13,12 @@
  */
 
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { requireAdmin } from "./lib/admin";
 import { toConvexError } from "./lib/adminFns/errors";
 import { workspaceArchived } from "./lib/archivedWorkspaces";
-import { FACT_LEASE_MS, factStateRow, factsDue } from "./lib/nodes/facts";
-import { treeServesNow } from "./lib/nodes/listing";
 import { migrationPaused } from "./lib/nodes/pause";
 import { planSmallDataSync } from "./lib/smallData/state";
 import { startIfDue } from "./pinnedAccounts";
@@ -78,11 +75,10 @@ const rowValidator = v.object({
   /** Only archived accounts hold it, so no round starts work on it. */
   archived: v.boolean(),
   /**
-   * The facts fill (`lib/nodes/facts.ts`): the links, front matter and chaos
-   * details Lists, Boards, the map and the chaos score read. `null` before
-   * its first pass. `ready` once it has read every note; `retrying` counts
-   * notes whose read failed and is tried again; `retryKind` says why most
-   * failed (`readFailure.js`) and `retryPasses` how many passes in a row did.
+   * The links, front matter and chaos details Lists, Boards, the map and the
+   * chaos score read. Each workspace object reads them from the text it holds
+   * (`facts-in-objects.md`), so there is nothing to fill and this is always
+   * ready. It stays only for the staff page's File tree column.
    */
   facts: v.union(
     v.null(),
@@ -96,16 +92,7 @@ const rowValidator = v.object({
   ),
 });
 
-function factsOf(row: Doc<"nodeFactState"> | null, now: number) {
-  if (row === null) return null;
-  return {
-    ready: row.ready,
-    running: row.leaseAt !== undefined && now - row.leaseAt < FACT_LEASE_MS,
-    retrying: row.retry?.length ?? 0,
-    retryKind: row.retryKind ?? null,
-    retryPasses: row.retryPasses ?? 0,
-  };
-}
+const FACTS_READY = { ready: true, running: false, retrying: 0, retryKind: null, retryPasses: 0 };
 
 /** Where the migration is, for every workspace with storage. */
 export const report = query({
@@ -121,7 +108,6 @@ export const report = query({
     await staffOnly(ctx);
     const switchRow = await ctx.db.query("nodeMigration").first();
     const { ids, truncated } = await boundWorkspaces(ctx);
-    const now = Date.now();
     const rows = [];
     for (const workspaceId of ids) {
       const workspace = await ctx.db.get(workspaceId);
@@ -130,7 +116,7 @@ export const report = query({
         workspaceId,
         slug: workspace.slug ?? null,
         archived: await workspaceArchived(ctx.db, workspace),
-        facts: factsOf(await factStateRow(ctx.db, workspaceId), now),
+        facts: FACTS_READY,
       });
     }
     return {
@@ -144,9 +130,8 @@ export const report = query({
 });
 
 /**
- * Stop or resume the migration: while paused, the facts fill (`lib/nodes/run.ts`)
- * holds. Resuming starts nothing: each fill is scheduled by the change or read
- * that needs it, and the cron's backstop (`keepCurrent`) finds what is owed.
+ * Stop or resume what the cron starts for the pinned workspace
+ * (`pinnedAccounts.startIfDue`).
  */
 export const setPaused = mutation({
   args: { paused: v.boolean() },
@@ -161,11 +146,9 @@ export const setPaused = mutation({
   },
 });
 
-
 /**
  * The cron that keeps each workspace's icons, emoji and forwarding current
- * (`crons.ts`), and starts the facts fill a served tree is owed. Does nothing
- * for the facts while paused.
+ * (`crons.ts`).
  */
 export const keepCurrent = internalMutation({
   args: {},
@@ -175,20 +158,11 @@ export const keepCurrent = internalMutation({
     if (!paused) await startIfDue(ctx);
     const now = Date.now();
     // The binding walk proves storage exists in this mutation. Only inspect
-    // accounts for actual work. A settled object has no facts left here.
+    // accounts for actual work.
     for (const workspaceId of (await boundWorkspaces(ctx)).ids) {
       const sync = await planSmallDataSync(ctx, workspaceId, now);
-      const fill = !paused && await factsDue(ctx.db, workspaceId, now) && await treeServesNow(ctx.db, workspaceId);
-      if (!sync && !fill) continue;
-      if (await workspaceArchived(ctx.db, workspaceId)) continue;
-      if (sync) await sync();
-      if (fill) {
-        await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
-          workspaceId,
-          scope: "private",
-          operation: { kind: "nodesFactFill" },
-        });
-      }
+      if (!sync || (await workspaceArchived(ctx.db, workspaceId))) continue;
+      await sync();
     }
     return null;
   },

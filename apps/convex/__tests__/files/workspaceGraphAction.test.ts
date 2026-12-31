@@ -15,25 +15,13 @@ import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { memoryS3 } from "../storeStub.helpers";
 import { FAKE_STORAGE, asUser, copyTree, createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
 import { LINKS_BEHIND_MIN } from "../../functions/lib/fileOps/graph";
+import { factsFrom } from "../factsStandIn.helpers";
 import { fixture, share } from "./fixtures.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 
-/**
- * The bucket's notes are copied into the Convex tree, and their links are read
- * (the facts fill): the map draws from those and from nothing in the bucket
- * (decided by the owner, 2026-10-13).
- */
+/** The bucket's notes are copied into the tree; their links are read from their text when the map asks. */
 async function readLinks(t: TestConvex, workspaceId: Id<"workspaces">): Promise<void> {
   await copyTree(t, workspaceId);
-  for (let pass = 0; pass < 12; pass += 1) {
-    await t.action(internal.functions.files.runFileOperation, {
-      workspaceId,
-      scope: "private" as const,
-      operation: { kind: "nodesFactFill" as const },
-    });
-    if (await t.query(internal.functions.nodeFacts.ready, { workspaceId })) return;
-  }
-  throw new Error("the facts never filled");
 }
 
 describe("files.workspaceGraph", { timeout: 60_000 }, () => {
@@ -86,10 +74,8 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
     expect(JSON.stringify(member)).not.toContain("2-areas");
   });
 
-  test("links not read yet: every note is drawn from the tree, and the map says it is behind", async () => {
-    // "Behind" is `LINKS_BEHIND_MIN` notes whose links nobody has read yet. Writes
-    // read their own links, so the notes must be in the tree before anything fills
-    // their facts: a bucket of them, copied in as a first walk copies one.
+  test("an object that does not answer: every note is drawn from the tree, and the map says it is behind", async () => {
+    // "Behind" is `LINKS_BEHIND_MIN` notes whose links nobody has read yet.
     const t = setupTest();
     const owner = await createUser(t, "owner@example.invalid");
     const workspaceId = await createWorkspace(t, owner, "atlas");
@@ -118,6 +104,7 @@ describe("files.workspaceGraph", { timeout: 60_000 }, () => {
       }),
     );
     await copyTree(t, workspaceId);
+    factsFrom(workspaceId, null);
 
     const graph = await asUser(t, owner).action(api.functions.files.workspaceGraph, { workspaceId });
     expect(graph.nodes.map((node) => node.path)).toContain("1-projects/bulk-00.md");

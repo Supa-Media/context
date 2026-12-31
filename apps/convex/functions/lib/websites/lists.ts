@@ -15,7 +15,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { isEncryptedNote } from "../noteEncryption";
 import { websiteTextRestricts } from "./changes";
 import { websiteHrefFor, type WebsiteLinkCatalogEntry } from "./links";
-import { currentRows, type RowFacts, type TreeRow } from "./treeFacts";
+import { treeRows, type RowFacts, type TreeRow } from "./treeFacts";
 
 export { readBatches } from "./treeFacts";
 
@@ -162,7 +162,7 @@ export async function renderPublicWebsiteLists(
       const missing = entries
         .map((entry) => entry.objectKey)
         .filter((path) => !cache.has(path));
-      const rows = await currentRows(ctx, args.workspaceId, missing);
+      const rows = await treeRows(ctx, args.workspaceId, missing);
       if (rows === null) throw new Error("folder list tree not served");
       for (const path of missing) cache.set(path, rows.get(path) ?? null);
 

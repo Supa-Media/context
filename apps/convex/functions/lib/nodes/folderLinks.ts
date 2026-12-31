@@ -5,8 +5,7 @@
  * row into an ordinary entry of pairs, old name to new, for the rewrite (`lib/nodes/linkRepair.ts`).
  *
  * The row is followed by id, so a folder moved again before its links were followed is read where it is
- * now: its old links go straight to the newest name. The link facts (`nodeLinks.source`) of each page's
- * files follow in the same transaction, since they name a note by its path.
+ * now: its old links go straight to the newest name.
  */
 
 import { internal } from "../../../_generated/api";
@@ -77,7 +76,6 @@ export async function expandFolder(
     if (row.kind === "file" && row.goneAt === undefined && !isPlumbing(row.path)) pairs.push({ from: `${folder.from}${below}`, to: row.path });
     return read < FOLDER_LINK_PAGE;
   });
-  for (const pair of pairs) await followLinkFacts(ctx, entry.workspaceId, pair);
   if (whole || last === undefined) await ctx.db.delete(entry._id);
   else await ctx.db.patch(entry._id, { folder: { ...folder, after: last.slice(at.length + 1) } });
   if (pairs.length === 0) {
@@ -88,21 +86,4 @@ export async function expandFolder(
   }
   const id = await ctx.db.insert("linkRepairs", { workspaceId: entry.workspaceId, pairs, attempts: 0, createdAt: entry.createdAt });
   return await ctx.db.get(id);
-}
-
-/** A note's link facts follow it to its new name; facts already written there (a save since the move) are the newer. */
-async function followLinkFacts(ctx: MutationCtx, workspaceId: Id<"workspaces">, pair: { from: string; to: string }): Promise<void> {
-  const old = await ctx.db
-    .query("nodeLinks")
-    .withIndex("by_workspace_source", (q) => q.eq("workspaceId", workspaceId).eq("source", pair.from))
-    .collect();
-  if (old.length === 0) return;
-  const newer = await ctx.db
-    .query("nodeLinks")
-    .withIndex("by_workspace_source", (q) => q.eq("workspaceId", workspaceId).eq("source", pair.to))
-    .first();
-  for (const link of old) {
-    if (newer !== null) await ctx.db.delete(link._id);
-    else await ctx.db.patch(link._id, { source: pair.to });
-  }
 }

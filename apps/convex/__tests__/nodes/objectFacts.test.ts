@@ -1,59 +1,39 @@
 /**
  * Notes' facts from the workspace object for the control plane's own readers (`functions/lib/nodes/objectFacts.ts`):
- * a List's props, the chaos score's extras and the map's links, each falling back to the control plane's copy for
- * whatever the object does not answer.
+ * a List's props, the chaos score's extras and the map's links. Nothing stands in for an object that does not answer.
  *
- * Sabotage (temporary local edits, reverted): dropping the per-path fallback loses a note the object has not got
- * yet; dropping the not-served check reads an empty table as "no links".
+ * Sabotage (temporary local edits, reverted): dropping the not-served check reads an empty table as "no links";
+ * answering no path as linking where the object is silent skips a moved note's own links.
  */
 
 import { describe, expect, it } from "vitest";
-import { objectCandidates, objectChaosSource, objectLinking, objectLinkTable, objectPropSource, objectPropsAt, type FactRows } from "../../functions/lib/nodes/objectFacts";
+import { objectCandidates, objectChaosSource, objectLinking, objectLinkTable, objectNeighborRows, objectPropSource, objectPropsAt, type FactRows } from "../../functions/lib/nodes/objectFacts";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 
-const convexProps = (rows: Record<string, string>) => ({
-  asked: [] as string[][],
-  async rows(paths: string[]) {
-    this.asked.push(paths);
-    return new Map(paths.filter((path) => path in rows).map((path) => [path, { version: "c", encrypted: false, props: rows[path] }]));
-  },
-});
-
 describe("object facts for the control plane's readers", () => {
-  it("a List's props come from the object, and only the paths it lacks are asked of the control plane", async () => {
+  it("a List's props come from the object, and a path it lacks is absent", async () => {
     const rows: FactRows = async (request) => ({
       served: true,
       props: (request.paths ?? []).filter((path) => path !== "b.md").map((path) => ({ path, version: "o", sealed: false, props: `{"from":"object"}` })),
     });
-    const fallback = convexProps({ "b.md": `{"from":"convex"}` });
-    const found = await objectPropSource(rows, fallback).rows(["a.md", "b.md"]);
-    expect(found.get("a.md")?.props).toBe(`{"from":"object"}`);
-    expect(found.get("b.md")?.props).toBe(`{"from":"convex"}`);
-    expect(fallback.asked).toEqual([["b.md"]]);
+    const found = await objectPropSource(rows).rows(["a.md", "b.md"]);
+    expect([...found]).toEqual([["a.md", { version: "o", encrypted: false, props: `{"from":"object"}` }]]);
   });
 
-  it("an object that fails or does not serve hands every path to the control plane", async () => {
-    for (const rows of [async () => ({ served: false }), async () => { throw new Error("down"); }] as FactRows[]) {
-      const fallback = convexProps({ "a.md": "{}" });
-      const found = await objectPropSource(rows, fallback).rows(["a.md"]);
-      expect(found.get("a.md")?.version).toBe("c");
-      expect(fallback.asked).toEqual([["a.md"]]);
+  it("an object that fails, does not serve or is not asked answers nothing, and nothing stands in for it", async () => {
+    for (const rows of [async () => ({ served: false }), async () => { throw new Error("down"); }, null] as (FactRows | null)[]) {
+      expect((await objectPropSource(rows).rows(["a.md"])).size).toBe(0);
+      expect(await objectChaosSource({} as never, "w" as never, rows).extras()).toBeNull();
+      expect(await objectLinkTable(rows, {} as FileStore)).toBeNull();
+      expect(await objectNeighborRows(rows, "a.md")).toBeNull();
     }
   });
 
-  it("no object reading leaves the control plane's sources as they were", async () => {
-    const fallback = convexProps({});
-    expect(objectPropSource(null, fallback)).toBe(fallback);
-    expect(await objectLinkTable(null, {} as FileStore)).toBeNull();
-  });
-
   it("the chaos extras come from the object, its history from the control plane", async () => {
-    const fallback = { extras: async () => new Map([["x.md", { lines: 1, exempt: false, review: false }]]), weekAgo: async () => 42 };
-    const source = objectChaosSource(async () => ({ served: true, extras: [{ path: "long.md", lines: 2000, exempt: false, review: false }] }), fallback);
+    const ctx = { runQuery: async () => ({ then: { all: 42, team: 7 } }) };
+    const source = objectChaosSource(ctx as never, "w" as never, async () => ({ served: true, extras: [{ path: "long.md", lines: 2000, exempt: false, review: false }] }));
     expect([...(await source.extras())!.keys()]).toEqual(["long.md"]);
-    expect(await source.weekAgo("all")).toBe(42);
-    const down = objectChaosSource(async () => ({ served: false }), fallback);
-    expect([...(await down.extras())!.keys()]).toEqual(["x.md"]);
+    expect(await source.weekAgo("team")).toBe(7);
   });
 
   it("the map's links come from the object, and a not-served answer is no table", async () => {
@@ -73,14 +53,14 @@ describe("object facts for the control plane's readers", () => {
     expect(await objectPropsAt(null, ["a.md"])).toBeNull();
   });
 
-  it("a move's candidates: the object's answer, its null kept (read every note), undefined when it does not serve", async () => {
+  it("a move's candidates: the object's answer, its null kept (read every note), null too when it does not serve", async () => {
     expect(await objectCandidates(async () => ({ served: true, candidates: { pointing: ["b.md"], unparsed: [] } }), ["a.md"], [])).toEqual({ pointing: ["b.md"], unparsed: [] });
     expect(await objectCandidates(async () => ({ served: true, candidates: null }), ["a.md"], [])).toBeNull();
-    expect(await objectCandidates(async () => ({ served: false }), ["a.md"], [])).toBeUndefined();
-    expect(await objectCandidates(null, ["a.md"], [])).toBeUndefined();
+    expect(await objectCandidates(async () => ({ served: false }), ["a.md"], [])).toBeNull();
+    expect(await objectCandidates(null, ["a.md"], [])).toBeNull();
   });
 
-  it("which moved notes hold links: the object's answer, undefined when it does not serve, so the control plane answers", async () => {
+  it("which moved notes hold links: the object's answer, every one of them when it does not serve, so none is skipped", async () => {
     const asked: unknown[] = [];
     const rows: FactRows = async (request) => {
       asked.push(request);
@@ -88,9 +68,9 @@ describe("object facts for the control plane's readers", () => {
     };
     expect(await objectLinking(rows, ["a.md", "b.md"])).toEqual(["a.md"]);
     expect(asked).toEqual([{ ask: "linking", paths: ["a.md", "b.md"] }]);
-    expect(await objectLinking(async () => ({ served: false }), ["a.md"])).toBeUndefined();
-    expect(await objectLinking(async () => ({ served: true }), ["a.md"])).toBeUndefined();
-    expect(await objectLinking(async () => { throw new Error("down"); }, ["a.md"])).toBeUndefined();
-    expect(await objectLinking(null, ["a.md"])).toBeUndefined();
+    expect(await objectLinking(async () => ({ served: false }), ["a.md"])).toEqual(["a.md"]);
+    expect(await objectLinking(async () => ({ served: true }), ["a.md"])).toEqual(["a.md"]);
+    expect(await objectLinking(async () => { throw new Error("down"); }, ["a.md"])).toEqual(["a.md"]);
+    expect(await objectLinking(null, ["a.md"])).toEqual(["a.md"]);
   });
 });
