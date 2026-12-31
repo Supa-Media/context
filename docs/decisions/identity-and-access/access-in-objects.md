@@ -81,7 +81,9 @@ is of a value nobody was given, so the index could never be asked for, and
 writing it made a new object, for good, on every mint.
 
 A 1:1 text's grant is put by nobody (`NEVER_PUT` in the gateway): the object opens it
-itself, for a phone it holds that is not paused (`personTexting.js`).
+itself, for a phone it holds that is not paused (`personTexting.js`). Where no text came
+in (the app's chat with Tex, a job's next part, a run answering their mail) the control
+plane has it opened for the person the object belongs to (`openFor`), by the same record.
 
 ## A group chat's connection (2026-12-31)
 
