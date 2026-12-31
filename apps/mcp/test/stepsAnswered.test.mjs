@@ -162,7 +162,7 @@ test("a step whose owner's delegate changed stays with the one asked until its s
   }
 });
 
-test("a finished project taken up again asks whom it asked before, at the next sweep", async (t) => {
+test("a finished project taken up again asks whom it asked before, at the next sweep and with nobody reading it", async (t) => {
   const answer = async (env) => {
     t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
     const w = await both(t, env);
@@ -173,14 +173,12 @@ test("a finished project taken up again asks whom it asked before, at the next s
     // Each sweep as a check-in runs it: what it names is handed over, until it names nothing.
     const sweeps = async () => {
       await w.settle();
-      told(w);
       let handed = 0;
       for (let round = 0; round < 4; round += 1) {
         const stale = w.lifecycleAsks.stale();
         if (stale.length === 0) return handed;
         for (const path of stale) await w.save(path, path === A ? OWNERS : GRAPH, path === A ? "a1" : "b1");
         handed += stale.length;
-        told(w);
       }
       return assert.fail("handed over at every sweep");
     };
