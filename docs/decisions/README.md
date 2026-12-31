@@ -97,6 +97,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - An owner may purge a note's earlier versions
 - `activity.md` keeps no editing history
 
+### [Carets in a shared note](./collaboration/carets.md)
+- Carets: everybody else's, and your own other device while you type there (2026-12-31)
+
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
 - A plan belongs to a workspace, never to a person
 - Two entitlements, one price
