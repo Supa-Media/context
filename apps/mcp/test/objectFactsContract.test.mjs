@@ -120,9 +120,9 @@ test("an id saved while the app that reads ids was out is found once it is back"
   const back = list(wake(projectFacts));
   assert.deepEqual(back.projects.map(({ id }) => id), ["WS-1", "WS-2"]);
   assert.equal(back.index.answered, "index");
-  const { rowid } = store.sql.exec("SELECT rowid FROM ws_project_index WHERE key = ?", keys[0]).toArray()[0];
+  store.sql.exec("INSERT INTO ws_project_index_state (k, v) VALUES ('kept', '1')");
   list(wake(projectFacts));
-  assert.equal(store.sql.exec("SELECT rowid FROM ws_project_index WHERE key = ?", keys[0]).toArray()[0].rowid, rowid, "and read again only once");
+  assert.equal(store.sql.exec("SELECT v FROM ws_project_index_state WHERE k = 'kept'").toArray()[0]?.v, "1", "and read again only once");
 });
 
 test("two apps can't declare one index column, a column every row has, or a second reader of ids", async () => {
