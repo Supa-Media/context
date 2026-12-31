@@ -138,7 +138,10 @@ export function defineApp(input) {
   }
   app.actions = list("actions", app.actions, 64, item => {
     const appOnly = item != null && Object.hasOwn(item, "agent");
-    const action = appOnly ? appOnlyAction(item) : record(item, ["id", "mcp", "permission"]);
+    const action = appOnly ? appOnlyAction(item)
+      : record(item, ["id", "mcp", "permission", ...(item != null && Object.hasOwn(item, "whenOff") ? ["whenOff"] : [])]);
+    // Still offered while the app is switched off, as nothing else of it is. Taking the app out takes it too.
+    check(!Object.hasOwn(action, "whenOff") || action.whenOff === true, "whenOff");
     check(identifier(action.id) && app.permissions.includes(action.permission), "action");
     if (appOnly) return Object.freeze(action);
     const optional = ["family", "carrier", "tier"].filter(k => action.mcp != null && Object.hasOwn(action.mcp, k));

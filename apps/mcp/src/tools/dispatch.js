@@ -58,7 +58,6 @@ import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { toolAskLead } from "./notes/askLead.js";
-import { toolSeatCheck } from "./notes/seatCheck.js";
 import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
@@ -325,8 +324,6 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
       if (app) return runAppTool(app, { store, scope, rules, overrides, args, options });
-      // A project's step checked by a fresh subagent for the seat it names (`notes/seatCheck.js`).
-      if (args.seat_check !== undefined) return toolSeatCheck(store, scope, rules, overrides, args, options.noteWrite);
       // A stuck bot's question, for its lead or a stand-in (`notes/askLead.js`).
       if (args.ask_lead !== undefined) return toolAskLead(store, scope, rules, overrides, args, options.noteWrite);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).

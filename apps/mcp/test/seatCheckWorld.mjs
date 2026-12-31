@@ -5,7 +5,8 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
-import { toolSeatCheck } from "../src/tools/notes/seatCheck.js";
+import { runAppTool } from "../src/apps/run.js";
+import { appTool } from "../src/apps/tools.js";
 import { withServedTree } from "./servedTree.mjs";
 
 export const HEAD = "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text,state:text,by:text,at:text,link:text";
@@ -86,7 +87,9 @@ export function world() {
     pin: (path, tier) => overrides.set(path, tier),
     put,
     check: async (args) => {
-      const result = await toolSeatCheck(...access, { seat_check: { project: "gate", step: "code-check", ...args } }, {}, now);
+      const call = { seat_check: { project: "gate", step: "code-check", ...args } };
+      const [held, scope, rules, limits] = access;
+      const result = await runAppTool(appTool("write_note", call), { store: held, scope, rules, overrides: limits, args: call, now });
       return { text: result.content.map((part) => part.text).join("\n"), isError: result.isError === true };
     },
     row: (id = "code-check") => parseSheet(objects.get(SHEET_PATH).text).rows.find((each) => each.id === id),

@@ -1,4 +1,4 @@
-// A project's step checked by a fresh subagent for the seat it names (`src/tools/notes/seatCheck.js`,
+// A project's step checked by a fresh subagent for the seat it names (`packages/projects/seatCheck.js`,
 // `src/projects/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
 //
 // Sabotage: each of these, tried, fails the test named after it.
@@ -17,12 +17,21 @@ import { readRun, seatStepProblem, writeRun } from "../src/projects/seatSteps.js
 import { parseSheet } from "../src/sheets/csv.js";
 import { lifecycleCopy } from "../src/projects/lifecycleOnCreate.js";
 import { callTool } from "../src/tools/dispatch.js";
-import { readSeatCheck, toolSeatCheck } from "../src/tools/notes/seatCheck.js";
+import { boundedStore, readOnly } from "../src/apps/budget.js";
+import { seatCheckHost } from "../src/projects/actions/seatCheck.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
 import { currentSteps, lifecycleSteps, unblockNote } from "../src/projects/object/lifecycleAsks.js";
 import { HEAD, MAIL_PATH, plan, SHEET, SHEET_PATH, started, ticketIn, VERSION, world } from "./seatCheckWorld.mjs";
+
+/** A project whose saves are counted. */
+function counted() {
+  const w = world();
+  let made = 0;
+  w.faults.next = () => void (made += 1);
+  return { w, puts: () => made };
+}
 
 test("start names the seat, not a bot, and keeps only the ticket's hash", async () => {
   const w = world();
@@ -276,24 +285,31 @@ test("a check that can't be made says why", async () => {
   w.put("projects/gate/lifecycle.csv", `${SHEET}code-check,Twice,subagent approval,cto,Wren,ok,,waiting,,,\n`);
   assert.match((await w.check({ op: "start", version: VERSION })).text, /more than one step code-check/);
   assert.match((await w.check({ op: "start", version: VERSION, project: "inbox/gate" })).text, /no project folder/);
-  for (const [args, why] of [
-    [{ op: "start", project: "gate", step: "x", version: "v".repeat(501) }, /over 500/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "pass", reasons: "r".repeat(3001) }, /over 3000/],
-    [{ op: "start", project: "gate", step: "x", version: "a.md", ticket: "t" }, /does not take ticket/],
-    [{ op: "judge", project: "gate", step: "x" }, /needs op/],
-    [{ op: "start", project: "gate", step: "x" }, /needs version/],
-    [{ op: "start", project: "gate", step: "x", version: VERSION.split(" ")[0] }, /without its commit/],
-    [{ op: "start", project: "../gate", step: "x", version: "a.md" }, /project is its folder/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "maybe", reasons: "r" }, /"pass" or "fail"/],
-    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "pass" }, /needs reasons/],
-  ]) assert.match(readSeatCheck(args).error, why);
+});
+
+test("starting a check is held to an app call's limits, and what plans a verdict can't save", async () => {
+  const { w, puts } = counted();
+  w.put(SHEET_PATH, plan);
+  assert.equal((await w.check({ op: "start", version: VERSION })).isError, false);
+  assert.equal(puts(), 6);
+  // Everybody else saving at once: a ninth write is refused, and it is the derived activity.md's, so the check stands.
+  const busy = counted();
+  busy.w.put(SHEET_PATH, plan);
+  for (const path of ["projects/gate/activity.csv", "activity.md"]) busy.w.failing.set(path, 2);
+  assert.equal((await busy.w.check({ op: "start", version: VERSION })).isError, false);
+  assert.deepEqual([busy.puts(), busy.w.row().state], [8, "active"]);
+
+  const [store, scope, rules, overrides] = world().access;
+  const host = seatCheckHost({ store, scope, rules, overrides, args: { seat_check: { op: "verdict" } }, recordAnswer: (ask, planned) => planned(null, [boundedStore(boundedStore(store), readOnly), scope, rules, overrides]) });
+  const current = await host.readSheet(SHEET_PATH);
+  const saved = host.record({}, (_, look) => look.save({ path: SHEET_PATH, content: `${current.text}x,,,,,,,,,,\n`, etag: current.etag }));
+  await assert.rejects(saved, { code: "WRITE_BUDGET_EXCEEDED" });
 });
 
 test("someone who can't open the project can't check it", async () => {
   const w = world();
-  const [store, , , overrides] = w.access;
-  const result = await toolSeatCheck(store, "team", [{ prefix: "projects", vis: "private" }], overrides, { seat_check: { op: "start", project: "gate", step: "code-check", version: VERSION } });
-  assert.match(result.content[0].text, /^not found/);
+  w.access[2] = [{ prefix: "projects", vis: "private" }];
+  assert.match((await w.check({ op: "start", version: VERSION })).text, /^not found/);
 });
 
 test("the run cell reads back as written, and write's action carries it to write_note", () => {

@@ -25,6 +25,8 @@ export type AppTool = Readonly<{
   id: string;
   mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
   permission: AppPermission;
+  /** Still offered while the app is switched off. Leave it out: only a step other work waits on needs it. */
+  whenOff?: true;
   agent?: never;
 }>;
 /** A read only the app's screens ask for, through `readApp`. `agent` is the tool call that gives an agent the same answer. */
@@ -33,6 +35,7 @@ export type AppRead = Readonly<{
   agent: Readonly<{ tool: string; args: Readonly<Record<string, string>> }>;
   permission: "notes.read";
   mcp?: never;
+  whenOff?: never;
 }>;
 
 export type AppManifest<View extends string = string> = Readonly<{

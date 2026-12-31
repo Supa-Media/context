@@ -3,7 +3,7 @@
  * be 'subagent approval step' and have it point to seats and not individual bots").
  *
  * The row names a position in its `seat` cell, never a bot. The bot that has the project starts a fresh subagent for that
- * seat with the write action `seat_check` (`tools/notes/seatCheck.js`), and only that check's own verdict moves the row
+ * seat with the write action `seat_check` (`packages/projects/seatCheck.js`), and only that check's own verdict moves the row
  * to `done`. This is the pure half: what an ordinary save may not do to such a row, and what the `check_run` cell keeps.
  *
  * This keeps a step from being marked passed by hand or by habit. It is not a security boundary: a subagent writes with
