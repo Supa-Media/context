@@ -108,6 +108,13 @@ Organization is to follow. Their screens and the bots' shared one folder,
   since 2026-12-31.
   `packages/areas/tests/bothReadings.test.mjs` reads 41 made-up notes with both
   and holds each side's answer, so a change to one is a choice somebody makes.
+- **`packages/areas/screens` draws the list and the chart**, on
+  `@context/sdk/screens`. `folderPage/areas/rebuiltAreas.tsx` hands them what the
+  page knows: each area's number already read and judged, whether its sub-areas
+  are showing, and where a press goes. They stand beside today's versions behind
+  `areas.rebuilt-pages`, off for everyone until Dev2 has seen both; the switch
+  lives a week, and the old files go with it. How a number stands is said in
+  words, never by its colour, and a target nobody has agreed is marked as proposed.
 - **How a metric's line is written is Context's**
   (`packages/shared/src/areaLines.cjs`), because the Data page and the org
   chart read it with no Areas app here.

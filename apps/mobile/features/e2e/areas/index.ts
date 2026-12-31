@@ -6,3 +6,9 @@ export { PanelMail } from "../../console/files/folderPage/areas/PanelMail";
 export { RoutineEditor } from "../../console/files/folderPage/areas/RoutineEditor";
 export { headlineOf } from "../../console/files/folderPage/areas/headline";
 export { areaName, areaTitles } from "../../console/files/folderPage/areas/useAreaChoices";
+import { rebuiltAreas } from "../../console/files/folderPage/areas/rebuiltAreas";
+
+/** Which version of the list and the chart a fixture draws, whatever the switch says. */
+export const drawRebuiltAreas = (on: boolean) => {
+  rebuiltAreas.forced = on;
+};

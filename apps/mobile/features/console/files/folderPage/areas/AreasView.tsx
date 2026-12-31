@@ -24,6 +24,7 @@ import type { PropertyChanges } from "../useFolderPage";
 import { AreaPanel, type AreaPanelProps } from "./AreaPanel";
 import { AreasChart } from "./AreasChart";
 import { AreasList } from "./AreasList";
+import { RebuiltAreas, useRebuiltAreas } from "./rebuiltAreas";
 import type { AreaParts } from "./areaParts";
 import { SeatMenu } from "./SeatMenu";
 import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
@@ -50,7 +51,7 @@ import { areaTitle } from "../noteLines";
 import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
 import { areaTree, notesUnder, PEOPLE_ABOUT, seatChanges } from "./seat";
 import { mailNotesOf } from "../areaMail";
-import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth";
+import { BotLookupsScope, botLookups, MailCounts, useBotMail, type BotLookups } from "../bots/botHealth";
 import { HookRows, type HookRow } from "../bots/HookRows";
 import { useAreaProjects } from "./useAreaProjects";
 import { useHolders } from "../useHolders";
@@ -303,6 +304,7 @@ export function AreasView(props: AreasViewProps) {
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const countNotes = useCallback((path: string) => notesUnder(path, notes), [notes]);
   const shared = { tree, rootTitle, notesUnder: countNotes, compact, faceOf, label, reach, onMenu: openMenu, readingOf, ...(projectTools === null ? {} : { projectsOf: projectTools.of }), ...(host === undefined ? {} : { remember: { workspaceId: host.workspaceId, folder } }) };
+  const rebuilt = useRebuiltAreas();
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
@@ -312,7 +314,20 @@ export function AreasView(props: AreasViewProps) {
           {problem}
         </Text>
       ) : null}
-      {view === "chart" ? (
+      {rebuilt ? (
+        <RebuiltAreas
+          {...shared}
+          key={view}
+          view={view}
+          inside={folder !== root}
+          Mail={SeatMail}
+          onArea={onArea}
+          selected={peek}
+          rootPeeks={onPanel !== undefined}
+          onAdd={canEdit ? setAdding : null}
+          onAssign={canEdit ? (seat) => setEditing({ seat }) : null}
+        />
+      ) : view === "chart" ? (
         <AreasChart
           {...shared}
           onOpen={onSelect}
@@ -406,6 +421,12 @@ export function AreasView(props: AreasViewProps) {
       ) : null}
     </View>
   );
+}
+
+/** The mail waiting for the bot that owns an area, else the one that acts for its owner. */
+function SeatMail({ seat }: { seat: Seat }) {
+  const bot = [seat.owner, seat.delegate].find((holder) => holder !== null && !holder.startsWith("@")) ?? null;
+  return <MailCounts mail={useBotMail(bot)} testID={`area-box-mail-${seat.folder}`} />;
 }
 
 type PanelProps = (Omit<AreaPanelProps, "width"> & { lookups?: BotLookups }) | null;
