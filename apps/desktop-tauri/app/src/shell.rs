@@ -215,12 +215,7 @@ impl Shell {
     /// The grant changed: tell the page, the menu bar and the queue.
     pub fn connection_moved(self: &Arc<Self>) {
         #[cfg(target_os = "macos")]
-        if let Some(shares) = self.app.try_state::<context_device_link::Shares>() {
-            crate::device::account_changed(self);
-            shares.retain_owner(context_connection::TokenSource::owner(
-                self.connection.as_ref(),
-            ));
-        }
+        crate::device::account_changed(self);
         let view = self.services().connection.view();
         self.emit(BridgeEvent::Connection(view));
         self.services().meetings.drain();
@@ -229,14 +224,6 @@ impl Shell {
 
     /// Quit from a menu: a recording is ended first, then the runner.
     pub fn quit(self: &Arc<Self>) {
-        #[cfg(target_os = "macos")]
-        if crate::device::finish(self, crate::device::Finish::Quit) {
-            return;
-        }
-        self.quit_after_save();
-    }
-
-    pub(crate) fn quit_after_save(self: &Arc<Self>) {
         if self.stopping.swap(true, Ordering::SeqCst) {
             return;
         }

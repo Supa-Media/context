@@ -6,31 +6,33 @@ The Electron launcher under `engine/local/console/desktop` is a development harn
 
 ## Workspaces on this Mac
 
-In a packaged build, open **Context → Workspaces on This Mac…**. Name a workspace, then create it or import a private copy of a trusted `workspace.sqlite` from Context Engine. The picker never edits the source. Open the account menu at the foot of the explorer to switch or create workspaces. Settings shows storage and access. The right rail offers Search and notes with `type: meeting`.
+A workspace hosted on this Mac opens in the main window, beside the ones in Context Cloud. The console sends the app
+one command at a time over the bridge (`localNotes`), and the app answers for the signed-in account's hosted workspaces
+only. The app links Context Engine directly: no HTTP listener, no Python process. Hosting, and moving a workspace here
+or back, are in the console under **Settings → Hosting**.
 
-Each Mac user owns a local catalog under `~/Library/Application Support/lc.context.desktop/device-workspaces/`. Anyone using that Mac account can read it, even after signing out of Context. Files are plaintext. Quit Context after saves finish, then back up that entire folder, including SQLite sidecars. Cloud sync, recordings and attachment import are unavailable inside the device window. The hosted console stays separate.
+Each Mac user owns a local catalog under `~/Library/Application Support/lc.context.desktop/device-workspaces/`. Anyone
+using that Mac account can read it, even after signing out of Context. Files are plaintext. Quit Context after saves
+finish, then back up that entire folder, including SQLite sidecars.
 
-### Sharing from a Mac
+### The separate window is gone
 
-The Mac build offers **Cloud** and **This Mac** at creation. Browsers and phones skip that choice. To grant access, connect the Mac to Context and open the local workspace's **Settings → Sharing → Share notes…**. Pick a shared workspace you own, one member, and the top-level notes or folders to share. Both the owner’s account and the team must use WorkspaceStore for access. The picker checks up to 200 members. Selecting a folder includes future contents except private descendants. The recipient can browse and search under **Shared with me → Notes from computers**.
+Until December 2026 these notes opened only in a second window, **On this Mac** (SUPA-544). An older app still has it,
+and the console offers it there. Three things could be done only in that window:
 
-The Mac initiates an outbound TLS connection. Requested content passes through Context’s gateway. No full database upload or incoming listener is required. Sessions start read-only. **Allow editing** requires an editor or owner on the shared workspace. **Allow MCP** independently lets that person’s authorized MCP apps use the selection with their permitted scopes. See [the device tools](../mcp/SETUP.md#live-shares-from-a-mac).
+- **Workspaces made or imported there, which no account hosts.** The console can't open them. While a Mac has one, the
+  Context menu offers **Save Notes Kept Only on This Mac…**, which copies the newest text of every note into a folder of
+  the person's choosing, as Markdown (`engine/src/keepsake.rs`). It never changes or removes the original.
+- **Importing a `workspace.sqlite`.** Use the engine's own command line.
+- **Sharing chosen folders with one member, while the window was open.** Nothing in the app starts such a share now. The
+  code for it stays in `crates/device-link` (`Shares`), with the gateway's side, for a console way in.
 
-Local and remote edits lock the same workspace engine. The Mac checks folder scope and version before writing and checks consent before commit. A conflict keeps the remote draft in memory. Copy it before leaving. If a reply is lost, read the note before deciding whether to try again. No automatic write retries or offline remote queue.
+From this directory, run `cargo test -p context-device-link` for host tests. With the JS dependencies installed, run
+`cargo test -p context-device-link gateway_to_mac_and_back -- --ignored` for a share through a disposable SQLite
+workspace, loopback WebSocket, gateway and reader. The test substitutes account and Cloudflare bindings.
 
-The Mac must be awake, online, and running Context with the local window open. Stop sharing in Settings, close the window or disconnect the account to revoke access. Anything a reader already copied stays with them. Local editing works offline.
-
-From this directory, run `cargo test -p context-device-link` for host tests. With the JS dependencies installed, run `cargo test -p context-device-link gateway_to_mac_and_back -- --ignored` for a disposable SQLite workspace, loopback WebSocket, gateway and reader. The test substitutes account and Cloudflare bindings.
-
-For an interactive test, install repository dependencies using Node 24 and pnpm 9.15.4. From this directory run
-
-```sh
-CONTEXT_DEVICE_DEMO=1 cargo test --locked -p context-device-link gateway_to_mac_and_back -- --ignored --nocapture
-```
-
-Open the printed **Browser** URL and select **Test workspace → Shared notes → Allowed.md**. Connect a local Streamable HTTP client to the printed **MCP** URL. Use only sample text. These loopback addresses expire after ten minutes and use a synthetic editor identity. The fixture uses a fresh temporary workspace and never opens the installed app’s data. Test a conflict by starting a browser draft, updating the same note over MCP and then trying to save the draft.
-
-`packaging/build-mac.sh` builds the offline assets and includes them as signed resources. The app links Context Engine directly. The device window has its own capability and a fixed local origin, with no HTTP listener, Python process or cloud fallback. The signing workflow checks creation, writing and reading in a new disposable profile before a build can be published.
+The signing workflow checks that the signed app creates, writes and reads a workspace in a new disposable profile before
+a build can be published.
 
 ```sh
 cd apps/desktop-tauri

@@ -8,7 +8,8 @@ import type { MacHost } from "../features/console/storage/macHost";
 import type { HostingConnection } from "../features/console/storage/useHostingConnection";
 import type { ConsoleData } from "../features/console/types";
 
-jest.mock("../features/console/storage/useLocalHosting", () => ({ canHostLocally: () => true, useLocalHosting: () => async () => {} }));
+let mockOwnWindow = false;
+jest.mock("../features/console/storage/useLocalHosting", () => ({ canHostLocally: () => true, opensOwnWindow: () => mockOwnWindow, useLocalHosting: () => async () => {} }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const container = document.createElement("div");
@@ -56,6 +57,14 @@ afterEach(() => {
 });
 const press = (id: string) => act(() => container.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
 const pressWords = (words: string) => act(() => [...container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=link]")].find((each) => each.textContent === words)!.click());
+
+test("only a Mac app that still has its own window for local notes is offered it", () => {
+  expect(show({ local: true })).not.toContain("window of its own");
+  mockOwnWindow = true;
+  expect(show({ local: true })).toContain("Opens in a window of its own.");
+  expect(show({ local: true, owner: false })).not.toContain("window of its own");
+  mockOwnWindow = false;
+});
 
 const plan: HostingMovePlan = { from: "cloud", to: "mac", notes: 214, files: 31, bytes: 0, people: 2 };
 

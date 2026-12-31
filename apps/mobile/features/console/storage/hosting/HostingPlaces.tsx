@@ -4,6 +4,7 @@ import { RowButton, SettingsGroup, SettingsRow } from "../../settings/rows/Setti
 import { relativeTime } from "../../format";
 import type { HostingMove, HostingPlace } from "../hostingMove";
 import { LocalHostingRow } from "../LocalHostingRow";
+import { opensOwnWindow } from "../useLocalHosting";
 import { awayWords, macName, type MacHost, type MacHosting } from "../macHost";
 import type { HostingConnection } from "../useHostingConnection";
 
@@ -162,7 +163,7 @@ function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: Hosting
           control={host?.state === "asleep" && host.retry !== undefined ? <RowButton label="Check again" onPress={host.retry} /> : null}
           testID="hosting-away"
         />
-        {owner && macApp ? <LocalHostingRow workspaceId={workspaceId} /> : null}
+        {owner && macApp && opensOwnWindow() ? <LocalHostingRow workspaceId={workspaceId} /> : null}
       </Lives>
       <SettingsGroup title="Move it">
         <SettingsRow

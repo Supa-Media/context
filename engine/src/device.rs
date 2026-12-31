@@ -11,7 +11,7 @@ use std::{
 use uuid::Uuid;
 
 pub struct Device {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     pub(crate) hosts: Option<PathBuf>,
     pub(crate) writers: HashMap<String, Arc<Mutex<Engine>>>,
 }
