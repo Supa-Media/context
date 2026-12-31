@@ -9,7 +9,7 @@
  * starts one on its own.
  */
 
-import { MAX_INSTRUCTION_CHARS, needsAutomaticSummary } from "@context/meetings/summary";
+import { MAX_INSTRUCTION_CHARS, needsAutomaticSummary, needsTooShortLine } from "@context/meetings/summary";
 import { gatewayOriginFrom } from "./gateway";
 
 /** The gateway's route, relative to its origin. */
@@ -148,7 +148,8 @@ export function summaryMessage(status: SummaryStatus): string | null {
  * said yes to AI transcripts and summaries, the note is a meeting that wants
  * one, somebody may edit it, nothing is already being written for it, and this
  * app session has not already asked for it once. The gateway refuses without
- * the yes too; this only saves the request.
+ * the yes too; this only saves the request. One too short for a summary is asked
+ * for as well, so that its note says so (`needsTooShortLine`).
  *
  * `started` is the session's set of `workspaceId:path` keys that have asked
  * already. It is the caller's, and this function does not change it.
@@ -162,7 +163,13 @@ export function automaticSummaryDue(input: {
   /** The account's current yes to AI transcripts and summaries. */
   aiAllowed: boolean;
 }): boolean {
-  return input.aiAllowed && input.canEdit && !input.pending && !input.started.has(input.key) && needsAutomaticSummary(input.text);
+  if (!input.aiAllowed || !input.canEdit || input.pending || input.started.has(askedAs(input.key, input.text))) return false;
+  return needsAutomaticSummary(input.text) || needsTooShortLine(input.text);
+}
+
+/** What an automatic request is remembered as: one for the "too short" line doesn't use up the summary itself, if late words come. */
+export function askedAs(key: string, text: string): string {
+  return needsTooShortLine(text) ? `${key}:short` : key;
 }
 
 /** The session key an automatic request is remembered under. */

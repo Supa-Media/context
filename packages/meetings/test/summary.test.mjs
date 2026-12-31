@@ -32,6 +32,7 @@ import {
   buildSummaryRequest,
   isStillRecording,
   needsAutomaticSummary,
+  needsTooShortLine,
   readSummaryOutput,
   renderChart,
   renderSummary,
@@ -107,12 +108,18 @@ export function runSummaryChecks(check) {
   check("a waiting note is retried on its own", summaryState(note({ summary: waitingSummary({ paying: false }) })) === "waiting" && needsAutomaticSummary(note({ summary: waitingSummary({ paying: false }) })));
   check("a failed note is retried on its own", needsAutomaticSummary(note({ summary: SUMMARY_FAILED })));
   check("a summary a person typed is never replaced on its own", summaryState(note({ summary: "We agreed on Tuesday." })) === "written" && !needsAutomaticSummary(note({ summary: "We agreed on Tuesday." })));
-  check("a too-short meeting is not retried", summaryState(note({ summary: SUMMARY_TOO_SHORT })) === "too_short" && !needsAutomaticSummary(note({ summary: SUMMARY_TOO_SHORT })));
+  check("a too-short meeting is not retried", summaryState(note({ summary: SUMMARY_TOO_SHORT })) === "too_short" && !needsAutomaticSummary(note({ summary: SUMMARY_TOO_SHORT, transcript: "**[00:00:01] Shay** — hi" })));
   check("an ordinary note is not a meeting", summaryState(note({ type: "note" })) === "not_meeting" && !needsAutomaticSummary(note({ type: "note" })));
   const live = note().replace('duration: "51m"', 'duration: "51m"\nstatus: "recording"');
   check("a meeting still recording is not summarized on its own", summaryState(live) === "placeholder" && isStillRecording(live) && !needsAutomaticSummary(live));
   check("a finished meeting is", needsAutomaticSummary(note().replace('duration: "51m"', 'duration: "51m"\nstatus: "complete"')));
   check("a hallway hello is too short to summarize", !needsAutomaticSummary(note({ transcript: "**[00:00:01] Shay** — hi, see you Sunday" })));
+  const hello = "**[00:00:01] Shay** — hi, see you Sunday";
+  const ended = (text) => text.replace('duration: "51m"', 'duration: "51m"\nstatus: "complete"');
+  check("and is asked for once, to say so in its note", needsTooShortLine(ended(note({ transcript: hello }))) && !needsTooShortLine(ended(note({ transcript: hello, summary: SUMMARY_TOO_SHORT }))));
+  check("not while it records, nor for a longer one", !needsTooShortLine(live) && !needsTooShortLine(live.replace(/## Transcript[^]*/, `## Transcript\n\n${hello}`)) && !needsTooShortLine(note()));
+  check("not an agenda with no words, nor a summary somebody emptied", !needsTooShortLine(note({ transcript: "" })) && !needsTooShortLine(note({ transcript: hello, summary: "" })));
+  check("too short until the late words came, it is due", needsAutomaticSummary(note({ summary: SUMMARY_TOO_SHORT })));
   check("speaker labels and timestamps are not words said", transcriptWords(note({ transcript: "**[00:00:01] Shay Long Name** — one two three" })) === 3);
   check("thirty lines of talk clear the bar", transcriptWords(note()) >= MIN_TRANSCRIPT_WORDS);
   check("the free waiting line names the free limit", /Free accounts get 10/.test(waitingSummary({ paying: false })) && !/Free/.test(waitingSummary({ paying: true })));

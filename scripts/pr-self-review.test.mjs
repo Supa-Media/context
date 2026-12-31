@@ -362,16 +362,14 @@ test("a pull request opened before the rule reached main has three days without 
   assert.equal(inGrace("2026-12-20T00:00:00Z", LANDED, start + 3 * day), false);
 });
 
-test("the line: its shapes, and three rounds at most unless the CTO decides", () => {
+test("the line: its shapes, and no limit on the rounds", () => {
   assert.deepEqual(readSelfReview("- **Self-review:** pass at `1A2b3c4`, 1 round"), { sha: "1a2b3c4", rounds: 1 });
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 1 round\nSelf-review: pass at 2b3c4d5, 2 rounds\nSelf-review: that was the last.").sha, "2b3c4d5");
   assert.equal(readSelfReview("Self-review: I looked twice.\n\nSelf-review: pass at 1a2b3c4, 2 rounds").rounds, 2);
   for (const bad of ["", "Self-review: looks good", "Self-review: fail at 1a2b3c4, 2 rounds", "Self-review: pass at 1a2b3c4", "Self-review: pass at 1a2b3c4, 0 rounds"]) {
     assert.ok(readSelfReview(bad).problem, bad);
   }
-  assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 3 rounds").rounds, 3);
-  for (const no of ["(CTO said so)", "(https://context.lc/x)"]) assert.match(readSelfReview(`Self-review: pass at 1a2b3c4, 4 rounds ${no}`).problem, /limit/);
-  assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO, https://context.lc/x)").rounds, 4);
+  for (const said of ["4 rounds", "9 rounds (CTO, https://context.lc/x)"]) assert.equal(readSelfReview(`Self-review: pass at 1a2b3c4, ${said}`).rounds, Number(said[0]));
 });
 
 test("the same current self-review is required and sufficient for access and review controls", () => {

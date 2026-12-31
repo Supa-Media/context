@@ -202,3 +202,21 @@ test("a filter never says a hidden meeting exists", async () => {
   assert.match(hidden, /no meetings match/);
   assert.ok(!hidden.includes("crew") && !hidden.includes("inbox"));
 });
+
+// Sabotage: the scan taken in path order, as it was, and an archive in front of `meetings/` hides every one of these.
+test("in a workspace with more dated notes than one listing asks about, the newest meetings are the ones listed", async () => {
+  const old = Object.fromEntries(Array.from({ length: 1_600 }, (_, i) => [`archive/mail/2025-01-01-${String(i).padStart(4, "0")}.md`, "# Old\n"]));
+  const store = fakeStore({
+    ...old,
+    "meetings/2026-12/2026-12-31-today-aaaa1111.md": meeting("2026-12-31T17:32:19Z", "Phone test", "[Mara]"),
+    "areas/meeting with Mara.md": meeting("2026-12-29T15:00:00Z", "Undated name", "[Mara]"),
+    "projects/deck/2026-12-30-in-a-project.md": meeting("2026-12-30T15:00:00Z", "Deck call", "[Jonah]"),
+  });
+  const newest = await listed({ limit: 2 }, store);
+  assert.ok(newest.indexOf("Phone test") !== -1 && newest.indexOf("Phone test") < newest.indexOf("Deck call"), newest);
+  assert.match(await listed({ from: "2026-12-31", to: "2026-12-31" }, store), /Phone test/);
+  assert.match(await listed({ query: "undated" }, store), /Undated name/);
+  // As many old meetings in their own folders leave room for one filed with its project.
+  const team = Object.fromEntries(Array.from({ length: 1_600 }, (_, i) => [`areas/meetings/2025-02-01-${i}.md`, "# Old\n"]));
+  assert.match(await listed({ limit: 1 }, fakeStore({ ...team, "projects/deck/2026-12-31-call.md": meeting("2026-12-31T15:00:00Z", "Filed with its project", "[Jonah]") })), /Filed with its project/);
+});

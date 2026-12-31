@@ -70,7 +70,7 @@ const siteOperations = [
   ["get_website_status", "status", [], true],
   ["check_website", "check", ["inspect"], true],
   ["publish_website", "publish", ["draft"], false],
-  ["screenshot_website", "screenshot", ["page", "sizes"], false],
+  ["screenshot_website", "screenshot", ["page", "sizes", "section"], false],
   ["read_website_history", "history", ["revision", "inspect"], true],
   ["get_website_domain", "domain", [], true],
   ["connect_website_domain", "domain", ["hostname"], false],
@@ -79,7 +79,7 @@ const siteOperations = [
 const siteFields = {
   check_website: { inspect: "Optional: a layout, HTML page or stylesheet under website/, returned as the site draws it (cleaned, and scoped under .ctx-site)." },
   publish_website: { draft: "The draft get_website_status or check_website returned, so only what you checked goes live." },
-  screenshot_website: { page: "The published address to photograph, e.g. \"/\" or \"/about\".", sizes: "Which widths; all three when left out." },
+  screenshot_website: { page: "The published address to photograph, e.g. \"/\" or \"/about\".", sizes: "Which widths; all three when left out.", section: "A heading on the page to start the picture at, for a part further down a long page." },
   read_website_history: { revision: "The published revision whose files to return.", inspect: "With revision: one page of that version, when the version is too long for one answer." },
   connect_website_domain: { hostname: "The domain to connect, e.g. \"example.com\" or \"blog.example.com\"; owners only." },
 };

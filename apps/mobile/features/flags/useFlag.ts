@@ -114,7 +114,14 @@ export function useFlagOnceKnown(flagId: string): boolean | undefined {
 export function useFlagOrDefaultWhereConnected(flagId: string): boolean {
   const client = useConvex() as ConvexReactClient | undefined;
   const auth = useAuthWhereConnected();
-  const [flags, setFlags] = useState<readonly string[] | undefined>(undefined);
+  // Read as it is first drawn too: an answer already here is never preceded by the default.
+  const [flags, setFlags] = useState<readonly string[] | undefined>(() => {
+    try {
+      return client?.watchQuery?.(api.functions.featureFlags.myFlags, {}).localQueryResult();
+    } catch {
+      return undefined;
+    }
+  });
   useEffect(() => {
     if (typeof client?.watchQuery !== "function") return;
     const watch = client.watchQuery(api.functions.featureFlags.myFlags, {});

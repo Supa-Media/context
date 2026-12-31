@@ -77,17 +77,33 @@ export function summaryState(markdown) {
 
 /**
  * Should opening this note start a summary on its own? Only when nobody has
- * written one, and never over words a person typed there.
+ * written one, and never over words a person typed there. A note that said too
+ * little and has since been given the words that came late is due again.
  *
  * @param {string} markdown
  */
 export function needsAutomaticSummary(markdown) {
   const state = summaryState(markdown);
   return (
-    (state === "placeholder" || state === "waiting" || state === "failed") &&
+    (state === "placeholder" || state === "waiting" || state === "failed" || state === "too_short") &&
     !isStillRecording(markdown) &&
     transcriptWords(markdown) >= MIN_TRANSCRIPT_WORDS
   );
+}
+
+/**
+ * A finished meeting too short to summarize whose note still says "No summary yet."
+ * It is asked for once, so the note says why there is none (`SUMMARY_TOO_SHORT`);
+ * no model is called for it. One nobody was heard in at all says that under its
+ * transcript, and an agenda written ahead has no words either: neither is asked for,
+ * nor is a summary somebody emptied.
+ *
+ * @param {string} markdown
+ */
+export function needsTooShortLine(markdown) {
+  if (summaryState(markdown) !== "placeholder" || isStillRecording(markdown)) return false;
+  const words = transcriptWords(markdown);
+  return words > 0 && words < MIN_TRANSCRIPT_WORDS && parseMeetingNote(markdown).summary.trim() === SUMMARY_PLACEHOLDER;
 }
 
 /** States in which the transcript is still growing, so a summary now would describe half a meeting. */

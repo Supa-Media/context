@@ -19,14 +19,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { architectureCommand, newLockfileOnly } from "./precheck-architecture.mjs";
 import { SDK_CHECK, baseRef, description, isDirectRun, runShell, scriptsToRun } from "./precheck.mjs";
+import { runGuards } from "./precheck-parts.mjs";
 import { changedFiles, reachesSuite } from "./precheck-tests.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LIMIT_MS = 60_000;
 /** Left at the end for the tests' own shutdown and the last lines. */
 const SPARE_MS = 4_000;
-/** The guards are light, but each is its own Node process. */
-const GUARDS_AT_ONCE = 4;
 /** In a package of its own: installed at the root, it takes over the `tsc` that the production deploy runs. */
 const TYPESCRIPT = join(ROOT, "packages/native-typescript/node_modules/typescript-native/bin/tsc");
 
@@ -76,22 +75,6 @@ async function guards(env) {
   all.push(SDK_CHECK);
   const scripts = env.TEX_PR_BODY ? all : all.filter((script) => !READS_DESCRIPTION.test(script));
   return runGuards(scripts, env, quietShell);
-}
-
-export async function runGuards(scripts, env, run) {
-  // The first writes the description that later ones read.
-  let worst = await run("guard 1", scripts[0], env);
-  let next = 1;
-  const lane = async () => {
-    while (next < scripts.length) {
-      const index = next++;
-      const status = await run(`guard ${index + 1}`, scripts[index], env);
-      // Read worst after awaiting. Another lane may have failed while this one ran.
-      worst = Math.max(worst, status);
-    }
-  };
-  await Promise.all(Array.from({ length: GUARDS_AT_ONCE }, lane));
-  return worst;
 }
 
 async function main() {
