@@ -277,6 +277,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
 - [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md)
 - [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
+- [A workspace on a Mac is reached through that Mac, by its owner alone](./gateway-protocol/local-workspace-reach.md)
 
 ## [Markdown forms](./forms.md)
 

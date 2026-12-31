@@ -28,7 +28,7 @@ test("orient, list, fetch and search answer as they do anywhere", async () => {
   assert.match(orient.text, /- projects\/ \(1 note\)\n {2}- projects\/plan\/ \(1 note\)/);
   assert.equal((await w.fetch("projects/")).text, PLAN);
   const whole = await w.fetch(PLAN);
-  assert.match(whole.text, /^etag: @studio\/row-\d+:row-\d+-1\npath: projects\/plan\/launch\.md\nvisibility: private\n\n---\n/);
+  assert.match(whole.text, /^etag: @studio\/([\w-]+):\1-1\npath: projects\/plan\/launch\.md\nvisibility: private\n\n---\n/);
   assert.ok(whole.text.endsWith(TEXT));
   const money = await w.fetch(PLAN, { section: "Money" });
   assert.match(money.text, /;part#[0-9a-f]{8}/);
