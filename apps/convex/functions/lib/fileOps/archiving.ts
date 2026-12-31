@@ -28,7 +28,7 @@ import { canSee, visibilityOf } from "../privacy";
 import { archiveRoot, archiveRoots, insideArchive } from "../archiveRoots";
 import { type Clearance, clearanceOf } from "../clearance";
 import { type FileStore } from "./store";
-import { assertNoNameTwin, assertNotProtectedFolder } from "./nameTwins";
+import { assertNoNameTwin, assertNotProtectedFolder, type NameGuardCache } from "./nameTwins";
 import { assertWritablePath } from "./writing";
 import { fileInTree, treeJobs } from "./treeChecks";
 import { FileOpError, notFound } from "./errors";
@@ -61,6 +61,34 @@ async function childNames(store: FileStore, folder: string): Promise<string[]> {
     cursor = listing.cursor;
   }
   return [...names].sort();
+}
+
+interface ChildEntry {
+  name: string;
+  kind: "file" | "folder";
+}
+
+/** The direct children in `folder`, with their kind, as the tree lists them (`namesListing`). */
+async function childEntries(store: FileStore, folder: string): Promise<ChildEntry[]> {
+  const found = new Map<string, ChildEntry["kind"]>();
+  const prefix = `${folder}/`;
+  let cursor: string | undefined;
+  for (let page = 0; page < CHILD_PAGES; page += 1) {
+    const listing = await namesListing(store).list({ prefix, delimiter: "/", cursor, limit: 1_000 });
+    for (const object of listing.objects ?? []) {
+      const name = object.key.slice(prefix.length);
+      if (name !== "" && !name.includes("/")) found.set(name, "file");
+    }
+    for (const raw of listing.delimitedPrefixes ?? []) {
+      const name = raw.slice(prefix.length).replace(/\/$/, "");
+      if (name !== "" && !name.includes("/")) found.set(name, "folder");
+    }
+    if (!listing.truncated || !listing.cursor || listing.cursor === cursor) break;
+    cursor = listing.cursor;
+  }
+  return [...found.entries()]
+    .map(([name, kind]) => ({ name, kind }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 async function kindAt(store: FileStore, path: string): Promise<"file" | "folder" | null> {
@@ -106,10 +134,10 @@ async function planWholeArchive(
     const held = visibleInside.get(folder);
     if (held !== undefined) return held;
     const pending = (async () => {
-      for (const name of await childNames(store, folder)) {
+      for (const { name, kind } of await childEntries(store, folder)) {
         const child = `${folder}/${name}`;
         if (visibleAt(child)) return true;
-        if ((await kindAt(store, child)) === "folder" && (await hasVisibleInside(child))) return true;
+        if (kind === "folder" && (await hasVisibleInside(child))) return true;
       }
       return false;
     })();
@@ -128,9 +156,9 @@ async function planWholeArchive(
     moves.push({ from, to, visible, shown });
     reserved.add(to);
   };
-  const place = async (from: string, to: string, depth: number): Promise<void> => {
+  const place = async (from: string, to: string, depth: number, hereKind?: ChildEntry["kind"]): Promise<void> => {
     if (depth > 64) throw new Error("archive merge is nested too deeply");
-    const here = await kindAt(store, from);
+    const here = hereKind ?? (await kindAt(store, from));
     if (here === null) throw notFound();
     const srcVisible = visibleAt(from);
     const srcShown = here === "folder" ? srcVisible || (await hasVisibleInside(from)) : srcVisible;
@@ -158,8 +186,8 @@ async function planWholeArchive(
       // A folder with visible content merges into the one there; one the caller sees as empty (even one holding only
       // hidden rows) takes a numbered name, as it does in the workspace object, and never merges hidden rows into it.
       if (await hasVisibleInside(from)) {
-        for (const name of await childNames(store, from)) {
-          await place(`${from}/${name}`, `${to}/${name}`, depth + 1);
+        for (const entry of await childEntries(store, from)) {
+          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
         }
         return;
       }
@@ -241,17 +269,19 @@ export async function archivePath(
     // Every move the whole-folder merge plans is judged as `movePath` judges one, before anything moves: a writable
     // path, not a protected folder, not into or over itself, and no case twin or role twin beside its destination.
     // A refusal is the same whether or not an item is hidden from the caller.
+    // One shared read of the privacy state, jobs and listings for every planned path, not one per path.
+    const guard: NameGuardCache = {};
     try {
       for (const { from, to } of planned) {
         const src = requirePath(from);
         const dst = requirePath(to);
         assertWritablePath(src);
         assertWritablePath(dst);
-        await assertNotProtectedFolder(store, src, options.clearance, "move");
+        await assertNotProtectedFolder(store, src, options.clearance, "move", guard);
         if (src === dst || dst.startsWith(`${src}/`) || src.startsWith(`${dst}/`)) {
           throw new FileOpError("PATH_INVALID", "A folder cannot be moved into, onto or over itself.");
         }
-        await assertNoNameTwin(store, dst, options.clearance, "folder", src);
+        await assertNoNameTwin(store, dst, options.clearance, "folder", src, guard);
       }
     } catch (error) {
       throw refusalOf(error);

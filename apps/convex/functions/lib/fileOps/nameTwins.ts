@@ -52,6 +52,29 @@ interface Sibling {
  */
 type PrivacyState = Awaited<ReturnType<typeof loadPrivacyState>>;
 
+/**
+ * One operation's shared reads for the name guards, so a whole-folder move does not
+ * reload the privacy manifest, the tree's jobs or a folder's siblings once per path.
+ */
+export interface NameGuardCache {
+  state?: Promise<PrivacyState>;
+  jobs?: Promise<Awaited<ReturnType<typeof treeJobs>>>;
+  siblings?: Map<string, Promise<Sibling[]>>;
+  seen?: Map<string, Promise<boolean>>;
+}
+
+function cachedState(store: FileStore, cache?: NameGuardCache): Promise<PrivacyState> {
+  if (cache === undefined) return loadPrivacyState(store);
+  cache.state ??= loadPrivacyState(store);
+  return cache.state;
+}
+
+function cachedJobs(store: FileStore, cache?: NameGuardCache): Promise<Awaited<ReturnType<typeof treeJobs>>> {
+  if (cache === undefined) return treeJobs(store);
+  cache.jobs ??= treeJobs(store);
+  return cache.jobs;
+}
+
 async function visibleNames(
   store: FileStore,
   folder: string,
@@ -80,19 +103,35 @@ async function visibleNames(
   return siblings;
 }
 
+async function cachedVisibleNames(
+  store: FileStore,
+  folder: string,
+  clearance: Clearance,
+  state: PrivacyState,
+  cache?: NameGuardCache,
+): Promise<Sibling[]> {
+  if (cache?.siblings === undefined) return await visibleNames(store, folder, clearance, state);
+  let held = cache.siblings.get(folder);
+  if (held === undefined) {
+    held = visibleNames(store, folder, clearance, state);
+    cache.siblings.set(folder, held);
+  }
+  return await held;
+}
+
 /**
  * The job the folder at `path` does, for a guard: the job written on its row
  * (`folderJobs.ts`), else, for a top-level name, the main role it plays among
  * the root folders this caller can see. A role-mate the caller cannot see is
  * left out, which only ever keeps a folder protected: the safe side.
  */
-async function guardedJob(store: FileStore, path: string, clearance: Clearance): Promise<string | null> {
-  const tree = await treeJobs(store);
+async function guardedJob(store: FileStore, path: string, clearance: Clearance, cache?: NameGuardCache): Promise<string | null> {
+  const tree = await cachedJobs(store, cache);
   const claim = tree?.claimed.find((entry) => entry.path === path);
   if (claim !== undefined) return claim.role;
   if (path === WEBSITE_FOLDER) return "website";
   if (!isMainFolder(path)) return null;
-  const root = await visibleNames(store, "", clearance, await loadPrivacyState(store));
+  const root = await cachedVisibleNames(store, "", clearance, await cachedState(store, cache), cache);
   const folders = root.filter((entry) => entry.kind === "folder").map((entry) => entry.name);
   return isProtectedFolder(path, folders) ? topLevelRole(path) : null;
 }
@@ -123,11 +162,12 @@ export async function assertNotProtectedFolder(
   path: string,
   clearance: Clearance,
   intent: "move" | "remove",
+  cache?: NameGuardCache,
 ): Promise<void> {
-  if (intent === "move") await assertNotInboxPart(store, path, clearance);
-  if (intent === "move") await assertNotTexPart(store, path, clearance);
-  if (intent === "move") await assertNotDataPart(store, path, clearance);
-  const job = await guardedJob(store, path, clearance);
+  if (intent === "move") await assertNotInboxPart(store, path, clearance, cache);
+  if (intent === "move") await assertNotTexPart(store, path, clearance, cache);
+  if (intent === "move") await assertNotDataPart(store, path, clearance, cache);
+  const job = await guardedJob(store, path, clearance, cache);
   if (job === null) return;
   const label = JOB_LABEL[job as RowRole] ?? path;
   // Kept by id: a website follows its folder wherever it goes (`lib/websites/siteRoot.ts`), and a built-in
@@ -142,10 +182,10 @@ export async function assertNotProtectedFolder(
 }
 
 /** Refuse renaming or moving one of the Inbox's own folders the caller can see. */
-async function assertNotInboxPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const inbox = (await treeJobs(store))?.jobs.inbox ?? null;
+async function assertNotInboxPart(store: FileStore, path: string, clearance: Clearance, cache?: NameGuardCache): Promise<void> {
+  const inbox = (await cachedJobs(store, cache))?.jobs.inbox ?? null;
   if (!isInboxPart(path, inbox)) return;
-  const state = await loadPrivacyState(store);
+  const state = await cachedState(store, cache);
   if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
   const label = INBOX_PART_LABEL[baseName(path) as InboxPart];
   throw new FileOpError(
@@ -155,10 +195,10 @@ async function assertNotInboxPart(store: FileStore, path: string, clearance: Cle
 }
 
 /** Refuse renaming or moving one of Tex's own folders the caller can see. */
-async function assertNotTexPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const tex = (await treeJobs(store))?.jobs.tex ?? null;
+async function assertNotTexPart(store: FileStore, path: string, clearance: Clearance, cache?: NameGuardCache): Promise<void> {
+  const tex = (await cachedJobs(store, cache))?.jobs.tex ?? null;
   if (!isTexPart(path, tex)) return;
-  const state = await loadPrivacyState(store);
+  const state = await cachedState(store, cache);
   if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
   throw new FileOpError(
     "PATH_INVALID",
@@ -167,10 +207,10 @@ async function assertNotTexPart(store: FileStore, path: string, clearance: Clear
 }
 
 /** Refuse renaming or moving one of the data folder's own folders (`metrics`) the caller can see. */
-async function assertNotDataPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const data = (await treeJobs(store))?.jobs.data ?? null;
+async function assertNotDataPart(store: FileStore, path: string, clearance: Clearance, cache?: NameGuardCache): Promise<void> {
+  const data = (await cachedJobs(store, cache))?.jobs.data ?? null;
   if (!isDataPart(path, data)) return;
-  const state = await loadPrivacyState(store);
+  const state = await cachedState(store, cache);
   if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
   throw new FileOpError(
     "PATH_INVALID",
@@ -189,10 +229,11 @@ async function jobHomeElsewhere(
   clearance: Clearance,
   state: PrivacyState,
   ignore: string | undefined,
+  cache?: NameGuardCache,
 ): Promise<string | null> {
   const job = jobOfName(name);
   if (job === null) return null;
-  const tree = await treeJobs(store);
+  const tree = await cachedJobs(store, cache);
   const claim = tree?.claimed.find((entry) => entry.role === job);
   if (claim === undefined || claim.path === name || claim.path === ignore) return null;
   return folderVisibleAtScope(claim.path, clearance, state.rules, state.overrides) ? claim.path : null;
@@ -203,6 +244,23 @@ async function folderSeen(store: FileStore, folder: string, clearance: Clearance
   if (!folderVisibleAtScope(folder, clearance, state.rules, state.overrides)) return false;
   const listing = await namesListing(store).list({ prefix: `${folder}/`, delimiter: "/", limit: 1 });
   return (listing.objects ?? []).length > 0 || (listing.delimitedPrefixes ?? []).length > 0;
+}
+
+async function cachedFolderSeen(
+  store: FileStore,
+  folder: string,
+  clearance: Clearance,
+  state: PrivacyState,
+  cache?: NameGuardCache,
+): Promise<boolean> {
+  if (cache === undefined) return await folderSeen(store, folder, clearance, state);
+  let held = cache.seen?.get(folder);
+  if (held === undefined) {
+    cache.seen ??= new Map();
+    held = folderSeen(store, folder, clearance, state);
+    cache.seen.set(folder, held);
+  }
+  return await held;
 }
 
 /**
@@ -219,25 +277,26 @@ export async function assertNoNameTwin(
   kind: "file" | "folder",
   /** The path being renamed, which is not its own twin: `pay.md` may become `Pay.md`. */
   ignore?: string,
+  cache?: NameGuardCache,
 ): Promise<void> {
   if (isPlumbing(path)) return;
-  const state = await loadPrivacyState(store);
+  const state = await cachedState(store, cache);
   const segments = path.split("/");
   let refusal: string | null = null;
   try {
     for (let index = 0; index < segments.length; index += 1) {
       const last = index === segments.length - 1;
       const here = segments.slice(0, index + 1).join("/");
-      if (!last && here !== ignore && (await folderSeen(store, here, clearance, state))) continue;
+      if (!last && here !== ignore && (await cachedFolderSeen(store, here, clearance, state, cache))) continue;
       const parent = segments.slice(0, index).join("/");
-      const siblings = (await visibleNames(store, parent, clearance, state))
+      const siblings = (await cachedVisibleNames(store, parent, clearance, state, cache))
         .map((entry) => entry.name)
         .filter((name) => (parent === "" ? name : `${parent}/${name}`) !== ignore);
       const name = segments[index];
       if (last && siblings.includes(name)) break;
       const topFolder = index === 0 && (!last || kind === "folder");
       // A new root folder under a job's name, while a renamed or moved folder does that job: that folder is the twin.
-      const home = topFolder ? await jobHomeElsewhere(store, name, clearance, state, ignore) : null;
+      const home = topFolder ? await jobHomeElsewhere(store, name, clearance, state, ignore, cache) : null;
       if (home !== null) {
         const job = jobOfName(name) as RowRole;
         const instead = [home, ...segments.slice(1)].join("/");
