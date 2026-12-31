@@ -33,13 +33,22 @@
  *     answers can always be read or deleted by the same rules.
  *   - The store's answer is passed through as it is: a store error is thrown as
  *     the direct call threw it, so a call site's own `try`/`.catch` behaves the
- *     same. None of these call sites uses an etag, a conditional write or an
- *     object's metadata on a write, so none is carried; a list answers each key
- *     with the time it was stored (`uploaded`, which the prune dates by) and the
- *     page's `truncated` and `cursor`, for the call sites that page.
+ *     same. A list answers each key with the time it was stored (`uploaded`,
+ *     which the prune dates by) and the page's `truncated` and `cursor`, for the
+ *     call sites that page.
+ *   - The nudge record is shared by writers (the gateway Nudge, the Claude offer
+ *     worker, the Lab). A writer that sends a version writes conditionally: `get`
+ *     with `versioned: true` answers the store's etag and `put` with `ifVersion`
+ *     succeeds only if that is still the stored version (`null` creates only when
+ *     absent), answering `{ done: false, conflict: true }` otherwise. An older
+ *     writer that sends no `ifVersion` is accepted as a legacy writer and merged
+ *     into the stored record without erasing newer state (`texNudgeRecord.js`),
+ *     under a conditional write so a concurrent change conflicts and retries.
+ *     Deleting the nudge record is always refused.
  */
 
 import { toolError } from "./results.js";
+import { NUDGE_RECORD_KEY, mergeLegacyNudgeRecord, parseNudgeRecord } from "./texNudgeRecord.js";
 
 export const TEX_STATE_TOOL = "tex_state";
 
@@ -190,13 +199,14 @@ export async function toolTexState(store, args, session) {
   if (extra !== undefined) return toolError(`${TEX_STATE_TOOL} takes no ${extra}: leave it out, then try again.`);
   const { op, key, value, prefix, limit, cursor, versioned, ifVersion } = given;
   const conditional = Object.prototype.hasOwnProperty.call(given, "ifVersion");
-  const nudgeKey = ".context/agent/nudges.json";
+  const nudgeKey = NUDGE_RECORD_KEY;
   if ((versioned !== undefined && (versioned !== true || op !== "get" || key !== nudgeKey)) ||
       (conditional && (op !== "put" || key !== nudgeKey || !(ifVersion === null || (typeof ifVersion === "string" && ifVersion.length > 0))))) {
     return toolError(`${TEX_STATE_TOOL} conditional access is only available for the nudge record.`);
   }
-  // An older writer must not overwrite or remove a newer nudge record.
-  if (key === nudgeKey && ((op === "put" && !conditional) || op === "delete")) return toolError(`${TEX_STATE_TOOL} requires a conditional write for the nudge record.`);
+  // The nudge record is shared state: it is never deleted, and every write is guarded (a legacy write is merged
+  // under a conditional write below).
+  if (key === nudgeKey && op === "delete") return toolError(`${TEX_STATE_TOOL} cannot delete the nudge record.`);
   const kept = sessionKey(session, op, key);
   if (kept === null) return toolError(`${TEX_STATE_TOOL} keeps nothing for this connection: connect to your own personal workspace, then try again.`);
   if (op === "list") return list(store, { prefix, limit, cursor });
@@ -216,10 +226,24 @@ export async function toolTexState(store, args, session) {
   }
   const most = maxValueOf(key);
   if (typeof value !== "string" || value.length > most) return toolError(`${TEX_STATE_TOOL} puts only a string of at most ${most} characters: pass a shorter string.`);
-  if (conditional) {
+  if (key === nudgeKey) {
     if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return toolError(`${TEX_STATE_TOOL} store does not support conditional writes.`);
-    const saved = await store.put(kept, value, { onlyIf: ifVersion === null ? { absent: true } : { etagMatches: ifVersion } });
-    return ok(saved ? { done: true } : { done: false, conflict: true });
+    if (conditional) {
+      const saved = await store.put(kept, value, { onlyIf: ifVersion === null ? { absent: true } : { etagMatches: ifVersion } });
+      return ok(saved ? { done: true } : { done: false, conflict: true });
+    }
+    // A legacy writer (no version): merge its record into the stored one and write only if unchanged since
+    // the read, so a concurrent writer is never overwritten and the merge is retried against the newer record.
+    const incoming = parseNudgeRecord(value);
+    if (incoming === null) return toolError(`${TEX_STATE_TOOL} puts the nudge record as a JSON object.`);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const current = await store.get(kept);
+      if (current && (typeof current.etag !== "string" || !current.etag)) return toolError(`${TEX_STATE_TOOL} cannot safely merge this nudge record.`);
+      const next = current ? mergeLegacyNudgeRecord(await current.text(), incoming) : value;
+      const saved = await store.put(kept, next, { onlyIf: current ? { etagMatches: current.etag } : { absent: true } });
+      if (saved) return ok({ done: true });
+    }
+    return toolError(`${TEX_STATE_TOOL} could not merge the nudge record: it changed concurrently, please try again.`);
   }
   await store.put(kept, value);
   return ok({ done: true });
