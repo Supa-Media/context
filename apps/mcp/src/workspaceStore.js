@@ -847,7 +847,7 @@ export class WorkspaceStore {
       due.ran(kind);
       step(kind);
     };
-    // An area's routines that are due, sent to its bot (`workspaceStore/areaRoutines.js`).
+    // An area's routines that are due, sent to its bot (`workspaceStore/routineClock.js`).
     await runIfDue("routines", "area_routines_failed", () => store.areaRoutines.run());
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());

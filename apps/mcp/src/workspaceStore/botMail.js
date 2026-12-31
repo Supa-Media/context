@@ -18,7 +18,7 @@
  * A bot's answer in a routine's own note (`<area>/routines/…`) is counted too, and tells nobody: it marks that
  * routine answered and adds what the bot used (`checkRoutine`).
  *
- * And the bot's person lets it work here, with this area's share of its week not yet spent (`areaRoutines.js` `budget`); the
+ * And the bot's person lets it work here, with this area's share of its week not yet spent (`routineClock.js` `budget`); the
  * `[used N%]` its own lines say are counted on the way.
  *
  * A new note's bytes land before its row (`createNote.js` puts them, then adopts the row; a deferred create gets its

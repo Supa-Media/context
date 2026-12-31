@@ -22,7 +22,7 @@ decides.
   the job. New York time unless it says otherwise. The routines folder is
   never a sub-area and never one of the area's notes.
 - **Context runs it.** The workspace object keeps the list
-  (`apps/mcp/src/workspaceStore/areaRoutines.js`), rebuilt after a change
+  (`apps/mcp/src/workspaceStore/routineClock.js`), rebuilt after a change
   under the Areas folder and at least every six hours, and wakes on its one
   alarm beside Tex's routines. When one is due it tells the area's bot (its
   bot owner, or a person owner's one delegate; never Tex for now) through the
@@ -67,7 +67,7 @@ decides.
   and its readings, sub-areas, the area above, projects and the budget left).
   The webhook call still names only the note. When the bot fetches a note in
   an area's `routines/`, the gateway adds a **Run brief** after it
-  (`apps/mcp/src/orient/routineBrief.js`): which routine and mode, where to
+  (`apps/mcp/src/areas/routineBrief.js`): which routine and mode, where to
   answer, then `orient { area }`, which now works the area's metric out
   (`areaMetrics.js`, the app's formula engine over the sheets the reader can
   read; a sheet it can't read makes the value "hidden"), names each
@@ -129,7 +129,7 @@ bots and `bots/<bot>/` as that bot's page. Cards are read in `bots/` first,
 then the Areas folder's old `bots/`, then `people/`, and changed where they
 are, so a workspace not yet moved keeps working; a new card goes to the new
 home. A bot's own folder is never held by a budget: its mail is to the bot,
-not work in an area (`areaRoutines.js` `budget`). Tests:
+not work in an area (`routineClock.js` `budget`). Tests:
 `apps/mcp/test/setArea.test.mjs`, `apps/mcp/test/orientArea.test.mjs`,
 `apps/mobile/__tests__/areasBotsView.test.ts`. Only a bot's person changing
 its card is shown in the app, not enforced.
@@ -147,7 +147,7 @@ On is `on:`, At is `at:` (a list for several), the switch is `paused:`; Add
 writes the note with its name as its heading and opens it, and "Turn on pulse
 checks" writes the same templates, kept and resumed the same way, as
 `manage area { pulse: true }`. On a phone the same panel is drawn full width in
-place of the Areas list. Tests: `apps/mobile/__tests__/areaRoutines.test.ts`,
+place of the Areas list. Tests: `apps/mobile/__tests__/apps/areas/areaRoutines.test.ts`,
 `apps/mobile/__tests__/areasRoutinesPanel.test.ts`,
 `apps/mobile/__tests__/areaRoutineState.test.ts`.
 
@@ -155,7 +155,7 @@ place of the Areas list. Tests: `apps/mobile/__tests__/areaRoutines.test.ts`,
 ("there must be artifacts that the loop was received, and artifacts that work
 was done in the place we are expecting it ... this is true for EVERY area").
 A census of every area's routines found three ways a gap looked like success,
-each now closed in `areaRoutines.js`:
+each now closed in `routineClock.js`:
 
 - **Sent is not received.** Each send keeps the webhook's reply
   (`delivered_status`, `delivered_at`); one no webhook took (status 0, or not
@@ -275,7 +275,7 @@ minutes it can be in good standing".
   here": each bot's last check-in, or "never checked in", and how many items
   wait in its inbox; nothing is said where the object did not answer (Dev,
   2026-11-28: an agent checks bot health itself rather than asking a person to
-  open each card; `orient/areaWork.js` `healthWords`,
+  open each card; `orient/otherBots.js` `healthWords`,
   `apps/mcp/test/orientArea.test.mjs`).
 - **Told in the prompt.** A bot set up with reach `mail` is told to make that
   call every 5 minutes on a timer that survives its session, and open only what
@@ -355,7 +355,7 @@ from Context.
   `organization/positions/<slug>/routines/<how often>/<name>.md`, in the same
   format as an area's. The same clock in the workspace object runs it
   (`workspaceStore/positionRoutines.js` says which notes are position
-  routines; `areaRoutines.js` runs them).
+  routines; `routineClock.js` runs them).
 - **It goes to whoever holds the seat when it comes due**: the position note's
   `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a
   holder written `@name`) or an empty seat is sent nothing (`no_bot`). A

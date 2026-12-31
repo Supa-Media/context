@@ -1,8 +1,5 @@
 {
-  "areas": [
-    "apps/mcp/src/areas/rules.js",
-    "apps/mobile/features/console/files/folderPage/areas/seat.ts"
-  ],
+  "areas": [],
   "meetings": [
     "apps/convex/__tests__/meetingTranscribe/budgetAndPrivacy.test.ts",
     "apps/convex/functions/lib/fileOps/writing.ts",

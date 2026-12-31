@@ -324,7 +324,7 @@ export const BotRunnerGate = {
 
 const gatewayWorker = {
   // The daily cron renews Gmail watches. Recurring bot work is never a cron here: it is a routine note an area or a
-  // position keeps, which the workspace object runs (`workspaceStore/areaRoutines.js`). Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
+  // position keeps, which the workspace object runs (`workspaceStore/routineClock.js`). Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
   // summarised once a day by the MCP Speed Budgets workflow, not by a cron here (SUPA-245).
   async scheduled(controller, env, ctx) {
     if (controller.cron === "23 9 * * *") {

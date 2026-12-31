@@ -58,10 +58,10 @@ import { estimateOf } from "./taskProps";
 import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasPage as AreasView } from "./AreasPage";
-import { areaTree } from "./areas/seat";
+import { USE_AREA_CHOICES } from "./areaChoicesHere";
+import { AREAS } from "./areasHere";
 import { areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
-import { projectAreaTag } from "./areas/areaProjects";
-import { useAreaChoices } from "./areas/useAreaChoices";
+import { projectAreaTag } from "./projectAreas";
 import { TEX_AND_BOTS } from "./bots/TexFirst";
 import { useBotDirectory } from "./bots/useBotDirectory";
 import { botsShelfOf, useBotsFolderNotes } from "./bots/useBotsFolder";
@@ -130,6 +130,8 @@ const AREA_SIDE_WIDTH = 300;
 
 const NO_WORDS: readonly string[] = [];
 const NO_NOTES: readonly ListNote[] = [];
+/** The areas a project can serve; none where this build has no Areas app. */
+const useAreaChoices = USE_AREA_CHOICES ?? (() => undefined);
 /** A redesign lane's width at rest, as the approved mock draws it. */
 const LANE_WANT = 300;
 
@@ -488,7 +490,7 @@ function ActiveFolderPage({
   // listing rather than a blank page.
   // A personal workspace has one owner for every area, so its Areas folder is the plain listing.
   const botsHere = botsShelf !== null;
-  const areasHere = !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
+  const areasHere = AREAS !== null && !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
   const seats = (areasHere && notes !== null) || (botsHere && botsNotes !== null);
   const seatsWaiting = ((areasHere && notes === null) || (botsHere && botsNotes === null)) && gaveUp !== folder;
   // A phone draws a pressed area's panel full width in place of the list, the area's own screen; its X goes back.
@@ -618,7 +620,7 @@ function ActiveFolderPage({
   // The ranked List's drawn width (it stops at its widest row), so an open panel starts right after it.
   const rankedMain = rankedWide === null ? null : rankedDrawn > 0 ? Math.min(rankedDrawn, rankedWide) : rankedWide;
   // The Areas chart spreads like the Board: one column per area, plus its "Add area".
-  const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 ? areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
+  const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 && AREAS !== null ? AREAS.areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
   // Each column is 232 wide with 20 between (the owner's board, 2026-11-24).
   const wideChart = chartColumns === 0 ? null : Math.min(pageWidth - 96, Math.max(chartColumns * 252, boardWidth(1, 1, pageWidth)));
   // The Areas list and a projects List keep the page's own column, so their edges line up with the

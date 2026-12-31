@@ -28,7 +28,7 @@ export function metricLineOf(properties) {
 }
 
 /**
- * The same line as an area's context says it (`orient/areaContext.js`): the first of `metrics:` or nothing, so a blank
+ * The same line as an area's context says it (`areas/areaContext.js`): the first of `metrics:` or nothing, so a blank
  * first item says none there while `metricLineOf` goes on to the next.
  */
 export function firstMetricLineOf(properties) {

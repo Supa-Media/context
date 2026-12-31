@@ -9,7 +9,7 @@
 import { hasScope, SCOPE_WRITE } from "../../session.js";
 import { toolError, toolText } from "../results.js";
 
-/** Why nothing was sent, by the outcome `runNow` gave (`workspaceStore/areaRoutines.js`). */
+/** Why nothing was sent, by the outcome `runNow` gave (`workspaceStore/routineClock.js`). */
 const NOT_SENT = Object.freeze({
   held: "its bot's share there is spent",
   recent: "it was already sent less than a minute ago",

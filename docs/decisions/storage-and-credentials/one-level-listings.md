@@ -42,7 +42,7 @@ area's `about.md`, and listed every mail, lesson and task file beside them to fi
 **Decision.** `tree/level.js` `folderEntries(store, folder, narrowing)` lists a folder narrowed to what the caller
 reads: `depth` levels (the listing's existing `withinDepth`), or `only: "abouts"`, the `about.md` notes alone, read on
 their own index (`ws_rows_abouts`). The org chart (`organization/organizationFiles.js`) asks for the positions folder's
-first level and the areas' `about.md` notes; orient's seats (`orient/area.js` `seatEntries`) for both at once, the
+first level and the areas' `about.md` notes; orient's seats (`areas/area.js` `seatEntries`) for both at once, the
 areas' `about.md` notes and the folder's first two levels, where the person cards are, in one call and only under
 `mcp.orient-narrow-listing`, so that flag's rollback rolls it back.
 

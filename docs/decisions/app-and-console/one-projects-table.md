@@ -32,7 +32,7 @@ status, priority, due, look_again, progress, owner, assignee, builder, area, ask
   not read (`page`): they are most of the rows. When the table answers `null` they read the notes, with the same answer (`projectsFromTable.test.mjs`). One thing
   changed on purpose: a next step that only a lifecycle sheet says is left out for a reader who may not open the sheet.
 
-- **The projects of an area come from the rows** (`orient { area }`, `orient/areaProjects.js`; SUPA-476): one ask,
+- **The projects of an area come from the rows** (`orient { area }`, `areas/areaProjects.js`; SUPA-476): one ask,
   `areaProjects`, names the projects whose `area:` is that folder or one inside it, sub-projects too, and only their
   front matter and that of the folders above them is read, for their status words. The gateway judges each path again. The answer also
   stopped listing the whole workspace: it lists the area's own folder, the areas folder's `about.md` notes and first

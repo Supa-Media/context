@@ -23,7 +23,7 @@ import { positionsFrom, type OrgChartState } from "../features/console/orgPage/u
 import { areasByPosition } from "../features/console/orgPage/orgAreas";
 import type { Seat } from "../features/console/files/folderPage/areaSeat";
 import { AREA_CHART } from "../features/console/files/folderPage/areaChartHere";
-import { headlineOf } from "../features/console/files/folderPage/areas/headline";
+import { headlineOf } from "../features/e2e/areaPieces";
 import { forgetFolds } from "../features/console/files/folderPage/foldMemory";
 import type { ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";

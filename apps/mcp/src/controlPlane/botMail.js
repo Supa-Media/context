@@ -15,7 +15,7 @@ export function createBotMailMethods({ post }) {
   return {
     /**
      * Resolves `{ok, status}`; throws when the control plane is unreachable. `type` is `"routine"` for an area's
-     * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
+     * routine that came due (`workspaceStore/routineClock.js`), whose `note` is the routine note; `"comment"` for a comment
      * that tagged the bot, with its `thread`; mail otherwise.
      */
     async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment, form, csv, rows, kinds, batched, urgent, typed, text, notes, senders, for_person }) {

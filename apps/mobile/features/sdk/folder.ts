@@ -6,7 +6,7 @@ import { isProjectId as isWorkspaceId } from "../../../mcp/src/lists/projectId.j
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { botKey as nameKey } from "../console/faces/botIdentity";
 import { errorWords } from "../console/files/browser/errorWords";
-import { areaKey, projectAreaTag as areaTag } from "../console/files/folderPage/areas/areaProjects";
+import { areaKey, projectAreaTag as areaTag } from "../console/files/folderPage/projectAreas";
 import { stopsRead } from "../console/files/folderPage/appHost/stopsRead";
 import { ownerLabel } from "../console/files/folderPage/items";
 import { folderItems } from "../console/files/folderPage/model";
