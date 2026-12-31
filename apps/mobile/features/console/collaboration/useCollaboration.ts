@@ -12,6 +12,8 @@ import {
   type Unsynced,
 } from "./durable";
 import { collaborationTransport } from "./transport";
+import { KEEP_EARLY_TYPING_FLAG } from "./earlyTyping";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 
 export interface UseCollaborationOptions {
   workspaceId: string | null;
@@ -92,6 +94,7 @@ function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "
 /** Bind one note to the durable gateway protocol; presence remains a UI overlay. */
 export function useCollaboration(options: UseCollaborationOptions): DurableCollaboration | undefined {
   const mint = useConsoleGrant();
+  const keepEarlyTyping = useFlagWhereConnected(KEEP_EARLY_TYPING_FLAG);
   const controller = useRef<DurableCollaborationController | null>(null);
   const callbacks = useRef(options);
   callbacks.current = options;
@@ -195,7 +198,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
         ? { text: callbacks.current.initialText(), etag: callbacks.current.initialEtag?.() ?? null }
         : { text: "", etag: null },
       legacyDraft: options.legacyDraft?.(),
-      ...(unshared.current === path ? { draftWaitMs: 0 } : {}),
+      ...(unshared.current === path || keepEarlyTyping ? { draftWaitMs: 0 } : {}),
       transport,
       online: () => !knownOffline(),
       canWrite: () => callbacks.current.editable,
@@ -269,7 +272,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     };
     // The note identity is the resource. Text and callbacks are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, options.endpoint, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
+  }, [active, options.endpoint, keepEarlyTyping, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
 
   /*
     The rename itself: held while it is on its way, so nothing is sent to a

@@ -41,6 +41,8 @@ import { parentPath } from "../paths";
 import { onAddPropertyAsked } from "./chips/addPropertyAsk";
 import { inboxFolderNow } from "../../home/homeView";
 import { noteReaderHandoff } from "../noteReaderHandoff";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
+import { KEEP_EARLY_TYPING_FLAG } from "../../collaboration/earlyTyping";
 
 /** Under a new note's "Title" in the Inbox (board 3 of `meeting-2026-10-17/phone-inbox/`). */
 export const INBOX_TITLE_HINT = "Your agent will file it";
@@ -183,8 +185,11 @@ export function NoteEditor({
     editor cannot read it, let alone write it — which makes this the affordance
     and not the guard. A pencil that leads to a refusal is worse than no pencil.
   */
-  // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
-  const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
+  // An offline draft takes typing before the shared document is here (`offlineDraft.ts`). With
+  // `notes.keep-early-typing` on, a note whose shared document is still connecting takes typing at once too.
+  const keepEarlyTyping = useFlagWhereConnected(KEEP_EARLY_TYPING_FLAG);
+  const durableReady =
+    presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true || keepEarlyTyping;
   const mayType =
     canEdit &&
     // No note is open (its read failed): words typed here belong to nothing and would be dropped.
