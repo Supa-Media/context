@@ -103,12 +103,10 @@ export type FileOperation =
   | { kind: "projectIndex"; passes?: number }
   /** Remove a `ready` database's rows for notes that are gone. See `prunePass.ts`. */
   | { kind: "pruneIndex"; passes?: number }
-  /** The Convex tree's facts fill (`lib/nodes/run.ts`): scheduled only, never sent by a client. */
-  | { kind: "nodesFactFill"; passes?: number }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
   | { kind: "nodesSmallData" }
-  /** A folder List's notes from the Convex tree's facts. See `folderNotes.ts`. */
+  /** A folder List's notes from the object's facts. See `folderNotes.ts`. */
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }

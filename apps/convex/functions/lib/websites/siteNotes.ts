@@ -1,9 +1,9 @@
 /**
  * Which notes a website may publish, whose names it may show and where its folder is, for an action.
  *
- * Where a workspace's notes live in its object, the object answers: Convex's rows and rules of such a workspace
+ * The workspace object answers: Convex's rows and rules of such a workspace
  * stopped on Dec 26 2026 (`copyStale`), so a page made since then had no row and was never published, and one made
- * private since then still read as published. Anywhere else Convex's queries answer, as before. An object that does
+ * private since then still read as published. An object that does
  * not answer is `null`, never the old rows; every caller already treats that as "can't tell".
  */
 
@@ -23,7 +23,7 @@ import { objectDoor } from "../rowWatch/objectDoor";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { namesWebsite, realSitePath } from "./siteRoot";
 
-/** One note the publication clearance may see (`nodeFacts.publishedRows`). */
+/** One note the publication clearance may see. */
 export type PublishedRow = {
   path: string;
   /** Where the note is now: `path` itself, or under the site's folder for a `website/` path. */
@@ -87,7 +87,7 @@ async function heldNotes(
   });
 }
 
-/** `nodeFacts.publishedRows` for a workspace wherever its notes live; `null` where nobody can say. At most `PROPS_AT_PATHS` paths. */
+/** The published notes among `paths`, from the workspace object; `null` where nobody can say. At most `PROPS_AT_PATHS` paths. */
 export async function publishedNotes(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -95,9 +95,7 @@ export async function publishedNotes(
 ): Promise<PublishedRow[] | null> {
   if (paths.length > PROPS_AT_PATHS) throw new Error("nodes.props_at_too_many");
   try {
-    if (!(await onObject(ctx, workspaceId))) {
-      return await ctx.runQuery(internal.functions.nodeFacts.publishedRows, { workspaceId, paths: [...paths] });
-    }
+    if (!(await onObject(ctx, workspaceId))) return null;
     const held = await heldNotes(ctx, workspaceId, paths, { scope: "team", names: new Set() });
     if (held.length === 0) return [];
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website" });
@@ -211,7 +209,7 @@ export async function siteNoteNow(
   return { kind: "file", text: current.text, etag, encrypted: isEncryptedNote(markdown.text) };
 }
 
-/** `nodeFacts.visibleNotes` for a workspace wherever its notes live; `null` where nobody can say. */
+/** The notes among `paths` this clearance may see, from the workspace object; `null` where nobody can say. */
 export async function visibleSiteNotes(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -220,14 +218,7 @@ export async function visibleSiteNotes(
 ): Promise<string[] | null> {
   if (paths.length > PROPS_AT_PATHS) throw new Error("nodes.props_at_too_many");
   try {
-    if (!(await onObject(ctx, workspaceId))) {
-      return await ctx.runQuery(internal.functions.nodeFacts.visibleNotes, {
-        workspaceId,
-        paths: [...paths],
-        scope: clearance.scope,
-        names: [...clearance.names],
-      });
-    }
+    if (!(await onObject(ctx, workspaceId))) return null;
     return (await heldNotes(ctx, workspaceId, paths, clearance)).map(({ path }) => path);
   } catch {
     return null;

@@ -2,11 +2,11 @@
  * The map drawn from the tree's link table is the map the search index draws,
  * without reading the index.
  *
- * Once the Convex facts have read every note's links (`lib/nodes/facts.ts`,
- * `linkTable.ts`), the barrier hands `workspaceGraph` the table (`linkTable`
+ * The workspace object reads every note's links (`linkTable.ts`), and the
+ * barrier hands `workspaceGraph` the table (`linkTable`
  * on the store) and the notes and links come from a few queries instead of
  * every shard. Here the table is built from the bucket by the very parser the
- * facts fill runs (`factsOf`), so the map's side is what is under test. The privacy property does not move: a note
+ * object runs (`factsOfText`), so the map's side is what is under test. The privacy property does not move: a note
  * is drawn only if `canSee` passes, a link only if both ends are drawn, and a
  * bare name resolves only among drawn notes. So the assertion is equality
  * with the index's answer, at owner and team clearance, with a note held back
@@ -20,7 +20,7 @@ import { type FileStore, maintainSearchIndex } from "../functions/lib/fileOps";
 import { LINKS_BEHIND_MIN, LINKS_BEHIND_SHARE, linksBehind, workspaceGraph } from "../functions/lib/fileOps/graph";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { attachLinkTable } from "../functions/lib/nodes/linkTable";
-import { factsOf } from "../functions/lib/nodes/factFill";
+import { factsOfText } from "./factsStandIn.helpers";
 import { isFactNote } from "../functions/lib/nodes/facts";
 import { DOCMAP_KEY } from "../../mcp/src/search/shards/constants.js";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility } from "./seededRules.helpers";
@@ -45,14 +45,14 @@ async function workspace(): Promise<Bucket> {
   throw new Error("the index never converged");
 }
 
-/** Every note's links read once, as the facts fill records them, attached as the map's table. */
+/** Every note's links read once, as the object records them, attached as the map's table. */
 async function withTable(store: Bucket): Promise<Bucket> {
   const listing = await store.list({ limit: 10_000 });
   const paths = (listing.objects as { key: string }[]).map((object) => object.key).filter(isFactNote);
   const links: string[][] = [];
   for (const path of paths) {
     const object = await store.get(path);
-    if (object) for (const [kind, target] of factsOf(path, await object.text()).links) links.push([path, kind!, target!]);
+    if (object) for (const [kind, target] of factsOfText(path, await object.text()).links) links.push([path, kind!, target!]);
   }
   attachLinkTable(store, { unparsed: 0, read: async () => ({ paths, links }) });
   return store;

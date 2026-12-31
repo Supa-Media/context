@@ -26,7 +26,7 @@
  *  - answer `null` from `servedStoreOrLoading` instead of throwing: the
  *    loading cases fail;
  *  - let `workspaceGraph` read the search index's docmap on the tree's store:
- *    the "facts not filled yet" map case fails (it reaches for the bucket).
+ *    the "object that does not answer" map case fails (it reaches for the bucket).
  */
 
 import { describe, expect, test } from "vitest";
@@ -38,7 +38,8 @@ import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { privacyMirrorOf } from "../privacyMirrorOf.helpers";
 import { answerFromFacts } from "../../functions/lib/filesFns/folderNotes";
 import { NOT_SERVED } from "../../functions/lib/nodes/treeGate";
-import { fillAll, tester, workspace, type Tester } from "./facts.helpers";
+import { tester, workspace, type Tester } from "./facts.helpers";
+import { factsFrom } from "../factsStandIn.helpers";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { pathObjectsOf, seedStorageBinding, seedTreeRows } from "../fixtures.helpers";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility, translateMirror } from "../seededRules.helpers";
@@ -67,7 +68,7 @@ async function fixture(options: { facts?: boolean } = {}) {
   const store = await bucket();
   await seedTreeRows(t, ws, pathObjectsOf(store));
   await translateMirror(t, ws, await privacyMirrorOf(store));
-  if (options.facts !== false) await fillAll(t, ws, store);
+  if (options.facts !== false) factsFrom(ws, store);
   return { t, ws, store };
 }
 
@@ -146,7 +147,7 @@ describe("a tree that is not ready is not served", () => {
     }
   });
 
-  test("facts not filled yet: the map and the List still answer from the rows, and the fill starts", async () => {
+  test("an object that does not answer: the map and the List still answer from the rows, with gaps", async () => {
     const { t, ws } = await fixture({ facts: false });
     const graph = (await operate(t, ws, "private", { kind: "workspaceGraph" })) as { nodes: unknown[]; behind: boolean };
     expect(graph.nodes.length).toBeGreaterThan(0);
@@ -169,29 +170,26 @@ describe("a List reads no note", () => {
     path,
     etag: "v2",
     uploaded: 5,
-    stale: false,
     encrypted: false,
     props: JSON.stringify({ properties: { status: "doing" } }),
     ...fields,
   });
 
-  test("a note saved since it was parsed shows what was last parsed, and asks for a fill", () => {
-    const answer = answerFromFacts([row("a.md", { stale: true, factsVersion: "v1" })], null);
+  test("a note saved since it was parsed shows what was last parsed", () => {
+    const answer = answerFromFacts([row("a.md", { factsVersion: "v1" })], null);
     expect(answer.notes[0].rawEtag).toBe("v1");
     expect(answer.notes.map((note) => note.path)).toEqual(["a.md"]);
     expect(answer.missing).toEqual([]);
-    expect(answer.fill).toBe(true);
   });
 
   test("a note never parsed is a gap, an encrypted one is left out", () => {
     const answer = answerFromFacts(
-      [row("never.md", { stale: true, props: null }), row("sealed.md", { encrypted: true, props: null }), row("ok.md", {})],
+      [row("never.md", { props: null }), row("sealed.md", { encrypted: true, props: null }), row("ok.md", {})],
       "ok.md",
     );
     expect(answer.notes.map((note) => note.path)).toEqual(["ok.md"]);
     expect(answer.missing).toEqual(["never.md"]);
     expect(answer.cursor).toBe("ok.md");
-    expect(answer.fill).toBe(true);
   });
   test("a note's size comes through when the tree lists one, and is left out when it does not", () => {
     const answer = answerFromFacts([row("sized.md", { size: 27_661 }), row("unsized.md", {})], null);

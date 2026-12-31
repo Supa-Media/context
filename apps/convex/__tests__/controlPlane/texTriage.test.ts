@@ -50,6 +50,7 @@ import { listOf, onTheDesk, reviewRowOf, stampOf, themeRowOf, triageFolders, wit
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
+import { oldRowProps } from "../factsStandIn.helpers";
 import { addMember, asUser, createUser, createWorkspace, readIntoTree, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
 import { setTier } from "../rowAccess.helpers";
@@ -101,6 +102,7 @@ async function world() {
   backend.seed("areas/secret.md", "# Not on the desk\n");
   await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: PINNED_BUCKET });
   await readIntoTree(t, pinned);
+  await oldRowProps(t, pinned);
   // The desk's folders are the team's to read, which is what puts staff on them at all...
   for (const folder of ["areas/tex-bugs", "areas/tex-reviews"]) {
     await setTier(t, { workspaceId: pinned, path: folder, visibility: "team" });

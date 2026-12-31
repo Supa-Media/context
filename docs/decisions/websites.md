@@ -89,9 +89,9 @@ tree learns of it: at the next sweep, or at the product's own write touch
 (`websiteRouteIndex.test.ts` pins this). That is the owner's rule that nothing
 outside the app writing into the bucket is picked up, and it is why the
 five-minute bound on a served copy (see "Edits wait for Publish") is the only
-thing that limits such a page's visibility between sweeps. A row whose facts
-lag its note is read first ([lagging-facts](./websites/lagging-facts.md)).
-Where the notes live in the workspace object, all of this is asked of it:
+thing that limits such a page's visibility between sweeps. All of
+this is asked of the workspace object, which reads a changed note's facts as it
+answers, so an edited page never drops off a list while they catch up:
 [object-sites](./websites/object-sites.md).
 
 The serving side does **not** fall back to a moved page's old key. A page a

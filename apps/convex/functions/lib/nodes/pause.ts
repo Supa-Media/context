@@ -1,10 +1,7 @@
 /**
  * The migration's switch (`nodeMigration`): one row, absent means running.
- *
- * Read where the facts fill is started (`nodesMigration`), and at the top of
- * every facts-fill pass (`runNodesOperation`), which is what stops a running
- * chain at its next pass. Resuming starts what is due. The icons, emoji and
- * forwarding files and the privacy export are not paused by it.
+ * Read by the cron (`nodesMigration.keepCurrent`) before it starts the pinned
+ * workspace's move.
  */
 
 import type { DatabaseReader } from "../../../_generated/server";

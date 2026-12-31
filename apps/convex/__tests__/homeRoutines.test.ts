@@ -104,11 +104,6 @@ async function homeRoutine(w: World, by: Id<"users">, content = text(), name = "
   // which a test's file operation does not reach (`apps/mcp/src/store/idLayout.js`).
   const chatId = await w.t.run(async (ctx) => await ctx.db.insert("textGroups", { groupKey: KEY, lastSeenAt: Date.now(), homeWords: WORDS, homeUsers: w.people }));
   w.chat = (await w.t.run(async (ctx) => await ctx.db.get(chatId)))!;
-  // Its front matter read into the tree's facts first, as the write's own fill does, so the scan below finds it current
-  // (a fill that lands inside the scan asks for another scan, `nodeFacts.record`).
-  for (let pass = 0; pass < 4; pass += 1) {
-    await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope: "private", operation: { kind: "nodesFactFill" } });
-  }
   await gatewayPost(w.t, "/gateway/routines", { workspaceId: w.pinned, userId: by, paths: [path] });
   await runPendingScans(w.t);
   return path;
@@ -186,9 +181,6 @@ describe("a home routine whose note the tree does not have yet", () => {
     });
     expect(written.kind).not.toBe("error");
     await fileChat(w);
-    for (let pass = 0; pass < 4; pass += 1) {
-      await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope: "private", operation: { kind: "nodesFactFill" } });
-    }
   }
 
   const scans = async (w: World) =>

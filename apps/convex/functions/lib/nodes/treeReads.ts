@@ -40,11 +40,9 @@ import { toConvexError } from "../filesFns/operationErrors";
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
 import { folderNotesFromNodes } from "../filesFns/folderNotes";
 import { liveChaosScoreOf, NO_CHAOS, type ChaosSource } from "../filesFns/chaosOps";
-import { factChaosSource, factPropSource } from "./factSources";
 import { objectChaosSource, objectFactRows, objectLinkTable, objectPropSource, type FactRows } from "./objectFacts";
 import { objectFolderListing } from "./objectTreeStore";
-import { scheduleFactFill } from "./factFill";
-import { attachLinkTable, convexLinkTable } from "./linkTable";
+import { attachLinkTable } from "./linkTable";
 import { notServed, servedStoreOrNotServed } from "./treeGate";
 import { NODE_PRIVACY_KEY } from "./table";
 
@@ -127,25 +125,18 @@ async function manifestPage(ctx: ActionCtx, args: ReadArgs, clearance: Clearance
 }
 
 /**
- * The map's store: the Convex facts' link table once they have read every
- * note. Until then the map draws every note from the rows and says it is
- * behind on links (`workspaceGraph`); a fill is started where the facts are
- * missing or behind. Never the search index.
+ * The map's store, with the links its object reads from the text it holds (`objectFacts.ts`). Where the object does
+ * not answer, the map draws every note from the rows and says it is behind on links (`workspaceGraph`).
  */
 async function withLinks(ctx: ActionCtx, workspaceId: Id<"workspaces">, served: FileStore): Promise<FileStore> {
-  // Where the notes live in their object, it reads their links from the text it holds (`objectFacts.ts`).
-  const fromObject = await objectLinkTable(await objectFactRows(ctx, workspaceId), served).catch(() => null);
-  if (fromObject !== null) return attachLinkTable(served, fromObject);
-  const table = await convexLinkTable(ctx, workspaceId, served).catch(() => null);
-  if (table === null || table.unparsed > 0) await scheduleFactFill(ctx, workspaceId);
+  const table = await objectLinkTable(await objectFactRows(ctx, workspaceId), served).catch(() => null);
   return table === null ? served : attachLinkTable(served, table);
 }
 
 /**
  * A List or Board: the folder's notes from the rows, their front matter from
- * each row's facts. A note whose facts lag its version shows what was last
- * parsed; one never parsed yet is reported `missing` (a gap the List says it
- * may have), and the facts fill is started. No note is read.
+ * the object that holds their text. One it does not answer is reported
+ * `missing` (a gap the List says it may have). No note is read.
  */
 async function folderNotes(
   ctx: ActionCtx,
@@ -155,23 +146,21 @@ async function folderNotes(
   clearance: Clearance,
   facts: Promise<FactRows | null> | null,
 ): Promise<OperationResult> {
-  const answer = await folderNotesFromNodes(
+  return await folderNotesFromNodes(
     served,
-    objectPropSource(await (facts ?? objectFactRows(ctx, workspaceId)), factPropSource(ctx, workspaceId)),
+    objectPropSource(await (facts ?? objectFactRows(ctx, workspaceId))),
     operation as unknown as { folder: string; subfolders: boolean; cursor?: string },
     clearance,
   ).catch((error) => {
     throw toConvexError(error);
   });
-  if (answer.fill) await scheduleFactFill(ctx, workspaceId);
-  return answer;
 }
 
 /**
  * The chaos score, counted from the rows' keys. What a key cannot say (a
- * note's length, a contact's review) comes from the facts; before they have
- * read every note the score is counted from the keys alone, not recorded in
- * the history, and the fill is started.
+ * note's length, a contact's review) comes from the object; where it does not
+ * answer, the score is counted from the keys alone and not recorded in the
+ * history.
  */
 async function chaosScore(
   ctx: ActionCtx,
@@ -180,7 +169,7 @@ async function chaosScore(
   operation: ReadArgs["operation"],
   clearance: Clearance,
 ): Promise<OperationResult> {
-  const facts = objectChaosSource(await objectFactRows(ctx, workspaceId), factChaosSource(ctx, workspaceId));
+  const facts = objectChaosSource(ctx, workspaceId, await objectFactRows(ctx, workspaceId));
   let whole = true;
   const source: ChaosSource = {
     ...facts,
@@ -188,7 +177,6 @@ async function chaosScore(
       const found = await facts.extras();
       if (found !== null) return found;
       whole = false;
-      await scheduleFactFill(ctx, workspaceId);
       return new Map();
     },
     record: async (totals) => {

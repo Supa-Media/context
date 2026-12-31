@@ -42,7 +42,7 @@ import {
   trashedItemOf,
   type StampFolder,
 } from "./lib/trash/bin";
-import { nodeAt, removalPage } from "./lib/nodes/paths";
+import { removalPage } from "./lib/nodes/paths";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** Things one Trash page lists: soonest erased first, and `more` past it. */
@@ -162,22 +162,6 @@ export async function removeRow(ctx: MutationCtx, row: Doc<"nodes">): Promise<vo
   await ctx.db.delete(row._id);
 }
 
-/** Links a trashed note left at its own name (a trash leaves them there, for Restore), when nothing lives there now. */
-export async function dropLinks(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  path: string,
-): Promise<void> {
-  const holder = await nodeAt(ctx.db, workspaceId, path);
-  if (holder !== null && holder.goneAt === undefined) return;
-  for (const link of await ctx.db
-    .query("nodeLinks")
-    .withIndex("by_workspace_source", (q) => q.eq("workspaceId", workspaceId).eq("source", path))
-    .collect()) {
-    await ctx.db.delete(link._id);
-  }
-}
-
 /**
  * Erase the oldest trash past its date, in the control plane, and record what
  * the bucket must still remove. Answers the erasure's id, or `null` when there
@@ -213,8 +197,6 @@ export const claimErasure = internalMutation({
       .filter((row) => row.path.endsWith(".md"))
       .map((row) => row.path);
     for (const row of rows) await removeRow(ctx, row);
-    for (const row of files)
-      await dropLinks(ctx, workspaceId, row.path.slice(due.folder.length + 1));
     if (page.whole) await removeRow(ctx, due.row);
 
     const path = item?.path ?? due.folder;
