@@ -37,6 +37,7 @@ import {
 import { ADMIN, fixture, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
 import { keyOf, keyedFixture } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath } from "./files/keyedNotes.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 resetAfterEach();
 
@@ -111,7 +112,7 @@ describe("the walk", () => {
       "encrypted",
     );
 
-    const note = await asUser(t, staff).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/plan.md",
     });
@@ -162,7 +163,7 @@ describe("the walk", () => {
     });
     expect(isSealed(await bytesAtPath(bucket, "1-projects/new.md"))).toBe(true);
     // A plain object from before the walk still opens in `migrating`.
-    const old = await asUser(t, staff).action(api.functions.files.readNote, {
+    const old = await readNoteAs(asUser(t, staff), {
       workspaceId: ours,
       path: "1-projects/plan.md",
     });

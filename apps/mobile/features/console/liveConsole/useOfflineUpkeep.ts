@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useAction, type ReactAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import type { ReadNotes } from "../files/useReadNotes";
 import { forgetDepartedContexts } from "../../offline/forget";
 import { useBackgroundDrain } from "../../offline/useBackgroundDrain";
 import { useSendClosedNotes } from "../collaboration/useSendClosedNotes";
@@ -37,7 +38,7 @@ export function useOfflineUpkeep({
 }: {
   writeNoteAction: ReactAction<typeof api.functions.files.writeNote>;
   syncManifestAction: ReactAction<typeof api.functions.files.syncManifest>;
-  readNotesAction: ReactAction<typeof api.functions.files.readNotes>;
+  readNotesAction: ReadNotes;
   selectedContextId: Id<"workspaces"> | null;
   liveWorkspaces: WorkspaceSummary[] | undefined;
 }) {

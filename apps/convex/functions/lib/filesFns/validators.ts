@@ -220,8 +220,8 @@ export const treeChangesValidator = v.object({
 });
 
 /**
- * A batch read. Each note is `fileValidator` itself — the very shape
- * `readNote` returns — and a refusal is the code and message `readNote` would
+ * A batch read. Each note is `fileValidator` itself — the very shape a
+ * `read` returns — and a refusal is the code and message a `read` would
  * have thrown, so a hidden note and a missing one are the same row.
  */
 export const notesValidator = v.object({

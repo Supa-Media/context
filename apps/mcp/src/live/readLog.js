@@ -32,6 +32,9 @@ import { timestampSlug } from "../notes/paths.js";
 import { isConsoleActor } from "./presence.js";
 import { keepHistoryRead } from "../history/record.js";
 
+/** People's opens of a Shopify source's sheets, one object each (`storePersonOpen`). */
+const OPENS_PREFIX = ".context/sheet-opens/";
+
 const DAY_MS = 24 * 60 * 60_000;
 
 /** The longest stretch one ask may cover: a week, plus the day it started on. */
@@ -78,8 +81,22 @@ export function recordAgentRead(store, { tool, path }) {
  * The same refusals: never the console's own client, never a plumbing path. Never throws.
  */
 export async function storeAgentRead(store, { tool, path }) {
+  if (isConsoleActor(store?.actor)) return;
+  await keepRead(store, { tool, path, folder: dayFolder, indexed: true });
+}
+
+/**
+ * One person's open of a Shopify source's sheet in the app (`data/sync/sheetReads.js`): the access log Shopify asks
+ * for. Kept apart from the AI reads, so the map and the trail never draw a person as an AI, and answered nowhere.
+ * Never throws.
+ */
+export async function storePersonOpen(store, { path }) {
+  await keepRead(store, { tool: "app_open", path, folder: (day) => `${OPENS_PREFIX}${day}/`, indexed: false });
+}
+
+async function keepRead(store, { tool, path, folder, indexed }) {
   const actor = store?.actor;
-  if (!actor || isConsoleActor(actor)) return;
+  if (!actor) return;
   if (typeof path !== "string" || !path || isPlumbing(path)) return;
   if (typeof store.put !== "function") return;
   try {
@@ -97,10 +114,10 @@ export async function storeAgentRead(store, { tool, path }) {
       // Group-scoped and unparseable both read as "not team": fail closed.
       team_visible: !state.error && effectiveVisibility(path, state.rules, state.overrides) === "team",
     };
-    const key = `${dayFolder(dayOf(at.getTime()))}${timestampSlug(at)}-${crypto.randomUUID()}.json`;
+    const key = `${folder(dayOf(at.getTime()))}${timestampSlug(at)}-${crypto.randomUUID()}.json`;
     await store.put(key, JSON.stringify(record));
     // The replay's index, after the record it derives from has landed.
-    await keepHistoryRead(store, key, readRecordOf(record));
+    if (indexed) await keepHistoryRead(store, key, readRecordOf(record));
   } catch {
     // One read unrecorded. Nothing the caller did depends on it.
   }

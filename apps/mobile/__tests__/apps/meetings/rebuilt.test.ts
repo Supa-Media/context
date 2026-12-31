@@ -41,6 +41,7 @@ import { computerBrowser, hearSound, hearWords, openMacApp } from "../../../feat
 import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
+import { lines } from "./lines";
 import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record, VOICE_ONLY } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
@@ -70,8 +71,8 @@ const PAIRS: readonly Pair[] = [
   {
     screen: named("the phone's Meetings page"),
     old: named("the phone's Meetings page").draw,
-    // Starting a meeting is the host's still, so a start that failed is told to the page in the words the old one found.
-    rebuilt: (_wide, state) => h(PhoneMeetings, { app: meetingsApp, notes: server.notes ?? null, today: state.calendar?.meetings ?? [], onJoin: nothing, problem: state.refuses === undefined ? null : state.says[0]!, ...go }),
+    // A start that failed was said on the page; it is a dialog now, as on a computer (`start.test.ts`).
+    rebuilt: (_wide, state) => h(PhoneMeetings, { app: meetingsApp, notes: server.notes ?? null, today: state.calendar?.meetings ?? [], onJoin: nothing, ...go }),
     inside: (box) => [...box.querySelector('[data-testid="meetings-back"]')!.parentElement!.parentElement!.children].slice(1),
     drawn: (box) => [...box.children],
   },
@@ -171,19 +172,6 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/**
- * Said another way on purpose: a length read aloud in the words it is written in, one box round
- * the meter and not two, the recorder's strip placed by a class, a
- * shadow and a quiet colour set where the old page set the other way round, and the meter's bars rounded by the shared token, which looks the same at their width.
- */
-const inOldWords = (html: string) => html
-  .replace(/<div class="css-view-g5y9jx" data-testid="([a-z-]+-level)">(<div[^>]*) data-testid="\1-you">((?:<div[^>]*><\/div>)*)<\/div><\/div>/g, '$2 data-testid="$1">$3</div>').replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m")
-  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"')
-  .replaceAll(/class="([^"]*)" style="box-shadow: 0 6px 20px -6px rgba\(16,16,28,0\.18\), 0 1px 3px rgba\(16,16,28,0\.10\);"/g, 'class="$1 r-boxShadow-1rmb0z6"').replaceAll(/class="([^"]*)" style="color: rgb\(99, 92, 82\);"/g, 'class="$1 r-color-kkvf2t"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
-
-/** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
-const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").replaceAll(/class="([^"]*)"/g, (_all, names: string) => `class="${names.split(" ").sort().join(" ")}"`).split("\n");
-
 const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"], [data-testid="stranded-bar-open"]';
 /** Where each row leads. */
 function opened(parts: readonly Element[]): string[] {
@@ -194,7 +182,7 @@ function opened(parts: readonly Element[]): string[] {
 
 for (const { screen, old, rebuilt, inside, drawn } of PAIRS) {
   // The question before sound goes to the cloud is asked by whoever starts a meeting, not by the page.
-  const states = screen.states.filter((state) => state.device.capture !== CLOUD);
+  const states = screen.states.filter((state) => state.device.capture !== CLOUD && state.refuses === undefined);
   describe.each(screen.widths)(`${screen.screen} on a %s`, (width) => {
     test.each(states.map((state) => [state.name, state] as const))("%s", async (_name, state) => {
       const wide = width === "computer";
@@ -234,7 +222,7 @@ test("the rows of the old pages lead somewhere, so the comparison is of somethin
 test("a meeting coming up is joined from its button, its row and the rest of today's", async () => {
   const joined: string[] = [];
   const today = ["a", "b", "c", "d"].map((id, at) => planned(id, `Meeting ${id}`, 10 + at));
-  const page = () => h(PhoneMeetings, { app: meetingsApp, notes: [], today, onJoin: ({ id }) => void joined.push(id), problem: null, ...go });
+  const page = () => h(PhoneMeetings, { app: meetingsApp, notes: [], today, onJoin: ({ id }) => void joined.push(id), ...go });
   await draw({ ...PAIRS[1]!.screen, draw: page }, { name: "", device: device(), says: [], press: ["scheduled-join-a", "scheduled-b", "meetings-today-more", "scheduled-d"] }, "phone");
   expect(joined).toEqual(["a", "b", "d"]);
 });

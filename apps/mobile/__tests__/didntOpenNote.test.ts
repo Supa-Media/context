@@ -37,6 +37,7 @@ jest.mock("../features/console/files/fileBrowser/retryRead", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
 const { DidntOpenNote, didntOpenOnScreen, shortName } =

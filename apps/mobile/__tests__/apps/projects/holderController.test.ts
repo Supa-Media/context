@@ -7,7 +7,7 @@ import type { NotePage } from "@context/sdk";
 import { ConsoleDataProvider } from "../../../features/console/ConsoleDataContext";
 import type { ConsoleData } from "../../../features/console/types";
 import { AppChecks } from "../../../features/console/files/folderPage/appHost/AppChecks";
-import { FolderChecks as ProjectChecks } from "../../../features/console/plugins/bundledScreens";
+import { folderScreens } from "../../../features/console/plugins/bundledScreens";
 import type { FolderListSource } from "../../../features/console/files/listBlock/model";
 import { ORG_HOME } from "../../../features/console/orgApp/orgAddress";
 import { OrgSide } from "../../../features/console/orgApp/OrgSide";
@@ -16,6 +16,8 @@ import { OrgPanel } from "../../../features/console/orgApp/panel/OrgPanel";
 import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../../../features/e2e/orgAppCompany";
 import { CARD, fakeIO, page, render, status } from "../../botRunner/fixtures";
 import { all, one, press } from "../../projectPage/fixtures";
+
+const ProjectChecks = folderScreens.Checks;
 
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

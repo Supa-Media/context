@@ -12,6 +12,7 @@ import { act, createElement } from "react";
 import { ConvexError } from "convex/values";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import * as deviceDrafts from "../features/offline/keptNew";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

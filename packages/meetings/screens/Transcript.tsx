@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { fonts, Icon, layout, pointerType, space, Text, touchType, useColors, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { isRunning } from "./logic/pageWords";
-import { clockWords, lengthWords } from "./logic/words";
+import { clockWords } from "./logic/recordingWords";
+import { lengthWords } from "./logic/words";
 import { useMeetings } from "./useMeetingsApp";
 
 /** The words being said now, which are kept nowhere and may still change. */

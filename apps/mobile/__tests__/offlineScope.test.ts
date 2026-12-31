@@ -81,6 +81,7 @@ jest.mock("convex/react", () => {
 
 import { getFunctionName } from "convex/server";
 import { api } from "@context/convex/_generated/api";
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
 import { useOfflineNotes } from "../features/offline/useOfflineNotes";

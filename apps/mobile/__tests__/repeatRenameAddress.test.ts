@@ -64,6 +64,7 @@ jest.mock("../features/flags/useFlag", () => ({
 }));
 jest.mock("../features/console/BrowseScreen", () => ({ BrowseScreen: () => null }));
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
 import { resolveCleanNotePath, useCleanPathIndex, type CleanPathIndex } from "../features/urls/cleanUrls";

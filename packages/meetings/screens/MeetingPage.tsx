@@ -89,10 +89,9 @@ function Page(page: MeetingPageProps) {
           <PageActions key={live ? "live" : "ended"} app={app} meeting={meeting} wide={wide} onCopy={() => void onCopy(id).then((ok) => here.current && setCopied(ok))} onGone={() => here.current && onGone()} />
         )}
       </View>
-      {!isMeetingId(id) ? (
-        <Text style={quiet} testID="meeting-dead-link">That link doesn't point at a meeting.</Text>
-      ) : meeting === null ? (
-        !ready ? null : <Text style={quiet} testID="meeting-missing">That meeting is not on this device.</Text>
+      {meeting === null ? (
+        // Asked first whether it is here: a meeting this device holds is shown, whatever its id looks like.
+        !isMeetingId(id) ? <Text style={quiet} testID="meeting-dead-link">That link doesn't point at a meeting.</Text> : !ready ? null : <Text style={quiet} testID="meeting-missing">That meeting is not on this device.</Text>
       ) : meeting.phase === "discarding" ? (
         <Text style={quiet}>{failure ?? "Removal pending. Try Discard again."}</Text>
       ) : (

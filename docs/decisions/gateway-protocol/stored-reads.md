@@ -39,8 +39,9 @@ draws as reads, and only after they succeed. A Shopify source's sheet
 read through `read_sheet` or `read_file` is recorded the same way, with its
 tool, because Shopify asks for an access log of protected customer data
 (`apps/mcp/src/data/sync/sheetReads.js`, 2026-11-29); other sheets are not. A
-person opening one in the app is in the control plane's audit trail as
-`shopify.sheet.read`, and the hourly sync's own read is nobody's. A refusal records nothing, so "not
+person opening one in the app is kept apart, under `.context/sheet-opens/`
+(until 2026-12-31 the control plane's audit trail, as `shopify.sheet.read`),
+and the hourly sync's own read is nobody's. A refusal records nothing, so "not
 found" still costs the same as "not yours". The console's own client is never
 recorded, because a person opening a note is not an AI reading it. Search
 results are not recorded as reads.

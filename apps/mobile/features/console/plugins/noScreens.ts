@@ -1,4 +1,4 @@
-/** `bundledScreens.ts` in a console built without the app (`noApps.ts`): a folder's rows as its notes say them, and nothing drawn beside them. */
+/** `bundledScreens.ts` in a console built without the apps (`noApps.ts`): a folder's rows as its notes say them, and nothing drawn beside them. */
 import { baseName, type FolderAppItems, type FolderAppViews } from "@context/sdk/folder";
 
 const nothing = () => null;
@@ -6,14 +6,12 @@ const NO_PAGE = { listed: [], listedKnown: true, byPlace: false, placesKnown: tr
 const NO_PLACES = {};
 const NONE_HELD: ReadonlySet<string> = new Set();
 
-export const folderItems: Omit<FolderAppItems, "Checks"> = {
+const items: Omit<FolderAppItems, "Checks"> = {
   isItem: () => false,
   nameOf: (item) => baseName(item.path),
   openWork: () => null,
 };
-export const FolderChecks: FolderAppItems["Checks"] = nothing;
-
-export const folderViews: FolderAppViews = {
+const views: FolderAppViews = {
   page: {
     usePage: () => NO_PAGE,
     notes: (_folder, notes) => notes,
@@ -37,4 +35,9 @@ export const folderViews: FolderAppViews = {
   PlacesHead: nothing,
   panel: { Health: nothing, Steps: nothing, Links: nothing },
 };
-export const folderRebuilt = folderViews;
+const Checks: FolderAppItems["Checks"] = nothing;
+export const folderScreens = { Checks, items, rebuilt: views, views };
+
+/** Takes whatever the app's page would, and draws none of it. */
+const noPage = (_props: Readonly<Record<string, unknown>>) => null;
+export const meetingScreens = () => ({ AllMeetings: noPage, MeetingPage: noPage, MeetingsTab: noPage, NextMeetingCard: noPage, PhoneMeetings: noPage, StartMeeting: noPage });

@@ -36,6 +36,7 @@ import { asUser, drainScheduled, type TestConvex } from "./fixtures.helpers";
 import { ADMIN, fixture, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
 import { keyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath, type NoteBucket } from "./files/keyedNotes.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 resetAfterEach();
 
@@ -58,7 +59,7 @@ const mode = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.query(internal.functions.managedEncryption.gatewayMode, { workspaceId });
 
 async function read(t: TestConvex, as: Id<"users">, workspaceId: Id<"workspaces">, path: string) {
-  return (await asUser(t, as).action(api.functions.files.readNote, { workspaceId, path })).text;
+  return (await readNoteAs(asUser(t, as), { workspaceId, path })).text;
 }
 
 const bucketOf = (f: Fixture): NoteBucket => ({ t: f.t, workspaceId: f.ours, backend: f.backend });

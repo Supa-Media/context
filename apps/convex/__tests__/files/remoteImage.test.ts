@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { type Fixture, fixture, share } from "./fixtures.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /**
  * The image proxy: a remote image a note names, fetched by the server so the
@@ -37,7 +38,7 @@ function serve(f: Fixture, routes: Record<string, () => Response>): Seen[] {
 }
 
 async function rewrite(f: Fixture, path: string, text: string): Promise<void> {
-  const existing = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+  const existing = await readNoteAs(asUser(f.t, f.owner), {
     workspaceId: f.workspaceId,
     path,
   });

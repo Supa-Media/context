@@ -68,6 +68,7 @@ jest.mock("convex/react", () => {
 });
 
 // Imported after the mock, which `jest.mock` hoists above it anyway.
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 /**

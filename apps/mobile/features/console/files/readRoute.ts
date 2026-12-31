@@ -34,9 +34,17 @@ export function readRouteReader(read: () => Promise<{ slugs: Map<string, string>
   };
 }
 
+/** One workspace this person reaches; `pinned` marks the one every account does. */
+export type MyWorkspace = { workspaceId: string; slug: string; kind: string; pinned?: boolean };
+
+/** The workspaces this person reaches, for `mySlugs` and `pinnedReach.ts`. */
+export async function myWorkspaces(convex: ReturnType<typeof useConvex>): Promise<MyWorkspace[]> {
+  return await convex.query(api.functions.workspaces.listMyWorkspaces, {});
+}
+
 /** The slugs of the workspaces this person is in, for `readRouteReader`. */
 export async function mySlugs(convex: ReturnType<typeof useConvex>): Promise<{ slugs: Map<string, string> }> {
-  const workspaces = await convex.query(api.functions.workspaces.listMyWorkspaces, {});
+  const workspaces = await myWorkspaces(convex);
   return { slugs: new Map(workspaces.map((workspace) => [workspace.workspaceId as string, workspace.slug])) };
 }
 

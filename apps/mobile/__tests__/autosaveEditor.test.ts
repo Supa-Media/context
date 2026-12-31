@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import {
   AUTOSAVE_IDLE_MS,
   AUTOSAVE_MAX_WAIT_MS,
@@ -13,7 +14,6 @@ import {
 import { SAVE_TIMEOUT_MS } from "../features/console/files/editor";
 import { ConvexError } from "convex/values";
 import type { FolderListing, OpenNote, SaveResult } from "../features/console/files/types";
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /**

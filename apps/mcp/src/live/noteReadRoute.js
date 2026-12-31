@@ -9,18 +9,17 @@
  * the person was typing in (Dev2, 2026-11-11). Read here, the engine runs once, inside the object, which takes one
  * call at a time, so a read and a save cannot interleave.
  *
- * The answer is the shape `files.readNote` answers (`OpenNote` in the app). What this route does not serve answers
- * 409 `not_object`, and the app asks the control plane as before: a workspace whose notes are not in its object yet,
- * a file that is not a Markdown note (a sheet is served to a peek alone), a Tex note (in Tex's store), and a name with no note this reader may open.
- * That last one is the same answer whether the note is missing or held back, and the control plane then judges it
- * as it always has, following a renamed note's old address to where it went.
+ * What the object's one call does not answer is read from the request's own store (`storedNoteRead.js`): a sheet or
+ * another file opened as text, a Tex note, a renamed note's old address, a workspace whose object does not serve it
+ * yet. No read goes to the control plane (SUPA-93, 2026-12-31). A name with no note this reader may open is 404
+ * `not_found`, the same whether the note is missing or held back.
  *
  * Who may read is judged here by the session's own scope and names, as `/collaboration` judges them, and the object is
  * asked only once the reader has passed: a private note's words never leave the object for somebody who may not read
  * them. A password-encrypted note is answered as its ciphertext, read-only, as the control plane answers it.
  */
 
-import { canSee, effectiveVisibility, isPlumbing, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, isPlumbing, visibilityOf } from "../privacy/engine.js";
 import { isEncryptedNote } from "../encryption/format.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
@@ -29,6 +28,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { countPersonOpen } from "../search/opens.js";
 import { countPersonMailRead } from "../mail/reads.js";
 import { personalNameFor } from "../context/identity.js";
+import { readStoredNote, storedView } from "./storedNoteRead.js";
 import { isSheetPath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 export const NOTE_READ_PATH = "/files/read";
@@ -36,7 +36,6 @@ export const NOTE_READ_PATH = "/files/read";
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
 
-const notServed = () => json({ error: "not_object" }, 409);
 
 async function readBody(request) {
   const length = Number(request.headers.get("content-length"));
@@ -55,7 +54,7 @@ async function readBody(request) {
  * Serves one open for `session` on `store`, the request's own store (`objectReading` names the workspace's object
  * and its home; the id layer's `oneRead` view looks the name up once).
  */
-export async function handleNoteRead(request, store, session) {
+export async function handleNoteRead(request, store, session, { onRead = () => {} } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
@@ -69,31 +68,34 @@ export async function handleNoteRead(request, store, session) {
   const opened = !peek && body.background !== true;
   const path = typeof body.path === "string" && body.path.length <= MAX_PATH && !body.path.includes("\0") ? normalizePath(body.path) : null;
   if (!path || isPlumbing(path)) return json({ error: "invalid_path" }, 400);
-  // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read. A sheet (`.csv`) is
-  // served only to a peek, its text as stored: what a Projects panel reads its pull requests from
-  // (`data/github/pull-requests.csv`, SUPA-182 part 4). Opening a sheet to edit it still goes to the control plane.
-  const sheetPeek = peek && isSheetPath(path);
-  if ((!path.endsWith(".md") && !sheetPeek) || path.toLowerCase() === PRIVACY_KEY) return notServed();
-
-  const view = objectReadView(store);
-  if (view === null) return notServed();
-
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const read = await readOneInObject({ view, session, privacy, path, start: !peek, plain: sheetPeek });
-  if (read.outcome === "not_served") return notServed();
-  if (read.outcome === "unavailable") return json({ error: "unavailable" }, 503);
+  const read = await readAnyNote({ store, session, privacy, path, peek });
+  if (read.outcome === "missing") return json({ error: "not_found" }, 404);
+  if (read.outcome === "too_large") return json({ error: "too_large" }, 413);
+  if (read.outcome !== "read") return json({ error: "unavailable" }, 503);
   // One open by this person, for search to rank by (`search/opens.js`).
-  if (opened) countPersonOpen(store, path);
+  if (opened) countPersonOpen(store, read.note.path);
   // And, for a note with mail, this person's read receipt (`mail/reads.js`).
-  if (opened) countPersonMailRead(store, path, { userId: session.actorUserId, name: personalNameFor(session), text: read.markdownText });
+  if (opened) countPersonMailRead(store, read.note.path, { userId: session.actorUserId, name: personalNameFor(session), text: read.markdownText });
+  if (!peek) onRead(store, read.note.path);
   return json(read.note);
+}
+
+/** The object's one call where it answers, else the request's own store. */
+async function readAnyNote({ store, session, privacy, path, peek }) {
+  const sheet = isSheetPath(path);
+  const view = path.endsWith(".md") || (peek && sheet) ? objectReadView(store) : null;
+  if (view !== null) {
+    const read = await readOneInObject({ view, session, privacy, path, start: !peek, plain: sheet });
+    if (read.outcome !== "not_served") return read;
+  }
+  return await readStoredNote({ view: view ?? storedView(store), session, privacy, path, start: !peek, follow: true });
 }
 
 /**
  * The view a read inside the workspace's object goes through (the id layer's `oneRead`, which looks a name up once),
- * or `null` where this request's store cannot answer one: not object home, behind, or no such view. A `null` is the
- * control plane's to read.
+ * or `null` where this request's store cannot answer one: not object home, behind, or no such view.
  */
 export function objectReadView(store) {
   const reading = store?.objectReading ?? null;
@@ -105,7 +107,7 @@ export function objectReadView(store) {
 /**
  * One note read for `session` inside the object, judged here first: `canSee` over the held rules, then the row looked
  * up for every reader so a held-back note costs what a missing one costs, and only then the object asked for its
- * words. `{outcome: "read", note, markdownText}`, `{outcome: "not_served"}` (the control plane reads it, as for a
+ * words. `{outcome: "read", note, markdownText}`, `{outcome: "not_served"}` (`storedNoteRead.js` answers it, as for a
  * note this reader may not open, a Tex note, or a row gone on the way), or `{outcome: "unavailable"}` (the engine
  * could not give the history's text just now). Shared by `/files/read` and `/files/read-many`.
  *
@@ -115,7 +117,13 @@ export function objectReadView(store) {
 export async function readOneInObject({ view, session, privacy, path, start = false, plain = false }) {
   const { rules, overrides } = privacy;
   const seen = canSee(path, session.scope, rules, overrides, session.grantedGroups);
-  const row = await view.noteAt(path).catch(() => null);
+  let row;
+  try {
+    row = await view.noteAt(path);
+  } catch {
+    // The object could not be asked: nothing is known about the note, and the app drops its copy of a missing one.
+    return { outcome: "unavailable" };
+  }
   if (!seen || row === null) return { outcome: "not_served" };
 
   let answer;
@@ -133,7 +141,7 @@ export async function readOneInObject({ view, session, privacy, path, start = fa
  */
 export function objectReadOutcome({ answer, privacy, path, plain = false }) {
   const { rules, overrides } = privacy;
-  // Not this object's to answer (a Tex note, a row that moved on the way): the control plane reads it, as before.
+  // Not this object's to answer (a Tex note, a row that moved on the way): `storedNoteRead.js` answers it.
   // A row gone since the lookup above is `{miss: true}` (`store/workspaceRouting.js`), with no Markdown to read.
   if (answer === null || answer === undefined || answer.miss === true) return { outcome: "not_served" };
   // The engine could not give the history's text just now (a save still waiting on an earlier one, say). Not a

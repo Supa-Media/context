@@ -38,6 +38,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => vi.unstubAllGlobals());
@@ -103,7 +104,7 @@ async function post(t: TestConvex, body: unknown, authorization: string | null):
 }
 
 async function sheetText(f: Fixture, path = SHEET, workspaceId = f.workspaceId, as = f.owner): Promise<string> {
-  const file = await asUser(f.t, as).action(api.functions.files.readNote, { workspaceId, path });
+  const file = await readNoteAs(asUser(f.t, as), { workspaceId, path });
   return file.text;
 }
 

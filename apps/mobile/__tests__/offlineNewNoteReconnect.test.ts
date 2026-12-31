@@ -18,6 +18,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { EditorView } from "@codemirror/view";
 import { commitUpdate, readDocument, replaceText } from "@context/collaboration";
 import type { FileBrowser } from "../features/console/files/browser";
+import "./gatewayActions";
 import { ConsoleGrantCache, type ConsoleGrant, type GrantRefresh } from "../features/agent/consoleGrantCache";
 
 const actions: Record<string, (args: never) => Promise<unknown>> = {};

@@ -29,8 +29,12 @@ without it. `sdkScreens.test.ts` holds the contract to what the host supplies.
 The folder page, the org chart and a bot's panel used to import about forty
 names from the Projects screens. They now call one contract in three parts,
 `packages/sdk/folder/app.d.ts`, wired in `appReads.ts`, `appItems.ts` and
-`appViews.ts` in `folderPage/appHost/`. The only console files that name the
-Projects package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. One
+`appViews.ts` in `folderPage/appHost/`. The only console files that name an app's
+package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. The second has
+a paragraph for each app, read by what draws that app, so no app's page runs
+another's code and taking one app out leaves the rest. In the split web build they still share the chunk
+of the note and folder views: two chunks that share a module move it into the
+first load. One
 read of Projects' own is asked by the host that supplies the sheet
 (`appHost/unreachedSteps.ts`), through the SDK's `readApp`.
 
@@ -45,6 +49,17 @@ A rebuilt page is drawn in place of its old one only for whoever has
 draw, open and read what the old one does; `panelRebuilt.test.ts` compares the
 two element for element. The switch lives a week, so a page goes to everyone, and
 its old files go, within it.
+
+Meetings' pages are rebuilt the same way (SUPA-543). Context's part of each is in
+`features/meetings/host/`: the frame, the way back, the keyboard, consent and where
+a press leads. It takes what today's page takes, and `hosted.test.ts` compares the
+two whole pages. Nothing opens them until their switch exists.
+
+Meetings also draws over every page: that one is recording, and that one was not
+saved. Those come from `plugins/bundledEverywhere.ts`, which Context
+loads as it opens once those are switched on. An app puts there only what may never be late or missing, since a
+recording with nothing on the screen saying so must not happen, and everybody
+waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
 
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every

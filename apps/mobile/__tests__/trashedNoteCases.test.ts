@@ -57,6 +57,7 @@ jest.mock("convex/react", () => {
   };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
 import { TRASHED_TEXT_UNAVAILABLE } from "../features/console/files/fileBrowser/useTrashedNote";

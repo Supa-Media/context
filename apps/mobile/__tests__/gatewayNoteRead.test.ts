@@ -4,11 +4,8 @@ import { noteReadUrl, readNoteAnswer, readNoteThroughGateway } from "../features
 import { refusesOpen } from "../features/console/files/browser/errors";
 
 /**
- * The app opening a note through the gateway (`gatewayNoteRead.ts`, Dev2 2026-11-11): the control plane is asked only
- * when the gateway hands the note back, and a read that could not finish is never a refusal that closes the note.
- *
- * Sabotage, confirmed: treating 503 as `null` fails "a read the gateway could not finish…" (the control plane would
- * run its own engine again); dropping the 409 case fails "a note the gateway hands back…".
+ * The app opening a note through the gateway (`gatewayNoteRead.ts`, Dev2 2026-11-11), the one place it is read
+ * (SUPA-93, 2026-12-31). A read that could not finish is never a refusal that closes the note.
  */
 
 const URL_ = "https://gateway.test/@alice/files/read";
@@ -56,20 +53,30 @@ describe("one open", () => {
     expect(JSON.parse(String(sent[0]!.init.body))).toEqual({ path: NOTE.path });
   });
 
-  test("a note the gateway hands back goes to the control plane", async () => {
-    const note = await readNoteThroughGateway({ url: URL_, token, path: NOTE.path, fetchImpl: fakeFetch([{ status: 409, body: { error: "not_object" } }]) });
-    expect(note).toBeNull();
+  test("each refusal says what it is, and only a missing or forbidden note closes the open", async () => {
+    for (const [status, code, closes] of [[404, "FILE_NOT_FOUND", true], [403, "FORBIDDEN", true], [413, "FILE_TOO_LARGE", true], [409, "STORAGE_UNSAFE", false]] as const) {
+      const caught = await readNoteThroughGateway({ url: URL_, token, path: NOTE.path, fetchImpl: fakeFetch([{ status, body: { error: "x" } }]) }).catch((error: unknown) => error);
+      expect((caught as ConvexError<{ code: string }>).data.code).toBe(code);
+      expect(refusesOpen(caught)).toBe(closes);
+    }
+  });
+
+  test("a grant that cannot be minted fails with the minting's own error, and nothing is sent", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const offline = new TypeError("offline");
+    await expect(readNoteThroughGateway({ url: URL_, token: async () => { throw offline; }, path: NOTE.path, fetchImpl: fakeFetch([], sent) })).rejects.toBe(offline);
+    expect(sent).toEqual([]);
   });
 
   test("a refused grant is re-minted once, never in a loop", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
-    const note = await readNoteThroughGateway({
+    const read = readNoteThroughGateway({
       url: URL_,
       token,
       path: NOTE.path,
       fetchImpl: fakeFetch([{ status: 401, body: {} }, { status: 401, body: {} }], sent),
     });
-    expect(note).toBeNull();
+    await expect(read).rejects.toMatchObject({ data: { code: "STORAGE_UNSAFE" } });
     expect(sent.map((one) => (one.init.headers as Record<string, string>).authorization)).toEqual(["Bearer t1", "Bearer t2"]);
   });
 
@@ -85,7 +92,7 @@ describe("one open", () => {
     expect(refusesOpen(caught)).toBe(false);
   });
 
-  test("no answer at all is a network failure, not a refusal and not the control plane", async () => {
+  test("no answer at all is a network failure, not a refusal", async () => {
     await expect(readNoteThroughGateway({ url: URL_, token, path: NOTE.path, fetchImpl: fakeFetch([]) })).rejects.toBeInstanceOf(TypeError);
   });
 
