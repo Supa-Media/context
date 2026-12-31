@@ -20,6 +20,13 @@ date the gateway, the console and the SDK itself all failed to build without
   `pnpm check` with the other SDK tests, and again on main after each merge,
   because two changes that each pass can break it together.
 
+- **An app's words in the Tex contract leave with it.** Its actions, and how a
+  call becomes one, are in its own package (`actions.cjs`, `contract.cjs`). Tex
+  installs the contract without this repository, so `scripts/app-contracts.mjs`
+  copies them into `texContract/apps/`, and fast guards fail while a copy is out
+  of date. `without-app.mjs` writes the copies again with the app gone.
+  Fails in `scripts/sdkAppContracts.test.mjs`.
+
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused
   (`packages/sdk/installation.js`). The refusal is the safety check, so it
