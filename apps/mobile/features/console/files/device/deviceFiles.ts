@@ -179,9 +179,28 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
   }
 
+  /** Each note opened here and the id it had there, so one moved from anywhere since is found at its new name. */
+  const opened = new Map<string, string>();
+  async function open(path: string): Promise<OpenNote> {
+    try {
+      const note = await read(path);
+      if (note.noteId !== undefined) opened.set(path, note.noteId);
+      return note;
+    } catch (error) {
+      const id = opened.get(path);
+      if (id === undefined || codeOf(error) !== "FILE_NOT_FOUND") throw error;
+      const { node } = await ask<{ node: DeviceNode }>({ op: "read", id });
+      // In the trash it is gone, as far as anybody looking for it is concerned.
+      if (node.path === path || node.path.split("/")[0] === DEVICE_TRASH) throw error;
+      return await read(node.path);
+    }
+  }
+
   /** A save over the version it was typed on, or a new note. Never over anything else. */
   async function write(path: string, text: string, expectedEtag?: string): Promise<string> {
     try {
+      // A new note under a name another one had here is not that one.
+      if (expectedEtag === undefined) opened.delete(path);
       if (expectedEtag === undefined) return etagOf(await create(await folderId(parentPath(path), true), baseName(path), "note", text));
       const at = versionIn(expectedEtag);
       const { version } = await ask<{ version: number }>({ op: "save", ...at, markdown: text });
@@ -283,7 +302,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     readAttached: async (attachment: string, signal?: AbortSignal) => await whole(bytes.read({ attachment }, signal)),
     keepAttached: async (attachment: string, file: ArrayBuffer) => void (await keepFile<unknown>(file, { attachment })),
     listFiles: ({ path }: { path: string }) => list(path),
-    readNote: ({ path }: { path: string }) => read(path),
+    readNote: ({ path }: { path: string }) => open(path),
     readNotesAction: async ({ paths }: { paths: string[] }) => ({
       kind: "notes" as const,
       results: await inTurns(paths, AT_ONCE, async (path) => {
@@ -322,6 +341,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     undoNewFolder: async ({ path }: { path: string }) => void (await trash(path)),
     moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       let node = await relocate(from, to, expectedEtag);
+      // Moved from here, so this app knows, and the name is free for another.
+      opened.delete(from);
       if (followHeading === true && node.kind === "note") {
         const note = await read(to);
         const text = retitled(from, to, note.text);

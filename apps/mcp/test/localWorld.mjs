@@ -1,11 +1,14 @@
 // A Mac that keeps a workspace, behind the real gateway, relay and tools. Fakes: who a token is, the socket, and the Mac's rows.
+import { macHeadKind } from "../../../packages/shared/src/treeFrames.cjs";
 import { fakeMac } from "../../mobile/__tests__/support/fakeMac.ts";
 import { attachContextOpener, onceEach } from "../src/http/contextOpener.js";
 import { handleDeviceWorkspace } from "../src/http/deviceWorkspace.js";
 import { resolveSession } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { ownIdentity } from "../src/http/ownMac.js";
 import { deviceRelay } from "../src/workspaceStore/deviceRelay.js";
+import { TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
 
 export const NAME = "Test Mac";
 export const COPY = "a393b270-2015-41b4-86a8-28d8ced6ca54";
@@ -53,7 +56,7 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
           send(value) {
             this.sent.push(value);
             const asked = JSON.parse(value === "device:pong" ? "null" : value);
-            if (asked !== null && asked.type !== "ready") setTimeout(() => answer(ws, asked), 0);
+            if (asked !== null && asked.t === undefined && asked.type !== "ready") setTimeout(() => answer(ws, asked), 0);
           },
           serializeAttachment(value) { this.data = structuredClone(value); },
           deserializeAttachment() { return structuredClone(this.data); },
@@ -100,6 +103,18 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
     }),
     /** The app on another device asks. */
     app: (command, who = "owner", { grant = {}, workspaceId = home } = {}) => request("/device-workspace/own", who, { grant, body: { workspaceId, command } }),
+    /** The app's live socket, as `live/treeRoute.js` hands it on; null when the object leaves it to the ordinary tree. */
+    async watch(who = "owner", { grant = {}, deadline = config.time + 300_000 } = {}) {
+      const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, grant), "header");
+      const { relay, sockets } = objectNamed(`workspace:${home}`);
+      const reader = { userId: who, scope: "private", groups: [], deadline, ...(ownIdentity(session, home) === null ? {} : { ownMac: true }) };
+      const asked = new Request("https://object/tree", { headers: { [TREE_READER_HEADER]: JSON.stringify(reader) } });
+      if (!relay.live.wants(asked)) return null;
+      relay.live.accept(asked);
+      const ws = sockets.at(-1);
+      relay.live.message(ws, JSON.stringify({ t: "watch", folders: [], head: true }));
+      return Object.assign(ws, { heard: () => ws.sent.splice(0).map((raw) => macHeadKind(JSON.parse(raw).token)) });
+    },
     /** A connected AI app calls a tool. */
     async tool(name, args, who = "owner", { grant = {}, options = {} } = {}) {
       const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, { clientId: "mcp_client", ...grant }), "header");

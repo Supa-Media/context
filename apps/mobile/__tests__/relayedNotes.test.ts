@@ -100,6 +100,16 @@ test("the Mac app's own door wins for the owner; everybody else in the workspace
   for (const role of ["editor", "member"]) expect(doorFor({ ...local, role })).toHaveProperty("asleep");
 });
 
+test("what this Mac's own window changed is told to the others, unwaited for, with no name or words", async () => {
+  mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes: jest.fn(async (_id: string, { op }: { op: string }) => (op === "move" ? { ok: false as const, status: 409 } : { ok: true as const, value: [] })) };
+  // Never answers: the save doesn't wait for it.
+  (globalThis as any).fetch = async (url: unknown, init: unknown) => (sent.push({ url: String(url), init }), await new Promise(() => {}));
+  const door = doorFor({ id: "w-touch", hosting: "local", role: "owner" });
+  for (const command of [{ op: "list" }, { op: "read", id: "n1" }, { ...SAVE }, { op: "move", id: "n1", expected: 1, name: "secret" }, { op: "create", name: "secret", kind: "note" }]) await door("w-touch", command);
+  await act(async () => {});
+  expect(sent.map(({ init }) => JSON.parse(init.body).command)).toEqual([{ op: "touched", kind: "note" }, { op: "touched", kind: "tree" }]);
+});
+
 test("sharing goes past the Mac app's own door, to where who a place is open to is kept", async () => {
   const localNotes = jest.fn(async () => ({ ok: true as const, value: [] }));
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };

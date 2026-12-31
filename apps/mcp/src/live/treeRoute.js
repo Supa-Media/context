@@ -33,6 +33,7 @@
 
 import { TREE_READER_HEADER } from "../workspaceStore/treeSockets.js";
 import { TREE_PROTOCOL, TREE_SOCKET_MAX_MS, TREE_SOCKET_PATH } from "../../../../packages/shared/src/treeFrames.cjs";
+import { ownIdentity } from "../http/ownMac.js";
 import { openReaderSocket } from "./readerSocket.js";
 
 export { TREE_SOCKET_PATH };
@@ -44,6 +45,8 @@ const SOCKET = Object.freeze({
   protocol: TREE_PROTOCOL,
   maxMs: TREE_SOCKET_MAX_MS,
   unavailable: "tree_unavailable",
+  // The owner of a workspace kept on a Mac hears that it changed (`workspaceStore/macLive.js`).
+  who: (session) => (ownIdentity(session, session.workspaceId) === null ? {} : { ownMac: true }),
 });
 
 /** Checked and opened by `readerSocket.js`. A deployment without workspace objects says so; the app reads Convex. */

@@ -43,7 +43,9 @@ function harness(read: (path: string) => Promise<{ path: string }>, lookUp: (pat
   const trashedRef = { current: null as { path: string } | null };
   const lookUpTrashed = jest.fn(lookUp);
   const held: string[] = [];
+  const options: { device?: unknown } = {};
   const deps = {
+    options,
     holdOpen: (path: string) => void held.push(path),
     lookUpTrashed,
     markTrashed: (next: unknown) => void marked.push(next),
@@ -80,6 +82,7 @@ function harness(read: (path: string) => Promise<{ path: string }>, lookUp: (pat
   };
   return {
     editorRef, openRun, renamingRef, notices, follows, marked, trashedRef, lookUpTrashed, held, vanish, settle,
+    options, rerender: () => act(() => root.render(createElement(Probe))),
     unmount: () => act(() => root.unmount()),
   };
 }
@@ -94,6 +97,22 @@ afterEach(() => {
 describe("following the open note", () => {
   test("a move made elsewhere moves the editor to the forwarded name", async () => {
     const h = harness(async () => ({ path: "b/note.md" }));
+    h.vanish(["a/note.md"]);
+    await h.settle();
+    expect(h.follows).toEqual([["a/note.md", "b/note.md"]]);
+    h.unmount();
+  });
+
+  test("on a Mac, words not saved yet stay put when the note was changed as well as moved, and go along when it wasn't", async () => {
+    const h = harness(async () => ({ path: "b/note.md", text: "theirs" }));
+    h.options.device = () => {};
+    h.rerender();
+    Object.assign(h.editorRef.current, { baseline: "old", draft: "mine" });
+    h.vanish(["a/note.md"]);
+    await h.settle();
+    expect(h.follows).toEqual([]);
+    expect(h.notices).toEqual([MOVED_ELSEWHERE]);
+    Object.assign(h.editorRef.current, { baseline: "theirs" });
     h.vanish(["a/note.md"]);
     await h.settle();
     expect(h.follows).toEqual([["a/note.md", "b/note.md"]]);

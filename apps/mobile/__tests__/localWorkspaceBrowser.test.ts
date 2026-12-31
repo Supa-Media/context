@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable @typescript-eslint/no-explicit-any -- the stand-ins for the app's server are loose on purpose */
 /**
- * A workspace hosted on this Mac opens, saves and moves in the ordinary window, and nothing it does reaches the cloud
+ * A workspace hosted on this Mac opens, saves and moves in the ordinary window, and nothing in it reaches the cloud
  * (SUPA-544).
  */
 import { createHash, webcrypto } from "node:crypto";
@@ -36,6 +36,9 @@ import { onThisMac } from "../features/offline/thisMac";
 
 if (globalThis.crypto?.subtle === undefined) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
 
+/** The one thing asked of the cloud: a ticket for the socket that says something changed. It names no note. */
+const asksForSignal = (url: unknown, init: any) => String(url).endsWith("/presence/ticket") && init?.body === JSON.stringify({ socket: "/presence/tree" });
+
 let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
 const run = async (work: () => unknown) => { await act(async () => { void work(); }); await tick(3000); };
@@ -48,7 +51,7 @@ const onMac = async (op: string, rest: object = {}) => (await mac.localNotes("w1
 
 beforeEach(async () => {
   jest.useFakeTimers(); localStorage.clear(); cloud.length = 0;
-  (globalThis as any).fetch = async (url: unknown, init: any) => { cloud.push({ name: `fetch ${String(url)}`, args: init?.body }); return { ok: false, status: 500, json: async () => ({}) }; };
+  (globalThis as any).fetch = async (url: unknown, init: any) => { if (!asksForSignal(url, init)) cloud.push({ name: `fetch ${String(url)}`, args: init?.body }); return { ok: false, status: 500, json: async () => ({}) }; };
   mac = fakeMac();
   await mac.localNotes("w1", { op: "create", kind: "note", name: "plan.md", private: true, markdown: "# Plan\n\nold words" });
   await openWith(mac.localNotes);
