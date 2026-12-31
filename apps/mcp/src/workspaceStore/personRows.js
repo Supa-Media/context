@@ -21,6 +21,7 @@ import {
   checkSharedRow,
   isAccessHome,
 } from "./access.js";
+import { checkChatConnection, chatSessionFor, TEXTS_GROUP_CLIENT_ID } from "./chatConnection.js";
 import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
 import { personFlags } from "./personFlags.js";
 import { personPhones } from "./personPhones.js";
@@ -64,13 +65,14 @@ function checkReach(row) {
   return row && typeof row === "object" && row.chatId !== undefined ? checkChatReachRow(row) : checkReachRow(row);
 }
 /**
- * The clients whose connection nobody may put here: a group chat's session carries checks only the control plane runs
- * (its members), and a 1:1 text's is one this object opens itself (`personTexting.js`). A scheduled turn's (a routine, a
- * check-in, a night) is one run's short grant, kept like any other.
+ * The client whose connection nobody may put here: a 1:1 text's is one this object opens itself (`personTexting.js`). A
+ * scheduled turn's (a routine, a check-in, a night) is one run's short grant, kept like any other, and a group chat's
+ * is one turn's, with what the chat reaches on it (`chatConnection.js`).
  */
-export const NEVER_PUT = new Set([TEXTS_CLIENT_ID, "context_texts_group"]);
+export const NEVER_PUT = new Set([TEXTS_CLIENT_ID]);
 
 function checkConnection(row) {
+  if (row?.clientId === TEXTS_GROUP_CLIENT_ID) return checkChatConnection(row);
   const checked = checkConnectionRow(row);
   if (NEVER_PUT.has(checked.clientId)) throw new AccessRowRefused("a control-plane client's connection stays with the control plane");
   return checked;
@@ -118,9 +120,17 @@ export function personRows(sql) {
     tableOf(tbl);
     if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_CALL) throw new AccessRowRefused(`a put carries at most ${MAX_ROWS_PER_CALL} rows`);
     const checked = rows.map((row) => CHECKS[tbl](row));
+    if (tbl === "connections" && checked.some((row) => row.clientId === TEXTS_GROUP_CLIENT_ID)) sweepChats(Date.now());
     let kept = 0;
     for (const row of checked) if (keep(tbl, row)) kept += 1;
     return { kept };
+  }
+
+  /** A chat's connections past their time go outright: a turn makes one, and nothing copies them here. */
+  function sweepChats(now) {
+    for (const row of live("connections")) {
+      if (row.clientId === TEXTS_GROUP_CLIENT_ID && row.expiresAt <= now) sql.exec(`DELETE FROM access_rows WHERE tbl = 'connections' AND key = ?`, row.grantId);
+    }
   }
 
   function remove(tbl, keys, at) {
@@ -184,9 +194,9 @@ export function personRows(sql) {
     const rows = live(tbl);
     const full = await accessDigest(tbl, rows);
     if (tbl !== "connections") return full;
-    // Text sessions are minted only here, and a scheduled turn's is put here alone. Report the replicated subset
+    // Text sessions are minted only here, and a scheduled turn's or a group chat's is put here alone. Report the replicated subset
     // separately, keeping the original full digest for every switch decision.
-    const copied = rows.filter((row) => !SCHEDULED_CLIENTS.has(row.clientId) && !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
+    const copied = rows.filter((row) => !SCHEDULED_CLIENTS.has(row.clientId) && row.clientId !== TEXTS_GROUP_CLIENT_ID && !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
     return copied.length === rows.length ? full : { ...full, copied: await accessDigest(tbl, copied) };
   }
 
@@ -338,8 +348,8 @@ export function holdsGrantedNames(clientId) {
   return clientId === CONSOLE_CLIENT_ID || !String(clientId).startsWith("context_");
 }
 
-/** A connection as a listing shows it: never a hash or its sign-in, so a list can be handed to a screen. */
-export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, signIn, signInEnds, ...row }) {
+/** A connection as a listing shows it: never a hash, its sign-in or its chat, so a list can be handed to a screen. */
+export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, signIn, signInEnds, chat, ...row }) {
   return row;
 }
 
@@ -354,6 +364,11 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
   if (actorUserId === null) return null;
   const connection = store.connectionByToken(tokenHash);
   if (connection === null || connection.status !== "active" || !(connection.expiresAt > now)) return null;
+  if (connection.clientId === TEXTS_GROUP_CLIENT_ID) {
+    // Texting paused by the person it acts as ends their chats' turns at once, as it ends their own.
+    if (connection.chat === undefined || store.texting?.get()?.paused === true) return null;
+    return chatSessionFor(connection, actorUserId, store.flags?.ids() ?? []);
+  }
   const reach = store.live("reach").filter((row) => row.workspaceId !== undefined);
   const own = reach.find((row) => row.workspaceId === connection.workspaceId && !row.pinned);
   if (own === undefined) return null;

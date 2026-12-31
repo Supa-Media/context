@@ -80,9 +80,34 @@ The object keeps the app's connection without a refresh-token index: that hash
 is of a value nobody was given, so the index could never be asked for, and
 writing it made a new object, for good, on every mint.
 
-The texting grants stay decided by the control plane, never held by an object
-(`NEVER_HELD_CLIENTS` in Convex, `NEVER_PUT` in the gateway): each is minted after
-questions the control plane answers (a linked phone that is not paused).
+A 1:1 text's grant is put by nobody (`NEVER_PUT` in the gateway): the object opens it
+itself, for a phone it holds that is not paused (`personTexting.js`).
+
+## A group chat's connection (2026-12-31)
+
+A Tex group chat's turn reads by what the control plane works out as it mints the
+turn's token: the chat's home, and each workspace it reaches with the people it is
+judged by. The object of the person the turn acts as can keep that connection and
+answer its session whole (`apps/mcp/src/workspaceStore/chatConnection.js`), so a chat
+needs no second list of workspaces. The person's own `reach` is never read for it.
+
+- One row a token, gone after its fifteen minutes. A job's report mints while the
+  turn that asked still runs, and neither changes what the other reads.
+- Who is still a member is asked at every open. Each workspace answers for the row's
+  `people`, or its `readers` where a guest is in the chat, and closes when one left or
+  is below the role they had as it was put.
+- What only the control plane knows (who is in the chat, that it is muted, that
+  somebody in it paused texting) is put again by it as it changes, under the same key:
+  the turn then reads less, or ends. Texting paused by the person the turn acts as
+  also ends it here at once. A guest's invitation by number taken back is not asked
+  again within those minutes.
+- The object holds a row to a chat's shape: read and write at most, one home, no
+  names outside it, never a personal workspace as its owner.
+
+The gateway half ships first; the control plane starts minting these after it is live.
+Attacked in `apps/mcp/test/chatConnection.test.mjs`.
+
+## A scheduled turn's connection
 
 Since 2026-12-31 a scheduled turn's grant (a routine, a check-in, a night) is
 held by its person's object. The control plane still asks whether the run may

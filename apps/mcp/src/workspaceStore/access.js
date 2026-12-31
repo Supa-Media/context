@@ -326,9 +326,9 @@ export const sharedKey = (row) => `${row.fromWorkspaceId}:${row.noteId !== undef
  * One AI client's grant: `{grantId, clientId, clientName, workspaceId, scopes[], tokenHash, refreshHash,
  * previousRefreshHash?, expiresAt, status, lastUsedAt, createdAt?, machine?, at}`. `tokenHash` is null for a grant with no access token yet
  * (it resolves nothing until a refresh); `expiresAt` is 0 when none was recorded. `previousRefreshHash` is the refresh token the last
- * rotation spent: presented again, it revokes the grant. Texting clients (`context_texts`, `context_texts_group`) are
- * never copied here: a 1:1 texting connection is kept only by the object's own `person.texting.open`
- * (`personTexting.js`), which checks the phone itself. `workspaceId` is the workspace the person connected it at, the session's default. Hashes
+ * rotation spent: presented again, it revokes the grant. A 1:1 texting connection (`context_texts`)
+ * is never copied here: it is kept only by the object's own `person.texting.open` (`personTexting.js`), which checks the
+ * phone itself. A group chat's (`context_texts_group`) also carries its chat (`chatConnection.js`). `workspaceId` is the workspace the person connected it at, the session's default. Hashes
  * only, never a token. `clientName` is display text the client asserted and decides nothing. `createdAt` (when the
  * grant was made) and `machine` (the Context desktop app on the person's computer, as the control plane's
  * `isDesktopShellClient` decided when it copied the row; null when not known) are carried as the control plane gave
