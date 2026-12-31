@@ -55,6 +55,28 @@ If that order changes, restart without `after`. Existing IDs and sheets
 are preserved. A denied pass with no progress can be retried after a minute.
 The List rejects incomplete answers and responses over 3 MiB.
 
+**Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
+copied number, but not while Projects is off, and a copy made from the app's
+file menu is no save. Once a `project_ids` pass has numbered everything, it
+looks at the numbers more than one note holds. If the number was given out
+before Projects was last turned off, and exactly one of those notes was there by
+then, that one is the project and keeps the number, and each newer note is a
+copy and gets the next one. Otherwise neither changes and the answer names the
+notes: a number typed by hand into an old note makes the older of the two the
+wrong one, so age alone is not enough. Nor does anything change when a note in
+the trash, a hidden old copy or a note the caller may not see holds the number
+too, since that one may be the project; the answer doesn't name it. Only a note
+the pass numbers is ever changed, one in the projects folders, and only when its
+`id:` line holds the number and nothing else. A copy elsewhere is named, not
+changed. While Projects was never turned off and every project has a number,
+notes outside the projects folders are not looked at, so a copy there goes
+unnamed. Known limit: a project deleted for good and written again by hand while
+Projects was off, beside a copy older than that, looks like the copy. Nothing is
+settled on a save, on opening the List, or by turning Projects on. The rule is
+`packages/projects/repeats.js`; the workspace object keeps when Projects was
+last turned off, and the last number given out by then
+(`workspaceStore/projectsOff.js`).
+
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
 ([folder-lists](../folder-lists.md#a-project-is-anything-with-a-status)): in a
@@ -94,8 +116,8 @@ the counter) from being handed out again. Each workspace has its own counter.
 - The backfill, `manage` action `project_ids` (owner only): every project with
   no id, oldest first by its note's first save, the archive included, numbered
   above every id already written. It writes one `id:` line and nothing else,
-  logs `project_ids_backfill` with its counts (never a path), and names numbers
-  held by more than one project rather than renumbering them. `dry_run: true`
+  logs `project_ids_backfill` with its counts (never a path), and gives a certain copy
+  its own number, naming the rest (see "Two projects with one number"). `dry_run: true`
   only counts. A single-note request with `path` cannot also request a dry
   run or a workspace lifecycle pass. The tool rejects either combination
   before reading or writing a note.

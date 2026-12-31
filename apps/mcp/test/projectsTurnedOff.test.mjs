@@ -243,3 +243,18 @@ test("a tell that failed is tried at the next read, not ten minutes later", asyn
   await tell();
   assert.deepEqual(asked, [["projects"], ["projects"]]);
 });
+
+test("when Projects went off, and the last number by then, stand until it next goes off", { skip }, async () => {
+  const { projectsOff } = await import("../src/workspaceStore/projectsOff.js");
+  const { atomicCounters } = await import("../src/workspaceStore/atomicCounters.js");
+  const { durableSqlite } = await import("./durableSqlite.mjs");
+  const { sql } = durableSqlite();
+  let clock = 1;
+  const kept = projectsOff(sql, { now: () => clock });
+  const said = (isOn) => { clock += 1; kept.switched(isOn); atomicCounters(sql).next("last"); return kept.last(); };
+  assert.equal(said(true), null);
+  assert.deepEqual(said(false), { at: 3, last: 1 });
+  assert.deepEqual(said(false), { at: 3, last: 1 }, "another app's switch");
+  assert.deepEqual(said(true), { at: 3, last: 1 });
+  assert.deepEqual(said(false), { at: 6, last: 4 });
+});

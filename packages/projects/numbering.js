@@ -9,6 +9,7 @@
  */
 import { noteProperties } from "../sdk/properties.js";
 import { setNoteProperty } from "../sdk/setProperty.js";
+import { settleRepeat } from "./repeats.js";
 import { projectFieldsApply, withOwner } from "./rules/newProject.js";
 
 const ID_KEY = "id";
@@ -18,6 +19,12 @@ const CAUSES = 5;
 /** `text` with its id line set to `id`, or null where the front matter cannot take it safely. */
 function withId(text, id) {
   const set = setNoteProperty(text, ID_KEY, id);
+  return "error" in set ? null : set.text;
+}
+
+/** `text` with the id it holds changed to `id`, or null where its id line holds anything else, which would be lost. */
+function withOtherId(text, id) {
+  const set = setNoteProperty(text, ID_KEY, id, { simple: true });
   return "error" in set ? null : set.text;
 }
 
@@ -197,5 +204,60 @@ export function projectNumbering(shape) {
     return { result, at };
   }
 
-  return Object.freeze({ onWrite, afterSave, stamp, fill });
+  /**
+   * Numbers held by more than one note (`repeats`, `[{id, notes}]`): each copy that is certain to be one is given the
+   * next number, above `top`. Only a note in `projects`, the paths this pass numbers, is ever changed. Answers
+   * `renumbered` (`[{path, from, to}]`), `unsettled` (`[{id, notes}]`, left for the owner) and `more`, whether the
+   * call ran out before the end.
+   */
+  async function settle({ repeats, projects, off, top, maxWrites }, host) {
+    const done = { renumbered: [], unsettled: [], more: false };
+    const { budget } = host;
+    let attempts = 0;
+    for (const { id, notes } of repeats) {
+      const n = shape.projectIdNumber(id);
+      const holds = (current) => {
+        const held = current === null || shape.sealed(current.text) ? null : shape.projectIdIn(current.text);
+        return held !== null && shape.projectIdNumber(held) === n ? held : null;
+      };
+      const told = settleRepeat(n, notes, off);
+      const left = [];
+      for (const path of told?.copies ?? []) {
+        if (!projects.has(path)) {
+          left.push(path);
+          continue;
+        }
+        if (attempts++ >= maxWrites || !budget.read()) return { ...done, more: true };
+        try {
+          // Read again just before: the one that keeps the number has to hold it still, or this may be that note, moved.
+          const kept = holds(await host.read(told.keep));
+          const current = kept === null || !budget.read() ? null : await host.read(path);
+          const held = holds(current);
+          if (held === null) {
+            left.push(path);
+            continue;
+          }
+          if (!budget.consume(current.text) || !budget.read()) return { ...done, more: true };
+          const next = await host.next(top);
+          if (next === null || !budget.live()) return { ...done, more: true };
+          const to = shape.formatProjectId(host.label, next);
+          const text = withOtherId(current.text, to);
+          if (text === null) {
+            left.push(path);
+            continue;
+          }
+          await host.replace(path, current.etag, text);
+          done.renumbered.push({ path, from: held, to });
+        } catch (error) {
+          if (limitReached(error)) return { ...done, more: true };
+          left.push(path);
+        }
+      }
+      if (told === null) done.unsettled.push({ id, notes: notes.map(({ path }) => path) });
+      else if (left.length > 0) done.unsettled.push({ id, notes: [told.keep, ...left] });
+    }
+    return done;
+  }
+
+  return Object.freeze({ onWrite, afterSave, stamp, fill, settle });
 }
