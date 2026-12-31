@@ -57,7 +57,7 @@ test("a workspace with notes moves to the Mac on one approval, its cloud copy cl
   expect(await toMac({ serverId: otherMac })).toMatchObject({ ok: false });
 });
 
-test("it comes back only from the Mac that holds it, and its bucket copy is brought up to date", async () => {
+test("it comes back only from the Mac that holds it", async () => {
   const { t, approve, toMac, toCloud, row, opens } = await setup();
   await approve("mac");
   await toMac();
@@ -70,10 +70,6 @@ test("it comes back only from the Mac that holds it, and its bucket copy is brou
   expect(await opens()).toBe(true);
   expect(await toCloud()).toMatchObject(moved);
   expect(await toCloud({ serverId: otherMac })).toMatchObject({ ok: false });
-  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
-  expect(jobs.filter((job) => job.name.includes("repairRecent")).map((job) => job.args[0])).toEqual([
-    expect.objectContaining({ only: "move-example", apply: true }),
-  ]);
   // And it can go again.
   expect(await approve("mac")).toMatchObject(moved);
   expect(await toMac()).toMatchObject(moved);

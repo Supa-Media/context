@@ -1,7 +1,6 @@
-import { TextLink } from "../../../design/components/TextLink";
 import { FlowButton } from "../../../flow/Flow";
 import { RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
-import { HostingFoot } from "./HostingFoot";
+import { HostingFoot, WayOut } from "./HostingFoot";
 import type { HostingConnection } from "../useHostingConnection";
 
 /**
@@ -38,7 +37,7 @@ export function ConnectMacPage({ handle, email, connection, onLeave }: {
       </SettingsGroup>
       <HostingFoot>
         <FlowButton kind="primary" label={waiting ? "Connecting…" : failed ? "Try again" : "Connect this Mac"} disabled={waiting} onPress={() => connection.connect?.()} testID="hosting-connect" />
-        <TextLink label="Not now" onPress={onLeave} />
+        <WayOut label="Not now" onPress={onLeave} />
       </HostingFoot>
     </SettingsPage>
   );

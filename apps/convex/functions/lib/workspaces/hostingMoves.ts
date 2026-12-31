@@ -127,10 +127,6 @@ async function moveOrRefuse(
     await ctx.db.patch(workspaceId, {
       localApproval: undefined, localServerHash: undefined, localSince: undefined, localCloudAt: undefined, localReturnedFrom: serverHash, updatedAt: now,
     });
-    // What the Mac sent went into the workspace object alone while no binding opened: its bucket copy catches up now.
-    await ctx.scheduler.runAfter(60_000, internal.functions.workspaceObjectsRepair.repairRecent, {
-      only: workspace.slug, since: workspace.localSince ?? workspace.createdAt, apply: true,
-    });
   }
   // The workspace's access version is part of every cached grant fingerprint.
   await refreshSnapshot(ctx, workspaceId);

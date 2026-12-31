@@ -59,6 +59,7 @@ export function PhoneNotes({
   onRecord,
   countMeetings = true,
   recording = null,
+  place,
 }: {
   source: HomeSource;
   pins: readonly HomePin[];
@@ -82,6 +83,8 @@ export function PhoneNotes({
   countMeetings?: boolean;
   /** The meeting recording now, which has no note yet: it leads Today. */
   recording?: { title: string; paused: boolean; onOpen: () => void } | null;
+  /** Where the workspace lives, when that is a Mac: "On Dana's MacBook Pro, awake". */
+  place?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -92,7 +95,7 @@ export function PhoneNotes({
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
     const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
-    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now });
+    return buildInbox({ notes: source.notes, pins, recents, home, entries, isMe, now, undated: source.undated });
   }, [source, pins, recents, opened, entries, isMe, now]);
   const named = useMemo(() => (sort === "name" ? byName(list) : null), [sort, list]);
   const paths = useMemo(() => [...list.pinned, ...(named ?? list.groups.flatMap((group) => group.notes))].map((note) => note.path), [list, named]);
@@ -148,6 +151,11 @@ export function PhoneNotes({
   return (
     <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
+      {place === undefined || selecting ? null : (
+        <Text variant="meta" numberOfLines={1} style={styles.place} testID="phone-notes-place">
+          {place}
+        </Text>
+      )}
       {!meetingsRow ? null : (
         <View style={styles.meetings}>
           <View style={styles.history}>
@@ -214,6 +222,7 @@ const makeStyles = (colors: Colors) =>
     root: { flexGrow: 1, backgroundColor: colors.ground },
     meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
     history: { flex: 1, minWidth: 0 },
+    place: { paddingHorizontal: space.x4, color: colors.muted },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

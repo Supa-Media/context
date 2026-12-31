@@ -486,6 +486,7 @@ test/noteQuery.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
+test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs

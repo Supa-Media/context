@@ -12,7 +12,7 @@
  */
 import { workspaceStub } from "../workspaceStore/api.js";
 import { hostingMoveRequest } from "../workspaceStore/hostingMove.js";
-import { lookIn, openBucket, readFile, sameBucket, sweep, takeFile } from "./movingFiles.js";
+import { backUp, lookIn, openBucket, readFile, sameBucket, sweep, takeFile } from "./movingFiles.js";
 import { json } from "./responses.js";
 
 /** A step carries notes: a batch of a megabyte or so, or one note that is bigger. */
@@ -105,7 +105,15 @@ export async function handleHostingMove(env, session, controlPlane, workspaces, 
     const bucket = await openBucket(env, session, controlPlane, workspace, body.serverId);
     return bucket === null ? refused("NO_STORAGE", NO_STORAGE) : say(await takeFile(bucket, step, server, body));
   }
-  if (action === "apply") return say(await step({ action, server, ops: body.ops }));
+  if (action === "apply") {
+    const { written = [], ...applied } = await step({ action, server, ops: body.ops });
+    // The bucket's copy of what the object just took. Nobody reads it, so a bucket that fails never fails the move.
+    if (written.length > 0) {
+      const kept = await openBucket(env, session, controlPlane, workspace, body.serverId).then((bucket) => backUp(bucket, step, written)).catch(() => false);
+      if (!kept) console.warn(JSON.stringify({ event: "hosting_backup_missed", workspaceId: workspace, notes: written.length }));
+    }
+    return say(applied);
+  }
   if ((action !== "commit" && action !== "return") || typeof body.approval !== "string" || !HEX64.test(body.approval) || !DIGEST.test(body.digest ?? "")) return refused("BAD_CALL");
   const { approval, serverId, digest } = body;
   if (action === "commit") {

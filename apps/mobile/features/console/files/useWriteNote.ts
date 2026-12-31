@@ -15,6 +15,7 @@ import { useCallback, useRef } from "react";
 import { ConvexError } from "convex/values";
 import { useAction, useConvex } from "convex/react";
 import { NOT_ON_THIS_MAC } from "./device/deviceWords";
+import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { sameAccountCheck } from "../../offline/account";
@@ -38,14 +39,14 @@ export function gatewayFirstWriter(deps: {
   return (async (args: Parameters<WriteNoteAction>[0]) => {
     // Asked for this save's own workspace, so two saves at once can never be addressed by each other's slug.
     /*
-      The gateway saves Markdown only (`noteWriteRoute.js` hands anything else back as `not_object`), so a sheet or
-      any other file goes straight to the control plane: asking first only added a round trip to every save of one.
+      The gateway saves Markdown and sheets (`noteWriteRoute.js` hands anything else back as `not_object`), so any
+      other file goes straight to the control plane: asking first only added a round trip to every save of one.
     */
-    const askGateway = args.path.toLowerCase().endsWith(".md") && (typeof globalThis.fetch === "function" || deps.fetchImpl !== undefined);
+    const askGateway = (args.path.toLowerCase().endsWith(".md") || isSheetPath(args.path)) && (typeof globalThis.fetch === "function" || deps.fetchImpl !== undefined);
     const route = askGateway ? await deps.route(args.workspaceId) : null;
     // Notes hosted on a Mac are saved there, by the browser that opened them. Their words are never sent here instead.
     if (route?.local === true) throw new ConvexError({ code: "NOT_AVAILABLE", message: NOT_ON_THIS_MAC });
-    const url = route !== null ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
+    const url = route != null ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
     if (url !== null) {
       const written = await writeNoteThroughGateway({
         url,

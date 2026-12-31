@@ -23,6 +23,8 @@ export interface HomeSource {
    */
   topFolders?: ReadonlySet<string>;
   /** The top level's Sort setting (`listingOrder.ts`). */
+  /** Its notes carry no time of their own, as on a Mac: they are listed by name instead of by day. */
+  undated?: boolean;
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }
 
@@ -43,12 +45,16 @@ const EMPTY: HomeSource = { notes: [], folders: [], shared: new Set() };
  * Where there is no copy on the device yet (a first launch, a visitor on the
  * homepage), the folders the console has already listed stand in: counts are
  * then what has been listed, which is what the tree itself would say. With
- * `null` for a workspace nobody is asking, and it is empty.
+ * `null` for a workspace nobody is asking, and it is empty. `undefined` is a
+ * workspace asked for that this device keeps no cloud copy of, as one hosted
+ * on a Mac: the listings answer for it.
  */
 export function useHomeSource(
   workspaceId: string | null | undefined,
   role: string | undefined,
   listings: Readonly<Record<string, FolderListing | undefined>>,
+  /** Every note's path, where the workspace keeps no copy on this device to read them from (one on a Mac). */
+  everyPath?: readonly string[],
 ): HomeSource {
   const tier = visibilityTierForRole(role);
   const [mirrored, setMirrored] = useState<HomeSource | null>(null);
@@ -141,8 +147,15 @@ export function useHomeSource(
         }
       }
     }
-    return notes.length === 0 && folders.size === 0 ? EMPTY : { notes, folders: [...folders], shared };
-  }, [asked, listings]);
+    if (everyPath !== undefined) {
+      const held = new Set(notes.map((note) => note.path));
+      for (const path of everyPath) {
+        if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [] });
+      }
+    }
+    if (notes.length === 0 && folders.size === 0) return EMPTY;
+    return { notes, folders: [...folders], shared, ...(everyPath === undefined ? {} : { undated: true }) };
+  }, [asked, listings, everyPath]);
 
   /*
     The device's copy has no jobs or order on its folders, so they always come

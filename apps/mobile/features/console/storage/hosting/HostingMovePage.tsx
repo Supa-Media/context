@@ -1,13 +1,12 @@
 import { StyleSheet, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
-import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii } from "../../../design/tokens/radii";
 import { FlowButton } from "../../../flow/Flow";
 import { RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
 import type { HostingMove, HostingMovePlan, HostingMoveState } from "../hostingMove";
-import { HostingFoot } from "./HostingFoot";
-import { changes, failedItems, moveLabel, movePercent, moveSteps, PLACE, planSize, whatMoves } from "./hostingWords";
+import { HostingFoot, WayOut } from "./HostingFoot";
+import { changes, failedItems, moveLabel, movePercent, moveSteps, PLACE, planSize, stoppedSteps, whatMoves } from "./hostingWords";
 
 type Moving = Extract<HostingMoveState, { kind: "moving" }>;
 type Failed = Extract<HostingMoveState, { kind: "failed" }>;
@@ -42,13 +41,13 @@ function Review({ handle, plan, move }: { handle: string; plan: HostingMovePlan;
       <SettingsGroup title="What moves" testID="hosting-review">
         <SettingsRow icon="note" title={plan.notes + plan.files === 0 ? "Nothing in it yet" : whatMoves(plan)} value={planSize(plan)} wrap />
       </SettingsGroup>
+      {blocked ? <RowProblem testID="hosting-blocked">{plan.blocked}</RowProblem> : null}
       <SettingsGroup title="What changes">
         {changes(plan).map((row) => <SettingsRow key={row.title} {...row} wrap />)}
       </SettingsGroup>
-      {blocked ? <RowProblem testID="hosting-blocked">{plan.blocked}</RowProblem> : null}
       <HostingFoot>
         {blocked ? null : <FlowButton kind="primary" label={moveLabel(plan)} onPress={move.start} testID="hosting-move-start" />}
-        <TextLink label={blocked ? "Back" : "Not now"} onPress={move.close} />
+        <WayOut label={blocked ? "Back" : "Not now"} onPress={move.close} />
       </HostingFoot>
     </SettingsPage>
   );
@@ -69,7 +68,7 @@ function Progress({ handle, state, move, onKeepWriting }: { handle: string; stat
       <RowNote>{`${handle} stays ${state.to === "mac" ? "in the cloud" : "on this Mac"} until every note is checked.`}</RowNote>
       <HostingFoot>
         {onKeepWriting === undefined ? null : <FlowButton kind="primary" label="Keep writing" onPress={onKeepWriting} testID="hosting-keep-writing" />}
-        {switching ? null : <TextLink label="Cancel move" onPress={move.cancel} />}
+        {switching ? null : <WayOut label={state.stopping ? "Stopping…" : "Cancel move"} disabled={state.stopping === true} onPress={move.cancel} testID="hosting-move-cancel" />}
       </HostingFoot>
     </SettingsPage>
   );
@@ -81,7 +80,11 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
   return (
     <SettingsPage title="The move stopped" back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What happened" testID="hosting-stopped">
-        <SettingsRow title={`Move to ${PLACE[state.to]}`} tone="blocked" value={state.message} wrap />
+        {state.at === undefined ? (
+          <SettingsRow title={`Move to ${PLACE[state.to]}`} tone="blocked" value={state.message} wrap />
+        ) : (
+          stoppedSteps(state.to, state.at, state.message).map(({ key, ...step }) => <SettingsRow key={key} {...step} wrap testID={`hosting-stopped-${key}`} />)
+        )}
       </SettingsGroup>
       {shown.length === 0 ? null : (
         <SettingsGroup title="Didn’t copy" aside={more === 0 ? undefined : `and ${more} more`} testID="hosting-stopped-items">
@@ -91,7 +94,7 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
       {state.unsure ? null : <RowNote>{`${handle} is still ${stays} and works as before.`}</RowNote>}
       <HostingFoot>
         <FlowButton kind="primary" label="Try again" onPress={move.retry} testID="hosting-move-retry" />
-        <TextLink label={state.unsure ? "Later" : `Keep it ${stays}`} onPress={move.close} />
+        <WayOut label={state.unsure ? "Later" : `Keep it ${stays}`} onPress={move.close} />
       </HostingFoot>
     </SettingsPage>
   );
@@ -100,5 +103,5 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     track: { height: 6, borderRadius: radii.pill, backgroundColor: colors.line, overflow: "hidden" },
-    fill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.accent },
+    fill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.switchOn },
   });

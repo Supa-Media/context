@@ -5,6 +5,7 @@ import { useMeetingsSnapshot } from "../../../meetings/useMeetings";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
+import { placeLine } from "../../storage/macHost";
 import { contextFootLine, footNeedsSaying } from "../../files/contextFoot";
 import { preloadFronts } from "../../files/folderPage/pageCache";
 import { parentPath } from "../../files/paths";
@@ -92,7 +93,7 @@ export function PhoneTopPage({
         opened={places.opened}
         entries={data.activity?.entries ?? NO_ENTRIES}
         isMe={isMe}
-        ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || landing !== null)}
+        ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || (landing !== null && (files.onAMac !== true || files.notePathsIndexed === true)))}
         opening={holding ? files.selectedPath : null}
         onOpen={files.select}
         onShownNotes={files.prefetchShown}
@@ -103,6 +104,7 @@ export function PhoneTopPage({
         // A shared workspace's own are some of them: that page lists the person's own as well.
         countMeetings={current?.kind !== "shared"}
         recording={recording}
+        place={current?.hosting === "local" ? placeLine(current, files.onThisMac === true, data.macHost) : undefined}
       />
     );
   }

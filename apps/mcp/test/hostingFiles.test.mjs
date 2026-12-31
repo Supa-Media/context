@@ -240,3 +240,19 @@ test("the digest covers files as it covers notes", () => {
   for (const change of [{ id: NEW(2) }, { path: "b.png" }, { kind: "attachment" }, { etag: etag("2") }, { team: false }]) assert.notEqual(digestOf([item]), digestOf([{ ...item, ...change }]));
   assert.equal(APPROVAL.length, 64);
 });
+
+for (const sealed of [false, true]) {
+  test(`what the Mac brings back is in the bucket's copy too${sealed ? ", sealed" : ""}, and a bucket that fails stops nothing`, async () => {
+    const m = await withFiles({ sealed });
+    const items = await toMac(m);
+    const note = items.find((item) => item.path === "projects/a.md");
+    const copy = async (id) => { const kept = await (await m.cloudStore()).get(`notes/${id}.md`); return kept && Buffer.from(await kept.arrayBuffer()).toString(); };
+    const ops = [{ op: "text", id: note.id, expected: note.etag, text: "# Written on the Mac\n" }, { op: "create", id: NEW(7), path: "projects/made.md", text: "made\n" }];
+    const answer = await m.apply(ops);
+    assert.deepEqual(answer, { status: 200, ok: true, results: [{ ok: true }, { ok: true }] });
+    assert.equal(await copy(note.id), "# Written on the Mac\n");
+    assert.equal(await copy(NEW(7)), "made\n");
+    m.plane.noStorage = true;
+    assert.deepEqual((await m.apply([{ op: "create", id: NEW(8), path: "projects/later.md", text: "x" }])).results, [{ ok: true }]);
+  });
+}

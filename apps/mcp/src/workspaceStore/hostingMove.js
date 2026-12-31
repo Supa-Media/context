@@ -368,7 +368,7 @@ async function apply(store, actor, workspaceId, { server, ops }) {
     }
   });
   await store.mirrorSoon?.();
-  return { ok: true, results };
+  return { ok: true, results, written: [...new Set(writes)].map((key) => NOTE_KEY.exec(key)[0].slice("notes/".length, -".md".length)) };
 }
 
 /** A note's id as the cloud keeps it (`context_engine::moves::cloud_id`): one made on a Mac is a random v4. */

@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { usePageFocus } from "./usePageFocus";
 import { settingsSectionLabel } from "../../settings/sections";
 import { SettingsPage } from "../../settings/rows/SettingsRow";
 import { selectedContext, type ConsoleData } from "../../types";
@@ -44,8 +46,23 @@ export function HostingSection(props: Props) {
  * The page, or the step of a move that is over it. Connecting this Mac is a step only when the Mac isn't connected,
  * and the move carries on by itself the moment it is.
  */
-export function HostingView({ data, owner, mac, move, connection, onClose, children }: Props & HostingAnswers) {
+export function HostingView(props: Props & HostingAnswers) {
   const [connecting, setConnecting] = useState<"move" | "reach" | null>(null);
+  const page = moveHasPage(props.move.state) ? props.move.state.kind : connecting !== null && props.connection !== null ? "connect" : null;
+  const { ref, opening } = usePageFocus(page);
+  return (
+    <View ref={ref}>
+      <HostingStep {...props} connecting={connecting} setConnecting={setConnecting} opening={opening} />
+    </View>
+  );
+}
+
+function HostingStep({ data, owner, mac, move, connection, onClose, children, connecting, setConnecting, opening }: Props & HostingAnswers & {
+  connecting: "move" | "reach" | null;
+  setConnecting: (what: "move" | "reach" | null) => void;
+  /** Remembers the button a page is opened from. */
+  opening: () => void;
+}) {
   const current = selectedContext(data);
   const ready = connection === null;
   const { plan } = move;
@@ -53,7 +70,7 @@ export function HostingView({ data, owner, mac, move, connection, onClose, child
     if (connecting === null || !ready) return;
     setConnecting(null);
     if (connecting === "move") plan?.("mac");
-  }, [connecting, ready, plan]);
+  }, [connecting, ready, plan, setConnecting]);
   if (current === null) return null;
   const handle = `@${current.slug}`;
 
@@ -64,6 +81,7 @@ export function HostingView({ data, owner, mac, move, connection, onClose, child
   }
 
   const choose = (to: HostingPlace) => {
+    opening();
     if (to === "mac" && !ready) setConnecting("move");
     else plan?.(to);
   };
@@ -83,7 +101,10 @@ export function HostingView({ data, owner, mac, move, connection, onClose, child
         hosting={data.macHosting}
         now={Date.now()}
         onMove={choose}
-        onConnect={() => setConnecting("reach")}
+        onConnect={() => {
+          opening();
+          setConnecting("reach");
+        }}
       />
       {children}
     </SettingsPage>

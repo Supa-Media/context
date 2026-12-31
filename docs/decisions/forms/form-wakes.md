@@ -51,8 +51,9 @@ holding only the gateway's secret can point a bot at nothing else. `apps/mcp/tes
 form case in `apps/convex/__tests__/botHooks.test.ts` fail on each (sabotaged: the added-only rule).
 
 **Where it sees a save.** A sheet's bytes live in the files bucket, not in the workspace object, so the object's own
-save path never sees one: the gateway hands over each sheet a tool call saves. A save made by the control plane
-(the app's sheet editor, a collect link, the console's form submit) does not pass through the gateway, so the file
+save path never sees one: the gateway hands over each sheet a tool call saves, and since 2026-12-31 each one the
+app's sheet editor saves (`apps/mcp/src/live/sheetWrite.js`). A save made by the control plane (a collect link, the
+console's form submit, an app's sheet save the gateway handed back) does not pass through the gateway, so the file
 operation hands it over itself (`functions/lib/formWakeHandOver.ts`, 2026-12-07): the `form`, `sheetAppend` and
 `write` operations keep each sheet they save in memory for the length of the operation and call `ws.form.saved`
 through the object's door once the write has landed, `own: false`. The text is never a scheduled job's argument, so

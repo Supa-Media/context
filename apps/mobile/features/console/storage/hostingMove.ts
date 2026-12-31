@@ -24,10 +24,10 @@ export type HostingMoveState =
   | { kind: "planning"; to: HostingPlace }
   | { kind: "review"; plan: HostingMovePlan }
   /** `copying` and `checking` count notes and files; nobody's notes are anywhere new until `switching` ends. */
-  | { kind: "moving"; to: HostingPlace; step: "copying" | "checking" | "switching"; done: number; total: number; /** Somewhere to put it is still being made, which takes minutes. */ preparing?: true }
+  | { kind: "moving"; to: HostingPlace; step: "copying" | "checking" | "switching"; done: number; total: number; /** Somewhere to put it is still being made, which takes minutes. */ preparing?: true; /** Asked to stop, and waiting for the step under way to end. */ stopping?: true }
   | { kind: "done"; to: HostingPlace }
   /** Nothing changed: the workspace is where it was. `items` names what did not copy, when that is why. */
-  | { kind: "failed"; to: HostingPlace; message: string; items?: readonly string[]; /** Nobody has said yet whether it switched, so nobody may say where it is. */ unsure?: true };
+  | { kind: "failed"; to: HostingPlace; message: string; items?: readonly string[]; /** The step it stopped at, once it had begun. */ at?: { step: "copying" | "checking" | "switching"; done: number; total: number }; /** Nobody has said yet whether it switched, so nobody may say where it is. */ unsure?: true };
 
 export interface HostingMove {
   state: HostingMoveState;

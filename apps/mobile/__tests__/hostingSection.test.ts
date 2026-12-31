@@ -170,3 +170,28 @@ test("a stopped move says it changed nothing, names what didn't copy, and tries 
   press("hosting-move-retry");
   expect(calls.retry).toHaveBeenCalledTimes(1);
 });
+
+test("the keyboard goes to the page that opens, and back to the button that opened it", () => {
+  show({ connection: "connect" });
+  const opener = () => container.querySelector<HTMLElement>('[data-testid="hosting-move-here"]')!;
+  opener().focus();
+  press("hosting-move-here");
+  expect(document.activeElement?.textContent).toBe("Connect this Mac");
+  pressWords("Not now");
+  expect(document.activeElement).toBe(opener());
+});
+
+test("a move says it is getting ready, and that it heard Cancel", () => {
+  expect(show({ state: { kind: "moving", to: "mac", step: "copying", done: 0, total: 0 } })).toContain("Getting ready");
+  expect(container.textContent).not.toContain("0 of 0");
+  expect(show({ state: { kind: "moving", to: "mac", step: "copying", done: 3, total: 9, stopping: true } })).toContain("Stopping…");
+  pressWords("Stopping…");
+  expect(calls.cancel).not.toHaveBeenCalled();
+});
+
+test("a move that stopped says at which step", () => {
+  const words = show({ state: { kind: "failed", to: "mac", message: "A note changed.", at: { step: "checking", done: 1, total: 9 } } });
+  expect(words).toContain("Everything copied");
+  expect(words).toContain("A note changed.");
+  expect(words).toContain("Not started");
+});

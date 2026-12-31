@@ -68,6 +68,10 @@ export function macHostOf(files: Pick<FileBrowser, "onAMac" | "onThisMac" | "mac
   return { state: files.macReach === "awake" ? "awake" : "checking" };
 }
 
+/** Whether the Mac that holds these notes can't be read now, so nothing on its way is still loading. */
+export const macOutOfReach = (files: Pick<FileBrowser, "macAsleep" | "macReach">): boolean =>
+  files.macAsleep !== undefined || files.macReach === "unreachable";
+
 /**
  * Whether this window has none of a local workspace's notes to draw, so its page says where they are: nothing here
  * can read them, their Mac is asleep, or the way to it failed before anything was read. What the control plane keeps
@@ -90,7 +94,7 @@ export function awayWords({ owner, host, macApp, now }: {
   if (host?.state === "asleep") {
     const seen = host.lastSeenAt === undefined ? "" : `${lastOnline(host.lastSeenAt, now)}. `;
     return owner
-      ? { headline: "Your Mac is asleep", detail: `${seen}Your notes are safe on it. Wake it to open them.` }
+      ? { headline: host.name === undefined ? "Your Mac is asleep" : `${host.name} is asleep`, detail: `${seen}Your notes are safe on it. Wake it to open them.` }
       : { headline: "Its Mac is asleep", detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
   }
   if (host?.state === "unreachable") {

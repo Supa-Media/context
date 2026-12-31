@@ -79,12 +79,13 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
   };
 
   const failed = async (reply: MoveWorkspaceReply & { ok: false }, to: HostingPlace) => {
+    const at = state.kind === "moving" ? { at: { step: state.step, done: state.done, total: state.total } } : {};
     const items = reply.items?.length ? { items: reply.items } : {};
     const unanswered = (await pending()) === to;
     const message = unanswered
       ? `Context Cloud has not said whether the switch went through. Nothing is lost, and ${doors.name} can't be changed until it does. Try again when you are online.`
       : words(reply);
-    say({ kind: "failed", to, message, ...items, ...(unanswered ? { unsure: true as const } : {}) });
+    say({ kind: "failed", to, message, ...at, ...items, ...(unanswered ? { unsure: true as const } : {}) });
   };
 
   /** Stops between two steps. A switch that already went through is not undone by a late cancel. */
@@ -111,7 +112,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
         if (at.step === "done") return say({ kind: "done", to });
         if (stopping) return await stop(to);
         if (at.step !== "copying" && at.step !== "checking" && at.step !== "switching") return await failed({ ok: false, status: 503 }, to);
-        say({ kind: "moving", to, step: at.step, done: count(at.done), total: count(at.total), ...(at.preparing === true ? { preparing: true as const } : {}) });
+        say({ kind: "moving", to, step: at.step, done: count(at.done), total: count(at.total), ...(at.preparing === true ? { preparing: true as const } : {}), ...(stopping ? { stopping: true as const } : {}) });
         if (at.step !== "switching") continue;
         approvals += 1;
         if (approvals > 3) return await failed({ ok: false, status: 409 }, to);
@@ -157,7 +158,10 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
       if (state.kind === "review" && state.plan.blocked === undefined) void run(state.plan.to);
     },
     cancel: () => {
-      if (running) stopping = true;
+      if (running) {
+        stopping = true;
+        if (state.kind === "moving") say({ ...state, stopping: true });
+      }
       else if (state.kind === "failed" && begun) void stop(state.to);
       else say(IDLE);
     },

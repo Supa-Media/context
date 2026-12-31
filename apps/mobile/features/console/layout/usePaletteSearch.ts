@@ -159,7 +159,7 @@ export function usePaletteSearch({
     device's copy, read only while search is open on a phone.
   */
   const places = useHomeSource(
-    phone && paletteOpen && insideContext ? cloudIdOf(current) : null,
+    phone && paletteOpen && insideContext ? cloudIdOf(current) ?? undefined : null,
     current?.role,
     listings,
   );

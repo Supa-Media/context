@@ -161,3 +161,20 @@ export async function takeFile(bucket, step, server, body) {
   if (size > PIECE) await sweep(bucket, hash);
   return { ok: true, have: size, etag: put.etag };
 }
+
+/**
+ * The bucket's backup copy of the notes the Mac just brought up to date in the object, from the object's own bytes.
+ * While a Mac holds a workspace no binding opens, so the ordinary copy written behind a save has nowhere to go.
+ */
+export async function backUp(bucket, step, ids) {
+  if (bucket === null) return false;
+  let left = ids;
+  while (left.length > 0) {
+    const { ok, notes = [] } = await step({ action: "read", ids: left });
+    if (ok !== true || notes.length === 0) return false;
+    await Promise.all(notes.filter(({ text }) => typeof text === "string").map(({ id, text }) =>
+      bucket.files.put(`notes/${id}.md`, text, { contentType: "text/markdown; charset=utf-8" })));
+    left = left.slice(notes.length);
+  }
+  return true;
+}

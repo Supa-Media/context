@@ -136,7 +136,7 @@ function hostedAt(host: string | undefined, data: ConsoleData): ConsoleData {
     ],
     storage: local ? null : data.storage,
     ...(host === "awake" || host === "asleep" ? { macHost: { state: host, name: "Dana’s MacBook Pro", lastSeenAt: Date.now() - 3_600_000, retry: () => {} } } : {}),
-    files: { ...data.files, onThisMac: host === "here", ...(drawn ? {} : { selectedPath: null, listings: {}, canEdit: false }) },
+    files: { ...data.files, onAMac: local && host !== "away", onThisMac: host === "here", ...(host === "awake" ? { macReach: "awake" as const } : {}), ...(host === "asleep" ? { macAsleep: { mac: "Dana’s MacBook Pro", seen: true } } : {}), ...(drawn ? {} : { selectedPath: null, listings: {}, canEdit: false }) },
   };
 }
 

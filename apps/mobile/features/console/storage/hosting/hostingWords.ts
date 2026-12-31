@@ -51,10 +51,10 @@ export interface MoveStep { key: "copying" | "checking" | "switching"; title: st
 export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>): MoveStep[] {
   const order = ["copying", "checking", "switching"] as const;
   const at = order.indexOf(state.step);
-  const count = `${formatCount(state.done)} of ${formatCount(state.total)}`;
+  const count = state.total === 0 ? "Getting ready" : `${formatCount(state.done)} of ${formatCount(state.total)}`;
   const words = {
     copying: { title: `Copy to ${PLACE[state.to]}`, now: state.preparing ? "Getting storage ready in Context Cloud. This takes about 5 minutes." : count, done: "Everything copied", later: "" },
-    checking: { title: "Check everything", now: `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
+    checking: { title: "Check everything", now: state.total === 0 ? count : `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
     switching: { title: "Switch over", now: "Switching now", done: "Done", later: "Starts when everything matches" },
   };
   return order.map((key, index) => {
@@ -62,6 +62,13 @@ export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>):
     if (index < at) return { key, title, tone: "ok", value: done };
     return index === at ? { key, title, tone: "track", value: now } : { key, title, tone: "quiet", value: later };
   });
+}
+
+/** The same three steps where one of them stopped it: what was done, why it stopped, and what never began. */
+export function stoppedSteps(to: HostingPlace, at: { step: MoveStep["key"]; done: number; total: number }, message: string): MoveStep[] {
+  const steps = moveSteps({ kind: "moving", to, ...at });
+  const stopped = steps.findIndex(({ key }) => key === at.step);
+  return steps.map((step, index) => (index < stopped ? step : index === stopped ? { ...step, tone: "blocked", value: message } : { ...step, value: "Not started" }));
 }
 
 /** How far along the whole move is, copy and check each half of it. */
