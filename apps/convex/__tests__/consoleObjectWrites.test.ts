@@ -11,7 +11,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { keyAtPath } from "./files/keyedNotes.helpers";
 import { asUser } from "./fixtures.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
@@ -57,6 +57,17 @@ test("turning an app off or on is told to the workspace's object, which can't re
   vi.stubGlobal("fetch", reach);
   await turn(true);
   expect(isOff()).toBe(0);
+});
+
+test("the count of Areas' use is asked of the object, and an object that can't say is no zero", { timeout: 60_000 }, async () => {
+  const f = await objectHomeWorkspace();
+  const ask = () => f.t.action(internal.functions.files.runFileOperation, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "areaUse" } });
+  const held = f.stores.get(`workspace:${f.workspaceId}`)!;
+  held.rows.setHome("object");
+  Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
+  expect(await ask()).toMatchObject({ kind: "areaUse", use: { areas: 0, owned: 0, measured: 0, routines: 0, due: 0, unread: 0 } });
+  held.rows.setHome("dual");
+  expect(await ask()).toEqual({ kind: "areaUse", use: null });
 });
 
 describe("the app's note writes in a workspace read from its object", { timeout: 60_000 }, () => {

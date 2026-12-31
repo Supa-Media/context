@@ -263,7 +263,7 @@ export async function executeOperation(
           failureDetail: pass.failureDetail ?? null,
         };
       }
-      case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesSmallData": case "readTrashed": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
+      case "pruneIndex": case "areaUse": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesSmallData": case "readTrashed": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
         return IDLE_PROJECTION;
       case "maintainIndex": {
         // Scope-blind on purpose: an index describes the bucket, and building
