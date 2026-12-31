@@ -132,9 +132,7 @@ date the gateway, the console and the SDK itself all failed to build without
   gives each a line of its own (2026-12-31).
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved
   whole into `packages/projects/screens`, so no console file is on the shrinking
-  list. That says where the code is, and not that the old pages are gone: they
-  are in `screens/old`, and `appBoundary.test.ts` holds a list of them that only
-  shrinks. The rules old and new pages share are in `screens/logic`.
+  list. The rules its pages share are in `screens/logic`.
 - **An app's screens are tested in its package**, `packages/projects/tests`, by
   the phone and web app's jest, which has the renderer. Tests that open Projects
   inside the console's real pages are in `apps/mobile/__tests__/apps/projects/`

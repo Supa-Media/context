@@ -124,7 +124,7 @@ export function FolderRow({
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
   title?: string;
   /**
-   * Words drawn right after the name on the same line, such as a project's open lifecycle step (`RowStep`); the name
+   * Words drawn right after the name on the same line, such as a project's open lifecycle step; the name
    * gives up its room first and the words keep theirs.
    */
   titleAfter?: ReactNode;

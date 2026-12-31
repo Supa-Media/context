@@ -9,7 +9,6 @@ const projects = () => require("@context/projects/screens") as typeof import("@c
 export const folderScreens = {
   get Checks() { return projects().Checks; },
   get items() { return projects().projectsItems; },
-  get rebuilt() { return projects().projectsRebuilt; },
   get views() { return projects().projectsViews; },
 };
 

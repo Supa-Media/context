@@ -3,11 +3,10 @@
  */
 
 /**
- * The rebuilt Leads and Areas draw what the old ones do, element for element, step by step. It goes when the old ones
- * go (SUPA-542).
+ * Leads and Areas, step by step: the places and projects shown, in which order, and what a press opens.
  *
- * Sabotage: change a word, a size, a tone, a hint, a face, the order of a column or what a press opens in
- * `PlacesPage.tsx`, `PlaceHead.tsx`, `WorkTable.tsx`, `WorkParts.tsx` or `WorkCard.tsx` and a case fails.
+ * Sabotage: change a sort, what is put away, a place's words or what a press opens in `PlacesPage.tsx`,
+ * `PlaceHead.tsx`, `WorkTable.tsx`, `WorkParts.tsx` or `WorkCard.tsx` and a case fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
@@ -16,7 +15,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import type { ChartPosition, Face, FolderItem, LeadChart, PeopleCapability, ReadWork } from "@context/sdk/folder";
 import { act, createElement, Fragment, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { projectsRebuilt, projectsViews } from "../screens";
+import { projectsViews } from "../screens";
 import type { FocusView } from "../screens/logic/useProjectFocus";
 import { useProjectFocus } from "../screens/logic/useProjectFocus";
 import { forgetProjectViews } from "../screens/logic/viewPreferences";
@@ -76,7 +75,7 @@ const readWork = async (bot: string) => ({
   items: [{ task: bot === "menu-bot" ? "projects/menu" : "projects/oven", state: "working", lastProgressAt: bot === "menu-bot" ? NOW - minute : NOW - 20 * minute, endedAt: null }],
 });
 
-type Pages = Pick<typeof projectsViews, "Places" | "PlacesHead">;
+const { Places, PlacesHead } = projectsViews;
 interface Setting {
   readonly compact: boolean;
   readonly view: FocusView;
@@ -84,14 +83,13 @@ interface Setting {
   readonly lent?: boolean;
 }
 
-/** Everything one version draws and asks for while `steps` are pressed one after another. */
-async function walked({ Places, PlacesHead }: Pages, { compact, view, items = ITEMS, lent = true }: Setting, steps: readonly string[]) {
+/** What is drawn, in which order the projects stand, and what is asked for while `steps` are pressed one after another. */
+async function walked({ compact, view, items = ITEMS, lent = true }: Setting, steps: readonly string[]) {
   const asked: string[] = [];
-  const read: string[] = [];
   const isDone = (status: string) => status === "done";
   const held = new Set<string>();
   const onMove = () => void asked.push("moved");
-  const work = (async (bot: string) => (read.push(bot), readWork(bot))) as unknown as ReadWork;
+  const work = (async (bot: string) => readWork(bot)) as unknown as ReadWork;
   function Page() {
     const [openPath, setOpenPath] = useState<string | null>(null);
     const focus = useProjectFocus({ view, items, held, chart: CHART, areaTitled: undefined, isDone, workspaceId: "ws_test", folder: "projects", onMove, ...(lent ? { people } : {}) });
@@ -108,11 +106,13 @@ async function walked({ Places, PlacesHead }: Pages, { compact, view, items = IT
   document.body.appendChild(box);
   const root = createRoot(box);
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
-  // One element a line, so a failure names the one that differs.
-  const now = () => document.body.innerHTML.replaceAll("><", ">\n<");
+  const now = () => document.body.innerHTML;
+  const order = () =>
+    [...document.querySelectorAll('[data-testid="projects-focus-row"]')].map((row) => /Ovens|Oven|Menu|Cards|Permit|Fridge|Evening|Garden|Till|Terrace|Rota/.exec(row.textContent!)?.[0]).join(" ");
   await act(async () => root.render(createElement(Page)));
   await settle();
   const drawn = [now()];
+  const orders = [order()];
   for (const step of steps) {
     const [id, words = ""] = step.split("=");
     const choices = document.querySelectorAll<HTMLElement>(id === "menu" ? '[role="menuitemradio"]' : `[data-testid="${id}"]`);
@@ -123,17 +123,121 @@ async function walked({ Places, PlacesHead }: Pages, { compact, view, items = IT
     await act(async () => found.click());
     await settle();
     drawn.push(now());
+    if (order() !== orders.at(-1)) orders.push(order());
   }
   act(() => root.unmount());
   box.remove();
   forgetProjectViews();
   window.localStorage.clear();
-  return { drawn, asked, read };
+  return { drawn, orders, asked };
 }
 
 const KITCHEN = "projects-focus-place=Kitchen lead";
 const AWAY = ["projects-focus-parked", "projects-focus-finished", "projects-focus-finished=Hide"];
 const SORTS = ["name", "size", "progress", "stage", "activity", "time", "assignee", "owner", "owner"].map((key) => `table-sort-${key}`);
+/** The projects in each order they were shown, top to bottom, and what was opened or moved to. */
+const DID: Record<string, { orders: readonly string[]; asked: readonly string[] }> = {
+  "every lead, and those put away": {
+    orders: [
+      "",
+      "Ovens",
+      "Rota",
+      "",
+    ],
+    asked: [],
+  },
+  "a lead, sorted by each column": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Oven Menu Fridge Cards Permit Evening Garden",
+      "Oven Menu Cards Fridge Permit Evening Garden",
+      "Menu Oven Fridge Cards Permit Evening Garden",
+      "Menu Oven Cards Permit Fridge Evening Garden",
+      "Menu Oven Cards Fridge Permit Garden Evening",
+    ],
+    asked: ["moved"],
+  },
+  "a project open, then Other, then a place inside": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Oven Evening Garden",
+      "Menu Cards Permit",
+      "Menu Cards Permit Rota",
+      "Menu Cards Permit",
+      "Oven Evening Garden",
+      "Menu Cards Permit",
+      "",
+    ],
+    asked: ["moved", "opened projects/oven", "moved", "moved", "moved", "moved"],
+  },
+  "a sort kept while finished projects are shown and hidden": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Oven Menu Permit Fridge Cards Garden Evening",
+      "Oven Menu Permit Fridge Cards Garden Evening Rota",
+      "Oven Menu Permit Fridge Cards Garden Evening",
+    ],
+    asked: ["moved"],
+  },
+  "the switch to another lead": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Menu Cards Permit",
+      "Fridge",
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Till",
+    ],
+    asked: ["moved", "moved", "moved", "moved", "moved", "moved"],
+  },
+  "areas": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Menu Oven Cards Fridge Permit Evening Garden Ovens",
+      "Menu Oven Cards Fridge Permit Evening Garden Rota",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+    ],
+    asked: ["moved"],
+  },
+  "a phone": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Menu Oven Cards Fridge Permit Evening Garden Ovens",
+      "Menu Oven Cards Fridge Permit Evening Garden Rota",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "Menu Cards Permit",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+      "",
+    ],
+    asked: ["moved", "opened projects/permit", "moved", "moved", "moved"],
+  },
+  "a host that lends no faces and no work": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+    ],
+    asked: ["moved"],
+  },
+  "a phone of a host that lends neither": {
+    orders: [
+      "",
+      "Menu Oven Cards Fridge Permit Evening Garden",
+    ],
+    asked: ["moved"],
+  },
+  "no projects": {
+    orders: [
+      "",
+    ],
+    asked: [],
+  },
+};
 const CASES: [string, Setting, readonly string[], readonly string[]][] = [
   ["every lead, and those put away", { compact: false, view: "leads" }, AWAY, ["Kitchen lead", "No lead", "1 parked"]],
   ["a lead, sorted by each column", { compact: false, view: "leads" }, [KITCHEN, ...SORTS], ["Over 2×", "&lt;1%", "Working", "Quiet", "Idle", "Verifying", "Blocked"]],
@@ -147,8 +251,8 @@ const CASES: [string, Setting, readonly string[], readonly string[]][] = [
   ["no projects", { compact: false, view: "leads", items: [] }, [], ["No active projects"]],
 ];
 
-test.each(CASES)("%s", async (_name, setting, steps, seen) => {
-  const old = await walked(projectsViews, setting, steps);
-  for (const words of seen) expect(old.drawn.join("")).toContain(words);
-  expect(await walked(projectsRebuilt, setting, steps)).toEqual(old);
+test.each(CASES)("%s", async (name, setting, steps, seen) => {
+  const { drawn, orders, asked } = await walked(setting, steps);
+  expect(seen.filter((words) => !drawn.join("").includes(words))).toEqual([]);
+  expect({ orders, asked }).toEqual(DID[name]);
 });

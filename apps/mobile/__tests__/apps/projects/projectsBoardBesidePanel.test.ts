@@ -22,7 +22,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { cutColumnWidth } from "../../../features/console/files/folderPage/boardLayout";
-import { STEPS_VERSIONS } from "@context/projects/tests/stepsVersions";
+import { LifecycleSteps } from "@context/projects/tests/lifecycleSteps";
 import { parseLifecycle } from "@context/projects/screens/logic/lifecycle";
 
 const MIN = 200;
@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 const HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link";
-describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
+describe("the steps", () => {
   const STEPS = parseLifecycle([HEAD, 'brief,Write the brief,blocking,Ada,"Ada; Grace",,all,,active,,,projects/harbor/kitchen-plan.md'].join("\n"));
 
   async function draw(me: readonly string[]): Promise<HTMLElement> {
@@ -68,7 +68,7 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
     const root = createRoot(container);
     roots.push(root);
     await act(async () => {
-      root.render(createElement(LifecycleStatus, { steps: STEPS, me, onOpen: () => {}, onApprove: () => {} }));
+      root.render(createElement(LifecycleSteps, { steps: STEPS, me, onOpen: () => {}, onApprove: () => {} }));
     });
     return container;
   }
@@ -106,7 +106,7 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
       const root = createRoot(container);
       roots.push(root);
       await act(async () => {
-        root.render(createElement(LifecycleStatus, { steps: FOLDER, onOpen: () => {}, from: "projects/lifecycle.csv", ...props }));
+        root.render(createElement(LifecycleSteps, { steps: FOLDER, onOpen: () => {}, from: "projects/lifecycle.csv", ...props }));
       });
       return container;
     }
@@ -141,7 +141,7 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
       roots.push(root);
       await act(async () => {
         root.render(
-          createElement(LifecycleStatus, {
+          createElement(LifecycleSteps, {
             steps,
             me: ["Lin"],
             onOpen: () => {},

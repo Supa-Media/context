@@ -18,9 +18,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { dueMs, dueWords, parseLifecycle } from "../screens/logic/lifecycle";
-import { rowStepOf } from "../screens/logic/projectList";
-import { STEPS_VERSIONS } from "./stepsVersions";
+import { currentSteps, dueMs, dueWords, parseLifecycle } from "../screens/logic/lifecycle";
+import { LifecycleSteps } from "./lifecycleSteps";
 
 let roots: Root[] = [];
 beforeEach(() => void jest.spyOn(Date, "now").mockReturnValue(NOON_DEC_9));
@@ -64,14 +63,14 @@ describe("due dates on lifecycle steps", () => {
   });
 });
 
-describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
+describe("the steps", () => {
   async function draw(steps: ReturnType<typeof csv>, status = ""): Promise<HTMLElement> {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
     roots.push(root);
     await act(async () => {
-      root.render(createElement(LifecycleStatus, { steps, status, me: ["Lin"], onOpen: () => {}, onApprove: () => {} }));
+      root.render(createElement(LifecycleSteps, { steps, status, me: ["Lin"], onOpen: () => {}, onApprove: () => {} }));
     });
     return container;
   }
@@ -127,15 +126,6 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
     });
   });
 
-  describe("the open step on a project's row", () => {
-    test("says the open step as the track does; nothing once every step is done", () => {
-      expect(rowStepOf([HEAD, 'brief,Write the brief,blocking,Ada,"Lin; Grace",,all,,active,,,,'].join("\n"))).toEqual({ kind: "waiting", words: "Write the brief: waiting on Lin and Grace" });
-      expect(rowStepOf([HEAD, "code,Code complete,blocking,Ada,,,merged,,blocked,,,no quote,"].join("\n"))?.kind).toBe("blocked");
-      expect(rowStepOf([HEAD, "code,Code complete,blocking,Ada,,,merged,,done,Ada,,,"].join("\n"))).toBeNull();
-      expect(rowStepOf(null)).toBeNull();
-    });
-  });
-
   describe("Mock Verifier nits on #528", () => {
     const STEPS = () =>
       csv(
@@ -156,7 +146,7 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
       const root = createRoot(container);
       roots.push(root);
       await act(async () => {
-        root.render(createElement(LifecycleStatus, { steps: STEPS(), me: [], onOpen: () => {}, phone: true }));
+        root.render(createElement(LifecycleSteps, { steps: STEPS(), me: [], onOpen: () => {}, phone: true }));
       });
       expect(container.querySelector('[data-testid="lifecycle-side-by-side"]')).toBeNull();
       const desktop = await draw(STEPS());
@@ -181,13 +171,9 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
       expect(box.textContent).not.toContain("waiting on");
     });
 
-    test("the project's row says parked too", () => {
-      expect(rowStepOf([HEAD, "brief,Write the brief,blocking,Ada,Lin,,all,,parked,Ada,,Dec 14 backlog review,"].join("\n"))).toEqual({ kind: "waiting", words: "Write the brief: parked, Dec 14 backlog review" });
-    });
-
     test("a verification run stops at a parked step", () => {
       const run = csv("ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,", "a11y,Accessibility,verification,Bo,,,ok,,waiting,,,,");
-      expect(rowStepOf([HEAD, "ux,UX review,verification,Ada,,,85,,active,,,,", "qa,QA,verification,Bo,,,passes,,parked,,,Dec 14,"].join("\n"))?.words).toBe("UX review");
+      expect(currentSteps(run).map((step) => step.step)).toEqual(["UX review"]);
       expect(run.map((step) => step.state)).toEqual(["active", "parked", "waiting"]);
     });
   });
@@ -206,14 +192,12 @@ describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
       expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
     });
 
-    test("a deferred project hides approval asks in the row and panel", async () => {
+    test("a deferred project hides approval asks in the panel", async () => {
       const step = "brief,Write the brief,blocking,Ada,Lin,,,,active,,,,2026-12-08";
       const box = await draw(csv(step), "Deferred");
       expect(box.querySelector('[data-testid="lifecycle-blocker-waiting"]')?.textContent).toContain("Project deferred");
       expect(box.querySelector('[data-testid="lifecycle-approve"]')).toBeNull();
       expect(box.querySelector('[data-testid="lifecycle-step-brief-overdue"]')).toBeNull();
-      expect(rowStepOf([HEAD, step].join("\n"), " Deferred "))
-        .toEqual({ kind: "waiting", words: "Project deferred" });
     });
 
     test("a historical brief is only closed with explicit evidence on a shipped project", async () => {

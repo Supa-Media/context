@@ -19,7 +19,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { projectsRebuilt, projectsViews } from "../screens";
+import { projectsViews } from "../screens";
 import { forgetPrStates } from "../screens/logic/prState";
 import { forgetPrSheet } from "../screens/logic/sheetPrs";
 import type { FolderItem, FolderListSource } from "@context/sdk/folder";
@@ -47,7 +47,7 @@ afterEach(() => {
   forgetPrSheet();
 });
 
-describe.each([["old", projectsViews.panel.Links], ["rebuilt", projectsRebuilt.panel.Links]])("the %s page", (_version, Links) => {
+describe("the panel's links", () => {
   async function panel(readSheet: Read): Promise<string[]> {
     // GitHub answers nothing, so each line shows the sheet's own title and mark.
     globalThis.fetch = (async () => ({ ok: false, json: async () => ({}) })) as unknown as typeof fetch;
@@ -56,7 +56,7 @@ describe.each([["old", projectsViews.panel.Links], ["rebuilt", projectsRebuilt.p
     const root = createRoot(container);
     roots.push(root);
     await act(async () => {
-      root.render(createElement(Links, { dataFolder: "data", item, notes: [], onOpen: () => undefined, settings: undefined, source: { readBody: readSheet } as unknown as FolderListSource }));
+      root.render(createElement(projectsViews.panel.Links, { dataFolder: "data", item, notes: [], onOpen: () => undefined, settings: undefined, source: { readBody: readSheet } as unknown as FolderListSource }));
     });
     await act(async () => {
       await new Promise((done) => setTimeout(done, 0));

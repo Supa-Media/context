@@ -5,7 +5,7 @@
 Dev2, 2026-12-06, of the live Projects page beside the mock they approved:
 "the project page looks nothing like the mock, I was promised, fix this".
 
-The List of a projects folder (`packages/projects/screens/old/RankedList.tsx`) is
+The List of a projects folder (`packages/projects/screens/ProjectList.tsx`) is
 drawn as that mock:
 
 - **Count chips** over the list: active, in progress, to do, need attention,

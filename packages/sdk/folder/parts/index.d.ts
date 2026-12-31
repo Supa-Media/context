@@ -40,7 +40,6 @@ export function GroupHead(props: {
 export type DragRef = (node: unknown) => (() => void) | void;
 export function useCardDrag(options: { path: string; enabled: boolean; onStart(): void; onEnd(): void }): DragRef;
 export function useColumnDrop(options: { enabled: boolean; onOver(over: boolean): void; onDrop(path: string): void }): DragRef;
-export function useRowDrop(options: { enabled: boolean; onOver(zone: "above" | "middle" | "below" | null): void; onDrop(zone: "above" | "middle" | "below"): void }): DragRef;
 
 /** The lines a chart of boxes hangs from: a stem under the top box, then a row of columns that scrolls sideways. */
 export function ChartRow(props: { children: ReactNode }): ReactNode;

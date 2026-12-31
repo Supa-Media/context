@@ -61,7 +61,7 @@ test("adding an unmediated client call in an old file is detected, including a s
 });
 
 test("an app's own files ask through the SDK as the console does, wherever they are in its package", () => {
-  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/old/StepTrack.tsx", "packages/projects/rules/newProject.js",
+  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/StepTrack.tsx", "packages/projects/rules/newProject.js",
     "packages/projects/save.js", "packages/app-sdk/data.js"]) assert.equal(asksThroughSdk(path), true, path);
   for (const path of ["packages/projects/tests/a.test.ts", "packages/projects/tests/helper.ts", "packages/shared/src/a.cjs", "packages/sdk/data.js"]) {
     assert.equal(asksThroughSdk(path), false, path);

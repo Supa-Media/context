@@ -177,7 +177,7 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
-  /** `screen=projects`: `0` draws the old versions of the pages rebuilt inside the Projects app. */
+  /** The Areas screens: `1` draws the versions rebuilt inside the Areas app. */
   rebuilt?: string | string[];
   areas?: string | string[];
   reader?: string | string[];
@@ -260,7 +260,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
-        rebuilt={first(params.rebuilt) !== "0"}
         leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}

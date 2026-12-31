@@ -1,4 +1,4 @@
-/** A project's nearest `lifecycle.csv` as its Board card reads it, once for the card, the way `RowStep` reads it. */
+/** A project's nearest `lifecycle.csv` as its Board card reads it, once for the card. */
 
 import { useMemo } from "react";
 import type { FolderListSource } from "@context/sdk/folder";
