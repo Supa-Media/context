@@ -367,7 +367,6 @@ export class WorkspaceStore {
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
       transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
       mirror: mirrorOutbox(sql),
-      skipStoppedMirror: this.env?.CONTEXT_SKIP_STOPPED_MIRROR === "on",
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
       // Register durable recovery before the writer waits for storage (serveWrites.js).

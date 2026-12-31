@@ -11,7 +11,6 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { markTreeCopyStale } from "./lib/nodes/treeCopyStop";
 import { objectAccessSet } from "./lib/nodes/accessSet";
 import { nodePaths } from "./lib/nodes/paths";
 import { readsKey } from "./lib/cleanup/rows";
@@ -132,16 +131,14 @@ export const recordFor = internalQuery({
  * folder's notes are at their new paths), after the path `after`.
  */
 export const rowsPage = internalQuery({
-  args: { workspaceId: v.id("workspaces"), after: v.optional(v.string()), inventory: v.optional(v.literal(true)) },
-  returns: v.object({ rows: v.array(rowValidator), next: v.union(v.string(), v.null()), access: v.optional(v.any()) }),
-  handler: async (ctx, { workspaceId, after, inventory }) => {
-    if (inventory && (after !== undefined || (await recordOf(ctx.db, workspaceId))?.home !== "object")) return { rows: [], next: null };
+  args: { workspaceId: v.id("workspaces"), after: v.optional(v.string()) },
+  returns: v.object({ rows: v.array(rowValidator), next: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { workspaceId, after }) => {
     const paths = await nodePaths(ctx.db, workspaceId);
     const rows: Array<typeof rowValidator.type> = [];
     let scanned = 0;
     for await (const row of paths.rows("", after)) {
       scanned += 1;
-      if (inventory && scanned > ROWS_PER_PAGE) return { rows: [], next: row.path };
       if (row.goneAt === undefined && row.workspaceId === workspaceId) {
         const extra = row as Doc<"nodes"> & { collaborates?: boolean };
         rows.push({
@@ -161,13 +158,7 @@ export const rowsPage = internalQuery({
           _creationTime: row._creationTime,
         });
       }
-      if (!inventory && scanned >= ROWS_PER_PAGE) return { rows, next: row.path };
-    }
-    // The inventory must see rows and access in the same read transaction. Never assemble a partial copy.
-    if (inventory) {
-      const access = await objectAccessSet(ctx, workspaceId, { requireComplete: true });
-      if (access.rows.length > ROWS_PER_PAGE) return { rows: [], next: null };
-      return { rows, next: null, access };
+      if (scanned >= ROWS_PER_PAGE) return { rows, next: row.path };
     }
     return { rows, next: null };
   },
@@ -175,12 +166,10 @@ export const rowsPage = internalQuery({
 
 /** One page of the workspaces that have storage, in id order. */
 export const workspacesPage = internalQuery({
-  args: { inventory: v.optional(v.literal(true)), cursor: v.optional(v.union(v.string(), v.null())) },
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.object({ ids: v.array(v.id("workspaces")), cursor: v.string(), done: v.boolean() }),
-  handler: async (ctx, { cursor, inventory }) => {
-    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: inventory ? 8 : WORKSPACES_PER_PAGE });
-    // Count unbound workspaces too. Inventory never changes homes or reads note bodies.
-    if (inventory) return { ids: page.page.map(row => row._id), cursor: page.continueCursor, done: page.isDone };
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: WORKSPACES_PER_PAGE });
     const ids: Id<"workspaces">[] = [];
     for (const workspace of page.page) {
       const binding = await ctx.db
@@ -221,11 +210,11 @@ export const atHome = internalQuery({
   },
 });
 
-/** Reserve the current home, record a switch accepted by the object, or mark a stopped copy. */
+/** Reserve the current home, or record a switch accepted by the object. A home never leaves the object. */
 export const recordHome = internalMutation({
-  args: { workspaceId: v.id("workspaces"), home: homeValidator, now: v.number(), markPriorStop: v.optional(v.boolean()), reserve: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), home: homeValidator, now: v.number(), reserve: v.optional(v.boolean()) },
   returns: v.union(v.null(), v.literal("LOCAL_HOSTING"), v.literal("HOME_CHANGED")),
-  handler: async (ctx, { workspaceId, home, now, markPriorStop, reserve }) => {
+  handler: async (ctx, { workspaceId, home, now, reserve }) => {
     const record = await recordOf(ctx.db, workspaceId);
     const workspace = await ctx.db.get(workspaceId);
     if (workspace?.localServerHash !== undefined && workspace.localCloudAt === undefined) return "LOCAL_HOSTING" as const;
@@ -234,12 +223,6 @@ export const recordHome = internalMutation({
       // old read home even on a lost reply so retrying the switch stays safe.
       if (!workspace || (record?.home ?? "bucket") !== home) return "HOME_CHANGED" as const;
       if (!record) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home, since: now });
-      return null;
-    }
-    // Record a prior stop or one confirmed before an object-only arrangement. Never change homes or clear a mark.
-    if (markPriorStop) {
-      if (home !== "object" || record?.home !== "object" || workspace === null) throw new Error("NOT_OBJECT_HOME");
-      await markTreeCopyStale(ctx, workspaceId);
       return null;
     }
     if (record?.home === "object" && home !== "object") throw new Error("TREE_RECOVERY_REQUIRED");

@@ -75,7 +75,7 @@ digest would let them test a guess at one.
   minute. So the app is safe to ship before the gateway, and gains nothing until
   the gateway is live.
 - **The tree signal is not needed for this.** Where Convex's copy has stopped
-  (`files.tree-copy-stopped`) no signal is sent for an access change the object
+  no signal is sent for an access change the object
   made; the head comes from the object itself.
 
 Dropping the second half, or putting access changes behind the five-minute

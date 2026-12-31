@@ -197,3 +197,18 @@ test("an editor's archive: refused where they would lose the note, and made as b
   expect(await f.openers(await archive("ann", "pair/for-ann.md"))).toEqual(["owner", "ann"]);
   expect(await f.openers(await archive("owner", "pair/plain.md"))).toEqual(["owner"]);
 });
+
+test("a name the workspace's object keeps private is told to no editor by the app's own move", async () => {
+  // Made and held back in the object since the workspace moved there, so Convex's rows never heard of it.
+  const f = await sharedFolders();
+  const at = Date.now() + 1;
+  const held = f.stores.get(`workspace:${f.workspaceId}`)!;
+  held.rows.put([{ id: "quiet", noteId: "0198f0aa-0000-7000-8000-0000000000aa", kind: "file", path: "open/Quiet Plan.md", storageKey: "notes/0198f0aa-0000-7000-8000-0000000000aa.md", etag: "e", size: 9, uploaded: at, at }]);
+  const rules = held.rows.rules("member")!;
+  held.rows.putRules({ ...rules, notes: [...rules.notes, { path: "open/Quiet Plan.md", visibility: "private" }] }, "member");
+  const said = await f.move("ben", "open/plain.md", "open/quiet plan.md").then(
+    (answer) => JSON.stringify(answer),
+    (error: unknown) => `${String(error)} ${JSON.stringify((error as ConvexError<string>).data ?? null)}`,
+  );
+  expect(said).not.toContain("Quiet Plan");
+});

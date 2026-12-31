@@ -22,7 +22,7 @@ const refusal = (code) => ({ answer: { ok: false, code }, change: null, narrows:
 
 /**
  * `NOT_READY`, and the drop queued for the control plane alone where this object put the account on a note. No version is
- * minted, and the drop is judged against one the control plane never holds (`objectAccessMirror.ts` `settleVersion`), so
+ * minted, and the drop is judged against one the control plane never holds, so
  * it sends its access as it is after the drop.
  */
 function notReady(ctx, id, actorUserId) {

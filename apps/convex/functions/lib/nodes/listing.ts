@@ -136,8 +136,8 @@ export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspa
 
 /**
  * Whether the workspace's notes and rows are read from its workspace object (`workspaceObjectHomes.home` is
- * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is the one the off-Convex project
- * stops writing (`files.tree-copy-stopped`, SUPA-93): a reader left on it would list a stale folder once it stops.
+ * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is no longer written
+ * (SUPA-93): a reader left on it would list a stale folder.
  */
 export async function objectHomeNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
   const record = await db

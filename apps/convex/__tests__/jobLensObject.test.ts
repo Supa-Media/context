@@ -15,7 +15,7 @@ import { internal } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import { JOBS_NOT_SERVED, objectCarry } from "../functions/lib/filesFns/jobLens";
 import { copyTree } from "./fixtures.helpers";
-import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
+import { putOnObject } from "./treeCopyStop.helpers";
 import { fixture, type Fixture } from "./website.helpers";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -31,20 +31,15 @@ async function legacyInbox(): Promise<Fixture> {
 
 const carry = (f: Fixture, paths: string[]) => f.t.query(internal.functions.jobPaths.carry, { workspaceId: f.workspaceId, paths });
 
-describe("jobPaths.carry reads the copy only while it is kept", { timeout: 60_000 }, () => {
-  test("flag off, or not on the object: carried by the copy as before", async () => {
+describe("jobPaths.carry reads the copy only for a workspace not on its object", { timeout: 60_000 }, () => {
+  test("not on the object: carried by the copy", async () => {
     const f = await legacyInbox();
-    await putOnObject(f.t, f.workspaceId);
     expect(await carry(f, ["inbox/memories/a.md"])).toEqual(["0-inbox/memories/a.md"]);
-    const g = await legacyInbox();
-    await stopTreeCopy(g.t);
-    expect(await carry(g, ["inbox/memories/a.md"])).toEqual(["0-inbox/memories/a.md"]);
   });
 
   test("stopped: on its object with the copy stopped, it carries nothing and says so", async () => {
     const f = await legacyInbox();
     await putOnObject(f.t, f.workspaceId);
-    await stopTreeCopy(f.t);
     expect(await carry(f, ["inbox/memories/a.md"])).toEqual({ stopped: true });
   });
 });
@@ -90,7 +85,6 @@ describe("the barrier", { timeout: 60_000 }, () => {
   test("the barrier refuses a write by a job's name while the object cannot answer, and lands nothing in 0-inbox", async () => {
     const f = await legacyInbox();
     await putOnObject(f.t, f.workspaceId);
-    await stopTreeCopy(f.t);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const write = f.t.action(internal.functions.files.runFileOperation, {
       workspaceId: f.workspaceId,

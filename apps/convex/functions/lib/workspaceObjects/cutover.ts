@@ -6,11 +6,9 @@ const PARITY_FRESH_MS = 60 * 60 * 1000;
 
 /** A decision without a switch, or null if both sides can proceed. */
 export function cutoverDecision(record: Doc<"workspaceObjectHomes"> | null, home: NotesHome, force: boolean) {
-  // Until there is a verified replay and a write fence, no copy can take over from an object.
-  // Refuse before touching either store, including when forced. Re-selecting the same object
-  // must not merge a stale snapshot or remove notes created since the stop.
+  // Convex keeps no copy of a workspace on its object, so nothing takes over from it, forced or not. Re-selecting the
+  // same object must not merge the rows left in Convex.
   if (record?.home === "object") return home === "object" ? { ok: true } : { ok: false, reason: "TREE_RECOVERY_REQUIRED" };
-  if (record?.treeCopyStoppedAt !== undefined) return { ok: false, reason: "TREE_COPY_STALE" };
   if (home === "object" && !force) {
     const parity = record?.parity;
     if (record?.backfilledAt === undefined) return { ok: false, reason: "NOT_BACKFILLED" };

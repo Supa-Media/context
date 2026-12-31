@@ -27,7 +27,6 @@ import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { folderRowsStore, NODE_LISTING_ROWS } from "../../functions/lib/nodes/listing";
-import { TREE_COPY_STOP_FLAG } from "../../functions/lib/nodes/treeCopyStop";
 import { listFolder } from "../../functions/lib/fileOps/listing";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { translateMirror } from "../seededRules.helpers";
@@ -157,7 +156,7 @@ describe("when the tree answers", () => {
   });
 
   // Off Convex (SUPA-93): a workspace on its object lists there (`files.listFiles`), so this query answers `null` and
-  // reads none of Convex's copy, which stops moving once `files.tree-copy-stopped` is on. `dual` still answers here.
+  // reads none of Convex's copy, which nothing keeps current. `dual` still answers here.
   test("a workspace on its object answers null; bucket and dual still answer", async () => {
     const { t, ws, owner, stranger } = await fixture();
     const ask = () => owner.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" });
@@ -177,11 +176,10 @@ describe("when the tree answers", () => {
     await expect(stranger.query(api.functions.nodesListing.listFolder, { workspaceId: ws, path: "" })).rejects.toThrow();
   });
 
-  // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) read Convex's copy only while the
-  // object cannot answer. Once `files.tree-copy-stopped` has stopped that copy for a workspace on its object, the copy is
-  // the stale side, so both answer not served. With the flag off, or for `dual`, they answer as before; fact fill still
-  // asks whether the tree serves (`treeOnly`).
-  test("the barrier's fallbacks refuse a stopped copy on its object, and only then", async () => {
+  // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) answer not served for a workspace on
+  // its object, whose rows Convex no longer holds. `dual` answers, and fact fill still asks whether the tree serves
+  // (`treeOnly`).
+  test("the barrier's fallbacks refuse a workspace on its object, and only then", async () => {
     const { t, ws } = await fixture();
     const listServed = () => t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path: "", scope: "private" });
     const served = () => t.query(internal.functions.nodes.served, { workspaceId: ws });
@@ -192,20 +190,11 @@ describe("when the tree answers", () => {
         if (held === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home, since: 0 });
         else await ctx.db.patch(held._id, { home });
       });
-    const stopCopy = () =>
-      t.run(async (ctx) => {
-        const by = (await ctx.db.query("users").first())!._id;
-        await ctx.db.insert("featureFlags", { flagId: TREE_COPY_STOP_FLAG, mode: "everyone", updatedAt: 1, updatedBy: by });
-      });
-    // On its object, copy still kept: the fallbacks read it as before.
     await setHome("object");
-    expect(await listServed()).not.toBeNull();
-    expect(await served()).not.toBeNull();
-    await stopCopy();
     expect(await listServed()).toBeNull();
     expect(await served()).toBeNull();
     expect(await treeOnly()).not.toBeNull();
-    // `dual` is still kept current by its own reads, whatever the flag says.
+    // `dual` still keeps Convex's rows current.
     await setHome("dual");
     expect(await listServed()).not.toBeNull();
     expect(await served()).not.toBeNull();

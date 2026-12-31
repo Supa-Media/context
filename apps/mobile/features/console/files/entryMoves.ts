@@ -6,7 +6,7 @@ import type { ObjectMoved, ObjectMoveTarget } from "./objectFileOps";
  * One move, copy, archive, trash or restore: the workspace's object first, through the gateway, and the Convex action where
  * the object leaves it there.
  *
- * Convex's copy of the file tree is stopped (`files.tree-copy-stopped`), so its "that file does not exist" about a note
+ * Convex keeps no copy of the file tree, so its "that file does not exist" about a note
  * made since says nothing. Where the object handed the change over, that is the answer there is. Where nobody could ask
  * the object (no network, a restart), it is not: the change is reported as not gone through, so a person can press again
  * and the offline queue sends it later instead of setting it aside (Dev2, 2026-12-30).

@@ -54,7 +54,7 @@ heading step (`apps/mcp/src/live/moveFollow.js`, `followHeading` on
 `POST /files/move`, 2026-12-30): the text is read before the move, and written
 after it only if nothing was saved in between. Until then every rename went to
 the control plane for its heading. Once its copy of the tree stopped
-(`files.tree-copy-stopped`) it had never heard of a note made since, so naming
+(2026-12-26) it had never heard of a note made since, so naming
 a new note was refused as "That file does not exist." and it stayed
 `untitled-<date>`. A rename that came from the title has its heading already,
 and does not ask. What is recorded after the move is judged by the rules the
