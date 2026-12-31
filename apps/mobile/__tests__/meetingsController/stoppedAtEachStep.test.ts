@@ -154,9 +154,9 @@ describe("a meeting saved as it records", () => {
 
   test("is one whole note wherever the app stops", async () => {
     const { steps, tried } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), {
-      neverStarted: ["before 2"],
+      neverStarted: ["after 1", "before 2"],
       parked: [
-        "after 6", "before 7", "after 7", "before 8", "after 8", "before 9", "refused 9", "after 11", "after 12",
+        "after 6", "before 7", "after 7", "before 8", "after 8", "before 9", "refused 9", "after 12",
         "before 13", "after 13", "before 14", "after 14", "before 15", "after 15", "before 16", "after 16", "before 17",
       ],
     });
@@ -187,7 +187,7 @@ describe("a meeting whose sound waits for a connection", () => {
   };
 
   test("is one whole note wherever the app stops", async () => {
-    const { steps } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["before 2"] });
+    const { steps } = await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["after 1", "before 2"] });
     expect(steps.filter((name) => name === "transcribe")).toHaveLength(3);
   });
 });
@@ -213,7 +213,7 @@ describe("a meeting picked up again", () => {
   };
 
   test("is one note holding both parts wherever the app stops", async () => {
-    await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["before 2", "before 11"] });
+    await everyStop(story, (place, stop) => oneWholeNote(place, stop, PHRASES, TITLE), { neverStarted: ["after 1", "before 2", "after 10", "before 11"] });
   });
 });
 
