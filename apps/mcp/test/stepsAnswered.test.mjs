@@ -16,7 +16,7 @@ import { test } from "node:test";
 
 import { appAsks } from "../src/apps/bindings/asks.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { sheetsRead, stepsNow } from "../src/projects/objectRules.js";
+import { readHere, sheetsRead, stepsNow } from "../src/projects/objectRules.js";
 import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
 
@@ -315,6 +315,7 @@ test("after a gateway without Projects every sheet it may have let go is read ag
     read.again();
     assert.deepEqual([read.of(a).mode, read.of(b).mode, read.all().get(a).mode], ["", "project-parked", ""]);
   }
+  assert.deepEqual([a, b].map((id) => readHere(appDb(w.store.sql), id).mode), ["", "project-parked"], "in the record too");
 });
 
 test("a sheet a gateway older than the record saved, or let go of, is read again, and its next save goes by the table", async (t) => {
@@ -340,6 +341,7 @@ test("with the switch off a sweep reads the table's, whatever the record says", 
   w.change("UPDATE ws_last_read SET etag = 'old'");
   w.lifecycleAsks.treeChanged({ paths: null });
   assert.deepEqual(w.lifecycleAsks.stale(), []);
+  assert.equal(sheetsRead({ db: appDb(w.store.sql), on: () => false }).of(w.store.rows.byPath(A).noteId).etag, "a1");
 });
 
 test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
