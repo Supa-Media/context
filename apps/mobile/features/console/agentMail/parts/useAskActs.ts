@@ -262,9 +262,11 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const topic = [...(lists[chat]?.open.rows ?? []), ...(lists[chat]?.closed.rows ?? [])].find((each) => each.thread === threads[0])?.topic ?? mail[threads[0]!]?.thread?.topic ?? "It";
       const move = (which: ReadonlyMap<string, Aside>, back?: () => void, undoing = false) => {
         // One that stays in its list keeps the keyboard, and one an undo returned has it.
-        if (gone.length > 0 && focusFromKeyboard()) onward(undoing ? gone[0]! : nextTo(store, gone, chat, chat), setNext);
-        // The Undo it was pressed on goes, and the row did not move.
-        else if (undoing && focusFromKeyboard()) onward(threads[0]!, setNext);
+        if (focusFromKeyboard()) {
+          // The Undo it was pressed on goes. Over the open topic there is no row, and its menu has it.
+          if (undoing) keepFocus(`agent-mail-topic-${threads[0]}`, "agent-mail-topic-more");
+          else if (gone.length > 0) onward(nextTo(store, gone, chat, chat), setNext);
+        }
         const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat };
         setSaid(line);
         const how = which.get(threads[0]!);

@@ -41,16 +41,26 @@ export function WhenBox({ back, lead = true, go = "Move to Later", clock, onPick
   const fits = Number.isFinite(until) && until > now && until < now + YEAR;
   const pick = () => fits && onPick(until);
   return (
-    <>
+    <View style={styles.box} {...escapes(onNotNow)}>
       <Text style={[styles.label, { fontSize: look.sub }]}>{WHEN}</Text>
-      <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onEscape={onNotNow} onSubmit={pick} />
+      <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onSubmit={pick} />
       {value === said ? null : <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>}
       <View style={styles.row}>
         <Button kind={lead ? "primary" : "quiet"} size={look.compact ? "lg" : "md"} label={back === null ? go : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
-    </>
+    </View>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ label: { color: colors.text, fontWeight: "600" }, says: { color: colors.muted }, row: { flexDirection: "row", alignItems: "center", gap: space.x4 } });
+/** Escape from anywhere in the box closes it alone: the page's own leaves one that was handled (`data/useEscape.ts`). A browser key, which React Native's types don't know. */
+const escapes = (close: () => void) =>
+  ({
+    onKeyDown: (event: { key: string; preventDefault(): void }) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      close();
+    },
+  }) as object;
+
+const makeStyles = (colors: Colors) => StyleSheet.create({ box: { display: "contents" }, label: { color: colors.text, fontWeight: "600" }, says: { color: colors.muted }, row: { flexDirection: "row", alignItems: "center", gap: space.x4 } });

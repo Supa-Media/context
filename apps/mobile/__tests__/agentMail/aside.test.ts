@@ -18,7 +18,7 @@
  *  9. `going` kept until after the last read in `put` → "a message that lands";
  * 10. `backIn` left out of the deadline in `store.ts` → "a chat that was not opened";
  * 11. `kept` left out of `over` in `asides.ts` → "between an archive and its undo";
- * 12. `keepFocus` left out of `notNow` or `put` in `Topics.tsx`, or `shutWhen` in `TopicMenu.tsx`, or `preventDefault` in `TimeField.web.tsx` → "never left nowhere".
+ * 12. `keepFocus` left out of `notNow` or `put` in `Topics.tsx`, or `shutWhen` in `TopicMenu.tsx`, or `escapes` in `LaterMenu.tsx`, or the `undoing` keep in `useAskActs.ts` → "never left nowhere".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -203,6 +203,28 @@ describe("on the page", () => {
       await enter("menu-item-later:tomorrow");
       expect(find("agent-mail-topics-later")).toBeNull();
       expect([THEIRS, MINE].flatMap(({ thread }) => [`agent-mail-later-${thread}`, `agent-mail-topic-${thread}`])).toContain(on());
+    });
+    test("Escape from the box's own button closes the box alone", async () => {
+      await show();
+      await press(`agent-mail-pick-${THEIRS.thread}`);
+      await enter("agent-mail-topics-later");
+      await enter("menu-item-custom");
+      await act(async () => find("agent-mail-ask-later")!.focus());
+      await escape();
+      expect(find("agent-mail-ask-when")).toBeNull();
+      expect(on()).toBe("agent-mail-topics-later");
+    });
+    test("Undo over the open topic leaves it there, and takes it from nowhere afterwards", async () => {
+      await show();
+      await press(`agent-mail-topic-${THEIRS.thread}`);
+      await enter("agent-mail-topic-more");
+      await enter("agent-mail-topic-later");
+      await enter("menu-item-later:tomorrow");
+      await enter("agent-mail-ask-undo");
+      expect(on()).toBe("agent-mail-topic-more");
+      const other = FAKE_THREADS.find((each) => each.chat !== CHAT && find(`agent-mail-chat-${each.chat}`) !== null)!.chat;
+      await enter(`agent-mail-chat-${other}`);
+      expect(on()).toBe(`agent-mail-chat-${other}`);
     });
     test("the open topic's: Escape leaves it on its menu's key", async () => {
       await show();
