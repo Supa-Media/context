@@ -4,8 +4,7 @@
  */
 import { Linking, Platform } from "react-native";
 import { getDesktopBridge } from "@context/desktop-bridge";
-import { browserName, MAC_APP_URL, onMac, onPhoneOrTablet } from "./capture";
-import { onRecorderLevel, onRecorderSplit, type SplitLevel } from "./capture/level";
+import { browserName, MAC_APP_URL, onMac, onPhoneOrTablet, onRecorderLevel, onRecorderSplit, type SplitLevel } from "./capture";
 
 /** The browser on this computer; null in the Mac app, on a phone and on a tablet. */
 export function computerBrowser(): { name: string | null; mac: boolean } | null {

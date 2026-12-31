@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useColors } from "@context/sdk/screens";
+import { radii, useColors } from "@context/sdk/screens";
 import type { MeetingsApp } from "../src/contract";
 import { useMeetings } from "./useMeetingsApp";
 
@@ -49,5 +49,5 @@ export function SoundMeter({ app, hear, live, testID }: { app: MeetingsApp; hear
 
 const styles = StyleSheet.create({
   bars: { flexDirection: "row", alignItems: "center", gap: 2.5, height: TALL },
-  bar: { width: 2.5, borderRadius: 2 },
+  bar: { width: 2.5, borderRadius: radii.pill },
 });

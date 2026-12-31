@@ -101,8 +101,11 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/** Said another way on purpose: a length read aloud in the words it is written in, and a height set in the style and not on the element. */
-const inOldWords = (html: string) => html.replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m").replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"');
+/**
+ * Said another way on purpose: a length read aloud in the words it is written in, a
+ * height set in the style and not on the element, and the meter's bars rounded by the shared token, which looks the same at their width.
+ */
+const inOldWords = (html: string) => html.replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m").replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
 
 /** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
 const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
