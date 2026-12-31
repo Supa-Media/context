@@ -540,7 +540,8 @@ async function sealedInTree(
   path: string,
 ): Promise<boolean> {
   const rows = await publishedNotes(ctx, workspaceId, [path]);
-  return rows?.find((entry) => entry.path === path)?.sealed === true;
+  const row = rows?.find((entry) => entry.path === path);
+  return row?.sealed === true && row.unread !== true;
 }
 
 /**

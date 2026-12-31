@@ -8,12 +8,11 @@
  */
 
 import { DEFAULT_WEBSITE_ROOT } from "@context/shared";
-import { jobPath } from "@context/shared/src/folderRoles.cjs";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
-import { wellFormedJobs } from "../filesFns/jobLens";
+import { objectCarry } from "../filesFns/jobLens";
 import { PROPS_AT_PATHS } from "../nodes/facts";
 import { mirrorRules } from "../nodes/log";
 import { mirrorOfHeld } from "../nodes/objectTreeStore";
@@ -33,6 +32,8 @@ export type PublishedRow = {
   current: boolean;
   sealed: boolean;
   props: string | null;
+  /** The object holds the note and could not say what it is: `sealed` is then a caution, not a fact. */
+  unread?: true;
 };
 
 type HeldNote = { path: string; at: string; etag: string | null; uploaded: number | null };
@@ -46,9 +47,8 @@ export async function onObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): P
 
 /** The folder doing the website's job, by the object's word on which folder does each job. */
 async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
-  const jobs: unknown = await consoleWorkspaceClient(ctx, workspaceId, { caller: "website" })?.factRows({ ask: "jobs" });
-  if (!wellFormedJobs(jobs)) throw new Error("the workspace object did not say which folder is the website's");
-  return jobPath(jobs, DEFAULT_WEBSITE_ROOT);
+  const [root] = await objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT]);
+  return root ?? DEFAULT_WEBSITE_ROOT;
 }
 
 /** Where the website's folder is now, wherever it is nested (`./siteRoot.ts`). Throws where nobody can say. */
@@ -110,8 +110,10 @@ export async function publishedNotes(
         // The facts are read at the text the object holds, whose version a row can trail.
         etag: fact?.version ?? note.etag,
         current: fact !== undefined,
-        sealed: fact?.sealed === true,
+        // One whose facts did not come may be encrypted, so it is held back.
+        sealed: fact === undefined || fact.sealed,
         props: fact?.props ?? null,
+        ...(fact === undefined ? { unread: true as const } : {}),
       };
     });
   } catch {

@@ -107,7 +107,7 @@ export async function jobLens(
 /** Refused when the object cannot say which folder does each job. */
 export const JOBS_NOT_SERVED = "This workspace's folders are still catching up. Try again in a moment.";
 
-export function wellFormedJobs(answer: unknown): answer is FolderJobs & { served: true } {
+function wellFormedJobs(answer: unknown): answer is FolderJobs & { served: true } {
   if (answer === null || typeof answer !== "object") return false;
   const { served, jobs, roots } = answer as { served?: unknown; jobs?: unknown; roots?: unknown };
   return served === true && jobs !== null && typeof jobs === "object" && Array.isArray(roots) && roots.every((root) => typeof root === "string");

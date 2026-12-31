@@ -4,7 +4,8 @@
  *
  * SABOTAGE (temporary local edits, reverted): drop `SERVICE_READS` from `consoleLayer.ts` → "a page made after"
  * fails; make `publishedNotes` ask `nodeFacts.publishedRows` whatever the home → the served, private and unanswered
- * cases fail; drop the `canSee` filter in `heldNotes` → the private case fails.
+ * cases fail; make `siteLens` guess `website` when nobody can say → the "never reading as an empty site" case fails;
+ * drop the `canSee` filter in `heldNotes` → the private case fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -90,6 +91,21 @@ describe("a site over notes that live in the workspace's object", () => {
     expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toMatchObject([{ path: "website/briefings.md", at: "Work/site/briefings.md" }]);
     const scan = await scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true });
     expect(scan.statuses.map((status) => status.objectKey)).toEqual(["website/briefings.md"]);
+  });
+
+  test("a moved site whose folder nobody can name fails the scan, never reading as an empty site", async () => {
+    const w = await site();
+    w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
+    w.held.rows.putRules({ accessVersion: 5_000, folders: [{ prefix: "Work/site", visibility: "team" }], notes: [] } as never, "member");
+    await w.make("Work/site/briefings.md", NEW);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let first = true;
+    w.onCall(async (op) => {
+      if (op !== "ws.facts.rows" || !first) return;
+      first = false;
+      throw new Error("one failed call");
+    });
+    await expect(scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE, { publication: true })).rejects.toThrow();
   });
 
   test("an object that does not answer says nothing, and the old rows are never asked", async () => {

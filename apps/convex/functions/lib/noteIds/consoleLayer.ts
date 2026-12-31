@@ -59,14 +59,15 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   if (!route) return ordinary;
   const { args, routing, readiness } = route;
   const { kind } = args.operation;
-  const indexing = MOVING_ACROSS.has(kind) || kind === "writeWebsiteRelease" ||
-    (SERVICE_READS.has(kind) && args.actorUserId === undefined) ||
+  // The rules a service read is judged by wait out a push themselves (`storeAuthority.ts`), so one waiting refuses nothing here.
+  const service = kind === "writeWebsiteRelease" || (SERVICE_READS.has(kind) && args.actorUserId === undefined);
+  const indexing = MOVING_ACROSS.has(kind) || service ||
     (kind === "projectIndex" && args.scope === "private" && args.actorUserId === undefined && !args.grantedNames?.length);
   const viewing = args.actorUserId && VIEWS.has(kind);
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
-      readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
+      (readiness.notesBehind && !service) || readiness.notesBackfilledAt === undefined) return guarded;
   const groups = [...clearanceOf(args.scope, args.grantedNames).names];
   if (groups.includes(READS_AS_CHAT)) return guarded;
   const audience = audienceOfNames(groups);
