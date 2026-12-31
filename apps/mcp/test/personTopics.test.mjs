@@ -365,7 +365,7 @@ test("grant_list is personal, authoritative, and explicit about unknown or incom
   const alice = reader("uAlice");
   assert.throws(() => grants.rows(reader("uBob")), { code: "forbidden" });
   assert.throws(() => grants.rows(reader("uAlice", { side: "workspace" })), { code: "forbidden" });
-  assert.deepEqual(grants.rows(alice), { complete: false, grants: [] }, "unknown desktop classification");
+  assert.deepEqual(grants.rows(alice), { complete: false, missingWorkspaces: ["wpA"], grants: [] }, "unknown desktop classification");
   store.person.revoke("g1", 5);
   store.person.revoke("g3", 5);
   assert.deepEqual(grants.rows(alice), { complete: true, grants: [] }, "expired console grants are omitted");
@@ -401,4 +401,16 @@ test("grant_list exposes only management fields and updates after revocation eve
   assert.equal(store.person.connectionByRefresh(HASH("f")), null);
   assert.equal(desktop.closed?.code, ACCESS_CLOSE_REAUTH);
   assert.equal(alice.closed, null);
+});
+
+test("an old connection does not disqualify another workspace or leak a partial listing", { skip }, () => {
+  const store = aliceObject();
+  store.person.put("connections", [
+    connection("same", { machine: true }),
+    connection("team", { workspaceId: "wsTeam", machine: false }),
+  ]);
+  const result = personAccessTopics(store, { now: () => NOW }).topics.grant_list.rows(reader("uAlice"));
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.missingWorkspaces, ["wpA"]);
+  assert.deepEqual(result.grants.map(g => g.grantId), ["team"]);
 });

@@ -31,7 +31,7 @@ import { vaultFor } from "../botRunner/workspaceEnvironments.js";
 import { botSpentHere, botsTotalHere, countBotSpend, flashSpendHere, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
-import { MAX_LIVE_WAIT_MS } from "../workspaceStore/loginRuns.js";
+import { LOGIN_SKEW_MS, MAX_LIVE_WAIT_MS, validLoginEnvelope } from "../workspaceStore/loginRuns.js";
 import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
@@ -277,7 +277,9 @@ export async function handleLoginOut(request, env, deps = {}) {
   const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, flashRefusedAgainMs = FLASH_REFUSED_AGAIN_MS, codexWait } = deps;
   const sure = (check) => again((failed) => within(() => check(failed), giveUpMs), againAfterMs, request.signal);
   const ask = askOf(request);
-  if (ask === null) return refused("unauthorized");
+  // Drop requests already too old before paying for a machine lookup. The
+  // object checks both clock bounds again when it verifies the signature.
+  if (ask === null || !validLoginEnvelope(ask) || now() - ask.at > LOGIN_SKEW_MS) return refused("unauthorized");
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
   let where = {};
   try {

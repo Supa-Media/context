@@ -114,30 +114,10 @@ const grantSummary = v.object({
 });
 
 /**
- * The AI clients connected to a workspace.
- *
- * **A grant is one person's tooling.** Only its own user and the context's
- * `owner` ever see it; an `editor` and a `member` alike get their own rows and
- * nothing else.
- *
- * The line is `revokeGrant`'s, and that is the point of where it is drawn:
- * an owner may cut off any client in their context, anybody may unplug their
- * own, and those are the only two levers there are. An `editor` has neither,
- * so listing a colleague's clients to them is pure disclosure of other
- * people's tooling — which is the sentence this file already used to withhold
- * them from a `member`, and it is no less true a rung up. Reading was the sole
- * authority an editor had here, over rows they could never act on.
- *
- * It said `editor` and above until somebody invited into a personal workspace
- * opened Settings and found nine of the owner's clients sitting there: every
- * AI tool that person uses, how much of the context each can read, and when it
- * last read it. The old line was argued for a *shared* context, where "which
- * robots can read our notes" is a question the people responsible for the
- * place need answered. A personal workspace has exactly one such person, and being
- * invited to write notes in somebody's context is not an appointment to
- * administer their clients.
- *
- * `hashedRefreshToken` is never in the response under any role.
+ * Only the signed-in person's clients, for active and historical requests.
+ * A workspace owner manages membership. The membership role never entitles
+ * anyone to see a colleague's apps, scopes, usage or pending removals.
+ * Restrict the index before applying the cap or looking up client details.
  */
 export const listGrants = query({
   // `activeOnly`: only live connections, read by index, for the console's
@@ -154,17 +134,15 @@ export const listGrants = query({
 
     // `.order("desc")` is not decoration: Convex's default is ascending by
     // `_creationTime`, so a bare `.take()` here would keep the *oldest*
-    // `MAX_GRANTS_RETURNED` grants this context has ever issued — every AI
-    // client, every workspace member, revoked rows included, since nothing
+    // `MAX_GRANTS_RETURNED` grants issued to this person in this context,
+    // including revoked rows on a historical request, since nothing
     // sweeps `oauthGrants`. This is a screen whose whole job is showing what
     // can *currently* capture into a context and letting somebody revoke it;
     // a cap that silently hides the client connected five minutes ago behind
     // ones revoked years ago is the wrong failure direction. Ordering first
     // means the rows below the cap already arrive newest-first, so nothing
     // downstream has to re-sort them back into that order.
-    const seesAll = membership.role === "owner";
     const newestFirst = grantsNewestFirst(ctx, args.workspaceId, userId, {
-      seesAll,
       activeOnly: args.activeOnly === true,
     });
 
@@ -227,43 +205,9 @@ export const listGrants = query({
 /**
  * Revoke exactly one client's access.
  *
- * Allowed for the grant's own user (you may always unplug your own client) and
- * for a workspace `owner` (someone must be able to cut off a compromised
- * client in a shared context). An `editor` may NOT revoke someone else's:
- * being able to write notes is not the same as being able to disconnect a
- * colleague's tooling.
- *
- * Marks the single row `revoked` and touches nothing else. Sibling grants —
- * same user, same workspace, different client — keep working, which is the
- * property the whole per-client model exists to provide.
- *
- * ## Which refusal a caller gets, and why it differs by role
- *
- * The rule is: **the error may never tell you something `listGrants` would
- * have refused to tell you.** A grant id is the only handle on a grant, so an
- * error that distinguishes "real but not yours" from "no such grant" is an
- * existence oracle for whoever cannot otherwise enumerate them.
- *
- *  - Not a member of the grant's workspace → `GRANT_NOT_FOUND`, identical to a
- *    grant id that never existed.
- *  - Anybody who is not the grant's own user and not the workspace `owner` →
- *    also `GRANT_NOT_FOUND`. `listGrants` shows them only their own grants, so
- *    an `INSUFFICIENT_ROLE` here would confirm that a guessed id is real and
- *    belongs to a colleague — precisely the disclosure the listing rule exists
- *    to prevent, reached by a different door.
- *
- * An `editor` used to get `INSUFFICIENT_ROLE` here, on the ground that they
- * could already enumerate every grant in the workspace and so learned nothing
- * from being told the role they lacked. That premise is gone: an editor now
- * sees their own grants and no others, so the named refusal became exactly the
- * oracle the rule above forbids. **The rule did not move; its premise did** —
- * which is what makes this the kind of line to re-derive rather than preserve
- * whenever the listing changes.
- *
- * The grant row is read before any of this, because the grant is what says
- * which workspace to authorize against — there is no index from a grant id to
- * a caller. Nothing read from it reaches the caller before authorization
- * succeeds, and both refusals are byte-identical to the non-existent case.
+ * Self only, like listGrants. A foreign id, including an already revoked
+ * grant, receives exactly the same answer as a missing id for every role.
+ * The queued handoff still finishes removals accepted before this change.
  *
  * Where the person's object decides the connection, this queues the removal
  * and says so (`pending`): the object takes it first, then this row
@@ -277,19 +221,9 @@ export const revokeGrant = mutation({
     const userId = (await requireAuthId(ctx)) as Id<"users">;
 
     const grant = await ctx.db.get(args.grantId);
-    if (grant === null) throw grantNotFound();
-
+    if (grant === null || grant.userId !== userId) throw grantNotFound();
     const membership = await getMembership(ctx, grant.workspaceId, userId);
-    // Not a member of the grant's workspace: indistinguishable from a grant id
-    // that never existed.
     if (membership === null) throw grantNotFound();
-
-    const isOwnGrant = grant.userId === userId;
-    // Somebody else's grant, and not our context to administer: identical to a
-    // grant id that never existed, whatever the role. See the note above — no
-    // role below `owner` can list this row, so naming what they lack would
-    // confirm it is real.
-    if (!isOwnGrant && membership.role !== "owner") throw grantNotFound();
 
     if (grant.status === "revoked") return { revoked: false };
 

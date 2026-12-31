@@ -20,20 +20,6 @@ import { activityStampsOf } from "./activityStamps";
 
 type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
-// A person's object cannot list other members' connections for an owner.
-// Seek on each side of the viewer, skipping their entire grant history.
-// Even a revoked row is enough to keep the owner's full management view.
-async function hasOtherGrantHolders(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">) {
-  const before = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).lt("userId", userId))
-    .first();
-  if (before !== null) return true;
-  const after = await ctx.db.query("oauthGrants")
-    .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).gt("userId", userId))
-    .first();
-  return after !== null;
-}
-
 // A removal can still need a retry after the personal object stopped listing
 // the grant. A full queue page also keeps the retry-capable view in use.
 async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
@@ -71,10 +57,8 @@ export async function listMyWorkspacesHandler(
       kind: workspace.kind,
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
-      ...(connectionChecks && membership.role === "owner" ? {
-        otherGrantHolders: await hasOtherGrantHolders(ctx, workspace._id, userId),
-        ...(workspace.kind === "personal" ? { connectionRemovalPending: pending } : {}),
-      } : {}),
+      ...(connectionChecks && membership.role === "owner" && workspace.kind === "personal"
+        ? { connectionRemovalPending: pending } : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*

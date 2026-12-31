@@ -11,8 +11,8 @@
  * no decision: what moves, and where, is read again inside the operation that
  * moves it, at the owner's clearance, through the same file operation the
  * console uses. Nothing is deleted; the emptied date folders go as any
- * emptied folder does. Once no workspace has a date folder left, every pass is
- * a read of one row per workspace.
+ * emptied folder does. The hourly scan also checks for unfinished mail and
+ * calendar cleanup, independently of whether Archive needs any work.
  */
 
 import { v } from "convex/values";
@@ -23,6 +23,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { isArchiveStamp } from "@context/shared/src/archiveMirror.cjs";
 import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { nodeAt } from "./lib/nodes/paths";
+import { scheduleOldCopies } from "./lib/oldCopies/recovery";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
 const WORKSPACE_PAGE = 20;
@@ -44,18 +45,20 @@ async function owesTidy(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<b
 }
 
 export const catchUp = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), includeOldCopies: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { cursor }) => {
+  handler: async (ctx, { cursor, includeOldCopies }) => {
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
+      // A manual Archive run must not start unrelated historical migrations.
+      if (includeOldCopies) await scheduleOldCopies(ctx, copies.workspaceId);
       if (!(await owesTidy(ctx, copies.workspaceId))) continue;
       // Off Convex (SUPA-93): `owesTidy` reads Convex's copy of the tree. Once that copy has stopped for a workspace on
       // its object it is the stale side, so it decides nothing here: no tidy is started from it.
       if (await copyStale(ctx, copies.workspaceId)) continue;
       await ctx.scheduler.runAfter(0, internal.functions.archiveTidy.tidyWorkspace, { workspaceId: copies.workspaceId });
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.archiveTidy.catchUp, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.archiveTidy.catchUp, { cursor: page.continueCursor, includeOldCopies });
     return null;
   },
 });
