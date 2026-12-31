@@ -15,7 +15,7 @@
  * behind keeps its inherited setting as its own record, without a mover-permission check (the mover never chose it).
  */
 
-import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
+import { effectiveVisibility, overrideFor, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
 import { moveOutcome, opensToSomebodyNew } from "../privacy/landing.js";
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
@@ -85,6 +85,10 @@ export function pinCarriedAccess(ctx, moves) {
   // An access record's stored path is stale after an object move (moves never rewrite `ws_access.path`; rendering
   // reads the live row's path). Ancestors are matched by where they stand now, as the control plane does.
   const liveOf = ctx.access.liveOf();
+  const fold = (path) => path.normalize("NFC").toLowerCase();
+  /** What a record renders as to a member (`visibilityFor`). */
+  const memberVis = (record) =>
+    record.base === "team" ? "team" : record.grantees.length > 0 ? `@#${record.token}` : "private";
   let rules = null;
   let lasting = null;
   let version = null;
@@ -102,28 +106,54 @@ export function pinCarriedAccess(ctx, moves) {
     if (row === null) continue;
     const token = row.noteId ?? row.id;
     const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
-    // Its own setting already travels with its record (by token); only a row that inherited one needs a copy.
-    if (held !== null && (held.base !== null || held.grantees.length > 0)) continue;
-    let deciding = null;
-    let decidingPath = null;
-    for (const record of set.rows) {
-      if (record.kind !== "folder") continue;
-      const path = liveOf(record);
-      if (path !== from && !from.startsWith(`${path}/`)) continue;
-      if (!(record.base === "private" || (record.base !== "team" && record.grantees.length > 0))) continue;
-      if (deciding === null || path.length > decidingPath.length) {
-        deciding = record;
-        decidingPath = path;
+    const ownSetting = held !== null && (held.base !== null || held.grantees.length > 0);
+    // Its own setting renders as an exact note override for a file and as its folder rule for a folder.
+    const ownVis = ownSetting
+      ? (row.kind === "file" ? rules.overrides.get(from) : visibilityOf(from, rules.folders))
+      : undefined;
+    // Its own setting already travels with its record (by token) and keeps this visibility. A row that inherited
+    // one, or one whose wider setting is narrowed only by a case-folded override from another row, needs a copy.
+    if (ownSetting && was === ownVis) continue;
+    // A narrowing override folding onto `from` (a sibling's private or listed note differing only by case) decides
+    // this row's visibility when its own setting is wider or absent. Pin the narrower private base on its own
+    // record, keeping the deciding override's grantees, so separating the fold pair never widens it to team.
+    const overrideVal = overrideFor(rules.overrides, from);
+    const overrideDecided = overrideVal !== undefined && overrideVal !== ownVis;
+    let grantees = [];
+    if (overrideDecided) {
+      if (overrideVal !== "private") {
+        const id = overrideVal.startsWith("@#") ? overrideVal.slice(2) : null;
+        const rec = set.rows.find(
+          (record) =>
+            record.kind === "file" &&
+            (record.token === id || fold(liveOf(record)) === fold(from)) &&
+            memberVis(record) === overrideVal,
+        );
+        if (rec !== undefined) grantees = rec.grantees;
+      }
+    } else {
+      let deciding = null;
+      let decidingPath = null;
+      for (const record of set.rows) {
+        if (record.kind !== "folder") continue;
+        const path = liveOf(record);
+        if (path !== from && !from.startsWith(`${path}/`)) continue;
+        if (!(record.base === "private" || (record.base !== "team" && record.grantees.length > 0))) continue;
+        if (deciding === null || path.length > decidingPath.length) {
+          deciding = record;
+          decidingPath = path;
+        }
+      }
+      if (deciding !== null) grantees = deciding.grantees;
+      else if (was.startsWith("@#")) {
+        const rec = set.rows.find((record) => record.token === was.slice(2));
+        if (rec !== undefined) grantees = rec.grantees;
       }
     }
-    if (deciding === null) continue;
     version ??= Math.max(ctx.now, set.version + 1);
-    ctx.access.writeRecord(
-      { token, kind: row.kind, path: row.path, base: deciding.base === "team" ? "private" : deciding.base, grantees: deciding.grantees },
-      version,
-    );
-    // The mirror copies the deciding folder's grantees onto the carried row too, so Convex readers keep the list.
-    pinned.push({ rowId: row.id, base: "private", ...(deciding.grantees.length > 0 ? { grantees: deciding.grantees } : {}) });
+    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: "private", grantees }, version);
+    // The mirror copies the same base and grantees onto the carried row, so Convex readers keep the list.
+    pinned.push({ rowId: row.id, base: "private", ...(grantees.length > 0 ? { grantees } : {}) });
     rules = null;
   }
   if (pinned.length === 0) return { ready: true, change: null };

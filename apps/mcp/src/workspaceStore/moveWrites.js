@@ -24,8 +24,10 @@
  * With `wholeFolder` (`files.whole-folder-moves`) a folder move or archive carries the hidden rows under it too, with
  * their access records; the answer counts and names only what the caller may see, and a hidden row already holding a
  * destination name takes a number so the visible one lands where it would with nothing hidden there. A hidden
- * destination folder holding visible content is split: its hidden rows move aside and its visible children keep their
- * path.
+ * arrival takes a numbered name clear of every live row and every case fold (so a hidden private note never narrows
+ * a visible note beside it), and a hidden destination folder holding visible content is split: its hidden rows move
+ * aside and its visible children keep their path. A visible arrival numbers past a case-folded destination row as
+ * main's archive merge does.
  *
  * Like an access write, a move does not wait for the mirror (`WAIT_FOR_MIRROR`, the owner's 0.1 s call): readers still
  * on Convex's rows may show the old place for the mirror's round trip.
@@ -437,24 +439,40 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   const visible = (path) => current.sees({ path });
   /** Whether no live row is at `path` or under it. */
   const freeAt = (path) => liveUnder(ctx.sql, path).length === 0;
-  // Every visible child this merge is about to place reserves its folded target before any hidden twin is displaced.
+  // Every caller-visible arrival this merge is about to place reserves its folded target before any hidden twin
+  // is displaced, so a hidden row never takes a name a visible child will use at any depth.
   const plannedVisibleFolds = new Set();
-  for (const child of childrenOf(ctx.sql, body.from)) {
-    if (visible(child.path) || (child.kind === "folder" && hasVisibleInside(ctx.sql, child.path, visible))) {
-      plannedVisibleFolds.add(foldPath(`${dest}/${child.path.slice(body.from.length + 1)}`));
+  const underSource = ctx.sql.exec(
+    "SELECT path, kind FROM ws_rows WHERE gone = 0 AND path >= ? || '/' AND path < ? || '0' ORDER BY path",
+    body.from, body.from,
+  ).toArray();
+  const visiblePaths = new Set();
+  const visibleFolders = new Set();
+  for (const row of underSource) {
+    if (!visible(row.path)) continue;
+    visiblePaths.add(row.path);
+    for (let parent = parentOf(row.path); parent.length > body.from.length; parent = parentOf(parent)) visibleFolders.add(parent);
+  }
+  for (const row of underSource) {
+    if (visiblePaths.has(row.path) || (row.kind === "folder" && visibleFolders.has(row.path))) {
+      plannedVisibleFolds.add(foldPath(`${dest}${row.path.slice(body.from.length)}`));
     }
   }
-  /** The first free numbered name after `path`, or null. */
+  /** The first free numbered name after `path`, or null: no live row there (nor under it), and no row folds to it. */
   const firstFreeNumbered = (path, avoidFolded = null) => {
     for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
       const candidate = numbered(path, n);
       const folded = foldPath(candidate);
       if (plannedVisibleFolds.has(folded)) continue;
       if (avoidFolded !== null && avoidFolded.has(folded)) continue;
-      if (freeAt(candidate)) return candidate;
+      if (freeAt(candidate) && caseTwinRows(ctx.sql, candidate).length === 0) return candidate;
     }
     return null;
   };
+  /** Whether a hidden arrival may take `candidate`: free there and under it, and folding onto no live row or
+   * visible target (a hidden private note beside a visible case twin would narrow that visible note). */
+  const hiddenFreeAt = (candidate) =>
+    freeAt(candidate) && caseTwinRows(ctx.sql, candidate).length === 0 && !plannedVisibleFolds.has(foldPath(candidate));
   // A hidden row already at a name the visible one takes moves aside first, to the first free numbered name.
   const displaceHidden = (target, avoidFolded = null) => {
     if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
@@ -521,20 +539,15 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
     for (let n = 1; n <= ARCHIVE_NAMES && NAME_HELD.has(result.answer.code); n += 1) {
       const candidate = numbered(to, n);
       if (rowShown && whole) {
-        // A case-folded sibling the caller sees — a visible row, or a hidden folder holding visible content — is
-        // refused as a twin at the clean destination name, as `moveDecisions.nameTwin` refuses one; at a numbered slot
-        // it is numbered past. A hidden folder carrying visible descendants is judged as a visible arrival too.
+        // A case-folded sibling the caller sees — a visible row, or a hidden folder holding visible content — holds
+        // the name: a merge numbers past it at every name, as main's archive merge does for a visible sibling
+        // (`moveTo` still refuses `TWIN` on a direct move). A hidden folder carrying visible descendants is judged
+        // as a visible arrival too.
         const twins = caseTwinRows(ctx.sql, candidate);
         const visibleTwin = twins.some(
           (twin) => visible(twin.path) || (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
         );
-        if (visibleTwin) {
-          if (n === 1) {
-            const refusal = twinRefusal(ctx.sql, current, { from: row.path, to: candidate, kind: row.kind, jobs: ops.jobs() });
-            throw new WriteBatchStopped(refusal === null ? { ok: false, code: "TWIN" } : { ok: false, code: refusal.code, said: refusal.said });
-          }
-          continue;
-        }
+        if (visibleTwin) continue;
         // Hidden rows standing at the clean numbered target move aside first, so visible content keeps its clean path.
         const hiddenHere = [];
         const exact = ctx.lookupLive(candidate);
@@ -549,6 +562,9 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
         const avoid = new Set([foldPath(candidate)]);
         for (const hidden of hiddenHere) displaceHidden(hidden.path, avoid);
       }
+      // A hidden arrival never lands on a name folding any live row (visible or hidden) or a visible child's
+      // planned target: it takes the next numbered name clear of every fold, silently.
+      if (whole && !rowShown && !hiddenFreeAt(candidate)) continue;
       result = rowVisible && (whole || visible(to))
         ? move(ctx, { ...caller, from: row.path, to: candidate, ...(whole ? { wholeFolder: true } : {}) })
         : carryChild(ctx, body, row.path, candidate, ops);
