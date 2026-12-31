@@ -12,6 +12,7 @@
    `deps`, so the rule can't see they are stable. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classifyWriteFailure } from "../../../offline/sync";
+import type { Draft } from "../../../offline/cache";
 import type { OfflineNotes } from "../../../offline/offlineNotes/contract";
 import { toFileError } from "../browser";
 import { rekeyPath } from "../optimistic";
@@ -319,13 +320,17 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
           return;
         }
         release(path);
-        offlineRef.current.rememberDraft({ path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() });
-        offlineRef.current.forgetDraft(path);
-        if (offlineRef.current.pendingFor(path)?.text === draft.text) {
-          offlineRef.current.dropQueued(path);
+        const device = offlineRef.current;
+        const mine: Draft = { path: settled, text: draft.text, baseEtag: draft.baseEtag, savedAt: Date.now() };
+        device.rememberDraft(mine);
+        // Written down under the new name before the old copy goes: the app can close at any moment.
+        void device.storeDraft(mine).then(() => {
+          device.forgetDraft(path);
+          if (device.pendingFor(path)?.text !== draft.text) return;
+          device.dropQueued(path);
           // Whatever was asked of the folder waited behind them.
-          offlineRef.current.drain();
-        }
+          device.drain();
+        }).catch(() => {});
         resave(settled, draft.text);
       }
     }
@@ -445,6 +450,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       if (one.stuck) {
         // Asked for because the note was changed; it can have been taken out of here since.
         const now = one.baseEtag === null ? null : await readRaw(one.path);
+        if (now === null && one.baseEtag !== null && (await probeNotePath(one.path)).kind !== "missing") throw new Error("The note could not be read.");
         if (now !== null && now.path !== one.path) elsewhere(one);
         continue;
       }

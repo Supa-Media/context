@@ -570,7 +570,8 @@ describe("words kept for a note that then goes somewhere", () => {
 
   test.each([
     ["deleted", true, () => browser.destroy(FOLDER)], ["deleted", false, () => browser.destroy(FOLDER)], ["archived", false, () => browser.archive(FOLDER)],
-  ])("of a note somebody else took out of a folder outlive the folder being %s offline (asked: %s)", async (_, asked, change) => {
+    ["renamed", false, () => browser.rename(FOLDER, "Work")],
+  ])("of a note somebody else took out of a folder outlive the folder being %s offline (asked: %s)", async (done, asked, change) => {
     await movedByOthers(OUT);
     if (asked) await wait(RETRY_WAITS_MS[0]);
     online(false);
@@ -581,23 +582,30 @@ describe("words kept for a note that then goes somewhere", () => {
     await everyWait();
     if (asked) expect(words()).toEqual(["Unsaved words in plan"]);
     if (asked) await openThem();
-    else await select(NOTE);
+    else await act(async () => void browser.select(done === "renamed" ? "Work/plan.md" : NOTE));
+    await settle();
     expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+    // Closed at any moment since, the words are still here.
+    expect(onDevice()).toContain("my words");
     await seconds(60);
     expect(files.has(OTHER)).toBe(false);
     expect(files.get(OUT)!.text).toBe(MINE);
   });
 
-  test("of a note somebody else changed and then took out outlive the folder being deleted", async () => {
+  test.each([[false], [true]])("of a note somebody else changed and then took out outlive the folder being deleted (unread: %s)", async (unread) => {
     await movedByOthers(OUT);
     files.set(OUT, { text: "# plan\n\ntheirs\n", version: 7 });
     const out = files.get(OUT)!;
     files.set(NOTE, out);
     await wait(RETRY_WAITS_MS[0]);
     files.delete(NOTE);
+    const read = actions[fn("readNote")]!;
+    if (unread) actions[fn("readNote")] = async () => { throw down(); };
     await act(async () => browser.destroy(FOLDER));
     await settle();
-    expect(words()).toEqual(["Unsaved words in plan"]);
+    actions[fn("readNote")] = read;
+    expect(trashed).toEqual(unread ? [] : [FOLDER]);
+    expect(words()).toContain("Unsaved words in plan");
     await openThem();
     expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
   });
