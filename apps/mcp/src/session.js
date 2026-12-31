@@ -219,6 +219,10 @@ export function sessionFromPayload(resolved, slug, token, options = {}) {
     */
     actorClientName:
       typeof session.clientName === "string" && session.clientName ? session.clientName : null,
+    // The control plane's word that this grant's registered client is the
+    // desktop shell that may host a local workspace (`sessionPayload.js`).
+    // Only `true` counts; absent everywhere else.
+    ...(session.clientDesktopShell === true ? { clientDesktopShell: true } : {}),
     scopes,
     grantedGroups,
     chatNames: room !== null ? null : chatNamesOf(workspace.grantedNames),
