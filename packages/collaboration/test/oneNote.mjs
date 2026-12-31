@@ -146,8 +146,8 @@ test("a note rewritten for months does not outgrow the computer's one answer", a
   assert.equal((await commitOneNote(mac, WHICH, typing)).result.text, "ke-pt");
   // Words typed whole on the version that was open when the deleted ones went.
   assert.equal((await replaceOneNote(mac, WHICH, { expectedEtag: open.etag, text: "kept up" })).result.text, "ke-pt up");
-  const late = other.type((text) => text.insert(text.length, "!"));
-  assert.equal((await commitOneNote(mac, WHICH, late)).result.text, "ke-pt up!");
+  const late = other.type((text) => text.insert(0, "!"));
+  assert.equal((await commitOneNote(mac, WHICH, late)).result.text, "!ke-pt up");
   Y.applyUpdate(me.doc, Buffer.from(late.update, "base64"));
   assert.equal(me.text().includes("ke-pt"), true);
 });

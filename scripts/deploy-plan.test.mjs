@@ -25,8 +25,8 @@ test("a shared package fans out to every consumer", () => {
   // Tex's contract is shared code like any other here: Tex's Worker takes it from npm, in Supa-Media/tex.
   assert.deepEqual(on(plan("packages/shared/src/texShared/fileKinds.cjs")), ["app", "convex", "email", "mcp", "router"]);
   assert.deepEqual(on(plan("packages/shared/src/storageLayout.cjs")), ["app", "convex", "email", "mcp", "router"]);
-  // The app merges with Yjs directly; only Convex and the gateway bundle this.
-  assert.deepEqual(on(plan("packages/collaboration/src/index.js")), ["convex", "mcp"]);
+  // The app runs it for notes kept on the computer it is on (`files/device/together.ts`).
+  assert.deepEqual(on(plan("packages/collaboration/src/index.js")), ["app", "convex", "mcp", "router"]);
 });
 
 test("a gateway file the app and Convex import by relative path deploys them too", () => {
@@ -68,7 +68,6 @@ test("a Convex-only change leaves the app alone: it reaches Convex only through 
   assert.deepEqual(on(plan(...convexOnly)), ["convex"]);
   assert.deepEqual(promote(...convexOnly), ["convex"]);
   assert.ok(!graph.app.dirs.includes("apps/convex"), "Convex is not claimed whole");
-  assert.ok(!graph.app.dirs.includes("packages/collaboration"), "nor what only Convex declares");
 });
 
 test("a Convex file the app imports still deploys the app, to staging and to production", () => {
