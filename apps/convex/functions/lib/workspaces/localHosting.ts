@@ -2,6 +2,7 @@ import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
+import { refreshCopies } from "../accessHandOff/refreshCopies";
 import { recordAudit } from "../audit";
 import { resolveLiveGrant } from "../controlPlane/liveGrants";
 import { refreshSnapshot } from "../nodes/accessBackfill";
@@ -83,6 +84,8 @@ export async function chooseLocalHosting(
   });
   // The workspace's access version is part of every cached grant fingerprint.
   await refreshSnapshot(ctx, workspaceId);
+  // And of the copies the people's own objects sign them in from.
+  await refreshCopies(ctx, workspaceId, now);
   await recordAudit(ctx, { workspaceId, actorUserId: userId, actorClientId: client, action: "workspace.hosted_locally" });
   return result;
 }

@@ -8,6 +8,7 @@
  * also for a try that threw or never ran (`lib/accessHandOff/tries.ts`).
  */
 
+import type { ObjectIdentity } from "./lib/workspaces/aliases";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -30,7 +31,7 @@ const PER_CALL = 1000;
 
 /** The calls a take-away makes on one object: the gateway's own client (`apps/mcp/src/workspaceStore/api.js`). */
 export interface TakeAwayObject {
-  members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
+  members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: ObjectIdentity }): Promise<unknown> };
   invites: { remove(ids: string[], at: number): Promise<unknown> };
   access: { connections: { revoke(grantId: string, at: number): Promise<unknown> }; phones: { signedOut(which: { signIn: string } | { all: true }): Promise<unknown> } };
 }
@@ -72,7 +73,7 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
   if (object === null) throw new Error("take-away: object unreachable");
   if (step.scope === "workspace") {
     // A fold puts the account it moved into, a group change its members' new groups; with the workspace's name, as a first put needs.
-    if (step.puts !== undefined && step.puts.rows.length > 0 && failed(await object.members.put(step.puts.rows, { workspace: step.puts.workspace }))) throw new Error("take-away: member put refused");
+    if (step.puts !== undefined && failed(await object.members.put(step.puts.rows, { workspace: step.puts.workspace }))) throw new Error("take-away: member put refused");
     for (const userIds of chunks(step.userIds)) if (failed(await object.members.remove(userIds, at))) throw new Error("take-away: members refused");
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;

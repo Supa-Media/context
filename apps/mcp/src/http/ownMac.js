@@ -29,11 +29,16 @@ export function hostedOnMac(session, workspaceId) {
   return row?.hosting === "local" ? row : null;
 }
 
+/** The app itself, or an AI app somebody connected. Tex and the bots have clients of their own and are not let in. */
+const isPersonsClient = (client) => client === "context_console" || client?.startsWith("mcp_") === true;
+
 /** A person's own connection to a workspace they are in: never a group chat, a bot's helper or a bounded run. */
 function plainRow(session, workspaceId) {
   const row = hostedOnMac(session, workspaceId);
   if (row === null || row.setupOnly || row.homeOnly || row.people || row.askerOwn) return null;
   if (session.room || session.texChatId || session.helper || session.seatRun || session.actorClientId === MACHINE_RUN_CLIENT_ID) return null;
+  // The owner too: Tex's texting sign-in holds `context:private`, and would otherwise be handed the whole Mac.
+  if (!isPersonsClient(session.actorClientId)) return null;
   return validId(session.actorUserId) && validId(workspaceId) ? row : null;
 }
 
@@ -48,16 +53,13 @@ export function ownIdentity(session, workspaceId) {
   return validId(person) ? { own: true, workspace: workspaceId, actor: session.actorUserId, person } : null;
 }
 
-/** The app itself, or an AI app somebody connected. Tex and the bots have clients of their own and are not let in. */
-const isPersonsClient = (client) => client === "context_console" || client?.startsWith("mcp_") === true;
-
 /**
  * Who somebody is to the Mac that holds a workspace they are in, or null: a member on a connection of their own. The
  * workspace object settles what they may open from this and what it knows itself (`workspaceStore/macPeople.js`).
  */
 export function readerOf(session, workspaceId) {
   const row = plainRow(session, workspaceId);
-  if (row === null || !["owner", "editor", "member"].includes(row.role) || !isPersonsClient(session.actorClientId)) return null;
+  if (row === null || !["owner", "editor", "member"].includes(row.role)) return null;
   const names = grantedGroupsOf(row.grantedNames);
   // Somebody only let in to what is shared with them is not in the workspace.
   if (!readsAsMember(names)) return null;
