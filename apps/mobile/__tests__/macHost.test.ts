@@ -8,12 +8,12 @@ const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 40).getT
 
 test("where a workspace lives, on one line", () => {
   expect(placeLine({ role: "owner" }, false)).toBe("Context Cloud");
-  expect(placeLine({ role: "owner", hosting: "local" }, true)).toBe("On this Mac");
-  expect(placeLine({ role: "owner", hosting: "local" }, false)).toBe("On your Mac");
-  expect(placeLine({ role: "member", hosting: "local" }, false)).toBe("On its owner’s Mac");
+  expect(placeLine({ role: "owner", hosting: "local" }, true)).toBe("On this computer");
+  expect(placeLine({ role: "owner", hosting: "local" }, false)).toBe("On your computer");
+  expect(placeLine({ role: "member", hosting: "local" }, false)).toBe("On its owner’s computer");
   expect(placeLine({ role: "member", hosting: "local" }, false, { state: "asleep", name: "Sam’s iMac" })).toBe("On Sam’s iMac, asleep");
-  expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "checking" })).toBe("On your Mac");
-  expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "unreachable" })).toBe("On your Mac");
+  expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "checking" })).toBe("On your computer");
+  expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "unreachable" })).toBe("On your computer");
 });
 
 test("places are told only when one of them is a Mac", () => {

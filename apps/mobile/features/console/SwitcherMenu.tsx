@@ -26,6 +26,7 @@ import { useOrgRoute } from "./orgPage/OrgRouteContext";
 import { useVaultRoute } from "./vault/route";
 import { useOnThisMac } from "./files/device/useLocalNotes";
 import { placeLine, tellsPlaces } from "./storage/macHost";
+import { PlaceIcon } from "./storage/PlaceIcon";
 import { canHostLocally } from "./storage/useLocalHosting";
 import { selectedContext, type ConsoleData } from "./types";
 import { useWorkspaceIcons } from "./useWorkspaceIcons";
@@ -271,17 +272,19 @@ export function SwitcherMenu({
         Said, not just drawn: a dot only sighted people get is the failure
         `ContextStrip`'s own rule names.
       */
-      accessibilityLabel:
-        context.hasNewActivity && context.slug !== current?.slug
-          ? `${atName(context.slug)}, which has changed`
-          : undefined,
+      accessibilityLabel: [
+        atName(context.slug),
+        ...(context.hasNewActivity && context.slug !== current?.slug ? ["which has changed"] : []),
+        ...(placesTold ? [place(context)] : []),
+      ].join(", "),
       /*
         `isOwnWorkspace` rather than `pinned`: `pinned` is the read-only demo
         workspace the control plane appends, and "yours" belongs on the
         personal workspace you own.
       */
       detail: isOwnWorkspace(context) ? "yours" : undefined,
-      line: placesTold ? place(context) : undefined,
+      // A picture, not a second line: the words made every row twice as tall (Dev2, 2026-12-31).
+      trailing: placesTold ? <PlaceIcon local={context.hosting === "local"} words={place(context)} /> : undefined,
       /*
         Something new in a workspace you are not in: its name is bold, not
         dotted (guide section 4). Where you are is never news.
