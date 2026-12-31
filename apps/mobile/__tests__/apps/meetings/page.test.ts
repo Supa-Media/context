@@ -10,7 +10,7 @@
  * and handing the pad its words again each fail their own.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { act, createElement as h, type ReactElement } from "react";
+import { act, createElement as h, useState, type ReactElement } from "react";
 import { MeetingPage } from "@context/meetings/screens";
 import { publishPreview } from "../../../features/meetings/capture/preview";
 import { meetings, type MeetingsSnapshot } from "../../../features/meetings/controller";
@@ -107,6 +107,29 @@ test("Discard asks first, and leaves only when nothing of the meeting is left", 
   const discard = async () => (meetings.set(device()), { ok: true as const });
   await open(recording(), ["meeting-actions", "meeting-discard", "meeting-discard-yes"], { app: { ...app, actions: { ...actions, discard } } });
   expect(did).toEqual(["discard", "gone"]);
+});
+
+test("a discard that finishes after another meeting was opened leaves that one alone", async () => {
+  let finish = nothing;
+  const discard = () => new Promise<{ ok: true }>((done) => (finish = () => (meetings.set(device()), done({ ok: true }))));
+  let show: (id: string) => void = nothing;
+  const Host = () => {
+    const [id, setId] = useState(ID);
+    show = setId;
+    return page({ id, app: { ...app, actions: { ...actions, discard } } });
+  };
+  await draw({ screen: "", widths: [], draw: () => h(Host), states: [] }, { name: "", device: recording(), press: ["meeting-actions", "meeting-discard", "meeting-discard-yes"], says: [] }, "phone");
+  act(() => show("mtg_2222222222222222222"));
+  await act(async () => finish());
+  expect(did).toEqual([]);
+});
+
+test("one nothing was heard in yet keeps its pad while its sound is still becoming words", async () => {
+  const refused = over("finalizing", { notes: "", transcript: [] }, { rejection: { code: "NOTHING_CAPTURED", message: "Nothing was captured.", noticedAt: 0 } } as never);
+  const waits = await open(device([refused], { audio: { [ID]: { waiting: 3, kept: 3 } } as never }));
+  expect(waits.words()).toContain("3 pieces of this recording are still being transcribed");
+  expect(field("meeting-own-notes-pad")).not.toBeNull();
+  expect((await open(device([refused]))).words()).not.toContain("Summary");
 });
 
 test.each([[true, "What is written so far is on your clipboard."], [false, "nothing was copied"]])("Copy says how it went: %s", async (ok, words) => {

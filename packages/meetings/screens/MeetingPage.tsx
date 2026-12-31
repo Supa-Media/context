@@ -16,7 +16,7 @@ import { callNameOf, safeJoinUrl } from "../src/scheduled.js";
 import { CallSound, type CallSoundProps } from "./CallSound";
 import { asDrawn, type LineMark } from "./logic/lineMarks";
 import type { NotePlace } from "./logic/meetingRows";
-import { factsOf, gaveUp, isRunning, soundLeft, summaryWaits, troubleOf } from "./logic/pageWords";
+import { factsOf, gaveUp, isRunning, settled, soundLeft, summaryWaits, troubleOf } from "./logic/pageWords";
 import { NotesPad, type NotesPadKeys } from "./NotesPad";
 import { Outcome } from "./Outcome";
 import { PageActions } from "./PageActions";
@@ -50,7 +50,12 @@ export interface MeetingPageProps {
   readonly onCopy: (id: string) => Promise<boolean>;
 }
 
+/** One page a meeting: what was asked of one answers nothing on the next. */
 export function MeetingPage(page: MeetingPageProps) {
+  return <Page key={page.id} {...page} />;
+}
+
+function Page(page: MeetingPageProps) {
   const { app, id, wide, leading, onCopy, onGone } = page;
   const styles = useThemedStyles(makeStyles);
   const meeting = useMeetings(app.state, (state) => state.meeting(id));
@@ -70,10 +75,10 @@ export function MeetingPage(page: MeetingPageProps) {
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
-  }, [id]);
+  }, []);
   const [copied, setCopied] = useState<boolean | null>(null);
   // What was copied while it recorded is not the whole of what it became.
-  useEffect(() => setCopied(null), [live, id]);
+  useEffect(() => setCopied(null), [live]);
 
   const quiet = [styles.quiet, styles.column, wide && styles.columnWide];
   return (
@@ -91,7 +96,7 @@ export function MeetingPage(page: MeetingPageProps) {
       ) : meeting.phase === "discarding" ? (
         <Text style={quiet}>{failure ?? "Removal pending. Try Discard again."}</Text>
       ) : (
-        <Written key={id} {...page} meeting={meeting} live={live} copied={copied} />
+        <Written {...page} meeting={meeting} live={live} copied={copied} />
       )}
     </>
   );
@@ -114,8 +119,8 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
   const waiting = over && outcome?.kind === "pending" && !meeting.tried;
   useHoldsPlace(scroller, `${phase} ${outcome?.kind} ${waiting}`);
   // Notes can be added until the note is written from them. After that they are the note's.
-  const writable = phase !== "saved" && phase !== "empty";
-  const left = over && (phase === "saved" || phase === "empty" || gaveUp(meeting)) ? soundLeft(meeting, sound, device.offline) : null;
+  const writable = !settled(meeting);
+  const left = over && (settled(meeting) || gaveUp(meeting)) ? soundLeft(meeting, sound, device.offline) : null;
   const trouble = live ? troubleOf(meeting, sound, device, notices) : null;
   const call = live ? safeJoinUrl(meeting.callUrl) : null;
   const heading = [styles.heading, wide && styles.headingWide];
@@ -163,7 +168,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
     <>
       {waiting ? null : <Outcome app={app} meeting={meeting} onNote={onNote} onRecordAgain={onRecordAgain} />}
       {left === null ? null : <Text style={styles.quiet} testID="meeting-audio-kept">{left}</Text>}
-      {phase === "empty" ? null : (
+      {phase === "empty" && (settled(meeting) || sound.waiting === 0) ? null : (
         <View testID="meeting-summary">
           <Text style={heading} accessibilityRole="header">Summary</Text>
           <Text style={[...body, meeting.summary === null && styles.faint]}>{meeting.summary ?? summaryWaits(meeting, sound, device.offline)}</Text>

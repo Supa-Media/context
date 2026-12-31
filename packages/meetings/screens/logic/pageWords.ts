@@ -54,9 +54,12 @@ function soundWhileRecording({ waiting }: Sound, offline: boolean, here: boolean
   return waiting > 1 ? `Saved on this device · ${pieces(waiting)} of audio waiting to be transcribed` : null;
 }
 
+/** Whether its note, or that there will be none, is final. A meeting nothing was heard in yet may still have sound on its way to words. */
+export const settled = (meeting: MeetingView): boolean => meeting.phase === "saved" || (meeting.phase === "empty" && meeting.outcome?.kind !== "nothing-captured");
+
 /** Sound a meeting that is over still has here: what its note waits for, and what will never be in it. */
 export function soundLeft(meeting: MeetingView, { waiting, kept }: Sound, offline: boolean): string | null {
-  const done = meeting.phase === "saved" || meeting.phase === "empty";
+  const done = settled(meeting);
   const lost = done ? kept : kept - waiting;
   const [is, it] = waiting === 1 ? ["is", "it is"] : ["are", "they are"];
   const coming = done || waiting === 0 ? "" : offline
