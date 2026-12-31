@@ -33,6 +33,8 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
+import { PickMenu } from "../console/settings/panels/PickMenu";
+import { RowButton, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { useColors, useTheme, useThemedStyles } from "../design/theme";
 import { noteColumnWidth } from "../app/columns";
 import { areasType, fonts, layout as tokens, pointerType, radii, space, touchType } from "../design/tokens";
@@ -62,12 +64,19 @@ export {
   nextSort,
   PageTitle,
   PickedName,
+  PickMenu,
   pointerType,
   PressRow,
   ProgressRing,
   radii,
   ROW_FACE,
+  RowButton,
+  RowDetail,
   RowFact,
+  RowNote,
+  RowProblem,
+  SettingsGroup,
+  SettingsRow,
   SideScroll,
   space,
   StatusWords,
