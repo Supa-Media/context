@@ -170,6 +170,22 @@ rule hold without the app knowing them.
 `callerNotes.test.mjs` holds each of these. Reversing it means every app
 imports the gateway's read and save files again.
 
+**Work that follows a save, or an owner's pass, has no caller.** It gets
+`workspaceNotes(...)` (`apps/workspaceNotes.js`): notes' properties, a note as
+its history has it, a save over exactly that version, the writer's name, a log
+line and a step in the trace. It can't read as somebody or say who sees a note.
+
+- `beside(target, note)` is its one call about access: a new file is seen as
+  the note it sits by, or isn't made. The gateway judges that, never the app,
+  and nobody new sees the words copied into it.
+- An app puts no question to the workspace object itself. Its binding hands it
+  its own ones by name (`projects/workspace.js`), so it can't ask for another
+  app's or Context's.
+- A row's tier is written before the text it covers, so a private note's
+  neighbour is never briefly the team's.
+
+`workspaceNotes.test.mjs` holds these.
+
 ## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what

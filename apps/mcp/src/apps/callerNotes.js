@@ -4,9 +4,7 @@
  * save, so the caller's access, the etag, the audit line and every save rule hold. Sealing, sessions and scopes stay in
  * here, and so do the words a tool's answer wraps a note in: an app gets text and an etag.
  *
- *  - `sees(path)`: whether the caller may open it.
- *  - `seenAlike(paths, tier)`: whether the caller may open them all and each is seen by exactly `tier`, "team" or
- *    "private": what one says may then be repeated in another. False for a note shared any other way.
+ *  - `sees(path)` and `seenAlike(paths, tier)`: `callerSees.js`.
  *  - `read(path)`: `{path, text, etag, kind, sealed}` as `read_note` gives it, with `path` where the note is now, since it may have
  *    moved. `kind` is null, or "drawing", whose `text` is null since no app may write one back. A sealed note the
  *    caller may open comes opened, with `sealed` true: its text belongs in no other note. `{problem}` where it is
@@ -27,21 +25,20 @@
 
 import { isDrawingPath } from "../../../../packages/drawings/src/excalidraw.js";
 import { isEncryptedNote } from "../encryption.js";
-import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { toolReadNote } from "../tools/notes/read.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { toolError, toolText } from "../tools/results.js";
 import { takenInTree } from "../tree/names.js";
+import { seesAs } from "./callerSees.js";
 
 const wordsOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
 
 export function notesAs({ store, scope, rules, overrides }, own = {}) {
-  const sees = (path) => canSee(path, scope, rules, overrides);
+  const { sees, seenAlike } = seesAs({ scope, rules, overrides });
   return Object.freeze({
     sees,
-    seenAlike: (paths, tier) => ["team", "private"].includes(tier)
-      && paths.every((path) => sees(path) && effectiveVisibility(path, rules, overrides) === tier),
+    seenAlike,
     sealed: isEncryptedNote,
     async read(path) {
       const result = await toolReadNote(store, scope, rules, overrides, path);

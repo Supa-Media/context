@@ -7,8 +7,8 @@
  */
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { notesAs } from "../../apps/callerNotes.js";
-import { writerActor } from "../../live/activityBot.js";
-import { effectiveVisibility } from "../../privacy/engine.js";
+import { workspaceNotes } from "../../apps/workspaceNotes.js";
+import { projectsApp } from "../../../../../packages/projects/manifest.js";
 import { answeredSince, inWorkspace, lineOf, mailTier, runnerOf, seatOf, senderOf } from "../../tools/notes/seatSubagent.js";
 import { addMissingActivity } from "../../../../../packages/projects/lifecycleActivity.js";
 import { checkIdentity } from "./seatExecution.js";
@@ -44,8 +44,9 @@ export function seatCheckHost({ store, scope, rules, overrides, args, options = 
       },
 
       finish({ path, text, step, eventId }) {
-        const actor = writerActor(access[0], { path }).catch(() => null);
-        return addMissingActivity(notesAs({ store: of, scope: seenAs, rules: folderRules, overrides: exact }), { path, text, id: step, eventId, visibility: effectiveVisibility(path, rules, overrides), actor })
+        const actor = workspaceNotes(of, projectsApp).actorAt(path);
+        const visibility = ["team", "private"].find((tier) => notes.seenAlike([path], tier));
+        return addMissingActivity(notesAs({ store: of, scope: seenAs, rules: folderRules, overrides: exact }), { path, text, id: step, eventId, visibility, actor })
           .then(() => "kept", (error) => (error?.code === "ACTIVITY_UNREADABLE" ? "unreadable" : "lost"));
       },
     };

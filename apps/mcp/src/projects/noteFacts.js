@@ -3,7 +3,7 @@
  * names, why a project's note is never copied, the columns a lifecycle needs before its rows change, a lifecycle as the
  * index keeps it, and its sections of orient's health.
  */
-import { canSee } from "../privacy/engine.js";
+import { seesAs } from "../apps/callerSees.js";
 import { noInboxWords } from "./object/lifecycleAsks.js";
 import { readDeclared } from "../../../../packages/sdk/sheets.js";
 import { lifecycleSheet } from "../../../../packages/projects/lifecycleSheet.js";
@@ -29,7 +29,7 @@ export const copyProblem = (text) => (projectIdIn(text) === null ? null : "it is
 
 /** Projects the caller may see that leave out owner, priority or builder (SUPA-191, `lifecycleOnCreate.js`). */
 async function projectFieldsSection(store, scope, rules, overrides) {
-  const found = await projectsMissingFields(store, { roots: await projectRootsOf(store), sees: (path) => canSee(path, scope, rules, overrides) });
+  const found = await projectsMissingFields(store, { roots: await projectRootsOf(store), sees: seesAs({ scope, rules, overrides }).sees });
   if (found.length === 0) return null;
   const SHOWN = 40;
   const lines = found.slice(0, SHOWN).map(({ path, missing }) => `- ${path}: no ${missing.join(", ")}`);

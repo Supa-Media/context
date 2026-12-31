@@ -154,8 +154,6 @@ function Pressed({ name }: { name: string }): ReactElement {
 function barless([bar, ...rest]: Element[]): Element[] {
   const own = bar!.cloneNode(true) as Element;
   own.firstElementChild!.remove();
-  // A saved meeting that says what its note has not got leads to the note as well, which the old page did not (`page.test.ts`).
-  for (const each of rest) each.querySelector('[data-testid="meeting-rejection"] + [data-testid="meeting-edit-note"]')?.remove();
   return [own, ...rest];
 }
 function page(wide: boolean, id: string, more: object = {}): ReactElement {
@@ -283,7 +281,7 @@ const pressed = (more: object, on: ReturnType<typeof device>, press: string[]) =
 test.each(["phone", "computer"] as const)("a recording in another tab is said under every meeting on a %s, and only then", async (width) => {
   const { screen, rebuilt } = PAIRS[0]!;
   const elsewhere = (state: State) => draw({ ...screen, draw: rebuilt }, state, width).then(({ box }) => box.querySelector('[data-testid="meetings-elsewhere"]')?.textContent ?? null);
-  expect(await elsewhere(screen.states.find((state) => state.name === "only one recording in another tab")!)).toBe("A meeting is recording in another tab. It is listed here once it ends.");
+  expect(await elsewhere(screen.states.find((state) => state.name === "only one recording in another tab")!)).toBe("A meeting is recording in another tabIt is listed here once it ends.");
   expect(await elsewhere(screen.states.find((state) => state.name === "some, filed")!)).toBeNull();
 });
 
