@@ -194,7 +194,7 @@ sweep does for each sheet `ws_lifecycle_files` no longer has:
 | `ws_project_stalls` | Alerts sent, for 30 days | The same alerts go out again |
 | `ws_project_meta` | When the stall watch began and next looks | A step already late by then never alerts |
 | `ws_project_passes` | A day's handovers between two bots | A bounce is noticed later |
-| `ws_share_bots` | Which bots were busy at the last look | Nothing: asked again at the next look |
+| `ws_share_bots` | Which bots were busy at the last look | How long each has been idle, so none is offered work for half an hour |
 | `ws_share_waits` | Projects waiting on a busy bot | How long they had waited |
 
 Two limits on moving these into notes. A save of a project's page ends its time
