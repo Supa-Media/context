@@ -28,6 +28,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gatewayMover } from "./gateway-read-note.mjs";
 import { describe, judge, readService } from "./staging-form-wake-logs.mjs";
 
 const ENDPOINT = "https://mcp-staging.context.lc/mcp";
@@ -167,8 +168,8 @@ async function run() {
         continue;
       }
       if (personalWorkspaceId) {
-        const ok = await convex
-          .action(ref("functions/files:archiveEntry"), { workspaceId: personalWorkspaceId, path })
+        const ok = await gatewayMover(new URL(ENDPOINT).origin)
+          .archive(convex, { workspaceId: personalWorkspaceId, path })
           .then(() => true)
           .catch(() => false);
         if (ok) archived += 1;

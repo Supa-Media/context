@@ -6,9 +6,9 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { asUser, drainScheduled } from "../fixtures.helpers";
+import { drainScheduled } from "../fixtures.helpers";
 import { BEHIND_MS, REPAIR_ATTEMPTS } from "../../functions/linkRepairs";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import { movedWorld } from "./movedLinks.helpers";
 import { setFolder } from "../workspaceObjectWorld.helpers";
 
@@ -188,99 +188,6 @@ describe("links follow a move by the log", () => {
     await w.move("projects/a/y.md", "hr/y.md");
     await settle(w);
     expect(w.textOf("projects/a/x.md")).toBe("[y](./y.md)\n");
-  });
-
-  // The control plane's own trash and restore, which bring a note with no setting of its own back private
-  // (`lib/nodes/trashPin.ts`), and never the object's, which give it the access it had.
-  describe("a note trashed and restored through the control plane", () => {
-    const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
-    const TEXT = "[k](./k.md) and [k](projects/a/k.md)\n";
-    const restored = async (access: Record<string, "team" | "private"> = {}) => {
-      const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/b/about.md": "B\n" }, { access });
-      const { workspaceId } = w;
-      const k = w.idAt(K);
-      const as = asUser(w.t, w.owner);
-      const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
-      await settle(w);
-      expect(w.idAt(K)).toBeNull();
-      await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
-      await settle(w);
-      expect(w.idAt(K)).toBe(k);
-      return { w, k };
-    };
-    const openToTeam = async (w: Awaited<ReturnType<typeof movedWorld>>) => {
-      const { t, owner, workspaceId } = w;
-      expect(await t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: K, base: "team", kind: "file", actor: { userId: owner, role: "owner" } })).toMatchObject({ ok: true });
-      await w.push();
-    };
-    const moves = [
-      { what: "the restored note", from: K, to: "projects/b/k.md", at: X },
-      { what: "the note that links to it", from: X, to: "projects/b/x.md", at: "projects/b/x.md" },
-    ];
-    for (const { what, from, to, at } of moves) {
-      test(`${what} moves: a team note's links to it, now private, keep their text`, async () => {
-        const { w } = await restored();
-        await w.move(from, to);
-        await settle(w);
-        expect(w.textOf(at)).toBe(TEXT);
-      });
-
-      test(`${what} moves after its owner opened it again: the links stay as they were (rule 8)`, async () => {
-        const { w } = await restored();
-        await openToTeam(w);
-        await w.move(from, to);
-        await settle(w);
-        expect(w.textOf(at)).toBe(TEXT);
-      });
-
-      test(`${what} moves in a private folder: the links follow`, async () => {
-        const { w, k } = await restored({ projects: "private" });
-        await w.move(from, to);
-        await settle(w);
-        expect(w.opens(at)).toEqual([k, k]);
-      });
-    }
-  });
-
-  test("a sealed linking note does not follow a pinned target that was private when it was restored or moved", async () => {
-    const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
-    const TEXT = "[k](./k.md)\n";
-    const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n" });
-    const { workspaceId } = w;
-    const k = w.idAt(K);
-    const as = asUser(w.t, w.owner);
-    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
-    const saveRaw = (path: string, text: string) => {
-      const row = w.raw.rows.byPath(path);
-      const key = row.storageKey ?? `notes/${row.noteId}.md`;
-      return w.raw.objects.put(key, text);
-    };
-    const pinOf = (path: string): string | null => {
-      const row = w.raw.rows.byPath(path);
-      const held = w.raw.sql.exec("SELECT pin FROM ws_link_state WHERE key = ? AND pin IS NOT NULL", row.storageKey ?? `notes/${row.noteId}.md`).toArray()[0] as { pin?: string } | undefined;
-      return held?.pin ?? null;
-    };
-    // K trashed through the control plane, and a repair of another move pins X's link to K in the trash.
-    const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
-    await w.push();
-    await w.move("projects/a/z.md", "projects/a/z2.md");
-    await settle(w);
-    expect(pinOf(X)).not.toBeNull();
-    await saveRaw(X, sealed);
-    // K returns private and moves while X is sealed; its owner opens it to the team before any repair judges the move.
-    await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
-    await settle(w);
-    await w.move(K, "projects/b/k.md");
-    expect(await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: "projects/b/k.md", base: "team", kind: "file", actor: { userId: w.owner, role: "owner" } })).toMatchObject({ ok: true });
-    await w.push();
-    await settle(w);
-    expect(w.marks(X)).toEqual(["./k.md"]);
-    // Decrypted afterwards and moved again: the link stays as it was.
-    await saveRaw(X, TEXT);
-    await w.move("projects/b/k.md", "projects/d/k.md");
-    await settle(w);
-    expect(w.textOf(X)).toBe(TEXT);
-    expect(w.opens(X)[0]).not.toBe(k);
   });
 
   test("a gateway that does not know the call yet is repaired as it was before the log", async () => {

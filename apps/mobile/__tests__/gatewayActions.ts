@@ -2,9 +2,10 @@
  * The gateway for a test of the console's hooks: `import "./gatewayActions";` above the hook under test.
  *
  * These tests drive the file browser over actions they name (`actions["functions/files:readNote"]`), handed out by their
- * own `convex/react` mock. The app reads notes from the gateway alone (SUPA-93), so this answers its requests from those
- * same actions, called with `{workspaceId, path}`, and each test stays about the browser and not about a transport. The
- * transport has its own tests: `useReadNote.test.ts`, `gatewayNoteRead.test.ts`.
+ * own `convex/react` mock. The app reads, lists, moves and trashes notes through the gateway alone (SUPA-93), so this answers its requests
+ * from those same actions, called with `{workspaceId, path}` (a move with `moveEntry`, `trashEntry`, `restoreTrashEntry`
+ * and `archiveEntry`), and each test stays about the browser and not about a transport. The
+ * transport has its own tests: `useReadNote.test.ts`, `gatewayNoteRead.test.ts`, `objectFileOps.test.ts`.
  */
 import { jest } from "@jest/globals";
 
@@ -32,3 +33,27 @@ jest.mock("../features/console/files/gatewayNoteRead", () => ({
   readNotesThroughGateway: async ({ token, paths, plain }: { token: Token; paths: string[]; plain?: boolean }) =>
     ((await mockAction("functions/files:readNotes")({ workspaceId: token.workspaceId, paths, ...(plain === true ? { plain } : {}) })) as { results: unknown[] }).results,
 }));
+
+jest.mock("../features/console/files/fileBrowser/listFolder", () => ({
+  listFolder: async ({ workspaceId, path }: { workspaceId: string; path: string }) => await mockAction("functions/files:listFiles")({ workspaceId, path }),
+}));
+
+jest.mock("../features/console/files/fileBrowser/visibleNotePaths", () => ({
+  visibleNotePaths: async ({ token, withSheets }: { token: Token; withSheets: boolean }) => {
+    const found = (await mockAction("functions/files:notePaths")({ workspaceId: token.workspaceId, ...(withSheets ? { withSheets } : {}) })) as { paths: string[] | null };
+    if (found.paths === null) throw new Error("Could not list all files.");
+    return found.paths;
+  },
+}));
+
+jest.mock("../features/console/files/objectFileOps", () => {
+  const through = (name: string) => async (target: { workspaceId: string }, body: Record<string, unknown>) =>
+    (await mockAction(`functions/files:${name}`)({ workspaceId: target.workspaceId, ...body })) ?? {};
+  return {
+    ...(jest.requireActual("../features/console/files/objectFileOps") as object),
+    objectMove: through("moveEntry"),
+    objectTrash: through("trashEntry"),
+    objectRestore: through("restoreTrashEntry"),
+    objectArchive: through("archiveEntry"),
+  };
+});

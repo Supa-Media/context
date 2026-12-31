@@ -24,11 +24,11 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { storeForBinding } from "../../mcp/src/store/factory.js";
-import { asUser, createWorkspace, drainScheduled, type TestConvex } from "./fixtures.helpers";
+import { asUser, createWorkspace, drainScheduled } from "./fixtures.helpers";
 import {
   CUTOVER_PROBE,
   MANAGED_ENDPOINT,

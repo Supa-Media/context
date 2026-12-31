@@ -53,7 +53,7 @@ describe("edit grants in a person's Tex folder", () => {
 });
 
 describe("a team base in a person's Tex folder", () => {
-  test("is refused through the app's own visibility actions, so a workspace editor still cannot move a note in", async () => {
+  test("is refused through the app's own visibility actions", async () => {
     const f = await routineFixture({ slug: "texteam" });
     f.backend.seed(DAILY, DAILY_TEXT);
     f.backend.seed("tex/about-me.md", "# About me\n");
@@ -64,9 +64,6 @@ describe("a team base in a person's Tex folder", () => {
     await expect(asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: "tex/about-me.md", visibility: "team" })).rejects.toThrow();
     // The person's own history file may still be opened on its own.
     expect((await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: "tex/history.ledger.json", visibility: "team" })).visibility).toBe("team");
-    await expect(asUser(f.t, f.editor).action(api.functions.files.moveEntry, { workspaceId: f.workspaceId, from: DAILY, to: "tex/routines/daily/standup.md" })).rejects.toThrow();
-    // The same editor moves the same note elsewhere: the refusal above is the Tex folder's, not the note's.
-    await asUser(f.t, f.editor).action(api.functions.files.moveEntry, { workspaceId: f.workspaceId, from: DAILY, to: "routines/weekly/standup.md" });
   });
 
   test("set straight on a row, pending or not, is refused; private stays the owner's to set", async () => {

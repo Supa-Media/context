@@ -11,7 +11,8 @@
  *    served before they reach it while the notes don't live in the object. `sees(path)` judges the reader.
  *  - `sheetSaved(hooks, fields)`: a spreadsheet was saved, handed over with its text. It must not throw. `hooks`, here and
  *    in `ops`, is what the app's part of the object returned (`objectApps.js`); an app with none there is not asked.
- *  - `start(parts)`, once as the object wakes, over the object's own readers and `db` (`objectDb.js`). It returns `{serve, index, sources}`:
+ *  - `start(parts)`, once as the object wakes, over the object's own readers and `db` (`objectDb.js`). `isHidden(path)` is
+ *    whether a path is in the trash or an old copy, and `tooMuch(code)` what an app throws past its allowance. It returns `{serve, index, sources}`:
  *     - `serve(index)`: over the note index (`workspaceStore/noteIndex.js`), a function for each name in `asks`,
  *       `(fields, sees) => answer`, and whatever the app's own code in the object calls;
  *     - `index`, optional: what the app keeps in that index about its own notes, `{columns, setup, idOf, holds, columnsOf}`;

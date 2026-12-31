@@ -235,7 +235,7 @@ like-for-like terms it is three, because the desktop's four include one the
 phone has had all along: `applyMeetingEvent`'s `acceptsTranscript` check, which
 refuses transcript folded into a terminal session whatever sends it, is one of
 the four *A segment id names its own meeting* lists, and it is in
-`features/meetings/session.ts` — the phone's own reducer. So the phone has
+`packages/meetings/saving/projection.ts` — the phone's own reducer. So the phone has
 `acceptsTranscript`, `apply`'s identity check and `assertOwnTranscript`, and
 the desktop has those three plus `queueWrite`'s strip in the shell's outbox and
 the gateway's `assertSegmentsAddressed`.

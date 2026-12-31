@@ -1,7 +1,7 @@
 // `ws.write.moveMany` (src/workspaceStore/moveManyWrites.js) over a real object store through `serveWorkspaceStore`:
 // a list of moves and archives made in one transaction, all or nothing (SUPA-220). Proves: thirty folders archive in
 // one call, every row at its new name, one tree change queued per item in order and one soon-flush; a refused item
-// (TAKEN, CHANGED, a source a team caller cannot see, a DEFER) rolls back every item before it and answers that item's
+// (TAKEN, CHANGED, a source a team caller cannot see, an OWN_FOLDER) rolls back every item before it and answers that item's
 // own code with its index, queuing nothing; a team caller never moves or learns of a private folder through a batch;
 // duplicate or nested sources, an empty list, too many items and a hidden move are 422s.
 // Sabotage, confirmed to fail here: `throw new WriteBatchStopped` in moveManyWrites.js replaced by `continue` (the
@@ -37,6 +37,7 @@ const ROWS = [
   { id: "row-secret", path: "projects/secret", kind: "folder", at: 1 },
   { id: "row-secret-note", noteId: noteId(900), path: "projects/secret/memo.md", kind: "file", storageKey: "notes/memo.md", etag: "e-memo", at: 1 },
   { id: "row-inbox", path: "inbox", kind: "folder", at: 1 },
+  { id: "row-inbox-email", path: "inbox/email", kind: "folder", at: 1 },
   { id: "row-taken", path: "archive/projects/p3", kind: "folder", at: 1 },
   ...Array.from({ length: PROJECTS }, (_, n) => [
     { id: folderId(n), path: `projects/p${n}`, kind: "folder", at: 1 },
@@ -169,10 +170,12 @@ test("a team caller never moves a private folder through a batch, and learns not
   assert.equal(queued(store).length, 0);
 });
 
-test("an item the control plane decides (a folder to the top level) answers DEFER for the batch, nothing moved", async () => {
+test("an item refused by name (one of the Inbox's own folders) answers OWN_FOLDER with its words for the batch, nothing moved", async () => {
   const { store } = await ready();
-  const answer = await (await moveMany(store, { moves: [{ from: "projects/p0", to: "projects/q0" }, { from: "projects/p1", to: "p1" }], ...OWNER })).json();
-  assert.deepEqual(answer, { ok: false, code: "DEFER", index: 1, moved: 0 });
+  const answer = await (await moveMany(store, { moves: [{ from: "projects/p0", to: "projects/q0" }, { from: "inbox/email", to: "projects/email" }], ...OWNER })).json();
+  assert.equal(answer.code, "OWN_FOLDER");
+  assert.match(answer.said, /one of the Inbox's own folders/);
+  assert.deepEqual([answer.ok, answer.index, answer.moved], [false, 1, 0]);
   assert.equal(pathOf(store, folderId(0)), "projects/p0");
   assert.equal(queued(store).length, 0);
 });
@@ -236,12 +239,12 @@ for (const [where, hidden] of [["it holds", "projects/p3/hush"], ["its place in 
   });
 }
 
-test("a merge too big for one transaction rolls back everything it had moved", async () => {
+test("a merge too big for one transaction goes whole, numbered", async () => {
   const { store } = await ready();
   store.rows.put(Array.from({ length: MERGE_MOVES }, (_, n) => ({ id: `row-x${n}`, noteId: noteId(2000 + n), path: `projects/p3/x${n}.md`, kind: "file", storageKey: `notes/x${n}.md`, etag: `e-x${n}`, at: 2 })));
-  assert.deepEqual(await merge(store), { ok: false, code: "DEFER" });
-  assert.equal(pathOf(store, "row-n3"), "projects/p3/about.md");
-  assert.equal(queued(store).length, 0);
+  store.rows.put([{ id: "row-held", noteId: noteId(901), path: "archive/projects/p3/about.md", kind: "file", storageKey: "notes/held.md", etag: "e-held", at: 2 }]);
+  assert.equal((await merge(store)).to, "archive/projects/p3 (2)");
+  assert.equal(pathOf(store, "row-n3"), "archive/projects/p3 (2)/about.md");
 });
 
 test("a note held back from the caller in the place Archive has is never met by name: the whole folder goes, numbered", async () => {

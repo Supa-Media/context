@@ -58,6 +58,7 @@ import {
   visibleTo,
   visibleToPerson,
 } from "./pinnedReaders.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -112,14 +113,14 @@ describe("after the migration, a pin reader", () => {
     const w = await pinnedWorld();
     await migrate(w);
     const tess = asUser(w.t, w.tess);
-    const root = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "" });
+    const root = await listFolderAs(tess, { workspaceId: w.pinned, path: "" });
     const names = (root?.entries ?? []).map((entry) => entry.name).sort();
     expect(names).toContain("guides");
     expect(names).not.toContain("1-projects");
     expect(names).not.toContain("areas");
-    const areas = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "areas" });
+    const areas = await listFolderAs(tess, { workspaceId: w.pinned, path: "areas" });
     expect((areas?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-    const projects = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "1-projects" });
+    const projects = await listFolderAs(tess, { workspaceId: w.pinned, path: "1-projects" });
     expect((projects?.entries ?? []).map((entry) => entry.name)).toEqual([]);
   });
 

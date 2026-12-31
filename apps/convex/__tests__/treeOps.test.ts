@@ -46,7 +46,6 @@ function fakeCtx(options: { served: boolean; factsReady?: boolean; rows?: string
       asked.push(name);
       if (name === "functions/nodes:served") return options.served ? { mirror: null } : null;
       if (name === "functions/nodes:listLive") return { rows: (options.rows ?? []).map((path) => ({ path })), cursor: null };
-      if (name === "functions/nodeRowMoves:drawn") return [];
       if (name === "functions/nodes:paused") return false;
       if (name === "functions/nodeFacts:ready") return options.factsReady === true;
       if (name === "functions/nodeFacts:readiness") return { ready: options.factsReady === true, unparsed: 0 };
@@ -54,7 +53,6 @@ function fakeCtx(options: { served: boolean; factsReady?: boolean; rows?: string
       if (name === "functions/nodeFacts:propsAt") return [];
       if (name === "functions/nodeChaos:extras") return options.factsReady === true ? [] : null;
       if (name === "functions/nodeChaos:history") return { then: null };
-      if (name === "functions/nodesFeed:walkStart") return null;
       throw new Error(`unexpected query ${name}`);
     }),
     runAction: vi.fn(async (ref: unknown) => {
@@ -91,7 +89,7 @@ function bucket(): MemoryStore & FileStore {
 
 describe("which store a walk reads", () => {
   test("a tree walk and the map never reach here: the barrier answers them from the Convex tree", () => {
-    for (const operation of [{ kind: "manifest", source: "tree" }, { kind: "manifest" }, { kind: "manifest", cursor: "a" }, { kind: "workspaceGraph" }, { kind: "notePaths" }, { kind: "folderNotes" }, { kind: "chaosScore" }]) {
+    for (const operation of [{ kind: "manifest", source: "tree" }, { kind: "manifest" }, { kind: "manifest", cursor: "a" }, { kind: "workspaceGraph" }, { kind: "folderNotes" }, { kind: "chaosScore" }]) {
       expect(isTreeRead(operation), operation.kind).toBe(true);
     }
   });

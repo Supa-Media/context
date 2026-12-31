@@ -185,7 +185,7 @@ describe("signed-in reads from the authoritative object", () => {
   const key = "notes/01905000-0000-7000-8000-000000000001.md";
   const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read" } };
   const readiness = { notesHome: "object" as const, notesBackfilledAt: 1 };
-  function fixture(answer: unknown, moving = false, behind = false, args = fields) {
+  function fixture(answer: unknown, behind = false, args = fields) {
     const calls: unknown[] = [];
     const queries: unknown[] = [];
     const ctx = { runQuery: async (_fn: unknown, args: unknown) => {
@@ -195,11 +195,11 @@ describe("signed-in reads from the authoritative object", () => {
     const lookupRows = async (request: unknown) => { calls.push(request); return answer; };
     const routing = { home: "object" as const, lookupRows };
     const active = { ...readiness, ...(behind ? { notesBehind: true as const } : {}) };
-    return { calls, queries, ...consoleIdLayoutHooks(ctx, workspaceId, { routing, readiness: active, args, moves: Promise.resolve(moving ? [{}] : []) }) };
+    return { calls, queries, ...consoleIdLayoutHooks(ctx, workspaceId, { routing, readiness: active, args }) };
   }
 
   test.each(["read", "readMany"])("%s uses object-only notes and hidden rows without asking the old tree", async (kind) => {
-    const reader = fixture({ rows: [{ path: "a.md", found: true, etag: "v2", key }, { path: "b.md", found: false }] }, false, false, { ...fields, operation: { kind } });
+    const reader = fixture({ rows: [{ path: "a.md", found: true, etag: "v2", key }, { path: "b.md", found: false }] }, false, { ...fields, operation: { kind } });
     const [a, b] = await Promise.all([reader.lookupRead(["a.md"]), reader.lookupRead(["b.md"])]);
     expect(a.notes["a.md"]).toMatchObject({ key, etag: "v2" });
     expect(b.notes).toEqual({});
@@ -213,25 +213,11 @@ describe("signed-in reads from the authoritative object", () => {
     expect(reader.queries).toEqual([]);
   });
 
-  test("unsettled rows use a guarded query for the move overlay or pending change", async () => {
-    for (const reader of [fixture(null, true), fixture(null, false, true)]) {
-      await reader.lookupRead(["a.md"]);
-      expect(reader.calls).toEqual([]);
-      expect(reader.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);
-    }
-  });
-
-  test("a stopped mirror cannot answer while the workspace is moving", async () => {
-    const t = tester();
-    const ws = await boundWorkspace(t, "console-stale");
-    await t.run(async (ctx) => {
-      await ctx.db.insert("workspaceObjectHomes", { workspaceId: ws, home: "object", since: 1, treeCopyStoppedAt: 1 });
-    });
-    const reader = consoleIdLayoutHooks(actionCtx(t), ws, {
-      routing: { home: "object", lookupRows: async () => ({ rows: [] }) },
-      args: fields, readiness, moves: Promise.resolve([{}]),
-    });
-    await expect(reader.lookupRead(["a.md"])).rejects.toThrow("Workspace is updating");
+  test("unsettled rows use a guarded query", async () => {
+    const reader = fixture(null, true);
+    await reader.lookupRead(["a.md"]);
+    expect(reader.calls).toEqual([]);
+    expect(reader.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);
   });
 
   test("the keyed layout probe needs no query", async () => {
@@ -241,12 +227,12 @@ describe("signed-in reads from the authoritative object", () => {
   });
 
   test("a guest never claims the caller's member identity, and a chat requires its own names", async () => {
-    const guest = fixture({ rows: [{ path: "a.md", found: false }] }, false, false, {
+    const guest = fixture({ rows: [{ path: "a.md", found: false }] }, false, {
       ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany" },
     });
     await guest.lookupRead(["a.md"]);
     expect(guest.calls).toEqual([{ paths: ["a.md"], scope: "team", audience: "guest", groups: ["@#reads-as-guest"] }]);
-    const chat = fixture(null, false, false, { ...fields, grantedNames: ["@#reads-as-chat"] });
+    const chat = fixture(null, false, { ...fields, grantedNames: ["@#reads-as-chat"] });
     await chat.lookupRead(["a.md"]);
     expect(chat.calls).toEqual([]);
     expect(chat.queries).toEqual([{ workspaceId, paths: ["a.md"], requireCurrentCopy: true }]);

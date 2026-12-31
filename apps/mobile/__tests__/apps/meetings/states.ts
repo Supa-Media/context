@@ -96,7 +96,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "one recording", device: device([running()]), says: ["Crew meeting"], lacks: ["New meeting"] },
       { name: "asking before sound goes to the cloud", device: device([], { capture: CLOUD }), press: ["meetings-record"], says: ["Use AI for meeting notes?"] },
       { name: "a yes that did not save", device: device([], { capture: CLOUD }), press: ["meetings-record", "transcription-consent-allow"], says: ["That did not save, so nothing was recorded."] },
-      { name: "one recording in another tab", device: device(), press: ["meetings-record"], refuses: "A meeting is recording in another tab.", says: ["A meeting is recording in another tab."] },
+      { name: "one recording in another tab", device: device([], { foreignIds: ["mtg_4444444444444444444"] }), press: ["meetings-record"], refuses: "A meeting is recording in another tab.", says: ["A meeting is recording in another tab."] },
       { name: "one that would not start", device: device(), press: ["meetings-record"], refuses: "no", says: ["Could not start the meeting. Try again."] },
       { name: "a device that keeps nothing", device: device([], { durabilityReason: "This browser is private, so nothing is kept." }), says: ["This browser is private, so nothing is kept."] },
     ],
@@ -142,7 +142,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "saving the end", device: device([running()], { ending: ID }), says: ["Saving the end…", "Ending…"] },
       { name: "typed notes only", device: device([record({ state: "recording", transcript: [] }, { typedOnly: true })], { typedOnly: true }), says: ["Crew meeting"], lacks: ["Pause", "Transcript"] },
       { name: "no microphone", device: device([running()], { capture: NO_MICROPHONE, typedOnly: true }), says: ["This device can't record. Typed notes only."] },
-      { name: "a microphone that failed", device: device([running()], { captureError: "The microphone stopped." }), says: ["The microphone stopped."] },
+      { name: "a microphone that failed", device: device([running()], { captureError: "The microphone stopped.", typedOnly: true }), says: ["The microphone stopped."] },
       { name: "recording offline", device: device([running()], { offline: true }), says: ["Transcribing on this device"] },
       { name: "sound waiting for the cloud", device: device([record({ state: "recording", transcription: "cloud" })], { audio: waiting(3) }), says: ["Saved on this device · 3 pieces of audio waiting to be transcribed"] },
       { name: "not reaching the workspace", device: device([record({ state: "recording" }, refused("meeting_forbidden", "no"))]), says: ["This meeting is not reaching your workspace yet. It is kept on this device."] },
@@ -154,7 +154,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "asking before it is discarded", device: device([running()]), press: ["meeting-actions", "meeting-discard"], says: ["Discard this recording?", "This cannot be undone."] },
       { name: "being discarded", device: device([record({ state: "recording" }, { discarding: true })]), says: ["Removal pending. Try Discard again."] },
       { name: "writing the summary", device: device([over("finalizing")]), says: ["Summary", "Writing the summary…", "My notes"], lacks: ["Pause"] },
-      { name: "waiting to be sent", device: device([over("finalizing", {}, { attempts: 1 })]), says: ["Not in your bucket yet", "The summary is written once the meeting is sent."] },
+      { name: "waiting to be sent", device: device([over("finalizing", {}, { attempts: 1 })]), says: ["Not in your workspace yet", "The summary is written once the meeting is sent."] },
       { name: "ended offline", device: device([over("finalizing")], { offline: true }), says: ["The summary is written when you are back online."] },
       { name: "ended with sound waiting", device: device([over("finalizing")], { audio: waiting(2) }), says: ["2 pieces of this recording are still being transcribed"] },
       { name: "nothing in it", device: device([over("empty", { notes: "", transcript: [], emptyReason: null })]), says: ["Nothing was recorded and no notes were typed.", "Record again"], lacks: ["Summary"] },
@@ -254,5 +254,5 @@ export const SCREENS: readonly Screen[] = [
 /** The frame's offer to carry the meeting on, said in words. The note's own page draws it, with its failure (`PropertyChips`). */
 function Offer({ name }: { name: string }): ReactElement {
   const offer = useContext(NoteResume);
-  return h(Fragment, null, offer === null ? `no offer on ${name}` : offer.writing ? "writing" : h("button", { "data-testid": "offer", onClick: offer.onResume }, offer.failed ? "Could not resume" : "Resume"));
+  return h(Fragment, null, offer === null || "link" in offer ? `no offer on ${name}` : offer.writing ? "writing" : h("button", { "data-testid": "offer", onClick: offer.onResume }, offer.failed ? "Could not resume" : "Resume"));
 }

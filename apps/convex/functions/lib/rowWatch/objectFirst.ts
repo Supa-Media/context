@@ -25,37 +25,21 @@ type Options = Parameters<typeof objectDoor>[2] & { settle?: SettleOptions };
 
 /**
  * File operations (`lib/filesFns/operationValidators.ts`) that may take something away from someone who could see
- * it: a move (into a private folder), a trash, a delete, a visibility change, a hide. The file-operation barrier runs
- * these inside `objectFirst`, after its own checks. One that only adds (a write, a copy, a new folder) never narrows,
- * and its row reaches the object by the ordinary push. A restore is here although it only brings a note back: in a
- * keyed workspace it is a row move out of the trash (`lib/nodes/rowTrash.ts` `restoreRowTrash`), and a row move is a
- * change of place the row watch cannot tell from one that hides. A narrowing write this list misses is logged by the
+ * it: a delete, a visibility change, a hide. The file-operation barrier runs these inside `objectFirst`, after its own
+ * checks. One that only adds (a write, a copy, a new folder) never narrows, and its row reaches the object by the
+ * ordinary push. A move or a trash is made in the object itself (`lib/nodes/objectMoves.ts`), so it needs no mark.
+ * A narrowing write this list misses is logged by the
  * row watch (`workspace_object_unmarked_narrowing`).
  */
 export const NARROWING_OPERATIONS: ReadonlySet<string> = new Set([
-  "move",
-  "nodesMoveStart",
-  "nodesMoveBatch",
-  "contextMoveExport",
-  "contextMoveDelete",
-  "contextMoveFinish",
-  "archive",
-  "archiveTidy",
-  "trash",
-  "delete",
   "visibilityLine",
-  "removeNewFolder",
   "clearVault",
-  "hideOldCopies",
   "eraseMessagesBackup",
-  "pluginDelete",
   "pluginManagedUninstall",
-  "pluginRename",
   "deleteWebsiteRelease",
   "emojiRemove",
   "emojiRename",
   "migrateStorage",
-  "restoreTrash",
 ]);
 
 /**

@@ -321,7 +321,7 @@ describe("a meeting can be got off the device", () => {
     });
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Not in your bucket yet");
+    expect(mounted.container.textContent).toContain("Not in your workspace yet");
     choose(mounted.container, "meeting-copy");
     mounted.unmount();
   });

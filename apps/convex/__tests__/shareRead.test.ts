@@ -29,9 +29,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-
-// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+import { objectTrashed } from "./rowEdits.helpers";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -50,6 +48,10 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { listFolderAs } from "./listing.helpers";
+
+// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -479,7 +481,7 @@ describe("who may read", () => {
     await shareEntry(f);
 
     const error = await captureError(() =>
-      asUser(f.t, f.lk).action(api.functions.files.listFiles, {
+      listFolderAs(asUser(f.t, f.lk), {
         workspaceId: f.workspaceId,
         path: "1-projects",
       }),
@@ -493,10 +495,7 @@ describe("a deleted note, and a broken bucket, are different answers", () => {
     const f = await fixture();
     const token = await shareEntry(f);
 
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      path: ENTRY,
-    });
+    await objectTrashed(f.t, f.workspaceId, f.owner, ENTRY);
 
     const error = await captureError(() => read(f, f.lk, token));
     expect(errorCode(error)).toBe("SHARE_UNAVAILABLE");

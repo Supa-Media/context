@@ -28,6 +28,7 @@ jest.mock("convex/react", () => {
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
 });
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { currentEpoch } from "../features/offline/epoch";
 import { forgetServerTrees, holdServerTree } from "../features/offline/serverTree";

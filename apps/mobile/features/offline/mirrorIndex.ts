@@ -80,9 +80,8 @@ export interface MirrorIndex {
   /** When the manifest behind the entries started walking the bucket. */
   listedAt?: number;
   /**
-   * Where a catch-up from the tree table's change log resumes, and the
-   * `privacy.md` version this copy was judged by. Absent until a walk of the
-   * table has said where (`syncTreeChanges` on the server).
+   * Where a catch-up resumes: the workspace object's marker. Absent until a
+   * walk has handed one out (`gatewayTree.ts`).
    */
   changes?: ChangeCursor;
   /**

@@ -284,6 +284,7 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
     put = await store.put(path, text, { onlyIf: { absent: true }, tier: inherited });
   } catch (error) {
     if (error?.code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
+    if (error?.code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
     if (error?.name === "NoteCreateRaced") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
     // The free plan's cap refuses before anything is put: the control plane's save says so in its own words.
     if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
@@ -316,7 +317,9 @@ async function createLinked(store, session, rules, overrides, { path, text, sent
   }
   if (answer?.outcome === "repeat") return json({ error: "linked_repeat", code: "LINKED_REPEAT" }, 409);
   if (answer?.outcome === "taken") return conflict("exists", answer.etag);
-  if (answer?.outcome === "refused") return refusedMemo(String(answer.message));
+  if (answer?.outcome === "refused") {
+    return answer.code === "SEAT_READ_ONLY" ? refusedSeat(String(answer.message)) : refusedMemo(String(answer.message));
+  }
   if (answer?.outcome === "twin") return notServed(store, "name_twin");
   if (answer?.outcome !== "created") return notServed(store, "linked_retry");
   return await created(store, session, rules, overrides, path, text, { etag: answer.etag, noteId: answer.noteId });

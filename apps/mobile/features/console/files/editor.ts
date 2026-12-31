@@ -105,6 +105,8 @@ export interface EditorState {
   exception: boolean;
   /** Copy for the status line. */
   message?: string;
+  /** The server's sentence for a refusal it will not take (a delegate seat), shown at every width. */
+  refusal?: string;
   /** On a conflict: the etag that is actually current, so a save can be forced. */
   conflictEtag?: string;
   /**
@@ -265,6 +267,7 @@ export type EditorAction =
       status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
     unsynced?: "refused" | "revoked";
+    refusal?: string;
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
     }
@@ -490,6 +493,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...state,
         draft: action.text,
         unsynced: action.unsynced,
+        refusal: action.refusal,
         // Words that have not reached the server are an edit, so a server read landing late never replaces them.
         ...((action.pending > 0 || action.recovery !== undefined) && action.text !== state.baseline &&
         (state.status === "clean" || state.status === "saved")

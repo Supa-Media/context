@@ -53,12 +53,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { PRIVACY_KEY } from "../functions/lib/privacy";
-import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
-import { memoryS3 } from "./storeStub.helpers";
 import {
-  copyTree,
-  FAKE_STORAGE,
   addMember,
   asUser,
   createUser,
@@ -66,7 +61,6 @@ import {
   setupTest,
   type TestConvex,
 } from "./fixtures.helpers";
-import { renderPrivacyManifest } from "./seededRules.helpers";
 
 const listPins = api.functions.places.listPins;
 const pin = api.functions.places.pin;
@@ -353,46 +347,6 @@ describe("places follow a move", () => {
     await retarget(t, ws, "A", "B");
     expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["B"]);
     expect((await me.query(mostOpened, { workspaceId: ws })).map((r) => [r.path, r.opens])).toEqual([["B", 2]]);
-  });
-
-  test("a rename through the app carries the pin with it", async () => {
-    const t = setupTest();
-    const owner = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, owner, "atlas");
-    const backend = memoryS3(FAKE_STORAGE.bucket);
-    backend.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-    backend.seed("index.md", "# Context\n");
-    backend.seed("1-projects/clients/brief.md", "# Brief\n");
-    vi.stubGlobal("fetch", backend.fetchImpl);
-    const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), {
-      workspaceId,
-    });
-    await t.run((ctx) =>
-      ctx.db.insert("storageBindings", {
-        workspaceId,
-        provider: FAKE_STORAGE.provider,
-        endpoint: FAKE_STORAGE.endpoint,
-        region: FAKE_STORAGE.region,
-        bucket: FAKE_STORAGE.bucket,
-        accessKeyId: FAKE_STORAGE.accessKeyId,
-        encryptedSecretAccessKey,
-        capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
-        status: "connected" as const,
-        lastVerifiedAt: Date.now(),
-        boundBy: owner,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    await copyTree(t, workspaceId);
-    const me = asUser(t, owner);
-    await me.mutation(pin, { workspaceId, path: "1-projects/clients", kind: "folder" });
-    await me.action(api.functions.files.moveEntry, {
-      workspaceId,
-      from: "1-projects/clients",
-      to: "1-projects/client-work",
-    });
-    expect((await me.query(listPins, { workspaceId })).map((p) => p.path)).toEqual(["1-projects/client-work"]);
   });
 });
 

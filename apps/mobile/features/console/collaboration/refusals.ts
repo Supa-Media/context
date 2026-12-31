@@ -8,7 +8,23 @@ function status(error: unknown): string {
   return error.message;
 }
 
+/**
+ * A 403 the gateway gave in words (a delegate seat): not a lost sign-in, so the note is not "revoked"; the sentence
+ * is shown and the local edits stay on this device.
+ */
+export class RefusalError extends Error {
+  constructor(readonly code: string, readonly sentence: string) {
+    super("403");
+    this.name = "RefusalError";
+  }
+}
+
+export function refusalOf(error: unknown): { code: string; sentence: string } | null {
+  return error instanceof RefusalError ? { code: error.code, sentence: error.sentence } : null;
+}
+
 export function isRevoked(error: unknown): boolean {
+  if (error instanceof RefusalError) return false;
   return status(error) === "401" || status(error) === "403";
 }
 

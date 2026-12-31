@@ -24,13 +24,15 @@ const mockGrant = ({ workspaceId }: { workspaceId: string }, refresh: GrantRefre
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
 
 import { useCollaboration } from "../features/console/collaboration/useCollaboration";
-import type { DurableStatus } from "../features/console/collaboration/durable";
+import type { DurableCollaboration, DurableStatus } from "../features/console/collaboration/durable";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalFetch = globalThis.fetch;
 let statuses: DurableStatus[];
 let tokens: string[];
+let lastMessage: string | undefined;
+let latest: DurableCollaboration | undefined;
 
 function body(text: string) {
   const shared = createSharedDoc({});
@@ -52,19 +54,22 @@ function answerWith(respond: (token: string) => Response | Promise<Response>) {
   }) as typeof fetch;
 }
 
-async function mount() {
+async function mount(initial: { text?: string; etag?: string | null } = {}) {
   const root = createRoot(document.createElement("div"));
   function Probe() {
-    useCollaboration({
+    const state = useCollaboration({
       workspaceId: "workspace",
       endpoint: "https://gateway.example/mcp",
       path: "notes/a.md",
       scope: "private",
-      initialText: () => "",
+      initialText: () => initial.text ?? "",
+      ...(initial.etag === undefined ? {} : { initialEtag: () => initial.etag ?? null }),
       editable: true,
       onText: () => {},
-      onState: (state) => { statuses.push(state.status); },
+      onState: (next) => { statuses.push(next.status); },
     });
+    latest = state;
+    if (state?.message !== undefined) lastMessage = state.message;
     return null;
   }
   await act(async () => { root.render(createElement(Probe)); });
@@ -79,6 +84,9 @@ beforeEach(() => {
   jest.useFakeTimers();
   statuses = [];
   tokens = [];
+  lastMessage = undefined;
+  latest = undefined;
+  try { localStorage.clear(); } catch { /* no storage in this environment */ }
   let minted = 0;
   mockCache = new ConsoleGrantCache("transport-test");
   mockIssue.mockReset().mockImplementation(async () => {
@@ -118,6 +126,94 @@ test("the gateway's not_found is an unavailable note, not a generic error", asyn
   const root = await mount();
   await settle();
   expect(statuses[statuses.length - 1]).toBe("unavailable");
+  act(() => root.unmount());
+});
+
+test("a delegate-seat refusal is shown in its own words, not as revoked access", async () => {
+  const message = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+  answerWith(() => answer(403, { error: "forbidden", code: "SEAT_READ_ONLY", message }));
+  const root = await mount();
+  await settle();
+  expect(statuses).not.toContain("revoked");
+  expect(statuses[statuses.length - 1]).toBe("error");
+  expect(lastMessage).toBe(message);
+  act(() => root.unmount());
+});
+
+test("a delegate-seat refusal of an offline draft keeps its sentence and is not resent by a repair", async () => {
+  const message = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+  const replacements: Record<string, unknown>[] = [];
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    const sent = JSON.parse(String(init?.body)) as { replacement?: { expectedEtag: string; text: string; unseen?: boolean } };
+    const token = String((init?.headers as Record<string, string>).authorization).replace("Bearer ", "");
+    tokens.push(token);
+    if (sent.replacement !== undefined) {
+      replacements.push(sent);
+      if (replacements.length === 1) return answer(403, { error: "forbidden", code: "SEAT_READ_ONLY", message });
+      return answer(200, body(sent.replacement.text));
+    }
+    throw new TypeError("Network request failed");
+  }) as typeof fetch;
+  const root = await mount({ text: "hello", etag: "c2.doc-1.r1" });
+  await settle(50);
+  // The shown version is enough to type an offline draft, which goes as an exact-base replacement.
+  expect(latest?.drafting).toBe(true);
+  await act(async () => { latest?.onChange("hello world"); });
+  await settle(700);
+  expect(replacements).toHaveLength(1);
+  expect(replacements[0]?.replacement).toEqual({ expectedEtag: "c2.doc-1.r1", text: "hello world", unseen: true });
+  expect(latest?.status).toBe("error");
+  expect(latest?.message).toBe(message);
+  expect(latest?.recovery?.desired).toBe("hello world");
+  // A repair must not resend the refused words as they are.
+  await act(async () => { latest?.repair(); });
+  await settle(50);
+  expect(replacements).toHaveLength(1);
+  // The person restores the delegate line: the corrected draft goes next and lands.
+  await act(async () => { latest?.onChange("hello restored"); });
+  await settle(700);
+  expect(replacements).toHaveLength(2);
+  expect(replacements[1]?.replacement).toEqual({ expectedEtag: "c2.doc-1.r1", text: "hello restored", unseen: true });
+  expect(latest?.status).toBe("saved");
+  expect(latest?.recovery).toBeUndefined();
+  act(() => root.unmount());
+});
+
+test("a delegate-seat refusal of a live edit keeps its sentence and is not resent until the person edits again", async () => {
+  const message = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+  const updates: Record<string, unknown>[] = [];
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    const sent = JSON.parse(String(init?.body)) as { update?: string };
+    const token = String((init?.headers as Record<string, string>).authorization).replace("Bearer ", "");
+    tokens.push(token);
+    if (sent.update !== undefined) {
+      updates.push(sent);
+      if (updates.length === 1) return answer(403, { error: "forbidden", code: "SEAT_READ_ONLY", message });
+      return answer(200, body("hello restored"));
+    }
+    return answer(200, body("hello"));
+  }) as typeof fetch;
+  const root = await mount();
+  await settle();
+  expect(latest?.status).toBe("saved");
+  await act(async () => { latest?.onChange("hello seat change"); });
+  await settle(200);
+  expect(updates).toHaveLength(1);
+  expect(latest?.status).toBe("error");
+  expect(latest?.message).toBe(message);
+  expect(latest?.pending).toBe(1);
+  // A repair reads the note but does not send the refused update again.
+  await act(async () => { latest?.repair(); });
+  await settle(50);
+  expect(updates).toHaveLength(1);
+  expect(latest?.pending).toBe(1);
+  // A new local edit is the person's correction: it sends again.
+  await act(async () => { latest?.onChange("hello restored"); });
+  await settle(200);
+  expect(updates).toHaveLength(2);
+  expect(latest?.pending).toBe(0);
+  expect(latest?.status).toBe("saved");
+  expect(latest?.message).toBeUndefined();
   act(() => root.unmount());
 });
 

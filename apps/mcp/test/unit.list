@@ -100,7 +100,6 @@ test/privacy/notePeople.test.mjs
 test/privacy/notePeopleStub.test.mjs
 test/privacy/rowsWrites.test.mjs
 test/privacy/setAccessBody.test.mjs
-test/queuedFolderMove.test.mjs
 test/readFailure.test.mjs
 test/remember.test.mjs
 test/setArea.test.mjs
@@ -287,6 +286,7 @@ test/writesTellTree.test.mjs
 test/moveIntoLists.test.mjs
 test/moveAsksFirst.test.mjs
 test/moveWrites.test.mjs
+test/moveDecisions.test.mjs
 test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs
@@ -781,6 +781,7 @@ test/routingReplay.test.mjs
 test/appFolders.test.mjs
 test/declaredSheets.test.mjs
 test/sheetIndex.test.mjs
+test/sheetsFlagged.test.mjs
 test/hostSaveStage.test.mjs
 test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
@@ -857,6 +858,8 @@ test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/callerNotes.test.mjs
+test/workspaceNotes.test.mjs
+test/sessionNotes.test.mjs
 test/openProject.test.mjs
 test/recordAnswer.test.mjs
 test/seatCheckInObject.test.mjs
@@ -989,7 +992,9 @@ test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
+test/objectPeople.test.mjs
 test/objectAsks.test.mjs
 test/folderMail.test.mjs
 test/projectObject.test.mjs
+test/projectObjectPeople.test.mjs
 test/objectFactsContract.test.mjs

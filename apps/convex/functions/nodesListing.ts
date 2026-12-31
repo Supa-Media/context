@@ -1,55 +1,17 @@
 /**
- * The console's file tree, read live from Convex (phase 2 of
- * `docs/decisions/app-and-console/convex-tree.md`).
- *
- * A query, so every open tab is subscribed: a change anybody makes (a
- * colleague, an agent, a captured email) redraws each tab that shows the
- * folder as soon as the tree records it, with no walk of the bucket.
- *
- * `null` means "not served": the workspace's tree is not `ready` yet
- * (`treeServesNow`), and the caller is refused `NOT_SERVED`; or the workspace
- * is on its object (`objectHomeNow`), and the caller lists there instead
- * (`files.listFiles`), off Convex's copy (SUPA-93). Nothing here
- * falls back to the bucket, and Pause stops copying work only (decided by the
- * owner).
- *
- * Who may read is decided first, by the same `resolveFileRole` the bucket
- * listing's `resolveFileAccess` starts with, so a stranger is refused whether
- * or not the tree serves, and the names are read only when it does; and
- * which names they see is `listFolder`'s own decision (`lib/nodes/listing.ts`).
+ * One folder from the Convex tree's rows, for a workspace that is not on its object. The app lists through the gateway
+ * (`docs/decisions/storage-and-credentials/app-reads-through-gateway.md`, SUPA-93).
  */
 
 import { v } from "convex/values";
 import { internalQuery, query } from "../_generated/server";
 import { clearanceOf } from "./lib/clearance";
-import { callerId, namesFor, resolveFileRole } from "./lib/filesFns/access";
 import { listingValidator } from "./lib/filesFns/validators";
-import { listFolderFromNodes, objectHomeNow, treeServesNow } from "./lib/nodes/listing";
+import { listFolderFromNodes, treeServesNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 
-/** One folder's contents at the caller's clearance, or `null` while the tree does not serve. */
-export const listFolder = query({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.union(v.null(), listingValidator),
-  handler: async (ctx, { workspaceId, path }) => {
-    const actorUserId = await callerId(ctx);
-    const access = { actorUserId, workspaceId, minimum: "member" as const };
-    // Who may read first, so a stranger is refused whether or not the tree serves; their names only once it does,
-    // because a listing that answers `null` judges no path by them (`resolveFileAccess` is these two steps).
-    const { scope, admission } = await resolveFileRole(ctx, access);
-    // A workspace on its object lists there, through `files.listFiles` (`objectFolderListing`): the app asks that
-    // action when this answers `null` (`folderListing.ts`), and the live tree draws from the object's socket. So even
-    // the first load, before that socket has spoken, reads none of Convex's copy (SUPA-93).
-    if (await objectHomeNow(ctx.db, workspaceId)) return null;
-    if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    const grantedNames = await namesFor(ctx, access, admission);
-    const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames));
-    return { kind: "listing" as const, ...listing };
-  },
-});
-
 /**
- * The same listing for the file-operation barrier's `list` (shared folder
+ * The listing for the file-operation barrier's `list` (shared folder
  * links, share cards, routines and plugins), which has already decided who is
  * asking and at what clearance. `null` while the tree does not serve, or for a
  * workspace on its object (`copyStale`), and the barrier answers `NOT_SERVED`.
@@ -71,3 +33,10 @@ export const listServed = internalQuery({
   },
 });
 
+
+/** What app tabs opened before 2026-12-31 still ask. `null` leaves their tree to its socket; delete in the next release. */
+export const listFolder = query({
+  args: { workspaceId: v.id("workspaces"), path: v.string() },
+  returns: v.null(),
+  handler: () => null,
+});

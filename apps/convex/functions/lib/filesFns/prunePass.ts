@@ -32,7 +32,6 @@ import { projectSearchIndex } from "../fileOps/projection";
 import { retireShardIndex, shardRetireEnabled } from "../fileOps/retireShardIndex";
 import type { ProjectionClient } from "../fileOps/search";
 import type { FileStore } from "../fileOps/store";
-import type { PendingMove } from "../nodes/moveOverlay";
 import { IDLE_PRUNE } from "./operationTypes";
 
 export async function runPrunePass(
@@ -40,9 +39,8 @@ export async function runPrunePass(
   args: { workspaceId: Id<"workspaces">; operation: { passes?: number } },
   store: FileStore,
   projection: ProjectionClient | null,
-  moves: readonly PendingMove[],
 ): Promise<{ kind: "indexPruned"; deleted: number; checked: boolean }> {
-  if (projection === null || moves.length > 0) return IDLE_PRUNE;
+  if (projection === null) return IDLE_PRUNE;
   // The copy's own pass: rows the tree lacks removed first, then the tree's notes the database lacks or holds stale.
   const pass = await projectSearchIndex(store, projection);
   // The bucket's shard index, which nothing reads once the database serves (`fileOps/retireShardIndex.ts`).

@@ -9,16 +9,16 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { fonts, Icon, layout, pointerType, space, Text, TextLink, touchType, useThemedStyles, type Colors, type IconName } from "@context/sdk/screens";
+import { Banner, Busy, Button, EmptyState, fonts, Icon, layout, Loading, pointerType, space, StatusWords, Text, TextLink, touchType, useThemedStyles, type Colors, type IconName } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { isMeetingId } from "../src/protocol.js";
 import { callNameOf, safeJoinUrl } from "../src/scheduled.js";
 import { CallSound, type CallSoundProps } from "./CallSound";
 import { asDrawn, type LineMark } from "./logic/lineMarks";
 import type { NotePlace } from "./logic/meetingRows";
-import { factsOf, gaveUp, isRunning, settled, soundLeft, summaryWaits, troubleOf } from "./logic/pageWords";
+import { factsOf, gaveUp, isRunning, settled, soundLeft, summaryWaits, troubleOf, WRITING } from "./logic/pageWords";
 import { NotesPad, type NotesPadKeys } from "./NotesPad";
-import { Outcome } from "./Outcome";
+import { noteBeside, Outcome } from "./Outcome";
 import { PageActions } from "./PageActions";
 import { BAR_ROOM, RecorderBar } from "./RecorderBar";
 import type { HearSound } from "./SoundMeter";
@@ -76,11 +76,24 @@ function Page(page: MeetingPageProps) {
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  // A discard takes a moment, and only one that was left behind, or takes longer than that, has something to say.
+  const discarding = meeting?.phase === "discarding";
+  const [stuck, setStuck] = useState(discarding);
+  useEffect(() => {
+    if (!discarding) return undefined;
+    const later = setTimeout(() => setStuck(true), 3_000);
+    return () => clearTimeout(later);
+  }, [discarding]);
+  /** One already said yes to, that the device could not finish. */
+  const discard = async () => {
+    const done = await app.actions.discard(id);
+    if (done.ok && here.current && app.state.meeting(id) === null) onGone();
+  };
   const [copied, setCopied] = useState<boolean | null>(null);
   // What was copied while it recorded is not the whole of what it became.
   useEffect(() => setCopied(null), [live]);
 
-  const quiet = [styles.quiet, styles.column, wide && styles.columnWide];
+  const column = [styles.column, wide && styles.columnWide];
   return (
     <>
       <View style={wide ? styles.barWide : styles.bar}>
@@ -91,9 +104,17 @@ function Page(page: MeetingPageProps) {
       </View>
       {meeting === null ? (
         // Asked first whether it is here: a meeting this device holds is shown, whatever its id looks like.
-        !isMeetingId(id) ? <Text style={quiet} testID="meeting-dead-link">That link doesn't point at a meeting.</Text> : !ready ? null : <Text style={quiet} testID="meeting-missing">That meeting is not on this device.</Text>
+        !isMeetingId(id) ? <View style={styles.alone}><EmptyState headline="That link doesn't point at a meeting." testID="meeting-dead-link" /></View>
+          : !ready ? <Loading words="Opening the meeting" place="pane" testID="meeting-opening" />
+          : <View style={styles.alone}><EmptyState headline="That meeting is not on this device." testID="meeting-missing" /></View>
       ) : meeting.phase === "discarding" ? (
-        <Text style={quiet}>{failure ?? "Removal pending. Try Discard again."}</Text>
+        <View style={[...column, styles.stack]}>
+          {/* Its own title went with what was removed first. */}
+          <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">Discarding this meeting</Text>
+          {failure === null && !stuck ? null : <Banner status="blocked" compact={!wide} title="Not discarded yet" action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
+            {failure ?? "Some of it is still on this device."}
+          </Banner>}
+        </View>
       ) : (
         <Written {...page} meeting={meeting} live={live} copied={copied} />
       )}
@@ -122,6 +143,8 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
   const left = over && (settled(meeting) || gaveUp(meeting)) ? soundLeft(meeting, sound, device.offline) : null;
   const trouble = live ? troubleOf(meeting, sound, device, notices) : null;
   const call = live ? safeJoinUrl(meeting.callUrl) : null;
+  const beside = noteBeside(meeting);
+  const waits = meeting.summary === null ? summaryWaits(meeting, sound, device.offline) : null;
   const heading = [styles.heading, wide && styles.headingWide];
   const body = [styles.body, wide && styles.bodyWide];
 
@@ -136,18 +159,19 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
       <View style={styles.facts}>
         <Text style={styles.quiet} testID="meeting-facts">{factsOf(meeting, Date.now())}</Text>
         {call === null ? null : <TextLink label={callNameOf(call) ?? "Open the call"} accessibilityLabel={`Open ${callNameOf(call) ?? "the call"}`} onPress={() => void Linking.openURL(call).catch(() => {})} testID="meeting-open-call" />}
+        {beside === null ? null : <TextLink label="Open the note" onPress={() => onNote(beside)} testID="meeting-edit-note" />}
       </View>
     </View>
   );
   const warnings = (
     <>
       {copied === null ? null : (
-        <Text style={[styles.quiet, !copied && styles.warn]} testID="meeting-copy-said">
+        <StatusWords tone={copied ? "ok" : "blocked"} variant="rowSub" testID="meeting-copy-said">
           {!copied ? "Couldn't reach the clipboard, so nothing was copied. It is all still here." : live ? "What is written so far is on your clipboard." : "The whole note is on your clipboard."}
-        </Text>
+        </StatusWords>
       )}
-      {trouble === null ? null : <Text style={[styles.quiet, trouble.warn && styles.warn]} testID={trouble.id}>{trouble.line}</Text>}
-      {!live || notices.background === null ? null : <View style={styles.background} testID="meeting-background-warning"><Text variant="rowSub" style={styles.backgroundWords}>{notices.background}</Text></View>}
+      {trouble === null ? null : <StatusWords tone={trouble.warn ? "waiting" : "quiet"} variant="rowSub" testID={trouble.id}>{trouble.line}</StatusWords>}
+      {!live || notices.background === null ? null : <StatusWords tone="waiting" variant="rowSub" testID="meeting-background-warning">{notices.background}</StatusWords>}
       {live ? <CallSound app={app} browser={browser} onMacApp={onMacApp} testID="meeting-call-audio-warning" /> : null}
     </>
   );
@@ -165,12 +189,12 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
   );
   const ended = live ? null : (
     <>
-      {waiting ? null : <Outcome app={app} meeting={meeting} onNote={onNote} onRecordAgain={onRecordAgain} />}
-      {left === null ? null : <Text style={styles.quiet} testID="meeting-audio-kept">{left}</Text>}
+      {waiting ? null : <Outcome app={app} meeting={meeting} wide={wide} onNote={onNote} onRecordAgain={onRecordAgain} />}
+      {left === null ? null : <StatusWords tone="waiting" variant="rowSub" testID="meeting-audio-kept">{left}</StatusWords>}
       {phase === "empty" && (settled(meeting) || sound.kept === 0) ? null : (
         <View testID="meeting-summary">
           <Text style={heading} accessibilityRole="header">Summary</Text>
-          <Text style={[...body, meeting.summary === null && styles.faint]}>{meeting.summary ?? summaryWaits(meeting, sound, device.offline)}</Text>
+          {waits === WRITING ? <StatusWords tone="quiet" variant="rowSub" leading={<Busy />}>{waits}</StatusWords> : <Text style={[...body, waits !== null && styles.faint]}>{waits ?? meeting.summary}</Text>}
         </View>
       )}
       <View testID="meeting-own-notes">
@@ -179,7 +203,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
       </View>
     </>
   );
-  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} notesOnly={live && notices.notesOnly} />;
+  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} silent={live ? notices.notesOnly : phase === "empty"} />;
 
   const column = [styles.column, wide && styles.columnWide];
   return (
@@ -197,17 +221,16 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
           {typing ? null : <ScrollView style={styles.said}>{transcript}</ScrollView>}
         </View>
       )}
-      {/* On a computer typed notes have nothing to pause, and are finished from the menu. */}
-      {!live || (wide && meeting.typedOnly) ? null : <View style={styles.overFoot}><RecorderBar app={app} meeting={meeting} hear={hear} wide={wide} /></View>}
+      {!live ? null : <View style={styles.overFoot}><RecorderBar app={app} meeting={meeting} hear={hear} wide={wide} /></View>}
       {!live || wide || !typing ? null : <WriteKeys onMark={(mark) => pad.current?.mark(mark)} onDone={onDoneTyping} />}
     </>
   );
 }
 
-/** Typed notes have no transcript until something was heard. */
-function Said({ notesOnly, ...said }: Parameters<typeof Transcript>[0] & { notesOnly: boolean }) {
+/** Typed notes, and a meeting with nothing in it, have no transcript unless something was heard. */
+function Said({ silent, ...said }: Parameters<typeof Transcript>[0] & { silent: boolean }) {
   const none = useMeetings(said.app.state, (state) => state.transcript(said.meeting.id).length === 0);
-  return notesOnly && none ? null : <Transcript {...said} />;
+  return silent && none ? null : <Transcript {...said} />;
 }
 
 /** The few keys over the keyboard: the two kinds of list, and the way to put the keyboard away. */
@@ -258,6 +281,7 @@ const HOLDS_FOCUS: object = WEB ? { onMouseDown: (event: { preventDefault(): voi
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     fill: { flex: 1, minHeight: 0 },
+    alone: { flex: 1, justifyContent: "center", paddingBottom: layout.phoneTopBar },
     noRing: { outlineWidth: 0, outlineStyle: "none" as never },
     bar: { height: layout.phoneTopBar, paddingHorizontal: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     barWide: { height: layout.noteBarHeight, paddingLeft: 24, paddingRight: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -272,9 +296,6 @@ const makeStyles = (colors: Colors) =>
     titleWide: { fontSize: pointerType.noteTitle, lineHeight: 40 },
     facts: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, marginTop: space.x2 },
     quiet: { fontFamily: fonts.body, fontSize: layout.phoneRowMeta, lineHeight: 20, color: colors.muted },
-    warn: { color: colors.warnText },
-    background: { marginHorizontal: layout.readingMargin, marginBottom: 12 },
-    backgroundWords: { color: colors.warnText, fontWeight: "600" },
     heading: { fontFamily: fonts.reading, fontSize: touchType.h2, lineHeight: 30, fontWeight: "600", color: colors.text, marginBottom: space.x3 },
     headingWide: { fontSize: pointerType.h2, lineHeight: 32 },
     body: { fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 26, color: colors.text },

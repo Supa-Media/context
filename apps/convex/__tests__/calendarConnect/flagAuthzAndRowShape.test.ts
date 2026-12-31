@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { errorCode } from "../fixtures.helpers";
 import {
   GMAIL_SCOPE,
   CALENDAR_SCOPE,

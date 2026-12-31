@@ -24,7 +24,6 @@ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
 import { PROJECT_COLUMNS, filledAt } from "../../../../../packages/projects/rules/projectColumns.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { IS_ABOUT } from "../../workspaceStore/rows.js";
 
 /** Rows one call reads again from their notes at most: a first fill is spread over calls, never one heavy one. */
 export const FILL_ROWS = 40;
@@ -57,8 +56,9 @@ const READ = `SELECT i.*, o.etag AS stored, note.path AS path, note.at AS at, no
  */
 export function projectRows({ db, index, sheets, root, now = Date.now }) {
   /** Every `about.md` under a folder, oldest row first so the newest wins a path. */
+  // In the words of `ws_rows_abouts`, which only a query that says the same can use.
   const ABOUTS = `SELECT r.path AS path, ${KEY} AS key FROM ws_rows r INDEXED BY ws_rows_abouts
-    WHERE ${LIVE} AND ${IS_ABOUT.replace("path", "r.path")} AND r.path > ? || '/' AND r.path < ? || '0' ORDER BY r.at`;
+    WHERE ${LIVE} AND substr(r.path, -9) = '/about.md' AND r.path > ? || '/' AND r.path < ? || '0' ORDER BY r.at`;
   let sweptAt = null;
 
   function settled() {

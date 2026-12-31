@@ -11,15 +11,12 @@ import {
 import { encryptSecret, hashToken, requireKeyset } from "../../functions/lib/crypto";
 import { CALENDAR_OWNED_READ_SCOPE, CALENDAR_SCOPES, CHAT_SCOPES, GMAIL_SCOPES, IDENTITY_SCOPES } from "../../functions/lib/googleOAuth";
 import {
-  APP,
   REDIRECT,
   enableMailConnect,
   enableAllGoogleConnect,
   enableCalendarOnlyGoogleConnect,
   personalScenario,
-  sharedScenario,
-  seedConnectedStorage,
-  COMPLETION,
+  sharedScenario, COMPLETION,
   parkedAttempt,
   gmailBindingArgs,
 } from "./fixtures.helpers";

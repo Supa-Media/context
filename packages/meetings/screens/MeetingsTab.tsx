@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Button, fonts, ListGroup, ListRow, pointerType, space, Text, TextLink, useThemedStyles, type Colors } from "@context/sdk/screens";
+import { Button, fonts, ListGroup, ListRow, pointerType, space, StatusWords, Text, TextLink, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { folderLabel, type PastMeeting } from "../src/directory.js";
 import type { CalendarEvent } from "../src/protocol.js";
@@ -43,6 +43,8 @@ export interface MeetingsTabProps {
   readonly hear: HearSound;
   readonly browser: ComputerBrowser | null;
   readonly onMacApp: () => void;
+  /** Where a calendar is signed in to again; null for somebody who can't. */
+  readonly onReconnect: (() => void) | null;
   /** Null where nothing can be started, as on the demo; so are the next two where there is nothing to open. */
   readonly onNew: (() => void) | null;
   readonly onJoin: ((meeting: CalendarEvent) => void) | null;
@@ -51,7 +53,7 @@ export interface MeetingsTabProps {
   readonly onMeeting: (id: string) => void;
 }
 
-export function MeetingsTab({ app, notes, today, beside, resume, hear, browser, onMacApp, onNew, onJoin, onAll, onNote, onMeeting }: MeetingsTabProps) {
+export function MeetingsTab({ app, notes, today, beside, resume, hear, browser, onMacApp, onReconnect, onNew, onJoin, onAll, onNote, onMeeting }: MeetingsTabProps) {
   const styles = useThemedStyles(makeStyles);
   const live = useMeetings(app.state, (state) => state.live());
   const held = useHeld(live);
@@ -72,15 +74,15 @@ export function MeetingsTab({ app, notes, today, beside, resume, hear, browser, 
         <RecordingNow app={app} meeting={live} hear={hear} browser={browser} onMacApp={onMacApp} onOpen={() => openLive(live)} />
       )}
       <View style={styles.body}>
-        <Lists app={app} notes={notes} today={today} running={live !== null} resume={live === null ? resume : null} onJoin={onJoin} onAll={onAll} onNote={onNote} onMeeting={onMeeting} />
+        <Lists app={app} notes={notes} today={today} running={live !== null} resume={live === null ? resume : null} onReconnect={onReconnect} onJoin={onJoin} onAll={onAll} onNote={onNote} onMeeting={onMeeting} />
       </View>
     </>
   );
 }
 
-type ListsProps = Pick<MeetingsTabProps, "app" | "notes" | "today" | "resume" | "onJoin" | "onAll" | "onNote" | "onMeeting"> & { readonly running: boolean };
+type ListsProps = Pick<MeetingsTabProps, "app" | "notes" | "today" | "resume" | "onReconnect" | "onJoin" | "onAll" | "onNote" | "onMeeting"> & { readonly running: boolean };
 
-function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMeeting }: ListsProps) {
+function Lists({ app, notes, today, running, resume, onReconnect, onJoin, onAll, onNote, onMeeting }: ListsProps) {
   const styles = useThemedStyles(makeStyles);
   const meetings = useMeetings(app.state, (state) => state.meetings());
   const now = useNow(30_000);
@@ -89,9 +91,9 @@ function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const past = useMemo(() => meetingRows(over(meetings), notes ?? [], now, true), [meetings, notes]);
   const troubles = [
-    today.reconnect.length === 0 ? null : { id: "reconnect", words: `Reconnect ${today.reconnect.join(", ")} in Settings › Connected apps.` },
-    today.unanswered.length === 0 ? null : { id: "unanswered", words: `Google didn't answer for ${today.unanswered.join(", ")} just now. Trying again.` },
-    !today.unavailable ? null : { id: "unavailable", words: "Google didn't answer just now. Trying again." },
+    today.reconnect.length === 0 ? null : { id: "reconnect", words: `Signed out of ${today.reconnect.join(", ")}.`, press: onReconnect },
+    today.unanswered.length === 0 ? null : { id: "unanswered", words: `Google didn't answer for ${today.unanswered.join(", ")} just now. Trying again.`, press: null },
+    !today.unavailable ? null : { id: "unavailable", words: "Google didn't answer just now. Trying again.", press: null },
   ].filter((each) => each !== null);
   const open = (row: MeetingRow) => {
     // A note still owed something, such as words that were not sent, is opened on the page that says so.
@@ -105,7 +107,12 @@ function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMe
       {coming.length === 0 && troubles.length === 0 ? null : (
         <View style={styles.section} testID="aside-today">
           <Today coming={coming} now={now} running={running} onJoin={onJoin} />
-          {troubles.map(({ id, words }) => <Text key={id} variant="foot" style={styles.quiet} testID={`aside-today-${id}`}>{words}</Text>)}
+          {troubles.map(({ id, words, press }) => (
+            <View key={id} style={styles.trouble}>
+              <StatusWords tone="waiting" variant="foot" style={styles.words} testID={`aside-today-${id}`}>{words}</StatusWords>
+              {press === null ? null : <TextLink label="Reconnect" accessibilityLabel="Reconnect in Settings" onPress={press} testID={`aside-today-${id}-go`} />}
+            </View>
+          ))}
         </View>
       )}
       {past.length === 0 ? null : (
@@ -150,13 +157,15 @@ function PastRow({ row, now, onResume, onOpen }: { row: MeetingRow; now: number;
   // One that only ever held typed notes has no length to say.
   const length = row.length === lengthWords(0) ? "" : row.length;
   const filed = row.note !== null;
-  const facts = [length, filed ? folderLabel(row.path) : "Not filed yet"].filter(Boolean).join(" · ");
+  // The same words as on the page of all meetings.
+  const stands = filed ? "" : row.left || "Not filed yet";
+  const facts = [length, filed ? folderLabel(row.path) : stands].filter(Boolean).join(" · ");
   return (
     <ListRow
       role="link"
       oneLine
       title={row.title}
-      sub={[shortWhen(row.when, now), length, filed ? "" : "Not filed yet"].filter(Boolean).join(" · ")}
+      sub={[shortWhen(row.when, now), length, stands].filter(Boolean).join(" · ")}
       {...(onOpen === null ? {} : { onPress: () => onOpen(row) })}
       label={row.recordingId === null ? `Open the note for ${row.title}, ${facts}` : `${row.title}, ${facts}`}
       {...(onResume === null ? {} : { button: <Button kind="quiet" size="sm" label="Resume" accessibilityLabel={`Resume ${row.title}`} onPress={onResume} testID="meetings-resume" /> })}
@@ -172,8 +181,9 @@ const makeStyles = (colors: Colors) =>
     current: { paddingHorizontal: space.x4, paddingVertical: space.x2 },
     body: { flex: 1, minHeight: 0 },
     lists: { paddingTop: space.x4, paddingBottom: space.x4, paddingHorizontal: space.x4, gap: space.x6 },
-    empty: { color: colors.muted, paddingHorizontal: space.x2, paddingTop: space.x3 },
+    empty: { color: colors.muted, paddingTop: space.x3 },
     section: { gap: 0, paddingTop: space.x1 },
     link: { paddingVertical: space.x2 },
-    quiet: { color: colors.muted, paddingHorizontal: space.x2, paddingTop: space.x1 },
+    trouble: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingTop: space.x1 },
+    words: { flexShrink: 1, alignSelf: "center" },
   });

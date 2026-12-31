@@ -31,7 +31,7 @@ export type Colors = Readonly<Record<
 >>;
 
 export const space: Readonly<Record<"x1" | "x2" | "x3" | "x4" | "x5" | "x6" | "x7" | "x8", number>>;
-export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "floating" | "pill", number>>;
+export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "floating" | "popup" | "pill", number>>;
 /** The interface's face, and the one for a page's own words. `undefined` on a phone, which has its system face for both. */
 export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
 /** Font sizes on a pointer. */
@@ -109,6 +109,8 @@ export function PickedName(props: {
 
 // ---- Waiting, and nothing to show ----
 
+/** The # writing itself, small: a button's `leading` while what it does is being done. Its words say what that is. */
+export function Busy(props: { size?: number; testID?: string }): ReactElement;
 export function Loading(props: {
   words: string;
   place?: "pane" | "line";

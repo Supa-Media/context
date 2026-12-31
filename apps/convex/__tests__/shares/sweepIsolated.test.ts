@@ -1,17 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import { SWEEP_COMPLETENESS_ROWS } from "../../functions/account";
-import { MAX_ACTIVE_SHARES } from "../../functions/shares";
-import {
-  asUser,
-  createUser,
-  createWorkspace,
-  setupTest,
-} from "../fixtures.helpers";
-import {
-  scenario,
-  share,
-} from "./fixtures.helpers";
+import { asUser, createUser, createWorkspace, setupTest } from "../fixtures.helpers";
+import { scenario, share } from "./fixtures.helpers";
 
 describe("each half of the share sweep, isolated", () => {
   test("the sweep marks the row revoked, whatever the read path would have done", async () => {

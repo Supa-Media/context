@@ -1,49 +1,48 @@
 /**
- * What an archive needs to know about access, read from the rows in rows mode:
- * the rules a member is judged by (`renderAccess`, the same as the readers'),
- * and every row that carries a setting, with its grants labelled for `access.md`.
+ * The names an archive's `access.md` writes: each grant on a setting, labelled. The settings themselves are the
+ * workspace object's (`lib/filesFns/exportAccess.ts`); who an id is, the control plane keeps.
  *
- * The labels are for the owner's list only. `exportAccess` decides whether
- * they are written at all; this only names what the rows hold.
+ * The labels are for the owner's list only. `renderAccessMarkdown` decides whether they are written at all.
  */
 
+import { v, type Infer } from "convex/values";
 import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import type { ExportAccessLine } from "./exportAccess";
-import { accessRowsOf } from "./accessRows";
-import { renderAccess, type Grantee } from "./rowAccess";
 
-export interface ExportAccessState {
-  /** The member rules, as plain values: a query cannot return a `Map`. */
-  rules: { prefix: string; vis: string }[];
-  overrides: [string, string][];
-  lines: ExportAccessLine[];
-}
+const lineFields = {
+  path: v.string(),
+  kind: v.union(v.literal("file"), v.literal("folder")),
+  base: v.optional(v.union(v.literal("private"), v.literal("team"))),
+};
+const granteeValidator = v.object({
+  kind: v.union(v.literal("user"), v.literal("group"), v.literal("email"), v.literal("members"), v.literal("accounts")),
+  id: v.string(),
+  role: v.union(v.literal("view"), v.literal("edit")),
+});
+export const settingValidator = v.object({ ...lineFields, grantees: v.array(granteeValidator) });
+export const exportLineValidator = v.object({ ...lineFields, grants: v.array(v.string()) });
 
-/** The rows-mode access state of one workspace, for an archive. */
-export async function exportAccessStateOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<ExportAccessState> {
-  const rows = await accessRowsOf(ctx, workspaceId);
-  const rendered = renderAccess(rows, "member");
-  const lines: ExportAccessLine[] = [];
-  for (const row of rows) {
-    const grants: string[] = [];
-    for (const grantee of row.grantees) grants.push(`${await labelOf(ctx, grantee)} (${grantee.role})`);
-    lines.push({
-      path: row.path,
-      kind: row.kind,
-      ...(row.base === undefined ? {} : { base: row.base }),
-      grants,
-    });
-  }
-  return {
-    rules: rendered.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis })),
-    overrides: [...rendered.overrides].map(([path, vis]): [string, string] => [path, vis]),
-    lines,
+/** Each setting with its grants as `access.md` writes them. */
+export async function labelledLines(ctx: QueryCtx, lines: Infer<typeof settingValidator>[]): Promise<ExportAccessLine[]> {
+  const labels = new Map<string, string>();
+  const label = async (grantee: Infer<typeof granteeValidator>) => {
+    const key = `${grantee.kind}:${grantee.id}`;
+    const known = labels.get(key) ?? (await labelOf(ctx, grantee));
+    labels.set(key, known);
+    return `${known} (${grantee.role})`;
   };
+  const out: ExportAccessLine[] = [];
+  for (const { grantees, ...line } of lines) {
+    const grants: string[] = [];
+    for (const grantee of grantees) grants.push(await label(grantee));
+    out.push({ ...line, grants });
+  }
+  return out;
 }
 
 /** How a grantee is written in the list: `@handle`, `group name`, or the address. */
-async function labelOf(ctx: QueryCtx, grantee: Grantee): Promise<string> {
+async function labelOf(ctx: QueryCtx, grantee: Infer<typeof granteeValidator>): Promise<string> {
   if (grantee.kind === "email") return grantee.id;
   if (grantee.kind === "members") return "every member";
   if (grantee.kind === "accounts") return "every Context account";

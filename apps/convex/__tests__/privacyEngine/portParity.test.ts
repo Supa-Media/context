@@ -4,10 +4,8 @@ import {
   type Visibility,
   PrivacyOverrides,
   canSee,
-  clearedOverrides,
   effectiveVisibility,
   isPlumbing,
-  movedOverrides,
   nextOverrides,
   overrideFor,
   parsePrivacyManifest,
@@ -206,41 +204,6 @@ describe("an exception that matches its folder default is removed, not written",
   });
 });
 
-describe("an exception travels with its note", () => {
-  const rules: PrivacyRule[] = [
-    { prefix: "1-projects", vis: "team" },
-    { prefix: "2-areas", vis: "private" },
-  ];
-
-  test("moving a private note into a team folder keeps it private", () => {
-    const overrides = new Map<string, Visibility>([["2-areas/pay.md", "private"]]);
-    // It is private by inheritance in 2-areas, so it has no exception there…
-    const start = nextOverrides("2-areas/pay.md", "private", rules, overrides);
-    expect(start.size).toBe(0);
-    // …but a note that *was* an exception keeps its effective visibility.
-    const explicit = new Map<string, Visibility>([["1-projects/pay.md", "private"]]);
-    const moved = movedOverrides("1-projects/pay.md", "1-projects/archive/pay.md", rules, explicit);
-    expect(moved.get("1-projects/archive/pay.md")).toBe("private");
-    expect(moved.has("1-projects/pay.md")).toBe(false);
-  });
-
-  test("moving into a folder that already defaults that way drops the exception", () => {
-    const overrides = new Map<string, Visibility>([["1-projects/pay.md", "private"]]);
-    const moved = movedOverrides("1-projects/pay.md", "2-areas/pay.md", rules, overrides);
-    expect(moved.size).toBe(0);
-  });
-
-  test("a note with no exception moves without gaining one", () => {
-    const moved = movedOverrides("1-projects/a.md", "2-areas/a.md", rules, new Map());
-    expect(moved.size).toBe(0);
-  });
-
-  test("deleting a note forgets its exception", () => {
-    const overrides = new Map<string, Visibility>([["1-projects/pay.md", "private"]]);
-    expect(clearedOverrides("1-projects/pay.md", overrides).size).toBe(0);
-  });
-});
-
 describe("frontmatter is description, the manifest is access control", () => {
   /**
    * The rule the product depends on: a note cannot widen its own audience by
@@ -405,12 +368,6 @@ describe("a privacy decision does not change when a path is re-cased", () => {
     const published = nextOverrides("1-projects/Notes.md", "team", teamRules, overrides);
     expect(published.get("1-projects/notes.md")).toBe("private");
     expect(canSee("1-projects/notes.md", "team", teamRules, published)).toBe(false);
-
-    const cleared = clearedOverrides("1-projects/NOTES.MD", overrides);
-    expect(cleared.get("1-projects/notes.md")).toBe("private");
-
-    const moved = movedOverrides("1-projects/Notes.md", "1-projects/moved.md", teamRules, overrides);
-    expect(moved.get("1-projects/notes.md")).toBe("private");
   });
 
   test("re-casing a FOLDER stays closed rather than folding, in both engines", () => {

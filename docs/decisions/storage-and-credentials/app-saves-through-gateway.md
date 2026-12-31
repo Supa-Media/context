@@ -30,7 +30,7 @@ Still through Convex's `runFileOperation`:
   meeting notes (`meetings/convexGateway.ts`);
 - **reads outside the editor**, `files.readNote` and `files.readNotes` (both gone since 2026-12-31): the everywhere bar, the note actions sheet,
   the map's peek and follow, folder lists, the admin AI notes, meetings, and the offline mirror's batch reads;
-- **the mirror's listing and catch-up**, `files.syncManifest` and `nodesFeed.changes`;
+- **the mirror's listing and catch-up**, `files.syncManifest` and `nodesFeed.changes` (both gone since 2026-12-31);
 - archive, new folder, visibility and group setters, pictures, plugins, the vault import and the activity list;
 - **jobs the control plane runs itself**, about 75 files: websites (about 20), forms, shares and share cards, link
   previews and repairs, Google sync, routines, search upkeep, plugins, faces, emoji and exports.
@@ -135,7 +135,8 @@ only for what is still genuinely its to decide:
   workspaces still addresses the one it is saving in, and a lookup that fails is a failed save, not a fallback.
 
 Everything else is final in `gatewayNoteWrite.ts`, except an unnamed 403: a 403 keeps its own code and words when the
-gateway names one (`OWNER_ONLY`, `MAIL_READ_ONLY`, `POSITION_READ_ONLY`, `SEAT_READ_ONLY`); a 403 `insufficient_scope`
+gateway names one by its code alone (`OWNER_ONLY`, `MAIL_READ_ONLY`, `POSITION_READ_ONLY`, `SEAT_READ_ONLY`; a
+message-less named refusal uses the refusal's own fallback sentence); a 403 `insufficient_scope`
 or bare `forbidden` (no named code) force-refreshes the console grant once and retries, so a member promoted to editor
 saves without waiting out the cached read-only grant, and if still refused it is `NOT_AUTHENTICATED`, which the outbox
 retries; a 400 is `PATH_INVALID` / `INVALID`; a 413 is `CONTENT_TOO_LARGE`; a 409 other than `not_object` (and the

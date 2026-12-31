@@ -24,7 +24,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF } from "./staging-staff.mjs";
-import { gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayMover, gatewayNoteReader } from "./gateway-read-note.mjs";
 
 const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
@@ -186,8 +186,8 @@ try {
   // Archive the capture and revoke the grant this run made, whatever happened
   // above, then sign out.
   if (capturePath) {
-    await convex
-      .action(ref("functions/files:archiveEntry"), { workspaceId: personalWorkspaceId, path: capturePath })
+    await gatewayMover("https://mcp-staging.context.lc")
+      .archive(convex, { workspaceId: personalWorkspaceId, path: capturePath })
       .then(() => console.log(`  archived ${capturePath}`))
       .catch((error) => console.log(`  could not archive ${capturePath}: ${error.message}`));
   }

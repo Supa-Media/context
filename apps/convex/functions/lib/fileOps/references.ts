@@ -78,7 +78,7 @@ export interface ReferenceRewrite {
  *   - **Names resolve as they were before the move**, because a bare
  *     `[[overview]]` was written against the bucket as it was.
  *
- * It runs after `remapPrivacy`, so the visibility of every destination is
+ * It runs after the move, so the visibility of every destination is
  * already settled and `canSee` below is asking about the bucket as it now is.
  * A failure to walk is reported, never thrown: the move has landed and must not
  * be undone because its bookkeeping could not finish.

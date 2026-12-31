@@ -6,8 +6,7 @@
  * destination, an archive's or a duplicate's free name, a new folder, a
  * restore) used to ask the bucket: one GET per name, or a listing. The owner
  * decided on 2026-10-13 that nothing but opening and editing a note reads the
- * bucket, so these ask the tree's rows, folded through the workspace's pending
- * moves exactly as every listing draws them (`moveOverlay.ts`).
+ * bucket, so these ask the tree's rows.
  *
  * Names only, and **unfiltered**: a name taken by a note this caller may not
  * see is taken. What a caller is told about it is decided by the caller with
@@ -20,15 +19,12 @@
 
 import type { Id } from "../../../_generated/dataModel";
 import type { DatabaseReader } from "../../../_generated/server";
-import { logicalPath, physicalCandidates } from "./movePaths";
-import type { PendingMove } from "./moveOverlay";
-import { drawnMoves } from "./rowMoveChunks";
 import { nodeAt, nodePaths } from "./paths";
 
 /** Names one ask may carry. */
 export const TAKEN_PATHS = 100;
 
-/** Rows a folder test reads under one physical prefix before it calls the name taken anyway. */
+/** Rows a folder test reads under one folder before it calls the name taken anyway. */
 const FOLDER_SCAN = 200;
 
 export interface TakenAnswer {
@@ -43,83 +39,27 @@ async function liveFileAt(db: DatabaseReader, workspaceId: Id<"workspaces">, pat
   return row !== null && row.kind === "file" && row.goneAt === undefined;
 }
 
-/**
- * Whether a live file under physical `source/` folds to somewhere under
- * `logical/`. A row a pending move is carrying elsewhere does not count; past
- * `FOLDER_SCAN` rows that all fold away, the name is called taken, which only
- * ever refuses a write.
- */
-async function liveUnder(
-  db: DatabaseReader,
-  workspaceId: Id<"workspaces">,
-  source: string,
-  logical: string,
-  moves: readonly PendingMove[],
-): Promise<boolean> {
+/** Whether a live file sits under `folder/`. Past `FOLDER_SCAN` rows with none live it is called taken, which only ever refuses a write. */
+async function liveUnder(db: DatabaseReader, workspaceId: Id<"workspaces">, folder: string): Promise<boolean> {
   let scanned = 0;
   let taken = false;
   await (
     await nodePaths(db, workspaceId)
-  ).below(source, (row) => {
+  ).below(folder, (row) => {
     scanned += 1;
-    if (row.kind === "file" && row.goneAt === undefined && (logicalPath(row.path, moves) as string).startsWith(`${logical}/`)) {
-      taken = true;
-      return false;
-    }
-    if (scanned >= FOLDER_SCAN) {
-      taken = true;
-      return false;
-    }
+    taken = (row.kind === "file" && row.goneAt === undefined) || scanned >= FOLDER_SCAN;
+    if (taken) return false;
   });
   return taken;
 }
 
-/** Whether something live is drawn at or under `logical`, through `moves`. */
-async function takenAt(
-  db: DatabaseReader,
-  workspaceId: Id<"workspaces">,
-  logical: string,
-  moves: readonly PendingMove[],
-): Promise<{ file: boolean; folder: boolean }> {
-  const candidates = physicalCandidates(logical, moves) as string[];
-  let file = false;
-  for (const candidate of candidates) {
-    if (await liveFileAt(db, workspaceId, candidate)) {
-      file = true;
-      break;
-    }
-  }
-  let folder = false;
-  for (const candidate of candidates) {
-    if (await liveUnder(db, workspaceId, candidate, logical, moves)) {
-      folder = true;
-      break;
-    }
-  }
-  // A pending move whose new name is inside `logical` draws its thing there.
-  for (let index = 0; !folder && index < moves.length; index += 1) {
-    const move = moves[index]!;
-    if (!(logicalPath(move.to, moves.slice(index + 1)) as string).startsWith(`${logical}/`)) continue;
-    for (const source of physicalCandidates(move.from, moves.slice(0, index)) as string[]) {
-      const fileThere = (logicalPath(source, moves) as string).startsWith(`${logical}/`) && (await liveFileAt(db, workspaceId, source));
-      if (fileThere || (await liveUnder(db, workspaceId, source, logical, moves))) {
-        folder = true;
-        break;
-      }
-    }
-  }
-  return { file, folder };
-}
-
 /** Which of `paths` the tree draws a file at, and which it draws a folder at. Reads only rows. */
 export async function treeTaken(db: DatabaseReader, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<TakenAnswer> {
-  const moves = await drawnMoves(db, workspaceId);
   const answer: TakenAnswer = { files: [], folders: [] };
   for (const path of new Set(paths.slice(0, TAKEN_PATHS))) {
     if (path === "") continue;
-    const taken = await takenAt(db, workspaceId, path, moves);
-    if (taken.file) answer.files.push(path);
-    if (taken.folder) answer.folders.push(path);
+    if (await liveFileAt(db, workspaceId, path)) answer.files.push(path);
+    if (await liveUnder(db, workspaceId, path)) answer.folders.push(path);
   }
   return answer;
 }

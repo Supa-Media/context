@@ -18,10 +18,7 @@
  */
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import { propsOf } from "../../workspaceStore/commentReach.js";
-import { positionByIdOrAlias } from "../../workspaceStore/orgChart.js";
 import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
-import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { botNamed } from "./projectHandoff.js";
 
 const { mailJoinName } = areaBots;
@@ -57,9 +54,9 @@ export function leadSeat(seats) {
  * matter are read once, so one of these serves a whole list.
  *
  * @param {{seats: any[], areasRoot: string | null, areaProps: (folder: string) => any, botOf: (name: string) => string | null,
- *   assistantOf: (handle: string) => string | null, standInOf?: (handle: string) => string | null, reads?: (bot: string, path: string) => boolean}} deps `areaProps`: an area folder's `about.md` front matter, or null
+ *   assistantOf: (handle: string) => string | null, standInOf?: (handle: string) => string | null, seatNamed: (seats: any[], name: string) => any, reads?: (bot: string, path: string) => boolean}} deps `areaProps`: an area folder's `about.md` front matter, or null
  */
-export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf, standInOf = () => null, reads = () => true }) {
+export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf, seatNamed, standInOf = () => null, reads = () => true }) {
   const kept = new Map();
   const areaOf = (below) => {
     if (!kept.has(below)) kept.set(below, areaProps(below === "" ? areasRoot : `${areasRoot}/${below}`) ?? null);
@@ -78,7 +75,7 @@ export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf,
     const own = isPerson(name, said) ? null : botOf(name);
     if (own !== null) return own;
     const wanted = mailJoinName(name.replace(/^role\s*:\s*/i, ""));
-    const seat = positionByIdOrAlias(seats, wanted) ?? seats.find((each) => typeof each.title === "string" && mailJoinName(each.title) === wanted);
+    const seat = seatNamed(seats, wanted) ?? seats.find((each) => typeof each.title === "string" && mailJoinName(each.title) === wanted);
     return seat ? ofSeat(seat) : assistantOf(name);
   }
   function ofArea(below) {
@@ -105,12 +102,12 @@ export function projectLadder({ seats, areasRoot, areaProps, botOf, assistantOf,
 /** The workspace object's own: `projectLadderNow()` reads the chart and answers for a list, `projectLadder(props, path)` for one project. */
 export function projectLadderHere(app) {
   const now = () => {
-    const cards = app.cards();
+    const known = app.people.once();
     // One reader a person for the whole list: making one reads their grants and groups, too much to do for every project.
     const readers = new Map();
     const people = new Map();
     const readerOf = (bot) => {
-      if (!people.has(bot)) people.set(bot, principalOf(app.bots(), bot));
+      if (!people.has(bot)) people.set(bot, known.behind(bot));
       const person = people.get(bot);
       if (!readers.has(person)) readers.set(person, person === null ? () => true : app.readerFor(person));
       return readers.get(person);
@@ -118,10 +115,11 @@ export function projectLadderHere(app) {
     return projectLadder({
       seats: app.db.seats(),
       areasRoot: app.areasRoot(),
-      areaProps: (folder) => propsOf(app.facts, `${folder}/about.md`),
+      areaProps: (folder) => app.props(`${folder}/about.md`),
       botOf: (name) => botNamed(name, { bots: app.bots() }),
-      assistantOf: (handle) => (cards === null ? null : delegateOfPrincipal(cards, handle)),
-      standInOf: (handle) => (cards === null ? null : deadLetterOwnerOf(cards, handle)),
+      assistantOf: known.botOf,
+      standInOf: known.standInOf,
+      seatNamed: app.db.seatNamed,
       // Only a plain no counts: where this object can't tell, the project goes up rather than nowhere.
       reads: (bot, path) => readerOf(bot)(path) !== false,
     });

@@ -227,6 +227,8 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     workspaceFor,
     now,
     pathFor: notePathFor,
+    codeOf: (error) => toFileError(error).code,
+    asGatewayError,
   });
 
   return {

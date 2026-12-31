@@ -23,6 +23,7 @@ const mockRouter = {
   replace: (href: string) => mockWent.push(`replace ${href}`),
   back: () => mockWent.push("back"),
   canGoBack: () => true,
+  setParams: (params: object) => mockWent.push(`params ${JSON.stringify(params)}`),
 };
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => (require("react") as typeof import("react")).useEffect(effect, [effect]),
@@ -48,6 +49,7 @@ import { MeetingsTable as OldTable } from "../../../features/meetings/table/Meet
 import type { PastWorkspace } from "../../../features/meetings/usePastMeetings";
 import { close, draw, server } from "./draw";
 import { lines } from "./lines";
+import { REDRAWN, said, saidNow } from "./redrawn";
 import { CLOUD, device, FROM, ID, listed, NOTE, NOW, planned, record } from "./madeUp";
 import { SCREENS, type State } from "./states";
 
@@ -76,7 +78,7 @@ function led(box: HTMLElement): string[] {
 function asToday(box: HTMLElement): void {
   const all = box.querySelector('[data-testid="meetings-page"] > div > div > div:last-child');
   all?.replaceWith(...all.childNodes);
-  box.querySelector('[data-testid="meeting-rejection"] + [data-testid="meeting-edit-note"]')?.remove();
+  box.querySelector('[data-testid="meeting-facts"] + [data-testid="meeting-edit-note"]')?.remove();
 }
 
 beforeEach(() => {
@@ -100,7 +102,7 @@ for (const [name, page] of Object.entries(PAGES)) {
         const { box } = await draw({ ...screen, draw: () => page({ old, wide: width === "computer", state }) }, state, width);
         const arrived = [...mockWent];
         if (!old) asToday(box);
-        return { page: lines([box]), arrived, led: led(box) };
+        return { page: !REDRAWN.has(name) ? lines([box]) : old ? saidNow(said([box])) : said([box]), arrived, led: led(box) };
       };
       const before = await read(true);
       mockWent.length = 0;
@@ -162,6 +164,16 @@ test("a panel lying over the page goes as it opens something there, and one besi
     expect(closed).toHaveBeenCalledTimes(press.length);
   }
   expect(mockWent.map((each) => each.split(" ")[0])).toEqual([...DOES, ...DOES]);
+});
+
+test("a calendar signed out opens Settings over the page, and a visitor is not sent there", async () => {
+  const signedOut = none({ calendar: { reconnect: ["ada@example.test"] } });
+  for (const pastFrom of [FROM, null]) {
+    const { box } = await draw(screenOf(() => h(MeetingsTab, { onOpenNote: null, onNewMeeting: null, onJoin: null, pastFrom })), signedOut, "computer");
+    expect(box.textContent).toContain("Signed out of ada@example.test.");
+    act(() => box.querySelector<HTMLElement>('[data-testid="aside-today-reconnect-go"]')?.click());
+  }
+  expect(mockWent).toEqual(['params {"settings":"integrations"}']);
 });
 
 test("a meeting this device holds is shown, whatever its id looks like", async () => {

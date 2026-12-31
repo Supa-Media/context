@@ -467,7 +467,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       const contentType = options?.httpMetadata?.contentType;
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), ...(typeof contentType === "string" ? { contentType } : {}) });
     } catch (error) {
-      if (error?.code === "MAIL_READ_ONLY") throw error; // A memo this writer may not make (`workspaceStore/memoCheck.js`).
+      // A memo or another person's delegate seat this writer may not make (`workspaceStore/memoCheck.js`, `seatCheck.js`).
+      if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") throw error;
       return null;
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
@@ -501,7 +502,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
     } catch (error) {
-      await discard(key);
+      // `mayHaveLanded`: nobody knows whether the row was made, so its bytes stay; with no row they are never read.
+      if (error?.mayHaveLanded !== true) await discard(key);
       throw error;
     }
     if (answer?.adopted === true) return Object.assign(result, { noteId });
@@ -528,7 +530,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), checks: true });
     } catch (error) {
-      throw error?.code === "MAIL_READ_ONLY" ? error : new CheckedCreateDeclined();
+      throw error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY" ? error : new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
       return { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };

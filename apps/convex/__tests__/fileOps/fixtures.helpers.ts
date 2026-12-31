@@ -48,11 +48,7 @@ export function bucket(options: { ignoreIfMatch?: boolean; conditional?: boolean
   store.seed("2-areas/health.md", "# Health\n");
   store.seed("9-archive/README.md", "# Archive\n");
   store.seed(".history/1-projects/context-lc.md.old.md", "# older\n");
-  // A bucket connected before snapshots stopped being written. Nothing creates
-  // these any more, but every bucket that predates that change is full of them
-  // and `deletePath` still has to purge them — a fixture without these lets the
-  // delete tests pass by having nothing to find, which is exactly how the copy
-  // on the console's delete dialog came to be false the first time.
+  // A bucket connected before snapshots stopped being written still holds them.
   store.seed(".history/1-projects/pay.md.2026-07-01T09-00-00-000Z.md", "# Pay\n\nsalaries\n");
   store.seed(
     ".history/1-projects/pay.md.2026-07-02T09-00-00-000Z.move.md",

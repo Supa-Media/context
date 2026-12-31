@@ -1,13 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import {
-  asUser,
-  addMember,
-  createUser,
-  errorCode,
-  type TestConvex,
-} from "../fixtures.helpers";
+import { asUser, addMember, createUser, type TestConvex } from "../fixtures.helpers";
 import {
   DEFAULT_SYNC_INTERVAL_MINUTES,
   MAX_SYNC_BACKOFF_MS,
@@ -288,8 +282,8 @@ describe("the sweep records where a connection is filing, for rows written befor
     that constant relocates them — and a Chat pass re-renders every retained
     day, so the relocation is a year of somebody's conversations appearing at
     new keys, unannounced, with any `note_overrides` exception they had set
-    left behind on the old paths (`remapPrivacy` carries an exception across a
-    move; nothing carries one across a re-render).
+    left behind on the old paths (a move carries an exception;
+    nothing carries one across a re-render).
 
     The sweep already patches this row to claim it. Recording the folder it is
     filing into at that moment costs nothing, changes no key, and turns the

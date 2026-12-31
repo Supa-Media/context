@@ -3,6 +3,8 @@
 > **Superseded in part (owner, 2026-10-15):** names, folders and privacy move onto tree rows and bodies to `notes/<noteId>.md`, so bucket sweeps, `privacy.md` and byte-copying moves are retired as the work in [notes-by-id](../storage-and-credentials/notes-by-id.md) lands.
 >
 > **Retired (2026-10-23, at the owner's ask to remove every path-keyed code path):** the sweep, the touch re-check, parity and the tree's loading state are gone. Rows are written only by the product's seam; a workspace whose tree does not serve is refused (`NOT_SERVED`, `lib/nodes/treeGate.ts`), and the gateway refuses a listing it cannot get from the tree (`TREE_UNREACHABLE`) rather than walking the bucket. The sections below that describe sweeps, touches and parity are history.
+>
+> **Moves left too (2026-12-31, SUPA-93):** the control plane moves no row; every move, archive, trash and restore is the workspace object's ([object-row-writes](../storage-and-credentials/object-row-writes.md)). The queued moves, their overlay and their tests named below are gone.
 
 ### A workspace's tree and its privacy rules live in Convex, and the bucket keeps the files
 
@@ -149,6 +151,10 @@ a note), `nodes/nodesListing.test.ts` (parity and Pause change nothing),
 `nodes/servedNoteCount.test.ts` (the count opens no bucket),
 `apps/mobile/__tests__/treeLoadingNotice.test.ts` and
 `apps/mobile/__tests__/serverLists.test.ts`.
+
+**Superseded, 2026-12-31:** `nodesListing.listFolder`, `nodesFeed` and `syncTreeChanges`, described below, are
+deleted. The app lists folders and catches up from the gateway alone
+([app-reads-through-gateway](../storage-and-credentials/app-reads-through-gateway.md)).
 
 **Phase 2, as built (2026-10-12).** The console's sidebar and folder pages
 read folders from `nodesListing.listFolder`, a live query, so a change made
@@ -450,7 +456,7 @@ writes nothing. Four rules hold it:
   longer stops it (2026-10-13). Where it does not reach, the device walks
   the rows, never the bucket.
 
-`nodesFeed.head` is a live query each device subscribes to
+`nodesFeed.head` was a live query each device subscribes to
 (`useNodeFeed.ts`). It moves when a change this reader may hear of lands, or
 the rules change, and the device then catches up through `syncTreeChanges`,
 which asks `nodesFeed.changes`; where the feed does not reach, the device

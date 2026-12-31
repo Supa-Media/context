@@ -46,9 +46,9 @@ for (const [label, prefix] of [
     const response = await post(w, `${prefix}/files/move`, { from: "areas/daniel-2.md", to: "areas/daniel-3.md" });
     const body = await response.json();
     assert.ok(w.ns.ops.includes("ws.write.move"), "the workspace object was asked");
-    // This object holds no access set yet, so it leaves the rename to the control plane, and the app sends it there
-    // (`objectFileOps.ts`). What must never come back is the 404 the app reads as "not there any more".
-    assert.deepEqual([response.status, body], [409, { error: "not_object" }]);
+    // This object holds no access set yet, so it cannot judge the rename now, and says to try again. What must never
+    // come back is the 404 the app reads as "not there any more".
+    assert.deepEqual([response.status, body], [503, { error: "unavailable" }]);
   });
 
   test(`a duplicate through the front door, ${label}, is answered by the gateway's copy, not refused as missing`, { skip }, async () => {

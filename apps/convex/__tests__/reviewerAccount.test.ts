@@ -3,8 +3,6 @@ import { describe, expect, test } from "vitest";
 import * as reviewerAccountModule from "../functions/lib/reviewerAccount";
 
 import { isProductionTestAccount, testAccountAddress } from "../functions/lib/testAccount";
-
-const TEST_ACCOUNT_EMAIL = testAccountAddress() as string;
 import {
   DIRECTORY_REVIEW_EMAIL,
   GOOGLE_REVIEW_EMAIL,
@@ -13,6 +11,8 @@ import {
   isDirectoryReviewEmail,
   reviewerTestEmail,
 } from "../functions/lib/reviewerAccount";
+
+const TEST_ACCOUNT_EMAIL = testAccountAddress() as string;
 
 /**
  * The CUJ and reviewer accounts' providers carry no code at all (CASA 1.2.1,

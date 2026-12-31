@@ -2,6 +2,7 @@
 // Split from lifecycleAsks.test.mjs to stay under the 700-line review threshold. Same fake values and helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
@@ -68,7 +69,7 @@ function world({ runner = {}, pinned = false, waitingOn = false, holderOf } = {}
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;

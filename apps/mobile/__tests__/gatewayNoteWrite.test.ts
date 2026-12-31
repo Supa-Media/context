@@ -203,6 +203,58 @@ describe("one save", () => {
     });
   });
 
+  test("another person's delegate seat is refused in its words, never handed to the control plane (SUPA-194)", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }]));
+    await expect(refused()).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message } });
+    const send = queuedWriteSender((async () => refused()) as never);
+    expect(await send("ws1", { path: "areas/people/bob.md", text: "# Bob\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "SEAT_READ_ONLY",
+      message,
+    });
+  });
+
+  test("message-less memo and position refusals are refused on the code alone too", async () => {
+    const memo = "refused: this mail is read-only (a memo), and only its area's owner or delegate can post here.";
+    const position = "refused: you may not change this position's records. Nothing was written.";
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "MAIL_READ_ONLY" } }]))).rejects.toMatchObject({
+      data: { code: "MAIL_READ_ONLY", message: memo },
+    });
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "POSITION_READ_ONLY" } }]))).rejects.toMatchObject({
+      data: { code: "POSITION_READ_ONLY", message: position },
+    });
+  });
+
+  test("a delegate-seat refusal with no message is still refused in its code, never handed to the control plane", async () => {
+    const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY" } }]));
+    await expect(refused()).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message: expect.stringMatching(/only a person may change their own delegate seat/) } });
+    const { write, convex } = (() => {
+      const calls: unknown[] = [];
+      const action = (async (args: unknown) => {
+        calls.push(args);
+        return WRITTEN;
+      }) as never;
+      const write = gatewayFirstWriter({ action, route: async () => ({ slug: "alice" }), token: async () => "t1", endpoint: "https://gateway.test/mcp", fetchImpl: fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY" } }]) });
+      return { write, convex: { length: calls.length, calls } };
+    })();
+    await expect(write({ workspaceId: "ws1", path: "areas/people/bob.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never)).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY" } });
+    expect(convex.calls).toEqual([]);
+  });
+
+  test("a list cell shows the seat refusal's own sentence", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const note = { text: "---\ndelegate: Rex\n---\n# Bob", etag: "c2.doc.rev1", noteId: "row-b" };
+    const error = await writeNoteProperty({
+      read: async () => note,
+      write: (path, text, expectedEtag, onlyCurrent, expectedNoteId) => writeNoteThroughGateway({
+        url: URL_, token, workspaceId: "ws1", path, text, expectedEtag, onlyCurrent, expectedNoteId,
+        fetchImpl: fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }]),
+      }),
+    }, "areas/people/bob.md", "delegate", "Quill", { noteId: note.noteId, displayedEtag: note.etag }, { delegate: "Rex" } as never);
+    expect(error).toBe(message);
+  });
+
   test("a value an app's own CSV file can't hold is refused in its words, and is not resent", async () => {
     const message = "nothing was written: row 1, state: \"eaten\" isn't one of sown, grown.";
     const refused = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "SHEET_VALUE", message } }]));
@@ -394,6 +446,13 @@ describe("the app's save, gateway first", () => {
     });
     await expect(grantFailed.write(args)).rejects.toMatchObject({ data: { code: "WORKSPACE_NOT_FOUND" } });
     expect(grantFailed.convex).toEqual([]);
+  });
+
+  test("a delegate-seat refusal from the gateway is never sent on to the control plane", async () => {
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Nothing was written.";
+    const { write, convex } = writer({ slug: "alice", answers: [{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }] });
+    await expect(write({ workspaceId: "ws1", path: "areas/people/bob.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never)).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message } });
+    expect(convex).toEqual([]);
   });
 
   test("the offline outbox parks a gateway conflict exactly as a control plane one, with the version Keep mine sends against", async () => {

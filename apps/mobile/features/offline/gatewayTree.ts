@@ -1,15 +1,10 @@
 /**
  * A page of a workspace's whole tree through the gateway's `POST /files/tree`
  * (`apps/mcp/src/live/treeManifestRoute.js`): judged and drawn in the
- * workspace's object, one hop from a browser tab, instead of the control
- * plane's `syncManifest`, which read the same object a thousand rows a call
- * (@supa, 2026-12-16).
+ * workspace's object, one hop from a browser tab. Nothing else lists a workspace (SUPA-93).
  *
- * `null` means "ask the control plane": the gateway's own word that this is not
- * its to answer (409 `not_object`: a workspace whose notes are not in its object
- * yet, one behind on a change), no grant, a refusal, a network failure, or a
- * body this build cannot read. A tab's tree is never left without an answer
- * because of this road.
+ * `null` means the gateway gave no page: no grant, a refusal, a network failure, or a body this build cannot read. The
+ * walk fails, what the device holds stays, and it is asked again.
  *
  * Fields are read by name, never spread, and a page with anything malformed is
  * refused whole rather than drawn in part.
@@ -23,11 +18,11 @@ import { isObjectMarker } from "./mirrorListing";
 import type { ChangesPage, ManifestEntry, ManifestFolder, ManifestPage } from "./mirrorSync";
 import type { Visibility } from "../console/files/types";
 
-/** One page of ten thousand names is a large body: longer than a folder page, and the control plane still behind it. */
+/** One page of ten thousand names is a large body: longer than a folder page. */
 export const GATEWAY_TREE_TIMEOUT_MS = 15_000;
 
-/** `POST /files/tree` on the gateway that serves `mcpEndpoint`, or `null`. The grant names the workspace. */
-export function treeUrl(mcpEndpoint: string): string | null {
+/** `POST /files/tree` on the gateway that serves `mcpEndpoint`, or `null`. The grant names the workspace, unless `slug` does. */
+export function treeUrl(mcpEndpoint: string, slug: string | null = null): string | null {
   let parsed: URL;
   try {
     parsed = new URL(mcpEndpoint);
@@ -35,7 +30,7 @@ export function treeUrl(mcpEndpoint: string): string | null {
     return null;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  return `${parsed.origin}/files/tree`;
+  return `${parsed.origin}${slug === null ? "" : `/@${encodeURIComponent(slug)}`}/files/tree`;
 }
 
 const isVisibility = (value: unknown): value is Visibility => typeof value === "string" && value !== "";
@@ -120,6 +115,7 @@ export async function changesThroughGateway(options: {
   const answer = await postWithGrant({
     url: options.url,
     token: options.token,
+    throwNotMember: true,
     body: JSON.stringify({ since: options.marker }),
     timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
@@ -132,7 +128,7 @@ export async function changesThroughGateway(options: {
   return answer.status === 200 ? changesAnswer(answer.body) : WHOLE_LIST;
 }
 
-/** One page through the gateway with the console grant, or `null` for "ask the control plane". */
+/** One page through the gateway with the console grant, or `null` where it gave none. A person who is no member is the grant's own refusal (`pinnedReach.ts`). */
 export async function treeThroughGateway(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
@@ -147,6 +143,7 @@ export async function treeThroughGateway(options: {
   const answer = await postWithGrant({
     url: options.url,
     token: options.token,
+    throwNotMember: true,
     body: JSON.stringify(options.cursor === undefined ? {} : { cursor: options.cursor }),
     timeoutMs: options.timeoutMs ?? GATEWAY_TREE_TIMEOUT_MS,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
@@ -181,48 +178,32 @@ async function markOf(bytes: ArrayBuffer): Promise<string> {
 }
 
 /**
- * One page of a device's walk, from the workspace's object through the gateway first and the control plane's
- * `syncManifest` when the gateway does not answer. A walk stays on the road its first page took (`via`, per
- * workspace): the two roads' cursors are not each other's, so a gateway page that fails mid-walk fails the walk, an
- * interrupted and unpruned run, rather than handing its cursor to the control plane.
+ * One page of a walk. A walk is only ever this road's: a page that fails fails the walk, an interrupted and unpruned
+ * run, and the copy keeps what it holds. A later page is asked for once more first, so a long walk is not lost to one
+ * dropped answer.
  */
-export async function manifestGatewayFirst<Page>(options: {
+export async function treePage(options: {
   workspaceId: string;
   cursor: string | undefined;
   known?: string;
-  via: Map<string, "gateway" | "convex">;
-  gateway: ((args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>) | undefined;
-  control: (cursor: string | undefined) => Promise<Page>;
-}): Promise<ManifestPage | Page> {
-  const { workspaceId, cursor, known, via, gateway } = options;
-  if (cursor === undefined || via.get(workspaceId) === "gateway") {
-    const ask = () => gateway?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
-    // A later page has no other reader. Retry that cursor once without replaying the earlier pages.
-    const first = await ask();
-    const page = first == null && cursor !== undefined ? await ask() : first;
-    if (page != null) {
-      via.set(workspaceId, "gateway");
-      // A retried page may have crossed a change. Do not seed incremental sync from this walk.
-      return first == null ? { ...page, unsure: true } : page;
-    }
-    if (cursor !== undefined) throw new Error("the gateway's tree page failed mid-walk");
-  }
-  via.set(workspaceId, "convex");
-  return await options.control(cursor);
+  gateway: (args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>;
+}): Promise<ManifestPage> {
+  const { workspaceId, cursor, known, gateway } = options;
+  const ask = () => gateway({ workspaceId, ...(cursor === undefined ? {} : { cursor }), ...(known === undefined ? {} : { known }) }).catch(() => null);
+  const first = await ask();
+  if (first !== null) return first;
+  const again = cursor === undefined ? null : await ask();
+  if (again === null) throw new Error("the gateway's tree page failed");
+  // A retried page may have crossed a change. Do not seed incremental sync from this walk.
+  return { ...again, unsure: true };
 }
 
-/**
- * What changed since a cursor, asked only of the road that gave it: the object's marker of the gateway, the control
- * plane's place in its log of the control plane. Neither can read the other's. A cursor whose road this build does not
- * have is a whole list.
- */
-export async function changesByRoad(options: {
+/** What changed since a cursor: the object's own marker, or, for a cursor from anywhere else, the whole list. */
+export async function changesSince(options: {
   workspaceId: string;
-  cursor: { since: number; after: string; privacy: string };
-  gateway: ((args: { workspaceId: string; marker: string }) => Promise<ChangesPage>) | undefined;
-  control: ((args: { workspaceId: string; since: number; after: string; privacy: string }) => Promise<ChangesPage>) | undefined;
+  cursor: { privacy: string };
+  gateway: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
 }): Promise<ChangesPage> {
-  const { workspaceId, cursor, gateway, control } = options;
-  if (isObjectMarker(cursor.privacy)) return gateway === undefined ? WHOLE_LIST : await gateway({ workspaceId, marker: cursor.privacy });
-  return control === undefined ? WHOLE_LIST : await control({ workspaceId, ...cursor });
+  const { workspaceId, cursor, gateway } = options;
+  return isObjectMarker(cursor.privacy) ? await gateway({ workspaceId, marker: cursor.privacy }) : WHOLE_LIST;
 }

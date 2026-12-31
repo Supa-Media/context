@@ -209,6 +209,7 @@ function fakeFixtureClient(handlers) {
       if (!handlers.readNote) throw new Error("unexpected read");
       return handlers.readNote(args);
     },
+    notePaths: async (args) => handlers.notePaths(args),
   };
 }
 
@@ -302,7 +303,7 @@ test("the setup folders and notes are shared with all Context users as productio
   const folders = [];
   const notes = [];
   const client = fakeFixtureClient({
-    "functions/files:notePaths": () => ({ kind: "notePaths", paths: ["ai/production/texting-assistant.md", "people/fixture-person.md"], pathChunks: [["ai/production/skills/onboarding.md"]] }),
+    notePaths: () => ["ai/production/texting-assistant.md", "people/fixture-person.md", "ai/production/skills/onboarding.md"],
     "functions/files:setDirectoryVisibility": (args) => {
       if (args.path === "ai/agents") throw convexError("FILE_NOT_FOUND");
       folders.push([args.path, args.visibility, args.accounts]);

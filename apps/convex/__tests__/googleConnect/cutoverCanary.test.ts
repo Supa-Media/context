@@ -30,7 +30,6 @@ import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import {
-  CALENDAR_OWNED_READ_SCOPE,
   CALENDAR_OWNED_SCOPE,
   CALENDAR_SCOPES,
   CALENDAR_WRITE_SCOPE,

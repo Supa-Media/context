@@ -473,8 +473,8 @@ describe("what a cross-context move refuses to do", () => {
 
     /*
       Two trees whose keys never collide, so the per-object check cannot see
-      this at all — and `movePath` records what the merge does when it is
-      allowed: the source folder's rule lands on a destination that already had
+      this at all — and a merge, were it
+      allowed, would go wrong: the source folder's rule lands on a destination that already had
       notes in it, and one of them changes tier. Refused before anything is
       written, and the source is untouched.
     */
