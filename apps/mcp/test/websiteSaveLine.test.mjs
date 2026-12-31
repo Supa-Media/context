@@ -5,6 +5,7 @@
  * ## Sabotage record
  *
  *   `insideSite` returning null always → every website check fails.
+ *   `typedLine` returning "" always → "a layout with a page's words typed into it" fails.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -29,6 +30,20 @@ test("code notes say which part of every page they draw", () => {
   assert.match(websiteSaveLine(["website/style.css.md"], ""), /a stylesheet on every page/);
   assert.match(websiteSaveLine(["website/cards.html.md"], ""), /layout: cards \(or, if none does, an HTML page at \/cards\)/);
   assert.match(websiteSaveLine(["website/app.js.md"], ""), /run no scripts yet/);
+});
+
+const layout = (html) => websiteSaveLine(["website/team.html.md"], `Team layout.\n\n\`\`\`html\n${html}\n\`\`\`\n`);
+const WORDY = `<ul>${"<li>Check the stage lights before doors</li>".repeat(5)}</ul>`;
+
+test("a layout with a page's words typed into it says to move them to the note", () => {
+  assert.match(layout(WORDY), /not live until you publish: .*\. This HTML holds 30 words itself, .*the page's note, one ## per section/);
+  assert.match(layout('<img src="upload-1.webp"><img alt="b" src=b.png>{ content }'), /holds 2 pictures itself/);
+});
+
+test("a layout that only arranges the note's words says nothing more", () => {
+  const arranged = '<style>p { color: red }</style><h1>{ page.title }</h1>{ each s in page.sections }<h2>{ s.heading }</h2>{ s.content }{ end }<a href="/">Back home</a>';
+  for (const html of [arranged, '<img src="{ item.link }">', '<img src="logo.png">{ content }', `<!-- ${"note ".repeat(40)} -->{ content }`, `<form data-context-form="@a/b">${WORDY}</form>`]) assert.doesNotMatch(layout(html), /This HTML holds/);
+  assert.doesNotMatch(websiteSaveLine(["website/layout.html.md"], `\`\`\`html\n${WORDY}\n\`\`\``), /This HTML holds/);
 });
 
 test("the path the agent wrote counts when the folder is nested elsewhere", () => {
