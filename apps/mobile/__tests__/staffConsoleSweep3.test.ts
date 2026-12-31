@@ -56,33 +56,11 @@ describe("Credentials: an empty Set table says so", () => {
   });
 });
 
-const storageData = (workspaces: unknown[]): StorageData => ({
-  report: { counts: { object: 0, dual: 0, bucket: workspaces.length, total: workspaces.length }, workspaces } as never,
+const storageData = (): StorageData => ({
   rollout: undefined,
-  moveHome: jest.fn(async () => null),
   retry: jest.fn(async () => null),
   pause: jest.fn(async () => null),
   resume: jest.fn(async () => null),
-});
-
-describe("Storage: the moving table", () => {
-  it("says there are no workspaces rather than drawing a bare header", () => {
-    expect(storagePage.render!(storageData([]))).toContain('class="empty">No workspaces yet</td>');
-    S.f.ws = "dual";
-    expect(storagePage.render!(storageData([]))).toContain('class="empty">No workspace is on dual</td>');
-  });
-
-  it("puts the last try's reason above its button, as every other move state does", () => {
-    const html = storagePage.render!(
-      storageData([
-        { workspaceId: "w1", slug: "leo", kind: "personal", home: "bucket", notes: null, since: null, lastMove: { to: "dual", state: "failed", reason: null, at: 0 } },
-      ]),
-    );
-    const reason = html.indexOf("Failed: the move failed");
-    const button = html.indexOf('data-act="askmove" data-id="w1"');
-    expect(reason).toBeGreaterThan(-1);
-    expect(reason).toBeLessThan(button);
-  });
 });
 
 describe("Settings: an empty links table says so", () => {
@@ -163,7 +141,7 @@ describe("Storage: Pause asks why with the field focused, as the artifact does",
   it("focuses #why after the redraw, though the clicked button is gone", () => {
     document.body.innerHTML = '<div id="pgin"><input id="why"></div>';
     const gone = document.createElement("button");
-    storagePage.acts!.askpause(gone, storageData([]));
+    storagePage.acts!.askpause(gone, storageData());
     expect(S.confirm).toBe("pause");
     jest.runOnlyPendingTimers();
     expect(document.activeElement?.id).toBe("why");

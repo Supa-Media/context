@@ -13,7 +13,7 @@ import { internal } from "../_generated/api";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { scaffoldMeetings, monthResult } from "./lib/workspaces/meetingMonths";
-import { firstMeetingsFolder } from "./lib/workspaces/firstMeetingsFolder";
+import { firstMeetingsFolder, meetingsFolderOwed } from "./lib/workspaces/firstMeetingsFolder";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
 import { privacyEtagAt, readerViewFor, rulesForReaders } from "./lib/nodes/readerRules";
@@ -149,10 +149,12 @@ export const scaffoldFolderDefaults = internalMutation({
     folders: v.array(v.string()),
     attempt: v.number(),
     freshLayout: v.optional(v.boolean()),
-    meetingMonths: v.optional(v.object({ dryRun: v.boolean(), publish: v.boolean() })),
+    meetingMonths: v.optional(v.object({ dryRun: v.boolean(), publish: v.boolean(), first: v.optional(v.boolean()) })),
   },
   returns: v.union(v.null(), monthResult),
   handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout, meetingMonths }) => {
+    // Asked before a first layout's meetings folder is made in the object (`lib/scaffold/inObject.ts`).
+    if (meetingMonths?.first) return { ok: await meetingsFolderOwed(ctx, workspaceId, true), changed: false, files: 0, more: false };
     if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.dryRun, meetingMonths.publish);
     const state = await ctx.db
       .query("nodeAccessState")

@@ -34,7 +34,7 @@ export async function scaffoldMeetings(ctx: MutationCtx, id: Id<"workspaces">, d
   const current = await meetingTarget(ctx, id);
   if (publish) {
     if (current?.home !== "object" || dryRun) return review;
-    if (!current.configured) await ctx.db.patch(id, { meetingsFolder: "meetings" });
+    if (!current.configured) await ctx.db.patch(id, { meetingsFolder: "meetings", meetingsInitialBinding: undefined });
     return { ...review, ok: true };
   }
   if (current?.home !== "bucket" || !await treeServesNow(ctx.db, id) || !(await copyRowOf(ctx.db, id))?.keyedDoneAt) return review;

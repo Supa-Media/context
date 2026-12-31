@@ -196,6 +196,11 @@ test("ws.write.adopt leaves a note under a built-in folder's name that no root f
   assert.deepEqual(await response.json(), { ok: false, code: "DEFER", reason: "job_folder" });
   assert.equal(store.rows.byPath("inbox"), null);
   assert.equal(mirror.count(), 0);
+  // A new workspace's own first folders are what will do those jobs: made here, with the job (`lib/scaffold/inObject.ts`).
+  let minted = 0;
+  const laid = await serveWrites(store, "ws.write.adopt", { ...body, firstLayout: true }, 5_000, () => `o_${String(++minted).padStart(32, "0")}`);
+  assert.equal((await laid.json()).adopted, true);
+  assert.equal(store.rows.byPath("inbox")?.role, "inbox");
 });
 
 test("a workspace id that is missing or not a plain id is 400, and nothing is written", async () => {
