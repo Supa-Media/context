@@ -206,7 +206,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined), rulesVersion = /** @type {number | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome, ...(Number.isFinite(rulesVersion) ? { rulesVersion } : {}) }),
       digest: async () => await ask("ws.rows.digest"),
-      names: async ({ paths, canWrite }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true }),
+      names: async ({ paths, canWrite, writing = false }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true, ...(writing === true ? { writing: true } : {}) }),
     },
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {

@@ -8,8 +8,8 @@
  * object holds for the reader's audience, so none of those reads opens `nodes`, `nodeAccess`, `nodeAccessState` or
  * `nodeTrees`. Privacy is still decided by the unchanged callers with `canSee`, over this mirror.
  *
- * It answers `null` where it cannot be the whole answer. The caller then reads Convex's rows for a workspace that is
- * not on its object, and answers not served for one that is (`copyStale`). That is: the workspace is not on its object, the gateway is unreachable from this deployment, a waiting push may narrow what a reader
+ * It answers `null` where it cannot be the whole answer, and the caller answers not served: no copy is read in its
+ * place. That is: the workspace is not on its object, the gateway is unreachable from this deployment, a waiting push may narrow what a reader
  * sees, replace the tree, or clear the binding (`workspaceObjectPush.treeReadsWait`), a chunked move is being drawn
  * over Convex's rows (`nodeRowMoves.drawn`, folded there and nowhere else), or the object is behind (a mark is open:
  * a narrowing Convex already took may not have landed). A content edit still
@@ -95,7 +95,7 @@ type Options = {
 };
 
 /**
- * The object's client where it may answer this workspace's tree reads now, or `null` where Convex's rows must (see the
+ * The object's client where it may answer this workspace's tree reads now, or `null` where it may not (see the
  * header). Its own answer can still say `behind`, which the caller treats the same way.
  */
 export async function objectTreeClient(
@@ -110,7 +110,7 @@ export async function objectTreeClient(
   const [home, waits] = await Promise.allSettled([
     ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }).catch(() => null),
     // A change Convex committed and the object has not taken yet. A narrowing, a whole-tree push, an unmarked
-    // narrowing, or a binding clear: Convex's rows are the ones a reader must see, so the caller scans them.
+    // narrowing, or a binding clear: the object's rows may show what that change takes away, so the read is refused.
     // A content edit still waiting is not one of those. The object already holds the notes, and scanning every
     // node document to show one edit was most of `nodes.listLive`'s bytes (137 GB, Oct 18 to Nov 17).
     ctx.runQuery(internal.functions.workspaceObjectPush.treeReadsWait, { workspaceId }),
@@ -137,7 +137,7 @@ export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   return answer.rules as Required<HeldRules>;
 }
 
-/** The object's tree as a served store, or `null` where Convex's rows must answer (see the header). */
+/** The object's tree as a served store, or `null` where it cannot answer (see the header). */
 export async function objectServedStore(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -179,7 +179,7 @@ export async function objectServedStore(
 /**
  * One folder's listing from the object (`ws.rows.listing`) at the clearance the barrier resolved, as the live tree
  * socket draws it (`apps/convex/__tests__/workspaceObjectListing.test.ts` proves the two listings equal), or `null`
- * where Convex's rows must answer.
+ * where the object cannot answer.
  */
 export async function objectFolderListing(
   ctx: ActionCtx,

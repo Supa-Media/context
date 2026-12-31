@@ -15,7 +15,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import type { ChaosSource } from "../filesFns/chaosOps";
 import type { PropSource } from "../filesFns/folderNotes";
 import type { FileStore } from "../fileOps/store";
-import type { MoveLinks } from "../fileOps/treeChecks";
+import type { MoveLinks, TreeJobs } from "../fileOps/treeChecks";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { dayOf, isFactNote, PROPS_AT_PATHS } from "./facts";
 import type { LinkTable } from "./linkTable";
@@ -58,6 +58,25 @@ export async function objectFileKeys(ctx: Ctx, workspaceId: Id<"workspaces">, ro
     }
   }
   return found;
+}
+
+/**
+ * Which of `paths` the object holds a file at, and which a folder, unfiltered, for a write that needs a free name.
+ * `writing`: the asker may have opened a mark there itself, and must not wait for its own. `null` without an answer.
+ */
+export async function objectNamesTaken(ctx: Ctx, workspaceId: Id<"workspaces">, paths: readonly string[]): Promise<{ files: string[]; folders: string[] } | null> {
+  if (paths.length === 0) return { files: [], folders: [] };
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "names" });
+  const answer = (await client?.rows.names({ paths: [...paths], canWrite: true, writing: true }).catch(() => null)) as { served?: boolean; files?: string[]; folders?: string[] } | null | undefined;
+  if (answer?.served !== true || !Array.isArray(answer.files) || !Array.isArray(answer.folders)) return null;
+  return { files: answer.files, folders: answer.folders };
+}
+
+/** Which folder does each built-in job, and the folders whose job is written on them, unfiltered. Throws where the object does not answer. */
+export async function objectJobs(rows: FactRows | null): Promise<TreeJobs> {
+  const answer = rows === null ? null : await rows({ ask: "jobs" });
+  if (answer?.served !== true || answer.jobs === null || typeof answer.jobs !== "object" || !Array.isArray(answer.roots)) throw new Error("the workspace object did not answer its folder jobs");
+  return { jobs: answer.jobs as TreeJobs["jobs"], roots: answer.roots as string[], claimed: Array.isArray(answer.claimed) ? (answer.claimed as TreeJobs["claimed"]) : [] };
 }
 
 /** Each note's props from the object. A path it does not answer is absent, and its List says it may have a gap. */

@@ -43,8 +43,8 @@ function fakeCtx(options: { served: boolean; rows?: string[] }) {
     runQuery: vi.fn(async (ref: unknown) => {
       const name = getFunctionName(ref as never);
       asked.push(name);
-      if (name === "functions/nodes:served") return options.served ? { mirror: null } : null;
-      if (name === "functions/nodes:listLive") return { rows: (options.rows ?? []).map((path) => ({ path })), cursor: null };
+      if (name === "functions/testRows:served") return options.served ? { mirror: null } : null;
+      if (name === "functions/testRows:listLive") return { rows: (options.rows ?? []).map((path) => ({ path })), cursor: null };
       throw new Error(`unexpected query ${name}`);
     }),
     runAction: vi.fn(async (ref: unknown) => {

@@ -174,7 +174,7 @@ describe("rows mode: a member's readers judge by the rows", () => {
 
   test("the served mirror is the rows' judgement, and says so in its etag", async () => {
     const f = await rowsWithPlanPrivate();
-    const served = await f.t.query(internal.functions.nodes.served, { workspaceId: f.ws });
+    const served = await f.t.query(internal.functions.testRows.served, { workspaceId: f.ws });
     expect(served?.mirror?.rows).toBe(true);
     expect(served?.mirror?.etag?.startsWith("rows:")).toBe(true);
     expect(served?.mirror?.notes).toContainEqual({ path: "1-projects/plan.md", visibility: "private" });

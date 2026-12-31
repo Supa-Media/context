@@ -48,6 +48,13 @@ export function heldFolderJobs(sql, folderSees) {
   return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
 }
 
+/** The live folders whose job is written on their row, unfiltered: for the control plane's own readers, who judge each path. */
+export function claimedJobs(sql) {
+  return sql.exec(`SELECT path, role FROM ws_rows WHERE gone = 0 AND role IS NOT NULL AND +kind = 'folder' ORDER BY path`).toArray()
+    .filter((row) => isRowRole(row.role) && !inTrash(row.path))
+    .map((row) => ({ path: row.path, role: row.role }));
+}
+
 /** Settings suggests folders within the first three levels. Resolve the jobs
  * separately so a deeper holder is never mistaken for an unassigned job. */
 export function folderSurvey(sql, folderSees) {

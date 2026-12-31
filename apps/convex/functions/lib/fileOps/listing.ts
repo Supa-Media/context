@@ -66,7 +66,7 @@ export interface FolderListing {
   truncated: boolean;
   /** `privacy.md` is missing or unparseable, so nothing can be shared yet. */
   manifestUsable: boolean;
-  /** The listed folder's own built-in job, from the tree (`ownJob` in `lib/nodes/listing.ts`). */
+  /** The listed folder's own built-in job, from the tree (`apps/mcp/src/workspaceStore/listing.js`). */
   role?: string;
   /** The Sort setting the folder draws by: its own or the nearest above it (`listingSort.cjs` `effectiveSort`). */
   sort?: string;

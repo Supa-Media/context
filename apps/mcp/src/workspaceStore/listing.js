@@ -4,7 +4,7 @@
  *
  * **The same answer the Convex tree gives, by the same rules.** This is a port
  * of `listFolder` (`apps/convex/functions/lib/fileOps/listing.ts`) and
- * `listFolderFromNodes` (`apps/convex/functions/lib/nodes/listing.ts`), judged
+ * `listFolderFromNodes` (now `apps/convex/__tests__/standIn/listingRows.helpers.ts`), judged
  * by the gateway's own privacy engine (`privacy/engine.js`): `canSee` decides
  * every file, and a folder is shown exactly when `folderVisibleAtScope` would
  * show it. `apps/convex/__tests__/workspaceObjectListing.test.ts` runs both

@@ -3,7 +3,7 @@
  * siblings, read from the listings the console already holds.
  *
  * A built-in folder's job is on its listing entry (`role`, from its tree row:
- * `apps/convex/functions/lib/nodes/listing.ts`), so an Inbox renamed Capture,
+ * `apps/mcp/src/workspaceStore/listing.js`), so an Inbox renamed Capture,
  * or moved into Projects, is still the Inbox here. A listing with no job on
  * any entry (the offline mirror's, the demo's, an older server's) falls back
  * at the root to what the names say, the way the server does for a folder no

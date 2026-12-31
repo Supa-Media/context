@@ -1,6 +1,6 @@
 /**
  * "Is that name taken?" for a write, from the workspace object's own rows: the control plane's `ask: "names"`
- * (`apps/convex/functions/lib/nodes/gatewayNames.ts`, `treeTaken.ts`) for a workspace whose rows live here. A write
+ * (`apps/convex/functions/lib/nodes/gatewayNames.ts`) for a workspace whose rows live here. A write
  * that is not an edit asked it before it wrote, a round trip to the control plane (`cp:/gateway/tree/facts`) on every
  * new note and every unconditional save.
  *

@@ -18,14 +18,13 @@
  *
  * **No bucket listing in its place.** A workspace the tree does not serve is
  * refused as not served. The same seam answers "is this name taken?" for every
- * write's clash check (`taken`, `lib/nodes/treeTaken.ts`, `fileOps/treeChecks.ts`),
+ * write's clash check (`taken`, `objectFacts.ts` `objectNamesTaken`, `fileOps/treeChecks.ts`),
  * so none of them GETs a name it is not writing.
  */
 
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
-import { internal } from "../../../_generated/api";
-import { objectCandidates, objectFactRows, objectLinking, objectMoveLinks, type FactRows } from "./objectFacts";
+import { objectCandidates, objectFactRows, objectJobs, objectLinking, objectMoveLinks, objectNamesTaken, type FactRows } from "./objectFacts";
 import type { FileStore } from "../fileOps/store";
 import type { TreeNames } from "../fileOps/treeChecks";
 import { notServed, servedStoreOrNotServed } from "./treeGate";
@@ -47,11 +46,11 @@ export function attachTreeListing(ctx: ActionCtx, workspaceId: Id<"workspaces">,
   const listing: TreeNames = {
     list: async (options) => await (await tree()).list(options),
     taken: async (paths) => {
-      const answer = await ctx.runQuery(internal.functions.nodesGateway.taken, { workspaceId, paths: [...paths] });
+      const answer = await objectNamesTaken(ctx, workspaceId, paths);
       if (answer !== null) return answer;
       throw await notServed(ctx, workspaceId);
     },
-    jobs: async () => await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId }),
+    jobs: async () => await objectJobs(await objectRows()),
     // A move's link rewrite reads only the notes these name (`fileOps/references.ts`).
     // Where the notes live in their object, it answers from the text it holds (`objectFacts.ts`).
     links: async ({ sources, names }) => await objectCandidates(await objectRows(), [...sources], [...names]),

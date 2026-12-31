@@ -6,10 +6,10 @@ owner's "only opening or editing a note reads storage" sweep (2026-10-13).
 **A write asks the tree whether a name is taken** (step 3, 2026-10-14). Every
 destination check of the console's new folders, Undo of a new folder, routine
 runs and privacy reset, and of the gateway's `move_note`, `archive_note`, `move_folder` and
-`set_folder_visibility`, reads the rows through pending moves
-(`lib/nodes/treeTaken.ts`; for the gateway, `/gateway/tree/facts` with
-`ask: "names"`, unfiltered and so only for an owner or editor with
-`context:write`). The free plan's cap counts the same rows, and admits a
+`set_folder_visibility`, asks the workspace object, which holds the rows
+(`ws.rows.names`, `apps/mcp/src/workspaceStore/namesTaken.js`), unfiltered and so only for an owner or
+editor with `context:write`. Until 2026-12-31 the control plane's own operations still asked Convex's rows, which
+stopped on Dec 26, so a routine made after that had no run log it could find. The free plan's cap counts the same rows, and admits a
 create while the tree cannot answer. A tree still loading refuses the write.
 The rows lag a write made past us, and the gateway's touch by a second, so
 **the write itself is the truth**: every destination is put `onlyIf: {

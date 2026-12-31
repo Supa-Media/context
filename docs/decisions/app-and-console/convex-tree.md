@@ -102,7 +102,7 @@ fallbacks ... everything should be on convex"). This replaces every "else the
 bucket" below.
 
 - **The tree answers once its first copy has finished**, whatever its parity
-  check says (`treeReadiness` in `lib/nodes/listing.ts`: `served` for a
+  check says (until 2026-12-31 `treeReadiness` in `lib/nodes/listing.ts`: `served` for a
   `ready` tree, `loading` before, `unsupported` for a store no sweep can
   copy). Parity is a staff alarm: admin › Search › Indexes still shows
   matches and differs, and a difference marks the tree dirty so the next
@@ -519,7 +519,7 @@ listing code, and since 2026-10-13 with no bucket fallback (above):
 
 - **A one-folder `list`** (the console's fallback, a shared folder link, a
   share card, the routines scan, an Obsidian plugin's vault listing) is the
-  live listing's own answer (`nodesListing.listServed`), given at the
+  workspace object's own answer (`objectFolderListing`), given at the
   clearance the barrier already decided, before a bucket credential is
   opened (`lib/nodes/treeReads.ts`).
 - **Link completion and quick open** (`notePaths`), **the folder picker**

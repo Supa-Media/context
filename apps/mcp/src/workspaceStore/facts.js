@@ -35,7 +35,7 @@ import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
-import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
+import { claimedJobs, heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
@@ -377,7 +377,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
      * `{served: false}` when more changed than one ask reads.
      */
     rows(fields) {
-      if (fields.ask === "jobs") return this.jobs(fields, () => true, () => true);
+      if (fields.ask === "jobs") return { ...this.jobs(fields, () => true, () => true), claimed: claimedJobs(sql) };
       if (fields.ask === "props") return { served: true, ...this.props({ paths: fields.paths }, () => true) };
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
       if (fields.ask === "moveLinks") return { served: true, links: linksOfMove(fields) };

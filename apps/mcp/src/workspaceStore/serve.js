@@ -590,7 +590,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.names":
         // A writer's "is that name taken?", unfiltered (`namesTaken.js`); before the notes live here, the control plane's.
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
+        return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields), fields.writing === true));
       case "ws.facts":
         if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {

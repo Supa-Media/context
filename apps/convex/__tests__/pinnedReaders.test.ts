@@ -25,7 +25,7 @@
  *     ("the guest mark shuts team even under a member's rules"), since every path here renders a guest's rules.
  *  3. `readerAudience` answering `member` for every pass (`fileOperationBarrier.ts`). → "reads a guide's body"
  *     fails: the guide is hidden, since a member's rules render it `team` and the mark shuts that.
- *  4. `listFolderFromNodes` reading a member's view for everybody (`lib/nodes/listing.ts`). → "the listing" fails.
+ *  4. `listFolderFromNodes` reading a member's view for everybody (`standIn/listingRows.helpers.ts`). → "the listing" fails.
  *  5. `openStorageBinding` dropping `audience` (`controlPlane.ts`). → "the binding hands the gateway a guest's
  *     rules" fails.
  *  6. `liveGrants` giving the pinned row no names for a non-console client. → "an MCP session carries the guest
