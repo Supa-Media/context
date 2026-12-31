@@ -719,7 +719,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           return { served: true, rows: paths.map(path => {
             const row = rows.byPath(path);
             if (!row) return { path, found: false };
-            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag, uploaded: row.uploaded ?? null,
               key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
           }) };
         }));

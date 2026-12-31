@@ -32,6 +32,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { siteAppLinks } from "./agentSite";
 import { ensureWebsitePublicationRule } from "./publication";
+import { formSiteStartFor } from "./siteNotes";
 import { realSitePath, siteRoot } from "./siteRoot";
 import { nodePaths } from "../nodes/paths";
 
@@ -110,10 +111,7 @@ export async function turnSiteOnForForm(
     throw error;
   }
 
-  const start = await ctx.runQuery(internal.functions.websites.formSiteStart, {
-    workspaceId: cleared.workspaceId,
-    form,
-  });
+  const start = await formSiteStartFor(ctx, cleared.workspaceId, form);
   if (!start.formFound) {
     return answer({ turnedOn: false, addresses: [], message: `there is no page at ${form}: write the form there first, then turn the site on` });
   }
