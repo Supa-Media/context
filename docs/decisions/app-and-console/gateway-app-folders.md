@@ -62,9 +62,10 @@ one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), 
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
 says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
 object's reads one of Projects', or one of them comes back here. Only
-`apps/bindings/` reaches into `projects/` at all: the routes in `live/` that
-serve the Projects List ask `apps/notes.js`, and with no Projects here answer
-as they do for an object that can't list projects (`not_object`).
+`apps/bindings/` reaches into `projects/` at all. The routes in `live/` that
+serve the Projects List ask the object by name. With no Projects here it serves
+no such ask, so the List answers `not_object` and a folder page reads each
+sheet itself.
 
 ## How an app does work inside the workspace object
 
