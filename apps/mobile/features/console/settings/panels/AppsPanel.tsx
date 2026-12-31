@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState, type Ref } from "react";
 import type { View } from "react-native";
 import { FormError } from "../../../design/components/Input";
+import { Loading } from "../../../design/components/Loading";
 import { Switch } from "../../../design/components/Switch";
 import { atName } from "../../format";
 import { appsAndTools, contextCountLabel, settingsErrorNote, type AppSwitches, type ContextPlugin, type ContextPluginsView } from "../../plugins/contextPlugins";
@@ -23,7 +24,7 @@ export function AppsPanel({ view, workspace }: { view: ContextPluginsView; works
   return (
     <SettingsPage title={settingsSectionLabel("workspaceApps")}>
       {view.state === "loading" ? (
-        <SettingsRow icon="plugin" title="Loading" testID="apps-loading" />
+        <Loading place="pane" words="Loading apps" testID="apps-loading" />
       ) : view.state === "failed" ? (
         <FormError headline="Couldn't read this workspace's apps" next={`${view.reason} Nothing was changed.`} />
       ) : (
@@ -89,6 +90,8 @@ function AppRow({ entry: { app, assistants }, view, here }: { entry: AppSwitches
         testID={`app-row-${app.id}`}
       />
       <NotSaved plugin={app} view={view} />
+      {/* Its own row may have been closed while the change was being saved. */}
+      {assistants !== null && (asking || !open) ? <NotSaved plugin={assistants} view={view} /> : null}
       {asking && app.enabled ? (
         <RowDetail testID={`app-turn-off-${app.id}`}>
           <RowNote strong>{`Turn off ${app.name} for everyone in ${here}?`}</RowNote>

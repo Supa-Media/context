@@ -214,7 +214,7 @@ export function SettingsRow({
           aria-expanded={disclosure.open}
           accessibilityLabel={disclosure.label}
           onPress={disclosure.onToggle}
-          style={[styles.words, styles.opens, compact ? styles.opensTouch : null]}
+          style={[styles.words, styles.opens, compact && value ? styles.opensTouch : null]}
           testID={disclosure.testID}
         >
           {/* A folder leads with its chevron, as the board draws it; a row with an icon keeps the chevron after its words. */}
@@ -398,7 +398,8 @@ const makeStyles = (colors: Colors) =>
     /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
     idle: { opacity: 0.45 },
     opens: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    opensTouch: { minHeight: 44 },
+    /* A 44 press inside a 60 row, which it leaves at 60. */
+    opensTouch: { minHeight: 44, marginVertical: -1 },
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
     nameTouch: { fontSize: pointerType.body, lineHeight: 22 },

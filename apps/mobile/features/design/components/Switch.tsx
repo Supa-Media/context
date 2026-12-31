@@ -139,7 +139,9 @@ const makeStyles = (_colors: Colors) => StyleSheet.create({
     alignSelf: "flex-start",
     flexGrow: 0,
     flexShrink: 0,
-  },
+    // `FocusRing` is the one ring, as on `Button`.
+    outlineStyle: "none",
+  } as never,
   /* A 1.5px outline and 1.5px of padding make the knob's inset. Off has no fill: the track is the outline. */
   track: {
     width: SWITCH_WIDTH,

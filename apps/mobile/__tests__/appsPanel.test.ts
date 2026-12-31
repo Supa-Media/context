@@ -125,9 +125,12 @@ describe("an owner", () => {
     expect(failed.at("app-switch-row-context-forms")!.nextElementSibling).toBe(failed.at("app-not-saved-context-forms"));
     for (const id of ["context-app-ledger", "context-ledger"]) {
       const app = page(ready({ changeError: { id, words: "Storage said no." } }));
-      if (id === "context-ledger") app.press("app-open-context-app-ledger");
-      expect(app.host.querySelectorAll('[data-testid^="app-not-saved-"]')).toHaveLength(1);
-      expect(app.at(`app-not-saved-${id}`)).not.toBeNull();
+      // Said once, whether the app's row is closed, open or asking.
+      for (const press of [null, "app-open-context-app-ledger", "app-switch-context-app-ledger"]) {
+        if (press !== null) app.press(press);
+        expect(app.host.querySelectorAll('[data-testid^="app-not-saved-"]')).toHaveLength(1);
+        expect(app.at(`app-not-saved-${id}`)).not.toBeNull();
+      }
     }
     expect(failed.at("app-switch-context-forms")).not.toBeNull();
     expect(page(ready({ settingsError: "not valid JSON" })).text()).toContain("not valid JSON");
