@@ -175,12 +175,20 @@ describe("the microphone and the shared tab", () => {
     expect(spool.list()).toEqual([]);
   });
 
-  test("a microphone the system mutes, as for a call, says capture will be back", async () => {
+  test("a microphone the system mutes, as for a call, says capture will be back; a blink says nothing", async () => {
     const { start, finish, errors } = await open();
     await start();
-    await advance(1_000);
-    webState.tracks[0]!.dispatchEvent(new Event("mute"));
-    await advance(1_000);
+    const mute = (muted: boolean) => {
+      Object.assign(webState.tracks[0]!, { muted });
+      webState.tracks[0]!.dispatchEvent(new Event(muted ? "mute" : "unmute"));
+    };
+    mute(true);
+    await advance(500);
+    mute(false);
+    await advance(3_000);
+    expect(errors).toEqual([]);
+    mute(true);
+    await advance(2_100);
     expect(errors.map((error) => [error.recoverable, error.message])).toEqual([[true, expect.stringMatching(/picks up when it is free/)]]);
     await finish();
   });

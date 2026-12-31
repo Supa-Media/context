@@ -182,8 +182,11 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
           for (const track of stream.getAudioTracks()) track.onended = () => sink.warning("input-lost");
         }
         // The system took the input, as for a call. The recorder keeps running and hears silence until it is back.
+        // A mute shorter than this, as while headphones connect, is not worth a sentence that stays on the screen.
         for (const track of mic?.getAudioTracks() ?? []) track.addEventListener("mute", () => {
-          if (!released && slices.length) scope?.onInput?.("interrupted");
+          setTimeout(() => {
+            if (track.muted && !released && slices.length) scope?.onInput?.("interrupted");
+          }, 2000);
         });
         for (const source of sources) {
           const stream = source === "system" ? shared! : mic!;
