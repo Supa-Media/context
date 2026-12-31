@@ -336,14 +336,14 @@ test("a chat opens nothing where one of its people left, or lost the place it wa
 });
 
 test("a chat with a guest opens a workspace only while everybody it is read for is a member there, at the place it was given", async () => {
-  const chatWithGuest = (readers, role = "member") =>
-    sessionFromPayload(normalizeSession({ grantId: "g-chat", clientId: "context_texts_group", actorUserId: "ada", texChatId: "a".repeat(64), scopes: ["context:read", "context:write"], defaultWorkspaceId: "ws_one", workspaces: [{ workspaceId: "ws_one", slug: "one", role, kind: "shared", readers }] }), null, "made-up-token-0123456789");
-  const opened = async (readers, role, change) => {
+  const chatWithGuest = (readers, role = "member", asker = readers[0]?.userId ?? "ada") =>
+    sessionFromPayload(normalizeSession({ grantId: "g-chat", clientId: "context_texts_group", actorUserId: asker, texChatId: "a".repeat(64), scopes: ["context:read", "context:write"], defaultWorkspaceId: "ws_one", workspaces: [{ workspaceId: "ws_one", slug: "one", role, kind: "shared", readers }] }), null, "made-up-token-0123456789");
+  const opened = async (readers, role, change, asker) => {
     const { store } = object();
     if (change === "left") store.members.remove("members", ["ben"], 9);
     if (change === "stepped down") store.members.put("members", [{ userId: "olu", personalWorkspaceId: "pOlu", role: "editor", groups: [], at: 9 }]);
     if (change === "demoted") store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "member", groups: [], at: 9 }]);
-    return (await opens(store, chatWithGuest(readers, role), "notes/plan.md", PLAN)) !== null;
+    return (await opens(store, chatWithGuest(readers, role, asker), "notes/plan.md", PLAN)) !== null;
   };
   const [ada, ben, olu] = [{ userId: "ada", role: "member" }, { userId: "ben", role: "editor" }, { userId: "olu", role: "owner" }];
   assert.equal(await opened([ada, ben]), true);
@@ -352,6 +352,8 @@ test("a chat with a guest opens a workspace only while everybody it is read for 
   assert.equal(await opened([ben, ada], "editor"), true, "an asker's own place, beside a member");
   assert.equal(await opened([ben, olu], "editor", "demoted"), false);
   assert.equal(await opened([ben, olu], "editor", "stepped down"), false, "an owner no more");
+  assert.equal(await opened([ada, ben], "editor"), false, "a row above whoever asks");
+  assert.equal(await opened([ben], "editor", undefined, "olu"), false, "read for somebody else");
   for (const readers of [[], "ada", ["ada"], [{ userId: "ada" }]]) assert.throws(() => chatWithGuest(readers));
 });
 

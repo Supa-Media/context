@@ -72,10 +72,11 @@ export function roomAsked(session) {
   return roomRow(session)?.people.map((person) => person.userId) ?? readersRow(session)?.readers.map((reader) => reader.userId) ?? null;
 }
 
-/** Whether everybody a row is read for is a member still, and none of them now below the role they held as it was put. */
+/** Whether everybody a row is read for is a member still, and none of them now below the role they held as it was put; whoever the turn acts as is one of them, at the row's own role or above. */
 const RANK = { member: 0, editor: 1, owner: 2 };
-function readersStand(row, answer) {
+function readersStand(row, answer, actorUserId) {
   if (!Array.isArray(answer) || answer.length !== row.readers.length) return false;
+  if (!answer.some((person) => person?.userId === actorUserId && RANK[person.role] >= RANK[row.role])) return false;
   return row.readers.every((reader, at) => answer[at]?.userId === reader.userId && RANK[answer[at].role] >= RANK[reader.role]);
 }
 
@@ -88,7 +89,7 @@ function readersStand(row, answer) {
  */
 export function takeRoom(session, answer) {
   const read = readersRow(session);
-  if (read !== null) return readersStand(read, answer);
+  if (read !== null) return readersStand(read, answer, session.actorUserId);
   const row = roomRow(session);
   if (row === null || !Array.isArray(answer) || answer.length !== row.people.length) return false;
   const people = [];
