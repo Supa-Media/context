@@ -2,7 +2,7 @@
  * The switch between a lifecycle's two copies, today's and the row index (`CONTEXT_LIFECYCLE_ROWS`,
  * `packages/projects/object/projectSheets.js`), through the real object. Fake values only.
  *
- * Sabotage, confirmed: write "0" for every failure count, take rows of any version, or take a file with a row left out → a test here fails.
+ * Sabotage, confirmed: write "0" for every failure count, take rows of any version, or take a file with a row left out; with `steps`, read today's copy → a test here fails.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,7 +32,7 @@ const NAMES = Object.keys(SHEETS);
 /** An object with one project for each of `SHEETS`, each sheet handed over as its save hands it. */
 async function world(t, on) {
   t.mock.method(console, "log", () => {});
-  const w = await objectOf("ws_fake", { lines: { system: null }, env: on ? { CONTEXT_LIFECYCLE_ROWS: "on" } : {} });
+  const w = await objectOf("ws_fake", { lines: { system: null }, env: on ? { CONTEXT_LIFECYCLE_ROWS: on === true ? "on" : on } : {} });
   w.store.rows.put(["projects", ...NAMES.map((_, n) => `projects/p${n}`)].map((path, n) => ({ id: `g-${n}`, path, kind: "folder", at: 1 })));
   w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   await w.call("ws.facts", { ask: "appsOff", off: [], on: ["projects"] });
@@ -77,6 +77,24 @@ test("each side of the switch reads its own copy, and the rows leave the rest to
   assert.deepEqual(await off.list(), before);
   off.forget("ws_project_sheets");
   assert.deepEqual(told(await off.list()), []);
+});
+
+test("with `steps` the rows alone answer, and a sheet they can't tell is left to be read as a file", async (t) => {
+  const w = await world(t, "steps");
+  const on = await (await world(t, true)).list();
+  const whole = ["owner and approvers", "assignee and depends_on", "only a header"];
+  const expected = new Map(NAMES.map((name) => [name, whole.includes(name) ? on.get(name) : undefined]));
+  assert.deepEqual(await w.list(), expected);
+  const paths = NAMES.map((_, n) => `projects/p${n}/lifecycle.csv`);
+  const sheets = projectSheets({ db: appDb(w.store.sql) });
+  sheets.readRows((noteIds, withRows) => w.store.sheets.whole("projects", "lifecycle", noteIds, withRows), true);
+  for (const [n, name] of NAMES.entries()) {
+    const text = expected.get(name)?.text ?? null;
+    assert.deepEqual([sheets.versions(paths).get(paths[n]).told, sheets.own(paths[n]).text, sheets.ownPage(paths).get(paths[n])?.text ?? null], [text !== null, text, text], name);
+  }
+  // Nothing there changes what it says, and turned back, its own copy answers again.
+  w.forget("ws_project_sheets");
+  assert.deepEqual(await w.list(), expected);
 });
 
 test("one sheet, a page of sheets and their versions are read from the rows too, and never told where no text is", async (t) => {

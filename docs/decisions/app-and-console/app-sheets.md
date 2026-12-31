@@ -80,7 +80,9 @@ List would get from the rows is today's to the letter, and `sized: false` names 
 turning it on or off changes only which is read. They say the same but for sheets Projects' copy can't read: a blank first
 line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps, and evidence a person
 ended with words like a receipt's (`[check: fails to load]`) loses them there, never in the file. A sheet with a row left out, a blank or locked one, and one past 48,000
-bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out.
+bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out. With `"steps"` that copy
+answers for no sheet: these are left out, as one past the limit always was, and whoever draws or checks one opens the file.
+In production that is one archived file (`unsure`, below).
 
 | Reads lifecycle steps | Under the switch |
 |---|---|
@@ -111,7 +113,7 @@ So is one whose steps reach other bots than were asked at its last save (a perso
 Every step of `projectCosts.workerd.test.mjs` stays within its limits with it on, but for a first build on an object that never
 kept the row index, which makes that index then (`LIFECYCLE_ROWS=steps`).
 
-So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
+So no table can go yet: production reads them, and with `"steps"` the open steps of a sheet its rows can't answer for.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
