@@ -249,6 +249,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     form: {
       /** The same sheet saved locked: its rows are forgotten, and none of its text is sent. */
       locked: async ({ path, etag = null }) => await ask("ws.sheet.locked", { path, etag }),
+      /** The files apps declared with rows left out (`sheetIndex.js` `flagged`), at a reader's clearance. */
+      flagged: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.sheet.flagged", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
       own: async ({ path, etag }) => await ask("ws.form.own", { path, etag }),
     },
