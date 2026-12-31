@@ -240,7 +240,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The red-main mail (`redMain/door.js`): each position's bot's mailbox, null for a person's or an empty one.
     redMain: { boxes: async ({ positions }) => await ask("ws.redmain.boxes", { positions }) },
     // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): the sheets whose saves the object has not read, and
-    // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
+    // one handed over (`projects/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
       saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),

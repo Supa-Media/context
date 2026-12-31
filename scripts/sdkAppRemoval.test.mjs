@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { REMOVALS } from "./without-app.mjs";
+import { BINDINGS, REMOVALS } from "./without-app.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
@@ -23,6 +23,9 @@ const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/
   "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/package.json",
   // Tests of Projects inside the console's own pages. They go with the app.
   "apps/mobile/__tests__/apps/projects/"];
+// An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
+// listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
+const ADAPTERS = { projects: "apps/mcp/src/projects/" };
 // What an app may import besides its own files.
 const FOR_APPS = ["sdk", "shared"];
 // Files of an app that still import something else. Only shrinks.
@@ -94,7 +97,7 @@ const folders = new Map([...sources].filter(([file]) => /^packages\/.*package\.j
   .map(([file, source]) => [JSON.parse(source).name, posix.dirname(file)]).filter(([name]) => name));
 
 const filesNeeding = app => [...sources].filter(([file, source]) =>
-  !file.startsWith(`packages/${app}/`) && !registers(file) && needsApp(file, source, app)).map(([file]) => file).sort();
+  !file.startsWith(`packages/${app}/`) && !(ADAPTERS[app] && file.startsWith(ADAPTERS[app])) && !registers(file) && needsApp(file, source, app)).map(([file]) => file).sort();
 
 const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
 
@@ -123,13 +126,24 @@ test("taking an app out of the checkout takes out all that names it in the conso
   const consoles = REGISTERS.filter(place => place.startsWith("apps/mobile/")).sort();
   for (const [app, { package: name, folders: gone, registers: plain }] of Object.entries(REMOVALS)) {
     assert.equal(folders.get(name), `packages/${app}`);
-    const taken = [...gone.filter(folder => folder !== `packages/${app}`).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
+    const taken = [...gone.filter(folder => folder !== `packages/${app}` && folder + "/" !== ADAPTERS[app]).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
     assert.deepEqual(taken.sort(), consoles);
     for (const [file, specifier] of Object.entries(plain)) {
       const stand = target(file, specifier) + ".ts";
       assert.ok(sources.has(stand), stand);
       assert.ok(!needsApp(stand, sources.get(stand), app), stand);
     }
+  }
+});
+
+test("a gateway with no apps has a plain version of every registration", () => {
+  const exported = source => [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name);
+  const plain = exported(sources.get("apps/mcp/src/apps/noApps.js"));
+  const needed = [...sources].filter(([file]) => file.startsWith(BINDINGS + "/")).flatMap(([, source]) => exported(source));
+  assert.ok(needed.includes("bundledApps") && needed.length >= 12);
+  assert.deepEqual(plain.toSorted(), needed.toSorted());
+  for (const [app, { folders: gone }] of Object.entries(REMOVALS)) {
+    if (ADAPTERS[app]) assert.ok(gone.includes(ADAPTERS[app].slice(0, -1)), app);
   }
 });
 
@@ -179,8 +193,17 @@ test("the gateway builds without an optional app, except for the listed files", 
       plugins: [{
         name: "missing-app",
         setup({ onResolve }) {
+          const adapter = ADAPTERS[app];
+          // An app with its adapter apart is taken out whole, as scripts/without-app.mjs does it.
+          if (adapter) onResolve({ filter: /bindings\// }, ({ path, importer }) =>
+            target(relative(ROOT, importer).split("\\").join("/"), path)?.startsWith(BINDINGS + "/")
+              ? { path: join(gateway, "src/apps/noApps.js") } : undefined);
           onResolve({ filter: new RegExp(app) }, ({ path, importer }) => {
             const file = relative(ROOT, importer).split("\\").join("/");
+            if (adapter && target(file, path)?.startsWith(adapter)) {
+              broken.add(file);
+              return { external: true };
+            }
             if (!inside(target(file, path) ?? "", `packages/${app}`)) return undefined;
             broken.add(file);
             return { external: true };
@@ -192,6 +215,12 @@ test("the gateway builds without an optional app, except for the listed files", 
     assert.ok(bundled.includes("apps/mcp/src/index.js"));
     assert.deepEqual([...broken].filter(file => !registers(file) && !baseline[app].includes(file)), [],
       `the gateway's build without packages/${app}`);
+    assert.deepEqual(bundled.filter(file => file.startsWith(`packages/${app}/`) || (ADAPTERS[app] && file.startsWith(ADAPTERS[app]))), []);
+    if (ADAPTERS[app]) {
+      assert.deepEqual([...broken], [], `the gateway's build with ${app} and its adapter gone`);
+      assert.ok(bundled.includes("apps/mcp/src/apps/noApps.js"));
+      continue;
+    }
     // The app really was missing, for as long as the gateway needs it.
     assert.equal(broken.size > 0, bundled.some(file => needsApp(file, sources.get(file) ?? "", app)));
   }

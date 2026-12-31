@@ -3,7 +3,7 @@
 #
 # The quick half, which only reads imports and bundles the gateway, is
 # scripts/sdkAppRemoval.test.mjs in every pull request's `pnpm check`. This one
-# deletes the package from the checkout (scripts/without-app.mjs), so nothing can
+# deletes the package and the gateway's folder for it from the checkout (scripts/without-app.mjs), so nothing can
 # be stubbed: an import left anywhere in the console fails the install, the
 # typecheck or the export. Then it opens an ordinary folder and the Projects
 # folder in a browser.
@@ -87,3 +87,41 @@ jobs:
           path: apps/mobile/e2e/without-app/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # The gateway has no typecheck, so it is bundled as a deploy bundles it, and the tests that name no app run on it.
+  # The app's stored data through removal and back is apps/mcp/test/withoutProjects.test.mjs, in the gateway's own tests.
+  gateway:
+    name: Gateway without ${{ matrix.app }}
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [projects]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Take the app out
+        run: node scripts/without-app.mjs ${{ matrix.app }}
+
+      - name: Install without it
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Nothing of the app is left
+        run: test ! -e packages/${{ matrix.app }} && test ! -e apps/mcp/src/${{ matrix.app }}
+
+      - name: Bundle it as a deploy does
+        run: pnpm --dir apps/mcp exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" --config wrangler.toml
+
+      - name: Read, write, search and check in
+        working-directory: apps/mcp/test
+        run: >-
+          node --test folderNotesRoute.test.mjs noteReadRoute.test.mjs moveWrites.test.mjs mailThreads.test.mjs appSearch.test.mjs
+          orientArea.test.mjs orientLatency.test.mjs checkInTimes.test.mjs botTeamRead.test.mjs objectAccessWrite.test.mjs

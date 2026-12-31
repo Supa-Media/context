@@ -67,6 +67,7 @@ export async function inWorld(options, work) {
   const files = bucket();
   const real = { fetch: globalThis.fetch, log: console.log, setTimeout: globalThis.setTimeout };
   const lines = [];
+  const failed = [];
   globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
     if (new URL(request.url).hostname.endsWith("example-files.test")) return await files.fetch(request);
@@ -82,6 +83,8 @@ export async function inWorld(options, work) {
     try {
       const said = JSON.parse(line);
       if (said.event === "planning_close") lines.push(said);
+      // This world has no control plane and no backup copy to write.
+      if (/_failed$/.test(said.event) && !["control_plane_failed", "workspace_mirror_failed"].includes(said.event)) failed.push(said);
     } catch {
       // Not a structured line.
     }
@@ -109,7 +112,9 @@ export async function inWorld(options, work) {
       acceptWebSocket() {},
       setWebSocketAutoResponse() {},
     };
-    const object = new WorkspaceStore(state, env);
+    let object = new WorkspaceStore(state, env);
+    let front = worker;
+    const refused = [];
     // Every name is this workspace but an old refresh token's index, which is an object of its own.
     const indexes = new Map();
     const objectOf = (name) => {
@@ -120,7 +125,10 @@ export async function inWorld(options, work) {
       }
       return indexes.get(name);
     };
-    env.WORKSPACE_STORE = { idFromName: (name) => name, get: (name) => ({ fetch: (request) => objectOf(name).fetch(request) }) };
+    env.WORKSPACE_STORE = { idFromName: (name) => name, get: (name) => ({ fetch: (request) => objectOf(name).fetch(request).then((answer) => {
+      if (answer.status >= 400) refused.push(`${JSON.parse(decodeURIComponent(request.headers?.get?.("x-tex-call") ?? "%7B%7D")).op} ${answer.status}`);
+      return answer;
+    }) }) };
     const store = object.ready();
     store.rows.pinWorkspace(PWID);
     // Projects is in use here, unless the case is about a workspace where nobody has chosen.
@@ -173,7 +181,7 @@ export async function inWorld(options, work) {
     store.binding.put({ sealed: await sealBinding(binding, { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: store.binding.get().epoch });
 
     const post = (address, body, held) =>
-      worker.fetch(new Request(`https://gateway.test/@${SLUG}${address}`, { method: "POST", headers: { authorization: `Bearer ${held}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify(body) }), env, ctx);
+      front.fetch(new Request(`https://gateway.test/@${SLUG}${address}`, { method: "POST", headers: { authorization: `Bearer ${held}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify(body) }), env, ctx);
     const settled = async () => {
       await settle();
       while (pending.length) await Promise.all(pending.splice(0));
@@ -185,7 +193,18 @@ export async function inWorld(options, work) {
       return { text: body.result?.content?.[0]?.text ?? raw, isError: body.result?.isError === true || body.error !== undefined };
     };
     const world = {
-      env, store, files, lines, settled, tool, post, token, ownerToken,
+      env, store, files, lines, settled, tool, post, token, ownerToken, refused, failed,
+      alarm: async () => {
+        await object.alarm();
+        await settled();
+      },
+      /** Another build of the gateway put live over the same stored data: the object wakes again from what it kept. */
+      deploy: async (build) => {
+        await settled();
+        object = new build.WorkspaceStore(state, env);
+        front = build.worker;
+        return object.ready();
+      },
       /** A tool's save, and everything it sets off behind the answer. */
       write: async (args) => {
         const answer = await tool("write", args);
