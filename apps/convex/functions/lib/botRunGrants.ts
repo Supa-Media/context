@@ -22,7 +22,6 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requireSwitched } from "../accessConnections";
 import { recordAudit } from "./audit";
 import { SCOPE_READ, SCOPE_WRITE, clampScopes } from "./consentScopes";
-import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
 import { resolveAddressedUser } from "./identities";
 import { parseInvitee } from "./invitees";
 import { getMembership } from "./workspaceAuth";
@@ -167,7 +166,6 @@ export async function mintBotRunGrantHandler(
       createdAt: now,
     });
   } else {
-    await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
     await ctx.db.patch(reusable._id, fields);
     grantId = reusable._id;
   }
@@ -212,7 +210,6 @@ export async function endBotRunGrantHandler(
     if (!clientIds.includes(grant.clientId) || grant.status !== "active") continue;
     if (only !== null && (grant.hashedAccessToken === undefined || !only.includes(grant.hashedAccessToken))) continue;
     if ((grant.accessTokenExpiresAt ?? 0) <= now) continue;
-    await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
     await ctx.db.patch(grant._id, { accessTokenExpiresAt: now });
     grantIds.push(grant._id);
   }

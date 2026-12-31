@@ -18,7 +18,6 @@
 
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 import { personHome } from "./heldGrants";
 import type { TakeAwayStep } from "./takeAway";
 import { bookTry } from "./tries";
@@ -56,7 +55,6 @@ async function liveSessionGrants(ctx: QueryCtx, userId: Id<"users">, sessionId: 
 
 async function revokeRows(ctx: MutationCtx, grants: Doc<"oauthGrants">[]): Promise<void> {
   for (const grant of grants) {
-    await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
     await ctx.db.patch(grant._id, { status: "revoked", revokedAt: Date.now() });
   }
 }

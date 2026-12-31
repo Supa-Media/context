@@ -179,6 +179,7 @@ export async function visibleToPerson(w: PinnedWorld, userId: Id<"users">): Prom
 export async function sessionEntry(w: PinnedWorld, accessToken: string) {
   const session = await w.t.query(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [w.pinned],
   });
   return session?.workspaces.find((entry) => entry.workspaceId === w.pinned) ?? null;
 }

@@ -13,7 +13,7 @@ import type { QueryCtx } from "../../../_generated/server";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { grantedNamesFor } from "../grantedNames";
 import { getMembership } from "../workspaceAuth";
-import { pinnedContextRow, pinnedContextWorkspace } from "../pinnedContext";
+import { pinnedContextRow, pinnedContextWorkspace, type PinnedContextRow } from "../pinnedContext";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import { homeOnlyRows, homeOnlyStillShares } from "../textGroupHomeOnly";
 import type { RoomPerson, RoomRole } from "../textGroupReach";
@@ -224,22 +224,14 @@ async function groupStillShares(ctx: QueryCtx, grant: Doc<"oauthGrants">): Promi
  */
 export const MAX_SESSION_CONTEXTS = 50;
 
-/**
- * `namesOnlyFor`: read `grantedNames` for that one workspace's row and leave them off every other row. For a caller
- * that keeps only the row it selects by comparing ids (`openStorageBinding`): each row's names read that workspace's
- * whole access snapshot, and the pin's are read for every client, so reading the names of rows that are thrown away
- * was most of what `/gateway/binding` read (2026-11-28). Which rows come back, their order, roles and kinds, and the
- * selected row's names, are exactly what a call without it returns; the value is only ever compared, never looked up.
- * A group chat's grant ignores it (its rows are built apart and are few).
- */
+/** A row of the workspaces a grant reaches, less who is in a group chat's room. */
+export type GrantPlace = Awaited<ReturnType<typeof contextsForGrant>>[number];
+
 export interface ContextsOptions {
-  namesOnlyFor?: string;
   /**
-   * `withoutNames`: read no row's `grantedNames` at all, for a caller that only compares ids, roles and the
-   * `setupOnly` / `homeOnly` / `chatHome` / `askerOwn` marks (`noteMail.ts`). Each name read walks the person's groups,
-   * name identifiers and the workspace's row access, so it was most of what a mail call read, for nothing
-   * (2026-12-02). The same rows in the same order with the same fields come back, less `grantedNames`, for every
-   * grant, a group chat's included. Wins over `namesOnlyFor`.
+   * Read no row's `grantedNames`, for a caller that only compares ids, roles and the `setupOnly` / `homeOnly` /
+   * `chatHome` / `askerOwn` marks (`noteMail.ts`). Each name read walks the person's groups, name identifiers and the
+   * workspace's row access, so it was most of what a mail call read, for nothing (2026-12-02).
    */
   withoutNames?: true;
 }
@@ -309,54 +301,9 @@ export async function contextsForGrant(
     askerRole?: "member" | "editor" | "owner";
   }>
 > {
-  // The app's own client and every AI connection the person makes (Claude, ChatGPT, any OAuth client) hold the names
-  // the person answers to: what opens a note or folder shared with them by name or through a group, and a Tex group
-  // chat's sealed home (Dev, 2026-11-03). Context's own background clients (`context_*`) hold none, as before.
-  const includeGrantedNames = options.withoutNames !== true && holdsGrantedNames(live.grant.clientId);
-  // Whose names are read: every row's, or only the one row a caller that keeps one row asked for (`ContextsOptions`).
-  const namesFor = (workspaceId: Id<"workspaces">) =>
-    options.namesOnlyFor === undefined ||
-    live.grant.clientId === TEXTS_GROUP_CLIENT_ID ||
-    options.namesOnlyFor === workspaceId;
-  const own: {
-    workspaceId: Id<"workspaces">;
-    slug: string;
-    aliases?: string[];
-    role: string;
-    kind: "personal" | "shared";
-    hosting?: "local";
-    grantedNames?: string[];
-  } = {
-    workspaceId: live.workspace._id,
-    slug: live.workspace.slug,
-    ...aliasesField(live.workspace),
-    role: live.role,
-    kind: live.workspace.kind,
-    ...(live.workspace.localServerHash ? { hosting: "local" as const } : {}),
-  };
-  if (includeGrantedNames && namesFor(own.workspaceId)) {
-    own.grantedNames = await grantedNamesFor(ctx, own.workspaceId, live.grant.userId);
-  }
-  // A group chat's grant reaches its chat's workspaces and nothing else: not the
-  // tagger's other memberships, not their personal workspace. The pin comes
-  // back marked `setupOnly`: the gateway never lists or addresses it, and
-  // reads only Tex's own setup there (`ai/production/`), the file a 1:1 text
-  // already runs on (Tex's `gateway/agent/production.js`).
-  if (live.grant.clientId === TEXTS_GROUP_CLIENT_ID) {
-    // A home-only grant reaches its chat's home in the pin, then each shared workspace every person in the chat is a live
-    // member of, at the lowest role among them (`lib/textGroupReach.ts`); nothing of its sponsor's own, no setup, and no
-    // pin reader's names (`lib/textGroupHomeOnly.ts`).
-    if (live.grant.texGroup?.homeOnly === true) {
-      const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace, options.withoutNames !== true);
-      return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, people: _people, ...row }) => row) : homeRows;
-    }
-    const setup = await groupSetupRow(ctx, live, own.workspaceId, options.withoutNames === true);
-    // An invited person's tag: the binder's grant, never past the invitation's role, and never an owner's tools.
-    const invitedRole = live.grant.texGroup?.invitedTaggerRole;
-    if (invitedRole !== undefined) return [{ ...own, role: own.role === "member" ? "member" : invitedRole }, ...setup];
-    return [own, ...setup];
-  }
-
+  const chat = await chatPlaces(ctx, live, options);
+  if (chat !== null) return chat;
+  const own = await ownPlace(ctx, live, options);
   const memberships = await ctx.db
     .query("workspaceMembers")
     .withIndex("by_user", (q) => q.eq("userId", live.grant.userId))
@@ -371,52 +318,106 @@ export async function contextsForGrant(
       (a.workspaceId < b.workspaceId ? -1 : a.workspaceId > b.workspaceId ? 1 : 0),
   );
 
-  const rows = [own];
+  const rows: GrantPlace[] = [own];
   for (const membership of memberships) {
     if (membership.workspaceId === own.workspaceId) continue;
     const workspace = await ctx.db.get(membership.workspaceId);
     // A membership row pointing at a workspace that is gone is skipped rather
     // than reported: the reach it would name does not exist.
     if (workspace === null) continue;
-    const row = {
-      workspaceId: workspace._id,
-      slug: workspace.slug,
-      ...aliasesField(workspace),
-      role: membership.role,
-      kind: workspace.kind,
-      ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
-    } as {
-      workspaceId: Id<"workspaces">;
-      slug: string;
-      aliases?: string[];
-      role: string;
-      kind: "personal" | "shared";
-      hosting?: "local";
-      grantedNames?: string[];
-    };
-    if (includeGrantedNames && namesFor(workspace._id)) {
-      row.grantedNames = await grantedNamesFor(ctx, workspace._id, live.grant.userId);
-    }
-    rows.push(row);
+    rows.push(await memberPlace(ctx, live, workspace, membership.role, options));
   }
 
   // See the header. Last, after the cap, and skipped when a real membership
   // already put this workspace in the set.
-  const pinned = await pinnedContextRow(
-    ctx,
-    new Set(rows.map((row) => row.workspaceId)),
-  );
-  if (pinned !== null && (options.withoutNames === true || !namesFor(pinned.workspaceId))) {
-    rows.push(pinned);
-  } else if (pinned !== null) {
-    // The pin reader's guest names go to every client, not only the console's: they are what makes the gateway
-    // read the pinned workspace as a guest (`lib/pinnedReaders.ts`), and without them an AI client would be
-    // judged as a member. None before the migration, as there always were none here.
-    const names = (await pinReaderNames(ctx, pinned.workspaceId, live.grant.userId)) ?? [];
-    rows.push(names.length === 0 ? pinned : { ...pinned, grantedNames: names });
-  }
+  const pinned = await pinnedContextRow(ctx, new Set(rows.map((row) => row.workspaceId)));
+  if (pinned !== null) rows.push(await pinPlace(ctx, live, pinned, options));
 
   return rows;
+}
+
+/**
+ * The rows of `contextsForGrant` for the workspaces `named`, each looked up on its own, in the order asked. An id the
+ * grant does not reach has no row. The id is only ever half of a lookup: the other half is the grant's own person
+ * (their membership), its own workspace, or the pin everybody reaches.
+ */
+export async function placesForGrant(ctx: QueryCtx, live: LiveGrant, named: readonly string[], options: ContextsOptions = {}): Promise<GrantPlace[]> {
+  if (named.length === 0) return [];
+  const chat = await chatPlaces(ctx, live, options);
+  if (chat !== null) return chat.filter((row) => named.includes(row.workspaceId));
+  const rows: GrantPlace[] = [];
+  for (const name of new Set(named)) {
+    const place = await onePlace(ctx, live, name, options);
+    if (place !== null) rows.push(place);
+  }
+  return rows;
+}
+
+async function onePlace(ctx: QueryCtx, live: LiveGrant, named: string, options: ContextsOptions): Promise<GrantPlace | null> {
+  if (named === live.workspace._id) return await ownPlace(ctx, live, options);
+  const workspaceId = ctx.db.normalizeId("workspaces", named);
+  if (workspaceId === null) return null;
+  const membership = await getMembership(ctx, workspaceId, live.grant.userId);
+  const workspace = membership === null ? null : await ctx.db.get(workspaceId);
+  if (membership !== null && workspace !== null) return await memberPlace(ctx, live, workspace, membership.role, options);
+  const pinned = await pinnedContextRow(ctx, new Set());
+  return pinned?.workspaceId === workspaceId ? await pinPlace(ctx, live, pinned, options) : null;
+}
+
+/** The grant's own workspace, at the role the live check just read. */
+async function ownPlace(ctx: QueryCtx, live: LiveGrant, options: ContextsOptions): Promise<GrantPlace> {
+  return await memberPlace(ctx, live, live.workspace, live.role, options);
+}
+
+/**
+ * The app's own client and every AI connection the person makes (Claude, ChatGPT, any OAuth client) hold the names
+ * the person answers to: what opens a note or folder shared with them by name or through a group, and a Tex group
+ * chat's sealed home (Dev, 2026-11-03). Context's own background clients (`context_*`) hold none, as before.
+ */
+async function memberPlace(ctx: QueryCtx, live: LiveGrant, workspace: Doc<"workspaces">, role: string, options: ContextsOptions): Promise<GrantPlace> {
+  const names = options.withoutNames !== true && holdsGrantedNames(live.grant.clientId);
+  return {
+    workspaceId: workspace._id,
+    slug: workspace.slug,
+    ...aliasesField(workspace),
+    role,
+    kind: workspace.kind,
+    ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
+    ...(names ? { grantedNames: await grantedNamesFor(ctx, workspace._id, live.grant.userId) } : {}),
+  };
+}
+
+/**
+ * The pin reader's guest names go to every client, not only the console's: they are what makes the gateway read the
+ * pinned workspace as a guest (`lib/pinnedReaders.ts`), and without them an AI client would be judged as a member.
+ * None before the migration, as there always were none here.
+ */
+async function pinPlace(ctx: QueryCtx, live: LiveGrant, pinned: PinnedContextRow, options: ContextsOptions): Promise<GrantPlace> {
+  const names = options.withoutNames === true ? [] : ((await pinReaderNames(ctx, pinned.workspaceId, live.grant.userId)) ?? []);
+  return names.length === 0 ? pinned : { ...pinned, grantedNames: names };
+}
+
+/**
+ * A group chat's grant reaches its chat's workspaces and nothing else: not the tagger's other memberships, not their
+ * personal workspace. The pin comes back marked `setupOnly`: the gateway never lists or addresses it, and reads only
+ * Tex's own setup there (`ai/production/`), the file a 1:1 text already runs on (Tex's `gateway/agent/production.js`).
+ * Null for any other grant.
+ */
+async function chatPlaces(ctx: QueryCtx, live: LiveGrant, options: ContextsOptions): Promise<GrantPlace[] | null> {
+  if (live.grant.clientId !== TEXTS_GROUP_CLIENT_ID) return null;
+  // A home-only grant reaches its chat's home in the pin, then each shared workspace every person in the chat is a live
+  // member of, at the lowest role among them (`lib/textGroupReach.ts`); nothing of its sponsor's own, no setup, and no
+  // pin reader's names (`lib/textGroupHomeOnly.ts`).
+  if (live.grant.texGroup?.homeOnly === true) {
+    const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace, options.withoutNames !== true);
+    return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, people: _people, ...row }) => row) : homeRows;
+  }
+  const own = await ownPlace(ctx, live, options);
+  const setup = await groupSetupRow(ctx, live, own.workspaceId, options.withoutNames === true);
+  // An invited person's tag: the binder's grant, never past the invitation's role, and never an owner's tools.
+  const invitedRole = live.grant.texGroup?.invitedTaggerRole;
+  if (invitedRole !== undefined) return [{ ...own, role: own.role === "member" ? "member" : invitedRole }, ...setup];
+  return [own, ...setup];
 }
 
 /**

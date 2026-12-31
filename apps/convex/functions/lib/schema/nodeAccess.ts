@@ -138,18 +138,8 @@ export const nodeAccessTables = {
   }).index("by_workspace", ["workspaceId"]),
 
   /**
-   * The workspace list `contextsForGrant` last built for one access token,
-   * reused while the grant, its memberships, its group and handle names, and
-   * each workspace's access version are unchanged. The snapshot is not read
-   * on a hit. A revoked grant, a removed membership, or a moved version never
-   * hits.
-   *
-   * `grantId`, `userId` and `expiresAt` are optional so a row written before
-   * they existed still validates. A hit requires `expiresAt`: a row without
-   * one is rebuilt, and the prune deletes one that nobody reads again. The
-   * list is removed when the grant is revoked, the token is rotated, the
-   * token expires, the account is deleted, or a workspace it names is deleted
-   * (`lib/controlPlane/grantCacheRows.ts`).
+   * Workspace lists saved for an access token. Nothing writes or reads one any more: they empty as each token's time
+   * is up (`lib/controlPlane/grantCacheRows.ts`), and then this goes.
    */
   grantResolveCache: defineTable({
     hashedAccessToken: v.string(),

@@ -27,6 +27,7 @@ export async function gatewayBrowserHandbackHandler(ctx: ActionCtx, body: Record
   if (accessToken === null || browser === null || !BROWSER.test(browser)) return json({ doneAt: null });
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [],
   });
   if (session === null) return json({ doneAt: null });
   const doneAt = await ctx.runMutation(internal.functions.browserHandbacks.markHandedBack, { browser });

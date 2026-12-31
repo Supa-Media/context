@@ -158,8 +158,9 @@ async function chargedWorkspace(
 
 /** Whether a grant's person is an owner or editor of `@context-lc`, whose `ai/` notes Try it runs. */
 export async function editsAiNotes(ctx: MutationCtx, hashedAccessToken: string): Promise<boolean> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });
-  const pinned = session?.workspaces.find((entry) => entry.slug === PINNED_CONTEXT_SLUG);
+  const pin = await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", PINNED_CONTEXT_SLUG)).unique();
+  if (pin === null) return false;
+  const pinned = (await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken, places: [pin._id] }))?.workspaces.find((entry) => entry.workspaceId === pin._id);
   return pinned !== undefined && (pinned.role === "owner" || pinned.role === "editor");
 }
 

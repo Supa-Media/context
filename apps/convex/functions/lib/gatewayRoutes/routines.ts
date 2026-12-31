@@ -152,6 +152,7 @@ export async function gatewayTimeZoneHandler(ctx: ActionCtx, body: Record<string
   if (accessToken === null || expected === null || expected.length > 256) return json({ timeZone: null });
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
+    places: [expected],
   });
   const entry = session?.workspaces.find((workspace) => workspace.workspaceId === expected);
   if (!entry) return json({ timeZone: null });

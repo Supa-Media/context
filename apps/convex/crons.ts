@@ -360,9 +360,8 @@ crons.interval("sweep spent image upload tickets", { hours: 1 }, internal.functi
 
 /**
  * Drop saved workspace lists whose access token has expired (`grantCacheRows.ts`).
- * The list is a derivative of a resolve: slugs and granted note names, rebuilt
- * on the next miss. Nothing here decides who may read. A revoked grant is
- * refused at resolve time whether or not its row is still here.
+ * Nothing writes or reads one any more: this empties the last of them, and then
+ * goes with its tables.
  */
 crons.interval("drop expired grant workspace lists", { hours: 1 }, internal.functions.controlPlane.pruneGrantResolveCache, {});
 

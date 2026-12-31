@@ -2,17 +2,15 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { accessHomeOf } from "../accessObjects/home";
-import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 import { personalWorkspaceOf } from "../faces/people";
 import { bookTry } from "./tries";
 
 /**
- * Tell every copy of what a session says of a workspace, once its row changed: saved sessions, each member's reach, and
+ * Tell every copy of what a session says of a workspace, once its row changed: each member's reach, and
  * the workspace object's own record. Its handle (`../usernameChange.ts`), and whether it is on a Mac
  * (`../workspaces/hostingMoves.ts`, `localHosting.ts`).
  */
 export async function refreshCopies(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number): Promise<void> {
-  await forgetGrantResolveCache(ctx, { workspaceId });
   const members = await ctx.db
     .query("workspaceMembers")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

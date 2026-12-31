@@ -37,8 +37,7 @@ import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { NO_NAMES, clearanceOf } from "../clearance";
 import { audienceOfNames } from "../pinnedReaders";
 import type { Audience } from "./rowAccess";
-import { loadGrantWorkspaces } from "../controlPlane/grantCache";
-import { resolveLiveGrant, resolveRunGrant } from "../controlPlane/liveGrants";
+import { placesForGrant, resolveLiveGrant, resolveRunGrant } from "../controlPlane/liveGrants";
 import { resolveSeatRunGrant, seatRunScopes, seatRunWorkspaces } from "../controlPlane/seatRunGrants";
 import { resolveHelperGrant } from "../controlPlane/helperGrants";
 import { TOKEN_HASH_PATTERN, hashToken } from "../crypto";
@@ -73,7 +72,7 @@ export interface GatewayReader {
  * owner whose grant carries `context:private` reads privately, and everybody
  * else reads as the team. A grant without `context:read` reads nothing.
  *
- * `names` are the names `contextsForGrant` carries for this workspace: a pin reader's guest names
+ * `names` are the names `memberPlace` and `pinPlace` (`controlPlane/liveGrants.ts`) carry for this workspace: a pin reader's guest names
  * (`lib/pinnedReaders.ts`), or a member's groups, handle and row tokens. Every route that judges by this clearance
  * passes them on, or a pin reader would be judged as a member of the team and a member's chat homes and by-name
  * shares would be missing; `audience` says which rules they are judged by.
@@ -123,7 +122,7 @@ export async function readClearanceHandler(ctx: QueryCtx, args: ObjectType<typeo
     return gatewayReadClearance({ scopes: seatRunScopes(seat.grant.scopes), workspaces: seatRunWorkspaces(seat) }, args.expectedWorkspaceId);
   }
   return gatewayReadClearance(
-    { scopes: live.grant.scopes, workspaces: (await loadGrantWorkspaces(ctx, args.hashedAccessToken, live)).workspaces },
+    { scopes: live.grant.scopes, workspaces: await placesForGrant(ctx, live, [args.expectedWorkspaceId]) },
     args.expectedWorkspaceId,
   );
 }

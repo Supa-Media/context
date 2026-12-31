@@ -15,7 +15,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import type { Id } from "../../../_generated/dataModel";
 import { TOKEN_HASH_PATTERN } from "../crypto";
 import { getMembership } from "../workspaceAuth";
-import { contextsForGrant, resolveLiveGrant, validateLiveGrantRecord } from "./liveGrants";
+import { placesForGrant, resolveLiveGrant, validateLiveGrantRecord } from "./liveGrants";
 import { gatewayEditorClearance, gatewayOwnerClearance } from "./session";
 import type {
   GatewayBinding,
@@ -122,7 +122,7 @@ async function createImageUpload(
   const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
   if (live === null) return false;
   const workspaceId = gatewayEditorClearance(
-    { scopes: live.grant.scopes, workspaces: await contextsForGrant(ctx, live) },
+    { scopes: live.grant.scopes, workspaces: await placesForGrant(ctx, live, [args.expectedWorkspaceId]) },
     args.expectedWorkspaceId,
   );
   if (workspaceId === null) return false;

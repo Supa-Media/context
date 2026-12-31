@@ -37,7 +37,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
 import { sendingAddressesOf } from "./gmailSendAs";
-import { contextsForGrant, resolveLiveGrant } from "./controlPlane/liveGrants";
+import { placesForGrant, resolveLiveGrant } from "./controlPlane/liveGrants";
 import { chatWorkspace } from "./textGroupReach";
 import { writingRole } from "./routines/access";
 import { personalWorkspaceOf } from "./faces/people";
@@ -312,7 +312,7 @@ export async function chatMailClearance(
   if (live === null || chat === undefined) return null;
   // The workspace asked about is one of the grant's own rows (its reach or its home), never a name the caller supplies
   // that the grant does not cover.
-  const covered = (await contextsForGrant(ctx, live)).some((row) => String(row.workspaceId) === args.expectedWorkspaceId);
+  const covered = (await placesForGrant(ctx, live, [args.expectedWorkspaceId])).some((row) => String(row.workspaceId) === args.expectedWorkspaceId);
   if (!covered && String(live.grant.workspaceId) !== args.expectedWorkspaceId) return null;
   const group = await ctx.db.get(chat.groupId);
   if (group === null) return null;

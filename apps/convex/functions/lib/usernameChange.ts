@@ -12,8 +12,7 @@
  *    claim it. It is freed only with the workspace, as the current name is.
  *  - **Twice in a lifetime.** `slugChanges` counts every change, a change back to a former name included, and the
  *    third is refused. The count lives on the personal workspace, which lives and dies with the account.
- *  - **Copies of the handle are refreshed.** Saved session lists are forgotten (`forgetGrantResolveCache`), every
- *    member's reach is sent to their object again, and a workspace object that decides its own members is told its new
+ *  - **Copies of the handle are refreshed.** Every member's reach is sent to their object again, and a workspace object that decides its own members is told its new
  *    name through the take-away queue, so the reach rows it writes later carry it.
  */
 

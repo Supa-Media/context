@@ -50,7 +50,7 @@ export type Cleared = { workspaceId: Id<"workspaces">; userId: Id<"users">; clie
 
 /** The owner of this personal workspace, off the token's live grant, or null for anyone else. */
 export async function clearOwner(ctx: QueryCtx, hashedAccessToken: string, expectedWorkspaceId: string): Promise<Cleared | null> {
-  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken, places: [expectedWorkspaceId] });
   if (session === null) return null;
   const covered = session.workspaces.find((entry) => entry.workspaceId === expectedWorkspaceId);
   if (covered === undefined || !session.scopes.includes(SCOPE_PRIVATE)) return null;

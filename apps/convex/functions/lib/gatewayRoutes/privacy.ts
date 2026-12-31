@@ -44,6 +44,7 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
   if (accessToken !== null) {
     const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
       hashedAccessToken: await hashToken(accessToken),
+      places: [expected],
     });
     const entry = session?.workspaces.find((workspace) => workspace.workspaceId === expected);
     // Only a grant that may write the workspace ever writes its `privacy.md`

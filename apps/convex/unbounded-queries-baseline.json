@@ -35,7 +35,7 @@
     "apps/convex/functions/lib/blocks.ts": 2,
     "apps/convex/functions/lib/botRunGrants.ts": 2,
     "apps/convex/functions/lib/controlPlane/earlierTokens.ts": 1,
-    "apps/convex/functions/lib/controlPlane/grantCacheRows.ts": 7,
+    "apps/convex/functions/lib/controlPlane/grantCacheRows.ts": 1,
     "apps/convex/functions/lib/customDomains/handlers.ts": 5,
     "apps/convex/functions/lib/emailProof.ts": 6,
     "apps/convex/functions/lib/featureFlags.ts": 7,
