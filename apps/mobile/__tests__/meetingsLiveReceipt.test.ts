@@ -4,8 +4,7 @@ import { fakeSegment } from "../features/meetings/capture/fake";
 import { parseCheckpoint } from "../features/meetings/checkpoint";
 import { asGatewayError } from "../features/meetings/writeRefusals";
 import { createNoteSplicer } from "../features/meetings/noteSplice";
-import { liveBatch, liveReceipt, receiptHolds } from "../features/meetings/liveReceipt";
-import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
+import { liveBatch, liveReceipt, PROTOCOL_VERSION, receiptHolds, type MeetingSession } from "../features/meetings/protocol";
 import { seedSession } from "../features/meetings/session";
 
 const a = fakeSegment("a", 0, "opening");
