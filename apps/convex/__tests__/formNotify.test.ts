@@ -73,6 +73,7 @@ import { bindSecondContext } from "./formNotify.helpers";
 import { asUser, copyTree, createUser, drainDueScheduled, createWorkspace, drainScheduled } from "./fixtures.helpers";
 import { seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -187,7 +188,7 @@ async function fixture(notify: string | null = "owner"): Promise<Fixture> {
   // Its parity check runs now, before the form's writes: left pending, it
   // races them and queues a re-check half a minute out that no drain ends.
   await drainDueScheduled(t);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -412,7 +413,7 @@ describe("the answers are fetched as the recipient", () => {
     // The answers become private; `@dan` is a `member`, so they read at `team`
     // and this puts the file out of reach. The form's own note is untouched,
     // which is the case worth separating: they can still see the form.
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: RESPONSES,
       visibility: "private",
@@ -423,7 +424,7 @@ describe("the answers are fetched as the recipient", () => {
 
   test("...and the owner of the same context still is, so the refusal is about the manifest", async () => {
     const f = await fixture("owner");
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: RESPONSES,
       visibility: "private",
@@ -568,7 +569,7 @@ describe("a burst is counted rather than mailed or dropped", () => {
     expect(digests).toHaveLength(1);
 
     const before = f.sent.length;
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: RESPONSES,
       visibility: "private",

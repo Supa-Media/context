@@ -412,7 +412,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       return Response.json(serveThreads(store, fields, judgeFor(rows, fields, store.members ?? null)));
     }
     if (isBotRowsOp(op)) return Response.json(await settledAnswer(store, () => serveBotRows(store, op, fields, judgeFor(rows, fields, isOwnSpend(op, fields) ? null : store.members ?? null)))); // `botStores.js`, `botSpend.js`
-    // An area's routines and its bots' week (`areaRoutines.js`), each path judged as a read is.
+    // An area's routines and its bots' week (`routinesWatch.js`), each path judged as a read is.
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);

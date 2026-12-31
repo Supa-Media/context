@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/texShared/mail.cjs";
 import { addToCopy, planArchive } from "../src/mail/archive.js";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { lateAnswers } from "../src/workspaceStore/asks/answerBy.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botHandover } from "../src/workspaceStore/botHandover.js";

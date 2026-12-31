@@ -1,7 +1,7 @@
 /**
- * One note read, moved or archived, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
- * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read`, `/files/move` or
- * `/files/tree`. The control plane reads, moves and lists nothing (SUPA-93, 2026-12-31).
+ * One note read, moved, archived or shared, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
+ * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read`, `/files/move`,
+ * `/files/visibility` or `/files/tree`. The control plane reads, moves, shares and lists nothing (SUPA-93, 2026-12-31).
  *
  * A refusal throws an error with `data.code`, as a Convex refusal does: `FILE_NOT_FOUND` for a note that is missing or
  * held back, and the minting's own code for a workspace the persona is not in. No origin or token is ever in a message.
@@ -48,6 +48,16 @@ export function gatewayMover(origin, options) {
     move: async (client, { workspaceId, from, to }) => await ask(client, workspaceId, "/files/move", { from, to }),
     archive: async (client, { workspaceId, path }) => await ask(client, workspaceId, "/files/move", { from: path, archive: true }),
   };
+}
+
+/**
+ * `tier(client, {workspaceId, path, kind, visibility, accounts})`: a note's or folder's tier. `list(client,
+ * {workspaceId, path, kind, base, grantees})`: its whole list and base, as the share dialog writes them.
+ */
+export function gatewaySharer(origin, options) {
+  const ask = gatewayAsker(origin, options);
+  const send = async (client, { workspaceId, ...body }) => await ask(client, workspaceId, "/files/visibility", body);
+  return { tier: send, list: send };
 }
 
 function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {

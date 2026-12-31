@@ -411,3 +411,5 @@ test/grantNews.test.mjs
 test/heldNames.test.mjs
 test/namedNoteEdits.test.mjs
 test/stepsKept.test.mjs
+test/areaCosts.workerd.test.mjs
+test/areaOwners.test.mjs

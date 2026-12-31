@@ -20,7 +20,6 @@
  */
 
 import { afterEach, vi } from "vitest";
-import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
@@ -29,13 +28,13 @@ import {
   FAKE_STORAGE,
   type TestConvex,
   addMember,
-  asUser,
   copyTree,
   createUser,
   createWorkspace,
   setupTest,
 } from "../fixtures.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -130,7 +129,7 @@ export async function fixture(
 
 /** Share `1-projects`, so a `team`-scoped caller has something to see. */
 export async function share(f: Fixture): Promise<void> {
-  await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path: "1-projects",
     visibility: "team",

@@ -72,6 +72,8 @@ describe("a page is read once per revision", () => {
     expect(await first.json()).toEqual(PAGE);
     expect(first.headers.get("Cache-Control")).toBe("no-store");
     expect(first.headers.get("X-Robots-Tag")).toContain("noindex");
+    // Which revision it was made under, for an app that was handed it early (`pageAhead.ts`).
+    expect(first.headers.get("Site-Revision")).toBe(encodeURIComponent(revision!));
 
     const second = await visit("https://context.lc/_site/page?handle=acme&path=%2Fabout");
     expect(await second.json()).toEqual(PAGE);

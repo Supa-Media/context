@@ -15,7 +15,8 @@ import assert from "node:assert/strict";
 import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
 
-import { metricLine, cardSlug } from "../src/tools/notes/setArea.js";
+import { metricLine } from "../src/tools/notes/areaSettings.js";
+import { cardSlug } from "../src/tools/notes/botSettings.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { FINANCE, RULES, run, said, world } from "./setAreaWorld.mjs";
 

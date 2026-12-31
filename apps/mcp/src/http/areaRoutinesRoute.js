@@ -3,7 +3,7 @@
  * runs next, and what each bot has spent of its week per area (`docs/decisions/app-and-console/area-routines.md`).
  * Under `/files/`, a first segment no workspace can be called; the app addresses it as `/@<slug>/files/area-routines`.
  *
- * Body: `{workspaceId}`. The answer is the workspace object's `state` (`workspaceStore/areaRoutines.js`) read at this
+ * Body: `{workspaceId}`. The answer is the workspace object's `state` (`workspaceStore/routinesWatch.js`) read at this
  * session's own clearance (`store/objectBots.js`): a routine whose path it cannot read is left out, and so is a bot's
  * week in an area whose about.md it cannot read. Paths, times, outcomes and percentages only: never a routine's words.
  *

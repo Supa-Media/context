@@ -20,7 +20,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf, type AccessHome } from "../accessObjects/home";
 import { personalWorkspaceOf } from "../faces/people";
 import { soleOwnerOf } from "../account/soleOwner";
-import { CONVEX_ONLY_CLIENTS } from "./record";
+import { NEVER_HELD_CLIENTS } from "./record";
 import { bookTry } from "./tries";
 
 export type TakeAwayTarget =
@@ -54,7 +54,7 @@ async function wholeWorkspace(ctx: QueryCtx, workspaceId: Id<"workspaces">): Pro
   return { userIds: members.map((member) => member.userId), inviteIds: invites.map((invite) => String(invite._id)) };
 }
 
-const heldByObject = (grant: Doc<"oauthGrants">) => grant.status === "active" && grant.texGroup === undefined && !CONVEX_ONLY_CLIENTS.has(grant.clientId);
+const heldByObject = (grant: Doc<"oauthGrants">) => grant.status === "active" && grant.texGroup === undefined && !NEVER_HELD_CLIENTS.has(grant.clientId);
 
 /**
  * The object steps a deletion needs, with each scope's home. Grants made at a

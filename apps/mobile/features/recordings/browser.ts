@@ -3,7 +3,7 @@
  *
  * Only for words on screen: "Arc didn't share call audio", "quit and reopen
  * Arc". Nothing decides what to *do* from this; what a browser can do is
- * probed (`audioWeb/capabilities.ts`), because a name is a guess and a probe
+ * probed (`packages/recordings/capabilities.ts`), because a name is a guess and a probe
  * is an answer.
  *
  * Arc says nothing in its user agent (it is Chrome's), but paints its theme

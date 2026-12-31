@@ -35,6 +35,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -113,12 +114,12 @@ async function fixture(): Promise<Fixture> {
   );
 
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
   });
-  await asUser(t, owner).action(api.functions.files.setNoteVisibility, {
+  await setTier(t, {
     workspaceId,
     path: HELD_BACK,
     visibility: "private",

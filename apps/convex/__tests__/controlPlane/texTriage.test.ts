@@ -50,6 +50,7 @@ import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
 import { addMember, asUser, createUser, createWorkspace, readIntoTree, seedStorageBinding, setupTest, type TestConvex } from "../fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "../seededRules.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 const PINNED_BUCKET = "pinned-context";
 const BUG = "areas/tex-bugs/team/2026-10-24 1200 calendar made two events abc123.md";
@@ -98,10 +99,10 @@ async function world() {
   await readIntoTree(t, pinned);
   // The desk's folders are the team's to read, which is what puts staff on them at all...
   for (const folder of ["areas/tex-bugs", "areas/tex-reviews"]) {
-    await asUser(t, staff).action(api.functions.files.setDirectoryVisibility, { workspaceId: pinned, path: folder, visibility: "team" });
+    await setTier(t, { workspaceId: pinned, path: folder, visibility: "team" });
   }
   // ...and one report held back by name, by the owner, through the product.
-  await asUser(t, staff).action(api.functions.files.setNoteVisibility, { workspaceId: pinned, path: PRIVATE_BUG, visibility: "private" });
+  await setTier(t, { workspaceId: pinned, path: PRIVATE_BUG, visibility: "private" });
   return { t, staff, otherStaff, alice, pinned };
 }
 
@@ -198,7 +199,7 @@ describe("reading and acting on a report", () => {
     const { t, staff, alice, pinned } = await world();
     await addMember(t, pinned, alice, "member", staff);
     // As `bugNotes.shareWithTeam` leaves every report: readable by the context's members.
-    await asUser(t, staff).action(api.functions.files.setNoteVisibility, { workspaceId: pinned, path: BUG, visibility: "team" });
+    await setTier(t, { workspaceId: pinned, path: BUG, visibility: "team" });
     expect((await asUser(t, alice).action(api.functions.texDashboard.readNote, { path: BUG })).text).toContain("Calendar made two events");
     await expect(asUser(t, alice).action(api.functions.texDashboard.act, { path: BUG, action: "retire" })).rejects.toThrow();
     expect(await noteText(t, pinned, BUG)).toContain("status: open");

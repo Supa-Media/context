@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser } from "./fixtures.helpers";
 import { fixture, pressPublish, publish, type Fixture, writeNote } from "./website.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -117,7 +118,7 @@ describe("website designs", () => {
 
   test("a stylesheet held back is gone at once, without a Publish", async () => {
     const f = await supa();
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website/styles.css.md",
       visibility: "private",
@@ -226,7 +227,7 @@ describe("website designs", () => {
       await writeNote(f, "website/off.css.md", "---\nbase: off\n---\n\n```css\n.x { color: red; }\n```\n");
       await expect(pressPublish(f)).resolves.toMatchObject({ published: true });
       expect(await resolve(f, "/")).toMatchObject({ design: { base: false } });
-      await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+      await setTier(f.t, {
         workspaceId: f.workspaceId,
         path: "website/off.css.md",
         visibility: "private",

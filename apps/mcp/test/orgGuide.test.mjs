@@ -287,7 +287,7 @@ test("the org section names policies changed in the last day where there is no l
 });
 
 // On a preview, 2026-12-26: over MCP `orient` has no session flags, so no `treeEntriesUnder`, and a check-in stayed silent
-// about a policy just edited. Sabotage: drop the `objectLists` branch from `policyReader` (`orient/area.js`) → fails.
+// about a policy just edited. Sabotage: drop the `objectLists` branch from `policyReader` (`orient/areaOrg.js`) → fails.
 test("a check-in names a changed policy where no flag narrows the listing, asking for the policy folders alone", async () => {
   const store = seatedWorld(Date.now() - 60_000);
   const asked = [];

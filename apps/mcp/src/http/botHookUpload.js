@@ -2,7 +2,7 @@
  * `PUT /api/bot-hook`: a bot hands Context its webhook's header from its own
  * shell (the owner, 2026-11-25: a Grok bot holds its secret in an environment
  * variable and may not see it). `manage area` with `webhook.header_from_shell`
- * answers with the command (`tools/notes/setArea.js`); the bot runs it:
+ * answers with the command (`tools/notes/botSettings.js`); the bot runs it:
  *
  *   curl -X PUT -H 'Authorization: Bearer <ticket>' --data-binary "Bearer $SECRET" <origin>/api/bot-hook
  *

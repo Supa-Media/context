@@ -17,6 +17,15 @@ export const SITE_PAGE_PATH = "/_site/page";
 
 const KINDS = new Set(["page", "authentication_required", "unavailable", "legacy_short_link"]);
 
+/** The site's revision an answer was made under, as the router sends it (`sitePages.ts` there). */
+const SITE_REVISION_HEADER = "Site-Revision";
+
+export interface EdgeAnswer {
+  address: ResolvedWebsiteAddress;
+  /** `null` for no site; absent from a router that does not say. */
+  revision?: string | null;
+}
+
 export interface EdgeAddressRequest {
   handle: string;
   routePath: string;
@@ -42,18 +51,23 @@ export async function fetchEdgeAddress(
   request: EdgeAddressRequest,
   origin: string | null = edgeOrigin(),
   fetchImpl: typeof fetch | undefined = typeof fetch === "function" ? fetch : undefined,
-): Promise<ResolvedWebsiteAddress | null> {
+): Promise<EdgeAnswer | null> {
   if (origin === null || fetchImpl === undefined) return null;
   try {
     const response = await fetchImpl(edgeAddressUrl(origin, request), {
-      credentials: "omit",
+      // The mode of the router's early request for this address (`pageAhead.ts`): with another, the browser
+      // would not use its answer and would ask twice. The router reads only the address, never a cookie.
+      credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return null;
     const body = (await response.json()) as { kind?: unknown } | null;
-    return body !== null && typeof body === "object" && KINDS.has(body.kind as string)
-      ? (body as ResolvedWebsiteAddress)
-      : null;
+    if (body === null || typeof body !== "object" || !KINDS.has(body.kind as string)) return null;
+    const revision = response.headers.get(SITE_REVISION_HEADER);
+    return {
+      address: body as ResolvedWebsiteAddress,
+      ...(revision === null ? {} : { revision: decodeURIComponent(revision) || null }),
+    };
   } catch {
     return null;
   }

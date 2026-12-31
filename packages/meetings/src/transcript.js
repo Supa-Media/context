@@ -54,7 +54,7 @@ export const UNKNOWN_SPEAKER = "Speaker";
  * transcription path starts being refused here — silently, from the user's
  * seat, because the ack reports `rejected` and no client reads that field yet.
  * A meeting would simply produce an empty transcript, which is the one outcome
- * `capture/audio.ts` says this feature exists to prevent. The two constants
+ * this feature exists to prevent. The two constants
  * live in different packages with separate test runners, so
  * `apps/convex/__tests__/meetingTranscribe.test.ts` asserts the relationship
  * between them; that assertion is the guard, not this paragraph.

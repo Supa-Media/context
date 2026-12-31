@@ -29,7 +29,7 @@ const NAMES: Record<keyof DeviceActions, true> = {
   storeNoteImageAction: true, openFile: true, readRemoteImageAction: true, readEmojiAction: true,
   submitFormAction: true, voteFormAction: true, updateSubmissionAction: true, retractSubmissionAction: true,
   startContextMoveAction: true, resumeContextMoveAction: true, dismissContextMoveMutation: true,
-  setNoteVisibility: true, setNoteGroupAction: true, setFolderGroupAction: true, setDirectoryVisibility: true,
+  setNoteVisibility: true, setDirectoryVisibility: true,
   updateStorageLayoutAction: true, listFiles: true, readNote: true, readNotesAction: true, notePathsAction: true,
   searchContext: true, writeNote: true, createDirectory: true, undoNewFolder: true, copyEntry: true,
   duplicateEntry: true,

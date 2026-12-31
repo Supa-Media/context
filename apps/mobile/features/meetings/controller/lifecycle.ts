@@ -327,8 +327,7 @@ export class LifecycleMixin {
         The meeting's own id goes to the recorder, and it is the only thing in
         this call that is not the person's choice.
 
-        Every capturing recorder now mints its chunk ids from it — `audio.ts`
-        and `audio.web.ts` join `desktop.ts` here, since a chunk id that names
+        Every recorder mints its chunk ids from it, since a chunk id that names
         no meeting is a segment the identity guard
         (`assertSegmentsAddressed`/`foreignSegmentSessions`) cannot tell apart
         from a foreign one, which is what let a leaked recorder subscription
@@ -622,7 +621,7 @@ export class LifecycleMixin {
     }
     /*
       The listener is **not** detached here any more; `end()` does it once the
-      recorder's wait is over. `capture/desktop.ts` detaches from the shell
+      recorder's wait is over. The recorder on a Mac detaches from the shell
       after the stop for the reason this used to give — the last segments are
       emitted while the input is closing — and the phone's last segments arrive
       later still, after the stop, while `drain()` waits on them. A start of the

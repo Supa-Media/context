@@ -8,12 +8,13 @@
 
 import { moveRows } from "./rowEdits.helpers";
 import { vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { addMember, asUser, copyTree, createUser, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { atHome, drain, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setList } from "./rowAccess.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
 const BUCKET = "shared-folders";
@@ -67,7 +68,7 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
 
   /** `names` may edit there, and `viewers` only view. */
   const share = async (path: string, base: "private" | "team", names: Person[] = [], viewers: Person[] = []) => {
-    const answer = await asUser(w.t, w.owner).mutation(api.functions.nodesAccess.setGrantees, {
+    const answer = await setList(w.t, {
       workspaceId: w.workspaceId,
       path,
       base,

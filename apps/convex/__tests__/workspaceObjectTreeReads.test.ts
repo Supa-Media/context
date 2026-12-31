@@ -15,7 +15,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { canSee } from "../functions/lib/privacy";
@@ -23,8 +23,9 @@ import { loadPrivacyState } from "../functions/lib/fileOps";
 import { NO_BUCKET, servedKeys, servedNodesStore } from "../functions/lib/nodes/manifestStore";
 import { ObjectTreeBehind, objectFolderListing } from "../functions/lib/nodes/objectTreeStore";
 import type { TestConvex } from "./fixtures.helpers";
-import { asUser, drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
+import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
 import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -135,10 +136,10 @@ describe("the control plane's tree reads come from the workspace object", () => 
   });
 
   test("a share taken back and not yet pushed is not answered at all, never from the object's older rules or Convex's rows", async () => {
-    const { t, owner, workspaceId, ops } = await pushedWorld();
+    const { t, workspaceId, ops } = await pushedWorld();
     // The object stays reachable; only the push has not run yet (its scheduled drain waits below).
     expect(
-      await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }),
+      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
     ).toMatchObject({ ok: true });
     const before = ops().length;
     expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
@@ -246,9 +247,9 @@ describe("one folder's listing comes from the workspace object", () => {
   });
 
   test("a change waiting in the outbox, or a mark open, leaves the listing to Convex", async () => {
-    const { t, owner, workspaceId, stores } = await pushedWorld();
+    const { t, workspaceId, stores } = await pushedWorld();
     expect(
-      await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }),
+      await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" }),
     ).toMatchObject({ ok: true });
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "plans", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
     await drainScheduled(t);

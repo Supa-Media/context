@@ -114,6 +114,6 @@ describe("notes on this Mac", () => {
 
 test("what the Mac can't do yet says so, and asks nobody", async () => {
   const actions = deviceActions("w1", mac.localNotes, () => undefined);
-  await expect(actions.setNoteGroupAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
+  await expect(actions.submitFormAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
   expect(mac.asked).toEqual([]);
 });

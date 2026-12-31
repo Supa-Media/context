@@ -22,8 +22,8 @@
  * `canEdit` is "may write notes"; `isOwner` is "may decide who reads them".
  * CLAUDE.md is explicit that read access and write access are different grants
  * and that write is never implied — and the server agrees twice over, with
- * `minimum: "editor"` on the note operations and `minimum: "owner"` on
- * `setNoteVisibility` and `setDirectoryVisibility`. Collapsing
+ * editors writing notes and only owners changing who can see them
+ * (`apps/mcp/src/workspaceStore/accessWrite.js`). Collapsing
  * these into one boolean would offer an editor the access map, which is the
  * control PR #93/#95 removed from three surfaces after an editor used it.
  *
@@ -55,8 +55,8 @@ export function capabilitiesForRole(role: string | undefined): ConsoleCapabiliti
  *
  * Both halves matter and neither implies the other: a console that cannot act
  * at all must offer nothing, and an editor who can act must still not be
- * offered a clearance decision. The server says the same thing with
- * `minimum: "owner"` on `setNoteVisibility` and `setDirectoryVisibility`.
+ * offered a clearance decision. The server says the same thing: only
+ * an owner changes who can see something.
  *
  * This lived inline in `useFileBrowser` and was **the capability the console's
  * one real authorization defect was about** — and dropping its `isOwner` half

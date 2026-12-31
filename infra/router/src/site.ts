@@ -76,7 +76,7 @@ const RESERVED_FIRST_SEGMENTS = new Set([
 const CONTROL_OR_BACKSLASH = /[\u0000-\u001f\u007f\\]/;
 
 /** A decoded website path that cannot escape into the platform route table. */
-function websitePath(pathname: string): string | null {
+export function websitePath(pathname: string): string | null {
   // Encoded separators change segment ownership after decoding. A remaining
   // percent after one decode is a second possible interpretation, so neither
   // form is allowed to reach the SPA.

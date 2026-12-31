@@ -37,8 +37,7 @@ export {
  * ## What the spool is
  *
  * One file per chunk, in a directory per meeting, under the app's *document*
- * directory — never the cache, which the OS may empty under storage pressure,
- * and which `audio.ts` sweeps at startup. The file's name is its whole index:
+ * directory — never the cache, which the OS may empty under storage pressure. The file's name is its whole index:
  * `<index>_<offsetMs>_<durationMs>.<wav|m4a>`, so there is no manifest to fall
  * out of step with the files and nothing to repair after a crash. The chunk id
  * is `chunkIdFor(meetingId, index)`, exactly as the live send mints it, so a

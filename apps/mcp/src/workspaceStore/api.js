@@ -329,7 +329,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       save: async (fields) => await ask("ws.links.save", fields),
       expire: async () => await ask("ws.links.expire"),
     },
-    // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
+    // An area's routines and its bots' week (`workspaceStore/routinesWatch.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
     // clearance; with `from` and `to`, a past window to replay.

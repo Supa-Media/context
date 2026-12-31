@@ -72,7 +72,7 @@ export function privateClearance(): Clearance {
  * Build a clearance from a tier and whatever names were resolved for it.
  *
  * Names are normalised to the `@`-prefixed form here, tolerating a bare one on
- * the way in, for the reason `setNoteGroup` tolerates it: the console renders
+ * the way in: the console renders
  * what the manifest shows and a caller passing what they see should not be a
  * silent miss. Empty and whitespace-only entries are dropped rather than
  * stored — `@` on its own is not a name, and a set holding it would match a

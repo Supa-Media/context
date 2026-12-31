@@ -41,8 +41,8 @@ export class FinalizeRecoveryMixin {
    * A session found `recording` or `paused` when the app opens has no capture
    * behind it — not probably, unconditionally.
    *
-   * Every `MeetingRecorder` this app can hand `configure()` — `capture/audio.ts`,
-   * `capture/audio.web.ts`, `capture/desktop.ts`, `recordings/notesOnly.ts`,
+   * Every `MeetingRecorder` this app can hand `configure()` — `recordings/appRecorder.ts`,
+   * `recordings/notesOnly.ts`,
    * `capture/fake.ts` — is a fresh object that starts at `"idle"` and has no way
    * to reattach to an input a previous process was holding: there is no OS API
    * a recorder here calls to ask "is something already recording for session

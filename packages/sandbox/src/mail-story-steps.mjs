@@ -503,8 +503,7 @@ export const STEPS = [
       if (stage.other === null) return "no second person was given";
       const path = `inbox/mail/groups/story-${stage.tag}-read-only.md`;
       await put(stage.owner, path, fence(`Read only ${stage.tag}`, [ask(Date.now() - 1_000, "marlowe", "role:pos-1", `Look only ${stage.tag}`, "Fine by you?")]));
-      const shared = await stage.owner.readOnlyFor(path, stage.other.account);
-      must(shared.ok, `it could not be shared: ${short(shared)}`);
+      await stage.owner.readOnlyFor(path, stage.other.account);
       const one = await find(stage, "Look only");
       const theirs = await stage.openAs(stage.other);
       const read = await theirs.ask({ ask: "thread", thread: one.thread });

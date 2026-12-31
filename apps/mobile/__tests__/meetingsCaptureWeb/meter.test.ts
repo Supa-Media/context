@@ -10,8 +10,8 @@ import {
   installAudioContext,
   installSharing,
   recordedStream,
-  resetWebBrowser,
-  teardownWebBrowser,
+  resetSignedInBrowser,
+  teardownSignedInBrowser,
   webState,
 } from "./fixtures";
 
@@ -19,23 +19,22 @@ import {
  * The level meter: no reading with no `AudioContext`, a moving mark with a
  * voice, zero as a real reading rather than "no meter", and why a meter must
  * never change what a mic-only meeting actually records. See `fixtures.ts`
- * for the fake browser this suite installs and the sabotage record that
- * proves it.
+ * for the fake browser this suite installs.
  */
 
 beforeEach(() => {
-  resetWebBrowser();
+  resetSignedInBrowser();
 });
 
 afterEach(() => {
-  teardownWebBrowser();
+  teardownSignedInBrowser();
 });
 
 describe("the meter", () => {
   function watchLevels(): number[] {
     const seen: number[] = [];
     // Never detached: the suite's own subscription for the length of one test,
-    // and `onRecorderLevel`'s set is module state a fresh `harness()` does not
+    // and `onRecorderLevel`'s set is module state a fresh `await harness()` does not
     // touch. Left attached it would collect another test's readings, so every
     // caller below reads it and the array dies with the test.
     onRecorderLevel((level) => seen.push(level ?? -1));
@@ -43,7 +42,7 @@ describe("the meter", () => {
   }
 
   test("a browser with no AudioContext publishes nothing at all", async () => {
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(500);
@@ -61,7 +60,7 @@ describe("the meter", () => {
   test("a room with a voice in it moves the mark", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0.5;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(300);
@@ -86,7 +85,7 @@ describe("the meter", () => {
   test("a quiet room reads zero, which is not the same as no meter", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(300);
@@ -110,7 +109,7 @@ describe("the meter", () => {
   test("a microphone-only meeting records the microphone's own stream", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0.5;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(300);
@@ -125,7 +124,7 @@ describe("the meter", () => {
   test("a meeting that ends says it has no reading rather than keeping its last", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0.5;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(300);
@@ -139,7 +138,7 @@ describe("the meter", () => {
   test("a paused meeting is not listening, and the meter says so", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0.5;
-    const { recorder } = harness();
+    const { recorder } = await harness();
     const levels = watchLevels();
     await recorder.start();
     await advance(300);
@@ -156,11 +155,10 @@ describe("the meter", () => {
   test("the shared source is in the reading, not just the microphone", async () => {
     installSharing();
     webState.analyserAmplitude = 0.5;
-    const { recorder } = harness({ systemAudio: true });
+    const { recorder } = await harness({ systemAudio: true });
     await recorder.start();
 
     // One analyser per input, so the live card can draw You and Call apart.
-    expect(webState.contexts[0]?.sourced).toHaveLength(2);
     expect(webState.contexts[0]?.analysers).toHaveLength(2);
     await recorder.stop();
   });

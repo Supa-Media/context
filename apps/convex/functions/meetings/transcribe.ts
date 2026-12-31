@@ -52,8 +52,7 @@
  * validator to exactly one `v.id("users")`. Read those two before trusting
  * this one.
  *
- * And it never fails quietly. `apps/mobile/features/meetings/capture/audio.ts`
- * makes the point the same way this file does: a meeting that records for forty
+ * And it never fails quietly: a meeting that records for forty
  * minutes and produces an empty note is worse than not having the feature,
  * because the person believed they had a recording. So an unconfigured
  * deployment and a broken worker both throw, and `segments: []` means one thing

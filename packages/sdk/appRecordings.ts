@@ -64,7 +64,7 @@ export interface RecorderError {
    * `call-audio-missing`: only the microphone is recorded, because the call's sound was not shared. Offer to ask again.
    * `call-audio-skipped`: this browser shared no sound the last few times, so it was not asked. Not a fault.
    * `call-audio-room`: the person chose to record the room. Not a fault.
-   * `capture-back`: the microphone returned, so the last message is over.
+   * `capture-back`: what this message said is over. The microphone returned, or the words are coming again.
    * `background-unavailable`: recording stops when the app leaves the screen.
    */
   kind?: "capture-back" | "background-unavailable" | "call-audio-missing" | "call-audio-skipped" | "call-audio-room";

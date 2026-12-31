@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser, copyTree, readIntoTree } from "./fixtures.helpers";
 import { bodyKeyOf, fixture, publish } from "./website.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -25,7 +26,7 @@ async function shareSetup(sharedText = SHARED_NOTE) {
   f.backend.seed("website/index.md", HOME_PAGE);
   f.backend.seed("1-projects/shared.md", sharedText);
   await copyTree(f.t, f.workspaceId);
-  await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -71,7 +72,7 @@ describe("website share links are checked against the tree", () => {
   test("a link drops once its shared note is made private", async () => {
     const { f, token } = await shareSetup();
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
       visibility: "private",

@@ -11,9 +11,7 @@ import { describe, expect, test } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
-import { api } from "../_generated/api";
 import {
-  asUser,
   createUser,
   createWorkspace,
   seedTreeRows,
@@ -21,6 +19,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { DAILY, DAILY_TEXT, routineFixture, signal } from "./routines.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 async function listOn(t: TestConvex, workspaceId: Id<"workspaces">, owner: Id<"users">, path: string, userId: Id<"users">, role: "view" | "edit") {
   return await t.run(async (ctx) =>
@@ -59,11 +58,11 @@ describe("a team base in a person's Tex folder", () => {
     f.backend.seed("tex/about-me.md", "# About me\n");
     f.backend.seed("tex/history.ledger.json", '{"tex-history-view":1}');
     await signal(f.t, { workspaceId: f.workspaceId, userId: f.owner, paths: [DAILY] });
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: "routines", visibility: "team" });
-    await expect(asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, { workspaceId: f.workspaceId, path: "tex", visibility: "team" })).rejects.toThrow();
-    await expect(asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: "tex/about-me.md", visibility: "team" })).rejects.toThrow();
+    await setTier(f.t, { workspaceId: f.workspaceId, path: "routines", visibility: "team" });
+    await expect(setTier(f.t, { workspaceId: f.workspaceId, path: "tex", visibility: "team" })).rejects.toThrow();
+    await expect(setTier(f.t, { workspaceId: f.workspaceId, path: "tex/about-me.md", visibility: "team" })).rejects.toThrow();
     // The person's own history file may still be opened on its own.
-    expect((await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, { workspaceId: f.workspaceId, path: "tex/history.ledger.json", visibility: "team" })).visibility).toBe("team");
+    await setTier(f.t, { workspaceId: f.workspaceId, path: "tex/history.ledger.json", visibility: "team" });
   });
 
   test("set straight on a row, pending or not, is refused; private stays the owner's to set", async () => {

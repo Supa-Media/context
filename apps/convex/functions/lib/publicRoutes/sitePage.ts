@@ -16,17 +16,32 @@
  */
 
 import type { ResolvedWebsiteAddress, WebsiteNavigationItem } from "@context/shared";
-import { api } from "../../../_generated/api";
+import { api, internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json, readJsonBody, stringField } from "../gatewayAuth";
 import { resolveWebsiteAddressAs } from "../websites/addresses";
 
+/**
+ * With a `routePath`, also whether the site has that page for anyone to open
+ * (`page`), so the router can answer 404 before it sends the app. Rows only,
+ * and only the plan every page is resolved from: members-only, draft and
+ * absent are all "missing", so none is told from another. "Unknown" for every
+ * page of a site no scan has reached, or with a restriction pending: its rows
+ * still hold the page being restricted. It says nothing about the live note, which
+ * `/site/page` still checks before any word of it is served.
+ */
 export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request): Promise<Response> {
   const body = await readJsonBody(request);
   const handle = body === null ? null : stringField(body, "handle");
   if (handle === null) return json({ revision: null });
-  const revision = await ctx.runQuery(api.functions.websites.siteRevision, { handle });
-  return json({ revision });
+  const routePath = body === null ? null : stringField(body, "routePath");
+  if (routePath === null) return json({ revision: await ctx.runQuery(api.functions.websites.siteRevision, { handle }) });
+  const [revision, plan] = await Promise.all([
+    ctx.runQuery(api.functions.websites.siteRevision, { handle }),
+    ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
+  ]);
+  const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
+  return json({ revision, page });
 }
 
 /**
