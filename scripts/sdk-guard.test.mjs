@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, asksThroughSdk, callsSdk } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -38,6 +38,14 @@ test("adding an unmediated client call in an old file is detected, including a s
   assert.equal(additions(old, read('fetch("/files/b")')).length, 1);
   assert.ok(read('useMutation(api.functions.team.change)').length);
   assert.ok(read('send({ action: "new_action" })').length);
+});
+
+test("an app's own files ask through the SDK as the console does, wherever they are in its package", () => {
+  for (const path of ["apps/mobile/features/a.ts", "packages/projects/screens/old/StepTrack.tsx", "packages/projects/rules/newProject.js",
+    "packages/projects/save.js", "packages/app-sdk/data.js"]) assert.equal(asksThroughSdk(path), true, path);
+  for (const path of ["packages/projects/tests/a.test.ts", "packages/projects/tests/helper.ts", "packages/shared/src/a.cjs", "packages/sdk/data.js"]) {
+    assert.equal(asksThroughSdk(path), false, path);
+  }
 });
 
 test("an unused import, a comment and a local namesake cannot register a client", () => {

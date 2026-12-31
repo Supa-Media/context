@@ -82,5 +82,6 @@ test("no screen types its own ‹ for a way back", () => {
     }
   };
   walk(join(__dirname, "../features"));
+  walk(join(__dirname, "../../../packages/projects/screens"));
   expect(typed).toEqual([]);
 });
