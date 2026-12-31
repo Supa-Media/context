@@ -226,6 +226,9 @@ export async function gatewayBotHookHandler(ctx: ActionCtx, body: Record<string,
   const accessToken = stringField(body, "accessToken");
   const expected = stringField(body, "expectedWorkspaceId");
   if (accessToken === null || expected === null) return json({ error: "refused" });
+  // A gateway from before Dec 31 2026 asks this of every unbound connection, and reads any other answer as "a bot".
+  // Convex deploys first, so the answer stays until that gateway is gone.
+  if (stringField(body, "action") === "carried") return json({ bot: null });
   const cleared = await ctx.runQuery(internal.functions.controlPlane.editorClearanceForGateway, {
     hashedAccessToken: await hashToken(accessToken),
     expectedWorkspaceId: expected,

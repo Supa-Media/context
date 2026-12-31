@@ -12,7 +12,7 @@
  * tests allow a public function to trigger and never to read from.
  */
 
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
@@ -92,7 +92,8 @@ const rowValidator = v.object({
   ),
 });
 
-const FACTS_READY = { ready: true, running: false, retrying: 0, retryKind: null, retryPasses: 0 };
+type Facts = Infer<typeof rowValidator>["facts"];
+const FACTS_READY: Facts = { ready: true, running: false, retrying: 0, retryKind: null, retryPasses: 0 };
 
 /** Where the migration is, for every workspace with storage. */
 export const report = query({
@@ -116,7 +117,7 @@ export const report = query({
         workspaceId,
         slug: workspace.slug ?? null,
         archived: await workspaceArchived(ctx.db, workspace),
-        facts: FACTS_READY,
+        facts: FACTS_READY as Facts,
       });
     }
     return {

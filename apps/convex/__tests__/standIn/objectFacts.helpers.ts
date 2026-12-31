@@ -2,7 +2,7 @@
 import type * as Real from "../../functions/lib/nodes/objectFacts";
 // @ts-expect-error `?real` names the same module, past the stand-in.
 import * as past from "../../functions/lib/nodes/objectFacts.ts?real";
-import { homeIsObject } from "./home";
+import { homeIsObject } from "./home.helpers";
 
 // @ts-expect-error as above
 export * from "../../functions/lib/nodes/objectFacts.ts?real";

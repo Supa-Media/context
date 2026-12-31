@@ -86,7 +86,7 @@ export async function standInRows(ctx: ActionCtx, workspaceId: Id<"workspaces">)
   const binding = await ctx.runQuery(internal.functions.storage.getBindingRow, { workspaceId }).catch(() => null);
   const texts = named().get(workspaceId) ?? (binding?.bucket === undefined ? null : (latestS3Of(binding.bucket) as Texts | null));
   if (texts === null) return null;
-  return factRowsOver(async () => {
+  const facts = factRowsOver(async () => {
     const notes = new Map<string, NoteFacts>();
     for (const row of await liveRows(ctx, workspaceId)) {
       if (!isFactNote(row.path)) continue;
@@ -96,6 +96,7 @@ export async function standInRows(ctx: ActionCtx, workspaceId: Id<"workspaces">)
     }
     return notes;
   });
+  return async (request) => (request.ask === "jobs" ? { served: true, ...(await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId })) } : await facts(request));
 }
 
 type Row = { path: string; etag?: string; uploaded?: number; noteId?: string };

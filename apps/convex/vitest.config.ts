@@ -30,7 +30,7 @@ const objectStandIn = {
     const module = STOOD_IN.find((name) => source.endsWith(name.slice(name.indexOf("/"))) || source.endsWith(`${name}.ts`));
     if (module === undefined || importer === undefined) return null;
     const found = await this.resolve(source, importer, { skipSelf: true });
-    return found?.id === `${import.meta.dirname}/functions/lib/${module}.ts` ? `${import.meta.dirname}/__tests__/standIn/${module.slice(module.indexOf("/") + 1)}.ts` : found;
+    return found?.id === `${import.meta.dirname}/functions/lib/${module}.ts` ? `${import.meta.dirname}/__tests__/standIn/${module.slice(module.indexOf("/") + 1)}.helpers.ts` : found;
   },
 };
 

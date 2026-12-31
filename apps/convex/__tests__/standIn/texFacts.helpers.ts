@@ -2,7 +2,7 @@
 import type * as Real from "../../functions/lib/routines/texFacts";
 // @ts-expect-error `?real` names the same module, past the stand-in.
 import * as past from "../../functions/lib/routines/texFacts.ts?real";
-import { homeIsObject } from "./home";
+import { homeIsObject } from "./home.helpers";
 
 // @ts-expect-error as above
 export * from "../../functions/lib/routines/texFacts.ts?real";

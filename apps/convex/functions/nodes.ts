@@ -133,25 +133,6 @@ export const listLive = internalQuery({
 });
 
 /**
- * Whether a link's readers, at `team` with no names, would see this note, and
- * whether its facts say it is sealed: the share-link mint's courtesy check,
- * from the rows and the rules mirror rather than by opening the note. `null`
- * while the tree does not serve. An unreadable `privacy.md` sees nothing.
- */
-export const teamShareable = internalQuery({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: v.union(v.null(), v.object({ visible: v.boolean(), sealed: v.boolean() })),
-  handler: async (ctx, { workspaceId, path }) => {
-    if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    const row = await liveNode(ctx.db, workspaceId, path);
-    const mirror = await readerMirror(ctx, workspaceId);
-    if (row === null || mirror?.invalid === true) return { visible: false, sealed: false };
-    const rules = await mirrorRules(mirror);
-    return { visible: canSee(path, "team", rules.rules, rules.overrides), sealed: row.sealed === true };
-  },
-});
-
-/**
  * Whether the tree answers this workspace's walks (its `nodeTrees` row is
  * `ready`), and with which rules: read in one transaction, so a walk never
  * pairs a served tree with rules from before the check. `null` is "not

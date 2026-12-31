@@ -342,7 +342,7 @@
     "functions/moveCatchUpRows.ts": ["adoptLateCopy","besideOf"],
     "functions/names.ts": ["changeMyUsername","checkNameAvailable","myUsername","personByName","resolveMyName"],
     "functions/nodeChaos.ts": ["history","recordDay"],
-    "functions/nodes.ts": ["bound","listChangedSince","listLive","served","teamShareable"],
+    "functions/nodes.ts": ["bound","listChangedSince","listLive","served"],
     "functions/nodesAccess.ts": ["addGrantees","ensureFolderDefault","exportAccessState","keepActivityPrivate","rowsMode","setAccess","setOperationTier","shareList"],
     "functions/nodesAccessObjects.ts": ["shareEntries","shareListFrame","shareListNow"],
     "functions/nodesGateway.ts": ["folderJobs","readClearance","taken"],

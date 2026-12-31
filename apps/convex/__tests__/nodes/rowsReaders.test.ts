@@ -172,12 +172,6 @@ describe("rows mode: a member's readers judge by the rows", () => {
     expect(graph.nodes.map((node) => node.path)).not.toContain("1-projects/plan.md");
   });
 
-  test("a share link's courtesy check reads the rows: the note is not visible at team", async () => {
-    const f = await rowsWithPlanPrivate();
-    const check = await f.t.query(internal.functions.nodes.teamShareable, { workspaceId: f.ws, path: "1-projects/plan.md" });
-    expect(check?.visible).toBe(false);
-  });
-
   test("the served mirror is the rows' judgement, and says so in its etag", async () => {
     const f = await rowsWithPlanPrivate();
     const served = await f.t.query(internal.functions.nodes.served, { workspaceId: f.ws });

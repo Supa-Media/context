@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser, copyTree, readIntoTree } from "./fixtures.helpers";
-import { bodyKeyOf, fixture, publish } from "./website.helpers";
+import { writeNote, bodyKeyOf, fixture, publish } from "./website.helpers";
 import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
@@ -21,10 +21,10 @@ const HOME_PAGE = "---\ntitle: Home\n---\n\nSee [Shared project](../1-projects/s
 const SHARED_NOTE = "---\ntitle: Shared project\n---\n\nShared\n";
 const ENCRYPTED_NOTE = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\nAAAA\n```\n";
 
-async function shareSetup(sharedText = SHARED_NOTE) {
+async function shareSetup() {
   const f = await fixture();
   f.backend.seed("website/index.md", HOME_PAGE);
-  f.backend.seed("1-projects/shared.md", sharedText);
+  f.backend.seed("1-projects/shared.md", SHARED_NOTE);
   await copyTree(f.t, f.workspaceId);
   await setTier(f.t, {
     workspaceId: f.workspaceId,
@@ -58,7 +58,9 @@ describe("website share links are checked against the tree", () => {
   }, 60_000);
 
   test("a link to an encrypted shared note is dropped, as the bucket read dropped it", async () => {
-    const { f, token } = await shareSetup(ENCRYPTED_NOTE);
+    const { f, token } = await shareSetup();
+    // Encrypted after its link was made: one over an encrypted note is refused.
+    await writeNote(f, "1-projects/shared.md", ENCRYPTED_NOTE);
 
     const resolved = await f.t.action(api.functions.websites.resolvePage, {
       handle: "atlas",
