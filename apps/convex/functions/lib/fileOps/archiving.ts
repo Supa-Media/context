@@ -255,6 +255,16 @@ async function planWholeArchive(
       if (reservedVisibleFolds.has(foldPath(candidate))) continue;
       const exact = await destKind(candidate);
       if (exact !== null && (visibleAt(candidate) || (exact === "folder" && (await hasVisibleInside(candidate))))) continue;
+      // A case-folded folder holding visible content occupies this name visibly: number past it instead of
+      // refusing on a hidden folder's folded twin.
+      let visibleTwin = false;
+      for (const twin of await caseTwinEntries(candidate)) {
+        if (await twinVisible(twin)) {
+          visibleTwin = true;
+          break;
+        }
+      }
+      if (visibleTwin) continue;
       return candidate;
     }
     return null;
@@ -494,10 +504,27 @@ export async function archivePath(
   // wrong thing. Naming the folder discloses nothing they do not already hold:
   // whether it is shared is visible in their own root listing.
   if (!mayLandIn(visibilityOf(destination, state.rules), options.clearance)) {
-    throw new FileOpError(
-      "ARCHIVE_UNAVAILABLE",
-      `Archiving needs access to ${archive}, which has not been shared with you. Ask the owner to share it, or move this somewhere you can both see.`,
-    );
+    // A hidden folder already at the exact archive destination that holds visible content is split by the
+    // whole-folder merge (its visible content stays, hidden rows move aside), so it is not an unavailable archive.
+    let splitDestination = false;
+    if (options.wholeFolder === true && (await kindAt(store, destination)) === "folder") {
+      const visibleAt = (at: string) => canSee(at, options.clearance.scope, state.rules, state.overrides, options.clearance.names);
+      const holdsVisible = async (folder: string): Promise<boolean> => {
+        for (const { name, kind } of await childEntries(store, folder)) {
+          const child = `${folder}/${name}`;
+          if (visibleAt(child)) return true;
+          if (kind === "folder" && (await holdsVisible(child))) return true;
+        }
+        return false;
+      };
+      splitDestination = await holdsVisible(destination);
+    }
+    if (!splitDestination) {
+      throw new FileOpError(
+        "ARCHIVE_UNAVAILABLE",
+        `Archiving needs access to ${archive}, which has not been shared with you. Ask the owner to share it, or move this somewhere you can both see.`,
+      );
+    }
   }
 
   const results: MoveResult[] = [];

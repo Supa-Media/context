@@ -978,6 +978,7 @@ test/usageBatch.test.mjs
 test/searchBatch.test.mjs
 test/mirrorRecovery.test.mjs
 test/moveWholeFolder.test.mjs
+test/moveWholeFolderNumbering.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/objectAsks.test.mjs
