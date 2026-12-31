@@ -16,6 +16,7 @@ import { isPagePath } from "@context/shared/src/pages/index.cjs";
 import { entryAt } from "../files/tree";
 import { atName } from "../format";
 import { selectedContext } from "../types";
+import { canHostLocally } from "../storage/useLocalHosting";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
 import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
@@ -449,6 +450,8 @@ export function BrowsePane({
       layingOut={layingOut}
       noStorage={noStorage ? {
         local: current?.hosting === "local",
+        host: data.macHost,
+        macApp: canHostLocally(),
         owner: current?.role === "owner" && data.members?.actions?.iAmOwner !== false,
         onConnect: onOpenSettings ? () => onOpenSettings("storage") : undefined,
       } : null}

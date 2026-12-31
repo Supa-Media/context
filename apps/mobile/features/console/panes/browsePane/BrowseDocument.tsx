@@ -18,7 +18,7 @@ import { canEditActivity, capabilitiesForRole } from "../../capabilities";
 import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
-import { Empty, NoStorage } from "./Empty";
+import { Empty, NoStorage, type NoStorageFacts } from "./Empty";
 import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
@@ -137,7 +137,7 @@ export function BrowseDocument({
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** This workspace has nowhere to keep notes, and what connects somewhere. */
-  noStorage: { owner: boolean; local?: boolean; onConnect?: () => void } | null;
+  noStorage: NoStorageFacts | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**

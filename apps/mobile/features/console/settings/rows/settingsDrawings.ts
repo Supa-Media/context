@@ -17,6 +17,8 @@ const OWN = {
   // Four boxes: the apps.
   grid: [rect(18, 18, 25, 25), rect(57, 18, 25, 25), rect(18, 57, 25, 25), rect(57, 57, 25, 25)],
   folder: [[[14, 78], [14, 24], [40, 24], [50, 35], [86, 35], [86, 78], [12, 78]]],
+  // Context Cloud, beside a workspace's other home, the laptop.
+  cloud: [[...arc(31, 58, 17, 17, 95, 250, 6), ...arc(50, 41, 20, 20, 195, 335, 7), ...arc(71, 58, 15, 17, 285, 440, 6), [30, 75]]],
   // A doorway and the way through it.
   out: [[[56, 20], [82, 20], [82, 80], [56, 80]], [[62, 50], [16, 50]], [[33, 32], [15, 50], [33, 68]]],
   bug: [

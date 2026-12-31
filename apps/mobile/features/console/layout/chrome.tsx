@@ -62,7 +62,7 @@ export function StorageChip({
 
   const pill = (
     <Pill tone="warn">
-      {current?.hosting === "local" ? "Local Server" : "Choose hosting"}
+      {current?.hosting === "local" ? "On your Mac" : "Choose hosting"}
     </Pill>
   );
 
@@ -134,6 +134,8 @@ function workspaceWords(context: ReturnType<typeof selectedContext>): string | n
   return context.slug ? atName(context.slug) : context.displayName;
 }
 
+const placed = (name: string | null, onThisMac: boolean): string | null => (name === null || !onThisMac ? name : `${name}, on this Mac`);
+
 export function Status({
   data,
   aboutNote = true,
@@ -150,13 +152,15 @@ export function Status({
   onOpenSync?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const onThisMac = data.files.onThisMac === true;
   const segments = statusSegments({
     editor: aboutNote ? data.files.editor : emptyEditor,
     conflictCheck: data.files.editor.conflictCheck,
     // The workspace's name, on the right of the bar (the mock). The provider
     // and bucket are no longer drawn here: the bucket's name is in the
     // segment's tooltip and in Settings → Storage.
-    storageLabel: data.visitor?.oneNote === true ? null : workspaceWords(selectedContext(data)),
+    // One on this Mac says so beside it, and its saves say where they went (SUPA-544).
+    storageLabel: data.visitor?.oneNote === true ? null : placed(workspaceWords(selectedContext(data)), onThisMac),
     // How much of this context is in the hosted index, on every console route
     // rather than only in settings — which is the whole of what made a stuck
     // backfill and a working one look the same. `null` for a member, for a
@@ -187,7 +191,7 @@ export function Status({
     state would be the bar saying the same thing twice. The homepage's visitor
     keeps the mark, whose words say the device, not the bucket.
   */
-  const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null }) : null;
+  const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null, onThisMac }) : null;
   const withSave = save === null ? segments : [save, ...segments];
   const withMirror = withMirrorSegment(withSave, data.files.sync, Date.now()).map((segment) =>
     onOpenSync !== undefined && (segment.id === "queue" || segment.id === "older" || segment.id === "connection")

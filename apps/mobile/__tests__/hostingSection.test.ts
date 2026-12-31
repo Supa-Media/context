@@ -1,0 +1,161 @@
+/** @jest-environment jsdom */
+import { afterEach, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { HostingView, type HostingAnswers } from "../features/console/storage/hosting/HostingSection";
+import type { HostingMovePlan, HostingMoveState } from "../features/console/storage/hostingMove";
+import type { MacHost } from "../features/console/storage/macHost";
+import type { HostingConnection } from "../features/console/storage/useHostingConnection";
+import type { ConsoleData } from "../features/console/types";
+
+jest.mock("../features/console/storage/useLocalHosting", () => ({ canHostLocally: () => true, useLocalHosting: () => async () => {} }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const container = document.createElement("div");
+let root: ReturnType<typeof createRoot> | null = null;
+const calls = { plan: jest.fn(), start: jest.fn(), cancel: jest.fn(), retry: jest.fn(), close: jest.fn(), connect: jest.fn() };
+
+interface Shown {
+  local?: boolean;
+  here?: boolean;
+  owner?: boolean;
+  kind?: "shared" | "personal";
+  mac?: boolean;
+  old?: boolean;
+  state?: HostingMoveState;
+  connection?: HostingConnection["state"] | null;
+  host?: MacHost;
+  onClose?: () => void;
+}
+function show({ local = false, here = false, owner = true, kind = "shared", mac = true, old = false, state = { kind: "idle" }, connection = null, host, onClose }: Shown = {}) {
+  const { connect, plan, ...rest } = calls;
+  const answers: HostingAnswers = {
+    mac,
+    move: { state, ...rest, ...(old || !mac ? {} : { plan }) },
+    connection: connection === null ? null : { state: connection, label: "", connect },
+  };
+  const data = {
+    selectedContextId: "ws",
+    contexts: [{ id: "ws", slug: "field-notes", displayName: "Field notes", kind, role: owner ? "owner" : "member", status: "ok", ...(local ? { hosting: "local" } : {}) }],
+    members: { members: [{ isMe: true, email: "dana@example.com" }] },
+    files: { onThisMac: here },
+    macHost: host,
+  } as unknown as ConsoleData;
+  if (root === null) {
+    document.body.appendChild(container);
+    root = createRoot(container);
+  }
+  act(() => root!.render(createElement(HostingView, { data, owner, onClose, ...answers }, "storage rows")));
+  return container.textContent ?? "";
+}
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  container.remove();
+  jest.clearAllMocks();
+});
+const press = (id: string) => act(() => container.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
+const pressWords = (words: string) => act(() => [...container.querySelectorAll<HTMLElement>("button,a,[role=button],[role=link]")].find((each) => each.textContent === words)!.click());
+
+const plan: HostingMovePlan = { from: "cloud", to: "mac", notes: 214, files: 31, bytes: 0, people: 2 };
+
+test("a workspace in the cloud says so, keeps its storage rows and offers this Mac", () => {
+  const words = show();
+  expect(words).toContain("@field-notes lives here");
+  expect(words).toContain("Context Cloud");
+  expect(words).toContain("storage rows");
+  press("hosting-move-here");
+  expect(calls.plan).toHaveBeenCalledWith("mac");
+});
+
+test("what can't be moved from here says what to do, with no button", () => {
+  expect(show({ mac: false })).toContain("Open Context on your Mac, then come back to this page there.");
+  expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
+  expect(show({ old: true })).toContain("Update Context for Mac to move it here.");
+  expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
+  expect(show({ owner: false })).not.toContain("Move it to a computer");
+  expect(show({ kind: "personal" })).not.toContain("Move it to a computer");
+});
+
+test("a Mac that isn't connected asks for that first, then carries on by itself, once", () => {
+  show({ connection: "connect" });
+  press("hosting-move-here");
+  expect(calls.plan).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("dana@example.com, the owner of @field-notes");
+  press("hosting-connect");
+  expect(calls.connect).toHaveBeenCalledTimes(1);
+  show({ connection: "connecting" });
+  expect(calls.plan).not.toHaveBeenCalled();
+  show({ connection: null });
+  expect(calls.plan).toHaveBeenCalledTimes(1);
+  expect(calls.plan).toHaveBeenCalledWith("mac");
+  show({ connection: null });
+  expect(calls.plan).toHaveBeenCalledTimes(1);
+});
+
+test("the wrong account says which one is needed and that nothing changed; Not now moves nothing", () => {
+  show({ connection: "reconnect" });
+  press("hosting-move-here");
+  expect(container.textContent).toContain("Couldn’t connect with that account");
+  expect(container.textContent).toContain("Nothing has changed.");
+  expect(container.textContent).toContain("dana@example.com");
+  pressWords("Not now");
+  show({ connection: null });
+  expect(calls.plan).not.toHaveBeenCalled();
+});
+
+test("connecting so other devices can reach it does not start a move", () => {
+  expect(show({ local: true, here: true, connection: "connect" })).toContain("Can’t reach it until this Mac is connected");
+  press("hosting-connect-open");
+  show({ local: true, here: true, connection: null });
+  expect(calls.plan).not.toHaveBeenCalled();
+});
+
+test("on this Mac the way out is Context Cloud, and reach is drawn only when something answers it", () => {
+  const words = show({ local: true, here: true });
+  expect(words).toContain("Opens and saves with no internet.");
+  expect(words).not.toContain("Who can reach it");
+  press("hosting-move-here");
+  expect(calls.plan).toHaveBeenCalledWith("cloud");
+});
+
+test("away from its Mac the page says which Mac and what to do there", () => {
+  expect(show({ local: true, mac: false })).toContain("Open Context on that Mac to read and write its notes.");
+  expect(container.querySelector('[data-testid="hosting-move-here"]')).toBeNull();
+  expect(show({ local: true, mac: false, owner: false })).toContain("Only its owner can move it, from that Mac.");
+  expect(show({ local: true, mac: false, host: { state: "asleep", name: "Dana’s MacBook Pro" } })).toContain("Wake it to open them.");
+});
+
+test("the review starts, or leaves, or says why it can't start", () => {
+  expect(show({ state: { kind: "review", plan } })).toContain("214 notes and 31 files");
+  expect(container.textContent).toContain("2 other people, AI apps and Tex");
+  press("hosting-move-start");
+  expect(calls.start).toHaveBeenCalledTimes(1);
+  pressWords("Not now");
+  expect(calls.close).toHaveBeenCalledTimes(1);
+  expect(show({ state: { kind: "review", plan: { ...plan, blocked: "This Mac is full." } } })).toContain("This Mac is full.");
+  expect(container.querySelector('[data-testid="hosting-move-start"]')).toBeNull();
+});
+
+test("a move says where the notes are, and can't be cancelled while it switches", () => {
+  const onClose = jest.fn();
+  expect(show({ onClose, state: { kind: "moving", to: "mac", step: "checking", done: 146, total: 214 } })).toContain("146 of 214 match");
+  expect(container.textContent).toContain("@field-notes stays in the cloud until every note is checked.");
+  expect(container.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("84");
+  pressWords("Cancel move");
+  expect(calls.cancel).toHaveBeenCalledTimes(1);
+  press("hosting-keep-writing");
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(show({ state: { kind: "moving", to: "mac", step: "switching", done: 214, total: 214 } })).not.toContain("Cancel move");
+});
+
+test("a stopped move says it changed nothing, names what didn't copy, and tries again", () => {
+  const items = ["a", "b", "c", "d", "e", "f", "g"].map((each) => `Note ${each}`);
+  const words = show({ state: { kind: "failed", to: "cloud", message: "7 notes didn’t copy.", items } });
+  expect(words).toContain("@field-notes is still on this Mac and works as before.");
+  expect(words).toContain("Note e");
+  expect(words).not.toContain("Note f");
+  expect(words).toContain("and 2 more");
+  press("hosting-move-retry");
+  expect(calls.retry).toHaveBeenCalledTimes(1);
+});

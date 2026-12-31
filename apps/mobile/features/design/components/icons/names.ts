@@ -351,6 +351,8 @@ export const ICON_NAMES = [
   "phone",
   /** Your devices — a laptop, because that is the only machine that captures. */
   "laptop",
+  /** A Mac that is asleep, on the page that says so. */
+  "moon",
   /**
    * Appearance, as a sun.
    *
