@@ -1,0 +1,324 @@
+import { meetingElapsedMs, meetings, type MeetingsController, type MeetingsSnapshot } from "./controller";
+import { RECORDING_ELSEWHERE } from "./controller/types";
+import { joinStartInput } from "./join";
+import { meetingLanding, unacknowledgedStranded } from "./landing";
+import { savedLoose } from "./page/savedLoose";
+import type {
+  DeviceView, Done, LiveNotices, MeetingPhase, MeetingsActions, MeetingsApp, MeetingsState, MeetingView, OpenNote, Refusal, StartMeeting,
+  Started, TranscriptLine, TranscriptSegment,
+} from "./protocol";
+import type { MeetingRecord } from "./record";
+import { continuationFromNote, continuationFromRecord, destinationForNote, mayResume, meetingIdOf, recordedSoFarMs } from "./resume";
+import { isLive, UNTITLED_MEETING } from "./session";
+
+/**
+ * The contract Meetings' screens are written against (`packages/meetings/src/contract.d.ts`), over today's controller.
+ *
+ * It decides nothing: each word here is one the old screens worked out for themselves from the same records, said once.
+ * When saving moves into the app's package this file goes and the contract stays.
+ */
+export function meetingsAppOver(controller: MeetingsController): MeetingsApp {
+  return { state: stateOver(controller), actions: actionsOver(controller) };
+}
+
+export function phaseOf(record: MeetingRecord, snapshot: MeetingsSnapshot): MeetingPhase {
+  const { id, state } = record.session;
+  if (record.discarding) return "discarding";
+  if (state === "idle") return "starting";
+  if (state === "complete") return "saved";
+  if (state === "empty" || state === "failed") return state;
+  if (snapshot.ending === id) return "ending";
+  if (state !== "finalizing") return state;
+  if (record.rejection !== undefined) return meetingLanding(record)?.kind === "nothing-captured" ? "empty" : "failed";
+  return snapshot.transcribing === id || record.localQueue !== undefined || (snapshot.audio[id]?.waiting ?? 0) > 0 ? "transcribing" : "saving";
+}
+
+function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: ReadonlySet<string>): MeetingView {
+  const { session } = record;
+  const running = isLive(session.state) && record.rejection === undefined;
+  const landing = record.discarding || running ? null : meetingLanding(record);
+  const counts = snapshot.audio[session.id];
+  return {
+    id: session.id,
+    meetingId: meetingIdOf(record),
+    title: session.title,
+    untitled: session.title === UNTITLED_MEETING,
+    phase: phaseOf(record, snapshot),
+    typedOnly: record.typedOnly === true,
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    recordedMs: recordedSoFarMs(record),
+    offsetMs: record.continues?.offsetMs ?? 0,
+    continued: record.continues !== undefined,
+    people: session.attendees.map(({ name, email, self }) => ({ name, email: email ?? null, self: self === true })),
+    source: session.source.kind,
+    callUrl: session.source.url ?? null,
+    transcribedOn: session.transcription === null ? null : session.transcription === "on-device" ? "device" : "cloud",
+    destination: record.destination === null ? null : { workspace: record.destination.contextSlug, folder: record.destination.folder },
+    notePath: session.notePath,
+    summary: session.enhanced,
+    outcome: landing === null ? null : { kind: landing.kind, title: landing.title, detail: landing.detail, retry: landing.retry !== null },
+    looseEnds: session.state === "complete" ? savedLoose(record) : [],
+    needsNotice: noticed.has(session.id),
+    tried: record.attempts > 0,
+    interrupted: record.interrupted === true,
+    sound: { waiting: counts?.waiting ?? 0, kept: counts?.kept ?? 0 },
+  };
+}
+
+/** Whether two views say the same. They are plain values all the way down. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && same(a[key as never], b[key as never]));
+}
+
+/** The last answer, handed back for as long as a new one would say the same. */
+function steady<T>(): (next: T) => T {
+  let last: { value: T } | null = null;
+  return (next) => (last !== null && same(last.value, next) ? last.value : (last = { value: next }).value);
+}
+
+const NO_LINES: readonly TranscriptLine[] = [];
+const DISCARDED = (record: MeetingRecord) => record.discarding === true;
+
+function stateOver(controller: MeetingsController): MeetingsState {
+  let read: MeetingsSnapshot | null = null;
+  let views = new Map<string, MeetingView>();
+  const list = steady<readonly MeetingView[]>();
+  const unsaved = steady<readonly MeetingView[]>();
+  const device = steady<DeviceView>();
+  const notices = steady<LiveNotices>();
+  const lines = new WeakMap<readonly TranscriptSegment[], readonly TranscriptLine[]>();
+  let note: { path: string; markdown: string; found: ReturnType<typeof continuationFromNote> } | null = null;
+
+  /** Work the views out once for each snapshot, keeping every one that still says the same. */
+  const current = (): MeetingsSnapshot => {
+    const snapshot = controller.getSnapshot();
+    if (snapshot === read) return snapshot;
+    const noticed = new Set(unacknowledgedStranded(snapshot.records.filter((each) => !DISCARDED(each))).map((each) => each.session.id));
+    const next = new Map<string, MeetingView>();
+    for (const record of snapshot.records) {
+      const before = views.get(record.session.id);
+      const view = viewOf(record, snapshot, noticed);
+      next.set(view.id, before !== undefined && same(before, view) ? before : view);
+    }
+    views = next;
+    read = snapshot;
+    return snapshot;
+  };
+  const recordOf = (id: string) => controller.getSnapshot().records.find((each) => each.session.id === id);
+  const meeting = (id: string) => {
+    current();
+    return views.get(id) ?? null;
+  };
+
+  return {
+    subscribe: controller.subscribe,
+    device: () => {
+      const { status, offline, durabilityReason, unreadable, foreignIds, capture } = controller.getSnapshot();
+      return device({
+        status: status === "ready" ? "ready" : "loading",
+        offline,
+        notDurable: durabilityReason,
+        unreadable,
+        recordingElsewhere: (foreignIds?.length ?? 0) > 0,
+        capture: {
+          audio: capture.audio,
+          systemAudio: capture.systemAudio,
+          systemAudioNeedsPicker: capture.systemAudioNeedsPicker,
+          transcribesAt: capture.transcribesAt,
+          unavailableReason: capture.unavailableReason,
+        },
+      });
+    },
+    notices: () => {
+      const { live, typedOnly, captureError, backgroundCaptureWarning, callAudioWarning, callAudioNote } = controller.getSnapshot();
+      const on = live !== null;
+      return notices({
+        notesOnly: on && typedOnly === true,
+        // Kept past the end: it is also how a discard that could not finish says so.
+        captureError,
+        background: on ? backgroundCaptureWarning : null,
+        callAudio: on ? callAudioWarning : null,
+        callAudioNote: on && callAudioNote !== null ? { kind: callAudioNote.kind, message: callAudioNote.message } : null,
+      });
+    },
+    live: () => {
+      const { live } = current();
+      return live === null ? null : meeting(live.session.id);
+    },
+    meetings: () => list(current().records.map((each) => views.get(each.session.id)!)),
+    meeting,
+    unsaved: () => unsaved(current().records.map((each) => views.get(each.session.id)!).filter((each) => each.needsNotice)),
+    transcript: (id) => {
+      const said = recordOf(id)?.session.transcript;
+      if (said === undefined || said.length === 0) return NO_LINES;
+      const known = lines.get(said);
+      if (known !== undefined) return known;
+      const made = said.map(({ id: line, startMs, endMs, speaker, text }) => ({ id: line, startMs, endMs, speaker, text }));
+      lines.set(said, made);
+      return made;
+    },
+    notes: (id) => recordOf(id)?.session.notes ?? "",
+    elapsedMs: (id, now) => {
+      const record = recordOf(id);
+      return record === undefined ? 0 : meetingElapsedMs(record, now);
+    },
+    canResume: (what) => {
+      if ("id" in what) return resumeInput(controller, what) !== null;
+      // Asked on every change while a note is open, and reading a long note each time is not free.
+      if (note === null || note.path !== what.note.path || note.markdown !== what.note.markdown) {
+        note = { ...what.note, found: continuationFromNote(what.note.path, what.note.markdown) };
+      }
+      return note.found !== null && resumable(controller.getSnapshot(), note.found.continues.meetingId);
+    },
+  };
+}
+
+const resumable = ({ records, live, canContinue }: MeetingsSnapshot, meetingId: string) => mayResume({ records, live, canContinue, meetingId });
+
+function resumeInput(controller: MeetingsController, what: { readonly id: string } | { readonly note: OpenNote }) {
+  const snapshot = controller.getSnapshot();
+  if ("note" in what) {
+    const found = continuationFromNote(what.note.path, what.note.markdown);
+    if (found === null || !resumable(snapshot, found.continues.meetingId)) return null;
+    return { ...found, destination: destinationForNote(what.note.workspace, what.note.path) };
+  }
+  const record = snapshot.records.find((each) => each.session.id === what.id);
+  if (record === undefined || DISCARDED(record) || !resumable(snapshot, meetingIdOf(record))) return null;
+  const continues = continuationFromRecord(snapshot.records, record);
+  return continues === null ? null : { continues, title: record.session.title, destination: record.destination };
+}
+
+const OK = { ok: true } as const;
+const no = (why: Refusal, id?: string) => ({ ok: false, why, ...(id === undefined ? {} : { id }) }) as const;
+
+function actionsOver(controller: MeetingsController): MeetingsActions {
+  let starting: Promise<Started> | null = null;
+
+  /** One press, one meeting: a second press while the first is being answered gets the first one's answer. */
+  const open = (begin: () => Promise<string | null>): Promise<Started> => {
+    const { live, status } = controller.getSnapshot();
+    if (live !== null) return Promise.resolve(no("already-recording", live.session.id));
+    if (status !== "ready") return Promise.resolve(no("not-ready"));
+    if (starting !== null) return starting;
+    const generation = controller.held;
+    const press = (async (): Promise<Started> => {
+      try {
+        const id = await begin();
+        return id === null ? no("not-now") : { ok: true, id };
+      } catch (error) {
+        if (controller.held !== generation) return no("not-ready");
+        const now = controller.getSnapshot().live;
+        if (now !== null) return no("already-recording", now.session.id);
+        return no(error instanceof Error && error.message === RECORDING_ELSEWHERE ? "recording-elsewhere" : "failed");
+      }
+    })();
+    starting = press;
+    void press.then(() => {
+      if (starting === press) starting = null;
+    });
+    return press;
+  };
+
+  /** Do something to the running recorder, and say whether it took. */
+  const move = async (to: "paused" | "recording", act: () => Promise<void>): Promise<Done> => {
+    const { live, ending } = controller.getSnapshot();
+    if (live === null) return no("no-meeting");
+    const { id, state } = live.session;
+    if (ending === id || state === to) return no("not-now");
+    try {
+      await act();
+    } catch {
+      return no("failed");
+    }
+    return find(id)?.session.state === to ? OK : no("failed");
+  };
+  const find = (id: string) => controller.getSnapshot().records.find((each) => each.session.id === id);
+
+  return {
+    start: (input: StartMeeting = {}) =>
+      open(() => {
+        const { title = UNTITLED_MEETING, people = [], event, destination, typedOnly, callAudio } = input;
+        const guests = people.map(({ name, email }) => ({ name, ...(email === undefined ? {} : { email }) }));
+        return controller.start({
+          title,
+          attendees: guests,
+          ...(event === undefined
+            ? {}
+            : joinStartInput({
+                id: event.id, title, attendees: guests, startsAt: "", endsAt: "",
+                ...(event.callUrl === undefined ? {} : { conferenceUrl: event.callUrl }),
+              })),
+          ...(destination === undefined
+            ? {}
+            : { destination: { kind: "currentPage", contextSlug: destination.workspace.replace(/^@/, ""), folder: destination.folder, label: destination.label } }),
+          ...(typedOnly ? { typedOnly: true } : {}),
+          ...(callAudio === undefined ? {} : { systemAudio: callAudio }),
+        });
+      }),
+    resumeMeeting: (what) =>
+      open(() => {
+        const input = resumeInput(controller, what);
+        return input === null ? Promise.resolve(null) : controller.continueMeeting(input);
+      }),
+    pause: () => move("paused", () => controller.pause()),
+    resume: () => move("recording", () => controller.resume()),
+    end: async () => {
+      const { live, ending } = controller.getSnapshot();
+      if (live === null) return no("no-meeting");
+      if (ending === live.session.id) return no("not-now");
+      try {
+        await controller.end();
+      } catch {
+        return no("failed");
+      }
+      return controller.getSnapshot().live?.session.id === live.session.id ? no("failed") : OK;
+    },
+    setNotes: (id, markdown) => {
+      const record = find(id);
+      if (record === undefined || DISCARDED(record)) return false;
+      controller.setNotes(id, markdown);
+      return true;
+    },
+    setTitle: (id, title) => {
+      const record = find(id);
+      if (record === undefined || DISCARDED(record) || !isLive(record.session.state) || record.continues !== undefined) return false;
+      controller.setTitle(id, title);
+      return true;
+    },
+    discard: async (id) => {
+      if (find(id) === undefined) return no("no-meeting");
+      const generation = controller.held;
+      try {
+        await controller.discard(id);
+      } catch {
+        return no("failed");
+      }
+      if (controller.held !== generation) return no("not-ready");
+      return find(id) === undefined ? OK : no("failed");
+    },
+    retry: async (id) => {
+      const record = find(id);
+      if (record === undefined) return no("no-meeting");
+      const way = DISCARDED(record) ? null : (meetingLanding(record)?.retry ?? null);
+      if (way === null) return no("not-now");
+      try {
+        await (way === "finalize" ? controller.retryFinalize(id) : controller.retry(id));
+        return OK;
+      } catch {
+        return no("failed");
+      }
+    },
+    dismissNotice: (id) => controller.dismissNotice(id),
+    shareCallAudio: async () => {
+      if (controller.getSnapshot().live === null) return no("no-meeting");
+      return (await controller.shareCallAudio()) ? OK : no("failed");
+    },
+  };
+}
+
+/** The app's one Meetings, over its one controller. */
+export const meetingsApp = meetingsAppOver(meetings);
