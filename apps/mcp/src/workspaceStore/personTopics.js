@@ -8,8 +8,7 @@
  * Convex. Every read and write checks the reader is the person this object is pinned to (`admit`), so the gateway
  * picking the wrong object could never show one person another's rows.
  *
- * Only the person's own rows are here. An owner's view of every member's connections in a shared workspace stays on
- * Convex: narrowing it to their own would change who sees what, which is the owner's decision, not this file's.
+ * Connections are private to the person who added them, including in workspaces with other owners.
  *
  * The Shared read marker is local to this person and uses only the object clock.
  * Taking a connection back (`revoke_connection`): this object is the authority for a connection

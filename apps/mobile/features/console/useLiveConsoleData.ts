@@ -306,9 +306,11 @@ export function useLiveConsoleData(
     }),
   );
 
+  // An older server can include other people's connections for an owner.
+  // Filter before building the map, totals, setup prompts or revoke actions.
   const activeGrants: GrantSummary[] = memberOf(workspaces).flatMap((workspace) =>
     (lists.get(workspace.workspaceId) ?? usable<GrantSummary[]>(results[`grants:${workspace.workspaceId}`]) ?? []).filter(
-      (grant) => grant.status === "active",
+      (grant) => grant.status === "active" && grant.isMine === true,
     ),
   );
 

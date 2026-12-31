@@ -6,7 +6,7 @@
  * the call. Nothing else moves: which rows, their order, `paths`, `pathsWithheld`, `details`, the chat homes skip (a
  * skipped row's actor is never read), and a deleted actor's `actorEmail: undefined`.
  *
- * `previousRows` below is the loop as it stood before, verbatim but for `ctx.db` becoming `db` and the two flags it
+ * `previousRows` below is the uncached loop with the same personal client gate, `ctx.db` becoming `db` and the two flags it
  * computed from `membership.role` moving inside it. Every value here is fake. This repository is public.
  *
  * ## Sabotage record
@@ -46,7 +46,7 @@ async function previousRows(db: QueryCtx["db"], events: Doc<"auditEvents">[], us
       eventId: event._id,
       actorUserId: event.actorUserId,
       actorEmail: actor?.email,
-      actorClientId: event.actorClientId,
+      actorClientId: event.actorUserId === userId ? event.actorClientId : undefined,
       action: event.action,
       paths: pathsWithheld ? [] : event.paths,
       pathsWithheld,

@@ -100,8 +100,8 @@ transaction (`functions/accessTakeAway.ts`). An object that does not answer is
 retried with backoff and the deletion stays queued: Convex never says someone
 is gone before their objects do.
 
-Removing one connection in the app goes through the same queue, whoever presses
-it: the person, or an owner of the workspace it was made at
+Only the person who connected an app may remove that connection. The same
+queue still finishes earlier removals accepted from workspace owners
 (`functions/lib/accessHandOff/connection.ts`). `revokeGrant` answers
 `pending`, never `revoked`, until both have taken it; the connection stays in
 the lists with where its removal stands, and pressing again tries the one queued

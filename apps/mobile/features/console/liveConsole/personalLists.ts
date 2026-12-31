@@ -6,7 +6,7 @@ export function personalId(workspaces?: WorkspaceSummary[]) {
   return own.length === 1 ? own[0]!.workspaceId : null;
 }
 
-// Undefined entries retain owner-wide management and retry controls. Empty
+// Undefined entries retain the retry-capable personal listing. Empty
 // arrays are conclusive only for a complete, current personal snapshot.
 export function personalLists(
   live: WorkspaceSummary[] | undefined,
@@ -23,7 +23,7 @@ export function personalLists(
   for (const w of memberOf(live)) {
     if (answer.missing.has(w.workspaceId)) continue;
     const proof = checked.get(w.workspaceId);
-    if (proof?.role !== w.role || (w.role === "owner" && proof?.otherGrantHolders !== false)) continue;
+    if (proof?.role !== w.role) continue;
     lists.set(w.workspaceId, grants.filter(g => g.workspaceId === w.workspaceId));
   }
   return lists;
