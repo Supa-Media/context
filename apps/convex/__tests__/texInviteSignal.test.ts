@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { INVITE_CONFIRM_FLAG } from "../functions/lib/invitations/texAsk";
 import { turnOnFlagFor } from "./featureFlags.helpers";
@@ -125,26 +125,3 @@ describe("an invitation to someone who texts Tex", () => {
   });
 });
 
-describe("the invite baseline (counts only)", () => {
-  test("counts pending invitations, those to people who text Tex, and those older than a day", async () => {
-    const t = setupTest();
-    const { bo, team } = await world(t);
-    const cy = await createUser(t, "cy-inv@example.invalid");
-    await createWorkspace(t, cy, "cy-inv", { kind: "personal" });
-    await invite(t, bo, team, "@ada-inv");
-    await invite(t, bo, team, "@cy-inv");
-    await invite(t, bo, team, "@nobody-here-inv");
-    const fresh = await t.query(internal.functions.invitations.texInviteBaseline, {});
-    expect(fresh).toEqual({ pending: 3, toTexters: 1, toTextersOlderThanDay: 0, capped: false });
-
-    // Make every invitation two days old: only Ada's counts as an unanswered texter's.
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("workspaceInvitations").collect()) {
-        await ctx.db.patch(row._id, { createdAt: row.createdAt - 2 * 24 * 60 * 60 * 1000 });
-      }
-    });
-    const old = await t.query(internal.functions.invitations.texInviteBaseline, {});
-    expect(old).toEqual({ pending: 3, toTexters: 1, toTextersOlderThanDay: 1, capped: false });
-    expect(Object.keys(old).sort()).toEqual(["capped", "pending", "toTexters", "toTextersOlderThanDay"]);
-  });
-});

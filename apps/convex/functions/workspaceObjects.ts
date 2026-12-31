@@ -250,17 +250,6 @@ export const setHome = internalAction({
   handler: async (ctx, { workspaceId, home, force }) => await setHomeFor(ctx, workspaceId, home, force === true),
 });
 
-/** The switch by handle, for the "Workspace objects home" workflow. */
-export const setHomeBySlug = internalAction({
-  args: { slug: v.string(), home: homeValidator, force: v.optional(v.boolean()) },
-  returns: v.object({ ok: v.boolean(), reason: v.optional(v.string()) }),
-  handler: async (ctx, { slug, home, force }): Promise<{ ok: boolean; reason?: string }> => {
-    const workspaceId: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.workspaceObjectsRows.workspaceBySlug, { slug });
-    if (workspaceId === null) return { ok: false, reason: "NO_WORKSPACE" };
-    return await setHomeFor(ctx, workspaceId, home, force === true);
-  },
-});
-
 /** One page of the backfill. Counts only. `dryRun` writes nothing, the switch included. */
 export const backfill = internalAction({
   args: {

@@ -6,7 +6,7 @@ jest.mock("convex/react", () => ({ useAction: () => async () => null }));
 
 import { readBotFolders } from "../features/console/faces/useBotDirectory";
 import { createFolderReadQueue } from "../features/console/files/folderReadQueue";
-import { cachedFolder, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
+import { forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { folderListSource } from "../features/offline/folderListSource";
 import { announceBucketWrite } from "../features/console/files/bucketWrites";
 import type { ListNote } from "../features/console/files/listBlock/model";

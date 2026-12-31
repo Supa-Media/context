@@ -57,6 +57,8 @@ import * as ConflictResolverEntry from "../features/console/files/ConflictResolv
 import * as ConflictResolverModule from "../features/console/files/ConflictResolver";
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
+import * as VaultListEntry from "../features/console/vault/VaultListEntry";
+import * as VaultListModule from "../features/console/vault/VaultList";
 import * as MeetingViewsEntry from "../features/meetings/MeetingViewsEntry";
 import * as MeetingPageModule from "../features/meetings/page/MeetingPage";
 import * as MeetingsTableModule from "../features/meetings/table/MeetingsTable";
@@ -131,6 +133,10 @@ describe("code split entries with the flag off", () => {
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
     expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
+  });
+
+  it("hands the vault's page and tab the same key list as before", () => {
+    expect(VaultListEntry.VaultList).toBe(VaultListModule.VaultList);
   });
 
   it("hands a meeting the same page and tables as before", () => {

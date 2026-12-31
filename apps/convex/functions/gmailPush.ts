@@ -104,41 +104,6 @@ async function landedStatus(
   return { status, woken };
 }
 
-/**
- * One-off after a deploy: mark every flagged mailbox's Gmail pending now, so a
- * quiet mailbox gets its copy pass without waiting for the next push. The
- * same `markPushPending` a landed push calls, once per mailbox.
- */
-export const markFlaggedDueNow = internalMutation({
-  args: {},
-  returns: v.object({
-    /** Mailboxes this call wrote a mark on that brings their next pass forward. */
-    marked: v.number(),
-    /** Mailboxes this call wrote a mark on that are failing, so their backoff stands. */
-    backingOff: v.number(),
-    /** Mailboxes that already had a mark no pass had claimed: nothing written. */
-    already: v.number(),
-    /** Mailboxes this call could not mark: gone, disconnected, reconnect required. */
-    skipped: v.number(),
-  }),
-  handler: async (ctx) => {
-    const now = Date.now();
-    const counts = { marked: 0, backingOff: 0, already: 0, skipped: 0 };
-    for (const { connectionId } of await listPushMailboxes(ctx)) {
-      const id = ctx.db.normalizeId("googleConnections", connectionId);
-      const row = id === null ? null : await ctx.db.get(id);
-      if (row === null) {
-        counts.skipped += 1;
-        continue;
-      }
-      const outcome = await markPushPending(ctx, row, "gmail", now);
-      counts[outcome] += 1;
-    }
-    console.log(JSON.stringify({ event: "gmail_push_mark_flagged_due", ...counts }));
-    return counts;
-  },
-});
-
 /** Renew one Gmail watch: mint the mailbox's token here and ask Gmail, to a topic of the right shape. */
 export const renew = internalAction({
   args: { connectionId: v.string(), topic: v.string() },

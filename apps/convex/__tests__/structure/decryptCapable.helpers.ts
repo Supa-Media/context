@@ -119,11 +119,9 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // mutations and from themselves; the pages record counts, times and fixed labels, never a key.
       "functions.noteIdsCleanupRun.runCount",
       "functions.noteIdsCleanupRun.runDelete",
-      // Two cron-scheduled bucket passes that return no credential and record ids, counts and fixed labels only:
-      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures `trash.claimErasure` made) and
-      // filing editing history by note id (`collaborationFiling.ts`, from `fileDue` and itself).
+      // A cron-scheduled bucket pass that returns no credential and records ids, counts and fixed labels only:
+      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures `trash.claimErasure` made).
       "functions.trashEmptying.eraseWorkspace",
-      "functions.collaborationFiling.fileWorkspace",
       // Copies and compares each workspace's note texts, editing history, rows and rules with its workspace object
       // (`workspaceObjects.ts`; `docs/decisions/storage-and-credentials/workspace-objects.md`): run by hand from the
       // backfill, parity and home workflows, and `syncRows` from the cron. internalActions, reached only from those
@@ -132,7 +130,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       "functions.workspaceObjects.backfill",
       "functions.workspaceObjects.parity",
       "functions.workspaceObjects.setHome",
-      "functions.workspaceObjects.setHomeBySlug",
       // Moves each managed workspace onto its object on its own (`workspaceObjectsMove.ts`; owner, 2026-11-20) through
       // the same unforced switches, copies and checks as the workflows. internalActions, reached only from the scheduler
       // (a new managed bucket, the hourly cron, a run handing on) and the move workflow's deploy key; logs carry the
@@ -144,13 +141,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // from the staff-only `moveWorkspaceHome` mutation, which audits the request first. It runs the same unforced switch
       // and copy as the workflows and records counts and fixed reasons only, never a key, a path or a body.
       "functions.adminStorage.runMove",
-      // Settles each key an object-home workspace's object and bucket disagree about (`workspaceObjectsRepair.ts`), run
-      // by hand from the repair workflow. internalAction, reached only from that workflow's deploy key; it answers counts
-      // and key shapes only, never a key, a path or a body.
-      "functions.workspaceObjectsRepair.repair",
-      // The same rules over only the notes one workspace wrote after a time, read from the tree. Same workflow, same
-      // deploy key, counts only.
-      "functions.workspaceObjectsRepair.repairRecent",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the
       // credential. internalAction, and the only member of

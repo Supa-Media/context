@@ -111,7 +111,6 @@
  "__tests__/structure/httpRoutes.test.ts": 22611,
  "__tests__/structure/reachability.test.ts": 47013,
  "__tests__/structure/scheduling.test.ts": 29436,
- "__tests__/texGuestRetire.test.ts": 8998,
  "__tests__/texMachines.test.ts": 2070,
  "__tests__/texSetupRead.test.ts": 3328,
  "__tests__/textGroupBlockers.test.ts": 2923,

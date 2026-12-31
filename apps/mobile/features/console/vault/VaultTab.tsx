@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { VaultList } from "./VaultList";
+import { VaultList } from "./VaultListEntry";
 import { useVaultActions } from "./useVaultActions";
 
 /**
