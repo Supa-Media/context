@@ -29,7 +29,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
-import { offApps } from "../../mcp/src/apps/tellOff.js";
+import { appStates } from "../../mcp/src/apps/tellOff.js";
 import { getMembership, workspaceNotFound } from "./lib/workspaceAuth";
 
 const contextPluginValidator = v.object({
@@ -176,7 +176,7 @@ export const setPluginEnabled = action({
       enabled: args.enabled,
     });
     // Settings that could not be read back say nothing about what is off.
-    if (result.settingsError === null) await tellObject(ctx, args.workspaceId, offApps(result.plugins));
+    if (result.settingsError === null) await tellObject(ctx, args.workspaceId, appStates(result.plugins));
     return { plugins: result.plugins, settingsError: result.settingsError, canManage: true };
   },
 });
@@ -185,9 +185,9 @@ export const setPluginEnabled = action({
  * The workspace's object runs an app's timed work and cannot read the switch file, so it is told. A failure is logged
  * and never fails the switch: the gateway tells it again when it next reads the file (`apps/mcp/src/apps/tellOff.js`).
  */
-async function tellObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, off: string[]) {
+async function tellObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, states: { off: string[]; on: string[] }) {
   try {
-    await objectDoor(ctx, workspaceId, { caller: "plugins:off" })("ws.facts", { ask: "appsOff", off, scope: "private", groups: [], audience: "member" });
+    await objectDoor(ctx, workspaceId, { caller: "plugins:off" })("ws.facts", { ask: "appsOff", ...states, scope: "private", groups: [], audience: "member" });
   } catch (error) {
     console.warn(JSON.stringify({ event: "apps_off_not_told", workspaceId, reason: error instanceof Error ? error.name : "failed" }));
   }

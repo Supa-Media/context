@@ -1,4 +1,4 @@
-// Tell the workspace's object which apps are off, from settings just read for
+// Tell the workspace's object which apps are off and which are on, from settings just read for
 // something else (`workspaceStore/appsOff.js`). Behind the answer, never
 // failing it, and at most once in ten minutes for the same list from here.
 const AGAIN_MS = 10 * 60_000;
@@ -6,8 +6,11 @@ const MAX_KEPT = 1_000;
 const APP = "context-app-";
 const told = new Map();
 
-/** The manifest ids of the apps that are off in `plugins`, `[{id, enabled}]`. */
-export const offApps = (plugins) => plugins.filter(({ id, enabled }) => !enabled && id.startsWith(APP)).map(({ id }) => id.slice(APP.length)).sort();
+/** The manifest ids of the apps in `plugins`, `[{id, enabled}]`, as `{off, on}`. */
+export function appStates(plugins) {
+  const named = (wanted) => plugins.filter(({ id, enabled }) => enabled === wanted && id.startsWith(APP)).map(({ id }) => id.slice(APP.length)).sort();
+  return { off: named(false), on: named(true) };
+}
 
 /** Read the switches to tell the object, behind an `orient`, where nothing did lately; `read` tells as it reads. */
 export function tellOffLater(store, read, now = Date.now()) {
@@ -19,13 +22,13 @@ export function tellOffLater(store, read, now = Date.now()) {
 export function tellOff(store, plugins, now = Date.now()) {
   const workspace = store?.actor?.workspaceId;
   if (typeof workspace !== "string" || typeof store.objectFacts !== "function") return;
-  const off = offApps(plugins);
-  const said = off.join();
+  const states = appStates(plugins);
+  const said = JSON.stringify(states);
   const last = told.get(workspace);
   if (last?.said === said && now - last.at < AGAIN_MS) return;
   if (told.size >= MAX_KEPT) told.clear();
   told.set(workspace, { said, at: now });
-  behind(store, Promise.resolve().then(() => store.objectFacts({ ask: "appsOff", off })).catch(() => told.delete(workspace)));
+  behind(store, Promise.resolve().then(() => store.objectFacts({ ask: "appsOff", ...states })).catch(() => told.delete(workspace)));
 }
 
 function behind(store, work) {

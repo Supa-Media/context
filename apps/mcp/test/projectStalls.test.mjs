@@ -211,6 +211,25 @@ test("an app nobody spoke of is on, and a list that is no list of names changes 
   assert.equal(apps.isOn("projects"), true);
 });
 
+// Sabotage: keep `now()` for an app that was on all along → the first check fails; default to on in `isOn` → the second.
+test("told an app is on when it always was, no due work is passed over; an app that starts off is off until told", { skip }, () => {
+  const { sql } = durableSqlite();
+  const apps = appsOff(sql, { now: () => 500, offAtFirst: (app) => app === "quiet" });
+  assert.equal(apps.told([], ["projects"]), false, "nothing changed");
+  assert.equal(apps.isOn("projects"), true);
+  assert.equal(apps.onSince("projects"), 0);
+  assert.equal(apps.isOn("quiet"), false);
+  assert.equal(apps.told(["quiet"], ["projects"]), false, "off already");
+  assert.equal(apps.told([], ["projects", "quiet"]), true);
+  assert.deepEqual([apps.isOn("quiet"), apps.onSince("quiet")], [true, 500]);
+  assert.equal(apps.told(["projects"], ["quiet"]), true);
+  assert.equal(apps.told([], ["quiet", "projects"]), true);
+  assert.equal(apps.onSince("projects"), 500);
+  assert.equal(apps.told(["projects"], ["projects"]), null, "both at once is no answer");
+  // Kept as told, whatever the default becomes: a workspace on before its app starts off stays on.
+  assert.equal(appsOff(sql, { offAtFirst: () => true }).isOn("projects"), true);
+});
+
 test("a person owner is reached through their delegate, never directly, and escalation stays with that person", { skip }, () => {
   const { told, write, watch, at } = world();
   write("p2", "projects/kims/about.md", "@kim", "in progress", [["plan", ET("8:00 AM")]]);
