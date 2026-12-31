@@ -95,7 +95,7 @@ function aliceObject({ home = ACCESS_HOMES.OBJECT, pin = "uAlice" } = {}) {
     connection("g2", { clientId: "context_console", clientName: "Context", expiresAt: NOW - 1, at: 2 }),
     connection("g3", { at: 3, previousRefreshHash: HASH("0") }),
     // One run's short grant for a check-in: no connection the person made, so no list shows it.
-    connection("g0", { clientId: "context_heartbeat", clientName: "Tex", expiresAt: NOW + 60_000, at: 4 }),
+    connection("g0", { clientId: "context_heartbeat", clientName: "Tex", tokenHash: HASH("7"), expiresAt: NOW + 60_000, at: 4 }),
   ]);
   if (home === ACCESS_HOMES.OBJECT && pin !== null) person.setHome(ACCESS_HOMES.OBJECT);
   return { person };
