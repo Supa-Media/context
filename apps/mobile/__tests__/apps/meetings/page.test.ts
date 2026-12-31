@@ -1,0 +1,118 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * What a meeting's rebuilt page does when it is typed in and pressed. That it looks like the page it replaces is
+ * `rebuilt.test.ts`'s.
+ *
+ * SABOTAGE, each applied, run and reverted: going to a note that still owes something, leaving before a discard is done,
+ * and handing the pad its words again each fail their own.
+ */
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { act, createElement as h, type ReactElement } from "react";
+import { MeetingPage } from "@context/meetings/screens";
+import { publishPreview } from "../../../features/meetings/capture/preview";
+import { meetings, type MeetingsSnapshot } from "../../../features/meetings/controller";
+import { meetingsApp } from "../../../features/meetings/meetingsApp";
+import { hearSound, hearWords } from "../../../features/meetings/screensHost";
+import { close, draw, type Drawn } from "./draw";
+import { device, filed, ID, NOTE, NOW, over, record, said } from "./madeUp";
+
+const nothing = () => {};
+const did: string[] = [];
+const does = (name: string) => async () => (did.push(name), { ok: true as const });
+const actions = {
+  ...meetingsApp.actions, pause: does("pause"), end: does("end"), retry: does("retry"), discard: does("discard"),
+  setNotes: (_id: string, markdown: string) => (did.push(markdown), true),
+  setTitle: (_id: string, title: string) => (did.push(title), true),
+};
+const app = { state: meetingsApp.state, actions };
+const page = (more: object = {}): ReactElement =>
+  h(MeetingPage, {
+    app, id: ID, wide: false, leading: null, typing: false, onDoneTyping: () => void did.push("keyboard away"), hear: hearSound, hearWords, browser: null, onMacApp: nothing,
+    onNote: ({ workspace, path }) => void did.push(`${workspace}/${path}`), onGone: () => void did.push("gone"), onRecordAgain: () => void did.push("again"), onCopy: async () => true, ...more,
+  });
+const open = (on: MeetingsSnapshot, press: string[] = [], more: object = {}): Promise<Drawn> =>
+  draw({ screen: "", widths: [], draw: () => page(more), states: [] }, { name: "", device: on, press, says: [] }, "phone");
+const field = (id: string) => document.querySelector<HTMLTextAreaElement>(`[data-testid="${id}"]`)!;
+const type = (id: string, words: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(id), words);
+    field(id).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const recording = (more = {}) => device([record({ state: "recording", ...more })]);
+
+beforeEach(() => {
+  did.length = 0;
+  jest.useFakeTimers({ now: NOW });
+});
+afterEach(() => {
+  close();
+  jest.useRealTimers();
+});
+
+test("notes are drawn as a list and saved as Markdown, and Return goes on with it", async () => {
+  await open(recording());
+  expect(field("meeting-notes").value).toBe("• Ask about the paint price");
+  type("meeting-notes", "• Ask about the paint price\n");
+  expect(field("meeting-notes").value).toBe("• Ask about the paint price\n• ");
+  expect(did).toEqual(["- Ask about the paint price\n- "]);
+});
+
+test("words arriving leave what is being typed alone", async () => {
+  const { words } = await open(recording(), ["meeting-transcript-toggle"]);
+  const [notes, title] = [field("meeting-notes"), field("meeting-title")];
+  type("meeting-notes", "half a thought");
+  type("meeting-title", "Yard");
+  expect(did).toEqual(["half a thought", "Yard"]);
+  // The controller gives back what it was told, and more of what was said.
+  act(() => void meetings.set(recording({ notes: "something else", title: "Another", transcript: [said(1), said(2), said(3)] })));
+  act(() => publishPreview(ID, "and a word not settled"));
+  expect(words()).toContain("Line 3 of what was said.");
+  expect(words()).toContain("and a word not settled");
+  expect([field("meeting-notes"), field("meeting-title")]).toEqual([notes, title]);
+  expect([notes.value, title.value]).toEqual(["half a thought", "Yard"]);
+  act(() => publishPreview(ID, ""));
+});
+
+test("the keys over a phone's keyboard mark the line, and put the keyboard away", async () => {
+  await open(recording(), ["meeting-key-checkCircle", "meeting-keyboard-hide"], { typing: true });
+  expect(did).toEqual(["- [ ] Ask about the paint price", "keyboard away"]);
+});
+
+test("Pause, End, Try again and Record again do what they say", async () => {
+  await open(recording(), ["meeting-pause", "meeting-end"]);
+  await open(device([over("failed", { failureReason: "it timed out." })]), ["meeting-retry-finalize"]);
+  await open(device([over("empty", { notes: "", transcript: [], emptyReason: null })]), ["meeting-record-again"]);
+  expect(did).toEqual(["pause", "end", "retry", "again"]);
+});
+
+test("the page gives way to the note once, and not while the note can't say everything", async () => {
+  await open(device([over("finalizing")]));
+  expect(did).toEqual([]);
+  act(() => void meetings.set(device([filed()])));
+  act(() => void meetings.set(device([filed({ title: "Crew meeting, renamed" })])));
+  expect(did).toEqual([`harbor/${NOTE}`]);
+  await open(device([filed({}, { folderRejected: true })]));
+  expect(did).toHaveLength(1);
+});
+
+test("Discard asks first, and leaves only when nothing of the meeting is left", async () => {
+  await open(recording(), ["meeting-actions", "meeting-discard"]);
+  expect(did).toEqual([]);
+  await act(async () => field("meeting-discard-yes").click());
+  // The device kept it: this page is where that is said.
+  expect(did).toEqual(["discard"]);
+  const discard = async () => (meetings.set(device()), { ok: true as const });
+  await open(recording(), ["meeting-actions", "meeting-discard", "meeting-discard-yes"], { app: { ...app, actions: { ...actions, discard } } });
+  expect(did).toEqual(["discard", "gone"]);
+});
+
+test.each([[true, "What is written so far is on your clipboard."], [false, "nothing was copied"]])("Copy says how it went: %s", async (ok, words) => {
+  const page = await open(recording(), ["meeting-actions", "meeting-copy"], { onCopy: async () => ok });
+  expect(page.words()).toContain(words);
+  // It is not the whole of what the meeting became.
+  act(() => void meetings.set(device([over("finalizing")])));
+  expect(page.words()).not.toContain(words);
+});

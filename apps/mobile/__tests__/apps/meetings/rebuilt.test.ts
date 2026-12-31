@@ -28,7 +28,7 @@ jest.mock("expo-router", () => ({
 
 import { act, createElement as h, type ReactElement } from "react";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
+import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
@@ -37,7 +37,7 @@ import { publishRecorderLevel } from "../../../features/meetings/capture/level";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { meetingHref } from "../../../features/meetings/route";
 import { meetings } from "../../../features/meetings/controller";
-import { computerBrowser, hearSound, openMacApp } from "../../../features/meetings/screensHost";
+import { computerBrowser, hearSound, hearWords, openMacApp } from "../../../features/meetings/screensHost";
 import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
@@ -90,7 +90,27 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => [...box.firstElementChild!.children],
     drawn: (box) => [...box.children],
   },
+  {
+    screen: named("a meeting"),
+    old: named("a meeting").draw,
+    rebuilt: (wide, { name }) => page(wide, name === "a bad link" ? "nowhere" : ID),
+    // The bar's left is the host's: the way back, or the path.
+    inside: (box) => barless([...box.firstElementChild!.children]),
+    drawn: (box) => barless([...box.children]),
+  },
 ];
+/** The bar without what the host puts at its left. */
+function barless([bar, ...rest]: Element[]): Element[] {
+  const own = bar!.cloneNode(true) as Element;
+  own.firstElementChild!.remove();
+  return [own, ...rest];
+}
+function page(wide: boolean, id: string, more: object = {}): ReactElement {
+  return h(RebuiltPage, {
+    app: meetingsApp, id, wide, leading: h("i"), typing: false, onDoneTyping: nothing, hear: hearSound, hearWords, browser: computerBrowser(), onMacApp: openMacApp,
+    onGone: nothing, onRecordAgain: nothing, onCopy: async () => true, ...go, ...more,
+  });
+}
 
 beforeEach(() => {
   mockServer = server;
@@ -105,10 +125,12 @@ afterEach(() => {
  * Said another way on purpose: a length read aloud in the words it is written in, a
  * height set in the style and not on the element, and the meter's bars rounded by the shared token, which looks the same at their width.
  */
-const inOldWords = (html: string) => html.replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m").replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
+const inOldWords = (html: string) => html
+  .replace(/<div class="css-view-g5y9jx" data-testid="([a-z-]+-level)">(<div[^>]*) data-testid="\1-you">((?:<div[^>]*><\/div>)*)<\/div><\/div>/g, '$2 data-testid="$1">$3</div>').replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m")
+  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"').replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
 
 /** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
-const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
+const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").replaceAll(/class="([^"]*)"/g, (_all, names: string) => `class="${names.split(" ").sort().join(" ")}"`).split("\n");
 
 const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"]';
 /** Where each row leads. */
@@ -191,7 +213,7 @@ test("in the Mac app the meter moves with what the app hears", async () => {
     const { box } = await pressed({}, device([record({ state: "recording" })]), []);
     const level = (systemAudio: number) => {
       act(() => shell.emitLevel({ mic: 0, systemAudio }));
-      return Math.max(...[...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => Number.parseInt((bar as HTMLElement).style.height, 10)));
+      return Math.max(...[...box.querySelector('[data-testid="aside-live-level"]')!.children].map((bar) => Number.parseInt((bar as HTMLElement).style.height, 10)));
     };
     const quiet = level(0);
     expect(level(1)).toBeGreaterThan(quiet);
@@ -237,7 +259,7 @@ test("Pause, Resume, End and Share reach the recorder, and a meeting's name open
 });
 
 test("the meter moves with the louder of the voice and the call, and only while it records", async () => {
-  const heights = (box: HTMLElement) => [...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => (bar as HTMLElement).style.height);
+  const heights = (box: HTMLElement) => [...box.querySelector('[data-testid="aside-live-level"]')!.children].map((bar) => (bar as HTMLElement).style.height);
   const hears = async (on: ReturnType<typeof device>, level: { you: number; call: number }) => {
     const { box } = await pressed({}, on, []);
     act(() => publishRecorderSplit(level));

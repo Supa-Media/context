@@ -25,24 +25,33 @@ import type {
 export type Colors = Readonly<Record<
   | "text" | "text2" | "muted" | "chromeMuted" | "noteLink" | "ink"
   | "line" | "lineStrong" | "chipFill" | "rowSelected" | "pickWash" | "pickInk"
-  | "surface2" | "surface3" | "cardSurface" | "chromeSurface" | "noteSheet"
+  | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chromeSurface" | "noteSheet"
   | "accent" | "accentText" | "ok" | "okText" | "warn" | "warnText" | "crit" | "critText" | "statusWarn",
   string
 >>;
 
 export const space: Readonly<Record<"x1" | "x2" | "x3" | "x4" | "x5" | "x6" | "x7" | "x8", number>>;
-export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "pill", number>>;
+export const radii: Readonly<Record<"sm" | "md" | "lg" | "card" | "tile" | "control" | "floating" | "pill", number>>;
 /** The interface's face, and the one for a page's own words. `undefined` on a phone, which has its system face for both. */
 export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
 /** Font sizes on a pointer. */
-export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title", number>>;
+export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title" | "noteTitle", number>>;
+/** The same under a finger. */
+export const touchType: typeof pointerType;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
-export const layout: Readonly<Record<"minTouchTarget" | "phoneRowSub", number>>;
+export const layout: Readonly<Record<
+  | "minTouchTarget" | "phoneRowSub" | "phoneRowMeta" | "phoneTopBar"
+  // A page that stands where a note would: its bar, its column, and the air either side.
+  | "noteBarHeight" | "noteColumn" | "notePadX" | "readingMargin",
+  number
+>>;
 
 export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
 export function useThemedStyles<T>(factory: (colors: Colors) => T): T;
+/** What lies over the page, and nothing else, casts one. */
+export function useShadows(): Readonly<Record<"floating", string>>;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
 export function useHoverTitle(ref: RefObject<View | null>, title: string | null): void;
 
@@ -78,8 +87,8 @@ export function StatusWords(props: {
 
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =
-  | "arrowUp" | "bell" | "check" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
-  | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch";
+  | "arrowUp" | "bell" | "bulletList" | "check" | "checkCircle" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
+  | "copy" | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch" | "trash";
 export function Icon(props: { name: IconName; size?: number; color?: string; bold?: boolean; style?: ViewStyle }): ReactElement;
 export function ProgressRing(props: { fraction: number; seed: string; label: string; detail: string; testID?: string }): ReactElement;
 export function FocusRing(props: { visible: boolean; radius: number; inside?: boolean }): ReactElement | null;
@@ -261,7 +270,22 @@ export interface MenuItem<Id extends string = string> {
   detail?: string;
   checked?: boolean;
   disabled?: boolean;
+  /** Drawn before the words, such as an `Icon`. */
+  leading?: ReactNode;
+  /** A line over it, before what is not like the rest. */
+  separatorBefore?: boolean;
+  testID?: string;
 }
+/** The three dots at a page's top right, or beside a row, holding what is not needed at a glance. */
+export function MoreMenu<Id extends string>(props: {
+  items: MenuItem<Id>[];
+  onSelect: (id: Id) => void;
+  /** What a screen reader hears: "Meeting actions". */
+  label?: string;
+  /** The size a finger needs. */
+  touch?: boolean;
+  testID: string;
+}): ReactElement;
 export function Menu<Id extends string = string>(props: {
   items: MenuItem<Id>[];
   anchor?: Anchor;

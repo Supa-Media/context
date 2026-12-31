@@ -4,7 +4,7 @@ import { Button, Icon } from "@context/sdk/screens";
 import type { MeetingsApp } from "../src/contract";
 
 /** Pause, and Resume in its place once it is held. A keyboard that pressed the one is left on the other. */
-export function PauseButton({ app, paused, disabled, size, testID }: { app: MeetingsApp; paused: boolean; disabled: boolean; size: "sm" | "md" | "lg"; testID: string }) {
+export function PauseButton({ app, paused, disabled, size, bare = false, testID }: { app: MeetingsApp; paused: boolean; disabled: boolean; size: "sm" | "md" | "lg"; /** The word alone, where there is no room for its mark. */ bare?: boolean; testID: string }) {
   const place = useRef<View | null>(null);
   const pressed = useRef(false);
   useEffect(() => {
@@ -22,7 +22,7 @@ export function PauseButton({ app, paused, disabled, size, testID }: { app: Meet
         kind="quiet"
         size={size}
         label={paused ? "Resume" : "Pause"}
-        icon={({ size: mark }) => <Icon name={paused ? "play" : "pause"} size={mark} />}
+        {...(bare ? {} : { icon: ({ size: mark }: { size: number }) => <Icon name={paused ? "play" : "pause"} size={mark} /> })}
         disabled={disabled}
         onPress={press}
         accessibilityLabel={paused ? "Resume recording" : "Pause recording"}
