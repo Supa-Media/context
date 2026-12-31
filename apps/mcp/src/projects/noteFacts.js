@@ -30,7 +30,7 @@ async function projectFieldsSection(store, scope, rules, overrides) {
 
 /** Open lifecycle steps that wait on a name with no inbox (`projects/object/lifecycleAsks.js`), in sheets the caller may open. */
 async function lifecycleInboxSection(store) {
-  const found = typeof store?.objectBots?.lifecycleUnknown === "function" ? await store.objectBots.lifecycleUnknown() : [];
+  const found = (await store?.objectBots?.lifecycleUnknown?.()) ?? [];
   if (found.length === 0) return null;
   const SHOWN = 40;
   const lines = found.slice(0, SHOWN).map(({ path, stepName, name }) => `- ${path}, step ${JSON.stringify(stepName)}: ${noInboxWords(name)}`);

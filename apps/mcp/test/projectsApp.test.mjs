@@ -11,6 +11,7 @@ import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
 
 const owner = { scope: "private", workspaceId: "w", role: "owner", actorUserId: "a", grantId: "g",
   scopes: ["context:read", "context:write", "context:private"] };
+const actionTools = projectsApp.actions.flatMap(a => a.mcp ? [a.mcp.tool] : []);
 function workspace() {
   let settings;
   const store = {
@@ -30,7 +31,7 @@ function workspace() {
 
 test("Projects contributes a dedicated tool and a write action without claiming the host's note writer", async () => {
   const id = "context-" + projectsApp.id;
-  assert.deepEqual(contextPluginById(id)?.context.tools, projectsApp.actions.map(a => a.mcp.tool));
+  assert.deepEqual(contextPluginById(id)?.context.tools, actionTools);
   const store = workspace();
   for (const enabled of [true, false, true]) {
     await setPluginEnabled(store, id, enabled);
@@ -41,7 +42,7 @@ test("Projects contributes a dedicated tool and a write action without claiming 
     assert.equal(Object.hasOwn(fields, "open_project"), enabled);
     assert.equal((await chatgptTools(owner, store)).some(t => t.name === "open_project"), enabled);
     const manual = await toolsManual(store, "private");
-    for (const action of projectsApp.actions) assert.equal(manual.includes(" - " + action.mcp.tool + " —"), enabled);
+    for (const name of actionTools) assert.equal(manual.includes(" - " + name + " —"), enabled);
     assert.ok((await toolsForSession(owner, workspace(), { shape: "all" })).some(t => t.name === "project_ids"));
   }
   const read = await toolsForSession({ ...owner, scopes: ["context:read"] }, store, { shape: "all" });
@@ -75,7 +76,7 @@ test("each shipped action resolves to a unique MCP schema and the same server bi
     assert.throws(() => registerApps([app, app]), /Duplicate app/);
     assert.throws(() => registerApps([{ ...app, bindings: {} }]), /Unbound/);
     assert.throws(() => registerApps([app, { ...app, manifest: { ...app.manifest, id: "another" } }]), /Duplicate app tool/);
-    for (const action of app.manifest.actions) {
+    for (const action of app.manifest.actions.filter(a => a.mcp)) {
       const name = action.mcp.tool;
       const [entry, ...others] = Object.values(ACTIONS).map(family => family[name]).filter(Boolean);
       assert.ok(entry, name);

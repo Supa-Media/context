@@ -91,6 +91,19 @@ function migrationSteps(app) {
   return steps;
 }
 
+// Something only an app's own screens ask for. It can't change anything, and
+// it names the tool call that gives an agent the same answer.
+function appOnlyAction(item) {
+  const action = record(item, ["id", "agent", "permission"]);
+  check(action.permission === "notes.read", "app-only action");
+  const agent = record(action.agent, ["tool", "args"]);
+  check(identifier(agent.tool) && agent.args && typeof agent.args === "object", "agent call");
+  const args = record(agent.args, Reflect.ownKeys(agent.args));
+  check(Object.entries(args).every(([key, value]) => identifier(key) && label(value)), "agent call");
+  action.agent = Object.freeze({ tool: agent.tool, args: Object.freeze(args) });
+  return action;
+}
+
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
 export function defineApp(input) {
   const app = record(input, ["id", "name", "version", "schemaVersion", "permissions", "indexes", "actions", "views",
@@ -124,8 +137,10 @@ export function defineApp(input) {
     });
   }
   app.actions = list("actions", app.actions, 64, item => {
-    const action = record(item, ["id", "mcp", "permission"]);
+    const appOnly = item != null && Object.hasOwn(item, "agent");
+    const action = appOnly ? appOnlyAction(item) : record(item, ["id", "mcp", "permission"]);
     check(identifier(action.id) && app.permissions.includes(action.permission), "action");
+    if (appOnly) return Object.freeze(action);
     const optional = ["family", "carrier", "tier"].filter(k => action.mcp != null && Object.hasOwn(action.mcp, k));
     const mcp = record(action.mcp, ["tool", ...optional]);
     check(identifier(mcp.tool), "tool");
@@ -151,13 +166,14 @@ export function defineApp(input) {
     return Object.freeze(view);
   });
   if (Object.hasOwn(app, "ui")) {
-    const ui = record(app.ui, ["description", "offMeans", "surfaces", ...(app.actions.length ? ["tools"] : []),
+    const hasTools = app.actions.some(action => action.mcp);
+    const ui = record(app.ui, ["description", "offMeans", "surfaces", ...(hasTools ? ["tools"] : []),
       ...(app.ui != null && Object.hasOwn(app.ui, "startsOff") ? ["startsOff"] : [])]);
     // Off until a workspace's owner turns it on. Left out, an app starts on.
     check(!Object.hasOwn(ui, "startsOff") || ui.startsOff === true, "startsOff");
     const copy = text => typeof text === "string" && text.trim() && text.length <= 512 && !/[\x00-\x1f]/.test(text);
     check(copy(ui.description) && copy(ui.offMeans), "settings");
-    if (app.actions.length) {
+    if (hasTools) {
       const tools = record(ui.tools, ["description", "offMeans"]);
       check(copy(tools.description) && copy(tools.offMeans), "tools settings");
       ui.tools = Object.freeze(tools);

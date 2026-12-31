@@ -35,6 +35,16 @@ Keep the [catalog](../../apps/mcp/src/apps/bindings/catalog.js) safe for Convex.
 
 A [gateway budget](../../apps/mcp/src/apps/budget.js) limits ordinary action and hook invocations to 64 read requests and 8 mutations through the covered store methods. Nested views share the remaining allowance. Read actions receive zero note mutations. Private maintenance actions get 512 and 128 respectively, with stricter pass limits inside Projects. The workspace object also enforces SQL budgets. These checks support reviewed code and do not sandbox arbitrary plugins.
 
+### Add a read only your screens need
+
+Declare `agent` instead of `mcp` when an app's own screen needs a read that agents already get another way. Name that tool call. The permission must be `notes.read`, so the read can change nothing.
+
+```ts
+{ id: "unreached", permission: "notes.read", agent: { tool: "orient", args: { about: "health" } } }
+```
+
+Bind its argument schema and handler as you do for a tool. The handler gets the store and the arguments, and no scope or access rules. It may only answer from calls the store already judges for the reader. It adds no tool and no text to anyone's tool list. A screen asks with `readApp.call(send, { app, action, args })` from `@context/sdk/operations`. The host's `send` posts to `POST /files/app-action` with the open workspace. The gateway refuses the call while the app is off, checks the arguments and applies the read limits above. Register the screen's call under `appReads` in `scripts/sdk-guard.mjs`, and test that both paths give the same answer to someone with limited access.
+
 ### Register settings and views
 
 Declare the existing host surfaces under `ui`. Each surface names one of the app's views. A folder role follows the workspace folder even after the owner renames it. The host registers reviewed components by app and view ID. Workspace files cannot introduce a renderer.

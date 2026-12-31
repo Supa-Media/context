@@ -32,7 +32,7 @@ export function admitAction(budget, { app, action }) {
   const definition = installed?.manifest.actions.find(entry => entry.id === action);
   if (!budget || !definition) return busy();
   const op = definition.permission === "notes.read" ? "actionRead" : "actionWrite";
-  return budget.query(op, "mcp", () => ({ served: true, admitted: true }), { app });
+  return budget.query(op, definition.mcp ? "mcp" : "app", () => ({ served: true, admitted: true }), { app });
 }
 
 export function sdkBudget(meter, record, now = Date.now, pressure) {

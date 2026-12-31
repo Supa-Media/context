@@ -122,15 +122,15 @@ export function objectFirstBots(options) {
         return null;
       }
     },
-    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`. */
+    /** Names open lifecycle steps wait on that reach no inbox, in sheets this reader may open: `[{path, step, stepName, name}]`, or null where unserved. */
     async lifecycleUnknown() {
-      if (typeof client.lifecycle?.unknown !== "function") return [];
+      if (typeof client.lifecycle?.unknown !== "function") return null;
       try {
         const answer = await client.lifecycle.unknown({ ...judged });
-        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : [];
+        return answer?.served === true && Array.isArray(answer.unknown) ? answer.unknown : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
-        return [];
+        return null;
       }
     },
     /** Of lifecycle owner names, the ones that reach no inbox (`lifecycleAsks.js` `unreached`), or null where unserved. */

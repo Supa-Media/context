@@ -163,3 +163,10 @@ export const readNotes: NoteRead<
 >;
 export { readFolderDirectory } from "./noteDirectory.js";
 export { personalGrants } from "./personalGrants.js";
+export type AppReadInput = { app: string; action: string; args?: Readonly<Record<string, unknown>> };
+export const readApp: {
+  readonly path: "/files/app-action";
+  request(input: AppReadInput): Required<AppReadInput>;
+  /** `send` adds the open workspace and answers the read's own JSON, or null. */
+  call<T>(send: (path: "/files/app-action", body: Required<AppReadInput>) => T, input: AppReadInput): T;
+};

@@ -10,7 +10,7 @@ import { bundledApps } from "../apps/mcp/src/apps/catalog.js";
 
 const apps = new Set(bundledApps.map(({ manifest }) => manifest.id));
 const names = new Set(bundledApps.flatMap(({ manifest }) =>
-  [manifest.id, ...manifest.actions.map(a => a.mcp.tool)]));
+  [manifest.id, ...manifest.actions.flatMap(a => a.mcp ? [a.mcp.tool] : [])]));
 const gateway = "apps/mcp/src/";
 const core = [
   "workspaceStore/sdkBudget.js", "workspaceStore/budgetPressure.js", "workspaceStore/atomicCounters.js",
