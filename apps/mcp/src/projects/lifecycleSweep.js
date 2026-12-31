@@ -8,8 +8,8 @@
  * next one.
  */
 
-import { isEncryptedNote } from "../encryption.js";
-import { phase } from "../mcp/phase.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { isSealed, workspaceNotes } from "../apps/workspaceNotes.js";
 
 /** How long one sweep may take before the check-in goes on without the rest. */
 export const SWEEP_BUDGET_MS = 3000;
@@ -28,7 +28,7 @@ export const SWEEP_HOLD_MS = 300;
  */
 async function sheetText(store, path) {
   // Timed as `phase:sweep_sheet_read`, so a trace names this read apart from the other `ws.collab.read` callers (SUPA-322).
-  const found = await phase(store, "sweep_sheet_read", () => store.get(path)).catch(() => null);
+  const found = await workspaceNotes(store, projectsApp).timed("sweep_sheet_read", () => store.get(path)).catch(() => null);
   if (found === null || typeof found?.text !== "function") return null;
   const text = await found.text().catch(() => null);
   return typeof text === "string" ? { text, etag: typeof found.etag === "string" ? found.etag : null } : null;
@@ -36,7 +36,7 @@ async function sheetText(store, path) {
 
 /** Hand one sheet's text over; 1 when the object took it. A sealed sheet's steps are not read here: handed over empty. */
 async function handOver(bots, path, { text, etag }) {
-  const sealed = isEncryptedNote(text);
+  const sealed = isSealed(text);
   return (await bots.lifecycleSaved(path, sealed ? "" : text, { etag, sealed })) !== null ? 1 : 0;
 }
 

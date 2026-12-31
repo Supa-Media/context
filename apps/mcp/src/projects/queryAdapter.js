@@ -2,7 +2,7 @@
 // project's own sheet participates. A parent template never enters the page,
 // its cursor or the set of files the gateway can open for this query.
 import { diagnoseProject } from "../../../../packages/projects/diagnoseProject.js";
-import { isEncryptedNote } from "../encryption.js";
+import { isSealed } from "../apps/workspaceNotes.js";
 import { drawnSheet, lifecycleCandidatesOf } from "./object/projectSheets.js";
 
 const BATCH = 32;
@@ -83,7 +83,7 @@ async function projections(store, approved, rows, pending) {
       const sheet = await store.get(ownSheet(path));
       if (sheet?.etag !== etag || sheet.size > MAX_BYTES) return null;
       const raw = await sheet.text();
-      if (typeof raw !== "string" || raw.length > MAX_BYTES || isEncryptedNote(raw)) return null;
+      if (typeof raw !== "string" || raw.length > MAX_BYTES || isSealed(raw)) return null;
       const text = drawnSheet(raw);
       return text.length <= 48000 ? { path, etag, text } : null;
     } catch {
