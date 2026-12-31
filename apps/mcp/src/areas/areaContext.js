@@ -8,10 +8,10 @@
 import { lookUpBot } from "../tools/notes/botCards.js";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { factProps } from "../tree/facts.js";
-import { metricReading, readingLines } from "./areaMetrics.js";
-import { botOfSeat, firstMetricLineOf } from "../areas/rules.js";
-import { actingWords, assists, readAssistants } from "./assistants.js";
-import { isVisibleTextFile } from "./survey.js";
+import { metricReading, readingLines } from "../orient/areaMetrics.js";
+import { botOfSeat, firstMetricLineOf } from "./rules.js";
+import { actingWords, assists, readAssistants } from "../orient/assistants.js";
+import { isVisibleTextFile } from "../orient/survey.js";
 
 const { PEOPLE_FOLDER, botCardPaths, cardSlug } = areaRoutines;
 

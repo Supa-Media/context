@@ -7,16 +7,16 @@
  * (`docs/decisions/app-and-console/areas-apart.md`).
  */
 
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import areaLines from "../../../../../packages/shared/src/areaLines.cjs";
-import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { factProps } from "../../tree/facts.js";
-import { isVisibleTextFile } from "../../orient/survey.js";
-import { toolError } from "../results.js";
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import areaLines from "../../../../packages/shared/src/areaLines.cjs";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { factProps } from "../tree/facts.js";
+import { isVisibleTextFile } from "../orient/survey.js";
+import { toolError } from "../tools/results.js";
 import { areaPulse } from "./areaPulse.js";
 import { attachProjects } from "./attachProjects.js";
-import { lookUpBot } from "./botCards.js";
-import { change } from "./noteChange.js";
+import { lookUpBot } from "../tools/notes/botCards.js";
+import { change } from "../tools/notes/noteChange.js";
 
 const { MODE_ORDER, knownModes } = areaBots;
 const { botOwnerLine, botRef, cardName, cardOwner } = botFolders;

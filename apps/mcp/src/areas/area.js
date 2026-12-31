@@ -11,25 +11,26 @@
  * from the tree's entries and facts at this connection's clearance, like the
  * overview: a folder it cannot see answers exactly as one that does not exist.
  * What a mode asks of its holder is said in the words the app's Copy prompt
- * uses (`packages/shared/src/areaBots.cjs`). What the org chart adds is handed in as `org` (`areaOrg.js`).
+ * uses (`packages/shared/src/areaBots.cjs`). What the org chart adds is handed in as `org` (`orient/areaOrg.js`).
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import areaLines from "../../../../packages/shared/src/areaLines.cjs";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
-import { botOfSeat, isPerson, seatSays, statesSeat } from "../areas/rules.js";
+import { botOfSeat, isPerson, seatSays, statesSeat } from "./rules.js";
 import { normalizePath } from "../notes/paths.js";
 import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
-import { visibleEntries } from "./entries.js";
-import { relativeAge } from "./render.js";
-import { isVisibleTextFile } from "./survey.js";
-import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
-import { areaWorkSections, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
+import { visibleEntries } from "../orient/entries.js";
+import { relativeAge } from "../orient/render.js";
+import { isVisibleTextFile } from "../orient/survey.js";
+import { areaMailSummaries, areaThreadsSection, filedLines } from "../orient/mailThreads.js";
+import { areaWorkSections, capsFor, holderWorkLines } from "./areaWork.js";
+import { botsState, otherBotsSection } from "../orient/otherBots.js";
 import { areaContextSections } from "./areaContext.js";
 import { attachedProjects, projectLines } from "./areaProjects.js";
-import { actingWords, assistantsOf, assists, personCards } from "./assistants.js";
-import { botMailRulesText } from "./botMailRules.js";
+import { actingWords, assistantsOf, assists, personCards } from "../orient/assistants.js";
+import { botMailRulesText } from "../orient/botMailRules.js";
 import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
@@ -44,7 +45,7 @@ const HOLDER_AREAS_SHOWN = 40;
 /** The folder in an area that holds its mail, one note per sender. */
 export const AREA_MAIL_FOLDER = "mail";
 
-/** `areaOrg.js`'s answers with no Organization here. Passed by name, never assumed: a call that forgot it would drop who sits for an owner. */
+/** `orient/areaOrg.js`'s answers with no Organization here. Passed by name, never assumed: a call that forgot it would drop who sits for an owner. */
 export const WITHOUT_ORG = { folders: [], seatNames: async () => new Map(), authorityPreview: async () => null, guide: async () => "", texSeatLine: async () => "" };
 
 /** `pipeline-watch` → "Pipeline watch". */

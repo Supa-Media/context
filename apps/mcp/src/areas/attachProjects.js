@@ -9,11 +9,11 @@
  * cannot see is answered exactly like one that is not there.
  */
 
-import { FRONT_NOTES } from "../../lists/grammar.js";
-import { normalizePath } from "../../notes/paths.js";
-import { isVisibleTextFile } from "../../orient/survey.js";
-import { factProps } from "../../tree/facts.js";
-import { servedListingStore } from "../../tree/served.js";
+import { FRONT_NOTES } from "../lists/grammar.js";
+import { normalizePath } from "../notes/paths.js";
+import { isVisibleTextFile } from "../orient/survey.js";
+import { factProps } from "../tree/facts.js";
+import { servedListingStore } from "../tree/served.js";
 
 const MAX_PROJECTS = 50;
 

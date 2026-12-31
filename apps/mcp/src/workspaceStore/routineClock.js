@@ -1,5 +1,8 @@
 /**
- * An area's routines, run by the workspace object itself, and its bot's weekly budget there
+ * The clock the workspace object keeps for routines: an area's, an organization position's, or another app's. Which notes are
+ * routines, who holds the folder and what they may spend there is each source's to say (`sources`, below); when to send, to
+ * send once, and how it went are here, because one alarm and one record serve them all. An area's routines and its bot's
+ * weekly budget there
  * (`docs/decisions/app-and-console/area-routines.md`, decided by the owner, 2026-11-25: "routines should be able to be
  * defined for an area", and "if I attach a grokbot I can define how much of my weekly usage it can use").
  *
@@ -11,7 +14,7 @@
  *     next alarm rebuilds it from the rows and the notes' text here: each routine's next time, from its folder and its
  *     front matter, in the same format Tex's routines use. Its last run and outcome are kept by path.
  *   - **A run.** When one is due, the bot that holds its area (its bot owner, or a person owner's one delegate, as
- *     area mail reaches it: `botMail.js` `botOfArea`) is told through the control plane, like mail: a signed call to
+ *     area mail reaches it: `botMail.js` `botOfArea`; a position's, whoever is in the seat) is told through the control plane, like mail: a signed call to
  *     its webhook naming the area and the routine note, never the note's words. The bot reads it at its own
  *     clearance and answers in the routine's own note. A bot that checks its mail itself finds it in `orient`.
  *   - **Who is sent work.** The bot an area names. Its card may give a cap for an area (`works_in:`); an area with no
@@ -20,13 +23,13 @@
  *     (`botWork.js`) adds those up per bot, area and week. Once an area's share is spent, its routines and its mail pings are
  *     held until Monday: the mail still lands, nothing is lost, and the outcome says "held".
  *
- * What it keeps: paths, times and outcomes. Never a routine's words or a message. It is Areas' half of the object's routines
- * watch; `routinesWatch.js` joins it to Bots'.
+ * What it keeps: paths, times and outcomes. Never a routine's words or a message. It names no app: `routinesWatch.js` hands it
+ * its sources and joins it to Bots' half.
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 
-const { MAX_AREA_ROUTINES, areaRoutineOf, areaRoutineNext } = areaRoutines;
+const { MAX_AREA_ROUTINES, areaRoutineNext } = areaRoutines;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA =
@@ -69,17 +72,23 @@ function propsOf(json) {
 
 /**
  * The routines over the object's SQL. `tell(message)` hands a due routine to the control plane,
- * `{type: "routine", bot, area, note, from}`; `arm()` re-arms the object's one alarm; `areasRoot()` is the folder doing the
- * Areas job, or null. The rest is handed in, never imported:
+ * `{type: "routine", bot, area, note, from}`; `arm()` re-arms the object's one alarm. The rest is handed in, never imported:
  *
- *   - `work`, Bots' half (`botWork.js`): who holds an area, a bot's mail name, its cap and use, and the list it checks;
- *   - `positions`, Organization's routines (`positionRoutines.js`), which run on the same clock: `root`, their folder;
- *     `routineOf(path)`; `isSeat(folder)`; `holderOf(props, folder)`, the bot in the seat now. Null with no Organization.
+ *   - `work`, Bots' half (`botWork.js`): a bot's use of its week and the list it checks;
+ *   - `sources`, whose routines these are, asked in order, the first that answers winning: Organization's positions
+ *     (`positionRoutines.js`), then each app's (`apps/bindings/routines.js`). With none, nothing is sent. Each has
+ *     `root()`, the folder its routines are under, or null for none now;
+ *     `covers(path)`, whether a change at `path` may change its list;
+ *     `routineOf(path)`, `{area, folder, name, cadence}` when the note is one of its routines, else null;
+ *     `owns(folder)`, whether who holds `folder` is its to say;
+ *     `holderOf(props, said, folder)`, `{bot, name, cap}` from the folder's `about.md` (its facts' JSON, and the properties
+ *     in it): the bot, its mail name, and its share of its week there, null for no cap. Null when no bot holds it;
+ *     `rescans()`, whether its folder is looked through again every few hours with nothing waiting.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, facts: any, tell: (message: object) => any, work: any, positions: any, areasRoot: () => string|null, arm: () => void, defer: (work: () => void) => void, now: () => number}} deps
+ * @param {{rows: any, objects: any, facts: any, tell: (message: object) => any, work: any, sources: any[], arm: () => void, defer: (work: () => void) => void, now: () => number}} deps
  */
-export function areaRoutinesOf(sql, { rows, objects, facts, tell, work, positions, areasRoot, arm, defer, now }) {
+export function routineClock(sql, { rows, objects, facts, tell, work, sources, arm, defer, now }) {
   sql.exec(SCHEMA);
   addDeliveryColumns(sql);
   const pending = new Set();
@@ -92,37 +101,25 @@ export function areaRoutinesOf(sql, { rows, objects, facts, tell, work, position
     return object?.body ? new TextDecoder().decode(object.body) : null;
   };
   const propsAt = (path) => facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
-  // A routine note in an area, or in a position's folder (`positionRoutines.js`): the one place a path is read as either.
-  const routineAt = (path) => positions?.routineOf(path) ?? (areasRoot() === null ? null : areaRoutineOf(path, areasRoot()));
-  const underRoutineRoots = (path) => {
-    const root = areasRoot();
-    return (positions !== null && path.startsWith(`${positions.root}/`)) || (root !== null && (path === root || path.startsWith(`${root}/`)));
+  /** The routine a note is, by whichever source knows it: the one place a path is read as one. */
+  const routineAt = (path) => {
+    for (const source of sources) {
+      const routine = source.routineOf(path);
+      if (routine !== null) return routine;
+    }
+    return null;
   };
+  const underRoutineRoots = (path) => sources.some((source) => source.covers(path));
   function markStale() {
     setMeta("stale", "1");
   }
 
-  /** The bot an area sends work to and how much of its week it may spend there: `{bot, name, cap, used}` or null. */
+  /** The bot a folder sends work to and how much of its week it may spend there: `{bot, name, cap, used}` or null. */
   function budget(area, at = now()) {
     const about = propsAt(`${area}/about.md`);
     if (!about || about.sealed) return null;
-    // A position's routine goes to whoever holds the seat now; a seat has no share of a week to spend.
-    if (positions?.isSeat(area)) {
-      const holder = positions.holderOf(about.props, area);
-      if (holder === null) return null;
-      const name = work.mailName(holder);
-      return { bot: holder, name, cap: null, used: work.usedAt(name, area, at) };
-    }
-    const bot = work.holderOf(about.props);
-    if (bot === null) return null;
-    // A bot's own folder (`bots/<bot>/`, its card the folder's about.md) is mail to the bot, not work in an area: no
-    // area's share is spent there, so it is never held.
-    const said = propsOf(about.props);
-    if (typeof said.owner !== "string" || said.owner.trim() === "") return null;
-    const root = areasRoot();
-    const cap = root === null ? null : work.capIn(bot, area, root);
-    const name = work.bots.mailOf(bot);
-    return { bot, name, cap, used: work.usedAt(name, area, at) };
+    const holder = sources.find((source) => source.owns(area))?.holderOf(about.props, propsOf(about.props), area) ?? null;
+    return holder === null ? null : { ...holder, used: work.usedAt(holder.name, area, at) };
   }
 
   /** Whether work for `area`'s bot goes out now: false once its share of the week is spent. */
@@ -132,10 +129,9 @@ export function areaRoutinesOf(sql, { rows, objects, facts, tell, work, position
 
   /** Rebuild the list from the rows and the notes' text, keeping each path's last run. */
   function scan(at) {
-    const root = areasRoot();
     const kept = new Map(all(sql.exec("SELECT * FROM ws_area_routines")).map((row) => [row.path, row]));
     const seen = new Set();
-    for (const under of [...(positions === null ? [] : [positions.root]), ...(root === null ? [] : [root])]) {
+    for (const under of sources.map((source) => source.root()).filter((root) => root !== null)) {
       for (const row of rows.filesUnder(`${under}/`)) {
         if (seen.size >= MAX_AREA_ROUTINES) break;
         if (!row.path.includes("/routines/") || seen.has(row.path)) continue;
@@ -253,8 +249,8 @@ export function areaRoutinesOf(sql, { rows, objects, facts, tell, work, position
     /** When the alarm should next run for these routines, or null when nothing is waiting. */
     wake() {
       const next = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_area_routines WHERE next_at IS NOT NULL"))[0]?.at;
-      // No Areas folder and no routine waiting: nothing to rescan for. A new position routine marks the list stale.
-      if (areasRoot() === null && next === null) return null;
+      // No folder to look through again and no routine waiting. A new position routine marks the list stale.
+      if (next === null && !sources.some((source) => source.rescans())) return null;
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
       return typeof next === "number" ? Math.min(next, rescan) : rescan;
     },

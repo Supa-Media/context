@@ -1,4 +1,4 @@
-// `orient { area }` and `orient { for }` (`src/orient/area.js`): a bot that
+// `orient { area }` and `orient { for }` (`src/areas/area.js`): a bot that
 // holds an area orients in that area alone, and a person's delegate in every
 // area they hold (the owner, 2026-11-25). Read at the connection's own
 // clearance: an area it cannot see answers exactly like one that is missing.
@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY } from "../src/privacy/engine.js";
-import { areaSeatsSection } from "../src/orient/area.js";
+import { areaSeatsSection } from "../src/areas/area.js";
 import { AREA_ORG } from "../src/orient/areaOrg.js";
 import { connectedBlock } from "../src/orient/workspaces.js";
 import { parsePrivacyManifest } from "../src/privacy/engine.js";

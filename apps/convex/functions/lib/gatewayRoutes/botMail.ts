@@ -111,7 +111,7 @@ function wakeAskOf(body: Record<string, unknown>): {
 }
 
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
+  // An area's routine that came due (`apps/mcp/src/workspaceStore/routineClock.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
   const said = stringField(body, "type");
   // A wake (agent mail v2, change 9: `apps/mcp/src/workspaceStore/botWake.js`): asks waited unread past their first

@@ -8,12 +8,12 @@
  * Every note goes through the ordinary save (`change` and `toolWriteNote`), so who may write here is decided there.
  */
 
-import templates from "../../../../../packages/shared/src/areaRoutineTemplates.cjs";
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import { factProps } from "../../tree/facts.js";
-import { toolError } from "../results.js";
-import { toolReadNote } from "./read.js";
-import { toolWriteNote } from "./write.js";
+import templates from "../../../../packages/shared/src/areaRoutineTemplates.cjs";
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { factProps } from "../tree/facts.js";
+import { toolError } from "../tools/results.js";
+import { toolReadNote } from "../tools/notes/read.js";
+import { toolWriteNote } from "../tools/notes/write.js";
 
 const { pulseTemplates, templatePath, templateText } = templates;
 const { knownModes } = areaBots;

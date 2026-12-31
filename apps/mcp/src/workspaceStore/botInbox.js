@@ -4,7 +4,7 @@
  * in its inbox or not, that way the loops don't burn a lot of tokens ... as long as the agent is pinging every 5
  * minutes it can be in good standing").
  *
- * Every routine sent to a bot, every mail line told to it and every comment that tags it (`areaRoutines.js` `send`,
+ * Every routine sent to a bot, every mail line told to it and every comment that tags it (`routineClock.js` `send`,
  * `botMail.js`, `commentTags.js`) is kept here as one row per bot, note and thread (`ws_bot_asks`, agent mail v2
  * change 2, approved by Seyi 2026-12-05: "Only a reply or close in an ask's own thread clears it"), whether or not a
  * webhook took it, so a bot with no webhook finds it with one cheap call (`orient { for, check: true }`). Only what is

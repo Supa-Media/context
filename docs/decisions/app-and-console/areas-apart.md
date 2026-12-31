@@ -57,18 +57,30 @@ Organization is to follow. Their screens and the bots' shared one folder,
   (`tools/notes/noteChange.js`). Both `manage area` and a bot's own settings
   are written that way, and Bots took it from Areas' tool.
 - **`manage area` is one tool over two halves.** `tools/notes/setArea.js` only
-  hands the call on: `areaSettings.js` writes what an area keeps,
+  hands the call on: `areas/areaSettings.js` writes what an area keeps,
   `botSettings.js` a bot's card and webhook. The tool's name, order and answers
   are as they were.
-- **So is the object's routines watch.** `workspaceStore/routinesWatch.js`
-  joins Areas' clock (`areaRoutines.js`) to Bots' inbox, asks and use of the
-  week (`botWork.js`), because one alarm and one answer serve both.
-- **Areas is handed what the org chart knows.** `orient/areaOrg.js`,
-  `setArea.js` and `routinesWatch.js` name Organization for it: who sits for an
-  owner, a bot's place in the chart, positions' routines. With none handed in,
+- **Areas' code is in one folder, `apps/mcp/src/areas/`,** and only
+  `apps/bindings/` imports it. A build without Areas swaps those files for
+  empty ones and still bundles (`scripts/sdkAppRemoval.test.mjs`).
+- **A tool Context keeps asks for an app's part by name** (`apps/parts.js`):
+  `orient`, `manage area` and a routine's opening call Areas that way. With no
+  Areas, `orient` says nobody holds an area and still names the other bots and
+  a bot's place in the chart (`orient/withoutAreas.js`), and `manage area` says
+  Areas is not here. The part gets what the tool was given and no more, so who
+  may read is decided where it always was.
+- **The clock that sends routines is Context's** (`workspaceStore/routineClock.js`).
+  Positions have routines too, and one alarm serves both, so an app says only
+  which notes are its routines and who is told (`apps/bindings/routines.js`,
+  `areas/routineSource.js`). Its table keeps its name, `ws_area_routines`.
+  `workspaceStore/routinesWatch.js` joins the clock to Bots' inbox, asks and
+  use of the week (`botWork.js`).
+- **Areas is handed what the org chart knows.** `orient/areaOrg.js` and
+  `setArea.js` name Organization for it: who sits for an owner, a bot's place
+  in the chart. With none handed in,
   an area still names its owner, runs its routines and answers.
-  `areaOwners.test.mjs` fails when an Areas file imports Organization or a Bots
-  file imports Areas, and runs Areas with no Organization.
+  `areaOwners.test.mjs` fails when an Areas file imports Organization, or any
+  file but a binding imports Areas, and runs each with the other gone.
 - **Moving code between owners must not cost a request more.**
   `areaCosts.workerd.test.mjs` counts the rows each Areas request reads and
   writes, and `pnpm check` runs it for a change to any of them.

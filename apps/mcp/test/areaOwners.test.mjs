@@ -2,34 +2,27 @@
 // docs/decisions/app-and-console/areas-apart.md, "The gateway's half"). An import is read from the source; the last three
 // tests run Areas' files with no Organization handed in.
 //
-// Sabotage, confirmed: `seatNames` imported in `orient/area.js`, and `metricLine` in `tools/notes/botSettings.js`, each fail the
-// import test for it; `positions?.` made `positions.` in `areaRoutines.js` fails the last.
+// Sabotage, confirmed: `seatNames` imported in `areas/area.js`, and `metricLine` in `tools/notes/botSettings.js`, each fail the
+// import test for it;
+// `areas/area.js` imported by `orient/tool.js` fails "only the app bindings"; a source left out of `routineClock.js` `run` fails
+// the last two.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { PrivacyOverrides } from "../src/privacy/engine.js";
-import { WITHOUT_ORG as NO_CHART, areaAnswer } from "../src/orient/area.js";
-import { WITHOUT_ORG, setAreaSettings } from "../src/tools/notes/areaSettings.js";
-import { areaRoutinesOf } from "../src/workspaceStore/areaRoutines.js";
+import { WITHOUT_ORG as NO_CHART, areaAnswer } from "../src/areas/area.js";
+import { WITHOUT_ORG, setAreaSettings } from "../src/areas/areaSettings.js";
+import { areaRoutineSource } from "../src/areas/routineSource.js";
+import { positionRoutineSource } from "../src/workspaceStore/positionRoutines.js";
+import { routineClock } from "../src/workspaceStore/routineClock.js";
 import { FINANCE, RULES, said, world } from "./setAreaWorld.mjs";
 
 const SRC = new URL("../src/", import.meta.url);
 const files = readdirSync(SRC, { recursive: true }).map((name) => name.replaceAll("\\", "/")).filter((name) => name.endsWith(".js"));
 
-/** Areas' files; the rest of what an area answers with is the tool's (`setArea.js`), the object's (`routinesWatch.js`) or orient's. */
-const AREAS = [
-  "areas/rules.js",
-  "orient/area.js",
-  "orient/areaContext.js",
-  "orient/areaMetrics.js",
-  "orient/areaProjects.js",
-  "orient/areaWork.js",
-  "tools/notes/areaPulse.js",
-  "tools/notes/areaSettings.js",
-  "tools/notes/attachProjects.js",
-  "workspaceStore/areaRoutines.js",
-];
+/** Areas' folder. Working a metric out (`orient/areaMetrics.js`) is Context's: the Data page asks for it too. */
+const AREAS = files.filter((name) => name.startsWith("areas/"));
 const BOTS = /^(botOrder|botRunner)\/|^(tools\/notes|workspaceStore|orient|http)\/bot[A-Z]|^orient\/judgeBotCard/;
 const ORGANIZATION = /^organization\/|^orient\/(areaOrg|authorityPreview|orgGuide|texSeat)\.js|^tools\/notes\/personSeat\.js|^workspaceStore\/(org|position|cutOver|actorLinks|commentRoles)/;
 
@@ -38,7 +31,7 @@ const importsOf = (from) =>
 const crossings = (from, to) => from.flatMap((file) => importsOf(file).filter(to).map((taken) => `${file} takes ${taken}`));
 
 test("the lists name files that are there", () => {
-  assert.deepEqual(AREAS.filter((name) => !files.includes(name)), []);
+  assert.ok(AREAS.length >= 9 && AREAS.includes("areas/area.js"));
   assert.ok(files.filter((name) => BOTS.test(name)).length > 40);
   assert.ok(crossings(["orient/areaOrg.js", "workspaceStore/routinesWatch.js", "tools/notes/setArea.js"], (name) => ORGANIZATION.test(name)).length >= 5, "the scan sees what hands Organization in");
 });
@@ -48,9 +41,17 @@ test("Areas takes nothing from Organization: it is handed what it needs", () => 
 });
 
 test("every answer about an area is handed Organization's part", () => {
-  const calls = files.filter((name) => name !== "orient/area.js").flatMap((name) => readFileSync(new URL(name, SRC), "utf8").split("\n").filter((line) => /\b(areaAnswer|holderAnswer|areaSeatsSection|rosterAnswer)\(/.test(line)).map((line) => [name, line.trim()]));
-  assert.ok(calls.length >= 7, "the scan sees them");
+  const calls = files.filter((name) => !name.startsWith("areas/")).flatMap((name) => readFileSync(new URL(name, SRC), "utf8").split("\n").filter((line) => /(ofAreas|appPart)\("\w+"\)(\?\.)?\(/.test(line)).map((line) => [name, line.trim()]))
+    .filter(([name]) => name !== "tools/notes/setArea.js");
+  assert.equal(calls.length, 7, "six in orient and the routine's brief");
   assert.deepEqual(calls.filter(([, line]) => !line.includes("AREA_ORG")), []);
+});
+
+test("only the app bindings reach into Areas", () => {
+  assert.deepEqual(crossings(files.filter((name) => !name.startsWith("areas/")), (name) => name.startsWith("areas/")).sort(), [
+    "apps/bindings/parts.js takes areas/parts.js",
+    "apps/bindings/routines.js takes areas/routineSource.js",
+  ]);
 });
 
 test("Bots take nothing from Areas", () => {
@@ -80,7 +81,11 @@ try {
   DatabaseSync = null;
 }
 
-test("with no Organization, an area's routine is still sent, and a position's never", { skip: DatabaseSync === null ? "node:sqlite is not in this Node" : false }, () => {
+/** The clock over two routine notes, an area's and a position's, with the sources it is given. */
+function clockOf(sources) {
+  let at = Date.parse("2026-12-21T12:00:00.000Z");
+  const notes = ["areas/finance/routines/daily/close.md", "organization/positions/cfo/routines/daily/audit.md"];
+  const told = [];
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -92,24 +97,48 @@ test("with no Organization, an area's routine is still sent, and a position's ne
   };
   // The object makes this one, for more than the routines (`routinesWatch.js`).
   sql.exec("CREATE TABLE ws_area_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
-  const notes = ["areas/finance/routines/daily/close.md", "organization/positions/cfo/routines/daily/audit.md"];
-  let clock = Date.parse("2026-12-21T12:00:00.000Z");
-  const told = [];
-  const routines = areaRoutinesOf(sql, {
+  const work = { bots: { mailOf: (bot) => bot }, mailName: (bot) => bot, holderOf: () => "ledger", capIn: () => null, usedAt: () => 0, dropOldUse: () => {}, inbox: { add: () => {} } };
+  const routines = routineClock(sql, {
     rows: { filesUnder: (prefix) => notes.filter((path) => path.startsWith(prefix)).map((path) => ({ path, noteId: path })) },
     objects: { get: () => ({ body: new TextEncoder().encode("---\nat: 9:00 am\n---\nClose the day.\n") }) },
-    facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: { owner: "ledger" } }) }] }) },
-    tell: (message) => void told.push(message.note),
-    work: { bots: { mailOf: (bot) => bot }, holderOf: () => "ledger", capIn: () => null, usedAt: () => 0, dropOldUse: () => {}, inbox: { add: () => {} } },
-    positions: null,
-    areasRoot: () => "areas",
+    facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: { owner: "ledger", holder: "auditor" } }) }] }) },
+    tell: (message) => void told.push(`${message.bot}: ${message.note}`),
+    work,
+    sources: sources(work),
     arm: () => {},
-    defer: (work) => work(),
-    now: () => clock,
+    defer: (job) => job(),
+    now: () => at,
   });
-  assert.deepEqual(routines.run(clock), []);
-  clock += 86_400_000;
-  assert.deepEqual(routines.run(clock), [{ path: notes[0], outcome: "sent" }]);
-  assert.deepEqual(told, [notes[0]]);
-  assert.deepEqual(routines.state(() => true, clock).map(({ path }) => path), [notes[0]]);
+  return {
+    told,
+    wake: () => routines.wake(),
+    nextDay: () => routines.run((at += 86_400_000)),
+    start: () => routines.run(at),
+    paths: () => routines.state(() => true, at).map(({ path }) => path),
+  };
+}
+const areas = (work) => areaRoutineSource({ areasRoot: () => "areas", work });
+const positions = (work) => positionRoutineSource({ actorAt: () => null, work });
+
+const noSqlite = { skip: DatabaseSync === null ? "node:sqlite is not in this Node" : false };
+
+test("with no Organization, an area's routine is still sent, and a position's never", noSqlite, () => {
+  const clock = clockOf((work) => [areas(work)]);
+  assert.deepEqual(clock.start(), []);
+  assert.deepEqual(clock.nextDay(), [{ path: "areas/finance/routines/daily/close.md", outcome: "sent" }]);
+  assert.deepEqual(clock.told, ["ledger: areas/finance/routines/daily/close.md"]);
+  assert.deepEqual(clock.paths(), ["areas/finance/routines/daily/close.md"]);
+});
+
+test("with no Areas, a position's routine is still sent, and an area's never", noSqlite, () => {
+  const clock = clockOf((work) => [positions(work)]);
+  assert.deepEqual(clock.start(), []);
+  assert.ok(clock.wake() > 0, "one is waiting");
+  assert.deepEqual(clock.nextDay(), [{ path: "organization/positions/cfo/routines/daily/audit.md", outcome: "sent" }]);
+  assert.deepEqual(clock.told, ["auditor: organization/positions/cfo/routines/daily/audit.md"]);
+});
+
+test("with neither, nothing is sent and the object is never woken for it", noSqlite, () => {
+  const clock = clockOf(() => []);
+  assert.deepEqual([clock.start(), clock.nextDay(), clock.paths(), clock.wake()], [[], [], [], null]);
 });

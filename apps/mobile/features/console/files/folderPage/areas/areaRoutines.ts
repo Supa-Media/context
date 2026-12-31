@@ -268,7 +268,7 @@ export function movedPath(path: string, folder: string): string {
 }
 
 /**
- * Turn on pulse checks, as `manage area { pulse: true }` does (`apps/mcp/src/tools/notes/areaPulse.js`): each template
+ * Turn on pulse checks, as `manage area { pulse: true }` does (`apps/mcp/src/areas/areaPulse.js`): each template
  * the area's modes ask for is written where none is, and one an earlier pulse paused is resumed; any other is kept.
  */
 export function pulsePlan(area: string, modes: readonly string[], notes: readonly ListNote[]): { create: { path: string; text: string }[]; resume: string[] } {

@@ -263,7 +263,7 @@ test("mail to a role @ana holds reaches her seat, not the area's old line", asyn
 test("orient's area lines name the seat as the executive assistant in an area @ana owns", async () => {
   const { store, base } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
-  const { areaAnswer, holderAnswer } = await import("../src/orient/area.js");
+  const { areaAnswer, holderAnswer } = await import("../src/areas/area.js");
   const { AREA_ORG } = await import("../src/orient/areaOrg.js");
   const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops", { org: AREA_ORG }));
   assert.match(one, /Executive assistant: Rex/);

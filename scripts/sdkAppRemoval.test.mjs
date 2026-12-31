@@ -27,7 +27,7 @@ const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/
   ...APPS.map(testsOf)];
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
-const ADAPTERS = { projects: "apps/mcp/src/projects/" };
+const ADAPTERS = { areas: "apps/mcp/src/areas/", projects: "apps/mcp/src/projects/" };
 // What an app may import besides its own files.
 const FOR_APPS = ["sdk", "shared"];
 // Files of an app that still import something else. Only shrinks.

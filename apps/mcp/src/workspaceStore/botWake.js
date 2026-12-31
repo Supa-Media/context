@@ -2,7 +2,7 @@
  * Wake push for webhook bots (agent mail v2, change 9, the webhook half; approved by Seyi 2026-12-05 7:10 PM ET in
  * @supa `projects/agent-mail-v2/doc.md`): an ask that has waited unread past its first call wakes its bot once more.
  *
- * Today each ask is told to its bot once, as it lands (`botMail.js`, `areaRoutines.js`, `commentTags.js`): one webhook
+ * Today each ask is told to its bot once, as it lands (`botMail.js`, `routineClock.js`, `commentTags.js`): one webhook
  * call, which a bot can miss (its run was busy, the call failed or timed out, its hourly allowance was spent). The
  * bot's 5-minute check and that call both stay as they are. This adds the wake: on the object's alarm, never on a
  * save or a send, every bot with an ask that arrived in the last hour and is still unread `WAKE_AFTER_MS` later gets

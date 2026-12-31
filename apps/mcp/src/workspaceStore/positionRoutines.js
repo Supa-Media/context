@@ -6,7 +6,7 @@
  * note's `actor:` (its mail name), else its `holder:`. A person's seat, or one nobody holds, is sent nothing. So a
  * seat that changes hands takes its routines with it, and nothing names a bot ahead of time.
  *
- * The clock, the one-at-a-time rule and the run record are the area routines' own (`areaRoutines.js`): this module
+ * The clock, the one-at-a-time rule and the run record are the object's own (`routineClock.js`): this module
  * only says which notes are position routines and who holds the seat.
  */
 
@@ -49,3 +49,19 @@ export function positionHolderBot(propsJson, linked = () => null) {
   if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
   return bot;
 }
+
+/**
+ * Positions' routines, for the clock (`routineClock.js`, which says what a source answers). Each goes to whoever holds the
+ * seat now, and a seat has no share of a week to spend. `actorAt(path)` answers a seat's linked actor.
+ */
+export const positionRoutineSource = ({ actorAt, work }) => ({
+  root: () => POSITIONS_ROOT,
+  covers: (path) => path.startsWith(`${POSITIONS_ROOT}/`),
+  routineOf: positionRoutineOf,
+  owns: isPositionFolder,
+  rescans: () => false,
+  holderOf(props, _said, folder) {
+    const bot = positionHolderBot(props, () => actorAt(`${folder}/about.md`));
+    return bot === null ? null : { bot, name: work.mailName(bot), cap: null };
+  },
+});

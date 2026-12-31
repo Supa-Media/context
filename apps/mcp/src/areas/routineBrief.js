@@ -15,8 +15,7 @@ import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { factJobs, factProps } from "../tree/facts.js";
 import { canSee } from "../privacy/engine.js";
 import { areaAnswer } from "./area.js";
-import { AREA_ORG } from "./areaOrg.js";
-import { botOfSeat } from "../areas/rules.js";
+import { botOfSeat } from "./rules.js";
 
 const { areaRoutineOf, areaRoutineWhen, mailOnlyText } = areaRoutines;
 const { knownModes } = areaBots;
@@ -45,14 +44,14 @@ function areasRootFrom(path, texFolder) {
  * The brief for a routine note this connection just read, or "" when the path is not one of an area's routines (a
  * Tex routine, a note elsewhere) or the area can't be read. `noteText` is the note as read, for its schedule and mode.
  */
-export async function routineBrief(store, scope, rules, overrides, path, noteText = "") {
+export async function routineBrief(store, scope, rules, overrides, path, noteText, org) {
   if (!looksLikeRoutine(path)) return "";
   try {
     const jobs = await factJobs(store);
     const areasRoot = jobs?.jobs?.areas ?? areasRootFrom(path, jobs?.jobs?.tex);
     const routine = areaRoutineOf(path, areasRoot);
     if (routine === null) return "";
-    const area = await areaAnswer(store, scope, rules, overrides, routine.area, { org: AREA_ORG });
+    const area = await areaAnswer(store, scope, rules, overrides, routine.area, { org });
     if (area.isError) return "";
     const routineProps = (await factProps(store, [path]))?.get(path)?.props?.properties ?? {};
     // The seat only when this connection may read it: a routine it can see under an about.md it can't names no bot.
@@ -74,12 +73,12 @@ export async function routineBrief(store, scope, rules, overrides, path, noteTex
 }
 
 /** A read's result with the brief after the note, when the note is an area's routine; unchanged otherwise. */
-export async function withRoutineBrief(result, store, scope, rules, overrides, path) {
+export async function withRoutineBrief(result, store, scope, rules, overrides, path, org) {
   if (!looksLikeRoutine(path) || result?.isError || !Array.isArray(result?.content)) return result;
   // The read's header (etag, path, visibility) comes before the note itself, after the first blank line.
   const read = textOf(result);
   const split = read.indexOf("\n\n");
-  const brief = await routineBrief(store, scope, rules, overrides, path, split === -1 ? read : read.slice(split + 2));
+  const brief = await routineBrief(store, scope, rules, overrides, path, split === -1 ? read : read.slice(split + 2), org);
   if (brief === "") return result;
   // In the note's own text part, after it: a client that shows only a result's first part (several do, Claude's
   // connector and Grok's among them, 2026-11-27) dropped a brief sent as a part of its own.

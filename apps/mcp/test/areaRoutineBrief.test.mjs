@@ -1,8 +1,8 @@
 /**
  * A bot sent an area's routine reads everything the run needs with the note, worked out at its own clearance (Nora,
  * 2026-11-26, the area routines backlog): the metric's value now and its readings, the seat, sub-areas, the area
- * above, the budget and where heavy lifting goes (`src/orient/areaContext.js`, `areaMetrics.js`, `routineBrief.js`).
- * Pulse checks write an area's routines from templates (`src/tools/notes/areaPulse.js`), and one routine can run at
+ * above, the budget and where heavy lifting goes (`src/areas/areaContext.js`, `areaMetrics.js`, `routineBrief.js`).
+ * Pulse checks write an area's routines from templates (`src/areas/areaPulse.js`), and one routine can run at
  * several times a day (`packages/shared/src/areaRoutines.cjs` `routineTimes`, decided by the owner, 2026-11-27).
  *
  * ## Sabotage record

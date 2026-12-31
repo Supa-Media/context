@@ -26,7 +26,7 @@ import { toolRunRoutine } from "./routineRunNow.js";
 import { normalizePath } from "../../notes/paths.js";
 import { factJobs } from "../../tree/facts.js";
 import { toolError, toolText } from "../results.js";
-import { setAreaSettings, setAreaWork } from "./areaSettings.js";
+import { appPart } from "../../apps/parts.js";
 import { setBotCard, setBotHook } from "./botSettings.js";
 import { change, textOf } from "./noteChange.js";
 import { toolBindBot, toolSetupBot } from "./botBind.js";
@@ -36,6 +36,10 @@ import { toolBotRunDoor } from "../../botOrder/doors.js";
 
 /** What Organization says about who acts for an area's owner, handed to Areas' half. */
 const ORG = { delegateRefusal, cutOverSeatOf };
+
+/** What only the Areas app sets. With no Areas here the call is refused rather than half done. */
+const AREA_FIELDS = ["create", "owner", "delegate", "helper", "modes", "approvals", "metric", "pulse", "attach", "detach"];
+const noAreas = (_at, args) => (AREA_FIELDS.some((name) => args[name] !== undefined) ? { refused: toolError("invalid: this Context has no Areas app, so an area can't be set here.") } : {});
 
 /**
  * @param {any} store the routed store; `store.botHooks(request)` reaches the control plane where it is bound.
@@ -83,10 +87,10 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   // Each owner's half in turn, the area's own settings first: a refusal stops there, with what came before it written.
   const at = { store, scope, rules, overrides, area, root, projectsRoot: jobs?.jobs?.projects ?? "projects" };
   for (const half of [
-    () => setAreaSettings(at, args, ORG),
+    () => (appPart("setAreaSettings") ?? noAreas)(at, args, ORG),
     () => (args.bot === undefined ? {} : setBotCard(at, args)),
     () => (args.webhook === undefined && args.test_webhook === undefined ? {} : setBotHook(at, args)),
-    () => setAreaWork(at, args),
+    () => appPart("setAreaWork")?.(at, args) ?? {},
   ]) {
     const said = await half();
     if (said.refused) return said.refused;

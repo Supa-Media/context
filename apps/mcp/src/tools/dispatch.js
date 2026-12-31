@@ -73,7 +73,8 @@ import { toolListMeetings, toolReadMeeting } from "./meetings.js";
 import { toolReadCalendar } from "./calendarRead.js";
 import { toolListNotes, toolReadNote, toolReadNotes } from "./notes/read.js";
 import { withSyncLine } from "../data/sync/aboutStatus.js";
-import { withRoutineBrief } from "../orient/routineBrief.js";
+import { appPart } from "../apps/parts.js";
+import { AREA_ORG } from "../orient/areaOrg.js";
 import { toolListPlugins } from "../plugins/listPluginsTool.js";
 import { toolMigrateStorageLayout } from "../notes/storage.js";
 import { toolMoveFolder } from "./moves/folder.js";
@@ -263,7 +264,7 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.version !== undefined) return toolReadNoteVersion(store, scope, rules, overrides, args);
       if (wantsPart(args)) return toolReadNotePart(store, scope, rules, overrides, args);
       // A model's fetch of a long note is its outline and first part unless it asks for full (`readCapped.js`).
-      // An area's routine comes with its run brief after the note, never cut by the cap (`orient/routineBrief.js`), worked
+      // An area's routine comes with its run brief after the note, never cut by the cap (`areas/routineBrief.js`), worked
       // out over the tree's listing as `orient` is: the plain store lists nothing, and the brief came back empty.
       {
         let read = await toolReadNote(store, scope, rules, overrides, args.path, { before: args.before, job: args.job });
@@ -275,7 +276,7 @@ async function runTool(name, args, store, scope, options = {}) {
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
         if (options.namedAlike === true) read = await readWithNamedAlike(read, servedListingStore(store), scope, rules, overrides);
         if (options.fetchCap === true && args.full !== true) read = capWhole(read);
-        return withRoutineBrief(read, servedListingStore(store), scope, rules, overrides, args.path);
+        return appPart("withRoutineBrief")?.(read, servedListingStore(store), scope, rules, overrides, args.path, AREA_ORG) ?? read;
       }
     case "read_notes":
       if (options.fetchCap === true) return capBatch(await toolReadNotes(store, scope, rules, overrides, args.paths));

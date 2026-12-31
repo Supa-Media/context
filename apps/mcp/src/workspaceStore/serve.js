@@ -470,7 +470,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, given: false, why: "invalid" });
       return Response.json({ served: true, ...store.areaRoutines.giveFeedback({ giver: fields.giver, to: fields.to, kind: fields.kind, reason: fields.reason, evidence: row.path, link: fields.link ?? null }) });
     }
-    // One routine sent now (`areaRoutines.js` `runNow`), only one this reader may read: an unseen path is "no routine".
+    // One routine sent now (`routineClock.js` `runNow`), only one this reader may read: an unseen path is "no routine".
     if (op === "ws.bots.run_now") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);

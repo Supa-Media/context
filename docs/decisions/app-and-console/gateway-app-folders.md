@@ -65,7 +65,6 @@ The labels say who owns the files of other apps still in it.
 |---|---|
 | Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
-| Areas | `areaRoutines` |
 | Bots | `bot*`, `darkRelay`, `serveBotCheck` |
 | Shared by Areas and Bots | `routinesWatch` |
 | Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |
