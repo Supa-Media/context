@@ -37,20 +37,20 @@ afterEach(() => {
 
 for (const screen of SCREENS) {
   describe.each(screen.widths)(`${screen.screen} on a %s`, (width) => {
-    test.each(screen.states.map((state) => [state.name, state] as const))("%s", (_name, state) => {
-      const words = draw(screen, state, width).words();
+    test.each(screen.states.map((state) => [state.name, state] as const))("%s", async (_name, state) => {
+      const words = (await draw(screen, state, width)).words();
       for (const expected of state.says) expect(words).toContain(expected);
       for (const missing of state.lacks ?? []) expect(words).not.toContain(missing);
     });
   });
 }
 
-test("no two states of a screen look the same, so none stands for another by mistake", () => {
+test("no two states of a screen look the same, so none stands for another by mistake", async () => {
   for (const screen of SCREENS) {
     const seen = new Map<string, string>();
     // A state that draws nothing at all says so by an empty `says`, and may share that with another.
     for (const state of screen.states.filter((each) => each.says.length > 0)) {
-      draw(screen, state, screen.widths[0]!);
+      await draw(screen, state, screen.widths[0]!);
       const html = document.body.innerHTML;
       const twin = seen.get(html);
       if (twin !== undefined) expect([screen.screen, twin, state.name].join(" / ")).toBe("different");

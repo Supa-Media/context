@@ -67,6 +67,9 @@ export function device(records: readonly MeetingRecord[] = [], more: Partial<Mee
   return { ...UNCONFIGURED, workspaceId: "w1", status: "ready", durable: true, canContinue: true, capture: HEARS, records: [...records], live, ...more };
 }
 
+/** This device, where sound would be written down in the cloud and nobody has said yes to that. */
+export const CLOUD = { ...HEARS, transcribesAt: "cloud" } as const;
+
 /** A meeting note the server lists. */
 export const listed = (title: string, days: number, more: Partial<PastMeeting> = {}): PastMeeting => ({
   workspaceId: "w1", slug: "harbor", path: `meetings/${title}.md`, title, when: at(NOW - days * DAY), duration: "32m", folder: "meetings", people: ["Mara"], tasks: { open: 2, done: 1 }, ...more,

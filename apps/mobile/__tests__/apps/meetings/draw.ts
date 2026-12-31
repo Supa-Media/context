@@ -20,15 +20,17 @@ export interface Drawn {
 }
 
 let open: (() => void) | null = null;
+const { start, continueMeeting } = meetings;
 
 /** Takes the page away. A page left up goes on saying it holds the running meeting, and the next one would hide its own. */
 export function close(): void {
   open?.();
   open = null;
+  Object.assign(meetings, { start, continueMeeting });
   document.body.innerHTML = "";
 }
 
-export function draw(screen: Screen, state: State, width: keyof typeof WIDTHS): Drawn {
+export async function draw(screen: Screen, state: State, width: keyof typeof WIDTHS): Promise<Drawn> {
   close();
   Object.defineProperty(document.documentElement, "clientWidth", { value: WIDTHS[width], configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 800, configurable: true });
@@ -39,13 +41,18 @@ export function draw(screen: Screen, state: State, width: keyof typeof WIDTHS): 
     setScheduledMeetings({ status: "ready", meetings: [], reconnect: [], ...state.calendar });
     meetings.set(state.device);
   });
+  if (state.refuses !== undefined) {
+    const refuse = () => Promise.reject(new Error(state.refuses));
+    Object.assign(meetings, { start: refuse, continueMeeting: refuse });
+  }
   const box = document.createElement("div");
   document.body.appendChild(box);
   const root = createRoot(box);
   open = () => act(() => root.unmount());
   act(() => root.render(screen.draw(width === "computer", state)));
   if (state.type !== undefined) type(state.type[0], state.type[1]);
-  for (const id of state.press ?? []) act(() => named(id).click());
+  // Awaited, so what the press asked for has answered, or refused, before the page is read.
+  for (const id of state.press ?? []) await act(async () => named(id).click());
   return {
     box,
     words: () => [...document.body.querySelectorAll("[aria-label], [placeholder]")].flatMap((each) => [each.getAttribute("aria-label"), each.getAttribute("placeholder")]).concat(document.body.textContent).filter(Boolean).join("\n"),

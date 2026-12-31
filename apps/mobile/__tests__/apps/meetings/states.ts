@@ -1,12 +1,14 @@
 /**
  * Every Meetings screen, in every state a person can meet it in: what to put on the device, what to draw, and the words
- * that say the state was reached. A page rebuilt inside the app is drawn from the same list (SUPA-543).
+ * that say the state was reached. A page rebuilt inside the app is drawn from the same list (SUPA-543). The question
+ * before sound goes to the cloud is here where a screen asks it; its dialog, and the rest of Settings, have their own.
  */
 import { createElement as h, Fragment, useContext, type ReactElement } from "react";
 import type { MeetingsSnapshot } from "../../../features/meetings/controller";
 import type { PastMeeting } from "../../../features/meetings/pastMeetings";
 import type { ScheduledMeetings } from "../../../features/meetings/scheduled";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
+import { NO_MEETING } from "../../../features/console/aside/tabs";
 import { MeetingJoinSettingsView } from "../../../features/console/settings/panels/MeetingJoinSettings";
 import { RedoSummary } from "../../../features/console/panes/browsePane/RedoSummary";
 import { CallAudioPrimer } from "../../../features/meetings/components/CallAudioPrimer";
@@ -20,8 +22,9 @@ import { renderMeetingNote } from "../../../features/meetings/note";
 import { MeetingNoteFrame } from "../../../features/meetings/page/MeetingNoteFrame";
 import { MeetingPage } from "../../../features/meetings/page/MeetingPage";
 import { NoteResume } from "../../../features/meetings/page/noteRecording";
+import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
-import { ASKS_TO_SHARE, device, filed, FROM, ID, listed, NO_MICROPHONE, NOTE, over, planned, record, VOICE_ONLY } from "./madeUp";
+import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NO_MICROPHONE, NOTE, over, planned, record, VOICE_ONLY } from "./madeUp";
 
 export interface State {
   readonly name: string;
@@ -31,6 +34,8 @@ export interface State {
   readonly calendar?: Partial<ScheduledMeetings>;
   /** Pressed in order, by test id, once it is drawn. */
   readonly press?: readonly string[];
+  /** Why a meeting will not start, where one is refused. */
+  readonly refuses?: string;
   /** Typed into the field with this test id. */
   readonly type?: readonly [field: string, words: string];
   readonly says: readonly string[];
@@ -52,7 +57,7 @@ const waiting = (count: number, kept = count) => ({ [ID]: { waiting: count, kept
 const refused = (code: string, message: string) => ({ rejection: { code, message, noticedAt: 0 } });
 const HARBOR = [listed("Yard call", 1), listed("Open day planning", 2, { people: ["Ife"], tasks: { open: 0, done: 3 } })];
 const TODAY = [planned("a", "Leadership weekly", 10), planned("b", "Walk with Ruth", 60, null), planned("c", "Yard follow-up", 90), planned("d", "Boat rota", 120)];
-const part = () => record({ state: "recording", id: "mtg_2222222222222222222", recordedMs: 0 }, { continues: { path: NOTE, meetingId: ID, offsetMs: 1_080_000, part: 2 } as never });
+const part = () => record({ state: "recording", id: "mtg_2222222222222222222", recordedMs: 0 }, { continues: { path: NOTE, meetingId: ID, offsetMs: 1_080_000, previousEndedAt: over("complete").session.endedAt, part: 2 } });
 
 export const SCREENS: readonly Screen[] = [
   {
@@ -70,6 +75,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "one being written", device: device([over("finalizing")]), says: ["Writing the summary…"] },
       { name: "one not saved", device: device([over("failed", { failureReason: "it timed out." })]), says: ["Not saved yet"] },
       { name: "more than fit", device: device(), notes: Array.from({ length: 51 }, (_, n) => listed(`Meeting ${n}`, n + 1)), says: ["Meeting 49", "Show more"], lacks: ["Meeting 50"] },
+      { name: "only another account's", device: device([], { foreignIds: ["mtg_4444444444444444444"] }), says: [], lacks: ["No meetings yet"] },
       { name: "some this device can't read", device: device([], { unreadable: 2 }), notes: HARBOR, says: ["2 meetings on this device could not be read."] },
     ],
   },
@@ -83,6 +89,10 @@ export const SCREENS: readonly Screen[] = [
       { name: "a day of meetings", device: device(), notes: HARBOR, calendar: { meetings: TODAY }, says: ["Coming up", "Join and take notes", "1 more today", "Past", "Yard call"], lacks: ["Boat rota"] },
       { name: "the whole day", device: device(), calendar: { meetings: TODAY }, press: ["meetings-today-more"], says: ["Boat rota"], lacks: ["1 more today"] },
       { name: "one recording", device: device([running()]), says: ["Crew meeting"], lacks: ["New meeting"] },
+      { name: "asking before sound goes to the cloud", device: device([], { capture: CLOUD }), press: ["meetings-record"], says: ["Use AI for meeting notes?"] },
+      { name: "a yes that did not save", device: device([], { capture: CLOUD }), press: ["meetings-record", "transcription-consent-allow"], says: ["That did not save, so nothing was recorded."] },
+      { name: "one recording in another tab", device: device(), press: ["meetings-record"], refuses: "A meeting is recording in another tab.", says: ["A meeting is recording in another tab."] },
+      { name: "one that would not start", device: device(), press: ["meetings-record"], refuses: "no", says: ["Could not start the meeting. Try again."] },
       { name: "a device that keeps nothing", device: device([], { durabilityReason: "This browser is private, so nothing is kept." }), says: ["This browser is private, so nothing is kept."] },
     ],
   },
@@ -90,9 +100,9 @@ export const SCREENS: readonly Screen[] = [
     screen: "the Meetings tab",
     widths: ["computer"],
     draw: (_wide, { name }) =>
-      h(MeetingsTab, { onOpenNote: nothing, onJoin: nothing, pastFrom: FROM, onNewMeeting: nothing, resume: name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: nothing } : null }),
+      h(Fragment, null, name.endsWith("on its own page") ? h(ShowsMeeting) : null, h(MeetingsTab, { onOpenNote: nothing, onJoin: nothing, pastFrom: FROM, onNewMeeting: nothing, resume: name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: nothing } : null })),
     states: [
-      { name: "nothing yet", device: device(), says: ["New meeting"], lacks: ["Coming up", "Past"] },
+      { name: "nothing yet", device: device(), says: ["New meeting", NO_MEETING], lacks: ["Coming up", "Past"] },
       { name: "a day of meetings", device: device(), notes: HARBOR, calendar: { meetings: TODAY }, says: ["Coming up", "Leadership weekly", "Join and take notes", "1 more today", "Past", "Yard call"] },
       { name: "a calendar signed out", device: device(), calendar: { reconnect: ["ada@example.test"] }, says: ["Reconnect ada@example.test in Settings › Connected apps."] },
       { name: "one calendar silent", device: device(), calendar: { unanswered: ["ada@example.test"] }, says: ["Google didn't answer for ada@example.test just now. Trying again."] },
@@ -101,6 +111,8 @@ export const SCREENS: readonly Screen[] = [
       { name: "one to carry on", device: device([filed()]), says: ["Crew meeting", "Resume"] },
       { name: "recording", device: device([running()]), says: ["Crew meeting", "18:00", "Pause", "End"], lacks: ["New meeting"] },
       { name: "paused", device: device([paused()]), says: ["Paused", "Resume", "End"] },
+      { name: "recording, on its own page", device: device([running()]), says: ["Crew meeting · Open"], lacks: ["Pause", "End"] },
+      { name: "paused, on its own page", device: device([paused()]), says: ["Crew meeting · Paused"], lacks: ["Resume", "End"] },
       { name: "saving the end", device: device([running()], { ending: ID }), says: ["Saving…"] },
     ],
   },
@@ -117,7 +129,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "paused", device: device([paused()]), says: ["Resume", "End"] },
       { name: "saving the end", device: device([running()], { ending: ID }), says: ["Saving the end…", "Ending…"] },
       { name: "typed notes only", device: device([record({ state: "recording", transcript: [] }, { typedOnly: true })], { typedOnly: true }), says: ["Crew meeting"], lacks: ["Pause", "Transcript"] },
-      { name: "no microphone", device: device([running()], { capture: NO_MICROPHONE }), says: ["This device can't record. Typed notes only."] },
+      { name: "no microphone", device: device([running()], { capture: NO_MICROPHONE, typedOnly: true }), says: ["This device can't record. Typed notes only."] },
       { name: "a microphone that failed", device: device([running()], { captureError: "The microphone stopped." }), says: ["The microphone stopped."] },
       { name: "recording offline", device: device([running()], { offline: true }), says: ["Transcribing on this device"] },
       { name: "sound waiting for the cloud", device: device([record({ state: "recording", transcription: "cloud" })], { audio: waiting(3) }), says: ["Saved on this device · 3 pieces of audio waiting to be transcribed"] },
@@ -150,6 +162,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "any other note", device: device(), says: ["no offer"] },
       { name: "one they may only read", device: device(), says: ["no offer"] },
       { name: "one to carry on", device: device(), says: ["Resume"], lacks: ["End"] },
+      { name: "one that would not carry on", device: device(), press: ["offer"], refuses: "no", says: ["Could not resume"] },
       { name: "its next part being written", device: device([over("finalizing", { id: ID })]), says: ["writing"] },
       { name: "recording into it", device: device([part()]), says: ["18:00", "Pause", "End"] },
     ],
@@ -226,8 +239,11 @@ export const SCREENS: readonly Screen[] = [
   },
 ];
 
-/** What the note's own page draws from the frame's offer to carry the meeting on. */
+/**
+ * The frame's offer to carry the meeting on, said in words. The note's own page draws it (`PropertyChips`), and says
+ * nothing there of one that would not carry on, though the frame tells it.
+ */
 function Offer({ name }: { name: string }): ReactElement {
   const offer = useContext(NoteResume);
-  return h(Fragment, null, offer === null ? `no offer on ${name}` : offer.writing ? "writing" : "Resume");
+  return h(Fragment, null, offer === null ? `no offer on ${name}` : offer.writing ? "writing" : h("button", { "data-testid": "offer", onClick: offer.onResume }, offer.failed ? "Could not resume" : "Resume"));
 }

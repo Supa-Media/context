@@ -4,8 +4,8 @@
 
 /**
  * What a minute of talking makes each Meetings screen draw again: the clock every second, the sound ten times a second
- * and a line of words every five, through the real controller. The number is the elements React was handed, which is the
- * same on every machine. On 2026-12-31 the five came to 16,005, 9,298, 7,316, 8,210 and 4,918; each limit is a quarter
+ * and a line of words every five, through the real controller. The number is the elements handed to React as JSX, which
+ * is the same on every machine; what is made with `createElement` is not counted, so a rebuilt page is written as JSX too. On 2026-12-31 the five came to 16,005, 9,298, 7,316, 8,210 and 4,918; each limit is a quarter
  * over, so a change to a shared control has room, and only goes down. All meetings is the dearest because each line of
  * words draws all of its rows again, though none of them changed. A rebuilt page has to cost less than the page it
  * replaces (SUPA-543).
@@ -71,6 +71,7 @@ afterEach(async () => {
 
 function drawn(element: ReactElement, width: number): HTMLElement {
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
+  act(() => void window.dispatchEvent(new Event("resize")));
   const box = document.createElement("div");
   document.body.replaceChildren(box);
   const root = createRoot(box);
