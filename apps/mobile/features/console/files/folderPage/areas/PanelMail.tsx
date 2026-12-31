@@ -22,7 +22,7 @@ import { OwnerFace, type Face } from "../Glyphs";
 import { titleOf } from "@context/shared/src/texShared/mailThreads.cjs";
 import { ThreadState } from "../../../mailPage/ThreadState";
 import { stateWords } from "../../../mailPage/threads";
-import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "./areaMail";
+import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "../areaMail";
 import { cardSlug } from "../cards";
 import { positionWords } from "../../../mailPage/positionNames";
 

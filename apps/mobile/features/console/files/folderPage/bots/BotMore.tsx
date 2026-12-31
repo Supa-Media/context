@@ -16,7 +16,7 @@ import { useMailLook } from "../../../agentMail/parts/look";
 import { timeLabel } from "../../mail/model";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
-import type { Thread } from "../areas/areaMail";
+import type { Thread } from "../areaMail";
 import { botMailNote, cardFacts, routinesOfBot, type Bot, type Conversation } from "./bots";
 import { cardPresence, useBotFeedback, useBotHealth, useBotObligations, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";

@@ -10,8 +10,8 @@
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { appendMail, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
 import { threadsOf, type MailThread } from "@context/shared/src/texShared/mailThreads.cjs";
-import type { ListNote } from "../../listBlock/model";
-import { cardSlug } from "../cards";
+import type { ListNote } from "../listBlock/model";
+import { cardSlug } from "./cards";
 
 /** The folder in an area that holds its mail. */
 export const MAIL_FOLDER = "mail";

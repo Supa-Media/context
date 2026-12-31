@@ -21,7 +21,7 @@ import { backupOf, runtimeLabel } from "@context/shared/src/botPresence.cjs";
 import { botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type Card } from "../cards";
 import { areaTitle } from "../noteLines";
 import { areaTree, type AreaNode } from "../areas/seat";
-import { senderOf } from "../areas/areaMail";
+import { senderOf } from "../areaMail";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { environmentOfCard, runOfCard } from "./runSetup";
 

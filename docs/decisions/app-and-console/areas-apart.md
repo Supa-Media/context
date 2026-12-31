@@ -26,6 +26,9 @@ Organization is to follow. Their screens and the bots' shared one folder,
   `useAreaRoutineState.ts`). One answer carries each routine's runs and every
   bot's health, mail counts and scorecard, and the bots page and Agent Mail
   need it with no area on the page.
+- **So are a folder's mail notes and the cards read beside the page**
+  (`areaMail.ts`, `useAreaCards.ts`). A bot's mail is a `mail/` folder of its
+  own, read the same way as an area's.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 

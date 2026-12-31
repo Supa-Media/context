@@ -60,14 +60,14 @@ import {
   type Seat,
   type SeatEdit,
 } from "./seat";
-import { mailNotesOf } from "./areaMail";
+import { mailNotesOf } from "../areaMail";
 import { BotsPage, type BotsPageProps } from "../bots/BotsPage";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth";
 import type { HookRow } from "../bots/PanelBotHook";
 import { useAreaProjects } from "./useAreaProjects";
-import { useAreaCards } from "../bots/useAreaCards";
+import { useAreaCards } from "../useAreaCards";
 import { useAreaRoutineState } from "../useAreaRoutineState";
 import { useAreaRoutineTools } from "./useAreaRoutineTools";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
