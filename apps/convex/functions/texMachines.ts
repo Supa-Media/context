@@ -26,7 +26,6 @@ import {
   PAIRING_CLAIM_GRACE_MS,
   PAIRING_RETENTION_MS,
   PAIRING_TTL_MS,
-  LAST_SEEN_WRITE_INTERVAL_MS,
   TEX_MACHINE_RUN_ID_PATTERN,
   TEX_MACHINE_RUN_MAX_MS,
   MAIL_ONLY_DEVICE_TTL_MS,
@@ -252,7 +251,7 @@ export const registerTexMachine = internalMutation({
 });
 
 /** Every request a runner makes carries its grant: find the machine, and check its owner still may hold it. */
-export const resolveTexMachine = internalMutation({
+export const resolveTexMachine = internalQuery({
   args: { hashedGrant: v.string() },
   handler: async (ctx, args) => {
     const machine = await ctx.db
@@ -262,10 +261,7 @@ export const resolveTexMachine = internalMutation({
     if (machine === null || !(await deviceStillLive(ctx, machine))) throw texMachineRefusal("MACHINE_GRANT_INVALID");
     if (!(await ownerMayHold(ctx, machine.workspaceId, machine.ownerId))) throw texMachineRefusal("MACHINE_OWNER_GONE");
 
-    const now = Date.now();
-    if (machine.lastSeenAt === undefined || now - machine.lastSeenAt >= LAST_SEEN_WRITE_INTERVAL_MS) {
-      await ctx.db.patch(machine._id, { lastSeenAt: now });
-    }
+    // Only the workspace object sees the signed hello. Checking a grant alone proves no presence.
     return {
       machineId: machine._id,
       workspaceId: machine.workspaceId,
@@ -549,6 +545,7 @@ export const listTexMachines = query({
       ownerId: v.id("users"),
       status: v.union(v.literal("active"), v.literal("revoked")),
       createdAt: v.number(),
+      // Kept optional for legacy clients. The workspace object supplies live presence via /machines/app/list.
       lastSeenAt: v.optional(v.number()),
       revokedAt: v.optional(v.number()),
     }),
@@ -568,7 +565,6 @@ export const listTexMachines = query({
       ownerId: row.ownerId,
       status: row.status,
       createdAt: row.createdAt,
-      lastSeenAt: row.lastSeenAt,
       revokedAt: row.revokedAt,
     }));
   },

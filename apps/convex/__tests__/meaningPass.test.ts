@@ -23,13 +23,14 @@
  *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { freshenMeaningAfterActivity, MEANING_FRESHEN_MS, MEANING_REFRESH_MS } from "../functions/lib/meaningFns/rows";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../functions/lib/d1";
-import { MEANING_CENSUS_MS, projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
+import { projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
-import { loadPrivacyState, type PrivacyState } from "../functions/lib/fileOps/privacyState";
+import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
 import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
 import { MEANING_PASS_NOTE_CAP, MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
@@ -45,10 +46,14 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { memoryS3, memoryStore, type MemoryStore } from "./storeStub.helpers";
-import { renderPrivacyManifest } from "./seededRules.helpers";
+import { seedNotes } from "./meaningProgress.helpers";
 
 const DIMENSIONS = 1024;
 const deployments: TestConvex[] = [];
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(async () => {
   for (const t of deployments.splice(0)) {
@@ -109,13 +114,6 @@ function cloudflare(next: (input: URL | RequestInfo, init?: RequestInit) => Prom
     },
   };
   return state;
-}
-
-function seedNotes(seed: (key: string, body: string) => void, count: number) {
-  seed(PRIVACY_KEY, renderPrivacyManifest("para"));
-  seed("index.md", "# Context\n");
-  seed("2-areas/README.md", "# Areas\n");
-  for (let n = 0; n < count; n += 1) seed(`1-projects/note-${n}.md`, `# Note ${n}\n\nWe are hiring two engineers.\n`);
 }
 
 async function workspace(
@@ -289,81 +287,6 @@ describe("the census is a listing, not the bucket's search index", () => {
   });
 });
 
-describe("one listing serves a run of passes", () => {
-  // After a big move on 2026-12-26 a chain of passes listed one workspace's every file once for each 100 notes.
-  const plain = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5));
-  async function run(clock: () => number, embed = plain, rules?: () => Promise<PrivacyState>) {
-    const store = memoryStore() as MemoryStore & FileStore;
-    seedNotes((key, body) => store.seed(key, body), 20);
-    const { treeListing } = store as unknown as { treeListing: FileStore };
-    let listings = 0;
-    Object.defineProperty(store, "treeListing", {
-      configurable: true,
-      value: { ...treeListing, list: async (options: { prefix?: string }) => {
-        // A listing asks for each folder in turn; the top of the tree is asked for once.
-        if (!options.prefix) listings += 1;
-        return await treeListing.list(options);
-      } },
-    });
-    const tiers: string[] = [];
-    const client = {
-      upsert: async (vectors: unknown[]) => {
-        tiers.push(...(vectors as { metadata: { tier: string } }[]).map((vector) => vector.metadata.tier));
-        return vectors.length;
-      },
-      deleteByIds: async (ids: string[]) => ids.length,
-      existingIds: async () => new Set<string>(),
-      getByIds: async () => [],
-    };
-    const link = async () => await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
-    const pass = await link();
-    const again = async () => ({ embedded: (await link()).embedded, listings });
-    return { pass, listings, tiers, again };
-  }
-
-  test("until nothing is left, counting what every pass did", async () => {
-    const { pass, listings } = await run(() => 0);
-    expect(pass).toMatchObject({ embedded: 22, ready: true, moved: true, notesPending: 0, notesIndexed: 22, failure: null });
-    expect(listings).toBe(1);
-  });
-
-  test("until its time is up, and the next link of the chain lists again", async () => {
-    let at = 0;
-    const { pass, listings, again } = await run(() => (at += MEANING_CENSUS_MS / 2));
-    expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
-    expect(listings).toBe(1);
-    // The next link is a run of its own, over a listing of its own.
-    expect(pass.stuck).toBe(false);
-    expect(await again()).toEqual({ embedded: 10, listings: 2 });
-  });
-
-  const projects = (vis: "team" | "private"): PrivacyState => ({ rules: [{ prefix: "1-projects", vis }], overrides: new Map(), text: null, etag: "r", invalid: false });
-
-  test("rules changed during a run are the ones its next pass writes by", async () => {
-    let reads = 0;
-    const { tiers } = await run(() => 0, plain, async () => projects((reads += 1) === 1 ? "team" : "private"));
-    expect(tiers).toEqual([...new Array(5).fill("team"), ...new Array(17).fill("private")]);
-  });
-
-  test("rules that cannot be read again end the run with what it did", async () => {
-    let reads = 0;
-    const { pass } = await run(() => 0, plain, async () => {
-      if ((reads += 1) > 1) throw new Error("away");
-      return projects("team");
-    });
-    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: null, notesPending: 17 });
-  });
-
-  test("a failure ends the run with what the passes before it did", async () => {
-    let calls = 0;
-    const { pass } = await run(() => 0, async (texts) => {
-      if ((calls += 1) > 5) throw new Error("away");
-      return texts.map(() => new Array(DIMENSIONS).fill(0.5));
-    });
-    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: "REFUSED" });
-  });
-});
-
 describe("a larger passage cap", () => {
   // 2026-10-10: the cap went from 12 passages to 48 so a long meeting's whole
   // transcript is searchable by meaning. The map recorded versions only, so
@@ -530,6 +453,60 @@ describe("through the barrier", () => {
 });
 
 describe("the sweep", () => {
+  test("the daily pass waits for an imminent activity pass without recording progress", async () => {
+    const { t, workspaceId } = await workspace({ status: "ready" });
+    const id = (await row(t, workspaceId))!._id;
+    const now = Date.now();
+    const due = now - MEANING_REFRESH_MS - 1000;
+    await t.run(ctx => ctx.db.patch(id, { updatedAt: due }));
+    await t.mutation(internal.functions.files.markWorkspaceActivity, { workspaceId, at: now });
+    expect((await t.mutation(internal.functions.meaningSearch.sweep, {})).started).toBe(0);
+    expect(await queued(t, "runFileOperation")).toHaveLength(1);
+    expect((await row(t, workspaceId))?.updatedAt).toBe(due);
+    // Lost work must still be recovered, even with continuous edits.
+    for (const fields of [
+      { updatedAt: due, freshenAt: now },
+      { updatedAt: due, freshenAt: now + 2 * MEANING_FRESHEN_MS },
+      { updatedAt: due - 15 * 60_000, freshenAt: now + MEANING_FRESHEN_MS },
+      { updatedAt: due, status: "backfilling" as const, freshenAt: now + MEANING_FRESHEN_MS },
+    ]) {
+      await t.run(ctx => ctx.db.patch(id, fields));
+      expect((await t.mutation(internal.functions.meaningSearch.sweep, {})).started).toBe(1);
+    }
+  });
+
+  test("a full page already queued for activity does not hide the next due workspace", async () => {
+    const { t, workspaceId } = await workspace({ status: "ready" });
+    const id = (await row(t, workspaceId))!._id;
+    await t.run(async ctx => {
+      const now = Date.now();
+      const due = now - MEANING_REFRESH_MS - 1000;
+      const source = (await ctx.db.get(workspaceId))!;
+      for (let i = 0; i < 50; i++) {
+        const other = await ctx.db.insert("workspaces", {
+          displayName: "Queued", slug: "queued-" + i, createdAt: now, updatedAt: now,
+          createdBy: source.createdBy, kind: "shared", structureTemplate: "para",
+        });
+        await ctx.db.insert("meaningIndexes", {
+          workspaceId: other, enabled: true, enabledAt: 1, status: "ready", createdAt: 1,
+          updatedAt: due - 1, freshenAt: now + MEANING_FRESHEN_MS,
+        });
+      }
+      await ctx.db.patch(id, { updatedAt: due });
+    });
+    expect((await t.mutation(internal.functions.meaningSearch.sweep, {})).started).toBe(1);
+    expect((await queued(t, "runFileOperation")).map(job => (job.args[0] as { workspaceId: string }).workspaceId)).toEqual([workspaceId]);
+  });
+
+  test("a refused schedule leaves no false activity marker", async () => {
+    const { t, workspaceId } = await workspace({ status: "ready" });
+    await t.run(async ctx => {
+      const scheduler = { ...ctx.scheduler, runAfter: async () => { throw new Error("unavailable"); } };
+      expect(await freshenMeaningAfterActivity({ ...ctx, scheduler }, workspaceId)).toBe(false);
+    });
+    expect((await row(t, workspaceId))?.freshenAt).toBeUndefined();
+  });
+
   test("the sweep restarts what stopped, and only that", async () => {
     const t = setupTest();
     deployments.push(t);
@@ -653,4 +630,22 @@ test("only a confirmed search alarm with a stopped object copy replaces the acti
     expect(await queued(t, "runFileOperation")).toHaveLength(home === "object" && stopped && scheduled ? 0 : 1);
     expect(await t.run(ctx => ctx.db.query("workspaceActivity").first())).toMatchObject({ workspaceId, activityAt: at });
   }
+});
+
+test("by default even queued jobs and manual sweeps leave notes and the owner's search switch alone", async () => {
+  vi.stubEnv("CONVEX_VECTORIZE_REBUILD", undefined);
+  const { t, workspaceId } = await workspace({ status: "ready" });
+  const id = (await row(t, workspaceId))!._id;
+  await t.run(ctx => ctx.db.patch(id, { updatedAt: 1 }));
+  const fetch = vi.fn(() => { throw new Error("unexpected network request"); });
+  vi.stubGlobal("fetch", fetch);
+  await t.mutation(internal.functions.files.markWorkspaceActivity, { workspaceId, at: Date.now() + 1000 });
+  expect(await t.mutation(internal.functions.meaningSearch.sweep, {})).toEqual({ started: 0 });
+  expect(await t.action(internal.functions.meaningProvision.provisionMeaningIndex, { workspaceId })).toEqual({ status: "skipped" });
+  await pass(t, workspaceId, 5);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await queued(t, "runFileOperation")).toHaveLength(0);
+  expect(await queued(t, "provisionMeaningIndex")).toHaveLength(0);
+  expect(await t.query(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId })).toBe(true);
+  expect((await row(t, workspaceId))?.updatedAt).toBe(1);
 });

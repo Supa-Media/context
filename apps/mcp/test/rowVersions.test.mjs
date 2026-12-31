@@ -77,3 +77,16 @@ test("a listing page stamps only its own rows, never scanning the whole tree", a
   const next = await ask("ws.rows.files", { audience: "member", limit: 1, after: page.cursor });
   assert.equal(next.rows[0].etag, (await bodies.get(OTHER_KEY)).etag);
 });
+
+test("the background index asks for exact identities only on a fully copied object", async () => {
+  const { ask, store } = await objectWithCopiedRow();
+  const paths = ["plans/a.md", "gone.md"];
+  const answer = await ask("ws.rows.indexKeys", { paths });
+  assert.equal(answer.served, true);
+  assert.equal(answer.rows[0].key, KEY);
+  assert.equal(answer.rows[0].noteId, NOTE_ID);
+  assert.deepEqual(answer.rows[1], { path: "gone.md", found: false });
+  assert.equal(JSON.stringify(answer).includes("the plan"), false);
+  store.rows.setHome("dual");
+  assert.deepEqual(await ask("ws.rows.indexKeys", { paths }), { served: false });
+});

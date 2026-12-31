@@ -8,12 +8,11 @@ import type { ManagedInstall, ManagedInstallsView } from "./managedInstalls";
 /**
  * What Context installed in this bucket, read when the pane opens.
  *
- * ## It reads on mount, unlike `usePlugins` and like `useContextPlugins`
+ * ## Read when Settings first opens for this owner and workspace
  *
- * The rule those two split on is cost, not caution. A scan opens every bundle
- * in somebody's vault — dozens of object reads they did not ask for — so it
- * waits to be asked. This reads one small pointer per plugin Context itself
- * installed, in Context's own directory, and opens none of them.
+ * Ordinary browsing needs built-in switches for Projects, but only Settings
+ * needs the managed install list. Read one pointer per install on arrival
+ * there. The separate scan of every bundle still waits for a press.
  *
  * Waiting to be asked was not free. The plugins pane rested at "Read the
  * plugins in this bucket" on arrival, so the screen that installs plugins could
@@ -32,6 +31,7 @@ import type { ManagedInstall, ManagedInstallsView } from "./managedInstalls";
 export function useManagedInstalls(options: {
   workspaceId: Id<"workspaces"> | null;
   role: string | undefined;
+  settingsOpen: boolean;
 }): ManagedInstallsView {
   const { workspaceId, role } = options;
   const isOwner = role === "owner";
@@ -48,11 +48,13 @@ export function useManagedInstalls(options: {
     away from must not land on top of the new one.
   */
   const requested = useRef(0);
+  const active = useRef<(() => Promise<void>) | null>(null);
+  const started = useRef(false);
 
-  const read = useCallback(async () => {
-    requested.current += 1;
-    const ticket = requested.current;
-    if (workspaceId === null || !isOwner) return;
+  const read: () => Promise<void> = useCallback(async () => {
+    if (active.current !== read || workspaceId === null || !isOwner) return;
+    started.current = true;
+    const ticket = ++requested.current;
     setView({ state: "loading" });
     try {
       const result = await listInstalls({ workspaceId });
@@ -75,10 +77,22 @@ export function useManagedInstalls(options: {
     }
   }, [isOwner, listInstalls, workspaceId]);
 
+  // An install in flight may call its old refresh after the owner switches
+  // contexts. Invalidate both that callback and any pending pointer read.
   useEffect(() => {
-    void read();
+    active.current = read;
+    return () => {
+      active.current = null;
+      started.current = false;
+      requested.current += 1;
+    };
   }, [read]);
 
+  useEffect(() => {
+    if (options.settingsOpen && !started.current) void read();
+  }, [options.settingsOpen, read]);
+
   if (!isOwner) return { state: "withheld" };
+  if (active.current !== read || !started.current) return { state: "loading", read };
   return { ...view, read };
 }

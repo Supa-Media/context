@@ -88,6 +88,7 @@ describe("the order and the grouping", () => {
       "activity",
       "storage",
       "website",
+      "workspaceApps",
     ]);
     expect(
       settingsSectionsFor("personal", { premium: true })
@@ -99,7 +100,7 @@ describe("the order and the grouping", () => {
     );
     expect(
       settingsSectionsFor("personal", { invitations: true }).map((section) => section.key),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
   });
 
   test("every section sits under a heading somebody can answer", () => {
@@ -228,6 +229,7 @@ describe("searching the list", () => {
     const all = settingsSectionsFor("personal");
     expect(matchSettingsSections(all, "gmail").map((s) => s.key)).toContain("integrations");
     expect(matchSettingsSections(all, "bucket").map((s) => s.key)).toContain("storage");
+    expect(matchSettingsSections(all, "local server").map((s) => s.key)).toContain("storage");
     expect(matchSettingsSections(all, "cursor").map((s) => s.key)).toContain("integrations");
   });
 

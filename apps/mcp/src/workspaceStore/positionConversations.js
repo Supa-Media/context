@@ -20,7 +20,8 @@
  * reference, or one the acting position does not work, is the same bare "stale", so nothing about a hidden thread or
  * position leaks. Kept here: references, ids, names and times; never a message's words.
  */
-import { actingLabel, assistantWithPower } from "../projects/assistantPowers.js";
+import { connectionPreference, delegates } from "./asks/withdrawals.js";
+import { actingLabel, assistantWithPower } from "../organization/assistantPowers.js";
 import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
 import { chart, deliveryOf, seatOf, visible } from "./positionMail.js";
@@ -256,7 +257,7 @@ export function startRef(sql, { ref, by, at }) {
   return target ? store.startOne(target.id, { by, at }) : false;
 }
 
-export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach", "seat"]);
+export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach", "seat", "withdrawals"]);
 
 /**
  * The object's answer to the gateway's `write mail` and check-in (`ws.bots.position`): one call per action, every
@@ -293,10 +294,15 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
   }
   // The org chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
   // kinds, holders' names and parents only.
+  if (action === "withdrawals") {
+    if (human && !fields.seatRun && fields.ref) return connectionPreference(sql, fields);
+    if (!human || fields.seatRun || !fields.as || !["on", "off"].includes(fields.as) || (fields.as === "on" && !fields.to)) return { ok: false, error: "access" };
+    return delegates(sql, chart(sql), now, bots, { by, to: fields.as === "on" ? fields.to : null });
+  }
   if (action === "reach") {
     const current = chart(sql);
-    const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
-    return { ok: true, version: current.version ?? null, seats, links: current.links };
+    const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, ...(fields.as === "ask-policy" && s.handle ? { handle: s.handle } : {}), actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
+    return { ok: true, version: current.version ?? null, seats, links: current.links, ...(fields.as === "ask-policy" ? { delegates: delegates(sql, current, now, bots) } : {}) };
   }
   // One position, for a line sent to it (`tools/notes/mailRoleTo.js`), as the notes say now: named only to a reader who
   // may open its note, and a position that is hidden, missing or named twice is the same "none".

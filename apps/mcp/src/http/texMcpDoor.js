@@ -48,6 +48,7 @@
  *   are about has none left. Each does only what a record in that workspace's own object allows (`botRunner/texBots.js`):
  *   a fresh run grant for a helper that bot's own run started, and a message Tex lost, delivered once more. Production's
  *   binding alone: staging's is refused.
+ * - `STORE_HAND_PATH`: a group chat's Tex store handed to the object that runs the chat (`texStoreHandDoor.js`).
  * - `PLAN_MODEL_PATH`: Tex's cloud asking to run on a person's own plan. Always answered "none" (`planModelDoor.js`).
  *
  * A refusal (no token, a token that resolves to nobody, no read scope) is an HTTP status with a fixed code, before
@@ -82,6 +83,8 @@ import { previewMarkFor } from "./texDoorPreview.js";
 import { answerBatch, readBatch, streamBatch } from "./texMcpBatch.js";
 import { serveBotLost, serveBotWake } from "../botRunner/texBots.js";
 import { BOT_LOST_PATH, BOT_WAKE_PATH } from "../../../../packages/shared/src/texContract/botRun.cjs";
+import { serveStoreHand } from "./texStoreHandDoor.js";
+import storeHand from "../../../../packages/shared/src/texContract/storeHand.cjs";
 import { servePlanModel } from "./planModelDoor.js";
 import { PLAN_MODEL_PATH } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { BATCH_PATH, STREAM_CONTENT_TYPE } from "../../../../packages/shared/src/texContract/doorBatch.cjs";
@@ -154,7 +157,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
     if (deployment !== null) return STAGING_REFUSED();
     return path === BOT_WAKE_PATH ? serveBotWake(request, workerEnv) : serveBotLost(request, workerEnv);
   }
-  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH && path !== PLAN_MODEL_PATH) return new Response(null, { status: 404 });
+  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH && path !== PLAN_MODEL_PATH && path !== storeHand.STORE_HAND_PATH) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   // No token, no read of the body: the refusal decides nothing from what was sent.
   if (!/^Bearer \S/i.test(request.headers.get("Authorization") ?? "")) return refusal(401, "unauthorized");
@@ -191,6 +194,10 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));
   if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
+  if (path === storeHand.STORE_HAND_PATH) {
+    mcp.call = "store-hand";
+    return mcp.done(deployment === null ? await serveStoreHand(request, session, env) : STAGING_REFUSED());
+  }
   if (path === PLAN_MODEL_PATH) {
     mcp.call = "plan-model";
     return mcp.done(servePlanModel(session));

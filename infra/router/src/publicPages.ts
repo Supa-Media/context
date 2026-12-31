@@ -16,17 +16,18 @@
  */
 
 import { GUIDE_PAGES, GUIDE_PATHS, guideFor, type GuidePage } from "./guides";
-import { faqJsonLd } from "./faq";
-import { guideHtml, guidesFrontHtml } from "./guideFront";
+import { GUIDE_QUESTIONS, guideHtml, guidesFrontHtml } from "./guideFront";
 import { art, pageHtml } from "./pageShell";
 import {
   MCP_PAGE_DESCRIPTION,
   MCP_PAGE_MARKDOWN,
   MCP_PAGE_TITLE,
   SHARED_MEMORY_DESCRIPTION,
-  SHARED_MEMORY_FAQ,
+  SHARED_MEMORY_H1,
+  SHARED_MEMORY_MARKDOWN,
   SHARED_MEMORY_TITLE,
 } from "./pageWords";
+import { breadcrumbJsonLd, graph, howToJsonLd, ORGANIZATION, ORGANIZATION_ID, pageFaqJsonLd, stepsOf, type JsonLd } from "./structuredData";
 import { ORIGIN, publicHead } from "./publicHead";
 
 export * from "./pageWords";
@@ -84,32 +85,19 @@ export const SITEMAP_XML =
 
 const SHARED_MEMORY_URL = `${ORIGIN}${SHARED_MEMORY_PATH}`;
 
-const SHARED_MEMORY_JSON_LD = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebPage",
-      "@id": `${SHARED_MEMORY_URL}#webpage`,
-      url: SHARED_MEMORY_URL,
-      isPartOf: { "@id": `${ORIGIN}/#website` },
-    },
-    faqJsonLd(SHARED_MEMORY_FAQ, `${SHARED_MEMORY_URL}#faq`),
-  ],
-};
-
 const MCP_PAGE_URL = `${ORIGIN}${MCP_PAGE_PATH}`;
 
-const MCP_PAGE_JSON_LD = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebPage",
-      "@id": `${MCP_PAGE_URL}#webpage`,
-      url: MCP_PAGE_URL,
-      isPartOf: { "@id": `${ORIGIN}/#website` },
-    },
-  ],
-};
+const PART_OF_SITE = { "@id": `${ORIGIN}/#website` };
+
+function webPage(type: "WebPage" | "CollectionPage", url: string, name: string, description: string): JsonLd {
+  return { "@type": type, "@id": `${url}#webpage`, url, name, description, isPartOf: PART_OF_SITE };
+}
+
+/** Where a page sits: under Guides, which also lists the comparisons, or straight under the homepage. */
+function guideTrail(name: string, path: string): JsonLd {
+  const underGuides = path.startsWith(`${GUIDES_PATH}/`) || path.startsWith("/compare/") || path === MCP_PAGE_PATH || path === SHARED_MEMORY_PATH;
+  return breadcrumbJsonLd(underGuides ? [["Guides", GUIDES_PATH], [name, path]] : [[name, path]]);
+}
 
 /** `/shared-ai-memory`: the markdown above, with the FAQ data beside it. */
 export function renderSharedMemoryHtml(): string {
@@ -117,7 +105,11 @@ export function renderSharedMemoryHtml(): string {
     title: SHARED_MEMORY_TITLE,
     description: SHARED_MEMORY_DESCRIPTION,
     url: SHARED_MEMORY_URL,
-    jsonLd: SHARED_MEMORY_JSON_LD,
+    jsonLd: graph(
+      webPage("WebPage", SHARED_MEMORY_URL, SHARED_MEMORY_H1, SHARED_MEMORY_DESCRIPTION),
+      guideTrail(SHARED_MEMORY_H1, SHARED_MEMORY_PATH),
+      pageFaqJsonLd(SHARED_MEMORY_MARKDOWN, SHARED_MEMORY_PATH),
+    ),
   }));
 }
 
@@ -128,7 +120,10 @@ export function renderMcpPageHtml(): string {
     description: MCP_PAGE_DESCRIPTION,
     url: MCP_PAGE_URL,
     markdownUrl: MCP_MARKDOWN_PATH,
-    jsonLd: MCP_PAGE_JSON_LD,
+    jsonLd: graph(
+      webPage("WebPage", MCP_PAGE_URL, MCP_PAGE_TITLE, MCP_PAGE_DESCRIPTION),
+      guideTrail(MCP_PAGE_TITLE, MCP_PAGE_PATH),
+    ),
   }));
 }
 
@@ -144,14 +139,11 @@ export function renderGuidesIndexHtml(): string {
     title: GUIDES_TITLE,
     description: GUIDES_DESCRIPTION,
     url: GUIDES_URL,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@type": "CollectionPage",
-      "@id": `${GUIDES_URL}#webpage`,
-      url: GUIDES_URL,
-      name: "Context guides",
-      isPartOf: { "@id": `${ORIGIN}/#website` },
-    },
+    jsonLd: graph(
+      webPage("CollectionPage", GUIDES_URL, "Context guides", GUIDES_DESCRIPTION),
+      breadcrumbJsonLd([["Guides", GUIDES_PATH]]),
+      pageFaqJsonLd(GUIDE_QUESTIONS, GUIDES_PATH),
+    ),
   }));
 }
 
@@ -163,16 +155,22 @@ export function renderGuidePageHtml(guide: GuidePage): string {
     description: guide.description,
     url,
     markdownUrl: `${guide.path}.md`,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "@id": `${url}#article`,
-      url,
-      mainEntityOfPage: url,
-      headline: guide.title,
-      publisher: { "@type": "Organization", name: "Context.LC", url: ORIGIN },
-      isPartOf: { "@id": `${ORIGIN}/#website` },
-    },
+    jsonLd: graph(
+      {
+        "@type": "TechArticle",
+        "@id": `${url}#article`,
+        url,
+        mainEntityOfPage: url,
+        headline: guide.title,
+        description: guide.description,
+        author: { "@id": ORGANIZATION_ID },
+        publisher: ORGANIZATION,
+        isPartOf: PART_OF_SITE,
+      },
+      guideTrail(guide.title, guide.path),
+      howToJsonLd(guide.title, guide.path, stepsOf(guide.markdown, guide.steps)),
+      pageFaqJsonLd(guide.markdown, guide.path),
+    ),
   }));
 }
 

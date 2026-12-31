@@ -12,25 +12,28 @@ import type { CreateAndMoveValues } from "./useCreateAndMove";
 import type { FileActionsValues } from "./useFileActions";
 import type { FileBrowserOptions } from "./types";
 import { NEVER_LEFT, lineName, type LeavingValues } from "./useLeaving";
+import type { NeverSavedValues } from "./useNeverSaved";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
+import { typedOn, type WriteHeld } from "./useFollowRename";
 
 type DestroyDeps =
   & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "trashEntry" | "workspaceId">
   & Pick<BrowserStateValues, "collaborationPaths" | "drawRemoval" | "editorRef">
+  & NeverSavedValues
   & Pick<CreateAndMoveValues, "queueRemovalOf">
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
   & Pick<QueuedOpsValues, "viaQueue">
   & Pick<RunOperationValues, "run">
   & {
     /** Writes text to a note that is not open, against the version it reads first (`useRowCommands`). */
-    writeHeld: (path: string, text: string) => Promise<void>;
+    writeHeld: WriteHeld;
   };
 
 export function useDestroy(deps: DestroyDeps) {
   const {
-    bringBack, collaborationPaths, drawRemoval, editorRef, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
+    bringBack, collaborationPaths, drawRemoval, dropBlank, editorRef, firstSave, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
     viaQueue, workspaceId, writeHeld,
   } = deps;
   const destroyRef = useRef<(path: string) => void>(() => {});
@@ -39,6 +42,7 @@ export function useDestroy(deps: DestroyDeps) {
     (path: string) => {
       if (viaQueue(path)) return queueRemovalOf(path, "trash");
       if (!options.canEdit || workspaceId === null) return;
+      if (dropBlank(path, () => leave([path]))) return;
       /*
         Words typed a moment ago and not saved yet go into the note before it
         goes to the trash, so Undo (or Restore, weeks later) has them. A live
@@ -47,8 +51,9 @@ export function useDestroy(deps: DestroyDeps) {
       const shown = editorRef.current;
       const typed = shown.path !== null && (shown.path === path || shown.path.startsWith(`${path}/`)) && !shown.readOnly &&
           (shown.status === "dirty" || shown.status === "saving") && !collaborationPaths.current.has(shown.path)
-        ? { path: shown.path, text: shown.draft }
+        ? { path: shown.path, text: shown.draft, on: typedOn(shown, shown.path, shown.path) }
         : null;
+      const save = firstSave(path);
       const open = leave([path]);
       const row = drawRemoval(path);
       let trash: string | null = null;
@@ -56,13 +61,17 @@ export function useDestroy(deps: DestroyDeps) {
       let undone = false;
       const landed = run(
         async () => {
-          if (typed !== null) await writeHeld(typed.path, typed.text);
+          await save();
+          const unwritten = typed === null ? null : await writeHeld(typed.path, typed.text, typed.on);
+          // The words stay with the note, which comes back with them. One that is gone already is the trash's to answer.
+          if (unwritten !== null && unwritten.code !== "FILE_NOT_FOUND") throw new Error("The words could not be saved first.");
           trash = (await trashEntry({ workspaceId, path })).to;
-          return { touched: [path, trash], drawn: true };
+          return { touched: [path, trash] };
         },
         row.refused,
         row.landed,
         {
+          doing: "delete",
           leaving: path,
           failed: () => {
             refused = true;
@@ -90,7 +99,7 @@ export function useDestroy(deps: DestroyDeps) {
         },
       });
     },
-    [bringBack, collaborationPaths, drawRemoval, editorRef, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
+    [bringBack, collaborationPaths, drawRemoval, dropBlank, editorRef, firstSave, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
   );
   destroyRef.current = destroy;
   return destroy;

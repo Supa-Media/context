@@ -478,10 +478,10 @@ test("numbering shares its counter budget with the actual merge and never retrie
   const { meteredSql } = await import("../src/observability/sqlMeter.js");
   const meter = meteredSql({ exec: () => ({ rowsRead: 100001, rowsWritten: 30001 }) });
   store.sdkBudget = sdkBudget(meter, () => {}, () => 1);
-  store.sdkBudget.query("projectWrites", "mcp", () => meter.sql.exec("consume"));
+  store.sdkBudget.query("maintenance", "mcp", () => meter.sql.exec("consume"));
   const layer = layered(routed, client);
   await assert.rejects(replaceNoteText(layer.store, PATH, {
-    expectedEtag: saved.etag, text: "# Numbered", onlyCurrent: true, projectMaintenance: true,
+    expectedEtag: saved.etag, text: "# Numbered", onlyCurrent: true, maintenanceApp: "projects",
   }), { code: "WRITE_BUDGET_EXCEEDED" });
   assert.deepEqual(layer.reports, []);
   assert.ok(!calls.some(call => JSON.parse(call).op === "put"));

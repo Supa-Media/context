@@ -561,3 +561,56 @@ describe("renew", () => {
     expect((await gateway(t, "renew", { connectionId: "x" })).body).toEqual({ ok: false, why: "bad_request" });
   });
 });
+
+describe("Cloudflare wakes only the pushed Gmail account", () => {
+  const wakes = async (t: T) => (await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect()))
+    .filter(job => job.name.includes("mailCopy:startFlagged"))
+    .map(job => ({ due: job.scheduledTime, args: job.args[0] }));
+
+  test("a burst queues one mailbox, and recovery cannot claim the same pass", async () => {
+    const t = setupTest();
+    const ada = await person(t, "ada@example.invalid", "ada");
+    const bob = await person(t, "bob@example.invalid", "bob");
+    for (const p of [ada, bob]) await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, p.userId);
+    const { connectionId, address } = ada;
+    await setNextGmailPass(t, connectionId, DAYTIME + HOUR);
+    for (let i = 0; i < 2; i++) await gateway(t, "landed", { connectionId, address });
+    const args = { pushed: { connectionId, markedAt: DAYTIME } };
+    expect(await wakes(t)).toEqual([{ due: DAYTIME + 30_000, args }]);
+    vi.setSystemTime(DAYTIME + 30_000);
+    expect(await t.mutation(internal.functions.mailCopy.startFlagged, args)).toEqual({ started: 1 });
+    expect((await gmailRowOf(t, bob.connectionId)).syncStartedAt).toBeUndefined();
+    expect(await t.mutation(internal.functions.mailCopy.startFlagged, args)).toEqual({ started: 0 });
+    // Bob has no pushes. A broad recovery pass must still find him.
+    expect(await t.mutation(internal.functions.mailCopy.startFlagged, {})).toEqual({ started: 1 });
+    expect((await gmailRowOf(t, bob.connectionId)).syncStartedAt).toBeDefined();
+  });
+
+  test("an unflagged or backing-off mailbox queues nothing", async () => {
+    const t = setupTest();
+    const { userId, connectionId, address } = await person(t, "ada@example.invalid", "ada");
+    await gateway(t, "landed", { connectionId, address });
+    await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, userId);
+    await t.run(ctx => ctx.db.patch(connectionId, { syncFailures: 2, nextSyncAt: DAYTIME + HOUR }));
+    await gateway(t, "landed", { connectionId, address });
+    expect(await wakes(t)).toEqual([]);
+    expect((await gmailRowOf(t, connectionId)).nextSyncAt).toBe(DAYTIME + HOUR);
+  });
+
+  test("a stale wake and a wake after opt-out start no pass", async () => {
+    const t = setupTest();
+    const { userId, connectionId, address } = await person(t, "ada@example.invalid", "ada");
+    await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, userId);
+    await gateway(t, "landed", { connectionId, address });
+    vi.setSystemTime(DAYTIME + 30_000);
+    const wake = (markedAt: number) => t.mutation(internal.functions.mailCopy.startFlagged, { pushed: { connectionId, markedAt } });
+    expect(await wake(DAYTIME - 1)).toEqual({ started: 0 });
+    await t.run(async ctx => {
+      const flag = await ctx.db.query("featureFlagPeople")
+        .withIndex("by_flag", q => q.eq("flagId", MAIL_IN_NOTES_FLAG)).first();
+      await ctx.db.delete(flag!._id);
+    });
+    expect(await wake(DAYTIME)).toEqual({ started: 0 });
+    expect((await gmailRowOf(t, connectionId)).syncStartedAt).toBeUndefined();
+  });
+});

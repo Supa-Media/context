@@ -2,7 +2,6 @@ import { FormError } from "../../../design/components/Input";
 import { useState } from "react";
 import { View } from "react-native";
 import { Switch } from "../../../design/components/Switch";
-import { ContextPluginsCard } from "./ContextPluginsCard";
 import { PluginDetail } from "./PluginDetail";
 import { PluginBrowse } from "./PluginBrowse";
 import { RowButton, RowControls, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
@@ -14,31 +13,25 @@ import { runtimeFor } from "../../plugins/runtime";
 import { pluginRowControl, pluginRowSummary } from "../../plugins/pluginRow";
 import { usePluginPower } from "../../plugins/usePluginPower";
 import { installsFailureNote, installedRows, type ManagedInstallsView } from "../../plugins/managedInstalls";
-import type { ContextPluginsView } from "../../plugins/contextPlugins";
 import { foundLabel, groupPlugins, scanCoverage, verdictHeading, type ConsolePlugin, type PluginsView } from "../../plugins/plugins";
 
 /**
- * Settings › Plugins: every plugin this workspace has, from either place.
- *
- * Context's own first, as switches; then the ones from Obsidian, with the
- * check that reads them and the way to add another. Nothing about Context's
- * own depends on reading somebody's plugin directory, so they are drawn in
- * every state that read can be in, and so is Add a plugin: browsing the
- * registry is not a read of `.obsidian/` either.
+ * Settings › Plugins: the plugins this workspace has from Obsidian, with the
+ * check that reads them and the way to add another. Context's own are on the
+ * Apps page (`AppsPanel.tsx`). Add a plugin is drawn in every state the check
+ * can be in: browsing the registry is not a read of `.obsidian/`.
  *
  * Reaching the registry, and opening every bundle in a vault, each wait for a
  * deliberate press.
  */
 export function PluginsPanel({
   view,
-  contextPlugins,
   installs,
   grants,
   browse,
   runtime,
 }: {
   view: PluginsView;
-  contextPlugins: ContextPluginsView;
   /** What Context has installed here, read on arrival: the names, never whether they run. See `managedInstalls.ts`. */
   installs: ManagedInstallsView;
   grants: GrantsView;
@@ -67,7 +60,6 @@ export function PluginsPanel({
   return (
     <View testID="plugins-panel">
       <SettingsPage title={settingsSectionLabel("plugins")}>
-        <ContextPluginsCard view={contextPlugins} />
         <SettingsGroup title="From Obsidian" testID="plugins-vault">
           {/* Once the scan is ready every install is listed by it, with a verdict. */}
           {view.state === "ready" ? null : <InstalledPlugins view={installs} />}

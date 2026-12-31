@@ -21,11 +21,10 @@
 
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
-import { projectRootsOf } from "../../projects/projectIds.js";
-import { cellOf } from "../../projects/seatSteps.js";
-import { DECISIONS, HEADER, KINDS, readRun, RESERVED, sameQuestion, STATES, writeRun } from "../../projects/decisionSheet.js";
-import { positionSlugOf } from "../../projects/positionPaths.js";
-import { readPublishedChart } from "../../projects/publishedChart.js";
+import { cellText as cellOf } from "../../sheets/cells.js";
+import { DECISIONS, HEADER, KINDS, readRun, RESERVED, sameQuestion, STATES, writeRun } from "../../asks/decisionSheet.js";
+import { positionSlugOf } from "../../organization/positionPaths.js";
+import { readPublishedChart } from "../../organization/publishedChart.js";
 import { changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { toolError, toolText } from "../results.js";
 import { unwakeable } from "./mailReaders.js";
@@ -68,8 +67,7 @@ const titled = (access, place, slug) => seatOf(access, slug, place.sheet, projec
 
 /** The project and the sheet its questions are kept in: `{folder, path, sheet, shared, tier}` or `{error}`. */
 async function placeOf(access, project) {
-  const roots = await projectRootsOf(access[0]).catch(() => ["projects"]);
-  const folder = project.includes("/") ? project : `${roots.includes("projects") ? "projects" : (roots[0] ?? "projects")}/${project}`;
+  const folder = project.includes("/") ? project : `projects/${project}`;
   if (projectMail.projectOfMailNote(projectMail.projectMailPath(folder)) === null) return { error: `${folder} is no project folder: pass the folder that holds its about.md.` };
   const about = await toolReadNote(...access, `${folder}/about.md`);
   if (about?.isError) return { error: `${folder}/about.md: ${textOf(about)}` };

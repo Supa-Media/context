@@ -25,8 +25,8 @@ const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durabl
 const { obligationLog, serveObligationLog, OBLIGATION_KINDS } = await import("../src/workspaceStore/obligationLog.js");
 const { obligations, ROLE_MAIL_DUE_MS } = await import("../src/workspaceStore/obligations.js");
 const { botInbox, BOT_INBOX_KEPT_MS } = await import("../src/workspaceStore/botInbox.js");
-const { lifecycleAsksWatch } = await import("../src/workspaceStore/lifecycleAsks.js");
-const { projectHolders } = await import("../src/workspaceStore/projectHolders.js");
+const { lifecycleAsksWatch } = await import("../src/projects/object/lifecycleAsks.js");
+const { projectHolders } = await import("../src/projects/object/projectHolders.js");
 
 const NOW = Date.parse("2026-12-18T15:00:00.000Z");
 const HOUR = 60 * 60 * 1000;

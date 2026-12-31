@@ -469,7 +469,8 @@ the rollback and the speed; `apps/mcp/test/moveManyWrites.test.mjs` fails on it.
 
 The app's Copy and Duplicate of one Markdown note go to the gateway (`POST /files/copy`, `/files/duplicate`,
 `apps/mcp/src/live/fileCopy.js`) when the object serves the workspace. The gateway reads the note's current text (its
-shared-editing document where it has one, as `copyPath` reads it), puts it at the new name with `onlyIf: absent`, and
+shared-editing document where it has one, as `copyPath` reads it), lets the apps change it
+([a copied project gets its own ID](../app-and-console/project-ids.md)), puts it at the new name with `onlyIf: absent`, and
 the object adopts it as a new note (`ws.write.adopt`); the bucket's backup copy and Convex's row follow behind. The
 copy is not one object transaction: the text goes to the object's body store and the row to its rows, which is the
 same order every new note's save takes.

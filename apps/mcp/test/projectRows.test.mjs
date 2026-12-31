@@ -1,4 +1,4 @@
-// The projects table (src/workspaceStore/projectRows.js, projectColumns.js, projectRowsCheck.js; SUPA-474,
+// The projects table (src/projects/object/projectRows.js, projectColumns.js, projectRowsCheck.js; SUPA-474,
 // docs/decisions/app-and-console/one-projects-table.md): one row a project, never an old one, judged live for each reader.
 //
 // Sabotage record, each confirmed to fail a case here (2026-12-26):
@@ -18,12 +18,12 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
-import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { projectRowsCheck } from "../src/workspaceStore/projectRowsCheck.js";
-import { FILL_ROWS } from "../src/workspaceStore/projectRows.js";
-import { projectColumns } from "../src/workspaceStore/projectColumns.js";
-import { parseDue } from "../src/workspaceStore/projectSteps.js";
+import { projectRowsCheck } from "../src/projects/object/projectRowsCheck.js";
+import { FILL_ROWS } from "../src/projects/object/projectRows.js";
+import { projectColumns } from "../src/projects/object/projectColumns.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 let durableSqlite = null;
 try {
@@ -47,8 +47,8 @@ function world() {
   let facts = null;
   let marking = true;
   const objects = texObjects(sql, {
-    onPut: (key, change) => marking && change.changed && facts?.projectIndexNoted(key),
-    onDelete: (key) => marking && facts?.projectIndexNoted(key),
+    onPut: (key, change) => marking && change.changed && facts?.noteIndexNoted(key),
+    onDelete: (key) => marking && facts?.noteIndexNoted(key),
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, objects);

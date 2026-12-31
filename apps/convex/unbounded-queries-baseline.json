@@ -142,8 +142,6 @@
     "empty the trash",
     "finish erasing deleted workspaces",
     "fold past usage counter shards",
-    "grant founding Premium",
-    "hide old copies of mail and calendar",
     "keep the Convex copy of each file tree current",
     "lay out starting folders that never landed",
     "move workspaces onto their objects",
@@ -171,17 +169,11 @@
     "sweep expired sign-in alerts",
     "sweep expired sign-in links Tex texted",
     "sweep expired tex machine pairings",
-    "sweep expired texted sign-in links",
-    "sweep expired vault links",
     "sweep hourly usage past its retention",
-    "sweep page-picture passes nobody spent",
-    "sweep search by meaning",
     "sweep search timings past their retention",
     "sweep sign-in devices not seen for 90 days",
     "sweep spent image upload tickets",
     "sweep text setups nobody finished",
-    "sweep tool failures past their retention",
-    "sweep usage person-days past their retention",
     "tidy Archive"
   ]
 }

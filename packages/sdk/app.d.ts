@@ -1,13 +1,58 @@
 export type AppPermission = "notes.read" | "notes.write";
 
+type IndexBase = Readonly<{ id: string; version: number; fields: readonly string[] }>;
+export type WorkspaceIndex = IndexBase & Readonly<{
+  scope: "workspace";
+  where: Readonly<
+    | { field: "id"; op: "workspaceId" }
+    | { field: string; op: "present" }
+    | { field: string; op: "equals"; value: string }
+  >;
+  orderBy: Readonly<{ field: "path" | "updatedAt"; direction: "asc" | "desc" }>;
+  include: readonly "lifecycle"[];
+}>;
+
+/** `from: null` adds the index. `to: null` retires it. */
+export type IndexChange = Readonly<{ id: string; from: number | null; to: number | null }>;
+/** One consecutive schema step. It names views to bind, index changes, or both. */
+export type AppMigration = Readonly<{ from: number; to: number }> & (
+  | Readonly<{ bind: readonly string[]; indexes?: readonly IndexChange[] }>
+  | Readonly<{ bind?: never; indexes: readonly IndexChange[] }>
+);
+
+/** An action connected assistants call as a tool. */
+export type AppTool = Readonly<{
+  id: string;
+  mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+  permission: AppPermission;
+  agent?: never;
+}>;
+/** A read only the app's screens ask for, through `readApp`. `agent` is the tool call that gives an agent the same answer. */
+export type AppRead = Readonly<{
+  id: string;
+  agent: Readonly<{ tool: string; args: Readonly<Record<string, string>> }>;
+  permission: "notes.read";
+  mcp?: never;
+}>;
+
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
   name: string;
   version: string;
   schemaVersion: number;
+  ui?: Readonly<{
+    description: string;
+    offMeans: string;
+    /** Off until a workspace's owner turns it on. Left out, the app starts on. */
+    startsOff?: true;
+    tools?: Readonly<{ description: string; offMeans: string }>;
+    surfaces: readonly Readonly<{ id: string; view: View; role?: string }>[];
+  }>;
+  migrations?: readonly AppMigration[];
   permissions: readonly AppPermission[];
-  indexes: readonly Readonly<{ id: string; version: number; scope?: "workspace"; fields: readonly string[] }>[];
-  actions: readonly Readonly<{ id: string; mcp: Readonly<{ tool: string }>; permission: AppPermission }>[];
+  indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
+  hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved" | "noteCopied")[];
+  actions: readonly (AppTool | AppRead)[];
   views: readonly Readonly<{ id: View; index?: string }>[];
 }>;
 

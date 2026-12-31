@@ -24,10 +24,9 @@
 
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
-import { paceForPreview } from "./functions/lib/previewCrons";
+import { omitPreviewCrons } from "./functions/lib/previewCrons";
 
-// On a per-branch preview every job below runs at most hourly (`functions/lib/previewCrons.ts`).
-const crons = paceForPreview(cronJobs());
+const crons = cronJobs();
 
 /**
  * Sweep spent and abandoned authorization requests.
@@ -84,8 +83,8 @@ crons.interval(
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
-/** A personal workspace that never got its five starting folders gets them (`functions/layoutHeal.ts`). */
-crons.interval("lay out starting folders that never landed", { hours: 1 }, internal.functions.layoutHeal.relayMissingLayouts, {});
+/** Daily recovery for missed setup events. Each page schedules the next. */
+crons.interval("lay out starting folders that never landed", { hours: 24 }, internal.functions.layoutHeal.relayMissingLayouts, { page: null });
 crons.interval("stamp share links with their note's id", { hours: 24 }, internal.functions.shares.stampEntryNoteIds, {});
 
 /**
@@ -133,24 +132,13 @@ crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyD
  * 2026-10-18). It moves notes inside the customer's own Archive, on a clock, so it re-asks at the moment
  * it acts: what is in each date folder, where the built-in folders are now, and what is already in
  * Archive are all read inside the move, at the owner's clearance, and nothing is overwritten or deleted.
- * Once no date folder is left it reads one row per workspace and returns.
+ * The same bounded page of 20 workspaces discovers unfinished mail and calendar cleanup. Each pass
+ * rechecks the original rules before hiding a copy and never deletes it. An interrupted run has an
+ * hourly safety net. Successive pages of a running cleanup still follow one another immediately.
  */
-crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, {});
+crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, { includeOldCopies: true });
 
-/**
- * Hide the copies of mail, calendar, chat, contacts and iMessage Context made
- * before it stopped (`functions/oldCopies.ts`, owner 2026-10-21): each keyed
- * personal workspace is looked through once, its copies moved to a hidden
- * name and never erased by a timer. Once all are done, a read of one row each.
- */
-crons.interval("hide old copies of mail and calendar", { minutes: 10 }, internal.functions.oldCopies.catchUp, {});
-
-/**
- * Grant founding Premium to accounts still owed it (`lib/billing/founding.ts`),
- * so accounts made before it shipped do not wait for the next sign-up. Once
- * the hundred are granted it returns at its first read.
- */
-crons.interval("grant founding Premium", { hours: 1 }, internal.functions.foundingPremium.catchUp, {});
+// Founding Premium runs on account creation. The manual catch-up remains available.
 
 /**
  * One bounded check for lost row and permission pushes. Normal writes schedule their own
@@ -202,24 +190,13 @@ crons.interval(
   internal.functions.agentTurns.purgeOldAgentTurns,
 );
 
-crons.interval(
-  "sweep tool failures past their retention",
-  { hours: 1 },
-  internal.functions.mcpToolFailures.purgeOldToolFailures,
-);
-
-crons.interval(
-  "sweep usage person-days past their retention",
-  { hours: 1 },
-  internal.functions.usagePeople.prune,
-  {},
-);
-
+// One hourly mutation handles these three small, indexed analytics batches.
+// Each table retains its own cutoff and independent cap of 500 rows.
 crons.interval(
   "sweep app vitals past their retention",
   { hours: 1 },
   internal.functions.appVitals.prune,
-  {},
+  { includeReports: true },
 );
 
 /**
@@ -243,21 +220,9 @@ crons.interval(
 );
 
 crons.interval(
-  "sweep expired texted sign-in links",
-  { hours: 1 },
-  internal.functions.textLinks.purgeExpiredPhoneLinkInvites,
-);
-
-crons.interval(
   "sweep expired sign-in links Tex texted",
   { hours: 1 },
   internal.functions.textSignIn.purgeExpired,
-);
-
-crons.interval(
-  "sweep page-picture passes nobody spent",
-  { hours: 1 },
-  internal.functions.renderPasses.purgeExpired,
 );
 
 crons.interval(
@@ -285,12 +250,6 @@ crons.interval(
 );
 
 crons.interval(
-  "sweep expired vault links",
-  { hours: 1 },
-  internal.functions.vault.purgeExpiredVaultRequests,
-);
-
-crons.interval(
   "sweep expired tex machine pairings",
   { hours: 1 },
   internal.functions.texMachines.purgeExpiredTexMachinePairings,
@@ -301,7 +260,7 @@ crons.interval(
   "sweep expired bot helpers",
   { hours: 1 },
   internal.functions.botHelpers.purgeExpiredBotHelpers,
-  {},
+  { checkPasses: true },
 );
 
 crons.interval(
@@ -408,19 +367,6 @@ crons.interval(
   "restart stalled search backfills",
   { minutes: 15 },
   internal.functions.fastSearch.sweepStalledBackfills,
-  {},
-);
-
-/**
- * Search by meaning's sweep: restart a stalled catch-up chain, catch a `ready`
- * index up once a day on edits nothing embedded at the time (the live editor,
- * Obsidian), and retry a failure waiting can fix. Same kind of job as the one
- * above: a repair over a disposable derivative. See `meaningFns/rows.ts`.
- */
-crons.interval(
-  "sweep search by meaning",
-  { minutes: 15 },
-  internal.functions.meaningSearch.sweep,
   {},
 );
 
@@ -550,11 +496,11 @@ crons.interval(
  * schedules it again.
  *
  * The one exception: a person with the `mail.in-notes` feature flag gets their
- * Gmail copied again (owner, 2026-11-08; `lib/googleSync/mailCopy.ts`). Each
- * minute it starts a Gmail-only pass on their due connections, and nobody
- * else's; the pass asks the flag again before it opens a credential.
+ * Gmail copied again (owner, 2026-11-08; `lib/googleSync/mailCopy.ts`).
+ * Cloudflare pushes wake an individual mailbox. Recover missed notifications
+ * every five minutes. Each pass checks the flag again before reading mail.
  */
-crons.interval("copy mail into notes for flagged people", { minutes: 1 }, internal.functions.mailCopy.startFlagged, {});
+crons.interval("copy mail into notes for flagged people", { minutes: 5 }, internal.functions.mailCopy.startFlagged, {});
 
 /**
  * Custom domains: restart a check run whose next check went missing, re-read
@@ -588,4 +534,4 @@ crons.interval(
  */
 crons.interval("move workspaces onto their objects", { hours: 1 }, internal.functions.workspaceObjectsMove.sweep, {});
 
-export default crons;
+export default omitPreviewCrons() ? cronJobs() : crons;

@@ -151,6 +151,8 @@ export const RESERVED_FIRST_SEGMENTS = new Set([
   // it read as the context called `machines`. Also in the control plane's
   // RESERVED_NAMES, for the reason `presence` is.
   "machines",
+  // Live reads from an explicitly shared Mac workspace.
+  "device-workspace",
   // The app's file operations, `POST /files/trash`, `/files/restore`, `/files/move`, `/files/copy` and
   // `/files/duplicate` (`live/fileOpsRoute.js`). Fifth instance of the defect `meetings` above records, caught in
   // production on 2026-11-09: every delete, rename and duplicate from the app answered "not there any more" because

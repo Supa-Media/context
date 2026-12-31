@@ -359,7 +359,7 @@ describe("the widget note command is consumed", () => {
   and for a managed bucket it was a fact nobody chose and nobody can act on.
   A connected binding is named once, in the status strip along the bottom
   (except a managed one, which has no name worth reading); the bar keeps only
-  "no bucket connected", which is a problem with a fix behind it.
+  "Choose hosting", which is a problem with a fix behind it.
 
   SABOTAGE: return the neutral pill from `StorageChip` for a connected binding
   and "puts no pill in the top bar" fails for every provider below; drop the
@@ -415,12 +415,12 @@ describe("the storage pill on every other binding", () => {
     app.unmount();
   });
 
-  test("no bucket connected is still a way in, because settings is where one gets connected", () => {
+  test("Choose hosting is still a way in, because settings is where one gets connected", () => {
     const app = mountConsole({ storage: null });
-    expect(app.text()).toContain("no bucket connected");
+    expect(app.text()).toContain("Choose hosting");
     app.press(app.find("storage-pill"));
-    // The same plain open as the gear: the home (`SETTINGS_HOME`).
-    expect(mockParamsSet).toEqual([{ settings: "home" }]);
+    // Go directly to Hosting so the workspace can be set up in place.
+    expect(mockParamsSet).toEqual([{ settings: "storage" }]);
     app.unmount();
   });
 });

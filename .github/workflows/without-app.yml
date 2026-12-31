@@ -1,0 +1,89 @@
+# Does Context install, typecheck, build and open with an optional app taken out?
+# (SUPA-542; docs/decisions/app-and-console/app-removal.md.)
+#
+# The quick half, which only reads imports and bundles the gateway, is
+# scripts/sdkAppRemoval.test.mjs in every pull request's `pnpm check`. This one
+# deletes the package from the checkout (scripts/without-app.mjs), so nothing can
+# be stubbed: an import left anywhere in the console fails the install, the
+# typecheck or the export. Then it opens an ordinary folder and the Projects
+# folder in a browser.
+#
+# The export uses an unreachable Convex URL and no secrets, and is never what ships.
+name: Context without an app
+
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  console:
+    name: Web app without ${{ matrix.app }}
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [projects]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The script asks git whether the checkout is clean, and the container runs as another user.
+      - name: Trust the checkout in this container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Take the app out
+        run: node scripts/without-app.mjs ${{ matrix.app }}
+
+      # Not frozen: the lockfile still lists the app. The versions in it are kept.
+      - name: Install without it
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Nothing of the app is left
+        run: test ! -e packages/${{ matrix.app }} && test ! -e apps/mobile/node_modules/@context/${{ matrix.app }}
+
+      # The same heap as ci.yml's typecheck: with node's own it runs out.
+      - name: Typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter @context/mobile typecheck
+
+      # Same cache rule as browser.yml: Metro keys every entry on content and
+      # transform config, so a warm export matches a cold one.
+      - name: Restore Metro's cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/metro-cache
+          key: metro-without-${{ matrix.app }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            metro-without-${{ matrix.app }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - name: Export the web app
+        run: pnpm --filter @context/mobile build:e2e-web:warm
+
+      - name: Open an ordinary folder and the app's own
+        working-directory: apps/mobile
+        env:
+          CI: "true"
+        run: pnpm exec playwright test --config e2e/without-app/playwright.config.ts --reporter=list ${{ matrix.app }}.spec.ts
+
+      - name: Keep failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: without-${{ matrix.app }}-results
+          path: apps/mobile/e2e/without-app/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -8,8 +8,7 @@
  * Convex. Every read and write checks the reader is the person this object is pinned to (`admit`), so the gateway
  * picking the wrong object could never show one person another's rows.
  *
- * Only the person's own rows are here. An owner's view of every member's connections in a shared workspace stays on
- * Convex: narrowing it to their own would change who sees what, which is the owner's decision, not this file's.
+ * Connections are private to the person who added them, including in workspaces with other owners.
  *
  * The Shared read marker is local to this person and uses only the object clock.
  * Taking a connection back (`revoke_connection`): this object is the authority for a connection
@@ -18,13 +17,11 @@
  */
 
 import { ACCESS_HOMES } from "./access.js";
-import { withoutHashes } from "./personRows.js";
+import { CONSOLE_CLIENT_ID, CONTROL_PLANE_CLIENTS, withoutHashes } from "./personRows.js";
 
 /** As `MAX_GRANTS_RETURNED` and the session's workspace cap in the control plane. */
 const MAX_RETURNED = 200;
 const MIRROR_TRIES = 3;
-/** The app's own client: an expired one has no refresh token and is no connection (`grants.listGrants`). */
-const CONSOLE_CLIENT_ID = "context_console";
 
 const refused = (code) => Object.assign(new Error(code), { code });
 
@@ -74,6 +71,57 @@ export function personAccessTopics(store, deps = {}) {
           .live("shared")
           .sort((a, b) => b.at - a.at)
           .slice(0, MAX_RETURNED),
+    },
+    grant_list: {
+      served: decides,
+      // Only the caller's active app connections. A partial answer must never look like a full management list.
+      rows: (reader) => {
+        if (!decides()) throw refused("not_served");
+        if (!mine(reader)) throw refused("forbidden");
+        const time = now();
+        const active = person.live("connections").filter((row) =>
+          row.status === "active" && !CONTROL_PLANE_CLIENTS.has(row.clientId) &&
+          (row.clientId !== CONSOLE_CLIENT_ID || row.expiresAt > time)
+        );
+        // Older copies lack the trusted desktop classification. Never infer it from a client's display name.
+        // An old connection only makes its own workspace incomplete. Older
+        // apps see complete:false and keep their original management view.
+        const missing = new Set(active.filter(row => row.clientId !== CONSOLE_CLIENT_ID &&
+          typeof row.machine !== "boolean").map(row => row.workspaceId));
+        // Fit whole workspaces, smallest first. Never truncate one person's
+        // list midway or let a large workspace force every other one to poll.
+        if (active.length > MAX_RETURNED) {
+          const counts = new Map();
+          for (const { workspaceId } of active) {
+            if (missing.has(workspaceId)) continue;
+            counts.set(workspaceId, (counts.get(workspaceId) ?? 0) + 1);
+            if (counts.size + missing.size > 2 * MAX_RETURNED) return { complete: false, grants: [] };
+          }
+          let left = MAX_RETURNED;
+          for (const [workspaceId, count] of [...counts].sort((a, b) => a[1] - b[1])) {
+            if (count > left) missing.add(workspaceId);
+            else left -= count;
+          }
+        }
+        if (missing.size > MAX_RETURNED) return { complete: false, grants: [] };
+        const grants = active
+          .filter(row => !missing.has(row.workspaceId))
+          .sort((a, b) => (b.createdAt ?? b.at) - (a.createdAt ?? a.at))
+          .map((row) => ({
+            grantId: row.grantId,
+            workspaceId: row.workspaceId,
+            clientId: row.clientId,
+            clientName: row.clientName ?? undefined,
+            scopes: row.scopes,
+            status: row.status,
+            isMine: true,
+            isMachine: row.machine ?? false,
+            lastUsedAt: row.lastUsedAt ?? undefined,
+            createdAt: row.createdAt ?? undefined,
+          }));
+        if (missing.size) return { complete: false, missingWorkspaces: [...missing], grants };
+        return { complete: true, grants };
+      },
     },
     connections: {
       served: decides,

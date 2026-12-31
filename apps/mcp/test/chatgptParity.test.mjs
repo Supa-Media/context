@@ -426,8 +426,8 @@ assert.equal((await call("update_note", { path: LONG, content: `${longText}more\
 const versions = text(await call("read_note", { path: LONG, versions: true }));
 assert.match(versions, /; put one back by saving its text with update_note\.$/);
 assert.deepEqual(staleNames(versions), [], versions);
-const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url)]
-  .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !file.startsWith("mcp/chatgpt/")).map(file => readFileSync(new URL(file, root), "utf8")))
+const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url), new URL("../../../packages/projects/", import.meta.url)]
+  .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !/^(mcp\/chatgpt|node_modules|tests)\//.test(file)).map(file => readFileSync(new URL(file, root), "utf8")))
   .join("\n").replace(/["'`]\s*\+\s*["'`]/g, "").replaceAll('\\"', '"').replaceAll("\\'", "'");
 for (const words of REFUSAL_WORDS) {
   assert.ok(sourceWords.includes(words), `no refusal says this any more: ${words}`);

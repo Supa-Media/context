@@ -172,6 +172,9 @@ jobs:
           node scripts/mcp-entry-check.mjs --self-test
           node scripts/mcp-entry-check.mjs
 
+      - name: The Projects app keeps its own rules
+        run: node --test packages/projects/tests/*.test.mjs
+
       # The mirror of the check above: the gateway imports none of the desktop
       # bridge, and the control plane imports plenty of the gateway — so its
       # deploy has to notice when any of that changes. It stopped noticing, for
@@ -193,7 +196,7 @@ jobs:
           # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
           node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs scripts/routine-writer-census.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/metric-read-timings.test.mjs scripts/object-load.test.mjs scripts/app-timings.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs scripts/routine-writer-census.test.mjs scripts/keep-app-on.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
@@ -479,6 +482,14 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm typecheck
+
+      # `SDK_CHECK` in scripts/precheck.mjs, here because this job has every package
+      # installed. A pull request runs it on its own change only, so two that each
+      # pass can still break it together: one takes a file off a shrinking list and
+      # the other leans on it (docs/decisions/app-and-console/app-removal.md).
+      - name: The SDK checks pass
+        if: ${{ !cancelled() }}
+        run: node --test scripts/sdk*.test.mjs packages/projects/tests/*.test.mjs && node scripts/sdk-guard.mjs
 
   # The Convex deploy's own `tsc` reads gateway JSDoc through fileOps.ts; the package
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.

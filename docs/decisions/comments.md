@@ -198,6 +198,25 @@ at the end of the note. Going back to a margin means bringing back
 `shiftFor`/`layoutMargin` and their e2e checks; the comments e2e test now
 checks that the card sits under its words and that the text stays still.
 
+## Words in a table's cell are commented on like any others
+
+Dev2, 2026-12-30: "i cant comment in a table? whats happenin". Each cell of a drawn Markdown table is a text box of its
+own, so the editor's selection never held the words chosen in one, and neither the bar, the keys nor the phone's chip
+appeared. `files/comments/cellSelection.ts` now tells the editor what is selected in the cell (`cellRange` in
+`comments/state.ts`), and everything that asks what there is to comment on answers with it. The thread is an ordinary
+one: markers around the words in the cell, and a line in the block.
+
+- **The markers never show in a cell,** drawn or typed in, and typing writes only the characters that changed
+  (`livePreview/cellComments.ts`), so a comment stays on its words. Words deleted whole take their markers with them.
+- **The bar goes above the words, and below them in the first row,** where above would cover the column's name. It shows its shortcuts, as over any
+  words; the short bar is only for a whole cell of a csv block or a sheet.
+- **A comment never makes the table fall back to its pipes:** the note's caret is not moved into it, and a comment's
+  own changes are not read as somebody typing the table (`writingTable.ts`).
+- **A range is never guessed.** When the cell on the screen and the note do not say the same thing, no comment starts.
+- **Not yet:** words Tex is still typing are not drawn inside a cell; they appear when it finishes.
+
+`__tests__/tableCellComments.test.ts` and `e2e/webkit/tableComments.spec.ts` fail if this is reversed.
+
 ## On a phone, a thread opens in a sheet
 
 Dev2 approved this on 2026-09-27 (phone artboards 3 and 4). Below the

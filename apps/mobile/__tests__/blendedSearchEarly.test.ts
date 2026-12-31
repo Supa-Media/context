@@ -12,7 +12,7 @@
  * A server that answers inside 400 ms is the only answer ever drawn. A browser
  * tab has no device search at all and keeps waiting on the server, as before.
  *
- * On the real hook with the Convex client mocked, because the rule lives
+ * On the real hook with the gateway mocked, because the rule lives
  * between the debounce, the early timer and the `await` on the server.
  *
  * ## Sabotage record
@@ -26,22 +26,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { SearchDenied } from "../features/console/search/gatewaySearch";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { DeviceSearchAnswer } from "../features/offline/mirrorSearch";
 
-const mockClient = { action: jest.fn<(...args: unknown[]) => Promise<unknown>>() };
-const mockEligible = [
-  { workspaceId: "ws_alice", slug: "alice", displayName: "Alice" },
-  { workspaceId: "ws_team", slug: "team", displayName: "Team" },
-];
-
-// One stable value, as Convex's subscription gives: a fresh object per render
-// would re-run the search's effect on every state change and restart its timers.
-const mockAnswers = { contexts: { eligible: mockEligible, notEligible: [] } };
-jest.mock("convex/react", () => ({
-  useConvex: () => mockClient,
-  useQueries: () => mockAnswers,
+const mockGateway = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+jest.mock("../features/console/search/useSearchGateway", () => ({
+  useSearchGateway: () => mockGateway,
 }));
 
 import {
@@ -86,7 +78,7 @@ function device() {
   return { value, search };
 }
 
-/** One server page, as `files.searchContexts` answers it. */
+/** One server page, as the gateway answers it. */
 function page(...slugs: string[]) {
   return {
     results: slugs.map((slug) => ({
@@ -128,7 +120,7 @@ function mount(query: string, local: BlendedDeviceSearch | null) {
   const host = document.createElement("div");
   let root: Root | null = null;
   function Probe({ q }: { q: string }) {
-    seen.current = useBlendedSearch({ query: q, slugs: [], device: local });
+    seen.current = useBlendedSearch({ query: q, slugs: [], device: local, contexts: CONTEXTS });
     return null;
   }
   act(() => {
@@ -153,16 +145,13 @@ async function advance(ms: number) {
 
 const DEBOUNCE_MS = 300;
 
-/** The server half of a page: the words wait on `words`, the meaning never lands. */
 function serverWaitsOn(words: ReturnType<typeof pending>) {
-  mockClient.action.mockImplementation(async (_fn: unknown, args: unknown) =>
-    (args as { half?: string }).half === "meaning" ? await new Promise(() => {}) : await words.promise,
-  );
+  mockGateway.mockImplementation(async () => await words.promise);
 }
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockClient.action.mockReset();
+  mockGateway.mockReset();
 });
 
 afterEach(() => {
@@ -194,8 +183,7 @@ describe("online with a device copy: the copy answers first", () => {
   });
 
   test("2. a server that answers inside 400 ms: the device answer is never drawn", async () => {
-    mockClient.action.mockImplementation(async (_fn: unknown, args: unknown) => {
-      if ((args as { half?: string }).half === "meaning") return await new Promise(() => {});
+    mockGateway.mockImplementation(async () => {
       await new Promise((done) => setTimeout(done, 100));
       return page("alice");
     });
@@ -275,4 +263,18 @@ describe("online with no device copy: the page waits on the server, as before", 
     expect(app.view().notice).toBeNull();
     app.unmount();
   });
+});
+
+test("a denied response clears early device hits without asking the mirror again", async () => {
+  const request = pending();
+  serverWaitsOn(request);
+  const local = device();
+  const app = mount("garden", local.value);
+  await advance(DEBOUNCE_MS + EARLY_DEVICE_MS);
+  expect(app.view().results).toHaveLength(2);
+  await act(async () => { request.reject(new SearchDenied()); });
+  expect(app.view().results).toEqual([]);
+  expect(app.view().answer).toBeNull();
+  expect(local.search).toHaveBeenCalledTimes(2);
+  app.unmount();
 });

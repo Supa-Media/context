@@ -14,7 +14,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
-import { namesIn } from "../../workspaceStore/ownedProjects.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
 import { factProps } from "../../tree/facts.js";
 import { botCardOf } from "./botBind.js";
 import { seatOfPerson, texSeated } from "./personSeat.js";

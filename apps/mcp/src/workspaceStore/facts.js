@@ -36,13 +36,15 @@ import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
-import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
-import { projectWork, ProjectLimit } from "./projectWork.js";
-import { projectIdAsks } from "./projectIdFacts.js";
-import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
+import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
+import { indexCatalog } from "../apps/indexCatalog.js";
+import { appFacts } from "../apps/bindings/facts.js";
+import { readBudget, sizeOf } from "./readBudget.js";
+import { ReadLimit } from "./readLimit.js";
+import { positionNumberAsks } from "./positionNumbers.js";
+import { SWEEP_KEYS, noteIndex } from "./noteIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
-import { projectRows } from "./projectRows.js";
-import { projectSheets } from "./projectSheets.js";
+import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { workspaceMailIndex } from "./mailIndex.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
@@ -109,7 +111,7 @@ function pathList(value, cap) {
  * The facts half of a workspace object. `sql` is the object's SQLite; `objects` is its key store
  * (`texStore/objects.js`), whose `objects` table the stale check joins.
  */
-export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
+export function workspaceFacts(sql, objects, { followsMoves = false, catalog = indexCatalog, apps = appFacts } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'place'")).length === 0) {
     sql.exec("ALTER TABLE ws_facts ADD COLUMN place TEXT");
@@ -127,7 +129,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     sql.exec("ALTER TABLE ws_facts ADD COLUMN links_at TEXT");
   }
 
-  /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
+  /**
+   * Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`; with `where`, only those.
+   * `+` keeps the sort from choosing the index on the time, which would read every note to find the few asked for.
+   */
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
@@ -136,7 +141,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
          WHERE r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md' ${where}
-         ORDER BY r.at`,
+         ORDER BY ${where === "" ? "" : "+"}r.at`,
         ...binds,
       ),
     );
@@ -196,7 +201,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   }
 
   // A preview uses the same completeness rules as a repair, without updating the cache.
-  const work = projectWork(sql, objects);
+  const work = readBudget(sql, objects);
   function preview(note) {
     work.repair(note);
     const found = objects.get(note.key, {});
@@ -218,7 +223,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     };
     const previous = repair ? oldLinks(note.key, repair.left + 1) : undefined;
     if (repair && (repair.left -= previous.length) < 0) {
-      if (projectRepair) throw new ProjectLimit("retry_query");
+      if (projectRepair) throw new ReadLimit("retry_query");
       return;
     }
     if (found === null || found.body === undefined) {
@@ -231,7 +236,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // Reserve the entire replacement before changing anything. The next
     // query can restart at this note without observing a partial repair.
     if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) {
-      if (projectRepair) throw new ProjectLimit("retry_query");
+      if (projectRepair) throw new ReadLimit("retry_query");
       return;
     }
     markStale();
@@ -299,23 +304,20 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
 
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
-  // Each lifecycle sheet's steps at the version handed over, for the Projects List (`projectSheets.js`).
-  const sheets = projectSheets({ sql });
-  /** Whether `path` is a project's page by where it sits: an `about.md` anywhere under the projects folder. */
-  const projectsRoot = () => jobsFor(() => true).jobs.projects ?? "projects";
-  const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
-  // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
+  // What each app answers here and keeps in the index (`apps/objectFacts.js`).
+  const started = apps.start({ sql, notes, parsed, stale, read, preview, work, jobs: () => jobsFor(() => true).jobs });
+  // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work });
+  const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters });
+  const { served, lists } = started.serve(index);
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
-  const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return work.guard({
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: { sheets },
+    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: started.sources,
       uncached, repairLimit: 2 * LINK_ROWS,
     }),
     /** Called inside the body transaction, never from the private Tex store. */
-    projectBody(key, saved) {
+    bodySaved(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;
       if (saved && saved.body.byteLength > EAGER_BYTES) return read({ key }, null);
       const path = saved ? index.liveNote(key)?.path : undefined;
@@ -323,19 +325,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     },
     /** Read again every note whose links may have changed, for the move log's sweep (`linkSweep.js`): whether all are current. */
     linkIndexCurrent: () => current() !== null,
-    // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
-    projectIndexNoted: index.noted,
-    // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
-    projectStepsNoted: index.sheetNoted,
-    // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.
-    projectSheetSaved: sheets.saved,
-    // The sheets behind, for a check-in's sweep, and the row changes that flag it.
-    projectSheetStale: sheets.stale,
-    projectSheetsChanged: sheets.treeChanged,
+    // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its index row is read again.
+    noteIndexNoted: index.noted,
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
-    // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
+    ...served,
+    // `workspaceIndex`: an app's declared list over the whole workspace (`workspaceIndex.js`).
+    workspaceIndex: readWorkspaceIndex({ sql, catalog, index, lists, stale, parsed, read }),
+    // `positionNext`, `positionHeld`: the org chart's permanent position numbers (`positionNumbers.js`).
+    ...positionNumberAsks({ sql, notes, stale, parsed, read }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
@@ -396,9 +394,9 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
       let remaining = 4 * 1024 * 1024;
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
-      let bytes = PROJECT_BYTES;
+      let bytes = INDEX_BYTES;
       function append(row) {
-        if (projectList && (bytes -= projectSize(row) + 1) < 0) throw new ProjectLimit();
+        if (projectList && (bytes -= sizeOf(row) + 1) < 0) throw new ReadLimit();
         props.push(row);
       }
       for (const path of asked) {
@@ -518,14 +516,14 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      */
     jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
     folderSurvey: (_fields, _sees, folderSees) => folderSurvey(sql, folderSees),
-  });
+  }, ["workspaceIndex", ...apps.budgeted]);
 }
 
 /**
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "positionNext", "positionHeld", "botCard", "orgAreas", "workspaceIndex", ...appFacts.asks]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

@@ -25,7 +25,9 @@ import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isIndexCall, serveIndex } from "./serveIndexes.js";
 import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
-import { projectOperation } from "./projectWork.js";
+import { appFacts } from "../apps/bindings/facts.js";
+import { admitAction } from "./sdkBudget.js";
+import { tellAppsOff } from "./appsOff.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
@@ -44,6 +46,7 @@ import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
+import { folderJobs, jobPath } from "../../../../packages/shared/src/folderRoles.cjs";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
 import { namesTaken } from "./namesTaken.js";
@@ -73,15 +76,6 @@ const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 const SCOPES = new Set(["private", "team"]);
-/** A sheet's save handed over is also the project index's (`projectSheets.js`, SUPA-310); never fails the hand-over. */
-function sheetHandedOver(store, fields) {
-  try {
-    store.facts?.projectSheetSaved?.({ path: fields.path, text: fields.text, etag: typeof fields.etag === "string" ? fields.etag : null, sealed: fields.sealed === true });
-  } catch {
-    // The index is derived: a missed save leaves that sheet behind, and the List reads it the old way.
-  }
-}
-
 function opOf(request) {
   try {
     return JSON.parse(decodeURIComponent(request.headers.get(CALL) ?? "null"))?.op ?? null;
@@ -250,21 +244,22 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
-  const op = projectOperation(fields);
-  if (op && store.sdkBudget) {
-    return store.sdkBudget.query(op, fields.surface, () => readFacts(store, fields), { app: "projects", lifecyclePass: fields.lifecyclePass === true });
+  const admission = fields.ask === "workspaceIndex" ? { op: "indexes", app: fields.app } : appFacts.charge(fields);
+  if (admission && store.sdkBudget) {
+    return store.sdkBudget.query(admission.op, fields.surface, () => readFacts(store, fields), admission);
   }
   return readFacts(store, fields);
 }
 
 function readFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
+  if (fields.ask === "appsOff") return tellAppsOff(store, fields);
   const judge = judgeFor(store.rows, fields, store.members ?? null);
   const sees = (path) => judge.sees({ path });
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
@@ -276,7 +271,7 @@ function readFacts(store, fields) {
  * control plane already resolved (`scope`, its granted `groups`) and by the audience's rules, as the live tree socket
  * lists it (`treeSockets.js`). `{served: false}` where no rules are held for the audience: the control plane answers.
  */
-function listingAnswer(store, fields) {
+function listingAnswer(store, fields, reader = null) {
   if (!SCOPES.has(fields.scope)) throw new WorkspaceRowRefused("a listing needs its scope");
   if (!READERS.has(fields.audience ?? "member") || fields.audience === "chat") throw new WorkspaceRowRefused("not an audience");
   const folder = folderPathOf(fields.path);
@@ -284,9 +279,21 @@ function listingAnswer(store, fields) {
   const held = store.rows.rules(fields.audience ?? "member");
   if (held === null) return { served: false };
   const tree = treeRows(store.sql);
+  const roots = tree.jobRows();
+  // A moved built-in folder must still be carried by the legacy job lens.
+  // Never pass a different (possibly hidden) folder name back as the answer.
+  if (reader && folder !== "") {
+    const jobs = folderJobs(roots.map(row => ({ path: row.path, name: row.path, top: !row.path.includes("/"), role: row.role })));
+    if (jobPath(jobs, folder) !== folder) return { served: false };
+  }
   const { rows: children, more } = tree.children(folder);
-  const clearance = { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
-  return { served: true, listing: listFolderFromRows({ folder, clearance, held, children, more, own: tree.own(folder), roots: tree.jobRows(), sortAt: (path) => tree.sortAt(path) }) };
+  const clearance = reader ?? { scope: fields.scope, names: new Set(Array.isArray(fields.groups) ? fields.groups.filter((group) => typeof group === "string") : []) };
+  const own = tree.own(folder);
+  const listing = listFolderFromRows({ folder, clearance, held, children, more, own, roots, sortAt: path => tree.sortAt(path) });
+  // A guessed missing path must look like a withheld sibling, even under
+  // a sorted parent. Real folders keep their inherited sort.
+  if (reader && !own && listing.entries.length === 0) delete listing.sort;
+  return { served: true, listing };
 }
 
 /**
@@ -434,7 +441,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const sheetId = noteId ?? rows.byPath?.(row.path)?.noteId ?? null;
       const closed = store.areaRoutines.inbox.close(bot, { noteId: sheetId, note: row.path }, { where, reason });
       // A pinned lifecycle step never closes; the gateway refuses naming it (`lifecycleAsks.js` `pinnedIn`).
-      const pinned = sheetId === null ? [] : (store.lifecycleAsks?.pinnedIn?.(bot, sheetId) ?? []);
+      const pinned = sheetId === null ? [] : (store.apps?.pinned(bot, sheetId) ?? []);
       return Response.json({ served: true, ...closed, closed: closed.closed + comments, pinned });
     }
     // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
@@ -455,30 +462,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
     }
-    if (op === "ws.lifecycle.unreached") return Response.json(store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT ? { served: true, unreached: store.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) } : { served: false }); // names only, no note read (`projects/lifecycleOwners.js`)
-    // Lifecycle steps in the bots' inboxes (`lifecycleAsks.js`): a sheet handed over, the sheets whose saves this
-    // object has not read, for a check-in's sweep (`orient/lifecycleSweep.js`), and the names with no inbox, for
-    // orient's health, each judged as a read is.
-    if (op === "ws.lifecycle.stale" || op === "ws.lifecycle.saved" || op === "ws.lifecycle.unknown") {
-      if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      const judge = judgeFor(rows, fields, store.members ?? null);
-      const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
-      if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
-      const path = typeof fields.path === "string" ? fields.path : "";
-      if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
-      sheetHandedOver(store, fields);
-      return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
+    // What an app answers here (`apps/objectFacts.js`), each path judged as a read is.
+    const answerOf = appFacts.op(op);
+    if (answerOf !== null) {
+      if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      let judge = null;
+      return Response.json(answerOf(store, fields, (path) => (judge ??= judgeFor(rows, fields, store.members ?? null)).sees({ path })));
     }
-    // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
-    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) sheetHandedOver(store, fields);
-    if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
-      try {
-        store.lifecycleAsks.saved({ path: fields.path, text: fields.text });
-      } catch {
-        console.log(JSON.stringify({ event: "lifecycle_asks_failed" }));
-      }
-    }
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) appFacts.sheetSaved(store, fields);
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {
@@ -568,6 +559,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
+        if (fields.ask === "appAction") return Response.json(admitAction(store.sdkBudget, fields));
         if (fields.ask === "queryNotes" && store.sdkBudget) {
           return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
         }
@@ -645,6 +637,14 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields)));
         }
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+        if (op === "ws.rows.tree" && fields.folder !== undefined) {
+          return Response.json(await settledAnswer(store, () => {
+            const judge = judgeFor(rows, fields, store.members ?? null);
+            if (!judge.member || !fields.userId || fields.seatRun || fields.setupRead) return { served: false, denied: true };
+            if (!store.sql || !judge.clearance) return { served: false };
+            return listingAnswer(store, { ...fields, path: fields.folder }, judge.clearance);
+          }));
+        }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
       case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
@@ -669,6 +669,24 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
           const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
+        }));
+      }
+      case "ws.rows.indexKeys": {
+        // Service-only, like ws.rows.files. The projection has no member identity.
+        // Return only identities, never bodies or the permission rules themselves.
+        const { paths } = fields;
+        if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_READ_IDS ||
+            paths.some(path => typeof path !== "string" || !path || path.length > 1024)) {
+          throw new WorkspaceRowRefused("invalid projection paths");
+        }
+        return Response.json(await settledAnswer(store, () => {
+          if (rows.home() !== HOMES.OBJECT || rows.backfilledAt() === null) return { served: false };
+          return { served: true, rows: paths.map(path => {
+            const row = rows.byPath(path);
+            if (!row) return { path, found: false };
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+              key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
+          }) };
         }));
       }
       case "ws.rows.files":
@@ -703,7 +721,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           members: membersState(store),
         });
       case "ws.home":
-        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) return Response.json({ error: "home_changed" }, { status: 409 });
+        // A reply lost after a successful switch can be replayed without another mutation.
+        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) {
+          if (fields.home === rows.home()) return Response.json({ home: rows.home() });
+          return Response.json({ error: "home_changed" }, { status: 409 });
+        }
         rows.setHome(fields.home);
         store.moveLinks?.refresh();
         return Response.json({ home: rows.home() });

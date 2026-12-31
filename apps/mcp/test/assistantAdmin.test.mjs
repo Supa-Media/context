@@ -1,12 +1,12 @@
 // An Executive assistant's `admin` power: the person's owner steps over MCP, never for its own position
-// (`src/projects/assistantAdmin.js`; Dev2, 2026-12-16). Invented people and bots only.
+// (`src/organization/assistantAdmin.js`; Dev2, 2026-12-16). Invented people and bots only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorityAction } from "../src/projects/authorityAction.js";
+import { authorityAction } from "../src/approvals/authorityAction.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
-import { POWERS, ACTING_POWERS } from "../src/projects/assistantPowers.js";
-import { memoryAccess } from "../src/projects/positionMemory.js";
-import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/projects/assistantAdmin.js";
+import { POWERS, ACTING_POWERS } from "../src/organization/assistantPowers.js";
+import { memoryAccess } from "../src/organization/positionMemory.js";
+import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/organization/assistantAdmin.js";
 import { assistantMaySwitch } from "../src/botRunner/appRoute.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
 

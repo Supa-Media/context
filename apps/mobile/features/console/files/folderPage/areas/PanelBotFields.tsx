@@ -27,7 +27,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { OwnerSearch } from "../../owners";
 import { agentName } from "../agents";
-import { pickSquarePhoto } from "../../../settings/panels/pickSquarePhoto";
+import { pickSquarePhoto } from "../../../settings/panels/pickSquarePhotoEntry";
 import type { Card } from "./seat";
 
 /** The words a bot is shown with in a menu: "@seyi's Grok bot". */

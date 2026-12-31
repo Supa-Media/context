@@ -49,6 +49,7 @@ import {
   subscribePageCache,
 } from "../files/folderPage/pageCache";
 import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
+import { projectList } from "../plugins/appViews";
 import { appInstalled } from "../plugins/contextPlugins";
 import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
@@ -254,7 +255,7 @@ export function BrowsePane({
     target !== null &&
     target.kind === "folder" &&
     classifyCommsPath(target.path) === null &&
-    (!inProjectsNow(target.path) || appInstalled(data.contextPlugins, "projects")) &&
+    (!inProjectsNow(target.path) || (projectList !== undefined && appInstalled(data.contextPlugins, projectList.app))) &&
     !folderPageReady(folderLists, target.path);
   const pendingFolder = folderPending && target !== null ? target.path : null;
   useEffect(() => {
@@ -313,7 +314,7 @@ export function BrowsePane({
   const olderEdits = files.olderEdits?.open == null ? null : files.olderEdits;
 
   const {
-    noBucket,
+    noStorage,
     setup,
     layingOut,
     storageMigration,
@@ -321,8 +322,6 @@ export function BrowsePane({
     intro,
     introAnswer,
     introVisible,
-    setDismissedMoves,
-    moveNotices,
     hasNotice,
   } = useBrowseNotices({
     data,
@@ -365,9 +364,6 @@ export function BrowsePane({
       introVisible={introVisible}
       intro={intro}
       introAnswer={introAnswer}
-      noBucket={noBucket}
-      moveNotices={moveNotices}
-      setDismissedMoves={setDismissedMoves}
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
@@ -451,6 +447,11 @@ export function BrowsePane({
       noteEncryption={noteEncryption}
       notices={notices}
       layingOut={layingOut}
+      noStorage={noStorage ? {
+        local: current?.hosting === "local",
+        owner: current?.role === "owner" && data.members?.actions?.iAmOwner !== false,
+        onConnect: onOpenSettings ? () => onOpenSettings("storage") : undefined,
+      } : null}
       onNavigate={onNavigate}
       holding={holding}
     />
@@ -613,7 +614,7 @@ export function BrowsePane({
             fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
             flush={writtenNote}
             centred={didntOpen !== null}
-            grows={layingOut !== null}
+            grows={layingOut !== null || (noStorage && compact)}
             noteComing={noteComing}
             topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
             home={

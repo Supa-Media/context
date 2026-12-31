@@ -23,19 +23,22 @@
  * `unsure: true`, and the app drops the marker its first page gave.
  */
 
-import { canSee } from "../privacy/engine.js";
+import { canSee, isPlumbing } from "../privacy/engine.js";
+import { isIndexableNote } from "../search/indexable.js";
+import { isSheetPath } from "../sheets/csv.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
-import { folderVisibleAtScope } from "../workspaceStore/listing.js";
+import { folderPathOf, folderVisibleAtScope, withheldListing } from "../workspaceStore/listing.js";
+import { HOMES } from "../workspaceStore/api.js";
 import { MARKER } from "../workspaceStore/treeChanges.js";
 
 export const TREE_MANIFEST_PATH = "/files/tree";
 
 const MAX_BODY_BYTES = 4 * 1024;
 const MAX_PATH = 1024;
-const FIELDS = new Set(["cursor", "since"]);
+const FIELDS = new Set(["cursor", "since", "paths"]);
 const VISIBILITY = (value) => typeof value === "string" && value !== "";
 
 const notServed = () => json({ error: "not_object" }, 409);
@@ -111,7 +114,17 @@ export async function handleTreeManifest(request, store, session) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
+  if (body && Object.hasOwn(body, "folder")) {
+    if (Object.keys(body).length !== 1 || typeof body.folder !== "string" || folderPathOf(body.folder) !== body.folder) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    return oneFolder(body.folder, store, session);
+  }
   if (body === null || Object.keys(body).some((key) => !FIELDS.has(key))) return json({ error: "invalid_request" }, 400);
+  const paths = body.paths;
+  if (paths !== undefined && ((paths !== "notes" && paths !== "notesAndSheets") || Object.hasOwn(body, "since"))) {
+    return json({ error: "invalid_request" }, 400);
+  }
   const cursor = body.cursor === undefined || body.cursor === null ? null : body.cursor;
   if (cursor !== null && (typeof cursor !== "string" || cursor === "" || cursor.length > MAX_PATH || cursor.includes("\0"))) {
     return json({ error: "invalid_request" }, 400);
@@ -119,13 +132,19 @@ export async function handleTreeManifest(request, store, session) {
   const since = body.since === undefined || body.since === null ? null : body.since;
   if (since !== null && (cursor !== null || typeof since !== "string" || !MARKER.test(since))) return json({ error: "invalid_request" }, 400);
 
-  const reader = objectReader(store?.objectReading ?? {});
+  // Only an explicit legacy binding authorizes the old reader. A generic
+  // not_object can also mean a revocation is pending or the home is unknown.
+  const reading = store?.objectReading;
+  if (paths && reading?.behind === false && (reading.home === HOMES.BUCKET || reading.home === HOMES.DUAL)) {
+    return json({ error: "legacy_tree" }, 409);
+  }
+  const reader = objectReader(reading ?? {});
   if (reader === null || typeof reader.client.rows?.tree !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
 
   const [privacy, page] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(cursor === null && since === null ? { mark: true } : {}), ...judged }).catch(() => null),
+    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(cursor === null && since === null && !paths ? { mark: true } : {}), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (page === null) return json({ error: "unavailable" }, 503);
@@ -146,6 +165,17 @@ export async function handleTreeManifest(request, store, session) {
     if (file !== null && sees(file.path)) entries.push(file);
     else refused += 1;
   }
+  // A link or export needs the complete visible list. A disagreement could
+  // otherwise hide a file from a ZIP or turn an existing link into a new note.
+  if (paths) {
+    if (refused || page.truncated !== false || page.manifestUsable !== true ||
+        (page.cursor !== null && (!page.cursor || page.cursor !== entries.at(-1)?.path))) {
+      return json({ error: "unavailable" }, 503);
+    }
+    const names = entries.map(file => file.path).filter(path =>
+      isIndexableNote(path) || (paths === "notesAndSheets" && isSheetPath(path) && !isPlumbing(path)));
+    return json({ kind: "notePaths", paths: names, cursor: page.cursor });
+  }
   const folders = [];
   for (const folder of page.folders) {
     if (folder && typeof folder.path === "string" && VISIBILITY(folder.visibility) && (folder.path === "" || seesFolder(folder.path))) {
@@ -156,4 +186,48 @@ export async function handleTreeManifest(request, store, session) {
   const marker = cursor === null && refused === 0 && typeof page.marker === "string" && MARKER.test(page.marker) ? { marker: page.marker } : {};
   const unsure = refused > 0 ? { unsure: true } : {};
   return json({ entries, folders, cursor: page.cursor, truncated: false, manifestUsable: true, source: "object", ...marker, ...unsure });
+}
+
+// The same authenticated transport, but only one level. The socket and the
+// initial load now ask the same object, even when the socket is still opening.
+async function oneFolder(folder, store, session) {
+  if (store?.objectReading?.behind) return json({ error: "unavailable" }, 503);
+  const reader = objectReader(store?.objectReading ?? {});
+  if (!reader?.client.rows?.tree) return notServed();
+  const { judged, client, settledBehind } = reader;
+  const denied = () => json({ error: "forbidden" }, 403);
+  const busy = () => json({ error: "unavailable" }, 503);
+  // Pinned readers use their separate guest rules via the existing reader.
+  if (judged.audience === "guest") return notServed();
+  if (judged.audience !== "member" || judged.setupRead || judged.seatRun) return denied();
+  if (!judged.userId) return notServed();
+  const [privacy, page] = await Promise.all([
+    loadPrivacyState(store).catch(() => null),
+    client.rows.tree({ ...judged, folder }).catch(() => null),
+  ]);
+  if (page?.denied) return denied();
+  if (!page || page.error || settledBehind(page) || !privacy || privacy.error) return busy();
+  // Only an explicit handoff or a recognizable pre-folder tree can
+  // delegate. Malformed replies do not authorize another reader.
+  if (page.served === false && !("listing" in page)) return notServed();
+  if (page.served !== true) return busy();
+  if (!("listing" in page) && Array.isArray(page.entries) && Array.isArray(page.folders) &&
+      (page.cursor === null || typeof page.cursor === "string")) return notServed();
+  if (!page.listing) return busy();
+  const { listing } = page;
+  if (listing.path !== folder || !listing.manifestUsable || !Array.isArray(listing.entries)) return busy();
+  const { rules, overrides } = privacy;
+  const clearance = { scope: session.scope, names: session.grantedGroups };
+  const visible = path => folderVisibleAtScope(path, clearance, rules, overrides);
+  // Revealing which guessed paths exist would itself disclose a private folder.
+  if (folder && !visible(folder)) {
+    return json({ kind: "listing", ...withheldListing(folder, clearance, rules, overrides) });
+  }
+  const prefix = folder ? folder + "/" : "";
+  for (const row of listing.entries) {
+    if (!row || typeof row.name !== "string" || !row.name || row.name.includes("/") || row.path !== prefix + row.name) return busy();
+    if (row.kind === "folder" ? !visible(row.path) :
+        row.kind !== "file" || !canSee(row.path, session.scope, rules, overrides, session.grantedGroups)) return denied();
+  }
+  return json({ kind: "listing", ...listing });
 }

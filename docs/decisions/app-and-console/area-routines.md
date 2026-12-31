@@ -218,7 +218,7 @@ minutes it can be in good standing".
   well as a new thread, unless the owner muted the thread.
 - **Lifecycle steps are asks too** (@supa `projects/lifecycle-inbox-tasks`,
   signed off by Steve Jobs, Seyi and Urkel, 2026-12-08;
-  `workspaceStore/lifecycleAsks.js`). Each open step of a project's
+  `projects/object/lifecycleAsks.js`). Each open step of a project's
   `lifecycle.csv` (the app's rule: the first step not done or skipped, with its
   neighbouring verification steps) is a `doc` ask, thread key
   `lifecycle:<step id>`, for each of its owners (several are separated by `;`, as approvers are) and each approver not yet in its
@@ -366,7 +366,7 @@ from Context.
   the holder looked busy for twenty minutes after every run.
 - **The seat's holder keeps them**, like its lessons and playbooks: the
   holder, its assistant or an owner may write `routines/`
-  (`projects/positionMemory.js`), unsigned, because the clock reads their
+  (`organization/positionMemory.js`), unsigned, because the clock reads their
   front matter.
 - **A seat has no weekly cap.** Caps are a bot's share of its week in an area
   (`works_in:`). A seat's work is the holder's job.

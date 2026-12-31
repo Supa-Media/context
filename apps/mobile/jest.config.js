@@ -18,6 +18,7 @@
  *    string renderer cannot catch those.
  */
 const { boxedTestWorkers, refuseWholeSuite, testWorkers } = require("../../scripts/test-workers.cjs");
+const { HOST_MODULES } = require("./sdkHost");
 
 // Jest's workers load this file too, with their own arguments.
 if (process.argv[1]?.endsWith("jest.js")) refuseWholeSuite(process.argv.slice(2), "pnpm exec jest __tests__/<file>");
@@ -28,7 +29,10 @@ module.exports = {
   // without this and 3.6 with it, in the same time (2026-12-26).
   ...(boxedTestWorkers() === undefined ? {} : { workerIdleMemoryLimit: "1GB" }),
   testEnvironment: "node",
-  testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts"],
+  // An app's own screens are tested in its package, by this app's jest: it has the renderer and the SDK's host files.
+  // The whole package and the SDK, because jest finds the tests a change reaches only through files in these folders.
+  roots: ["<rootDir>", "<rootDir>/../../packages/projects", "<rootDir>/../../packages/sdk"],
+  testMatch: ["**/__tests__/**/*.test.js", "**/__tests__/**/*.test.ts", "**/packages/*/tests/**/*.test.ts"],
   // See jest.setup.js: `jest-environment-jsdom` has no `TextEncoder`/
   // `TextDecoder`, which every real engine this app ships to already does.
   setupFiles: ["<rootDir>/jest.setup.js"],
@@ -54,7 +58,12 @@ module.exports = {
   // no transform, and it renders real DOM with the real text in it — which is
   // what lets a test assert that a screen does *not* show somebody a capture
   // address for a name the field is rejecting.
-  moduleNameMapper: { "^react-native$": "react-native-web", "\\.png$": "<rootDir>/jest.image.js" },
+  moduleNameMapper: {
+    "^react-native$": "react-native-web",
+    "\\.png$": "<rootDir>/jest.image.js",
+    // The controls an app package draws with, as Metro resolves them (`sdkHost.js`).
+    ...Object.fromEntries(Object.entries(HOST_MODULES).map(([name, file]) => [`^${name}$`, file])),
+  },
   /**
    * Resolve `.web.ts` / `.web.tsx` ahead of the bare extension, the way Metro
    * does when it bundles for the browser.

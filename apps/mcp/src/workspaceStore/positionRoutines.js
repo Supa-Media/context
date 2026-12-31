@@ -11,8 +11,8 @@
  */
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
-import { POSITIONS_ROOT } from "../projects/positionPaths.js";
-import { isLinkedActor } from "../projects/positionsFromNotes.js";
+import { POSITIONS_ROOT } from "../organization/positionPaths.js";
+import { isLinkedActor } from "../organization/positionsFromNotes.js";
 
 const { areaRoutineOf } = areaRoutines;
 

@@ -1,4 +1,4 @@
-// The project index behind the Projects List (src/workspaceStore/projectIndex.js; SUPA-310, the brief at
+// The project index behind the Projects List (src/projects/object/projectIndex.js; SUPA-310, the brief at
 // projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
 // old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
 //
@@ -29,7 +29,8 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
-import { APPLY_BUDGET, MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+import { APPLY_BUDGET, MAX_TRIES } from "../src/workspaceStore/noteIndex.js";
+import { projectIndexMode } from "../src/projects/object/projectIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -63,8 +64,8 @@ function world({ wired = true, budget } = {}) {
   const sql = durableSql();
   let facts = null;
   const kept = texObjects(sql, {
-    onPut: (key, change) => wired && change.changed && facts?.projectIndexNoted(key),
-    onDelete: (key) => wired && facts?.projectIndexNoted(key),
+    onPut: (key, change) => wired && change.changed && facts?.noteIndexNoted(key),
+    onDelete: (key) => wired && facts?.noteIndexNoted(key),
   });
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);
@@ -486,7 +487,10 @@ test("project previews count cold notes without writes, counter queries or a sec
     assert.deepEqual(result, preview);
   }
   assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 3);
-  assert.ok(!statements.some(q => /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
+  // When Projects was last turned off is looked up once by the preview and once by the pass; the list asks nothing.
+  const offAsked = q => /FROM ws_project_ids WHERE k IN \('off_at', 'off_last'\)/.test(q);
+  assert.equal(statements.filter(offAsked).length, 2);
+  assert.ok(!statements.some(q => !offAsked(q) && /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
 });
 
 test("the backfill floor uses the index, including hidden old labels outside the folder, with a stale fallback", { skip }, async () => {
@@ -545,13 +549,13 @@ test("a project facts denial covers list, discovery, lookup, counters and list p
   const points = [];
   const budget = sdkBudget(meter, p => points.push(p), () => 100);
   const { ws } = await seeded({ budget });
-  for (const [ask, op] of [["projectIdNext", "projectWrites"], ["projectIds", "projects"]]) {
+  for (const [ask, op] of [["projectIdNext", "maintenance"], ["projectIds", "indexes"]]) {
     budget.query(op, "app", () => meter.sql.exec("work"));
     const denied = await ws.facts({ ask, ...owner });
     assert.equal(denied.error, "query_budget_exceeded");
     assert.equal(points.at(-1).app, "projects");
   }
-  for (const ask of ["projectList", "projectIdFind", "projectSheetsHeld", "projectIndexParity", "props"]) {
+  for (const ask of ["workspaceIndex", "projectList", "projectIdFind", "projectSheetsHeld", "projectIndexParity", "props"]) {
     const denied = await ws.facts({ ask, projectList: true, paths: [], ...owner });
     assert.equal(denied.error, "query_budget_exceeded");
   }
@@ -569,4 +573,106 @@ test("a lifecycle pass reserves its write ceiling before discovery and dry runs 
   assert.equal((await ws.facts(pass)).error, "query_budget_exceeded");
   assert.ok(!statements.some(q => q.includes("r.path LIKE '%.md'")));
   assert.ok(Array.isArray((await ws.facts({ ...pass, lifecyclePass: false, purpose: "preview" })).projects));
+});
+
+test("declarative indexes share the note store, apply visibility and order projected rows, then maintain only dirty notes", { skip }, async () => {
+  const { defineApp } = await import("../../../packages/sdk/app.js");
+  const { compileIndexes } = await import("../src/apps/indexCatalog.js");
+  const app = defineApp({ id: "alerts", name: "Alerts", schemaVersion: 1, version: "1.0.0", permissions: ["notes.read"], actions: [], views: [], indexes: [
+    { id: "open", version: 2, scope: "workspace", where: { field: "status", op: "equals", value: "to do" },
+      fields: ["status"], orderBy: { field: "updatedAt", direction: "desc" }, include: [] },
+    { id: "any", version: 1, scope: "workspace", where: { field: "status", op: "present" },
+      fields: ["status"], orderBy: { field: "path", direction: "desc" }, include: [] },
+  ] });
+  const { sql, kept, ws, facts: previous } = await seeded();
+  previous.projectList({ index: "serve", label: "SUPA" }, () => true);
+  const facts = workspaceFacts(sql, kept, { catalog: compileIndexes([app]) });
+  const ask = (changes = {}) => facts.workspaceIndex({ app: "alerts", indexId: "open", version: 2, ...changes },
+    path => !path.includes("/oven/"));
+  const statements = traceSql(sql);
+  assert.equal(ask({ version: 1 }).error, "index_version_mismatch");
+  assert.equal(ask({ app: "projects" }).error, "unknown_index");
+  assert.equal(statements.length, 0);
+  const rows = ask().notes;
+  assert.deepEqual(rows.map(row => row.path), ["projects/menu/about.md"]);
+  assert.deepEqual(JSON.parse(rows[0].props), { properties: { status: "to do" } });
+  assert.equal(rows[0].noteId, ID(4));
+  assert.equal(rows[0].lifecycle, undefined);
+  const paths = () => ask({ indexId: "any", version: 1 }).notes.map(row => row.path);
+  assert.deepEqual(paths(), ["projects/quick.md", "projects/menu/about.md", "projects/kitchen/about.md"]);
+  statements.length = 0;
+  assert.deepEqual(ask().notes, rows);
+  assert.ok(!statements.some(q => /r.path LIKE|FROM ws_facts WHERE key =|INSERT INTO ws_note_matches/i.test(q)));
+  await ws.bodies.put("notes/" + ID(3) + ".md", "---\nstatus: to do\n---\n# Changed\n");
+  assert.deepEqual(ask().notes.map(row => row.path), ["projects/menu/about.md", "projects/quick.md"]);
+  await ws.bodies.put("notes/" + ID(4) + ".md", "# Removed\n");
+  assert.deepEqual(ask().notes.map(row => row.path), ["projects/quick.md"]);
+  statements.length = 0;
+  await ws.bodies.put("notes/" + ID(3) + ".md", "---\nstatus: to do\n---\n# Body only\n");
+  assert.deepEqual(ask().notes.map(row => row.path), ["projects/quick.md"]);
+  assert.ok(!statements.some(q => /(?:INSERT INTO|DELETE FROM) ws_note_matches/.test(q)), "stable postings are not rewritten");
+  sql.exec("UPDATE ws_rows SET path = ? WHERE note_id = ?", "areas/moved.md", ID(3));
+  assert.deepEqual(ask().notes.map(row => row.path), ["areas/moved.md"]);
+  // An obsolete posting must withhold the whole snapshot and queue its
+  // repair. A later explicit read can use the corrected posting list.
+  sql.exec("INSERT INTO ws_note_matches (key, selector) VALUES (?, ?)", "notes/" + ID(1) + ".md", JSON.stringify(app.indexes[0].where));
+  assert.deepEqual(ask(), { served: true, error: "retry_query" });
+  assert.deepEqual(ask().notes.map(row => row.path), ["areas/moved.md"]);
+});
+
+test("the installed workspace ID selector uses the warmed index with no property fan-out", { skip }, async () => {
+  const { sql, ws } = await seeded();
+  const ask = () => ws.facts({ ask: "workspaceIndex", app: "projects", indexId: "workspace", version: 1, label: "SUPA", ...team });
+  await list(ws, "serve", team);
+  const statements = traceSql(sql);
+  const reply = await ask();
+  assert.deepEqual(reply.notes.map(row => row.path), ["projects/kitchen/about.md", "projects/kitchen/oven/about.md", "projects/quick.md"]);
+  assert.equal(JSON.parse(reply.notes[0].props).properties.id, "SUPA-7");
+  assert.ok(!statements.some(q => /r.path LIKE|FROM ws_facts WHERE key =|INSERT INTO ws_note_matches/i.test(q)));
+  assert.equal(statements.filter(q => /JOIN ws_facts/.test(q)).length, 1);
+  assert.ok(!statements.some(q => /JOIN ws_facts/.test(q) && q.includes("ws_rows")), "projection reuses the selected keys");
+  assert.ok(reply.notes.every(row => !("key" in row)), "storage keys remain object-local");
+});
+
+test("a new property declaration backfills in bounded pages and survives retirement and reintroduction", { skip }, async () => {
+  const { defineApp } = await import("../../../packages/sdk/app.js");
+  const { compileIndexes } = await import("../src/apps/indexCatalog.js");
+  const app = defineApp({ id: "alerts", name: "Alerts", version: "1.0.0", schemaVersion: 1, permissions: ["notes.read"],
+    actions: [], views: [], indexes: [{ id: "current", scope: "workspace", version: 1, fields: ["status"],
+      where: { field: "status", op: "present" }, orderBy: { field: "path", direction: "asc" }, include: [] }] });
+  const { sql, ws, kept, facts } = await seeded();
+  for (let i = 100; i < 230; i++) {
+    sql.exec("INSERT INTO ws_rows (id, note_id, kind, path, at, gone) VALUES (?, ?, 'file', ?, ?, 0)", "p" + i, ID(i), "areas/n" + i + ".md", i);
+    await ws.bodies.put("notes/" + ID(i) + ".md", "---\nstatus: open\n---\n");
+  }
+  facts.projectList({ index: "serve" }, () => true);
+  const install = () => workspaceFacts(sql, kept, { catalog: compileIndexes([app]) });
+  const ask = api => api.workspaceIndex({ app: "alerts", indexId: "current", version: 1 }, path => path.startsWith("areas/n"));
+  const api = install();
+  assert.deepEqual(ask(api), { served: true, error: "retry_query" });
+  assert.ok(sql.exec("SELECT count(*) AS n FROM ws_note_matches").toArray()[0].n <= 128);
+  assert.equal(ask(api).notes.length, 130);
+  // A new version with the same rule keeps those rows: it answers at once.
+  const next = defineApp({ ...app, version: "1.1.0", schemaVersion: 2, indexes: [{ ...app.indexes[0], version: 2, fields: ["status", "due"] }],
+    migrations: [{ from: 1, to: 2, indexes: [{ id: "current", from: 1, to: 2 }] }] });
+  const held = () => sql.exec("SELECT key, selector FROM ws_note_matches ORDER BY key").toArray();
+  const before = held();
+  const upgraded = workspaceFacts(sql, kept, { catalog: compileIndexes([next]) });
+  assert.equal(upgraded.workspaceIndex({ app: "alerts", indexId: "current", version: 2 }, path => path.startsWith("areas/n")).notes.length, 130);
+  assert.deepEqual(held(), before);
+  // Retire the final property selector and edit a note while only the
+  // workspace ID declaration is installed. Cached matches cannot survive.
+  const retired = workspaceFacts(sql, kept);
+  await ws.bodies.put("notes/" + ID(101) + ".md", "# no status\n");
+  retired.projectList({ index: "serve" }, () => true);
+  const again = install();
+  assert.equal(ask(again).error, "retry_query");
+  assert.equal(ask(again).notes.length, 129);
+  // Retired keys still count against admission, even if the underlying
+  // note index was rebuilt without a matching live note.
+  const selector = JSON.stringify(app.indexes[0].where);
+  for (let i = 0; i < 2001; i++) {
+    sql.exec("INSERT INTO ws_note_matches (key, selector) VALUES (?,?)", "notes/-old" + i + ".md", selector);
+  }
+  assert.deepEqual(ask(again), { served: true, error: "project_list_too_large" });
 });

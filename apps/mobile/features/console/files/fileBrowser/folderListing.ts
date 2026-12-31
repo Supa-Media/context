@@ -1,5 +1,5 @@
 /**
- * Where one folder's listing is asked for when the file browser loads it (`listFiles` in `useFileActions.ts`).
+ * Where to list a folder after the gateway hands it back (`listFiles` in `useFileActions.ts`).
  *
  * - **The workspace's object serves its tree** (`objectServes`, learned from the live tree's socket): the
  *   `files.listFiles` action only. Its barrier lists the folder in the object (`lib/nodes/treeReads.ts`

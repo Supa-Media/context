@@ -194,7 +194,7 @@ export function normalizeSession(raw) {
     // Only a shared row or the asker's own personal one (read only, `askerOwn`) is ever judged by a room.
     const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined && (kind === "shared" || askerOwn) ? roomPeopleOf(entry.people, fail) : null;
     const roles = people !== null && kind === "shared" ? roomRolesOf(entry, fail) : {};
-    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...roles };
+    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, ...(entry.hosting === "local" ? { hosting: "local" } : {}), grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...roles };
   });
   if (typeof defaultWorkspaceId !== "string" || !defaultWorkspaceId) throw fail();
   // A group chat's grant carries the pin marked setup-only (`liveGrants.ts`):
@@ -237,6 +237,15 @@ export function normalizeSession(raw) {
       surprise because every other field decides something.
     */
     clientName: typeof raw.clientName === "string" && raw.clientName ? raw.clientName : null,
+    /*
+      The control plane's word that the registered client behind this grant is
+      the desktop shell allowed to host a local workspace (`isDesktopShellClient`
+      in `apps/convex/functions/lib/machineGrant.ts`: the shell's software id
+      or name and only loopback redirects). Only `true` counts; absent, false
+      or anything else leaves it off, and the device-workspace host endpoints
+      refuse such a session — so an older control plane fails closed.
+    */
+    ...(raw.clientDesktopShell === true ? { clientDesktopShell: true } : {}),
     // The acting person's feature flags (`flags.js`). It turns code on and never widens what anyone may see, so an odd
     // value is dropped to none rather than refused: off is the answer for anything unsure.
     flags: flagsOf(raw.flags),

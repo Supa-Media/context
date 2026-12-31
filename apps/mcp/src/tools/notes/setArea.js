@@ -218,7 +218,7 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   const owner = !ownerLine.skip ? ownerLine.value : (await factProps(store, [`${area}/about.md`]))?.get(`${area}/about.md`)?.props?.properties?.owner;
   const seated = delegateRefusal(store, delegateLine.skip ? undefined : delegateLine.value, owner);
   if (seated) return seated;
-  // After cutover the owner's mail assistant in the chart answers for every area they own (`projects/assistantSeat.js`).
+  // After cutover the owner's mail assistant in the chart answers for every area they own (`organization/assistantSeat.js`).
   if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
     const assistant = await cutOverSeatOf(store, owner.trim());
     if (assistant !== null)

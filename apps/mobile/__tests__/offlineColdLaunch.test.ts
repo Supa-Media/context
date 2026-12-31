@@ -94,8 +94,11 @@ jest.mock("expo-router", () => ({
     (require("react") as typeof import("react")).createElement("i", null, `-> ${href}`),
 }));
 
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexProvider } from "convex/react";
 import { RootScreen } from "../features/home/RootScreen";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useManagedInstalls } from "../features/console/plugins/useManagedInstalls";
 import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
 import { landingStep } from "../features/console/lastPlace";
 import * as cache from "../features/offline/cache";
@@ -117,17 +120,17 @@ const WORKSPACE = {
  * Not a rejection and not `null` — see the header. `isWebSocketConnected` is
  * `false` for the same reason, because that is what the console would be told.
  */
-function offlineClient() {
+function offlineClient(observed: string[] = []) {
   const watch = () => ({
     localQueryResult: () => undefined,
     onUpdate: () => () => {},
     journal: () => undefined,
   });
   return {
-    watchQuery: watch,
+    watchQuery: (query: FunctionReference<"query">) => { observed.push(getFunctionName(query)); return watch(); },
     watchPaginatedQuery: watch,
     mutation: () => new Promise(() => {}),
-    action: () => new Promise(() => {}),
+    action: (action: FunctionReference<"action">) => { observed.push(getFunctionName(action)); return new Promise(() => {}); },
     connectionState: () => ({ isWebSocketConnected: false }),
   } as never;
 }
@@ -218,22 +221,94 @@ describe("the screen every native launch lands on", () => {
 
 describe("what `/console` resolves to, with nothing answering", () => {
   /** Drive the real console hook against a client that never lands. */
-  async function consoleData(): Promise<ConsoleData> {
+  async function consoleData(observed?: string[]): Promise<ConsoleData> {
     let latest: ConsoleData | null = null;
     function Probe() {
       latest = useLiveConsoleData();
       return null;
     }
     await paint(
-      createElement(ConvexProvider, { client: offlineClient() }, createElement(Probe)),
+      createElement(ConvexProvider, { client: offlineClient(observed) }, createElement(Probe)),
     );
     return latest as unknown as ConsoleData;
   }
 
+  test("opening a workspace skips managed plugin pointers until Settings first opens", async () => {
+    await seedLastGoodVisit();
+    const observed: string[] = [];
+    const client = offlineClient(observed);
+    const reads = () => observed.filter(name => name === "functions/files:listManagedPlugins");
+    const root = createRoot(document.createElement("div"));
+    function Probe({ settingsOpen }: { settingsOpen: boolean }) {
+      useLiveConsoleData({ settingsOpen });
+      return null;
+    }
+    const render = async (settingsOpen: boolean) => {
+      await act(async () => root.render(createElement(ConvexProvider, { client }, createElement(Probe, { settingsOpen }))));
+    };
+    try {
+      await render(false);
+      expect(reads()).toHaveLength(0);
+      await render(true);
+      expect(reads()).toHaveLength(1);
+      await render(false);
+      await render(true);
+      expect(reads()).toHaveLength(1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("a late plugin answer or refresh cannot follow an owner to another workspace", async () => {
+    const resolves: ((name: string) => void)[] = [];
+    const client = {
+      action: () => new Promise(resolve => resolves.push(id => resolve({
+        available: true, installs: [{ id, version: null, repository: null }], truncated: false,
+      }))),
+    } as never;
+    const root = createRoot(document.createElement("div"));
+    const states: string[] = [];
+    let refresh = async () => {};
+    function Probe({ id, role }: { id: string; role: string }) {
+      const view = useManagedInstalls({ workspaceId: id as Id<"workspaces">, role, settingsOpen: true });
+      if (view.state !== "withheld") refresh = view.read;
+      states.push(view.state === "ready" ? view.installs[0]!.id : view.state);
+      return null;
+    }
+    const render = async (id: string, role = "owner") => {
+      await act(async () => root.render(createElement(ConvexProvider, { client }, createElement(Probe, { id, role }))));
+    };
+    try {
+      await render("one");
+      const previous = refresh;
+      await render("two");
+      await act(async () => resolves[1]!("current"));
+      await act(async () => {
+        resolves[0]!("old");
+        await previous();
+      });
+      expect(resolves).toHaveLength(2);
+      expect(states).not.toContain("old");
+      expect(states.at(-1)).toBe("current");
+      await render("two", "member");
+      await act(async () => refresh());
+      expect(resolves).toHaveLength(2);
+      expect(states.at(-1)).toBe("withheld");
+      await render("two");
+      expect(resolves).toHaveLength(3);
+      expect(states.at(-1)).toBe("loading");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   test("the context list is this device's, and the console knows it has one", async () => {
     await seedLastGoodVisit();
 
-    const data = await consoleData();
+    const observed: string[] = [];
+    const data = await consoleData(observed);
+    expect(observed).toContain("functions/workspaces:listMyWorkspaces");
+    expect(observed).not.toContain("functions/grants:listGrants");
 
     // `loading` is what `/console` reads to tell "no contexts" from "not yet".
     // Left `true` here, `landingStep` answers `wait` and the screen is blank —

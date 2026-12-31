@@ -10,7 +10,7 @@ Setup, and `bot_run` `order` and `order-save` for an agent, now read and set it.
   answer from the vault's sealed facts, never a token. The app draws the answer and works nothing out itself.
 - **One row for each provider**, not each login: the gateway picks among a provider's logins. A provider with nothing to
   sign in with is not numbered, because it is never tried, and a save says it will take it off the card.
-- **The main provider is fixed at the top** here; the Harness row changes it. No backups writes its own name
+- **The main provider is fixed at the top** here; the Harness row changes it (with `bots.shared-harness` on, also for a bot that only uses shared logins). No backups writes its own name
   (`fallbacks: [claude]`), since an empty list would put the bot's own sign-in first again.
 - **Moving a card onto the shared logins is its own button**, with what it costs said beside it, because it changes
   whose plan pays. An agent gets the same words in `next` and is told to say them first.

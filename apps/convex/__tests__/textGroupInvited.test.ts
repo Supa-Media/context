@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { hashToken } from "../functions/lib/crypto";
 import { parseInvitee } from "../functions/lib/invitees";
 
 /**
@@ -18,6 +19,7 @@ import { parseInvitee } from "../functions/lib/invitees";
  *  - drop the `kind !== "shared"` check in `invitedChat`: "never a personal workspace" fails;
  *  - drop `invitationsStillCount` from `groupStillShares`: "revoking one stops the chat's grant" fails;
  *  - drop the `taggerRole` clamp in `mintGroupGrant` and `contextsForGrant`: "acts through the binder" fails;
+ *  - pass `ownText: true` in `invitedTurn`: "only their own text counts as texting" fails;
  *  - skip `acceptPhoneInvitations` in `linkPhone`: "linking the number joins" fails;
  *  - drop `pendingInvitationOf` in `invitedChat`: "an invitation by name from Members counts" fails;
  *  - answer a guest chat as guests whatever `invitedChat` says (`applyGroupTurn`): both "leaves guest mode" tests fail;
@@ -179,6 +181,23 @@ describe("an invited chat", () => {
     const grant = await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).find((row) => row.texGroup !== undefined));
     expect(grant?.userId).toBe(nora.userId);
     expect(grant?.texGroup?.invitedTaggerRole).toBe("editor");
+  });
+
+  test("only their own text counts as texting: not an invited person's, nor a check-in or job on the same grant", async () => {
+    const t = setupTest();
+    const { nora } = await family(t);
+    await turn(t, NORA, FAMILY, addEveryone("harbor-care"));
+    const report = async (answer: Record<string, unknown>) =>
+      expect(await t.mutation(internal.functions.agentTurns.recordAgentTurn, { hashedAccessToken: await hashToken(String(answer.accessToken)), expectedWorkspaceId: null, provider: "builtin", model: "fake-model", outcome: "answered", ms: 1, modelMs: 1, toolMs: 0, rounds: 1, inputTokens: 1, outputTokens: 1, kind: "group", trace: [] })).toBe(true);
+    const texted = async () => (await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() - 86_400_000 })).groupTexts.map((row: { userId: string }) => row.userId);
+    await report(await turn(t, NORA, FAMILY, { routine: true }));
+    await report(await turn(t, NORA, FAMILY, { routine: true, asked: true }));
+    const dad = await turn(t, DAD, FAMILY); // Dad's text runs on Nora's grant, and a job of hers mints on it before it ends
+    await turn(t, NORA, FAMILY, { routine: true });
+    await report(dad);
+    expect(await texted()).toEqual([]);
+    await report(await turn(t, NORA, FAMILY));
+    expect(await texted()).toEqual([nora.userId]);
   });
 
   test("a member-role invitation tags read-only", async () => {

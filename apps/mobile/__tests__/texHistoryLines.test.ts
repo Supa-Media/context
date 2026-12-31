@@ -327,6 +327,9 @@ describe("the history file's view", () => {
     const base = fixtureSource();
     mockSource = {
       ...base,
+      // Isolate row refresh from the fixture’s separate connection event, which
+      // requests another page after 400 ms. The live feed has its own test below.
+      live: () => null,
       ledger: (chat, q) => (asked.push(chat), base.ledger(chat, { ...q, day: undefined })),
       overview: async (chat) => {
         const r = await base.overview(chat);

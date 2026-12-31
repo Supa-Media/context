@@ -5,8 +5,8 @@
  *
  * Active means what the scorecard's Active humans means (`data/metrics/active-humans.md` in @supa, built by the usage
  * run, `apps/mcp/src/data/sync/runUsage.js`): on a UTC day the person texted Tex themselves (a 1:1 turn in their
- * personal workspace, `agentTurnMarks`) or saved a note in the app. The usage sheet reads the app saves from
- * `usagePeopleDaily`, whose ids the control plane can't turn back into accounts, so this page reads the same saves
+ * personal workspace, or their own text in a group chat, both `agentTurnMarks`) or saved a note in the app. The usage
+ * sheet reads the app saves from `usagePeopleDaily`, whose ids the control plane can't turn back into accounts, so this page reads the same saves
  * from the gateway's `person-note` points made by the app (`apps/mcp/src/observability/callCounts.js`): the same
  * `create_note`/`update_note` by the app's own client, by account id. Test accounts are left out, as the sheet leaves
  * them out; staff, test and synthetic accounts (`lib/staffAccounts.ts`) are marked, so leaving them out gives Active
@@ -136,6 +136,11 @@ export async function activityByUser(ctx: QueryCtx, { from, to }: { from: string
     if (next > wholeFrom) wholeFrom = next;
   }
   for (const turn of turns.slice(0, ACTIVE_TURN_SCAN)) {
+    // Their own text in a group chat (`lib/groupTexter.ts`), as the usage export counts it.
+    if (turn.texter !== undefined) {
+      mark(turn.texter, dayKey(turn.at), turn.at);
+      continue;
+    }
     // The usage export's rule (`usagePeople.exportRows`): a person's own text, a 1:1 turn (or one from before turns
     // had a kind) in their personal workspace.
     if (turn.client !== "texts" || (turn.kind !== undefined && turn.kind !== "one")) continue;

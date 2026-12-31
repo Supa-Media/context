@@ -33,7 +33,7 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
 import worker from "../src/index.js";
-import { authorityPreviewEnv } from "../src/projects/authorityPreviewEnv.js";
+import { authorityPreviewEnv } from "../src/approvals/authorityPreviewEnv.js";
 import { MCP_SESSION_TTL_MS, mcpSessionsFor } from "../src/http/mcpSessions.js";
 import { doorSessionsFor } from "../src/http/texDoorSessions.js";
 import { createControlPlane } from "../src/controlPlane.js";

@@ -253,8 +253,18 @@ export const sweep = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     const limit = 4;
-    const access = await ctx.db.query("accessObjectOutbox").take(limit);
-    if (access.length === limit) {
+    // Parked retries have no adds payload. Read past a small group of
+    // them without dispatching an action that rereads the entire queue.
+    // Stop after four potentially large entries, or 32 total, whichever
+    // comes first. A full probe always hands off, even if all are parked.
+    const access = [];
+    let inspected = 0;
+    for await (const entry of ctx.db.query("accessObjectOutbox")) {
+      inspected++;
+      if (entry.sharedRetry !== "parked" || entry.adds !== undefined) access.push(entry);
+      if (access.length === limit || inspected === 32) break;
+    }
+    if (access.length === limit || inspected === 32) {
       await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.sweep, {});
     } else {
       const due = access.filter(entry => entry.sharedRetry !== "parked" && entry.at < now - 2 * ACCESS_RETRY_MS);

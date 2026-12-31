@@ -143,7 +143,7 @@ describe("rebinding storage is owner-only", () => {
   });
 });
 
-describe("revoking someone else's grant is owner-only", () => {
+describe("revocation is personal for every role", () => {
   /**
    * A member gets `GRANT_NOT_FOUND`, not `INSUFFICIENT_ROLE`.
    *
@@ -204,7 +204,7 @@ describe("revoking someone else's grant is owner-only", () => {
    *
    * The refusal named the missing role while an editor could enumerate every
    * grant in the workspace — nothing was disclosed by naming what they lacked
-   * about a row they could already read. `listGrants` is owner-only now, so
+   * about a row they could already read. `listGrants` is self-only now, so
    * the same sentence became an existence oracle: `INSUFFICIENT_ROLE` for a
    * colleague's real grant and `GRANT_NOT_FOUND` for an invented id tells an
    * editor which guessed ids are real. The rule in `grants.ts` did not move;
@@ -271,25 +271,27 @@ describe("revoking someone else's grant is owner-only", () => {
     expect((await t.run((ctx) => ctx.db.get(ownGrant)))?.status).toBe("revoked");
   });
 
-  test("the owner may revoke anyone's grant", async () => {
+  test("owners cannot distinguish another person's active or revoked grant from a missing one", async () => {
     const { t, owner, member, workspaceId } = await sharedContext();
-    const membersGrant = await seedGrant(
-      t,
-      workspaceId,
-      member,
-      "chatgpt",
-      "hash-member-chatgpt",
-    );
-
-    const result = await asUser(t, owner).mutation(
-      api.functions.grants.revokeGrant,
-      { grantId: membersGrant },
-    );
-    expect(result.revoked).toBe(true);
+    const grantId = await seedGrant(t, workspaceId, member, "chatgpt", "hash-member-chatgpt");
+    const missing = await seedGrant(t, workspaceId, member, "temp", "hash-temp");
+    await t.run(ctx => ctx.db.delete(missing));
+    const refusal = async (id: typeof grantId) => {
+      const error = await captureError(() =>
+        asUser(t, owner).mutation(api.functions.grants.revokeGrant, { grantId: id }),
+      );
+      expect(errorCode(error)).toBe("GRANT_NOT_FOUND");
+      return (error as { data: unknown }).data;
+    };
+    const absent = await refusal(missing);
+    expect(await refusal(grantId)).toEqual(absent);
+    expect((await t.run(ctx => ctx.db.get(grantId)))?.status).toBe("active");
+    await asUser(t, member).mutation(api.functions.grants.revokeGrant, { grantId });
+    expect(await refusal(grantId)).toEqual(absent);
   });
 });
 
-describe("grant visibility follows role", () => {
+describe("grant visibility follows the signed-in person", () => {
   test("a read-only member sees only their own grants", async () => {
     const { t, owner, editor, member, workspaceId } = await sharedContext();
     await seedGrant(t, workspaceId, owner, "claude", "hash-owner");
@@ -318,26 +320,18 @@ describe("grant visibility follows role", () => {
     expect(visible[0]).toMatchObject({ clientId: "codex", isMine: true });
   });
 
-  test("the owner sees every grant, because revoking any of them is theirs to do", async () => {
+  test("the owner's active and historical lists exclude all other members' clients", async () => {
     const { t, owner, editor, member, workspaceId } = await sharedContext();
-    await seedGrant(t, workspaceId, owner, "claude", "hash-owner");
-    await seedGrant(t, workspaceId, editor, "codex", "hash-editor");
+    const own = await seedGrant(t, workspaceId, owner, "claude", "hash-owner");
+    const old = await seedGrant(t, workspaceId, editor, "codex", "hash-editor");
     await seedGrant(t, workspaceId, member, "chatgpt", "hash-member");
-
-    const visible = await asUser(t, owner).query(
-      api.functions.grants.listGrants,
-      { workspaceId },
-    );
-    expect(visible.map((g) => g.clientId).sort()).toEqual([
-      "chatgpt",
-      "claude",
-      "codex",
-    ]);
-    // And says which of them are somebody else's, so a console listing them
-    // beside the owner's own can tell them apart.
-    expect(
-      visible.filter((g) => g.isMine).map((g) => g.clientId),
-    ).toEqual(["claude"]);
+    await asUser(t, editor).mutation(api.functions.grants.revokeGrant, { grantId: old });
+    for (const activeOnly of [true, false]) {
+      const visible = await asUser(t, owner).query(api.functions.grants.listGrants, { workspaceId, activeOnly });
+      expect(visible).toEqual([expect.objectContaining({
+        grantId: own, userId: owner, clientId: "claude", isMine: true,
+      })]);
+    }
   });
 
   /**
@@ -347,7 +341,7 @@ describe("grant visibility follows role", () => {
    * the owner's connected clients listed there — every AI tool that person
    * uses, its reach, and when it last ran. Nothing about a personal context
    * makes an invitee responsible for the owner's tooling, and there was never
-   * a lever here for them to pull: `revokeGrant` has always been owner-or-self.
+   * a reason to disclose someone else's apps.
    */
   test("an invitee to a personal workspace cannot enumerate the owner's clients", async () => {
     const t = setupTest();

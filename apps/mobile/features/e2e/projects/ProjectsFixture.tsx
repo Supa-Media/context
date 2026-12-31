@@ -35,9 +35,9 @@ import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
 import { barRoomFor } from "../../console/phoneShell/barRoom";
 import { usePhoneShell } from "../../console/phoneShell/PhoneShellContext";
 import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "./leadsSeed";
-import type { LeadChart } from "../../console/files/folderPage/projects/projectLeads";
-import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
+import type { LeadChart, SheetHost } from "@context/sdk/folder";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
+import { rebuiltPages } from "../../console/files/folderPage/appHost/eitherPage";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
 import { rememberView } from "../../console/files/folderPage/viewMemory";
@@ -83,17 +83,21 @@ export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
+  rebuilt = false,
   leads = false,
   comments = false,
   lifecycle = false,
   noInbox = false,
   parked = false,
+  at = PROJECTS,
   view,
   open,
 }: {
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
+  /** `rebuilt=1`: the pages rebuilt inside the Projects app, in place of their old versions. */
+  rebuilt?: boolean;
   /** `leads=1`, with `redesign=1`: a workspace with an org chart. */
   leads?: boolean;
   /** `comments=1`: the project panel's Comments section, over the Harbor refit's threads in memory. */
@@ -104,6 +108,8 @@ export function ProjectsFixture({
   noInbox?: boolean;
   /** `parked=1`, with `lifecycle=1`: Harbor's brief is parked until a review, its reason in `link` (t_hjjd). */
   parked?: boolean;
+  /** `at=<folder>`: another folder of the same files to open in place of the Projects folder. */
+  at?: string;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -111,6 +117,7 @@ export function ProjectsFixture({
   const styles = useThemedStyles(makeStyles);
   // Set before the first draw, so every component reads the look it is mocked in.
   setProjectsRedesign(redesign);
+  rebuiltPages.forced = rebuilt;
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);
@@ -149,7 +156,7 @@ export function ProjectsFixture({
     [store],
   );
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const [folder, setFolder] = useState(PROJECTS);
+  const [folder, setFolder] = useState(at);
   const [toasts, setToasts] = useState<readonly Toast[]>([]);
   useEffect(() => store.subscribe(redraw), [store]);
 
@@ -194,7 +201,7 @@ export function ProjectsFixture({
         : undefined,
     [comments, member, store],
   );
-  const lifecycleHost = useMemo<ProjectLifecycleHost | undefined>(
+  const lifecycleHost = useMemo<SheetHost | undefined>(
     () =>
       lifecycle
         ? {

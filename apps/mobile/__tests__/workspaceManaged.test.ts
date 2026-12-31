@@ -2,39 +2,6 @@
  * @jest-environment jsdom
  */
 
-/**
- * STORAGE WE RUN, OFFERED WHERE A WORKSPACE IS MADE.
- *
- * The card was missing from this step and present in first run, which read as
- * a policy — "managed storage is for workspaces" — and was a wiring gap. Billing
- * is keyed by `workspaceId` throughout (`billing.status`, `startCheckout`,
- * `managedBucketName`), so a workspace has always been a thing that can be put
- * on storage we run; the only route to it was finishing the flow and finding
- * Premium in the workspace's settings.
- *
- * What these assert:
- *
- * 1. **Absent where it cannot be delivered**, exactly as in first run — a card
- *    that takes $5 for a bucket that cannot be created fails *after* the
- *    payment. `onboardingManaged.test.ts` makes the same assertion about the
- *    other flow; both matter, because the two steps pass the offer in
- *    separately.
- * 2. **The confirmation names this workspace**, not the creator's own. The
- *    billable unit is the thing people get wrong, and getting it wrong here
- *    would mean somebody paying twice for what they thought was an account.
- * 3. **It does not promise a return it cannot make.** Stripe comes back to a
- *    URL, and this flow is component state: `WORKSPACE_AFTER_PAY` says the
- *    workspace's settings, and the first-run sentence must not leak in.
- *
- * ## Sabotage record
- *
- * Run as temporary local edits and reverted.
- *
- *   the managed card drawn regardless of `available`                   1
- *   `WORKSPACE_AFTER_PAY` swapped for the first-run sequence           1
- *   the confirmation named the creator rather than the workspace       1
- */
-
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 /*
@@ -58,6 +25,7 @@ import { FIRST_RUN_AFTER_PAY } from "../features/onboarding/steps/ManagedConfirm
 import { EXPORT_PROMISE, type PremiumStatus } from "../features/console/settings/panels/premium";
 import type { ManagedOffer } from "../features/onboarding/useManagedOffer";
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const roots: (() => void)[] = [];
 afterEach(() => {
   while (roots.length > 0) roots.pop()!();
@@ -104,7 +72,7 @@ function offer(over: Partial<ManagedOffer> = {}): ManagedOffer {
   };
 }
 
-function mount(managed: ManagedOffer | null): HTMLElement {
+function mount(managed: ManagedOffer): HTMLElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, {
@@ -118,69 +86,45 @@ function mount(managed: ManagedOffer | null): HTMLElement {
   act(() => {
     root.render(
       createElement(WorkspaceStorageStepBody, {
-        connectState: { kind: "idle" },
         slug: "acme",
-        connect: async () => ({ status: "ok" }),
         managed,
         onSkip: () => {},
-        onContinuePast: () => {},
       }),
     );
   });
   return container;
 }
 
-describe("the bucket step of a new workspace, while Context is free", () => {
-  const free = (over: Partial<ManagedOffer> = {}) =>
-    offer({ status: { ...status, free: true }, selling: false, ours: { onChoose: () => {} }, ...over });
-
-  test("offers storage we run first, with no price, and no priced card", () => {
-    const container = mount(free());
-    const order = [...container.querySelectorAll("[data-testid]")]
-      .map((node) => node.getAttribute("data-testid"))
-      .filter((id) => id !== null && id.startsWith("choose-"));
-    expect(order).toEqual(["choose-ours", "choose-own-storage"]);
-    expect(container.textContent).not.toMatch(/\$\d|Premium|Free storage|1,000 notes/);
+describe("Context Cloud setup", () => {
+  test("starts included storage automatically without asking for credentials or a payment", () => {
+    const start = jest.fn();
+    const container = mount(offer({ selling: false, ours: { onChoose: start } }));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="choose-own-storage"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/bucket|Premium|\$5/i);
   });
 
-  test("pressing it starts the bucket, and never a confirm screen", () => {
-    let started = 0;
-    const container = mount(free({ ours: { onChoose: () => (started += 1) } }));
-    act(() => (container.querySelector('[data-testid="choose-ours"]') as HTMLElement).click());
-    expect(started).toBe(1);
-    // A stale confirm mode is not drawn either: it is a payment step.
-    const confirm = mount(free({ mode: "confirm" }));
-    expect(confirm.textContent).not.toContain("$5 a month");
-  });
-});
-
-describe("the bucket step of a new workspace, where the deployment sells", () => {
-  test("offers storage we run, at the price, beside the one they bring", () => {
-    const container = mount(offer());
-    const card = container.querySelector('[data-testid="storage-managed"]');
-    expect(card).not.toBeNull();
-    expect(card?.textContent ?? "").toContain("$5 a month");
-    const order = [...container.querySelectorAll("[data-testid]")]
-      .map((node) => node.getAttribute("data-testid"))
-      .filter((id) => id !== null && id.startsWith("choose-"));
-    expect(order).toEqual(["choose-managed", "choose-own-storage"]);
+  test("a failed setup retries provisioning without offering a bucket", () => {
+    const retry = jest.fn();
+    const container = mount(offer({
+      mode: "settling", retry,
+      provisionFailure: { title: "Couldn’t start", body: "Try again.", canRetry: true },
+    }));
+    expect(container.textContent).not.toMatch(/bucket|S3/i);
+    act(() => container.querySelector<HTMLElement>('[data-testid="workspace-cloud-retry"]')!.click());
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  test("and never where the deployment cannot provide it", () => {
-    for (const managed of [null, offer({ available: false })]) {
-      const container = mount(managed);
-      expect(container.querySelector('[data-testid="choose-managed"]')).toBeNull();
-      // Bringing your own storage is unaffected either way.
-      expect(container.querySelector('[data-testid="choose-own-storage"]')).not.toBeNull();
-    }
-  });
-
-  test("pressing it opens the confirmation rather than Stripe", () => {
-    let chosen = 0;
-    const container = mount(offer({ choose: () => (chosen += 1) }));
-    const card = container.querySelector('[data-testid="choose-managed"]') as HTMLElement;
-    act(() => card.click());
-    expect(chosen).toBe(1);
+  test("only offers payment on a selling deployment that can provide it", () => {
+    const choose = jest.fn();
+    const container = mount(offer({ choose }));
+    expect(container.textContent).toContain("$5 a month");
+    expect(choose).not.toHaveBeenCalled();
+    act(() => container.querySelector<HTMLElement>('[data-testid="choose-managed"]')!.click());
+    expect(choose).toHaveBeenCalledTimes(1);
+    const unavailable = mount(offer({ available: false }));
+    expect(unavailable.textContent).not.toMatch(/bucket|\$5/i);
+    expect(unavailable.querySelector('[data-testid="workspace-storage-skip"]')).not.toBeNull();
   });
 });
 

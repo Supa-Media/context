@@ -37,6 +37,7 @@ import { readSearch, searchable, threadsWith } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { pin, sectionName, unpin } from "./pins.js";
 import { progressOf } from "./progress.js";
+import { asideThreads, isAside, setAside } from "./later.js";
 import { mutedBy, setMuted } from "./mute.js";
 import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
@@ -108,6 +109,9 @@ function contextOf(whole, fields, judge, now) {
   let muted;
   /** What the reader muted (`mute.js`), read once and only where it is asked. */
   ctx.muted = () => (muted ??= mutedBy(ctx));
+  let asides;
+  /** The threads the reader put aside (`later.js`), for the page alone: what an assistant or a bot lists of the same person's has them as before. */
+  ctx.asides = () => (asides ??= asideThreads(sql, ctx.withAsides === true ? reader.person : null, now));
   /** A chat's notes, and a note's sides, as `chatSides.js` finds them. */
   ctx.notesOf = once((chat) => readNotes(ctx, chat));
   ctx.passedTo = once((noteId) => passedTo(ctx, noteId));
@@ -128,6 +132,9 @@ function seenBy(sql, person) {
 }
 
 function unreadOf(ctx, row) {
+  const aside = ctx.asides().get(row.id);
+  if (aside?.archived === true) return false;
+  if (aside?.due === true) return true;
   // Marked unread by the person themselves, until they read it.
   if (ctx.seen.kept.has(row.id)) return true;
   // Read already, with everything up to then: the common case, and nothing is looked up for it.
@@ -146,6 +153,23 @@ export function standing(row, now) {
   }
   return { state: "closed", waiting_on: null, since: row.closes_at, closed_by: null, reason: row.state === "waiting" ? "archived: an untitled ask from before threads, quiet a day" : "no new message for 24 hours" };
 }
+
+/**
+ * How a thread stands for this reader: one they put off has not gone quiet, so it is there when its time comes, and one
+ * they archived is with the done ones (`shelved`) though it is open for everybody else.
+ */
+function standsFor(ctx, row) {
+  const stands = standing(row, ctx.now);
+  const aside = ctx.asides().get(row.id);
+  if (aside === undefined) return { stands, shelved: stands.state === "closed" };
+  if (aside.archived) return { stands, shelved: true };
+  const open = standing({ ...row, closes_at: null }, ctx.now);
+  // One gone quiet long enough was moved to an archive note (`tidy.js`), where every row is closed.
+  return { stands: open.state === "closed" ? { ...open, state: "open", reason: null } : open, shelved: false };
+}
+
+/** The threads of one note that are not where time alone has them: archived ones still open, and put off ones gone quiet. */
+const movedIn = (ctx, noteId) => [...ctx.asides().values()].filter(({ row, archived }) => row.note_id === noteId && archived === (ctx.stands(row).state !== "closed"));
 
 const THREAD = "id, note_id, chat, topic, opened_by, state, waiting_on, since, closes_at, last_at, last_from, excerpt, count, closed_by, reason, archived, answer";
 
@@ -173,7 +197,7 @@ function threadWalks(ctx, noteId, closed, from, batch) {
 
 /** How many of a note's threads are closed now, as this reader may see them. */
 function closedCount(ctx, note) {
-  if (note.only !== undefined) return all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify([...note.only]))).filter((row) => ctx.sees(row) && standing(row, ctx.now).state === "closed").length;
+  if (note.only !== undefined) return all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify([...note.only]))).filter((row) => ctx.sees(row) && standsFor(ctx, row).shelved).length;
   const day = ctx.now - AUTO_CLOSE_MS;
   const count = (where, ...binds) => all(ctx.sql.exec(`SELECT COUNT(*) AS n FROM ${T.threads} WHERE note_id = ? AND ${where}`, note.note_id, ...binds))[0].n;
   const open = count("state = 'waiting' AND (closes_at IS NULL OR closes_at > ?)", ctx.now) + count("state = 'answered' AND last_at > ?", day) + count("state = 'open' AND last_at > ?", day);
@@ -184,7 +208,8 @@ function closedCount(ctx, note) {
     if (copy === undefined) break;
     if (!ctx.sees({ note_id: note.note_id, archived: copy })) hidden += count("archived = ?", copy);
   }
-  return Math.max(0, note.threads - open - hidden);
+  const moved = movedIn(ctx, note.note_id).filter(({ row }) => ctx.sees(row)).reduce((sum, { archived }) => sum + (archived ? 1 : -1), 0);
+  return Math.max(0, note.threads - open - hidden + moved);
 }
 
 /**
@@ -203,7 +228,8 @@ function endsFor(ctx, row, { state, waiting_on }) {
 
 function threadOf(ctx, row) {
   ctx.draws(row);
-  const stands = standing(row, ctx.now);
+  const { stands } = standsFor(ctx, row);
+  const aside = ctx.asides().get(row.id);
   return {
     thread: row.id,
     note: ctx.uses(row.note_id),
@@ -213,7 +239,8 @@ function threadOf(ctx, row) {
     waiting_on: ctx.id(stands.waiting_on),
     ...progressOf(ctx, row.id, stands.waiting_on),
     closed_by: ctx.id(stands.closed_by),
-    ends: endsFor(ctx, row, stands),
+    // One the tidy job moved to an archive note is there for its reminder alone: nothing is left to end in it.
+    ends: row.state === "closed" ? null : endsFor(ctx, row, stands),
     // An Answer whoever it waits on may accept, or ask again (SUPA-493).
     ...(row.answer && stands.state === "waiting" ? { answer: row.answer } : {}),
     last_at: row.last_at,
@@ -223,6 +250,9 @@ function threadOf(ctx, row) {
     count: row.count,
     unread: ctx.unread(row),
     ...(ctx.muted().threads.has(row.id) ? { muted: true } : {}),
+    // Put aside by the reader alone: until somebody writes, or until then.
+    ...(aside?.archived === true && stands.state !== "closed" ? { archived: true } : {}),
+    ...(aside !== undefined && !aside.archived && !aside.due ? { back_at: aside.until } : {}),
   };
 }
 
@@ -252,10 +282,12 @@ function readThreads(ctx, { chat, chats, closed, q, next }) {
   const notes = ctx.note === null ? chatNotes(ctx, chatNamed(ctx, chat)) : [ctx.note];
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
+  // Those the reader's own hand has on this side, which the walks have on the other.
+  const moved = notes.flatMap((note) => movedIn(ctx, note.note_id)).filter(({ archived }) => archived === (closed === true)).map(({ row }) => row.id);
   const rows = q !== undefined
     ? merged(notes.map((note) => threadsNamed(ctx, JSON.stringify(threadsWith(ctx, note.note_id, q)), from)))
-    : merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
-  const meant = (row) => q === undefined || (standing(row, ctx.now).state === "closed") === (closed === true);
+    : merged([...notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)), ...(moved.length === 0 ? [] : [threadsNamed(ctx, JSON.stringify(moved), from)])]);
+  const meant = (row) => standsFor(ctx, row).shelved === (closed === true);
   const only = new Map(notes.filter((note) => note.only !== undefined).map((note) => [note.note_id, note.only]));
   const { items, last, more } = pageOf(rows, (row) => (meant(row) && ctx.sees(row) && only.get(row.note_id)?.has(row.id) !== false ? row : null));
   for (const note of notes) ctx.uses(note.note_id);
@@ -284,7 +316,7 @@ function readThread(ctx, { thread, next }) {
   const read = next === undefined ? readTimes(ctx.sql, id, items, (name) => ctx.reader.botAt(name)) : new Map();
   return {
     // Whether the reader may also edit the note is the gateway's to say (`live/mailNotesRoute.js`).
-    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" && row.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, ...(message.kind === "reply" && answerOf(message.text) !== null ? { answer: answerOf(message.text) } : {}), text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
@@ -328,6 +360,7 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFi
   const ctx = contextOf(store, fields, judge, now);
   ctx.leftFirst = leftFirst;
   ctx.page = leftFirst;
+  ctx.withAsides = fields.page === true;
   ctx.withTex = withTex;
   ctx.walk = walk;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
@@ -351,6 +384,7 @@ export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
   const ctx = contextOf(store, who, judge, now);
   ctx.page = true;
+  ctx.withAsides = true;
   return withCloses(ctx, countAsks(ctx));
 }
 
@@ -380,12 +414,29 @@ export function serveMailMute(store, fields, judge, { now = Date.now() } = {}) {
   return { served: true, ok: true };
 }
 
-/** `ws.mailrows.later`: a person's own asks put off, or brought back (`later.js`). */
+/** Whole threads put aside for one person, whoever they wait on. All must be open and theirs to see, or nothing is changed. */
+function putThreadsAside(store, ctx, { threads, until, shown }) {
+  const { person } = ctx.reader;
+  if (person === null || !isAside({ threads, until, shown }, ctx.now)) return { served: true, ok: false, error: "invalid" };
+  ctx.withAsides = true;
+  const rows = threads.map((thread) => all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id = ?`, thread))[0]);
+  const may = (row) => row !== undefined && ctx.sees(row) && (until === null || ctx.asides().has(row.id) || ctx.stands(row).state !== "closed");
+  if (!rows.every(may)) return { served: true, ok: false, error: "not_found" };
+  // Their own message is not one they have not seen: a reply just sent may not be on the page's rows yet.
+  const unseen = (row, at) => all(ctx.sql.exec(`SELECT DISTINCT sender FROM ${T.messages} WHERE thread = ? AND at > ?`, row.id, at)).some(({ sender }) => !ctx.reader.isMe(sender));
+  setAside(ctx.sql, person, rows, until, ctx.now, shown?.map((at, index) => (unseen(rows[index], at) ? at : Infinity)));
+  for (const row of rows) store.mailRows.changes.changed({ note_id: row.note_id, chat: row.chat, threads: [row.id], at: ctx.now, what: "seen", person });
+  return { served: true, ok: true };
+}
+
+/** `ws.mailrows.later`: a person's own asks, or whole threads, put off or brought back (`later.js`). */
 export function serveMailLater(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql) return { served: false };
-  const { asks, until, userId, handles, audience } = fields;
+  const { asks, threads, until, shown, userId, handles, audience } = fields;
   if (audience !== "member" || (judge?.clearance ?? null) === null) return { served: true, ok: false, error: "invalid" };
-  const done = putAsksOff(contextOf(store, { userId, handles }, judge, now), { asks, until });
+  if ((asks === undefined) === (threads === undefined)) return { served: true, ok: false, error: "invalid" };
+  const ctx = contextOf(store, { userId, handles }, judge, now);
+  const done = threads === undefined ? putAsksOff(ctx, { asks, until }) : putThreadsAside(store, ctx, { threads, until, shown });
   if (done.ok) store.mailRows.changes.changed({ what: "asks" });
   return done;
 }

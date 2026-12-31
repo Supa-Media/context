@@ -10,8 +10,8 @@ const MAIL_ACT_NAMES = Object.freeze(["start", "group", "reply", "accept", "clos
 
 const PATHS = Object.freeze([
   "/agent-activity", "/app/bots/run", "/app/search", "/approvals", "/collaboration",
-  "/files/area-routines", "/files/attachment", "/files/bot-stores", "/files/comments", "/files/copy", "/files/data-sync", "/files/duplicate",
-  "/files/folder-notes", "/files/lifecycle-unknown", "/files/mail",
+  "/files/app-action", "/files/area-routines", "/files/attachment", "/files/bot-stores", "/files/comments", "/files/copy", "/files/data-sync", "/files/duplicate",
+  "/files/folder-notes", "/files/mail",
   "/files/metrics", "/files/move", "/files/org-live", "/files/phones", "/files/position-mail", "/files/project-authority", "/files/projects",
   "/files/read", "/files/read-many", "/files/restore", "/files/seat", "/files/trash", "/files/trash-list", "/files/tree",
   "/files/visibility", "/files/write",

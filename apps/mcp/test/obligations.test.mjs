@@ -201,7 +201,7 @@ test("a person with no assistant reaches the manager's assistant; a held subtree
 });
 
 test("a policy whose eligible filled bot seats are fewer than its bot approvals cannot reach quorum", async () => {
-  const { quorumReachable } = await import("../src/projects/authorityChart.js");
+  const { quorumReachable } = await import("../src/approvals/authorityChart.js");
   const positions = [seat("a", "bot", "bot-a"), seat("b", "bot", null), seat("c", "human", "user-c"), seat("d", "bot", "bot-d")];
   assert.equal(quorumReachable({ eligiblePositions: ["a", "d"], botApprovals: 2 }, positions), true);
   // A vacant seat and a person's seat count for nothing toward a bot quorum.

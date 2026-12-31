@@ -64,3 +64,43 @@ test("a cached index caller cannot read a removed or incompatible app", async ()
     assert.deepEqual(keys, [".context/plugins/enabled.json"]);
   }
 });
+
+test("workspace indexes require a closed selector, projection and stable ordering", () => {
+  const descriptor = {
+    id: "alerts", version: 1, scope: "workspace", fields: ["title", "status"],
+    where: { field: "priority", op: "equals", value: "urgent" },
+    orderBy: { field: "updatedAt", direction: "desc" }, include: [],
+  };
+  const define = changes => defineApp({ id: "alerts", name: "Alerts", schemaVersion: 1, version: "1.0.0", permissions: ["notes.read"], actions: [], indexes: [{ ...descriptor, ...changes }], views: [] });
+  const declared = define({}).indexes[0];
+  assert.ok(Object.isFrozen(declared.where) && Object.isFrozen(declared.orderBy) && Object.isFrozen(declared.include));
+  for (const changes of [
+    { where: { field: "id", op: "rawSql" } }, { where: { field: "name", op: "workspaceId" } },
+    { where: { field: "status", op: "equals", value: false } },
+    { where: { field: "status", op: "equals" } }, { where: { field: "status", op: "present", value: true } },
+    { orderBy: { field: "body", direction: "asc" } }, { orderBy: { field: "path", direction: "up" } },
+    { fields: ["*", "id"] }, { fields: ["__proto__"] }, { include: ["body"] }, { include: ["lifecycle", "lifecycle"] },
+  ]) assert.throws(() => define(changes), /Invalid app manifest/);
+  assert.equal(projectsApp.indexes[0].where.op, "workspaceId");
+});
+
+test("the gateway rechecks note and sheet grants and refuses partial or denied snapshots without fan-out", async () => {
+  const { PRE_PARSED_RULES, PrivacyOverrides } = await import("../src/privacy/engine.js");
+  const allowed = { path: "areas/a.md", props: "{}" };
+  for (const [answer, status] of [
+    [{ notes: [{ ...allowed, lifecycle: { path: "private/lifecycle.csv", text: "private" } }, { path: "private/b.md", props: "{}" }] }, 200],
+    [{ notes: [allowed, allowed] }, 503], [{ partial: true, notes: [] }, 503], [{ missing: ["x"], notes: [] }, 503],
+    [{ error: "query_budget_exceeded" }, 429], [{ notes: [{ ...allowed, props: "猫".repeat(1024 * 1024) }] }, 413],
+  ]) {
+    const calls = [];
+    const client = { facts: async ask => { calls.push(ask); return { served: true, ...answer }; } };
+    const store = {
+      objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" },
+      get: async name => name === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null,
+    };
+    const response = await handleIndex(request(key), store, { ...session, grantedGroups: new Set() });
+    assert.equal(response.status, status);
+    if (status === 200) assert.deepEqual((await response.json()).notes, [allowed]);
+    assert.deepEqual(calls.map(ask => ask.ask), ["workspaceIndex"]);
+  }
+});

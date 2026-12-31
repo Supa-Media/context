@@ -296,3 +296,53 @@ name. So does a note the projection does not hold yet, and a drawing. Keying
 the rows by note id instead would not save that read: the title still has to
 change on a rename. `apps/mcp/test/searchFollow.test.mjs` fails if a same-name move reads,
 if a tier move drops the chunks, or if a rename stops reprojecting.
+
+### Saving progress within one listing (SUPA-93)
+
+A catch-up used to download and upload its entire version map for every
+hundred notes, including several passes over the same listing. On stores
+that enforce conditional writes, up to four passes share the pending map
+for that listing. Each pass still rereads visibility rules. Commit at four
+writes and on return, including a time limit, an unavailable rule set or
+a model failure. A hard interruption can repeat up to four passes of
+derived work. The source notes are never buffered or changed here.
+
+A changed version or failed write prevents a ready answer. The next
+attempt opens a fresh map. Without conditional creation the first save
+is immediate. Without conditional updates every save remains immediate.
+The persisted format and search generation stay the same.
+
+A daily refresh can wait for an activity refresh already scheduled within
+five minutes. Leave its progress unchanged until it runs. After fifteen
+minutes overdue, recover it even if more activity arrived. A stalled build
+or failed index retains its own retry.
+
+Vector writes can finish in a different order from the map saves. After
+a conflict, keep the winning map and mark disagreements within that
+generation for another pass. This includes keys only one pass saw, so
+removals remain recoverable. A failed comparison retries against the new
+version up to three times. A later generation keeps its own map.
+
+After three consecutive conflicts the losing pass puts its map in a
+shared retry folder under the same search prefix. Each new
+listing checks that prefix once on conditional stores. It processes at most
+three repairs and clears them after comparison, including obsolete generations.
+Normal indexing adds
+one bounded storage request per listing. No note text goes into these files.
+
+### December 31, 2026 · Retire the Convex background indexer (SUPA-93)
+
+The owner accepts stale legacy results. The notes are the source for any
+future rebuild. Remove the quarter-hour meaning sweep and its automatic
+rollout. Activity, staff restarts, old queued passes and provisioning must
+stop before opening storage. Leave Cloudflare SearchStore, the owner's
+preference, index release and the notes alone. Existing search indexes
+are retained. A legacy rebuild requires explicitly enabling
+`CONVEX_VECTORIZE_REBUILD=on` and invoking a restart. The timer is gone
+even in that mode. No deployment sets this variable.
+
+Fresh bindings withhold the retired Vectorize target. Legacy vectors can
+remain until release, including after note deletes. Owner opt-outs and
+storage release still apply. Without a preference row, search by meaning
+stays off until enabled by the owner. Settings show the preference, not
+stale build counts. Keyword search is independent.

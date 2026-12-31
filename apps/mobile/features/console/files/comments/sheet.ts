@@ -41,6 +41,7 @@ import {
   addToThread,
   canComment,
   canDeleteComment,
+  cellRange,
   commentHost,
   commentUi,
   commentableSelection,
@@ -53,6 +54,7 @@ import {
 } from "./extension";
 import { authorShown, button, carryOver, composer, el, message, report } from "./dom";
 import { askLine, mayResolve } from "./askState";
+import { cellSelectionBoxes } from "./cellSelection";
 import { returnFocus } from "./focus";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { sheetMentions } from "./mentionMenu";
@@ -68,6 +70,9 @@ export type SheetPlacement = "viewport" | "inline";
 type Content =
   | { kind: "draft"; quote: string; pos: number }
   | { kind: "thread"; thread: CommentThread; pos: number };
+
+/** The signature of a comment being written; a thread's is its own data. */
+const DRAFT = JSON.stringify("draft");
 
 /** What the sheet shows for this state, or null when it is closed. */
 export function sheetContent(view: EditorView): Content | null {
@@ -90,6 +95,8 @@ class Sheet implements PluginValue {
   private signature: string | null = null;
   /** The selection the chip was pressed on; see `startCommentOn`. */
   private pressed: { from: number; to: number } | null = null;
+  /** Where in the note the thread it shows is, for the cursor to go back to. */
+  private at = 0;
   private destroyed = false;
   private readonly viewport: VisualViewport | null;
 
@@ -139,7 +146,8 @@ class Sheet implements PluginValue {
 
   update(update: ViewUpdate) {
     const uiChanged = update.startState.field(commentUi) !== update.state.field(commentUi);
-    if (update.docChanged || uiChanged || update.selectionSet || update.geometryChanged || update.focusChanged) this.sync();
+    const cellChanged = update.startState.field(cellRange) !== update.state.field(cellRange);
+    if (update.docChanged || uiChanged || cellChanged || update.selectionSet || update.geometryChanged || update.focusChanged) this.sync();
   }
 
   destroy() {
@@ -180,15 +188,16 @@ class Sheet implements PluginValue {
     const signIn = this.view.state.facet(commentHost).signIn?.() !== undefined;
     const moderator = this.view.state.facet(commentHost).moderator?.() ?? false;
 
+    if (content !== null) this.at = content.pos;
     if (content === null) {
-      returnFocus(this.view, this.panel);
+      returnFocus(this.view, this.panel, this.at);
       this.layer.hidden = true;
       this.panel.replaceChildren();
       this.signature = null;
     } else {
       const signature = JSON.stringify(
         content.kind === "draft"
-          ? ["draft"]
+          ? "draft"
           : [content.thread.id, eventsKey(content.thread), content.thread.status, content.thread.anchored, editable, signIn, moderator],
       );
       if (signature !== this.signature) {
@@ -198,7 +207,8 @@ class Sheet implements PluginValue {
         const previous = this.panel.firstElementChild as HTMLElement | null;
         // Resolve or Reply pressed from the keyboard goes with what it was in: the cursor stays in the sheet.
         const held = focusFromKeyboard() && this.panel.contains(this.view.dom.ownerDocument.activeElement);
-        if (previous) carryOver(previous, next);
+        // A reply half written is carried over; a comment just sent, whose thread this now is, is not.
+        if (previous && this.signature !== DRAFT) carryOver(previous, next);
         this.panel.replaceChildren(next);
         this.signature = signature;
         this.layer.hidden = false;
@@ -326,10 +336,10 @@ class Sheet implements PluginValue {
         this.placement === "inline" && content !== null ? view.lineBlockAt(Math.min(content.pos, length)).bottom + offset + 6 : null;
       let chip: { top: number; left: number } | null = null;
       if (chipRange !== null) {
-        const end = view.coordsAtPos(chipRange.to, -1);
+        const end = cellSelectionBoxes(view)?.pop() ?? view.coordsAtPos(chipRange.to, -1);
         if (end !== null) {
           const width = this.chip.offsetWidth || 96;
-          const x = end.left - box.left + scroller.scrollLeft - width / 2;
+          const x = end.right - box.left + scroller.scrollLeft - width / 2;
           chip = {
             // Under the end of the selection: the phone's own Copy menu sits above it.
             top: end.bottom - box.top + scroller.scrollTop + 14,

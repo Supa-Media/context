@@ -3,6 +3,7 @@ import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.he
 import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
 import * as workspaceAuth from "../functions/lib/workspaceAuth";
 import { turnOnFlagFor } from "./featureFlags.helpers";
+import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import type { Id } from "../_generated/dataModel";
 
@@ -24,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
  *   `liveReach` ignoring `room` (the asker alone)          -> "an ask's grant is judged by the whole chat" fails
  *   `ownerRoomNames` adding a sealed folder's token        -> "an owner gets the others' tokens outside sealed folders" fails
  *   `displayNameOf` passing an address through              -> "roomRoles name people, never addresses" fails
+ *   `personalRoomOf` ignoring `copyStale`                    -> "a stale copy names no guest in the asker's personal room" fails
  */
 
 afterEach(() => {
@@ -165,6 +167,37 @@ describe("tex.group-rule-a", () => {
     expect(tokens(other)).toEqual([[], [], []]);
     await w.t.run(async ctx => await ctx.db.patch(id, { snapshot: [] }));
     expect(JSON.stringify(await read())).not.toContain("#trip");
+  });
+
+  test("a stale copy names no guest in the asker's personal room", async () => {
+    const w = await world();
+    // Ana's own personal workspace, with a note granted to Ben by name.
+    const personal = await createWorkspace(w.t, w.ana, "ana-made-up", { kind: "personal" });
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("nodeAccessState", {
+        workspaceId: personal,
+        version: 1,
+        orphans: [],
+        snapshot: [{
+          path: "plan.md",
+          noteId: "ana-note-made-up-01",
+          kind: "file" as const,
+          grantees: [{ kind: "user" as const, id: w.ben, role: "view" as const }],
+        }],
+      });
+    });
+    const room = { people: [w.ana, w.ben], guests: [] };
+    const guestNames = async () => {
+      const rows = await w.t.run(async (ctx) => await liveReach(ctx, [personal], [w.ana], w.ana, [], Date.now(), true, room));
+      expect(rows[0]).toMatchObject({ askerOwn: true });
+      return rows[0].people?.find((person) => person.userId === w.ben)?.grantedNames ?? [];
+    };
+
+    expect(await guestNames()).toContain("#ana-note-made-up-01");
+
+    await putOnObject(w.t, personal);
+    await stopTreeCopy(w.t);
+    expect(await guestNames()).toEqual([]);
   });
 
   test("someone demoted is re-read on the next call", async () => {

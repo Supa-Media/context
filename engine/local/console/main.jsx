@@ -1,3 +1,4 @@
+import { localContexts, selectWorkspace } from "./catalog.mjs";
 import { Device, DevicePage, Notes } from "./device";
 import { untitledName } from "@app/console/files/untitled";
 import { useWrites } from "./writes";
@@ -342,10 +343,13 @@ function App() {
     return session.request;
   }, [session]);
   const refresh = async (request, id) => {
-    const { owner, spaces, unavailable } = await request("catalog", {});
-    const ws = spaces.find((x) => x.id === id) || spaces[0];
+    const { owner, spaces, unavailable, selected } = await request("catalog", {});
+    // A native request can arrive while the user types or a save is pending.
+    if (guard.current && !(await window.flushLocalNote?.())) return;
+    if (guard.current) return;
+    const ws = selectWorkspace(spaces, selected, id);
     setSession({ owner, spaces, ws, request });
-    if (page === "new") setPage(null);
+    if (page === "new" || (nativeDevice && !id)) setPage(null);
     setError(
       unavailable
         ? "Some workspaces are incomplete. Restore them from your backup."
@@ -384,7 +388,7 @@ function App() {
       return op === "execute" ? data.result : data;
     };
     try {
-      await refresh(call, "supa-local");
+      await refresh(call, nativeDevice ? undefined : "supa-local");
     } catch {
       setError("Check the access code and try again.");
     }
@@ -395,6 +399,14 @@ function App() {
   useEffect(() => {
     if (desktop) void login("desktop");
   }, [desktop]);
+  useEffect(() => {
+    if (!nativeDevice || !request) return;
+    const hosted = () => {
+      refresh(request).catch(() => setError("Couldn’t open the workspace."));
+    };
+    window.addEventListener("workspace-hosted", hosted);
+    return () => window.removeEventListener("workspace-hosted", hosted);
+  }, [request, page]);
   useEffect(() => {
     if (!session || session.owner) return;
     let live = true;
@@ -479,25 +491,7 @@ function App() {
 
   if (!ws)
     return <DevicePage page="new" nativeDevice error={error} create={create} />;
-  const used = new Set();
-  const contexts = spaces.map((space) => {
-    const base =
-      space.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "local";
-    let slug = base;
-    for (let i = 2; used.has(slug); i++) slug = base + "-" + i;
-    used.add(slug);
-    return {
-      id: space.id,
-      slug,
-      displayName: space.name,
-      role: "owner",
-      kind: "shared",
-      status: "ok",
-    };
-  });
+  const contexts = localContexts(spaces);
   const open = (next) => {
     if (next && guard.current)
       return setError("Finish saving before continuing.");
@@ -526,7 +520,17 @@ function App() {
       </div>
       {page ? (
         <DevicePage
-          {...{ page, ws, create, access, code, error, desktop, nativeDevice }}
+          {...{
+            page,
+            ws,
+            create,
+            access,
+            code,
+            error,
+            desktop,
+            nativeDevice,
+            request,
+          }}
           close={() => open(null)}
           hide={() => setCode("")}
         />
@@ -542,7 +546,7 @@ function App() {
 }
 createRoot(document.getElementById("root")).render(
   <SafeAreaProvider>
-    <ThemeProvider scheme="light">
+    <ThemeProvider scheme={nativeDevice ? undefined : "light"}>
       <App />
     </ThemeProvider>
   </SafeAreaProvider>,

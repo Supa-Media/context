@@ -1,5 +1,5 @@
 // A workspace's project id counter and its projects, answered by the workspace object
-// (src/workspaceStore/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
+// (src/projects/object/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
 //
 // Sabotage record, each confirmed to fail a case here:
 // - Raising the counter with an await between its read and its write (`const v = last(); await null; set(v + 1)`,
@@ -217,4 +217,59 @@ test("twenty projects created at once through write_note's stamp get twenty diff
   const ids = texts.map((text) => /\nid: (SUPA-\d+)\n/.exec(text)?.[1]);
   assert.ok(ids.every((id) => typeof id === "string"));
   assert.equal(new Set(ids).size, 20);
+});
+
+test("a number a note already holds is passed over, and the counter never goes back", { skip }, async () => {
+  const { ws } = await seeded();
+  const next = async (floor) => (await ws.facts({ ask: "projectIdNext", floor, label: "SUPA", ...team })).n;
+  // SUPA-7 and SUPA-9 are written in notes; ENG-9's label is nobody's here.
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.deepEqual([await next(5), await next(), await next(), await next()], [6, 8, 10, 11]);
+  // So is one typed right after the last number handed out.
+  await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: SUPA-12\n---\n# Loose, numbered by hand\n");
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.equal(await next(), 13);
+  // However it was typed.
+  await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: supa-14\n---\n# Loose\n");
+  await ws.bodies.put(`notes/${ID(3)}.md`, "---\nid: Supa-15\n---\n# Task\n");
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.equal(await next(), 16);
+});
+
+test("many numbers typed in a row are passed over a bounded share at a time", { skip }, async () => {
+  const { ws } = await seeded();
+  for (let n = 1; n <= 40; n++) {
+    await ws.rows.put([{ id: `h${n}`, noteId: ID(100 + n), path: `projects/hand-${n}.md`, kind: "file", created: 1, at: 1 }]);
+    await ws.bodies.put(`notes/${ID(100 + n)}.md`, `---\nid: SUPA-${n}\nstatus: to do\n---\n# By hand ${n}\n`);
+  }
+  await ws.facts({ ask: "projectIds", ...owner });
+  const next = async () => (await ws.facts({ ask: "projectIdNext", label: "SUPA", ...team })).n;
+  assert.deepEqual([await next(), await next(), await next()], [null, 41, 42]);
+});
+
+test("a number a note the reader may not see holds too comes with no dates, in a visible note's own spelling", { skip }, async () => {
+  const held = [["projects/a/about.md", "SUPA-7", 10], ["projects/b/about.md", "SUPA-7", 20], ["projects/secret/about.md", "Supa-7", 5], ["projects/c/about.md", "SUPA-8", 10], ["projects/secret/two/about.md", "SUPA-8", 5]];
+  const ws = workspaceClient({ WORKSPACE_STORE: namespace() }, "ws_held");
+  await ws.rows.put(held.map(([path, , created], i) => ({ id: `n${i}`, noteId: ID(i + 1), path, kind: "file", created, at: created })));
+  for (const [i, [, id]] of held.entries()) await ws.bodies.put(`notes/${ID(i + 1)}.md`, `---\nid: ${id}\nstatus: to do\n---\n# Note\n`);
+  await ws.rules.put(RULES);
+  await ws.setHome(HOMES.OBJECT);
+  const ask = (scope, audience) => ws.facts({ ask: "projectIds", purpose: "preview", label: "SUPA", roots: ["projects"], scope, groups: [], audience });
+  assert.deepEqual((await ask("team", "member")).repeats, [{ id: "SUPA-7", notes: [{ path: "projects/a/about.md", created: null }, { path: "projects/b/about.md", created: null }] }]);
+  const all = (await ask("private", "member")).repeats;
+  assert.deepEqual(all.map(({ notes }) => notes.map(({ created }) => created).sort((a, b) => a - b)), [[5, 10, 20], [5, 10]]);
+});
+
+test("a count asks for many numbers at once: none held, none given twice, and one ask is bounded", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.facts({ ask: "projectIds", ...owner });
+  const ask = async (fields) => await ws.facts({ ask: "projectIdNext", label: "SUPA", ...team, ...fields });
+  // SUPA-7 and SUPA-9 are written in notes.
+  const first = await ask({ floor: 5, count: 4 });
+  assert.deepEqual([first.n, first.ns], [6, [6, 8, 10, 11]]);
+  assert.equal((await ask({})).n, 12);
+  assert.equal((await ask({})).ns, undefined, "an ask without a count answers as before");
+  const many = await ask({ count: 5_000 });
+  assert.deepEqual([many.ns.length, many.ns[0], many.ns.at(-1)], [100, 14, 113]);
+  assert.equal((await ask({ count: 0 })).n, 114);
 });

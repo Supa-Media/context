@@ -2,7 +2,7 @@
 
 ### Mail, calendar, chat, contacts and iMessage are read from their source, not copied into notes
 
-_Mail comes back into notes for people with the `mail.in-notes` feature flag (owner, 2026-11-08): each minute `mailCopy.startFlagged` starts a Gmail-only pass on their due connections (`lib/googleSync/mailCopy.ts`), the pass asks the flag again before it opens a credential, and a pass that wrote mail brings their check-in forward. Nobody else's mail is copied; `__tests__/googleSyncLoop/mailInNotes.test.ts` and `copiesStopped.test.ts` fail otherwise._
+_Mail comes back into notes for people with the `mail.in-notes` feature flag (owner, 2026-11-08): a verified Cloudflare push wakes one mailbox and every five minutes `mailCopy.startFlagged` checks for due connections missed by push (`lib/googleSync/mailCopy.ts`), the pass asks the flag again before it opens a credential, and a pass that wrote mail brings their check-in forward. Nobody else's mail is copied; `__tests__/googleSyncLoop/mailInNotes.test.ts` and `copiesStopped.test.ts` fail otherwise._
 
 _Since 2026-11-28 a Gmail push on the gateway also pulls a flagged person's check-in forward with nothing copied, beside this timer until a test email proves it; then the timer and the day notes go ([gmail-push-cloudflare](./gmail-push-cloudflare.md))._
 
@@ -109,8 +109,9 @@ them from Settings (`functions/oldCopies.ts`, `lib/oldCopies/`):
   (`trash: true` in `rowMove.ts`, allowed for either root by
   `underHiddenRoot`): nothing is copied or erased, the note keeps its id and
   bytes, and the name is plumbing, so every listing, search and AI read
-  drops it. A look every ten minutes (`oldCopies.catchUp`) starts each keyed
-  personal workspace not yet looked through; each run is one page, and hands
+  drops it. The hourly Archive pass checks the same page of workspaces for unfinished cleanup
+  (SUPA-93). Discovery and retries now run hourly instead of every ten minutes. The existing 15-minute lease still protects active work.
+  Staff can still run `oldCopies.catchUp` independently. Each run is one page and hands
   on to the next at once, so a workspace is done in minutes and no run nears
   an action's time limit (a first version made up to 60 passes in one hourly
   run, too slow for a large workspace). It counts what it hid for the

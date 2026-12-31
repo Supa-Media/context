@@ -22,6 +22,11 @@ export function quickNoteInbox(data: ConsoleData): string {
   return inboxFolder(data.files.listings);
 }
 
+/** The folder on screen: the folder selected, or the folder of the note selected; `""` is the workspace's root. */
+export function folderOnScreen(data: ConsoleData): string {
+  return targetFolder(data.files.listings, standingAt(data.files.selectedPath, data.files.notFound, data.files.listings));
+}
+
 /**
  * Where the round button's note goes: the folder on screen, the folder of the
  * note on screen, and from Home — the workspace's own page — the Inbox. A
@@ -32,7 +37,7 @@ export function quickNoteInbox(data: ConsoleData): string {
  * then asks where (`NewNoteWhere`). See `inboxTakesNotes`.
  */
 export function quickNoteFolder(data: ConsoleData): string | null {
-  const folder = targetFolder(data.files.listings, standingAt(data.files.selectedPath, data.files.notFound, data.files.listings));
+  const folder = folderOnScreen(data);
   if (folder !== "") return folder;
   return inboxTakesNotes(data) ? quickNoteInbox(data) : null;
 }

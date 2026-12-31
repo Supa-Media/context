@@ -143,7 +143,7 @@ export type FileOperation =
   | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string; onlyCurrent?: true; expectedNoteId?: string }
   | {
       kind: "importVault";
-      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string }>;
+      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string; picture?: true }>;
     }
   | { kind: "clearVault"; countOnly: boolean }
   /**
@@ -157,13 +157,13 @@ export type FileOperation =
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
   | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean; wholeFolder?: boolean }
-  | { kind: "copy"; from: string; to: string; intoShared?: boolean }
+  | { kind: "copy"; from: string; to: string; intoShared?: boolean; workspaceSlug?: string }
   | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  | { kind: "duplicate"; path: string; intoShared?: boolean }
+  | { kind: "duplicate"; path: string; intoShared?: boolean; workspaceSlug?: string }
   | { kind: "archive"; path: string; expectedEtag?: string; wholeFolder?: boolean }
   /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
   | { kind: "archiveTidy" }
@@ -196,6 +196,7 @@ export type FileOperation =
       teamVisible: boolean;
     }
   | { kind: "writeImage"; leaf: string; bytes: ArrayBuffer; contentType: string }
+  | { kind: "readPublishedImages"; leaves: string[] }
   | { kind: "readImage"; leaf: string }
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */
@@ -207,6 +208,7 @@ export type FileOperation =
   | { kind: "pluginManagedList" }
   | { kind: "contextPlugins" }
   | { kind: "contextPluginSet"; pluginId: string; enabled: boolean }
+  | { kind: "contextAppKeep"; appId: string; dryRun: boolean }
   | {
       kind: "pluginManagedInstall";
       pluginId: string;
@@ -303,6 +305,7 @@ export type OperationResult =
   | ({ kind: "pluginInventory" } & PluginInventory)
   | ({ kind: "pluginManagedInstalls" } & ManagedInstalls)
   | { kind: "contextPlugins"; plugins: ContextPluginRow[]; settingsError: string | null }
+  | { kind: "contextAppKept"; outcome: "chosen" | "unreadable" | "unused" | "used" | "unanswered"; told: boolean }
   | { kind: "pluginSettings"; json: string; etag: string | null }
   | { kind: "pluginManaged"; pluginId: string; version: string }
   | {
@@ -460,6 +463,7 @@ export type OperationResult =
     }
   | { kind: "folderCreated"; path: string; readme: string }
   | { kind: "imageWritten"; key: string; etag: string }
+  | { kind: "publishedImages"; pictures: { leaf: string; bytes: ArrayBuffer }[] }
   | { kind: "image"; bytes: ArrayBuffer }
   | { kind: "emojiImage"; bytes: ArrayBuffer; contentType: string }
   | { kind: "emojiStored"; name: string; leaf: string }

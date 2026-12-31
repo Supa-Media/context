@@ -1,3 +1,4 @@
+import { installationRecord } from "../../../../packages/sdk/installation.js";
 import { bundledApps } from "./catalog.js";
 
 // Workspace installations own capabilities, never the underlying notes. The
@@ -10,27 +11,14 @@ export const parentOfTools = id => {
   return installations.has(parent) ? parent : null;
 };
 
-export function installationRecord(manifest, previous) {
-  if (previous !== undefined && (!previous || typeof previous.version !== "string" || !previous.version ||
-      !previous.indexes || typeof previous.indexes !== "object" || Array.isArray(previous.indexes))) {
-    throw new Error("The saved app version is incompatible. Repair it before enabling the app.");
-  }
-  const schemaVersion = previous === undefined ? 1 : previous.schemaVersion;
-  if (!Number.isSafeInteger(schemaVersion) || schemaVersion !== manifest.schemaVersion) {
-    throw new Error("The app must migrate this workspace before it can be enabled.");
-  }
-  const indexes = Object.fromEntries(manifest.indexes.map(index => [index.id, index.version]));
-  for (const [id, version] of Object.entries(previous?.indexes ?? {})) {
-    if (!Number.isSafeInteger(version) || version < 1 || !Object.hasOwn(indexes, id) || version !== indexes[id]) {
-      throw new Error("The app index needs a compatible version before it can be enabled.");
-    }
-  }
-  return { version: manifest.version, schemaVersion, indexes };
-}
+export { installationRecord };
+
+export const savedInstallation = (decisions, id) =>
+  decisions?.apps && Object.hasOwn(decisions.apps, id) ? decisions.apps[id] : undefined;
 
 export function compatible(manifest, decisions) {
   try {
-    installationRecord(manifest, decisions?.apps?.[manifest.id]);
+    installationRecord(manifest, savedInstallation(decisions, manifest.id));
     return true;
   } catch {
     return false;

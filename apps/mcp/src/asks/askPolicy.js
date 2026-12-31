@@ -24,8 +24,8 @@
  */
 import { factProps } from "../tree/facts.js";
 import { above, recipientSeat } from "../mail/mailReach.js";
-import { assistantsWithPower } from "../projects/assistantPowers.js";
-import { policyPaths } from "../projects/policyPaths.js";
+import { assistantsWithPower } from "../organization/assistantPowers.js";
+import { policyPaths } from "../organization/policyPaths.js";
 
 /** Where the asks policy is: under `organization/policies/`, or the old top-level `policies/`. */
 export const ASK_POLICY_PATHS = policyPaths("company/asks.md");
@@ -69,6 +69,7 @@ export function askPolicyOf(properties) {
     reason: isTrue(properties.reason_required),
     leaveReason: isTrue(properties.left_for_you_needs_reason),
     // A misspelled name leaves the two closest: a typo never opens an approval up.
+    escalationWithdrawals: isTrue(properties.escalation_withdrawals),
     approvals: properties.approvals_closed_by === undefined ? ["editors"] : listOf(properties.approvals_closed_by, WHO, CLOSEST),
     unanswered: unansweredOf(properties),
     answerMinutes: answerMinutesOf(properties.bots_answer_within_minutes),
@@ -121,7 +122,22 @@ export function askRefusal(policy, chart, ask, actor, now = Date.now()) {
   const names = (list) => list.map((who) => WHO_WORDS[who]).filter(Boolean).join(" or ");
   const instead = "Leave it open, or ask one of them to close it";
   if (actor.op === "leave") return policy.leaveReason && !text(actor.reason) ? { setting: "left_for_you_needs_reason", say: "leaving an ask to someone needs a reason. Leave it again and say why" } : null;
-  if (actor.op !== "reopen" && ask.approval === true && !is(policy.approvals))
+  // A delegated withdrawal can only stand in for a party the policy
+  // already permits. Never extend this to answers or formal review votes.
+  const party = name => {
+    if (!name?.startsWith("@")) return recipientSeat(chart.seats, name)?.id;
+    const seats = chart.seats.filter(s => s.kind === "human" && s.handle === name);
+    return seats.length === 1 ? seats[0].id : null;
+  };
+  const delegated = () => actor.op === "close" && actor.withdrawal === true && ask.source === "mail" && !!actor.bot &&
+    chart?.delegates?.some(({ seat, bot }) => bot === actor.bot && (
+      (policy.approvals.includes("person_asked") && party(ask.position ?? ask.owedBy) === seat) ||
+      (policy.approvals.includes("asker") && party(ask.from) === seat)
+    ));
+  const escalated = policy.escalationWithdrawals && actor.op === "close" && actor.withdrawal && ask.source === "mail" &&
+    ((actor.driven && !actor.bot && ask.escalatedToMe) ||
+      (actor.bot && chart?.delegates?.some(({ seat, bot }) => bot === actor.bot && ask.escalatedSeats?.includes(seat))));
+  if (actor.op !== "reopen" && ask.approval === true && !is(policy.approvals) && !delegated() && !escalated)
     return { setting: "approvals_closed_by", say: `this ask is an approval, so only ${names(policy.approvals)} can ${actor.op} it. ${actor.op === "answer" ? "Leave it for them, and start a new thread if you have something to add" : instead}` };
   if (actor.op === "close" && !is(policy.close)) return { setting: "who_can_close", say: `only ${names(policy.close)} can close this ask. ${instead}` };
   if (actor.op === "reopen" && !is(policy.reopen)) return { setting: "who_can_reopen", say: `only ${names(policy.reopen)} can reopen this ask. Ask one of them to` };
@@ -159,7 +175,7 @@ export async function readAskPolicy(store) {
   const at = ASK_POLICY_PATHS.find((path) => askPolicyOf(props?.get(path)?.props?.properties) !== null);
   if (at === undefined) return { refuse: () => null, assists: () => false };
   const policy = askPolicyOf(props.get(at).props.properties);
-  const read = typeof store.objectBots?.position === "function" ? await store.objectBots.position("reach", {}).catch(() => null) : null;
+  const read = typeof store.objectBots?.position === "function" ? await store.objectBots.position("reach", { as: "ask-policy" }).catch(() => null) : null;
   const chart = read?.ok && Array.isArray(read.seats) ? read : null;
   return {
     refuse(ask, actor) {
@@ -192,7 +208,7 @@ export async function mailAskRefusal(store, { events, root, mailKind, reason, ac
   const asked = approval ?? lines.find((e) => e.mailKind === "ask" || e.mailKind === "interrupt") ?? null;
   if (asked === null || (mailKind !== "close" && approval === null)) return null;
   const { refuse, assists } = await readAskPolicy(store);
-  const ask = { from: asked.from, owedBy: asked.to, position: null, approval: approval !== null };
+  const ask = { source: "mail", from: asked.from, owedBy: asked.to, position: null, approval: approval !== null };
   const answers = mailKind !== "close";
   // The app's own Close on a thread has no box for a reason, so a person's close there is not refused for one.
   const given = actor.bot === null ? reason || "closed" : reason;

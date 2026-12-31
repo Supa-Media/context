@@ -234,9 +234,9 @@ export const applyStructure = mutation({
  * `ownedContexts` never counted it anyway (it is `shared`/`member`).
  */
 export const listMyWorkspaces = query({
-  args: {},
+  args: { connectionChecks: v.optional(v.literal(true)) },
   returns: v.array(workspaceSummary),
-  handler: (ctx) => listMyWorkspacesHandler(ctx),
+  handler: (ctx, args) => listMyWorkspacesHandler(ctx, args.connectionChecks),
 });
 
 /**
@@ -252,6 +252,7 @@ export const getWorkspace = query({
     slug: v.string(),
     displayName: v.string(),
     kind: v.string(),
+    hosting: v.optional(v.literal("local")),
     structureTemplate: v.string(),
     role: v.string(),
     icon: v.optional(workspaceIconValidator),

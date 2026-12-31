@@ -143,6 +143,10 @@ export async function runAgentActivityChecks(check) {
     recordActivity(log, { path: "secret.md", kind: "write", actor }, now);
     recordActivity(log, { path: "secret.md", kind: "read", actor: other }, now);
     const answer = activityForCaller(log, now, (path) => path !== "secret.md", HEX);
+    const teammate = activityForCaller(log, now, (path) => path !== "secret.md", other.owner);
+    check("legacy app names appear only to the authenticated holder, never in a teammate's map or list",
+      !JSON.stringify(teammate).includes("Claude") && teammate.agents[0].self === false &&
+      teammate.events.every(e => e.actor.name === "An agent") && answer.agents[0].name === actor.name);
     check(
       "a write outranks a later read on the same row",
       answer.marks.length === 1 && answer.marks[0].kind === "write",

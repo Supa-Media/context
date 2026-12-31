@@ -3,10 +3,10 @@
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
 import { interactionOf } from "../../../../packages/sdk/interactions.js";
-import { guidanceQuote } from "../projects/decisionGuidance.js";
+import { guidanceQuote } from "../approvals/decisionGuidance.js";
 import { forPersonHow } from "./forPeople.js";
-import { shortWords } from "../workspaceStore/lifecycleAsks.js";
-import { HELD_UNTIL } from "../workspaceStore/ownedProjects.js";
+import { shortWords } from "../workspaceStore/shortWords.js";
+import { HELD_UNTIL } from "./heldWork.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();

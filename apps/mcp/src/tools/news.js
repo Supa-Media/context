@@ -42,6 +42,14 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-30",
+    text: 'manage action mail_pins puts any open mail thread aside for the person, whoever it waits on: args { op: "archive", note, thread } until somebody writes in it, or { op: "later", note, thread, until } until an ISO time with its offset. { op: "bring_back", note, thread } ends either. Nobody is told, and whoever owes an answer still owes it.',
+  },
+  {
+    date: "2026-12-30",
+    text: 'Only on explicit personal consent, manage asks accepts { op: "teach", withdrawals: "@connection", on: true } for threads sharing this personal connection, or the current EA mail name instead of "@connection". Set on false to revoke. A withdrawal closes approval mail without voting. Escalations require company policy and a reached lead.',
+  },
+  {
+    date: "2026-12-30",
     text: "Opening Projects no longer assigns IDs. Owners can run project_ids and pass the returned after value with the same options to continue a bounded pass. Omit after with path.",
   },
   {
@@ -867,7 +875,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "a66d4416";
+export const TOOL_SHAPE = "20492c0e";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -1,5 +1,5 @@
 /**
- * Stable project ids in the gateway (`projects/projectIds.js`, `projects/projectPaths.js`, `tools/projectIds.js`;
+ * Stable project ids in the gateway (`projects/projectIds.js`, `projects/projectPaths.js`, `projects/actions/number.js`;
  * docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07): the backfill numbers every project with no id, oldest
  * first, writing one `id:` line and nothing else, and logs its count; a save gives a new project its id and keeps an
  * existing one's.
@@ -17,9 +17,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { readDocument } from "@context/collaboration";
+import { boundedStore } from "../src/apps/budget.js";
 import { fillProjectIdsPage, projectIdForWrite, stampProjectIdAfterSave } from "../src/projects/projectIds.js";
 import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/projectPaths.js";
-import { toolProjectIds } from "../src/tools/projectIds.js";
+import { toolProjectIds } from "../src/projects/actions/number.js";
 
 function memoryStore({ projects = [], props = {} } = {}) {
   const objects = new Map();
@@ -331,6 +332,18 @@ test("a pass stops before a 33rd counter call, resumes the visible order and rej
   assert.equal(second.first, "SUPA-33");
 });
 
+test("a pass that runs out of the app's operations goes on from there, and calls no project skipped", async () => {
+  // The editing engine's own error hides the limit's code in its cause.
+  for (let writes = 1, stopped = 0; ; writes += 1) {
+    const page = await fillProjectIdsPage(boundedStore(await seededBackfill(), { reads: 512, writes }));
+    assert.equal(page.skipped, 0, `${writes} writes`);
+    if (page.after) stopped += 1;
+    if (page.left > 0) continue;
+    assert.ok(stopped > 0, "no pass stopped part way");
+    break;
+  }
+});
+
 test("the deadline starts before discovery and rejected counter calls stop a pass", async () => {
   const store = await seededBackfill();
   let time = 0;
@@ -376,11 +389,11 @@ test("the app numbering merge uses the same budget and cannot bypass a declined 
   const put = await store.put(path, text);
   let tagged;
   store.replaceInObject = async (_, options) => {
-    tagged = options.projectMaintenance;
+    tagged = options.maintenanceApp;
     return { served: false };
   };
   assert.equal(await stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null), "skipped");
-  assert.equal(tagged, true);
+  assert.equal(tagged, "projects");
   assert.equal((await readDocument(store, path)).text, text);
 });
 

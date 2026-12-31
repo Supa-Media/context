@@ -1,10 +1,10 @@
-// Reading due times (src/workspaceStore/projectSteps.js): a zone's formatter is made once and still reads every day in its
+// Reading due times (src/projects/object/projectSteps.js): a zone's formatter is made once and still reads every day in its
 // own offset (SUPA-322; a bot's check-in reads a due time for each project it holds).
 //
 // Sabotage, confirmed: making a formatter for each read failed "made once"; one formatter for every zone failed "own offset".
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseDue } from "../src/workspaceStore/projectSteps.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 const iso = (words, zone) => new Date(parseDue(words, zone)).toISOString();
 

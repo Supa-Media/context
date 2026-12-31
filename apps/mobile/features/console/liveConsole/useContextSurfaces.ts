@@ -38,6 +38,7 @@ export function useContextSurfaces({
   isOwner,
   storage,
   auditOpen = false,
+  settingsOpen = false,
   sharingOpen = false,
 }: {
   membershipContextId: Id<"workspaces"> | null;
@@ -49,6 +50,7 @@ export function useContextSurfaces({
   storage: ConsoleStorage | null | undefined;
   /** Whether Settings' Activity section, the audit trail's one reader, is open. */
   auditOpen?: boolean;
+  settingsOpen?: boolean;
   sharingOpen?: boolean;
 }) {
   const members = useMembers({
@@ -121,12 +123,13 @@ export function useContextSurfaces({
       ? undefined
       : plugins.actions?.read;
   /*
-    What Context installed, read on arrival rather than on a press — see
+    Read on arrival in Settings, the only reader of managed installs. See
     `useManagedInstalls` for why that is a different cost from the scan above,
     and for what the missing answer cost.
   */
   const managedInstalls = useManagedInstalls({
-    workspaceId: selectedContextId,
+    settingsOpen,
+    workspaceId: membershipContextId,
     role: selected?.role,
   });
   /*

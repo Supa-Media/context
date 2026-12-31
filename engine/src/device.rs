@@ -3,14 +3,17 @@
 use crate::{Command, Engine, Error, Result, Role};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 use uuid::Uuid;
 
 pub struct Device {
     root: PathBuf,
-    active: Option<(String, Engine)>,
+    hosts: Option<PathBuf>,
+    writers: HashMap<String, Arc<Mutex<Engine>>>,
 }
 
 fn folder(path: &Path) -> Result<()> {
@@ -57,9 +60,165 @@ fn checked(path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn directory(path: &Path) -> Result<()> {
+    if !path.symlink_metadata()?.is_dir() {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
+fn ensure_folder(path: &Path) -> Result<()> {
+    if !path.try_exists()? {
+        folder(path)?;
+    }
+    directory(path)
+}
+
+fn metadata_text(path: &Path, field: &str) -> Result<String> {
+    let file = path.join(field);
+    let stat = file.symlink_metadata()?;
+    if !stat.is_file() || stat.len() > 1024 {
+        return Err(Error::Forbidden);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if stat.nlink() != 1 {
+            return Err(Error::Forbidden);
+        }
+    }
+    Ok(fs::read_to_string(file)?)
+}
+
 impl Device {
+    /// Native-only partition. Never reuse an open writer after switching accounts.
+    pub fn account(&mut self, account: Option<&str>) -> Result<()> {
+        if account.is_some_and(|a| {
+            a.is_empty() || a.len() > 64 || !a.bytes().all(|b| b.is_ascii_hexdigit())
+        }) {
+            return Err(Error::Forbidden);
+        }
+        let next = account.map(|a| self.root.join(format!(".host-{a}")));
+        if self.hosts != next {
+            self.writers.clear();
+            self.hosts = next;
+        }
+        Ok(())
+    }
+
+    fn reservation(&self, id: &str) -> Result<PathBuf> {
+        if id.is_empty()
+            || id.len() > 64
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(Error::Forbidden);
+        }
+        let hosts = self.hosts.as_ref().ok_or(Error::Forbidden)?;
+        directory(&self.root)?;
+        directory(hosts)?;
+        // Distinct even on a case-insensitive volume. No supplied path components.
+        let key: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+        Ok(hosts.join(key))
+    }
+
+    /// Persist the retry identity before the request can reach the gateway.
+    /// Pending reservations are invisible and have no database.
+    pub fn reserve(&self, id: &str) -> Result<String> {
+        ensure_folder(&self.root)?;
+        ensure_folder(self.hosts.as_ref().ok_or(Error::Forbidden)?)?;
+        let path = self.reservation(id)?;
+        if Uuid::parse_str(id).is_ok() && self.root.join(id).try_exists()? {
+            return Err(Error::Conflict("Local identity in use".into()));
+        }
+        if !path.try_exists()? {
+            let server = Uuid::new_v4().to_string();
+            let staging = path.with_file_name(format!(".pending-{server}"));
+            folder(&staging)?;
+            fs::write(staging.join("id"), id)?;
+            fs::write(staging.join("server"), &server)?;
+            fs::rename(staging, &path)?;
+        }
+        directory(&path)?;
+        if metadata_text(&path, "id")? != id {
+            return Err(Error::Forbidden);
+        }
+        let server = metadata_text(&path, "server")?;
+        if Uuid::parse_str(&server).map(|u| u.to_string()).as_deref() != Ok(&server) {
+            return Err(Error::Forbidden);
+        }
+        Ok(server)
+    }
+
+    /// Only after a successful owner-authorized binding. Replaying a response
+    /// never replaces an existing database, including an incomplete one.
+    pub fn host(&mut self, id: &str, server: &str, name: &str, slug: &str) -> Result<()> {
+        if name.trim().is_empty()
+            || name.chars().count() > 256
+            || name.chars().any(char::is_control)
+            || !(2..=32).contains(&slug.len())
+            || !slug
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        {
+            return Err(Error::Forbidden);
+        }
+        let path = self.reservation(id)?;
+        directory(&path)?;
+        if metadata_text(&path, "server")? != server || metadata_text(&path, "id")? != id {
+            return Err(Error::Forbidden);
+        }
+        let data = path.join("data");
+        if !data.try_exists()? {
+            if path.join("published").try_exists()? {
+                return Err(Error::NotFound);
+            }
+            let staging = path.join(format!(".creating-{}", Uuid::new_v4()));
+            folder(&staging)?;
+            drop(Engine::open(&staging)?);
+            fs::write(staging.join("name"), name)?;
+            fs::write(staging.join("slug"), slug)?;
+            fs::rename(staging, &data)?;
+        }
+        checked(&data)?;
+        self.writer(id)?;
+        if metadata_text(&data, "name")? != name {
+            let pending = data.join(format!(".name-{}", Uuid::new_v4()));
+            fs::write(&pending, name)?;
+            fs::rename(pending, data.join("name"))?;
+        }
+        if !path.join("published").try_exists()? {
+            fs::File::create_new(path.join("published"))?;
+        }
+        let hosts = self.hosts.as_ref().ok_or(Error::Forbidden)?;
+        let pending = hosts.join(format!(".selected-{}", Uuid::new_v4()));
+        fs::write(&pending, id)?;
+        fs::rename(pending, hosts.join(".selected"))?;
+        Ok(())
+    }
+
+    fn data_path(&self, id: &str) -> Result<PathBuf> {
+        directory(&self.root)?;
+        if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() == Ok(id)
+            && self.root.join(id).try_exists()?
+        {
+            return Ok(self.root.join(id));
+        }
+        let path = self.reservation(id)?;
+        directory(&path)?;
+        if metadata_text(&path, "id")? != id {
+            return Err(Error::Forbidden);
+        }
+        Ok(path.join("data"))
+    }
+
     pub fn new(root: PathBuf) -> Self {
-        Self { root, active: None }
+        Self {
+            root,
+            hosts: None,
+            writers: HashMap::new(),
+        }
     }
     pub fn catalog(&self) -> Result<Value> {
         if !self.root.try_exists()? {
@@ -70,6 +229,7 @@ impl Device {
         }
         let mut spaces = vec![];
         let mut unavailable = 0;
+        let mut selected = None;
         for item in fs::read_dir(&self.root)? {
             let item = item?;
             let id = item.file_name().to_string_lossy().into_owned();
@@ -85,8 +245,50 @@ impl Device {
             spaces
                 .push(json!({"id":id,"name":name,"editable":true,"canShare":false,"online":false}));
         }
+        if let Some(hosts) = &self.hosts {
+            if hosts.try_exists()? {
+                directory(hosts)?;
+                selected = metadata_text(hosts, ".selected").ok();
+                for entry in fs::read_dir(hosts)? {
+                    let item = entry?;
+                    if item.file_name().to_string_lossy().starts_with('.') {
+                        continue;
+                    }
+                    let path = item.path();
+                    let hosted = || -> Result<Option<Value>> {
+                        directory(&path)?;
+                        let id = metadata_text(&path, "id")?;
+                        let data = path.join("data");
+                        if self.data_path(&id)? != data {
+                            return Err(Error::Forbidden);
+                        }
+                        if !data.try_exists()? {
+                            if path.join("published").try_exists()? {
+                                return Err(Error::NotFound);
+                            }
+                            return Ok(None);
+                        }
+                        checked(&data)?;
+                        let name = metadata_text(&data, "name")?;
+                        let slug = metadata_text(&data, "slug")?;
+                        Ok(Some(
+                            json!({"id":id,"slug":slug,"name":name,"editable":true,"canShare":false,"online":false}),
+                        ))
+                    };
+                    match hosted() {
+                        Ok(Some(space)) => spaces.push(space),
+                        Ok(None) => {}
+                        Err(_) => unavailable += 1,
+                    }
+                }
+            }
+        }
         spaces.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        Ok(json!({"owner":true,"spaces":spaces,"unavailable":unavailable}))
+        let mut catalog = json!({"owner":true,"spaces":spaces,"unavailable":unavailable});
+        if let Some(id) = selected {
+            catalog["selected"] = json!(id);
+        }
+        Ok(catalog)
     }
     pub fn create(&mut self, name: &str, source: Option<&Path>) -> Result<String> {
         let name = name.trim();
@@ -142,10 +344,36 @@ impl Device {
         }
         Ok(id)
     }
-    pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
-        if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() != Ok(id) {
+    /// Existing shared workspaces can be offered only to their own members.
+    pub fn share_writer(&mut self, id: &str, audience: &str) -> Result<Arc<Mutex<Engine>>> {
+        if id != audience && self.data_path(id)? != self.root.join(id) {
             return Err(Error::Forbidden);
         }
+        self.writer(id)
+    }
+
+    /// Only native code can bind a share to a device database. The reader
+    /// gets a separate read-only connection, never a path or the owner's handle.
+    pub fn reader(&self, id: &str) -> Result<Engine> {
+        let path = self.data_path(id)?;
+        checked(&path)?;
+        Engine::open_read_only(path)
+    }
+    /// Native callers and runner sessions share one queue for this workspace.
+    /// Keep handles held by a session across local workspace switches.
+    pub fn writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
+        self.writers
+            .retain(|key, handle| key == id || Arc::strong_count(handle) > 1);
+        if let Some(writer) = self.writers.get(id) {
+            return Ok(writer.clone());
+        }
+        let path = self.data_path(id)?;
+        checked(&path)?;
+        let writer = Arc::new(Mutex::new(Engine::open(path)?));
+        self.writers.insert(id.to_owned(), writer.clone());
+        Ok(writer)
+    }
+    pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         let command: Command = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
         if !matches!(
@@ -160,15 +388,88 @@ impl Device {
         ) {
             return Err(Error::Forbidden);
         }
-        if self.active.as_ref().is_none_or(|(key, _)| key != id) {
-            let path = self.root.join(id);
-            checked(&path)?;
-            self.active = Some((id.to_owned(), Engine::open(path)?));
-        }
-        self.active
-            .as_mut()
-            .ok_or(Error::NotFound)?
-            .1
+        self.writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
             .execute(Role::Owner, command)
+    }
+}
+
+#[cfg(test)]
+mod hosting_tests {
+    use super::*;
+
+    #[test]
+    fn lost_data_is_never_replaced_and_linked_reservations_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        let path = device.reservation("ws_a").unwrap();
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        drop(device);
+        fs::rename(path.join("data"), dir.path().join("backup")).unwrap();
+        let mut device = Device::new(dir.path().into());
+        device.account(Some("a")).unwrap();
+        assert!(device.host("ws_a", &server, "Team", "team").is_err());
+        assert_eq!(device.catalog().unwrap()["unavailable"], 1);
+        fs::hard_link(path.join("server"), dir.path().join("linked")).unwrap();
+        assert!(device.reserve("ws_a").is_err());
+    }
+
+    #[test]
+    fn binding_is_private_and_restart_safe_even_if_the_reply_was_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = |owner: &str| {
+            let mut device = Device::new(dir.path().into());
+            device.account(Some(owner)).unwrap();
+            device
+        };
+        let mut device = open("a");
+        let local = device.create("Alpha", None).unwrap();
+        assert!(device.reserve(&local).is_err());
+        assert!(device.reserve("../escape").is_err());
+        let id = "ws_alpha";
+        let server = device.reserve(id).unwrap();
+        assert_eq!(
+            device.catalog().unwrap()["spaces"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        drop(device);
+        let mut device = open("a");
+        assert_eq!(device.reserve(id).unwrap(), server);
+        assert!(device.host(id, "wrong", "Alpha", "alpha").is_err());
+        device.host(id, &server, "Alpha", "alpha").unwrap();
+        let note = device.execute(id, json!({"op":"create","name":"Saved.md","kind":"note","private":true,"markdown":"offline"})).unwrap();
+        let read = json!({"op":"read","id":note["id"]});
+        assert!(device.execute(&local, read.clone()).is_err());
+        device.account(Some("b")).unwrap();
+        assert_ne!(device.reserve(id).unwrap(), server);
+        assert!(device.writer(id).is_err());
+        assert_eq!(
+            device.catalog().unwrap()["spaces"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        drop(device);
+        let mut device = open("a");
+        assert_eq!(device.execute(id, read).unwrap()["markdown"], "offline");
+        device.host(id, &server, "Renamed", "alpha").unwrap();
+        assert!(device.share_writer(id, "other").is_err());
+        assert!(device.share_writer(id, id).is_ok());
+        let catalog = device.catalog().unwrap();
+        assert_eq!(catalog["selected"], id);
+        assert_eq!(catalog["spaces"].as_array().unwrap().len(), 2);
+        assert!(!catalog.to_string().contains(&server));
+        assert!(catalog["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == id && s["slug"] == "alpha" && s["name"] == "Renamed"));
     }
 }

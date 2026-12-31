@@ -1,3 +1,4 @@
+import { requireCloudHosting } from "../workspaces/localHosting";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
@@ -13,6 +14,8 @@ export async function storeSelectionAtUpgrade(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
 ): Promise<{ plan: Doc<"workspacePlans">; selected: Entitlements }> {
+  const workspace = await ctx.db.get(workspaceId);
+  if (workspace) requireCloudHosting(workspace);
   const plan = await planFor(ctx, workspaceId);
   const binding = await ctx.db
     .query("storageBindings")

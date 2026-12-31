@@ -11,6 +11,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
+import { IMAGE_PREFIX } from "../fileOps";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
 import {
@@ -91,7 +92,7 @@ export async function importVaultJobBatchHandler(
     jobId: Id<"vaultImportJobs">;
     sourceFingerprint: string;
     batchIndex: number;
-    files: ({ path: string; bytes: ArrayBuffer; contentType: string })[];
+    files: ({ path: string; bytes: ArrayBuffer; contentType: string; picture?: true })[];
   },
 ): Promise<VaultImportJobStatus> {
   if (args.files.length === 0 || args.files.length > MAX_VAULT_IMPORT_BATCH_FILES) {
@@ -163,7 +164,8 @@ export async function importVaultJobBatchHandler(
       workspaceId: args.workspaceId,
       actorUserId,
       action: "vault.import",
-      paths: result.created,
+      // A stored picture has no path of its own to open.
+      paths: result.created.filter((path) => !path.startsWith(IMAGE_PREFIX)),
       details: {
         filesCreated: result.created.length,
         filesSkipped: result.skipped.length,

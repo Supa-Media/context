@@ -1,12 +1,12 @@
 // A project being worked on is always in one bot's inbox, and waiting on another bot passes it on
-// (`src/workspaceStore/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
+// (`src/projects/object/projectHandoff.js`, `ownedProjects.js` `actingHolder`, SUPA-473). Made-up bots and projects.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `actingHolder` made to return null → "a project nobody was named for" fails; `isResting` dropped → the same.
 //  2. the held-first sort dropped → "a long list" fails.
 //  3. `handTo` ignored in `serveBotCheck.js`, or not carried by `store/objectBots.js` → "a held project can't be blocked on another bot" fails.
 //  4. the person check dropped from `botNamed` → "a wait on a person" fails.
-//  5. `workWake?.soon` dropped from `aboutSaved.js` → "the bot a project is passed to" fails.
+//  5. `workWake?.soon` dropped from `projectSaved.js` → "the bot a project is passed to" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { noCard } from "./cardRead.mjs";
@@ -14,10 +14,11 @@ import { seedSeats } from "./orgSeats.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { aboutSaved } from "../src/workspaceStore/aboutSaved.js";
+import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { MAX_OWNED, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
-import { handOverLine, projectHandoffOn } from "../src/workspaceStore/projectHandoff.js";
+import { MAX_OWNED, ownedProjects } from "../src/projects/object/ownedProjects.js";
+import { handOverLine } from "../src/orient/heldWork.js";
+import { projectHandoffOn, refusedFor } from "../src/projects/object/projectHandoff.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
 import { LOOK_MS, workWake } from "../src/workspaceStore/workWake.js";
 
@@ -58,7 +59,7 @@ function held({ on = true, props = { status: "in progress", builder: "Worker" },
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-4", name: "QA lead", title: "QA lead", kind: "bot", actor: "Checker" }]);
   const inbox = botInbox(sql, { now: () => T0 });
-  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, projectStalls: { owned: (bot) => owned({ "projects/p/about.md": props }, bot) } };
+  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, holder: () => null, refused: (bot, on) => refusedFor(object, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
   const client = { botsState() {}, botsCheck: (fields) => serveBotCheck(object, fields, () => true, { now: () => T0 }) };
   const objectBots = objectFirstBots({ client, home: "object", workspaceId: "ws_fake", scope: "team", names: [] });
   const store = { treeFacts: noCard, objectBots, actor };
@@ -128,12 +129,12 @@ test("the bot a project is passed to is looked at now, and saving it again wakes
   const store = { projectHandoff: true, workWake: wake, projectHolders: { saved: () => change }, rows: { byNoteId: () => ({ path: "projects/p/about.md" }) }, lifecycleAsks: { treeChanged() {} } };
   const looks = () => Object.fromEntries(sql.exec("SELECT bot, look_at FROM ws_work_wakes").toArray().map((row) => [row.bot, Number(row.look_at)]));
   clock += 60_000;
-  aboutSaved(store, "notes/n1.md");
+  aboutSaved(store, { noteId: "n1", path: "projects/p/about.md" });
   assert.deepEqual(looks(), { checker: clock, lead: T0 + LOOK_MS + 60_000 });
   sql.exec("UPDATE ws_work_wakes SET look_at = ?", T0 + LOOK_MS);
   for (const still of [null, { from: "lead", to: "lead" }, { from: "lead", to: null }, { from: "lead", to: "nora" }]) {
     change = still;
-    aboutSaved(store, "notes/n1.md");
+    aboutSaved(store, { noteId: "n1", path: "projects/p/about.md" });
   }
   assert.equal(wake.wake(), T0 + LOOK_MS);
 });

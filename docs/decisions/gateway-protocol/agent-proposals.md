@@ -21,4 +21,4 @@ of it:
 
 What reversing this would cost: a screen to review a queue again, which the owner called the wrong shape. The tests that
 fail if a hold comes back: "an agent's change to a project's priority lands at once" in
-`apps/mcp/test/noteWriteRoute.test.mjs`, and "no proposal lines" in `apps/mobile/__tests__/projectsRankedList.test.ts`.
+`apps/mcp/test/noteWriteRoute.test.mjs`, and "no proposal lines" in `apps/mobile/__tests__/apps/projects/projectsRankedList.test.ts`.

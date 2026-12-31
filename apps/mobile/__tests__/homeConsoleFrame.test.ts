@@ -155,7 +155,7 @@ describe("the homepage is the console's frame", () => {
     for (const id of ["account-switcher", "note-bar", "browse-share", "note-actions", "console-status"]) {
       expect({ id, drawn: home.find(id) !== null }).toEqual({ id, drawn: true });
     }
-    // The corner's + went on Dec 9 2026; its meeting and resume rows are at the top of the Meetings panel.
+    // The homepage's visitor console is the demo, and the corner + stays off the demo (SUPA-545, pass-1 finding 1).
     expect(home.find("console-create")).toBeNull();
     // The console's workspace name, at the foot where the app has it.
     expect(home.find("account-switcher")!.getAttribute("aria-label")).toMatch(/^Visitor, in @context/);

@@ -12,7 +12,7 @@ is left alone.
 - **The workspace object resolves the link, and nobody else**
   (`workspaceStore/actorLinks.js`). It holds every card. The gateway, which
   sees only the cards its reader may see, takes the object's answer
-  (`projects/organizationFiles.js`): resolving it a second time there, a hidden
+  (`organization/organizationFiles.js`): resolving it a second time there, a hidden
   card sharing a mail name would seat a bot in one chart and nobody in the
   other. A reader who may see the position is told who holds it, as the mail
   name written on the note always told them, even when the card is hidden.

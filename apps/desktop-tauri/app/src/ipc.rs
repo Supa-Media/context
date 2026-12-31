@@ -37,6 +37,30 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     let (shell, mut body) = asked(&webview, &request)?;
     let channel = body["channel"].as_str().ok_or(REFUSED)?.to_owned();
     let payload = body["payload"].take();
+    #[cfg(target_os = "macos")]
+    if channel == "context:open-local-workspaces" || channel == "context:host-local-workspace" {
+        if shell.app.config().build.frontend_dist.is_none() {
+            return Err(REFUSED);
+        }
+        let hosting = channel == "context:host-local-workspace";
+        if hosting {
+            if !window::get(&shell).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                return Err(REFUSED);
+            }
+            crate::device::host(&shell, payload)
+                .await
+                .map_err(|_| REFUSED)?;
+        } else if !payload.is_null() {
+            return Err(REFUSED);
+        }
+        // Same action as the Mac menu. Only the local window can call device_request.
+        let held = shell.clone();
+        let opened = crate::dialogs::on_main(&shell, move |_| {
+            std::future::ready(crate::device::open(&held, hosting).is_ok())
+        })
+        .await;
+        return (opened == Some(true)).then_some(Value::Null).ok_or(REFUSED);
+    }
     if channel == context_desktop_bridge::channels::RECORDING_QUEUE
         && payload["id"]
             .as_str()

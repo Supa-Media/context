@@ -70,8 +70,6 @@ export interface FolderSummary {
 }
 
 export interface FolderItem extends FolderSummary {
-  /** Read-only progress from the project's own visible lifecycle. */
-  readonly projectWork?: { clocks?: readonly import("./projects/projectActivity").StepClock[]; stage: string; diagnosis: import("@context/projects").ProjectDiagnosis };
   /** The listing entry: a folder's path, or a note's. */
   readonly path: string;
   readonly kind: "folder" | "note";

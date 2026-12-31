@@ -26,7 +26,7 @@ import type { BotView } from "../../../agentMail/ports";
 import { MAIL_HOME } from "../../../mailPage/mailAddress";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
 import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
-import { ControllerPanel } from "../projects/ControllerPanel";
+import { AppChecks } from "../appHost/AppChecks";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
@@ -195,7 +195,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const rows: Omit<BotRunRowsProps, "only"> | null =
     live === null || run === undefined
       ? null
-      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(source === undefined ? {} : { othersEnvironments: () => othersEnvironments(source, bot.card.path, notes) }), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, ...(me === undefined ? {} : { reader: me }), waitsForLogins: live.place?.waiting?.reason === "loginApproval", ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
+      : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, name: bot.name, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(source === undefined ? {} : { othersEnvironments: () => othersEnvironments(source, bot.card.path, notes) }), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps, onOpenCard: () => open(bot.card.path), onLogins: runner.refresh, openEnvironmentRow: () => setAsk({ row: "environment", n: (ask?.n ?? 0) + 1 }), ...(me === undefined ? {} : { reader: me }), waitsForLogins: live.place?.waiting?.reason === "loginApproval", ...(environmentPath === null ? {} : { onOpenEnvironment: () => open(environmentPath) }) };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
   const base: BotView = {
@@ -267,7 +267,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           links={links}
         >
           {source?.queryNotes === undefined || !bot.slug.trim() ? null : (
-            <ControllerPanel key={JSON.stringify([workspaceId, bot.slug])} source={source} folder={projectsFolderNow()} holder={bot.slug} />
+            <AppChecks key={JSON.stringify([workspaceId, bot.slug])} source={source} folder={projectsFolderNow()} holder={bot.slug} />
           )}
           {org === null ? null : <OrgSections org={org} holder={bot.name} open={openMail} />}
         </BotDetails>

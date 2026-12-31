@@ -1,5 +1,5 @@
 /**
- * The gateway's side of position memory (SUPA-235; rules in `projects/positionMemory.js`). Every save through the
+ * The gateway's side of position memory (SUPA-235; rules in `organization/positionMemory.js`). Every save through the
  * shared write path (app, MCP, runner) to a position's folder is checked against the org chart as it is now,
  * and signed with who wrote it for which position; a position's record aimed at a bot's own folder is refused with
  * where it belongs. A search aimed at a position's folder runs only for someone who acts for that position, and a
@@ -10,9 +10,9 @@
  * Refusals are one sentence that names no position, path or holder the caller did not give.
  */
 import { boundBotsOf } from "../../mail/boundBot.js";
-import { orgCoreOn } from "../../projects/orgCore.js";
-import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../projects/positionMemory.js";
-import { readPublishedChart } from "../../projects/publishedChart.js";
+import { orgCoreOn } from "../../organization/orgCore.js";
+import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../organization/positionMemory.js";
+import { readPublishedChart } from "../../organization/publishedChart.js";
 import { replaceNoteText } from "./replaceInObject.js";
 import { announceCommittedToPresence } from "../../live/presence.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
@@ -68,7 +68,7 @@ export async function positionMemoryEdit(store, path, content, { now = Date.now(
   if (!on(store)) return null;
   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
   const found = memoryPathOf(path);
-  // The position's own note is written like any note (`projects/positionPaths.js`).
+  // The position's own note is written like any note (`organization/positionPaths.js`).
   if (!found || found.part === NOTE_PART) return null;
   const [chart, caller] = await Promise.all([publishedChart(store), callerOf(store)]);
   const access = memoryAccess({ ...chart, ...caller, folder: found.folder, mode: "write", part: found.part, under: underOf(content), now });

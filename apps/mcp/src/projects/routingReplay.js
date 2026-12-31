@@ -1,5 +1,7 @@
-import { rehearseDecision } from "./decisionRoute.js";
-import { replayStep } from "./dependencyReplay.js";
+import { decisionRoute } from "../approvals/decisionRoute.js";
+import { lifecycleSteps } from "./object/lifecycleAsks.js";
+import { decisionPatch } from "./decisionPatch.js";
+import { replayStep } from "../approvals/dependencyReplay.js";
 import { routingSnapshot } from "./routingSnapshot.js";
 
 /**
@@ -27,4 +29,24 @@ export function rehearseScenario(scenario) {
   const receipts = (scenario.receipts ?? []).filter((r) => r?.step !== step || r?.id !== id);
   if (decision.route.status === "approved") receipts.push({ workspace, project, revision, step, id, actor });
   return { decision, steps: rehearse({ ...scenario, receipts }) };
+}
+
+// A policy gate must be explicitly named on the row. No rewriting waiting_on.
+export function rehearseDecision(input) {
+  const route = decisionRoute(input);
+  const { csv, step, revision, currentEtag, evidence, decision } = input;
+  if (route.status !== "approved") return { route, csv };
+  const row = lifecycleSteps(csv).find((r) => r.id === step);
+  if (!row?.assignee && !row?.approvers.includes(decision)) throw new Error("Missing explicit policy gate");
+  const updated = decisionPatch({
+    csv,
+    step,
+    expectedEtag: revision,
+    currentEtag,
+    principal: decision,
+    waitingOn: row.waitingOn,
+    nextWaitingOn: row.waitingOn,
+    evidence,
+  });
+  return { route, csv: updated };
 }

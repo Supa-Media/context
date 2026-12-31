@@ -5,6 +5,7 @@
  * production caller and holds the credential; this module never sees one.
  */
 
+import { publishedImageBatch } from "../fileOps/publishedImages";
 import { followHeading } from "../fileOps/followHeading";
 import { handedEtagAt } from "../nodes/handedVersion";
 import { type ActivityActor, readActivity, recordActivity } from "../activity";
@@ -186,6 +187,7 @@ export async function executeOperation(
       case "pluginManagedList":
       case "contextPlugins":
       case "contextPluginSet":
+      case "contextAppKeep":
       case "pluginManagedInstall":
       case "pluginManagedUninstall":
       case "pluginManagedFence":
@@ -597,6 +599,8 @@ export async function executeOperation(
         });
         return { kind: "vaultImported", ...imported };
       }
+      case "readPublishedImages":
+        return { kind: "publishedImages", pictures: await publishedImageBatch(store, operation.leaves) };
       case "readImage": {
         const bytes = await readImage(store, operation.leaf);
         return { kind: "image", bytes };

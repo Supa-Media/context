@@ -96,7 +96,7 @@ export async function copyEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, copiesIntoShared } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, copiesIntoShared, workspaceSlug } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
@@ -107,7 +107,7 @@ export async function copyEntryHandler(
     workspaceId: args.workspaceId,
     scope,
     grantedNames,
-    operation: { kind: "copy", from: args.from, to: args.to, intoShared: copiesIntoShared === true },
+    operation: { kind: "copy", from: args.from, to: args.to, intoShared: copiesIntoShared === true, ...(workspaceSlug === undefined ? {} : { workspaceSlug }) },
   })) as Extract<OperationResult, { kind: "moved" }>;
 
   await ctx.runMutation(internal.functions.audit.recordEvent, {
@@ -128,7 +128,7 @@ export async function duplicateEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, copiesIntoShared } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, copiesIntoShared, workspaceSlug } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
@@ -139,7 +139,7 @@ export async function duplicateEntryHandler(
     workspaceId: args.workspaceId,
     scope,
     grantedNames,
-    operation: { kind: "duplicate", path: args.path, intoShared: copiesIntoShared === true },
+    operation: { kind: "duplicate", path: args.path, intoShared: copiesIntoShared === true, ...(workspaceSlug === undefined ? {} : { workspaceSlug }) },
   })) as Extract<OperationResult, { kind: "moved" }>;
 
   await ctx.runMutation(internal.functions.audit.recordEvent, {

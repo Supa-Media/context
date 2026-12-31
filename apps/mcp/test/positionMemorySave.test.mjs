@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { positionMemoryMove, positionMemorySave, positionMemorySearch } from "../src/tools/notes/positionMemorySave.js";
-import { memoryAccess, memoryPathOf, signRecord, wrongPlace } from "../src/projects/positionMemory.js";
+import { memoryAccess, memoryPathOf, signRecord, wrongPlace } from "../src/organization/positionMemory.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { toolSearchNotes } from "../src/tools/search.js";
 

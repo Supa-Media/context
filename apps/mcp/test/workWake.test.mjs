@@ -27,7 +27,7 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { ownedProjects } from "../src/projects/object/ownedProjects.js";
 import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, noNewRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
@@ -282,10 +282,10 @@ test("a deadline holds nothing back: a project or a step due later still gets it
     { projects: () => [{ path: "projects/tent/about.md" }], propsAt: () => ({ status: "in progress", owner: "builder", assignee: "planner", due: "2027-01-25" }), textOf: () => null, isBot: (name, bot = "builder") => name === bot, updatedAt: () => since },
     "builder", () => true, w.now,
   );
-  w.store.projectStalls = { owned: () => owned(w.now - 31 * MIN) };
+  w.store.apps = { describe: (_bot, items) => items, holder: () => null, work: () => owned(w.now - 31 * MIN) };
   const project = await w.open();
   assert.deepEqual([project.work.length, project.moves, project.held, project.young], [1, 0, [], []]);
-  w.store.projectStalls = { owned: () => owned(w.now - MIN) };
+  w.store.apps = { describe: (_bot, items) => items, holder: () => null, work: () => owned(w.now - MIN) };
   const fresh = await w.open();
   assert.deepEqual([fresh.work, fresh.young], [[], [project.work[0][0]]], "saved a minute ago");
   assert.equal((await w.open()).work.length, 0);
@@ -309,7 +309,7 @@ test("a project already tried and saved again is not forgotten, so its return ea
 
 test("a project the bot blocked and saved lately is held, not also carried as young", async () => {
   const w = await office([]);
-  w.store.projectStalls = { owned: () => ownedProjects(
+  w.store.apps = { describe: (_bot, items) => items, holder: () => null, work: () => ownedProjects(
     { projects: () => [{ path: "projects/tent/about.md" }], propsAt: () => ({ status: "in progress", owner: "builder", assignee: "builder" }), textOf: () => null, isBot: (name, bot = "builder") => name === bot, updatedAt: () => w.now - MIN },
     "builder", () => true, w.now,
   ) };

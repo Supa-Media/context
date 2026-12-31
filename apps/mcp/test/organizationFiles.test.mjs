@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { grantsForFiles } from "../src/projects/authorityBinding.js";
-import { organizationFiles } from "../src/projects/organizationFiles.js";
+import { grantsForFiles } from "../src/organization/authorityBinding.js";
+import { organizationFiles } from "../src/organization/organizationFiles.js";
 import { noteProperties } from "../src/lists/properties.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";

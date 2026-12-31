@@ -441,9 +441,9 @@ export const SETTINGS_SECTIONS = [
       here or it lands nowhere.
     */
     keywords:
-      "bucket r2 s3 key credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
+      "hosting local server cloud storage bucket r2 s3 credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
     scope: "context",
-    label: "Storage",
+    label: "Hosting",
     group: null,
     icon: "drive",
     personalOnly: false,
@@ -516,6 +516,21 @@ export const SETTINGS_SECTIONS = [
     icon: "smile",
     personalOnly: false,
     folded: true,
+  },
+  {
+    /*
+      Context's own apps and their switches, on everybody's list (Dev2,
+      2026-12-30). They were on the Plugins page below, which most people
+      never see, so nobody could find the switch for Projects.
+    */
+    // Not `apps`: old links with that name open Connected apps (`nav.ts`).
+    key: "workspaceApps",
+    keywords: "app apps projects install uninstall remove enable disable turn on off feature tools assistants forms images",
+    scope: "context",
+    label: "Apps",
+    group: null,
+    icon: "plugin",
+    personalOnly: false,
   },
   {
     /*

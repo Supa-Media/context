@@ -229,7 +229,7 @@ describe("a phone reaches the settings, not just a menu", () => {
     toHome(host);
     openMore(host, "workspace");
     const row = host.querySelector('[data-testid="settings-section-storage"]');
-    expect((row!.textContent ?? "").replace("Storage", "").trim()).not.toBe("");
+    expect((row!.textContent ?? "").replace("Hosting", "").trim()).not.toBe("");
   });
 });
 
@@ -262,7 +262,7 @@ describe("the list is one press away, and it navigates", () => {
     });
     openMore(host, "workspace");
     const text = host.textContent ?? "";
-    for (const label of ["General", "People & sharing", "Connected apps", "Storage", "Website"]) {
+    for (const label of ["General", "People & sharing", "Connected apps", "Hosting", "Website"]) {
       expect(text).toContain(label);
     }
     expect(host.querySelector('[data-testid="settings-section-premium"]')).toBeNull(); // Context is free (2026-10-20).
@@ -376,8 +376,8 @@ describe("a row says what it is set to", () => {
     const row = host.querySelector('[data-testid="settings-section-storage"]');
     expect(row).not.toBeNull();
     // The words are `previews.ts`'s to pin; this pins that the row carries them.
-    expect(row!.textContent ?? "").toContain("Storage");
-    expect((row!.textContent ?? "").replace("Storage", "").trim()).not.toBe("");
+    expect(row!.textContent ?? "").toContain("Hosting");
+    expect((row!.textContent ?? "").replace("Hosting", "").trim()).not.toBe("");
   });
 
   test("a row with nothing to report says what it is, never an invented value", () => {
@@ -534,14 +534,14 @@ describe("every section names itself exactly once", () => {
  * Plugins is deprecated in the console, and the sweep above cannot see it.
  *
  * The demo console is deliberately a context that *has* plugins — five in its
- * vault, one built-in switched off — so every assertion above draws the row and
+ * vault — so every assertion above draws the row and
  * would go on drawing it if `SettingsOverlay` hard-coded the section back on.
  * `pluginsExperiment.test.ts` proves the rule; this proves the wire, which is
  * the half a pure test cannot reach: a real context that has never touched a
  * plugin, rendered, with no row on its list.
  */
 describe("the Plugins row is off a list that has no plugins behind it", () => {
-  /** The demo console with its three plugin views wound back to untouched. */
+  /** The demo console with its two plugin views wound back to untouched. */
   function untouched(): ConsoleData {
     const data = demoData();
     return {
@@ -550,18 +550,6 @@ describe("the Plugins row is off a list that has no plugins behind it", () => {
       invitations: [{ slug: "tomi", token: "invite-token" }],
       plugins: { state: "idle" },
       pluginInstalls: { state: "ready", installs: [], truncated: false, read: async () => {} },
-      contextPlugins:
-        data.contextPlugins.state === "ready"
-          ? {
-              ...data.contextPlugins,
-              // Every built-in back at its shipped default — on, and chosen by
-              // nobody. The row must not survive that.
-              plugins: data.contextPlugins.plugins.map((plugin) => ({
-                ...plugin,
-                enabled: plugin.defaultEnabled,
-              })),
-            }
-          : data.contextPlugins,
     };
   }
 
@@ -585,6 +573,7 @@ describe("the Plugins row is off a list that has no plugins behind it", () => {
     expect(host.querySelector('[data-testid="settings-section-plugins"]')).toBeNull();
     expect(host.querySelector('[data-testid="settings-section-storage"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="settings-section-workspace"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="settings-section-workspaceApps"]')).not.toBeNull();
     expect(host.textContent ?? "").not.toContain("Plugins");
   });
 

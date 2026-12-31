@@ -58,6 +58,32 @@ const RUN: Record<string, Record<string, string>> = {
 const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
 
 /**
+ * `?harness=<state>` (SUPA-361, synthetic fixture evidence only): the shared-login Harness states of Bot, Setup,
+ * Harness. Made-up logins and models; nothing reaches a vault, runner, provider or real account. States:
+ * `shared` (default, shared-only Claude, no fallbacks line), `fallbacks` (card with `fallbacks: [codex, google]`),
+ * `legacy` (Codex main with legacy `fallback: claude`, shared only), `own` (the bot's own sign-in, no fallbacks line),
+ * `no-login` (no shared ChatGPT login), `api-key` (an API-key card keeps the legacy Harness), `limit` (every shared
+ * ChatGPT login at its limit), `test-failed`, `testing`/`saving` (the screen stays in that loading state),
+ * `refuse-expired`, `refuse-changed`, `refuse-login` (each refused save's own words), and `checking` (status still
+ * pending). `?bot=<slug>` opens that bot's page directly (Bots → bot → Setup → Harness, not the phone's bot chat).
+ */
+const HARNESS_STATE = (): string => param("harness") ?? "shared";
+const scenarioRun = (slug: string): Record<string, unknown> => {
+  const base = RUN[slug] ?? {};
+  if (slug !== "architect") return base;
+  switch (HARNESS_STATE()) {
+    case "api-key":
+      return { ...base, billing: "anthropic-key" };
+    case "fallbacks":
+      return { ...base, fallbacks: ["codex", "google"] };
+    case "legacy":
+      return { ...base, harness: "codex", model: "gpt-5.4", fallback: "claude", billing: "subscription" };
+    default:
+      return base;
+  }
+};
+
+/**
  * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
  * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
@@ -243,32 +269,115 @@ if (typeof window !== "undefined") {
   void refreshBot(architect, { me: "@ada", exists: false, create: async () => undefined });
 }
 
-/** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
-function setupFixture():ManagedSetup {
- let current=runSettings(RUN.architect);
- const active={harness:current.harness,model:current.model};
- let model="";
- return async a=>{
-   const info={revision:"demo",current,active};
-   if(a.harness!=="antigravity")return info;
-   if(a.op==="test"){
-     model=a.model??"";
-     return {...info,testId:"tested"};
-   }
-   if(a.op==="switch"){
-     current={...current,harness:"antigravity",model};
-     return {...info,current};
-   }
-   const models=["gemini-4-neon-high","fixture-unknown-42","claude-sonnet-5-5-low"].map(id=>({id,label:id}));
-   return {...info,accountRef:"saved",configuredAccount:current.harness==="antigravity"?"saved":undefined,models,
-     quota:[{buckets:[{remaining:0.78,window:"weekly"},{remaining:0.95,window:"5h"}]}]} as unknown as SetupAnswer;
- };
+const PROVIDER_OF_HARNESS: Record<string, "claude" | "codex" | "google"> = { "claude-code": "claude", codex: "codex", antigravity: "google" };
+const HARNESS_OF_PROVIDER: Record<string, string> = { claude: "claude-code", codex: "codex", google: "antigravity" };
+const PROVIDER_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", google: "Google" };
+const fixtureUuid = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000");
+const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+
+/** Shared counts and own sign-ins for the chosen `?harness=` state, in the gateway's `bot_run` status shape. */
+function fixtureLogins(state: string): { shared: Record<string, { count: number; healthy: number; nextAt: number | null; models?: string[] }>; own: { claude: boolean; codex: boolean; google: boolean } } {
+  const google = { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] };
+  const claude2 = { count: 2, healthy: 2, nextAt: null, models: CLAUDE_MODELS };
+  if (state === "own") return { shared: { claude: claude2, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: true, codex: true, google: false } };
+  if (state === "no-login") return { shared: { claude: { count: 1, healthy: 1, nextAt: null, models: CLAUDE_MODELS }, codex: { count: 0, healthy: 0, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
+  if (state === "limit") return { shared: { claude: { count: 1, healthy: 1, nextAt: null, models: CLAUDE_MODELS }, codex: { count: 1, healthy: 0, nextAt: Date.now() + 3 * 60 * 60_000 }, google }, own: { claude: false, codex: false, google: false } };
+  return { shared: { claude: claude2, codex: { count: 2, healthy: 2, nextAt: null }, google }, own: { claude: false, codex: false, google: false } };
+}
+
+function fixtureBackups(harness: string, props: Record<string, unknown>): string[] {
+  const raw = props.fallbacks;
+  if (Array.isArray(raw)) return raw.map((word) => HARNESS_OF_PROVIDER[String(word)] ? String(word) : ({ google: "google", antigravity: "google", codex: "codex", claude: "claude", "claude-code": "claude", "claude-haiku": "claude" } as Record<string, string>)[String(word)] ?? "").filter(Boolean);
+  if (typeof raw === "string" && raw.trim() !== "") return raw.replace(/^\s*\[|\]\s*$/g, "").split(",").map((word) => ({ google: "google", antigravity: "google", codex: "codex", claude: "claude", "claude-code": "claude", "claude-haiku": "claude" } as Record<string, string>)[word.trim()] ?? "").filter(Boolean);
+  if (harness === "codex" && /claude/i.test(String(props.fallback ?? ""))) return ["claude"];
+  if (harness === "antigravity" && String(props.fallback ?? "") !== "none") return ["codex"];
+  return [];
+}
+
+/** The runner's answers for Harness, in memory: the same shapes the gateway at this head answers with. Synthetic only. */
+function setupFixture(): ManagedSetup {
+  const state = HARNESS_STATE();
+  const props: Record<string, unknown> = { ...RUN.architect, ...scenarioRun("architect") };
+  let current = runSettings(props as Record<string, string>);
+  let revision = "fixture-r1";
+  let lastProbe: { testId: string; harness: string; model: string; sharedOnly: boolean; moves: boolean; backups: string[] } | null = null;
+  const logins = fixtureLogins(state);
+  const models = ["gpt-5.4", "gpt-5.4-mini"];
+  const googleModels = logins.shared.google.models ?? ["gemini-4-neon-medium"];
+  const previousOf = () => (current.harness !== "claude-code" ? String(props.claude_model ?? "claude-haiku-5-5") : current.model);
+  const isShared = state !== "api-key" && current.billing === "subscription";
+  const preview = (harness: string, model: string) => {
+    const target = PROVIDER_OF_HARNESS[harness] ?? "codex";
+    const oldMain = PROVIDER_OF_HARNESS[current.harness] ?? "claude";
+    const sharedOnly = !logins.own.claude && !logins.own.codex && !logins.own.google;
+    const hasLine = props.fallbacks !== undefined && props.fallbacks !== null && !(typeof props.fallbacks === "string" && props.fallbacks.trim() === "");
+    const moves = hasLine || sharedOnly;
+    const existing = fixtureBackups(current.harness, props);
+    let backups: string[];
+    if (oldMain === target) backups = existing.filter((each) => each !== target);
+    else if (moves) backups = [oldMain, ...existing].filter((each, at, list) => each !== target && list.indexOf(each) === at);
+    else backups = existing.filter((each) => each !== target);
+    const tries = [target, ...backups].map((id, at) => ({ id, name: PROVIDER_NAME[id] ?? id, harness: HARNESS_OF_PROVIDER[id] ?? harness, ...(at === 0 ? { model } : {}) }));
+    return { target, oldMain, sharedOnly, hasLine, moves, backups, tries };
+  };
+  return async (a) => {
+    if (state === "checking" && a.op === "status") return new Promise<SetupAnswer>(() => {});
+    if (a.op === "status") {
+      if (!isShared) return { revision, current, active: null, connected: false, previous: previousOf(), state: "disconnected", lastError: null } as unknown as SetupAnswer;
+      return {
+        revision, current, active: null, connected: logins.own.codex === true, previous: previousOf(), state: logins.own.codex ? "connected" : "disconnected", lastError: null,
+        shared: logins.shared, own: logins.own, environment: "web-app", canChange: true, claudeTarget: previousOf(),
+      } as unknown as SetupAnswer;
+    }
+    if (a.op === "models") {
+      if (state === "limit") return { error: "The shared ChatGPT logins have hit their limits.", retryAt: logins.shared.codex.nextAt ?? Date.now() + 3 * 60 * 60_000 };
+      if (a.harness === "antigravity") return { state: "connected", revision, model: a.model, models: googleModels.map((id) => ({ id })), billing: "subscription" } as unknown as SetupAnswer;
+      if (a.harness === "claude-code") return { models: CLAUDE_MODELS } as unknown as SetupAnswer;
+      return { models } as unknown as SetupAnswer;
+    }
+    if (a.op === "test") {
+      if (state === "testing") return new Promise<SetupAnswer>(() => {});
+      if (state === "test-failed") return { error: "The test failed. Check access and usage limits. Your bot is unchanged." };
+      const harness = a.harness ?? "codex";
+      const model = a.model ?? "";
+      const plan = preview(harness, model);
+      const testId = harness === "antigravity" ? `agy-${fixtureUuid()}` : fixtureUuid();
+      lastProbe = { testId, harness, model, sharedOnly: plan.sharedOnly, moves: plan.moves, backups: plan.backups };
+      return {
+        testId, revision, harness, model, tries: plan.tries,
+        cardHadFallbacks: plan.hasLine, sharedOnly: plan.sharedOnly,
+        oldMain: plan.oldMain, newMain: plan.target,
+      } as unknown as SetupAnswer;
+    }
+    if (a.op === "switch") {
+      if (state === "saving") return new Promise<SetupAnswer>(() => {});
+      if (state === "refuse-expired") return { error: "This test is no longer valid. Test again. Your bot is unchanged." };
+      if (state === "refuse-changed") { revision = "fixture-r2"; return { error: "This bot’s setup changed. Check the current provider, then test again." }; }
+      if (state === "refuse-login") return { error: "The login you tested was removed or reconnected. Test again." };
+      if (lastProbe === null || lastProbe.testId !== a.testId) return { error: "This test is no longer valid. Test again. Your bot is unchanged." };
+      const target = lastProbe.harness;
+      const nextProps: Record<string, unknown> = { ...props, harness: target, model: lastProbe.model, billing: "subscription" };
+      if (target === "antigravity") {
+        if (current.harness === "claude-code") { nextProps.claude_model = current.model; nextProps.claude_billing = current.billing; }
+        if (current.harness === "codex") nextProps.codex_model = current.model;
+        nextProps.antigravity_account = null;
+      }
+      if (target === "codex" && current.harness === "claude-code") { nextProps.claude_model = current.model; nextProps.claude_billing = current.billing; }
+      const plan = preview(target, lastProbe.model);
+      if (plan.oldMain !== plan.target && plan.moves) nextProps.fallbacks = plan.backups;
+      Object.assign(props, nextProps);
+      current = runSettings(props as Record<string, string>);
+      revision = `fixture-r${Number(revision.split("r")[1] ?? 1) + 1}`;
+      return { ok: true, current } as unknown as SetupAnswer;
+    }
+    return { error: `unexpected ${a.op}` };
+  };
 }
 function fakeRunIO(mail: Map<string, string>): BotRunIO {
   const now = new Map(Object.entries(STATUS()));
   const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
   return {
-    ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
+    ...(param("screen")==="managed-setup"||param("screen")==="bot-harness"?{managed:setupFixture()}:{}),
     ...(TEX === null ? {} : fakeWork()),
     ...(param("logins") === null ? {} : fakeLogins()),
     mail: {
@@ -306,7 +415,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
   ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(TEX_FIRST ? (PLACES[slug] ?? {}) : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...scenarioRun(slug), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(TEX_FIRST ? (PLACES[slug] ?? {}) : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
   ...(TEX === null ? [] : ["agent.md", "memory.md"].map((leaf) => ({ path: `bots/finance/${leaf}`, properties: {} }))),
@@ -449,10 +558,15 @@ export function BotsPageFixture() {
 export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixtureHost>) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const [path, setPath] = useState(directory && ["owner", "empty", "waiting", "error"].includes(directory) ? "bots/ada" : directory === "other" ? "bots/lin" : "bots");
-  const listing = directory ? {
-    ...LISTING, path, entries: path === "bots" ? (directory === "first" ? ["lin", "scout"] : ["ada", "lin", "scout"]).map(name => entry("folder", "bots/" + name, name)) : [],
-  } : LISTING;
+  // `?bot=<slug>` (or the phone fixture route `screen=bot-harness`) opens that bot's settings page directly with
+  // Harness, never the phone's bot chat; fixture-only, on invented cards.
+  const focusBot = param("bot") ?? (param("screen") === "bot-harness" ? "architect" : null);
+  const [path, setPath] = useState(focusBot ? `bots/${focusBot}` : directory && ["owner", "empty", "waiting", "error"].includes(directory) ? "bots/ada" : directory === "other" ? "bots/lin" : "bots");
+  const listing = focusBot
+    ? { ...LISTING, path: `bots/${focusBot}`, entries: [] }
+    : directory
+      ? { ...LISTING, path, entries: path === "bots" ? (directory === "first" ? ["lin", "scout"] : ["ada", "lin", "scout"]).map((name) => entry("folder", "bots/" + name, name)) : [] }
+      : LISTING;
   return (
     // A page of the console's, as `DocumentSurface` draws one, so a chat pushed over it on a phone brings it back.
     <View style={[styles.page, { backgroundColor: colors.surface }]}>

@@ -13,9 +13,10 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { appAsks } from "../apps/bindings/asks.js";
+import { finishedWork } from "./asks/finishedWork.js";
 import { escalation, reached } from "./mailRows/escalations.js";
 import { hasLeft } from "./asks/list.js";
-import { FINISHED } from "./projectFinished.js";
 import { acceptsComment, askerOf, isApproval, settledIn } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
@@ -32,7 +33,6 @@ export const MAX_REASON = 200;
 /** How long ago a page's own receipt may be to have come from the comment this act just wrote. */
 const OWN_LINE_MS = 30_000;
 const KINDS = Object.freeze(["close", "reply"]);
-const LIFECYCLE = "lifecycle:";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
@@ -54,7 +54,7 @@ export function debtorOf(sql, reader, waitingOn) {
   return { by, position: seatHeldBy(reader.seats, by)?.id ?? null, person: true };
 }
 
-const threadRow = (sql, id) => all(sql.exec(`SELECT id, note_id, chat, topic, opened_by, state, waiting_on, COALESCE(since, last_at) AS since, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
+const threadRow = (sql, id) => all(sql.exec(`SELECT id, note_id, chat, topic, opened_by, state, waiting_on, last_at, COALESCE(since, last_at) AS since, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
 export const obligationAt = (sql, ref) => all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE rowid = ?", ref))[0] ?? null;
 
 /** The reader and the few things a look and a settle share. */
@@ -128,6 +128,7 @@ export function describe(ctx, ask) {
   return {
     ask,
     found: true,
+    ...(chain.length && mail ? { escalatedSeats: chain.slice(1).map(seat => seat.id), waitingTurn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null } : {}),
     ...(reached(ctx.reader, chain) ? {
       escalatedToMe: true,
       turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null,
@@ -138,14 +139,14 @@ export function describe(ctx, ask) {
     noteId,
     path,
     thread: short,
-    // Only the note's own save moves a project on, so its pinned step is nobody's to close.
-    step: source === "comment" && short.startsWith(LIFECYCLE),
+    // What only the note's own save moves on is nobody's to close (`apps/objectAsks.js`).
+    step: source === "comment" && appAsks.of(short)?.kept === true,
     live: mail && thread !== null && thread.archived === null,
     // A thread that came from the rows has the asks still open in it; one with no row is settled on its own.
     owing: mail ? openIn(ctx, noteId, short, thread) : [],
     comment: source === "comment" ? commentOf(ctx.sql, row) : null,
-    // An answer in a comment thread, or a finished project, waiting for whoever asked: closing it accepts it.
-    accepts: source === "comment" && (short === FINISHED || acceptsComment(ctx, row)),
+    // An answer in a comment thread, or an app's own, waiting for whoever asked: closing it accepts it.
+    accepts: source === "comment" && (appAsks.of(short)?.accepts === true || acceptsComment(ctx, row)),
     asker: askerOf(ctx, as, thread),
     askerIsBot: false,
     // The line is written all the same; only nobody is said to have been told by it.
@@ -169,10 +170,15 @@ export function lookAtAsks(store, fields, judge) {
   if (asks === null) return { served: true, error: "invalid_request" };
   obligations(store.sql);
   const ctx = openCtx(store, fields, judge);
+  const verify = fields.verify === true ? finishedWork(store, ctx.sees, { withdraw: true }) : null;
   return {
     served: true,
     asks: asks.map((ask) => {
       const said = describe(ctx, ask);
+      if (verify && said.live && said.approval && said.source === "mail") {
+        const row = threadRow(store.sql, said.noteId + ":" + said.thread);
+        if (row?.state === "waiting") said.withdrawal = verify(row.id, row);
+      }
       return said.found && said.asker !== null ? { ...said, askerIsBot: ctx.reader.botNamed(said.asker) !== null, askerGone: ctx.reader.describe(said.asker).kind === "app" || (said.source === "mail" && hasLeft(store, said.noteId, said.asker)) } : said;
     }),
   };

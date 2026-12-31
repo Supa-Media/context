@@ -34,12 +34,18 @@
  * An id in both lists is not a third state to invent a rule for — it is a file
  * that has been edited into a contradiction, and it makes the file malformed.
  *
- * ## Malformed and unreachable both fall back to the defaults, on purpose
+ * ## Unreadable is not undecided: malformed and unreachable both mean on
+ *
+ * An app may start off (`ui.startsOff`), so a file that can't be read must not
+ * fall back to the defaults: a storage blip would turn off an app its owner
+ * turned on. Those decisions are marked `unreadable`, and everything is on
+ * until the file can be read. A missing or empty file is a real answer: nobody
+ * decided, so each plugin takes its default.
  *
  * The rule this rests on, stated once here and enforced everywhere a switch is
  * read: **turning a Context plugin off removes a capability and never a
  * protection.** No guard, no privacy rule, no write refusal is part of any
- * switch. That is what makes "unreadable means default" the safe failure: the
+ * switch. That is what makes "unreadable means on" the safe failure: the
  * worst it can do is hand somebody back a feature they had hidden. The opposite
  * failure — a storage blip disabling forms across a shared workspace, so a
  * member's bug report is refused with no explanation anybody can act on — is
@@ -52,7 +58,8 @@
  * tools away.
  */
 
-import { installationFor, parentOfTools, installationRecord, compatible } from "../apps/installations.js";
+import { installationFor, parentOfTools, installationRecord, savedInstallation, compatible } from "../apps/installations.js";
+import { tellOff } from "../apps/tellOff.js";
 import { CONTEXT_PLUGINS, contextPluginById } from "./catalog.js";
 
 /** Beside the managed installs, and deliberately not inside `.obsidian/`. */
@@ -75,6 +82,9 @@ const MAX_DECISIONS = 200;
 export function noDecisions() {
   return { enabled: [], disabled: [] };
 }
+
+/** What stands in for a file that could not be read: everything is on (see the header). */
+const unreadable = () => ({ ...noDecisions(), unreadable: true });
 
 function isUsableId(value) {
   return (
@@ -173,9 +183,10 @@ export function renderEnablement(decisions) {
   return `${JSON.stringify(body, null, 2)}\n`;
 }
 
-/** Is this plugin on, given these decisions? Absent from both lists: its default. */
+/** Is this plugin on, given these decisions? Absent from both lists: its default. Unreadable: on. */
 export function pluginEnabled(manifest, decisions) {
   if (!manifest) return false;
+  if (decisions?.unreadable === true) return true;
   const parent = parentOfTools(manifest.id);
   if (parent && !pluginEnabled(contextPluginById(parent), decisions)) return false;
   const app = installationFor(manifest.id);
@@ -185,6 +196,9 @@ export function pluginEnabled(manifest, decisions) {
   return manifest.context?.defaultEnabled !== false;
 }
 
+/** Whether somebody chose on or off for this plugin, rather than leaving it at its default. */
+export const isDecided = (decisions, id) => decisions.enabled.includes(id) || decisions.disabled.includes(id);
+
 /** Apply one decision, dropping the id from whichever list it was in. */
 export function withDecision(decisions, id, enabled) {
   const base = decisions || noDecisions();
@@ -192,7 +206,7 @@ export function withDecision(decisions, id, enabled) {
   const next = { enabled: strip(base.enabled), disabled: strip(base.disabled), ...(base.apps ? { apps: base.apps } : {}) };
   const app = installationFor(id);
   if (app) {
-    const previous = base.apps?.[app.id];
+    const previous = savedInstallation(base, app.id);
     const record = !enabled && previous !== undefined ? previous : installationRecord(app, previous);
     next.apps = { ...base.apps, [app.id]: record };
   }
@@ -213,8 +227,9 @@ export function withDecision(decisions, id, enabled) {
 /**
  * Read the decisions out of a bucket.
  *
- * Never throws and never rejects: `{ decisions, etag, error }`, with the
- * defaults and a named `error` whenever the file could not be read or parsed.
+ * Never throws and never rejects: `{ decisions, etag, error }`, with decisions
+ * marked `unreadable` and a named `error` whenever the file could not be read
+ * or parsed.
  */
 export async function readEnablement(store) {
   let object;
@@ -222,7 +237,7 @@ export async function readEnablement(store) {
     object = await store.get(ENABLEMENT_KEY);
   } catch {
     return {
-      decisions: noDecisions(),
+      decisions: unreadable(),
       etag: null,
       // The message is ours, not the backend's: a storage error carries an
       // object key, and keys are the customer's own paths.
@@ -236,7 +251,7 @@ export async function readEnablement(store) {
     text = await object.text();
   } catch {
     return {
-      decisions: noDecisions(),
+      decisions: unreadable(),
       etag: object.etag ?? null,
       error: "this context's plugin settings could not be read",
       unreachable: true,
@@ -244,7 +259,7 @@ export async function readEnablement(store) {
   }
   const { decisions, error } = parseEnablement(text);
   return {
-    decisions: decisions || noDecisions(),
+    decisions: decisions || unreadable(),
     etag: object.etag ?? null,
     error,
     malformed: Boolean(error),
@@ -288,12 +303,15 @@ export class EnablementConflict extends Error {}
  * gets an unconditional one and is not refused: the failure mode there is a
  * lost *preference*, not lost content, which is the line `forms.md` draws when
  * it refuses a submission on the same stores.
+ *
+ * With `undecidedOnly` a choice already in the file stands and nothing is written.
  */
-export async function setPluginEnabled(store, id, enabled) {
+export async function setPluginEnabled(store, id, enabled, { undecidedOnly = false } = {}) {
   if (!contextPluginById(id)) throw new Error(`unknown Context plugin ${id}`);
   const state = await readEnablement(store);
   if (state.unreachable) throw new Error("this context's plugin settings could not be read");
   if (state.malformed) throw new Error("Repair plugin settings before changing them.");
+  if (undecidedOnly && isDecided(state.decisions, id)) return state.decisions;
   const parent = parentOfTools(id);
   if (parent && enabled && !pluginEnabled(contextPluginById(parent), state.decisions)) {
     throw new Error("Enable the app before turning on its tools.");
@@ -328,7 +346,9 @@ export async function setPluginEnabled(store, id, enabled) {
  * credentials, for a preference that is not worth the class of bug.
  */
 export async function disabledToolNames(store) {
-  const { plugins } = await resolveContextPlugins(store);
+  const { plugins, error } = await resolveContextPlugins(store);
+  // Settings that could not be read say nothing about what is off.
+  if (error === null) tellOff(store, plugins.map(({ manifest, enabled }) => ({ id: manifest.id, enabled })));
   const names = new Set();
   for (const { manifest, enabled } of plugins) {
     if (enabled) continue;
@@ -350,6 +370,6 @@ export function disabledToolRefusal(toolName) {
   if (!manifest) return null;
   return (
     `${manifest.name} is turned off in this context, so ${toolName} is unavailable. ` +
-    "An owner can turn it back on under Settings → Plugins."
+    "An owner can turn it back on under Settings → Apps."
   );
 }

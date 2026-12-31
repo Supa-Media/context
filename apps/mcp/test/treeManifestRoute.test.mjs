@@ -219,3 +219,98 @@ test("a marker of another kind, or beside a cursor, is refused; a failing object
   };
   assert.equal((await handleTreeManifest(request({ since: MARK }), failing.store, TEAM)).status, 503);
 });
+
+test("one folder on the app tree transport uses the authenticated reader, never a supplied identity", async () => {
+  const listing = { path: "areas", entries: [{ ...entry("areas/a.md"), name: "a.md", kind: "file" }],
+    folderDefault: "team", manifestUsable: true, truncated: false };
+  const { store, asked } = handlerStore({ served: true, listing });
+  const ask = (fields = {}) => handleTreeManifest(request({ folder: "areas", ...fields }), store, TEAM);
+  for (const extra of [{ userId: "other" }, { scope: "private" }, { cursor: "x" }, { folder: "../x" }]) {
+    assert.equal((await ask(extra)).status, 400);
+  }
+  assert.deepEqual(asked, []);
+  assert.deepEqual(await (await ask()).json(), { kind: "listing", ...listing });
+  assert.equal(asked[0].userId, "u1");
+  assert.equal(asked[0].folder, "areas");
+  listing.entries.push({ ...entry("private/secret.md"), name: "secret.md", kind: "file" });
+  const refused = await ask();
+  assert.equal(refused.status, 503);
+  assert.doesNotMatch(await refused.text(), /secret/);
+  const root = handlerStore({ served: true, listing: { ...listing, path: "", entries: [{ ...entry("secret.md"), name: "secret.md", kind: "file" }] } });
+  const stale = await handleTreeManifest(request({ folder: "" }), root.store, TEAM);
+  assert.equal(stale.status, 403);
+  assert.doesNotMatch(await stale.text(), /secret/);
+  store.objectReading.behind = true;
+  assert.equal((await ask()).status, 503);
+  store.objectReading.behind = false;
+  store.objectReading.names = ["@#reads-as-guest"];
+  assert.equal((await ask()).status, 409);
+  store.objectReading.names = [];
+  store.objectReading.seatRun = true;
+  assert.equal((await ask()).status, 403);
+  assert.equal(asked.length, 2);
+});
+
+test("one folder rejects stale answers and distinguishes a removed member from a legacy object", async () => {
+  for (const [page, status] of [[{ served: false, denied: true }, 403], [{ served: false }, 409],
+      [{ served: true, behind: true }, 503], [served([]), 409],
+      [{}, 503], [{ error: "failed" }, 503], [{ served: false, error: "failed" }, 503],
+      [{ served: true, listing: null }, 503], [{ served: true }, 503]]) {
+    const { store } = handlerStore(page);
+    assert.equal((await handleTreeManifest(request({ folder: "" }), store, TEAM)).status, status);
+  }
+});
+
+test("a hidden folder looks exactly like an absent sibling under a visible parent", async () => {
+  const rules = [{ prefix: "areas", vis: "team" }, { prefix: "areas/hidden", vis: "private" }];
+  for (const name of ["hidden", "absent"]) {
+    const folder = "areas/" + name;
+    const expected = { path: folder, folderDefault: "team", entries: [], truncated: false, manifestUsable: true };
+    const listing = name === "hidden" ? { ...expected, truncated: true, folderDefault: "private", role: "archive" } : expected;
+    const { store } = handlerStore({ served: true, listing }, { rules });
+    const response = await handleTreeManifest(request({ folder }), store, TEAM);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), JSON.stringify({ kind: "listing", ...expected }));
+  }
+});
+
+test("links ask for note names only, archives include sheets and keep the tree cursor", async () => {
+  const cursor = "areas/data.csv";
+  const { store, asked } = handlerStore(served([entry("areas/a.md"), entry(cursor)], [], cursor));
+  for (const paths of ["notes", "notesAndSheets"]) {
+    const response = await handleTreeManifest(request({ paths }), store, TEAM);
+    assert.deepEqual(await response.json(), {
+      kind: "notePaths", paths: paths === "notes" ? ["areas/a.md"] : ["areas/a.md", cursor], cursor,
+    });
+  }
+  assert.equal(asked[0].mark, undefined);
+  for (const body of [{ paths: true }, { paths: "notes", since: null }, { paths: "notes", scope: "private" }]) {
+    assert.equal((await handleTreeManifest(request(body), store, TEAM)).status, 400);
+  }
+  assert.equal(asked.length, 2);
+});
+
+test("a privacy disagreement or incomplete page gives no paths and no cursor", async () => {
+  const page = served([entry("areas/a.md")]);
+  for (const partial of [
+    served([entry("private/secret.md", "private")]), { ...page, cursor: "private/secret.md" },
+    { ...page, truncated: true }, { ...page, manifestUsable: false },
+  ]) {
+    const { store } = handlerStore(partial);
+    const response = await handleTreeManifest(request({ paths: "notesAndSheets" }), store, TEAM);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "unavailable" });
+  }
+});
+
+test("only a confirmed legacy home without a pending permission change can use the previous path reader", async () => {
+  for (const home of ["bucket", "dual", null, "object"]) {
+    for (const behind of [false, true]) {
+      const { store } = handlerStore(served([]), { home });
+      store.objectReading.behind = behind;
+      const response = await handleTreeManifest(request({ paths: "notes" }), store, TEAM);
+      const legacy = (home === "bucket" || home === "dual") && !behind;
+      assert.equal((await response.json()).error === "legacy_tree", legacy);
+    }
+  }
+});

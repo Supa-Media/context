@@ -3,7 +3,7 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `canSee` dropped from `handleProjectList` → "the gateway judges the reader itself…" fails.
-//  2. `own(id)` dropped from `projectList` (`workspaceStore/projectIdFacts.js`) → "an id'd note in an area…" lists
+//  2. `own(id)` dropped from `projectList` (`projects/object/projectIdFacts.js`) → "an id'd note in an area…" lists
 //     `areas/ticket.md` and fails.
 //  3. Numbering on a list open fails "opening Projects never gives a project an id".
 import { test } from "node:test";
@@ -306,7 +306,7 @@ test("served lifecycles reach the app only where the gateway lets the reader see
 });
 
 test("shadow: the gateway reads each handed-over sheet as stored, compares it, and counts the result; a sheet saved since is not compared", async () => {
-  const { drawnSheet } = await import("../src/workspaceStore/projectSheets.js");
+  const { drawnSheet } = await import("../src/projects/object/projectSheets.js");
   const SHEET = "id,step,type,owner,state\nbrief,Write the brief,blocking,Forge,active\n";
   const counted = [];
   const client = {
@@ -436,15 +436,22 @@ test("the declared workspace index and legacy project list serve the same author
       w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role, groups: [], at: 1 }]);
       await workspaceClient(w.env, w.alice.pwid).access.reach.put([{ workspaceId: w.alice.pwid, slug: "alice", kind: "personal", role, groups: [], at: 1 }]);
     }
-    const legacy = await ask(w, w.alice);
-    const response = await worker.fetch(new Request("https://gateway.test/@alice/files/index", {
-      method: "POST", headers: { authorization: "Bearer " + w.alice.token, "content-type": "application/json" }, body: JSON.stringify(body),
-    }), w.env, createWorkerCtx());
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { kind: "noteIndex", ...body, complete: true, notes: legacy.body.notes });
-    assert.equal(paths(legacy.body).includes("areas/secret.md"), role === "owner");
+    for (const mode of [undefined, "off", "shadow", "serve"]) {
+      // The new transport uses the indexed path by default. The legacy
+      // transport keeps its older shadow rollout unless explicitly changed.
+      w.env.CONTEXT_PROJECT_INDEX = mode ?? "serve";
+      const legacy = await ask(w, w.alice);
+      w.env.CONTEXT_PROJECT_INDEX = mode;
+      const response = await worker.fetch(new Request("https://gateway.test/@alice/files/index", {
+        method: "POST", headers: { authorization: "Bearer " + w.alice.token, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), w.env, createWorkerCtx());
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { kind: "noteIndex", ...body, complete: true, notes: legacy.body.notes });
+      assert.equal(paths(legacy.body).includes("areas/secret.md"), role === "owner");
+      assert.equal(Boolean(legacy.body.notes[0].lifecycle), mode === undefined || mode === "serve");
+    }
   }
-  assert.equal(settings.mock.callCount(), 2);
+  assert.equal(settings.mock.callCount(), 8);
 });
 
 test("a props batch must answer exactly the approved path set, with no repeats or omissions", async () => {

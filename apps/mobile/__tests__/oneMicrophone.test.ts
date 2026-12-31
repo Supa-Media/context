@@ -242,16 +242,14 @@ describe("the phone", () => {
 });
 
 describe("a pointer layout", () => {
-  test("the corner holds no control on desktop either, so the editor draws no microphone at rest", () => {
+  test("the corner is the + on a computer, so the editor draws no microphone at rest", () => {
     /*
       THE RULE THIS FILE HOLDS, ARRIVING AT THE OTHER DENSITY.
 
       It used to read "a pointer layout has no bottom row, so the floating one
-      is it". The console's `+` took that corner after the microphone, and it
-      went on Dec 9 2026, so the corner is empty on desktop now. The microphone
-      does not come back there: `VoiceHost.createButton` still says the corner
-      is taken, and dictation is on the note's context menu. One corner, one
-      control, and on desktop the control is none.
+      is it". The console's `+` (`CreateButton.tsx`) has that corner, as
+      `VoiceHost.createButton` says, and dictation is on the note's context
+      menu. One corner, one control.
 
       Dictation did not lose its door with the glyph: "Dictate here" is on the
       note's own context menu, where there is a caret to type into, and

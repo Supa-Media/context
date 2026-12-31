@@ -2,6 +2,8 @@
  * @jest-environment jsdom
  */
 
+import { Blob as NodeBlob } from "node:buffer";
+import { webcrypto } from "node:crypto";
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,17 +12,17 @@ jest.mock("react-native-safe-area-context", () => ({
   ...(jest.requireActual("react-native-safe-area-context") as object),
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+const mockFile = (path: string, body: string) => ({
+  path,
+  size: body.length,
+  type: "",
+  read: async () => new TextEncoder().encode(body).buffer,
+});
+let mockPicked = [mockFile("My notes/hello.md", "hello")];
 jest.mock("../features/onboarding/vaultPicker", () => ({
   pickObsidianVault: async () => ({
     kind: "selected",
-    files: [
-      {
-        path: "My notes/hello.md",
-        size: 5,
-        type: "text/markdown",
-        read: async () => new TextEncoder().encode("hello").buffer,
-      },
-    ],
+    files: mockPicked,
   }),
 }));
 
@@ -303,5 +305,38 @@ describe("the reusable notes importer", () => {
 
     act(() => root.unmount());
     container.remove();
+  });
+
+  test("a note's picture is sent as a picture, before the note that now names it", async () => {
+    const kept = { picked: mockPicked, crypto: globalThis.crypto, Blob: globalThis.Blob };
+    // jsdom has neither of these whole; every browser the picker runs in does.
+    Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+    globalThis.Blob = NodeBlob as unknown as typeof Blob;
+    mockPicked = [mockFile("Export/a.md", "![plan](z.png)"), mockFile("Export/z.png", "a picture")];
+    const importBatch = jest.fn(async (_batch: { files: { path: string; bytes: ArrayBuffer; picture?: true }[] }) =>
+      jobStatus({ completedBatches: [0], completedFiles: 2, createdFiles: 2, totalFiles: 2, status: "complete" }));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(createElement(VaultImportBody, { workspaceId: "w1" as never, startJob: async () => jobStatus(), importBatch, testIDPrefix: "settings-vault" }));
+      });
+      for (const testID of ["settings-vault-merge", "settings-vault-upload"]) {
+        await act(async () => {
+          (document.body.querySelector(`[data-testid="${testID}"]`) as HTMLElement).click();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+      }
+      const { files } = importBatch.mock.calls[0]![0];
+      expect(files.map((file) => [file.path, file.picture])).toEqual([["z.png", true], ["a.md", undefined]]);
+      expect(new TextDecoder().decode(files[1]!.bytes)).toMatch(/^!\[plan\]\(paste-[0-9a-f]{16}\.png\)$/);
+    } finally {
+      mockPicked = kept.picked;
+      Object.defineProperty(globalThis, "crypto", { value: kept.crypto, configurable: true });
+      globalThis.Blob = kept.Blob;
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 });

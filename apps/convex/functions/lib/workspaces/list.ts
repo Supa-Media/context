@@ -20,8 +20,28 @@ import { activityStampsOf } from "./activityStamps";
 
 type WorkspaceSummaryRow = Infer<typeof workspaceSummary>;
 
+// A removal can still need a retry after the personal object stopped listing
+// the grant. A full queue page also keeps the retry-capable view in use.
+async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
+  const limit = 8;
+  const pending = await ctx.db.query("accessTakeAways")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(limit);
+  if (pending.length === limit) return { connectionRemovalPending: true };
+  const affected = new Set<Id<"workspaces">>();
+  for (const job of pending) {
+    if (job.kind !== "connection") continue;
+    const grant = job.grantId && await ctx.db.get(job.grantId);
+    if (!grant || grant.userId !== userId) return { connectionRemovalPending: true };
+    affected.add(grant.workspaceId);
+  }
+  return affected.size ? { connectionRemovalPending: true, removalWorkspaces: [...affected] }
+    : { connectionRemovalPending: false };
+}
+
 export async function listMyWorkspacesHandler(
   ctx: QueryCtx,
+  connectionChecks = false,
 ): Promise<WorkspaceSummaryRow[]> {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
 
@@ -31,19 +51,27 @@ export async function listMyWorkspacesHandler(
     .take(MAX_WORKSPACES_RETURNED);
 
   const pinned = await pinnedContextWorkspace(ctx);
+  const pending = connectionChecks ? await removalPending(ctx, userId) : undefined;
+  // A job in a workspace no longer joined must not name that workspace.
+  const checks = pending?.removalWorkspaces?.some(id => !memberships.some(m => m.workspaceId === id))
+    ? { connectionRemovalPending: true } : pending;
   const summaries: WorkspaceSummaryRow[] = [];
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
     if (workspace === null) continue;
-    const stamps = await activityStampsOf(ctx.db, workspace);
+    // Connection checks must not subscribe to ordinary workspace activity.
+    const stamps = connectionChecks ? undefined : await activityStampsOf(ctx.db, workspace);
     summaries.push({
       workspaceId: workspace._id,
       slug: workspace.slug,
       ...aliasesField(workspace),
       displayName: workspace.displayName,
       kind: workspace.kind,
+      ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
+      ...(connectionChecks && membership.role === "owner" && workspace.kind === "personal"
+        ? checks : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*
@@ -53,7 +81,7 @@ export async function listMyWorkspacesHandler(
         then does with it.
       */
       activityAt:
-        membership.role === "owner" ? stamps.activityAt : stamps.activityTeamAt,
+        membership.role === "owner" ? stamps?.activityAt : stamps?.activityTeamAt,
       activitySeenAt: membership.activitySeenAt,
       setupRetired: membership.setupRetiredAt !== undefined,
       joinedAt: membership.joinedAt,

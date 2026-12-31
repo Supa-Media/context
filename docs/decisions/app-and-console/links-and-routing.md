@@ -580,6 +580,22 @@ already true is that content scrolls *under* the bar rather than being pushed by
 it, which is the reference's own behaviour — so what is being asked for is a
 hide-on-scroll, and it wants its own decision.
 
+## Looking up note names (SUPA-93)
+
+The app asks Cloudflare for names through `POST /files/tree` with
+`paths: "notes"`. Folder exports request `"notesAndSheets"` to include CSV
+files. The workspace object applies access rules and the gateway checks
+every name again. No note contents, folder records or editing details are
+sent to the phone. Deploy the gateway before the app.
+
+Only an explicit first-page `legacy_tree` response permits the previous
+`files.notePaths` action. That response requires a bucket or dual home
+with no pending permission change. These homes still need their authoritative
+tree moved to Cloudflare. Listing the raw bucket can miss moved notes.
+An unknown home, failed read, access refusal, conflicting rules or incomplete
+page interrupts the lookup. A failed lookup cannot authorize making a new
+note or exporting a partial list.
+
 ## Pressing a link to a note that isn't there makes it
 
 SUPA-341, 2026-12-24, on for everyone on the web and off in the
@@ -613,3 +629,17 @@ iPhone app. A faded `[[Name]]` took the caret and nothing else.
 
 The checks: `linkMakesNote.test.ts`, `linkMakesNoteOnServer.test.ts`,
 `notFoundNote.test.ts`, `noteUxWebOnly.test.ts`.
+
+### December 31 · Console search uses the Worker (SUPA-93)
+
+The palette and Search page use the console grant at POST /app/search.
+An explicit denial clears local suggestions and results. A network outage
+can still use the device copy. The app stops sending screen, refinement
+and open timing mutations. Worker analytics remain separate.
+
+With pages enabled, every offset reruns visibility checks and returns
+ten results at a time within the Worker's ranked pool. This is a live
+list, so edits can shift the order. The response includes a status for
+each reached or unavailable source. Workspaces beyond the 50-name request
+limit can be retried individually. A denied or dropped workspace loses
+its previous snippets on the next request.

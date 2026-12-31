@@ -35,9 +35,7 @@
 import { linesOf } from "./mailRows/shapes.js";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
-import projectMail from "../../../../packages/shared/src/projectMail.cjs";
-import { projectIdNumber } from "../projects/projectPaths.js";
-import { namesIn } from "./ownedProjects.js";
+import { appMail } from "../apps/bindings/mail.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
@@ -100,8 +98,8 @@ export function areaOfMailNote(path) {
   // Archived mail (`mail/archive.js`) is a record: it wakes nobody, and nothing waits on it.
   if (typeof path !== "string" || !isNotePath(path) || isArchivedPath(path)) return null;
   const match = /^(.+)\/mail\/[^/]+$/.exec(path);
-  // A project's own `mail.md` belongs to its project folder, whose `about.md` names its owner (`projectMail.cjs`).
-  return match === null ? (projectMail.projectOfMailNote(path) ?? helperOfNote(path)) : match[1];
+  // An app's folder may hold its mail in a note of its own (`apps/folderMail.js`).
+  return match === null ? (appMail.folderOf(path) ?? helperOfNote(path)) : match[1];
 }
 
 /**
@@ -127,10 +125,9 @@ export function botOfArea(propsJson, bots = null) {
     return null;
   }
   const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
-  // A project's folder (its front note holds a project id): the first bot with a card its `owner:` names. Its mail
-  // addressed to the project went to the owner position when it was sent (`tools/notes/mailProject.js`); this is who
-  // hears the rest. A person or a name with no bot card is nobody here.
-  if (projectIdNumber(properties.id) !== null && properties.bot === undefined) return projectOwnerBot(properties.owner, bots);
+  // An app's folder names who answers it in its own way.
+  const apps = appMail.holder(properties, bots);
+  if (apps !== undefined) return apps;
   // A bot's own folder, `bots/<bot>/`, is mail to that bot outside any area: its card names it (the owner, 2026-11-25).
   if (word(properties.bot) !== null && word(properties.holder) !== null && word(properties.owner) === null) {
     const holder = word(properties.holder);
@@ -138,16 +135,6 @@ export function botOfArea(propsJson, bots = null) {
   }
   // The area's holder: one rule, shared with mail to a role (`mailRoles.cjs`, agent mail v2 change 8).
   return holderOfArea(properties, bots?.seatOf ?? null);
-}
-
-/** The first name in a project's `owner:` that is a bot with a card here, or null. */
-export function projectOwnerBot(owner, bots) {
-  if (typeof bots?.cardOfMail !== "function" || typeof bots?.mailOf !== "function") return null;
-  for (const name of namesIn(owner)) {
-    if (name.startsWith("@") || /^role\s*:/i.test(name) || name.toLowerCase() === "tex") continue;
-    if (bots.cardOfMail(bots.mailOf(name)) != null) return name;
-  }
-  return null;
 }
 
 /**

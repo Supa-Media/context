@@ -5,7 +5,7 @@ import { disabledToolNames } from "../plugins/enablement.js";
  * position has changed, they should see the new position"; "this should work for other organizations as well").
  *
  * Nothing here is any one organization's: every line is read on the call from the chart the workspace object reads from its position notes
- * (`projects/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
+ * (`organization/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
  * org chart gets nothing, and so does a public connection. The section says:
  * - the positions the caller holds now (id, title, who it reports to, who reports to it, its areas, its folder);
  * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
@@ -20,10 +20,10 @@ import { disabledToolNames } from "../plugins/enablement.js";
  */
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
-import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
-import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
-import { POLICIES_ROOT, preferNewPolicies } from "../projects/policyPaths.js";
-import { readPublishedChart } from "../projects/publishedChart.js";
+import { ACTING_POWERS, assistantsWithPower } from "../organization/assistantPowers.js";
+import { folderOfSeat, POSITIONS_ROOT } from "../organization/positionPaths.js";
+import { POLICIES_ROOT, preferNewPolicies } from "../organization/policyPaths.js";
+import { readPublishedChart } from "../organization/publishedChart.js";
 import { factProps } from "../tree/facts.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { withoutFrontmatter } from "./globalNote.js";
@@ -31,7 +31,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 const { mailJoinName } = areaBots;
 
-/** The folder an org's policies live in, read for the mail policy and the list of policies (`projects/policyPaths.js`). */
+/** The folder an org's policies live in, read for the mail policy and the list of policies (`organization/policyPaths.js`). */
 export { POLICIES_ROOT };
 /** Policy notes named in the section; the rest are counted. */
 const POLICIES_SHOWN = 12;
@@ -49,7 +49,7 @@ const SEAT_NOTES_SHOWN = 3;
 const SEAT_MEMORY_CHARS = 1500;
 const SEAT_MANDATE_CHARS = 500;
 
-/** What each assistant power lets its holder do, in a line (`projects/assistantPowers.js`). */
+/** What each assistant power lets its holder do, in a line (`organization/assistantPowers.js`). */
 export const POWER_MEANINGS = Object.freeze({
   mail: "their position mail comes to you; answer and act on it for them",
   obligations: "answer and close the asks and review requests they owe",

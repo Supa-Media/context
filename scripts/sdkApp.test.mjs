@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 import { defineApp, noteViewQuery } from "../packages/sdk/app.js";
+import { settingsFor } from "../packages/sdk/ui.js";
 import { queryNotes } from "../packages/sdk/queryNotes.js";
 
 const manifest = () => ({
@@ -64,6 +65,23 @@ test("note views resolve declared projections without requiring a matching view 
   }
 });
 
+test("an action only an app's screens ask for is a read that names the agent's call", () => {
+  const read = { id: "unreached", permission: "notes.read", agent: { tool: "orient", args: { about: "health" } } };
+  const input = { ...manifest(), permissions: ["notes.read", "notes.write"], actions: [read] };
+  const app = defineApp(input);
+  assert.deepEqual(app.actions, [read]);
+  assert.ok(Object.isFrozen(app.actions[0].agent) && Object.isFrozen(app.actions[0].agent.args));
+  const refuses = (change, why) => assert.throws(() => defineApp({ ...input, actions: [{ ...read, ...change }] }), TypeError, why);
+  refuses({ permission: "notes.write" }, "it may never write");
+  refuses({ mcp: { tool: "unreached" } }, "a tool and a screen's read at once");
+  for (const agent of [undefined, null, {}, "orient", { tool: "orient" }, { tool: "", args: {} }, { tool: "orient", args: null },
+    { tool: "orient", args: { about: 3 } }, { tool: "orient", args: ["health"] }, { tool: "orient", args: {}, more: 1 }]) refuses({ agent }, JSON.stringify(agent));
+  assert.throws(() => defineApp({ ...input, actions: [{ id: "unreached", permission: "notes.read" }] }), TypeError);
+  // With no tool of its own an app has one switch and no words about tools.
+  const ui = { description: "Shown.", offMeans: "Hidden.", surfaces: [] };
+  assert.deepEqual(settingsFor(defineApp({ ...input, ui })).map(row => [row.id, row.surfaces, row.tools]), [["app-team_work", ["Console"], []]]);
+});
+
 test("an indexed view requires a declared index and notes.read", () => {
   const input = { ...manifest(), views: [{ id: "list", index: "by_owner" }] };
   assert.throws(() => defineApp({ ...input, permissions: ["notes.write"], actions: [] }), /view permission/);
@@ -88,42 +106,6 @@ test("queries accept new app IDs and retain legacy attribution without shipping 
     assert.throws(() => defineApp({ ...manifest(), id: app }), TypeError);
     assert.throws(() => queryNotes.request({ folder: "work", app }), TypeError);
   }
-});
-
-test("only the legacy SDK re-exports may depend on Projects", () => {
-  const sdk = new URL("../packages/sdk/", import.meta.url);
-  const shims = new Set(["projectDirectory", "diagnoseProject", "workflow"]);
-  function inspect(dir) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules") continue;
-      if (entry.isDirectory()) {
-        inspect(new URL(entry.name + "/", dir));
-        continue;
-      }
-      if (!/\.[cm]?[jt]sx?$/.test(entry.name)) continue;
-      const file = new URL(entry.name, dir);
-      const name = file.href.slice(sdk.href.length).replace(/(?:\.d)?\.[jt]s$/, "");
-      const text = readFileSync(file, "utf8");
-      if (shims.has(name)) {
-        const source = ts.createSourceFile(entry.name, text, ts.ScriptTarget.Latest);
-        assert.equal(source.statements.length, 1, entry.name);
-        const [statement] = source.statements;
-        assert.ok(ts.isExportDeclaration(statement), entry.name);
-        assert.equal(statement.moduleSpecifier?.text, "../projects/" + name + ".js");
-        continue;
-      }
-      for (const { fileName: dep } of ts.preProcessFile(text, true, true).importedFiles) {
-        const message = entry.name + " must not import " + dep;
-        assert.doesNotMatch(dep, /(^|\/)projects(\/|$)/, message);
-        const target = dep.split("/").at(-1).replace(/\.js$/, "");
-        if (shims.has(target)) {
-          assert.ok((name === "data" && dep === "./diagnoseProject.js") ||
-            (["data", "operations"].includes(name) && dep === "./projectDirectory.js"), message);
-        }
-      }
-    }
-  }
-  inspect(sdk);
 });
 
 test("importing SDK operations does not eagerly load the Projects manifest or view implementation", () => {
@@ -157,5 +139,20 @@ test("importing SDK operations does not eagerly load the Projects manifest or vi
   walk(new URL("../packages/sdk/operations.js", import.meta.url));
   for (const name of ["manifest", "queryDirectory"]) {
     assert.ok(!visited.has(new URL("../packages/projects/" + name + ".js", import.meta.url).href), name);
+  }
+});
+
+test("manifest save stages and MCP routes are bounded data with explicit permissions", () => {
+  const input = { ...manifest(), permissions: ["notes.read", "notes.write"], hooks: ["checkSave"] };
+  const app = defineApp(input);
+  input.hooks.push("appSaved");
+  assert.deepEqual(app.hooks, ["checkSave"]);
+  assert.ok(Object.isFrozen(app.hooks));
+  for (const hooks of [["unknown"], ["appSaved", "appSaved"], [() => {}]]) {
+    assert.throws(() => defineApp({ ...input, hooks }), TypeError);
+  }
+  assert.throws(() => defineApp({ ...manifest(), hooks: ["checkSave"] }), TypeError);
+  for (const mcp of [{ family: "write" }, { tier: "team" }, { family: "manage", carrier: "write_note" }]) {
+    assert.throws(() => defineApp({ ...input, actions: [{ ...input.actions[0], mcp: { tool: "read", ...mcp } }] }), TypeError);
   }
 });

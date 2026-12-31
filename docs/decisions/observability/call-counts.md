@@ -163,8 +163,21 @@ app and MCP. They refill continuously at the listed amount per minute.
 | Folder query manifest | 600 | 150,000 | 5,000 | 20,000 |
 | Folder query facts | 600 | 150,000 | 20,000 | 20,000 |
 | Conditional property replacement | 240 | 100,000 | 30,000 | 50,000 |
-| Project discovery, lookup and List facts | 600 | 150,000 | 20,000 | 50,000 |
+| Workspace indexes, project discovery and lookup | 600 | 150,000 | 20,000 | 50,000 |
 | Project counters, numbering merges and lifecycle passes | 240 | 100,000 | 30,000 | 50,000 |
+| Ordinary whole-note replacement | 240 | 100,000 | 30,000 | 50,000 |
+| Registered read action | 300 | 150,000 | 20,000 | 50,000 |
+| Registered write action | 120 | 100,000 | 30,000 | 50,000 |
+| All covered read operations combined | 900 | 240,000 | 40,000 | 60,000 |
+| All covered write operations combined | 360 | 150,000 | 45,000 | 75,000 |
+
+Admission consumes both the operation and the shared allowance. The host
+selects the class from the registered action. App names and surfaces never
+select a quota. One action reservation covers dispatch. Each subsequent
+metered database operation consumes its own credits. The gateway separately
+bounds store attempts per invocation (64 reads and 8 writes, or 512 and
+128 for private management actions). Read-only actions cannot mutate notes
+through those methods. These are trusted bundled handlers.
 
 Lifecycle passes reserve 32 calls before discovery. Their separate file
 copies consume that reservation, and the SQL meter measures discovery.
@@ -179,7 +192,14 @@ the gateway does not repeat the ask.
 Admission happens before each phase, with at most 16 active replacements.
 A request can exceed its remaining credits. Completed work reduces the next
 admission balance, with at most one minute of debt. This keeps a save atomic.
-A restart clears the buckets. These are operational defaults for the covered
+The object checkpoints one row in ws_sdk_pressure at half, quarter and
+exhausted balances and again at half a minute of debt. Continuing pressure
+refreshes the checkpoint at most once per 15 seconds per class between
+threshold crossings. A cold start restores the latest checkpoint with
+elapsed refill. Ordinary light traffic incurs no checkpoint writes. Work
+since the last checkpoint can be lost on restart. Each synchronous SQL
+section is charged before a save yields, including failed transactions.
+These are operational defaults for the covered
 operations. They do not cap all workspace traffic, guarantee a billing ceiling
 or count gateway preflight, asynchronous follow-up jobs and unrelated legacy
 routes. A large folder can also hit its per-request work limit even after waiting.

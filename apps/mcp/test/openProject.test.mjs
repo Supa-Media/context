@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toolOpenProject, readOpenProject, projectAboutNote, frontMatterValue } from "../src/tools/notes/openProject.js";
+import { toolOpenProject, readOpenProject, projectAboutNote, frontMatterValue } from "../src/projects/actions/create.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { orgGuideText, ORG_GUIDE_REVISION } from "../src/orient/orgGuide.js";

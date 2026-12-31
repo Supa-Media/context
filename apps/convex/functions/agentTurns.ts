@@ -19,6 +19,7 @@ import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { TEXTS_CLIENT_ID } from "./textLinks";
 import { writingCostMicroUsd } from "./lib/jev/meter";
 import { insertTurn } from "./lib/agentTurnMark";
+import { groupTexterOf } from "./lib/groupTexter";
 import { TEX_STATE_FILES } from "@context/shared/src/texContract/texStateFiles.cjs";
 import { countRealAsk } from "./texOnboarding";
 
@@ -151,6 +152,7 @@ export const recordAgentTurn = internalMutation({
         : undefined;
 
     const client = session.clientId === TEXTS_CLIENT_ID ? ("texts" as const) : ("app" as const);
+    const texter = args.kind === "group" ? groupTexterOf(await ctx.db.get(session.grantId), args.hashedAccessToken) : null;
     await insertTurn(ctx, {
       workspaceId: session.workspaceId,
       grantId: session.grantId,
@@ -170,7 +172,7 @@ export const recordAgentTurn = internalMutation({
       ...spendOf(args),
       trace,
       ...(tools === undefined ? {} : { tools }),
-    });
+    }, texter);
     // Tex onboarding metrics: a 1:1 text Tex did something for is one more real ask (`texOnboarding.ts`).
     await countRealAsk(ctx, { workspaceId: session.workspaceId, client, kind: args.kind, outcome: args.outcome, trace });
     return true;

@@ -8,6 +8,7 @@
  * helper of its own. Starting one needs an owner's or an editor's connection, as binding a bot does.
  */
 
+import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { getMembership } from "./lib/workspaceAuth";
@@ -140,9 +141,23 @@ export const endBotHelper = internalMutation({
 
 /** Hourly: helpers past their time go, and their tokens with them (a lapsed token is already refused). */
 export const purgeExpiredBotHelpers = internalMutation({
-  args: {},
+  args: { checkPasses: v.optional(v.boolean()) },
   returns: v.object({ deleted: v.number() }),
-  handler: async (ctx) => {
+  handler: async (ctx, { checkPasses }) => {
+    // Share the hourly wake-up, keeping each potentially large deletion
+    // batch in its own transaction. A manual helper purge stays local.
+    if (checkPasses) {
+      const now = Date.now();
+      if (await ctx.db.query("phoneLinkInvites").withIndex("by_expires", q => q.lte("expiresAt", now)).first()) {
+        await ctx.scheduler.runAfter(0, internal.functions.textLinks.purgeExpiredPhoneLinkInvites, {});
+      }
+      if (await ctx.db.query("renderPasses").withIndex("by_expiresAt", q => q.lt("expiresAt", now)).first()) {
+        await ctx.scheduler.runAfter(0, internal.functions.renderPasses.purgeExpired, {});
+      }
+      if (await ctx.db.query("vaultRequests").withIndex("by_expires", q => q.lt("expiresAt", now)).first()) {
+        await ctx.scheduler.runAfter(0, internal.functions.vault.purgeExpiredVaultRequests, {});
+      }
+    }
     const rows = await ctx.db
       .query("botHelpers")
       .withIndex("by_expires", (q) => q.lt("expiresAt", Date.now()))

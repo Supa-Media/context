@@ -1,7 +1,7 @@
 /**
  * The asks of finished projects a bot closes on its check-in (SUPA-325; Seyi, 2026-12-24: "Mail about finished projects
  * closes itself and wakes nobody"): the ones waiting on it, or on a position it holds, and the ones it asked. What makes
- * a thread over, and what never does (a person's line, an approval, one opened again), is `finishedWork.js`.
+ * a thread over, and what never does (a person's line, one opened again), is `finishedWork.js`.
  *
  * Read only: `asks/ruleRun.js` closes them behind the answer, through the one close act, signed as that bot.
  */
@@ -34,8 +34,9 @@ export function finishedAsks(store, bot, judge) {
   const { sql } = store;
   obligations(sql);
   const reader = mailReader(store, { helper: bot }, judge);
-  const over = finishedWork(store, (path) => judge.sees({ path }));
+  const over = finishedWork(store, (path) => judge.sees({ path }), { withdraw: true });
   const found = [];
+  const pulls = [];
   // Only its own rows: the ones it asked, and the ones under a name that is this bot now.
   const owes = new Map(namesOnce(sql, WAITED_ON).map((name) => [name, debtorOf(sql, reader, name)]));
   const mine = [...owes].filter(([, owed]) => owed.by === bot).map(([name]) => name);
@@ -43,11 +44,17 @@ export function finishedAsks(store, bot, judge) {
     const owed = owes.get(thread.waiting_on);
     const path = store.rows.byNoteId(thread.note_id)?.path ?? null;
     if (path === null || !judge.sees({ path })) continue;
-    const projects = over(thread.id);
+    const projects = over(thread.id, thread);
     const ask = projects === null ? null : askIn(sql, thread, { account: owed.by, seat: owed.position });
     if (ask === null) continue;
-    found.push({ ask, projects });
+    const candidates = projects.pulls?.length ? pulls : found;
+    candidates.push(Array.isArray(projects) ? { ask, projects } : { ask, withdrawal: projects });
     if (found.length >= MAX_FINISHED) break;
+  }
+  // Rotate PR checks so old open PRs cannot starve newer ones.
+  if (pulls.length && found.length < MAX_FINISHED) {
+    const offset = (Math.floor(Date.now() / 60000) * 10) % pulls.length;
+    found.push(...pulls.slice(offset).concat(pulls.slice(0, offset)).slice(0, Math.min(10, MAX_FINISHED - found.length)));
   }
   return found;
 }

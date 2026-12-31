@@ -1,11 +1,18 @@
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
-import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
-import { noInboxProblem } from "./assigneeInbox.js";
-import { ownRowsProblem } from "./decisionSheet.js";
-import { keepLifecycleComments } from "./lifecycleMigration.js";
-import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
+import { recordLifecycleActivity } from "./object/lifecycleActivity.js";
+import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
+import { projectOfLifecycle } from "./object/lifecycleAsks.js";
+import { assigneeOf, isFinished } from "./object/ownedProjects.js";
+import { unreachedNames } from "./assigneeInbox.js";
+import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
+import { DEFAULT_PROJECT_ROOTS, PROJECT_ID_KEY, isProjectId, projectPlace } from "./projectPaths.js";
+import { seatStepProblem } from "./seatSteps.js";
+
+const inbox = inboxRules({
+  roots: DEFAULT_PROJECT_ROOTS, idKey: PROJECT_ID_KEY, isProjectId, projectPlace, assigneeOf, isFinished, projectOfLifecycle,
+});
 
 // Only trusted gateway code sees the writer and authorizes follow-up writes.
 // The app gets capabilities bound to the original note and principal.
@@ -13,28 +20,25 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
   return checkProjectSave({ path, previous, content, sheet }, {
     migrate: next => keepLifecycleComments(previous, next),
     evidence: next => lifecycleEvidenceProblem(path, previous, next),
-    decisions: next => ownRowsProblem(path, previous, next, options),
-    inbox: next => noInboxProblem(store, path, previous, next, { sheet }),
+    // Only the `seat_check` action decides a seat's step, and it says so in `options`.
+    seatStep: next => options.seatCheck === true ? null : seatStepProblem(path, previous, next),
+    inbox: next => inbox.problem({ path, previous, next, sheet }, names => unreachedNames(store, names)),
   });
 }
 
-export async function prepareSave(store, { path, previous, content, as, mailbox, access }, stampOtherFields) {
+// With Projects off a note keeps the ID it has, and none gets a new one. The
+// owner and the lifecycle follow from a new ID, so they stop with it.
+export async function prepareSave(store, { path, previous, content, as, mailbox, access, isOn }) {
   const prepared = await prepareProjectSave(content, {
-    assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous)),
-    stampOtherFields,
+    assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous, isOn)),
     fillOwner: (asked, numbered) => phase(store, "write_project_fields", () =>
       newProjectFields(store, path, { before: previous, asked, content: numbered, as, mailbox })),
   });
   if (!prepared.startLifecycle) return { content: prepared.content };
-  // Only the host can supply the final saved content, tier and seal. Reuse
-  // the same delivery even when two callers observe the commit at once.
-  let delivery;
   return {
     content: prepared.content,
-    afterCommit({ tier, sealed, content }) {
-      return delivery ??= phase(store, "write_lifecycle", () =>
-        newProjectLines(store, path, { ...access, tier, sealed, content }));
-    },
+    afterCommit: ({ tier, sealed, content }) => phase(store, "write_lifecycle", () =>
+      newProjectLines(store, path, { ...access, tier, sealed, content })),
   };
 }
 

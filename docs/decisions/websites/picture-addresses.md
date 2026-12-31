@@ -21,3 +21,12 @@ serving a picture its page no longer shows; a cleaner that let a site's own code
 name these addresses would let one site draw another's.
 `infra/router/src/sitePictures.test.ts`, `apps/mobile/__tests__/websiteImages.test.ts`
 and `apps/convex/__tests__/siteDesignTemplate.test.ts` fail if any comes back.
+
+### One storage operation for published images
+
+The published page, design or homepage snapshot passes its selected leaves
+together to one internal file operation (SUPA-93). This opens the workspace's
+Cloudflare store once for the group. Up to four reads run together. Each
+leaf still goes through the image reader and each failure leaves only that
+picture out. The operation applies the byte budget in embed order before
+returning bytes. No public operation accepts a list of leaves.

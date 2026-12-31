@@ -17,6 +17,7 @@
 
 import type { ReactNode } from "react";
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { CORNER_CLEAR } from "../../../../app/cornerControl";
 import { pageColumnWidth } from "../../../../app/frame";
 import { layout as frame, radii, space, type Shadows } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -24,11 +25,6 @@ import { PANEL_GAP, peekLayout } from "./panelModel";
 
 /** What the chrome above the page takes from the window's height: the top bar and the status line. */
 const CHROME = frame.topBarHeight + frame.statusBarHeight;
-/**
- * Room at the end of the panel's scroll for the console's corner `+` (`CreateButton`: 56 round, 24 from the
- * window's edge), so the panel's last line scrolls clear of it rather than ending under it (Dev2, 2026-12-07).
- */
-export const CORNER_CLEAR = 56 + 24 + space.x4;
 
 export function PanelBeside({
   panel,

@@ -8,7 +8,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { statusToneOf } from "../features/design/components/StatusWords";
 
-const PANELS = ["PluginsPanel.tsx", "PluginGrantCard.tsx", "PluginRuntimeCard.tsx", "ContextPluginsCard.tsx", "PluginBrowse.tsx"];
+const PANELS = ["PluginsPanel.tsx", "PluginGrantCard.tsx", "PluginRuntimeCard.tsx", "AppsPanel.tsx", "PluginBrowse.tsx"];
 
 describe("plugin statuses are words", () => {
   test.each(PANELS)("%s draws no Pill and no Dot", (file: string) => {

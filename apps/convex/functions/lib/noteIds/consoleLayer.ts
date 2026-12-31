@@ -19,6 +19,7 @@ import { READS_AS_CHAT } from "../../../../mcp/src/privacy/engine.js";
 import { clearanceOf } from "../clearance";
 import { audienceOfNames } from "../pinnedReaders";
 import type { ConsoleWorkspaceRouting } from "../rowWatch/consoleRouting";
+import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import { objectFirst } from "../rowWatch/objectFirst";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -36,31 +37,52 @@ export type ConsoleIdLayoutHooks = {
 };
 
 type ReadRoute = {
-  routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows">;
+  routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
-  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
-  moves: Promise<readonly unknown[]>;
+  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string; refreshOnMiss?: boolean } };
+  moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 
 /** A user's note opens, after the job and website path lenses. The object's own reader
  * judges each path. A miss is final, including a private note and a revoked share.
- * Writes and service operations use the original lookup to place creates and chat homes. */
+ * The private projection uses a separate workspace-wide metadata call, never the viewer lookup.
+ * Writes and other service operations use the original lookup to place creates and chat homes. */
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
   const { args, routing, readiness, moves } = route;
-  if (!args.actorUserId || (args.operation.kind !== "read" && args.operation.kind !== "readMany")) return ordinary;
-  const { lookupRows } = routing;
-  if (routing.home !== "object" || !lookupRows || readiness.notesHome !== "object" ||
+  const { kind } = args.operation;
+  const indexing = (kind === "projectIndex" || kind === "projectMeaning") && args.scope === "private" &&
+    args.actorUserId === undefined && !args.grantedNames?.length;
+  // A search that may rebuild a shared index on a miss cannot use a caller's filtered view.
+  const viewing = args.actorUserId && (kind === "read" || kind === "readMany" ||
+    (kind === "search" && args.operation.refreshOnMiss === false));
+  if (!indexing && !viewing) return ordinary;
+  const { lookupRows, indexKeys } = routing;
+  if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
       readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
   const groups = [...clearanceOf(args.scope, args.grantedNames).names];
   if (groups.includes(READS_AS_CHAT)) return guarded;
   const audience = audienceOfNames(groups);
   const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
+  let oldGateway = false;
+  let overlay: Promise<readonly unknown[]> | undefined;
   return async (paths) => {
-    if ((await moves).length) return guarded(paths);
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
+    overlay ??= typeof moves === "function" ? moves() : moves;
+    if (oldGateway || (await overlay).length) return guarded(paths);
     const busy = () => new Error("Workspace is updating. Try again shortly.");
-    const answer = await lookupRows({ ...reader, paths }) as { behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    try {
+      const result = indexing && indexKeys ? await indexKeys(paths) : await lookupRows({ ...reader, paths });
+      answer = result as typeof answer;
+    } catch (error) {
+      // Convex rolls out before the gateway. Only an unknown operation can
+      // hand this window back, and the old copy must still be current.
+      if (!indexing || !(error instanceof ObjectLacksCall)) throw error;
+      oldGateway = true;
+      return guarded(paths);
+    }
+    if (indexing && answer?.served !== true) throw busy();
     const rows = answer?.rows;
     if (answer?.behind || !Array.isArray(rows) || rows.length !== paths.length) throw busy();
     const notes = new Map<string, unknown>();

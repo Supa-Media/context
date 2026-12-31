@@ -30,6 +30,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { RunOperationValues } from "./useRunOperation";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 import type { LeavingValues } from "./useLeaving";
 import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 import { slideAway } from "../crossedOut";
@@ -47,9 +48,10 @@ type BatchDeps =
   & Pick<BrowserStateValues, "autosave" | "dispatch" | "drawRemoval" | "selectedPathRef" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listings" | "offlineRef">
   & Pick<RunOperationValues, "run">
+  & Pick<UnsavedWordsValues, "queueWords">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<CreateAndMoveValues, "drawMove" | "move" | "moveResult">
-  & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy">
+  & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy" | "dropBlank" | "firstSave">
   & Pick<LeavingValues, "leave" | "reopen">
   & Pick<OpeningNoticeValues, "archiveItems" | "isOffline" | "whenAllowed">;
 
@@ -58,8 +60,8 @@ type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" |
 
 export function useBatch(deps: BatchDeps) {
   const {
-    archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, leave, listings, move,
-    moveEntry, moveResult, offlineRef, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
+    archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, dropBlank, firstSave, leave, listings, move,
+    moveEntry, moveResult, offlineRef, queueWords, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
 
@@ -101,6 +103,7 @@ export function useBatch(deps: BatchDeps) {
         };
         for (const step of steps) {
           const at = step.kind === "move" ? step.from : step.path;
+          queueWords(at);
           const folder = isFolderPath(at);
           const etag = folder ? null : await deviceEtag(at);
           const queued: QueuedOp & { dropped?: PendingWrite } =
@@ -116,8 +119,8 @@ export function useBatch(deps: BatchDeps) {
             const name = folderLabel(baseName(at));
             setNotice(
               !folder && etag === null
-                ? `${name} is not on this device, so it cannot be changed offline. Nothing was changed.`
-                : `${name} has a change waiting to sync. Nothing was changed; try again once it has synced.`,
+                ? `You're offline, and ${name} isn't on this device. Nothing was changed.`
+                : `${name} has a change waiting to sync. Nothing was changed.`,
             );
             return;
           }
@@ -196,7 +199,7 @@ export function useBatch(deps: BatchDeps) {
           const touched: string[] = [];
           const inverses: (() => Promise<unknown>)[] = [];
           const back: { from: string; to: string }[] = [];
-          const settled = () => ({ touched, ...(options.landed === undefined ? {} : { drawn: true }) });
+          const settled = () => ({ touched });
           for (const [index, step] of steps.entries()) {
             try {
               const done = await step.work();
@@ -358,17 +361,21 @@ export function useBatch(deps: BatchDeps) {
   );
 
   const archiveManyNow = useCallback(
-    (paths: readonly string[]) => {
-      slideAway(paths);
+    (picked: readonly string[]) => {
+      slideAway(picked);
+      const paths = picked.filter((path) => viaQueue(path) || !dropBlank(path, () => closeIfWithin([path])));
+      if (paths.length === 0) return;
       if (paths.some(viaQueue)) {
         return queueMany(paths.map((path) => ({ kind: "archive", path })), `Archived ${countOf(paths.length)}.`);
       }
+      const saves = paths.map(firstSave);
       const rows = paths.map(drawRemoval);
       runBatch(
-        paths.map((path) => ({
+        paths.map((path, index) => ({
           name: folderLabel(baseName(path)),
           removing: path,
           work: async () => {
+            await saves[index]!();
             const result = await archiveEntry({ workspaceId: workspaceId!, path });
             return {
               touched: [path, result.to],
@@ -384,7 +391,7 @@ export function useBatch(deps: BatchDeps) {
       );
       closeIfWithin(paths);
     },
-    [archiveEntry, closeIfWithin, drawRemoval, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
+    [archiveEntry, closeIfWithin, drawRemoval, dropBlank, firstSave, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
   );
 
   /** `told`: what the archive dialog has already said about who will newly be able to open them. */
@@ -465,7 +472,9 @@ export function useBatch(deps: BatchDeps) {
   );
 
   const destroyMany = useCallback(
-    (paths: readonly string[]) => {
+    (picked: readonly string[]) => {
+      // A new note nobody wrote in has nothing to move: it is dropped, and the rest go.
+      const paths = picked.length === 1 ? picked : picked.filter((path) => viaQueue(path) || !dropBlank(path, () => leave([path])));
       if (paths.length === 1) return destroy(paths[0]!);
       if (paths.length === 0) return;
       if (paths.some(viaQueue)) {
@@ -476,14 +485,16 @@ export function useBatch(deps: BatchDeps) {
         a single delete's does (`useLeaving`). Its own step refused, or Undo,
         opens it again where it was.
       */
+      const saves = paths.map(firstSave);
       const open = leave(paths);
       const holding = open === null ? undefined : paths.find((path) => open === path || open.startsWith(`${path}/`));
       const rows = paths.map(drawRemoval);
       runBatch(
-        paths.map((path) => ({
+        paths.map((path, index) => ({
           name: folderLabel(baseName(path)),
           removing: path,
           work: async () => {
+            await saves[index]!();
             const result = await trashEntry({ workspaceId: workspaceId!, path });
             return {
               touched: [path, result.to],
@@ -509,7 +520,7 @@ export function useBatch(deps: BatchDeps) {
         },
       );
     },
-    [destroy, drawRemoval, leave, queueMany, reopen, restoreTrashEntry, runBatch, trashEntry, viaQueue, workspaceId],
+    [destroy, drawRemoval, dropBlank, firstSave, leave, queueMany, reopen, restoreTrashEntry, runBatch, trashEntry, viaQueue, workspaceId],
   );
 
   return { moveMany, copyManyTo, archiveMany, restoreMany, destroyMany };

@@ -13,6 +13,19 @@ export function Empty() {
   );
 }
 
+/** A workspace with nowhere to keep notes: the page says so, with the one way on. */
+export function NoStorage({ owner, local, onConnect }: { owner: boolean; local?: boolean; onConnect?: () => void }) {
+  return (
+    <View style={styles.middle} testID="browse-no-storage">
+      <EmptyState
+        icon="folder"
+        headline={local ? "Hosted on a Local Server" : owner ? "Where should this workspace live?" : "Waiting for the owner to choose hosting"}
+        {...(!owner || onConnect === undefined ? {} : { action: { label: local ? "Open hosting settings" : "Choose hosting", onPress: onConnect, testID: "browse-connect-storage" } })}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   middle: { flexGrow: 1, justifyContent: "center" },
 });

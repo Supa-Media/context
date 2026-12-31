@@ -35,7 +35,7 @@ import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { texLimits } from "../src/workspaceStore/texLimits.js";
 import { sha256Hex } from "../src/controlPlane/client.js";
-import { projectDays } from "../src/workspaceStore/projectUse.js";
+import { projectDays } from "../src/workspaceStore/runUse.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
 import { durableSql } from "./texStoreFixture.mjs";

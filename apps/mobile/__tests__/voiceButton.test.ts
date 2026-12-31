@@ -587,6 +587,17 @@ describe("when something else on the glass already carries the microphone", () =
     expect(failureBottom()).toBe(besideOurOwnButton + 66);
   });
 
+  test("on the console, Discard sits above the + while dictating, not under it", () => {
+    setBottomChromeHeight(0);
+    const bottomOf = () => Number.parseFloat((findByTestId("voice-capsule")!.parentElement as HTMLElement).style.bottom || "0");
+    render(button({ engine: fakeEngine().engine, startDictation: 1 }));
+    const alone = bottomOf();
+    act(() => root?.unmount());
+    root = createRoot(host!);
+    render(button({ engine: fakeEngine().engine, microphoneElsewhere: true, startDictation: 1 }));
+    expect(bottomOf()).toBe(alone + 66);
+  });
+
   test("on a phone the card does not lift, because the + is in the bottom row", () => {
     setBottomChromeHeight(0);
     const refused = fakeEngine({ open: (handlers) => handlers.error("denied") }).engine;

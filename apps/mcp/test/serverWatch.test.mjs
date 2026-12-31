@@ -17,7 +17,7 @@ import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import areaRoutinesLib from "../../../packages/shared/src/areaRoutines.cjs";
 
-import { addRun, addUse, projectsOf } from "../src/workspaceStore/projectUse.js";
+import { addRun, addUse, projectsOf } from "../src/workspaceStore/runUse.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 const { areaRoutineNext, areaRoutineOf, areaRoutineWhen } = areaRoutinesLib;
 const MINUTE = 60_000;
