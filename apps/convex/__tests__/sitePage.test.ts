@@ -101,6 +101,32 @@ describe("/site/revision", () => {
   });
 });
 
+describe("/site/revision with a page's address", () => {
+  const standing = async (f: Fixture, handle: string, routePath: string, as?: Fixture["owner"]) =>
+    ((await (await post(f, "/site/revision", { handle, routePath }, as)).json()) as { page: string }).page;
+
+  test("only a page anyone may open is published; members-only, draft, absent and no site are one answer", async () => {
+    const f = await site();
+    expect(await standing(f, "atlas", "/")).toBe("published");
+    expect(await standing(f, "atlas", "/index")).toBe("published");
+    for (const path of ["/team", "/nowhere", "/../team", "team"]) expect(await standing(f, "atlas", path)).toBe("missing");
+    expect(await standing(f, "nobody", "/")).toBe("missing");
+    // Who asks changes nothing: the owner's own sign-in is not read.
+    expect(await standing(f, "atlas", "/team", f.owner)).toBe("missing");
+    await writeNote(f, "website/plans.md", "---\ntitle: Plans\ndraft: true\n---\n\nNot yet\n");
+    await pressPublish(f);
+    expect(await standing(f, "atlas", "/plans")).toBe("missing");
+  });
+
+  test("a page restricted a moment ago serves no word of it, whatever this answers", async () => {
+    const f = await site();
+    await writeNote(f, "website/index.md", "---\ntitle: Home\nnav: 1\naudience: members\n---\n\nPublished words\n");
+    const answer = await page(f, { handle: "atlas", routePath: "/" });
+    expect(answer.address.kind).not.toBe("page");
+    expect(JSON.stringify(answer)).not.toContain("Published words");
+  });
+});
+
 test("nothing is kept while a restriction is pending", async () => {
   const f = await site();
   await f.t.run(async (ctx) => {
@@ -113,6 +139,10 @@ test("nothing is kept while a restriction is pending", async () => {
       routeUnsafeGeneration: (state!.routeGeneration ?? 0) + 1,
     });
   });
+  // Its rows still hold the page being restricted, so no page of the site is told from another.
+  for (const routePath of ["/", "/team", "/nowhere"]) {
+    expect(await (await post(f, "/site/revision", { handle: "atlas", routePath })).json()).toMatchObject({ page: "unknown" });
+  }
   const answer = await page(f, { handle: "atlas", routePath: "/" });
   expect(answer.revision).toMatch(/:pending$/);
   expect(answer.cacheable).toBe(false);

@@ -21,7 +21,7 @@ import {
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
 import { SHORT_LINK_SLUG } from "./preview/shortLinks";
-import { parseSitePreview, siteRoutePath } from "./preview/sites";
+import { siteRoutePath } from "./preview/sites";
 
 const CONSOLE_APP_SECTIONS = new Set(["search", "map", "connections", "shared"]);
 const STATIC_ROOT_FILE =
@@ -34,7 +34,8 @@ const STATIC_ROOT_FILE =
  */
 const SPELLING_DICTIONARY_FILE = /^\/spelling\/[a-z]{2}-[A-Z]{2}\.(?:aff|dic|license\.txt)$/;
 const MESSAGE_ANCHOR_SUFFIX = /#(msg-[0-9a-f]{16})$/i;
-const SITE_CHECK_TIMEOUT_MS = 2_000;
+/** One database read, usually about 0.25 s; a visitor sees nothing until it answers. */
+const SITE_CHECK_TIMEOUT_MS = 1_000;
 
 function safeDecodeSegment(raw: string): string | null {
   if (/%(?:2f|5c)/i.test(raw)) return null;
@@ -288,15 +289,15 @@ async function askPublishedCleanSite(
   convexOrigin: string,
 ): Promise<CleanSiteCheck> {
   try {
-    const response = await fetch(`${convexOrigin}/site/preview`, {
+    const response = await fetch(`${convexOrigin}/site/revision`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ handle, routePath }),
       signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
     });
     if (!response.ok) return "unknown";
-    const answer = parseSitePreview(await response.json());
-    return answer.siteName !== null ? "published" : "missing";
+    const page = ((await response.json()) as { page?: unknown } | null)?.page;
+    return page === "published" || page === "missing" ? page : "unknown";
   } catch {
     return "unknown";
   }
@@ -314,6 +315,12 @@ async function askPublishedCleanSite(
  * of 6 requests at 02:00Z. On `unknown` the Worker serves the app, which asks
  * for the site itself and draws "Nothing here" for one that is not published,
  * so an unpublished workspace still never reaches the editor.
+ *
+ * Asked of `/site/revision`, which reads the site's published rows and nothing
+ * else. It was `/site/preview` until 2026-12-31: that reads the note and its
+ * card's picture, took about as long as its 2 s limit, was then asked again,
+ * and so held every visit's first byte for 2 to 4 s. The page's words are
+ * still judged from the live note, by `/site/page`; this answer carries none.
  */
 export async function checkPublishedCleanSite(
   handle: string,

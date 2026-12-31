@@ -16,6 +16,7 @@ import { isPlatformHost } from "./site";
 import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
+import { withPageAhead } from "./pageAhead";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
 import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
@@ -326,12 +327,12 @@ async function respond(
         if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return notFoundResponse();
         }
-        return await respond(
-          { kind: "proxy", upstream: "expo", path: decision.path },
-          request,
-          env,
-          ctx,
-        );
+        const shell = await respond({ kind: "proxy", upstream: "expo", path: decision.path }, request, env, ctx);
+        return withPageAhead(shell, {
+          handle: decision.handle,
+          routePath: decision.routePath,
+          legacySlug: shortLinkSlugIn(decision.routePath),
+        });
       }
 
       case "proxy": {
