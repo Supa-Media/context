@@ -34,6 +34,9 @@ export const STORED_READ_BYTES = 8 * 1024 * 1024;
 /**
  * Whether a file is at `path`, by its row or metadata, never its words. A lookup that fails throws, so a busy object is
  * never mistaken for a missing note: the app drops its copy of one that is missing.
+ *
+ * The row answers alone where there is one. Metadata is asked of storage only for a path that has a row, so asking it
+ * here would let a storage failure tell a held-back note (it fails) from a missing one (it does not).
  */
 async function present(view, path) {
   const there = async (key) => {
@@ -41,6 +44,7 @@ async function present(view, path) {
     if (typeof view.head === "function") return Boolean(await view.head(key));
     return typeof view.exists === "function" && Boolean(await view.exists(key));
   };
+  if (typeof view.noteAt === "function" && (await view.noteAt(path)) !== null) return true;
   if (await there(path)) return true;
   const legacy = legacyStorageKey(path);
   return Boolean(legacy) && (await there(legacy));
@@ -60,13 +64,13 @@ export async function readStoredNote({ view, session, privacy, path, start = fal
     const found = await present(view, path);
     if (!found || !readable(path)) {
       if (!follow) return { outcome: "missing" };
-      const landed = forwardPath(await readForwarding(view), path);
+      const landed = forwardPath(await readForwarding(view, { strict: true }), path);
       if (found || landed === null || landed === path || !readable(landed)) return { outcome: "missing" };
       at = landed;
     }
     const object = await getWithLegacyFallback(view, at);
-    // There a moment ago: the next ask says whether it has gone.
-    if (!object) return { outcome: "unavailable" };
+    // Gone since the row was read; a store that cannot answer throws.
+    if (!object) return { outcome: "missing" };
     if (typeof object.size === "number" && object.size > STORED_READ_BYTES) return { outcome: "too_large" };
     const text = await object.text();
     const encrypted = isEncryptedNote(text);

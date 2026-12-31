@@ -165,6 +165,9 @@ async function world({ notesHome = "object", batchReads = null } = {}) {
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000002.md", "# Daniel\n");
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000003.md", "# Secret\n\nNot for members.\n");
   object.store.rows.markBackfilled(1);
+  // The object answers its forwarding ledger once it holds its notes' facts.
+  object.store.facts = {};
+  object.store.forwarding.put({ version: 1, entries: [] });
   object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, notesHome), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   return { ns, env, token, object };
 }
@@ -306,9 +309,7 @@ async function widerWorld(role = "owner") {
   const noteId = "0199a000-0000-7000-8000-000000000005";
   store.rows.put([{ id: "f-5", path: "areas/prs.csv", kind: "file", at: 5, storageKey: `notes/${noteId}.md`, noteId, etag: "e-5" }]);
   await store.objects.put("notes/0199a000-0000-7000-8000-000000000005.md", "repo,number\nacme/shop,7\n");
-  // The object answers its forwarding ledger once it holds its notes' facts.
-  store.facts = {};
-store.forwarding.put({ version: 1, entries: [{ from: "areas/dan.md", to: "areas/daniel-2.md", kind: "note", at: 1 }, { from: "areas/open.md", to: "areas/secret.md", kind: "note", at: 1 }] });
+  store.forwarding.put({ version: 2, entries: [{ from: "areas/dan.md", to: "areas/daniel-2.md", kind: "note", at: 1 }, { from: "areas/open.md", to: "areas/secret.md", kind: "note", at: 1 }] });
   store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role, groups: [], at: 1 }]);
   await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role, groups: [], at: 1 }]);
   return w;
@@ -352,6 +353,8 @@ test("a person's own grant opens a pinned workspace by its name, for what its ru
   store.rows.put(["index.md", "staff.md"].map((path, n) => ({ id: `p-${n}`, path, kind: "file", at: n + 1, storageKey: `notes/${at(n)}.md`, noteId: at(n), etag: `p-${n}` })));
   store.rows.putRules(held("team", "team"));
   store.rows.putRules(held("@everyone", "private"), "guest");
+  store.facts = {};
+  store.forwarding.put({ version: 1, entries: [] });
   store.members.setHome("object");
   await store.objects.put(`notes/${at(0)}.md`, "# Welcome\n");
   await store.objects.put(`notes/${at(1)}.md`, "# Staff\n");
@@ -437,7 +440,7 @@ test("a lookup that fails is unavailable, never missing, opened or in a batch, a
   const probeFails = () => {
     const store = handlerStore(null);
     const view = store.oneRead(store);
-    store.oneRead = () => ({ ...view, existsMetadata: busy });
+    store.oneRead = () => ({ ...view, noteAt: async () => null, existsMetadata: busy });
     return store;
   };
   for (const make of [rowFails, probeFails]) {
@@ -451,6 +454,31 @@ test("a lookup that fails is unavailable, never missing, opened or in a batch, a
       assert.deepEqual(batch.results.map((r) => r.code), ["STORAGE_UNSAFE", "STORAGE_UNSAFE"], `${make.name} ${batchReads}`);
     }
   }
+});
+
+// Sabotage: the `noteAt` line dropped from `present` → the held-back note is 503 and the missing one 404.
+test("storage failing after the row was found tells no held-back note from a missing one", async () => {
+  // As the id layer answers: storage is asked only for a path that has a row.
+  const HELD = "2-areas/private.md";
+  const make = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    const noteAt = async (path) => (path === HELD ? await view.noteAt(path) : null);
+    store.oneRead = () => ({ ...view, noteAt, existsMetadata: async (path) => { if ((await noteAt(path)) !== null) throw new Error("storage is down"); return false; } });
+    return store;
+  };
+  for (const path of [HELD, "2-areas/nobody.md"]) {
+    const response = await handleNoteRead(request({ path }), make(), TEAM);
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], path);
+  }
+});
+
+test("an old address whose ledger cannot be read is unavailable, never missing", async () => {
+  const store = handlerStore(null);
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, noteAt: async () => null, get: async () => { throw new Error("down"); } });
+  const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }]);
 });
 
 // Sabotage (2026-11-17): without the `miss` check in `handleNoteRead`, this throws reading `markdown.text`.

@@ -42,7 +42,8 @@ Dev2, 2026-12-30: "take an Axe to convex except for auth ... we dont even need t
   member is told so. A grant the gateway refuses twice is `STORAGE_UNSAFE`, which never closes an open note.
 - **A person's open of a Shopify source's sheet** is logged by the gateway under `.context/sheet-opens/`.
 - **A lookup that fails is 503 `unavailable`, never "missing"**: the app drops its copy of a missing note, so a busy
-  object must not read as one. In the app a 5xx, a 429 and a spent grant allowance are all network errors.
+  object must not read as one. In the app that is `STORAGE_UNSAFE` for one note, which keeps it open and asks again, and a
+  network error for a batch, as a 429 and a spent grant allowance are.
 - **A person who is not a member of the pinned workspace** (`@context-lc`) reads it with their own workspace's grant and
   its name in the address (`pinnedReach.ts`): a grant is minted for members alone, and the gateway already reaches the
   pin for every connection. The slug selects; the gateway's rules still judge the reader.
