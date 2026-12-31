@@ -23,12 +23,12 @@
  *   items, so none is shown twice and none is in neither.
  */
 
+import { appAsks } from "../../apps/bindings/asks.js";
 import { serveMailRowAsk } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
 import { handlesKept } from "../mailRows/sameChat.js";
 import { delegateOfPrincipal } from "../principals.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
-import { queuedStep } from "../ownSteps.js";
 import { cardsIn, withLooks } from "./looks.js";
 
 /** Asks one check-in lists for one person; `more` says how many others wait. */
@@ -70,7 +70,7 @@ export function asksOf(store, bot, { account, handle }, judge, now) {
     const answer = serveMailRowAsk(store, { ...who, ask: "asks", ...(next === undefined ? {} : { next }) }, judge, { now, walk });
     if (answer.served !== true || answer.error !== undefined) break;
     const asks = answer.you.filter((each) => each.source !== "review" && each.answer === undefined && each.from !== bot &&
-      !(each.key?.startsWith("lifecycle:") && queuedStep(store.sql, bot, store.rows.byPath(each.note)?.noteId, each.key)));
+      !appAsks.of(each.key)?.queued?.(store.sql, bot, store.rows.byPath(each.note)?.noteId, each.key));
     waiting.push(...withLooks(store, reader, asks, { now }).filter((each) => each.looked === null));
     // The person's own come first, so a page that reaches somebody else's is the last with any.
     if (answer.next === null || answer.directs.length + answer.team.length > 0) break;

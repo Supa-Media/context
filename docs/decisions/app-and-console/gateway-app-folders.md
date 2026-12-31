@@ -96,6 +96,18 @@ as before and never name the app.
 - Position numbers are Organization's (`positionNumbers.js`). Their counter
   stays in `ws_project_ids`, so no number is handed out twice.
 
+**Asks an app keeps on its own notes** are listed in `apps/bindings/asks.js`
+(contract: `apps/objectAsks.js`), by the thread its rows are kept under:
+`assignee`, `finished` and `lifecycle:` are Projects'. Mail, Needs you and a
+bot's queue ask it what such an ask says, whether closing it accepts it, and
+whether only a save of the note moves it on. No rule and no age closes one.
+
+- With no app registered, rows left under those threads are ordinary asks on a
+  page: listed by the page's title, and anybody they wait on can close them.
+- It is apart from `bindings/object.js` because mail reads it. What an app
+  registers there loads nothing that reads mail, or the modules would load in
+  a circle.
+
 **What an app keeps in the note index.** `workspaceStore/noteIndex.js` keeps
 one row a note: the id its front matter holds, plus the columns apps declare.
 It marks changes, applies them in batches, sweeps for what nobody marked and
