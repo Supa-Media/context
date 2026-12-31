@@ -73,7 +73,8 @@ export function isEncryptedNote(text) {
   if (body === null || !body.startsWith("---")) return false;
   const end = body.indexOf("\n---", 3);
   if (end < 0) return false;
-  return new RegExp(`^\\s*${MARKER_KEY}\\s*:\\s*v?\\d+\\s*$`, "m").test(
+  // The blanks before the marker are its own line's: over many empty lines `\s*` there took time with their square.
+  return new RegExp(`^[^\\S\\n\\r\\u2028\\u2029]*${MARKER_KEY}\\s*:\\s*v?\\d+\\s*$`, "m").test(
     body.slice(3, end),
   );
 }

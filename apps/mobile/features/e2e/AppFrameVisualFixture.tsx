@@ -543,7 +543,7 @@ function useFakeMeeting(active: boolean) {
         /*
           The barrel's own typed-notes recorder, not the suite's fake.
 
-          `meetingsCaptureWiring.test.ts` holds a boundary this reached past on
+          `recordingsHost.test.ts` holds a boundary this reached past on
           the first pass: everything outside `capture/` imports the barrel,
           because "a module that reached past it would be one import away from
           holding an hour of somebody's meeting in memory". `notesOnlyRecorder`

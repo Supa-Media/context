@@ -6,9 +6,9 @@
  */
 
 import { isProjectId, PROJECT_ID_KEY } from "../projectPaths.js";
-import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "./projectColumns.js";
+import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "../../../../../packages/projects/rules/projectColumns.js";
 import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
-import { PROJECT_SAVES } from "./projectSteps.js";
+import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
 
 const NOTE_KEY = /^notes\/(.+)\.md$/;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

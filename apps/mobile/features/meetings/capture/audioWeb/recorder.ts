@@ -1,13 +1,13 @@
 import { createWebSender } from "./sender";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
-import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../level";
+import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../../../recordings/level";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "../callAudioMemory";
 import { browserName } from "../browser";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { browserSpeechSupported, warmBrowserSpeech } from "./browserSpeech";
-import { blockedByConsent, browserTranscriber, cloudTranscriptionAllowed, resolveTranscriber } from "../transcriber";
+import { browserSpeechSupported, warmBrowserSpeech } from "../../../recordings/browserSpeech";
+import { blockedByConsent, browserTranscriber, cloudTranscriptionAllowed, resolveTranscriber } from "../../../recordings/transcriber";
 import { talkTimeline } from "../talkTimeline";
 import {
   type AudioGraph,
@@ -17,8 +17,8 @@ import {
   rmsDbfs,
   shareSystemAudio as askForSystemAudio,
 } from "@context/recordings/browser";
-import { audioSpool, claimChunk } from "../spool";
-import { captureOffline } from "../connectivity";
+import { audioSpool, claimChunk } from "../../../recordings/spool";
+import { captureOffline } from "../../../recordings/connectivity";
 import { currentTypingEpoch } from "../../../offline/epoch";
 import { currentAccount, sameAccountCheck } from "../../../offline/account";
 import {

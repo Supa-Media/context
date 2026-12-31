@@ -3,12 +3,12 @@ import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "./lifecycleActivity.js";
 import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
 import { projectOfLifecycle } from "./object/lifecycleAsks.js";
-import { assigneeOf, isFinished } from "./object/ownedProjects.js";
+import { assigneeOf, isFinished } from "../../../../packages/projects/rules/ownedProjects.js";
 import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
 import { DEFAULT_PROJECT_ROOTS, PROJECT_ID_KEY, isProjectId, projectPlace } from "./projectPaths.js";
-import { seatStepProblem } from "./seatSteps.js";
+import { seatStepProblem } from "../../../../packages/projects/rules/seatSteps.js";
 
 const inbox = inboxRules({
   roots: DEFAULT_PROJECT_ROOTS, idKey: PROJECT_ID_KEY, isProjectId, projectPlace, assigneeOf, isFinished, projectOfLifecycle,

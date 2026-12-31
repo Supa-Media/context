@@ -220,7 +220,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     return to?.kind === "personalInbox" && id !== options.resolveWorkspaceId(null) ? null : id;
   }
 
-  const { continueInto, completeInto, checkpointNote } = createNoteSplicer({
+  const { continueInto, completeInto, checkpointNote, settle } = createNoteSplicer({
     readNote: options.readNote,
     writeNote: options.writeNote,
     workspaceFor,
@@ -376,6 +376,9 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
         const landed = await continueInto(workspaceId, continues, session);
         if (landed !== null) return finalAck(session, landed);
       }
+
+      // A live save nobody answered is settled first, so what the note lacks can be told from what was taken out of it.
+      if (checkpoint?.trying && options.readNote !== undefined) checkpoint = await settle(workspaceId, session, checkpoint);
 
       let path: string;
       let text: string;

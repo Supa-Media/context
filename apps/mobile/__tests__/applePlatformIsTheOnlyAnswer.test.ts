@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { appScreens } from "./appScreens";
 
 /**
  * "ONE ANSWER, IN ONE PLACE" WAS NOT TRUE, AND THIS FILE IS WHAT MAKES IT SO.
@@ -243,7 +244,7 @@ describe("only one module decides what an Apple keyboard is", () => {
       `navigator.userAgent` is deliberately NOT on this list. It has readers
       that are not platform detection, and one that is — see below.
     */
-    const offenders = [...sourceFiles(FEATURES), ...sourceFiles(join(__dirname, "../../../packages/projects/screens"))].filter((path) => {
+    const offenders = [...sourceFiles(FEATURES), ...appScreens.flatMap(sourceFiles)].filter((path) => {
       if (path.endsWith(join("design", "applePlatform.web.ts"))) return false;
       // Third-party, committed, and held byte-for-byte by its own CI job.
       if (path.endsWith("bundle.generated.ts")) return false;

@@ -84,8 +84,7 @@ plain field would mismatch every object until it was copied again.
 **Tests.** `apps/convex/__tests__/nodes/folderSort.test.ts`,
 `apps/convex/__tests__/nodes/arrangeInObject.test.ts`,
 `apps/mcp/test/arrangeWrites.test.mjs`,
-`apps/mcp/test/workspaceTreeSort.test.mjs`, the digest parity case in
-`apps/convex/__tests__/workspaceObjects.test.ts`; in the app
+`apps/mcp/test/workspaceTreeSort.test.mjs`; in the app
 `__tests__/numberNames.test.ts`, `__tests__/levelOrder.test.ts`, `__tests__/fileMenu/sortMenu.test.ts`,
 `__tests__/treeDrop.test.ts`, `__tests__/treeDragHook.test.ts` and
 `__tests__/phoneFolderOrder.test.ts`.

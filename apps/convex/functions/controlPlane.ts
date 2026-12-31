@@ -427,7 +427,7 @@ export const openStorageBinding = internalAction({
         ...(credential.sessionToken === undefined ? {} : { sessionToken: credential.sessionToken }),
         forcePathStyle: credential.forcePathStyle,
         capabilities: credential.capabilities,
-        // Where the note texts are read from (`functions/workspaceObjects.ts`); absent while `bucket`.
+        // Where the note texts are read from (`functions/workspaceObjectsMove.ts`); absent while `bucket`.
         ...(credential.notesHome === undefined ? {} : { notesHome: credential.notesHome }),
         ...(credential.notesBackfilledAt === undefined ? {} : { notesBackfilledAt: credential.notesBackfilledAt }),
         ...(credential.notesBehind === true ? { notesBehind: true as const } : {}),
@@ -579,7 +579,7 @@ export const openGatewayJob = internalAction({
         ...(credential.sessionToken === undefined ? {} : { sessionToken: credential.sessionToken }),
         forcePathStyle: credential.forcePathStyle,
         capabilities: credential.capabilities,
-        // Where the note texts are read from (`functions/workspaceObjects.ts`); absent while `bucket`.
+        // Where the note texts are read from (`functions/workspaceObjectsMove.ts`); absent while `bucket`.
         ...(credential.notesHome === undefined ? {} : { notesHome: credential.notesHome }),
         ...(credential.notesBackfilledAt === undefined ? {} : { notesBackfilledAt: credential.notesBackfilledAt }),
         ...(credential.notesBehind === true ? { notesBehind: true as const } : {}),

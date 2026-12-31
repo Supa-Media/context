@@ -1,4 +1,4 @@
-import { releaseRecordingLease } from "./recordingLease";
+import { releaseRecordingLease } from "../recordings";
 import { errorWords } from "../console/files/browser/errorWords";
 import { currentTypingEpoch } from "../offline/epoch";
 import type { KeyValueStore } from "../offline/memory";

@@ -14,6 +14,7 @@ import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
 import { canRecognizeOffline, drainSpooledAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
 import { discardRecording } from "./discard";
+import { forgetMeeting } from "../local";
 import { MeetingGatewayError } from "../gateway";
 import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
 import { isSynced, markSyncRejected, reopenFinalize, retrySync } from "../record";
@@ -106,7 +107,9 @@ export class FinalizeRecoveryMixin {
 
     for (const record of this.snapshot.records) {
       if (record.discarding || this.discards.has(record.session.id)) continue;
-      if (!isLive(record.session.state)) continue;
+      // One already refused was not cut off: its reason is on screen, and stays.
+      const unstarted = record.session.state === "idle" && record.rejection === undefined;
+      if (!unstarted && !isLive(record.session.state)) continue;
       /*
         Not interrupted: another tab of this browser holds its recording lease
         and is recording it now. Ending it here filed its first minutes as the
@@ -114,6 +117,21 @@ export class FinalizeRecoveryMixin {
       */
       if (recordingElsewhere.has(record.session.id)) continue;
       const at_ = new Date(at).toISOString();
+
+      /*
+        Stopped between Record's two writes: made, and never marked as
+        recording. With nothing in it there was no meeting, and it would sit in
+        the list for good. With anything at all it is one, interrupted.
+      */
+      if (unstarted) {
+        const { id, notePath } = record.session;
+        const kept = this.snapshot.audio[id]?.kept ?? 0;
+        if (hasNothingCaptured(record.session) && !record.localQueue && kept === 0 && !record.checkpoint && notePath === null) {
+          void forgetMeeting(this.journalStores.get(id) ?? config.store, config.workspaceId, id).catch(() => {});
+          this.set({ ...this.snapshot, records: this.snapshot.records.filter((each) => each.session.id !== id) });
+          continue;
+        }
+      }
 
       /*
         Mirrors `end()`, **including the half of its question that is not
@@ -428,6 +446,14 @@ export class FinalizeRecoveryMixin {
           return held === this.held && !!record && !record.discarding && !this.discards.has(id);
         },
         now: () => config.now?.() ?? Date.now(),
+        keepCheckpoint: async (meetingId, checkpoint) => {
+          const record = this.find(meetingId);
+          if (held !== this.held || !record || record.discarding) return;
+          // A device that will not keep it still sends: the mark only matters if the app stops here.
+          this.put({ ...record, checkpoint: checkpoint ?? undefined }, { immediate: false });
+          this.cancelPersist(meetingId);
+          await this.persist(this.find(meetingId)!);
+        },
         onEvents: (meetingId, events) => {
           if (held !== this.held) return;
           for (const event of events) this.apply(meetingId, event);
@@ -461,7 +487,7 @@ export class FinalizeRecoveryMixin {
             ...(drained.folderRejected === true ? { folderRejected: true as const } : {}),
             ...(drained.handedOver === true ? { handedOver: true as const } : {}),
             // Where the meeting was saved while recording, and when.
-            ...(drained.checkpoint !== undefined ? { checkpoint: drained.checkpoint } : {}),
+            checkpoint: drained.checkpoint,
           },
           { immediate: true },
         );
@@ -479,7 +505,7 @@ export class FinalizeRecoveryMixin {
    * Two receivers and one call, on purpose: the snapshot is what the screens
    * read to say "offline — this is being kept on the phone", and the capture
    * module is what the recorder reads to decide whether to send a chunk now or
-   * keep it. `useMeetingsSetup` calls this and `setCaptureOffline` together.
+   * keep it. `useMeetingsSetup` calls this just after `useRecordingsHost` calls `setCaptureOffline`.
    */
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
     this.offlineNow = offline;

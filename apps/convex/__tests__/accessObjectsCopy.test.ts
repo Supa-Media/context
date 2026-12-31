@@ -4,13 +4,11 @@
  * decided by the owner, 2026-11-01; plan "Access lives in the objects").
  *
  * The contract is `apps/mcp/src/workspaceStore/access.js`: every row Convex
- * writes must pass its `check*Row`, and both sides compare with its
- * `accessDigest`. Invites and connections carry hashes, never a plaintext
+ * writes must pass its `check*Row`. Invites and connections carry hashes, never a plaintext
  * token.
  *
  * Sabotage, each confirmed to fail a case here: make the last snapshot chunk
- * always `last: true` (the rows after it are never dropped), let a difference
- * count without being asked again, and set a person object's switch without
+ * always `last: true` (the rows after it are never dropped), set a person object's switch without
  * pinning its person first, and pass the copy's clock as a number for the
  * epoch (the objects refuse it: every scope of the first real copy failed).
  */
@@ -21,9 +19,8 @@ import schema from "../schema";
 import { modules } from "../test.setup";
 import { internal } from "../_generated/api";
 import { accessDigest, checkConnectionRow, checkInviteRow, checkMemberRow, checkReachRow } from "../../mcp/src/workspaceStore/access.js";
-import { writeTable, compareTables, type Expected, type TableParity } from "../functions/accessObjects";
+import { writeTable } from "../functions/accessObjects";
 import { accessDoor, type AccessDoor, type AccessTableDoor } from "../functions/lib/accessObjects/door";
-import { explainConnections, isLocalTextDifference } from "../functions/lib/accessObjects/comparison";
 import { hashToken } from "../functions/lib/crypto";
 
 const NOW = 1_000_000;
@@ -228,97 +225,6 @@ describe("pure helpers", () => {
   });
 });
 
-describe("compareTables", () => {
-  const expected = (members: unknown[]): Expected => ({ tables: { members, invites: [] }, skipped: 0 });
-
-  test("a partial source cannot authorize a switch even with equal digests", async () => {
-    const { door } = fakeDoor({ members: [], invites: [] });
-    const read = async () => ({ ...expected([]), skipped: 1 });
-    const results = await compareTables("workspace", read, door, { recheckMs: 0, wait: vi.fn() });
-    expect(results.every((table) => !table.match)).toBe(true);
-  });
-
-  test("an incomplete sharing list blocks the scope without inventing other table differences", async () => {
-    const { door } = fakeDoor();
-    const read = async () => ({ tables: {}, skipped: 1, sharedSkipped: 1 });
-    const result = await compareTables("person", read, door, { recheckMs: 0, wait: vi.fn() });
-    expect(result.filter((row) => !row.match).map((row) => row.table)).toEqual(["sharedToMe"]);
-  });
-
-  test("only a switched object can have an expected local-only difference", () => {
-    expect(isLocalTextDifference("object", true, 0)).toBe(true);
-    expect(isLocalTextDifference("dual", true, 0)).toBe(false);
-    expect(isLocalTextDifference("object", false, 0)).toBe(false);
-    expect(isLocalTextDifference("object", true, 1)).toBe(false);
-  });
-
-  test("revocation differences count only the active side and separate expiry from renewal", async () => {
-    const rows = ["context_console", "context_bot_runner_fake", "other", "other", "another"].map((clientId, i) => ({
-      grantId: String(i), clientId, scopes: ["a"], expiresAt: i === 4 ? 0 : i === 3 ? 101 : 100,
-      status: i === 1 || i === 3 ? "revoked" : "active",
-    }));
-    const list = vi.fn().mockResolvedValue({ rows, next: null });
-    const opposite = rows.map(row => ({ ...row, status: row.status === "active" ? "revoked" : "active" }));
-    const result = await explainConnections({ ...fakeDoor().door.table("connections"), list }, opposite, 5, 100);
-    expect(result).toMatchObject({
-      revokedInCopy: 3, objectExpiredFinal: 1, objectExpiredRenewable: 1, objectUnknown: 1, objectLiveWindow: 0,
-      revokedInObject: 2, copyExpiredFinal: 1, copyLiveWindow: 1, copyExpiredRenewable: 0, copyUnknown: 0,
-    });
-  });
-
-  test("the redacted projection distinguishes missing, extra and changed grants across pages", async () => {
-    const row = { grantId: "original", scopes: ["a"], status: "active" };
-    const list = vi.fn().mockResolvedValueOnce({ rows: [{ ...row, scopes: ["b"] }], next: "original" })
-      .mockResolvedValueOnce({ rows: [{ ...row, grantId: "second", status: "revoked" }], next: null });
-    const table = { ...fakeDoor().door.table("connections"), list };
-    const result = await explainConnections(table, [row, { ...row, grantId: "missing" }], 2);
-    expect(result).toMatchObject({ policy: 1, scopes: 1, target: 0, machineChanged: 0, missingActive: 1, extraRevoked: 1, unclassified: 0 });
-    expect(Object.values(result).every((count) => typeof count === "number")).toBe(true);
-    list.mockResolvedValue({ rows: [], next: null });
-    expect((await explainConnections(table, [row], 1)).unclassified).toBe(1);
-  });
-
-  test("equal rows: every table matches and the wait is never called", async () => {
-    const rows = [memberRow("u1"), memberRow("u2")];
-    const { door } = fakeDoor({ members: rows, invites: [] });
-    const wait = vi.fn(async () => {});
-    const read = vi.fn(async () => expected(rows));
-    const results = await compareTables("workspace", read, door, { recheckMs: 5000, wait });
-    expect(results.every((result: TableParity) => result.match)).toBe(true);
-    expect(results.find((result) => result.table === "members")).toEqual({ table: "members", convex: 2, object: 2, match: true });
-    expect(wait).not.toHaveBeenCalled();
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
-  test("differing rows: the wait is called once with recheckMs and both sides are read again", async () => {
-    const { door } = fakeDoor({ members: [memberRow("u1")], invites: [] });
-    const wait = vi.fn(async () => {});
-    const read = vi.fn(async () => expected([memberRow("u1"), memberRow("u2")]));
-    const results = await compareTables("workspace", read, door, { recheckMs: 5000, wait });
-    expect(wait).toHaveBeenCalledTimes(1);
-    expect(wait).toHaveBeenCalledWith(5000);
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(results.find((result) => result.table === "members")).toEqual({ table: "members", convex: 2, object: 1, match: false });
-    expect(results.find((result) => result.table === "invites")?.match).toBe(true);
-  });
-
-  test("a difference that heals on the second read counts as a match", async () => {
-    const stored: Partial<Record<string, unknown[]>> = { members: [], invites: [] };
-    const { door } = fakeDoor(stored);
-    const rows = [memberRow("u1")];
-    // The mirrored change lands while the check waits.
-    const wait = vi.fn(async () => {
-      stored.members = [...rows];
-    });
-    const read = vi.fn(async () => expected(rows));
-    const results = await compareTables("workspace", read, door, { recheckMs: 5000, wait });
-    expect(wait).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(results.find((result) => result.table === "members")?.match).toBe(true);
-    expect(results.every((result) => result.match)).toBe(true);
-  });
-});
-
 describe("accessDoor", () => {
   const table = () => ({ snapshot: async () => undefined, digest: async () => ({ count: 0, sha: "" }) });
 
@@ -362,41 +268,4 @@ describe("accessDoor", () => {
     await door.setHome("convex", null);
     expect(log).toEqual(["setHome:convex"]);
   });
-});
-
-describe("objectRefusal: the object decides only after a clean, fresh, complete check", () => {
-  const all = (match: boolean) => ["reach", "sharedToMe", "connections"].map((table) => ({ table, convex: 1, object: 1, match }));
-  const NOW_MS = 10_000_000;
-  test("each missing step refuses, in order", async () => {
-    const { objectRefusal } = await import("../functions/accessObjects");
-    expect(objectRefusal({ home: "convex", backfilledAt: 1, parity: { at: NOW_MS, tables: all(true) } }, "person", NOW_MS)).toBe("NOT_ARMED");
-    expect(objectRefusal({ home: "dual", parity: { at: NOW_MS, tables: all(true) } }, "person", NOW_MS)).toBe("NOT_BACKFILLED");
-    expect(objectRefusal({ home: "dual", backfilledAt: 1 }, "person", NOW_MS)).toBe("PARITY_STALE");
-    expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS - 61 * 60 * 1000, tables: all(true) } }, "person", NOW_MS)).toBe("PARITY_STALE");
-    expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS, tables: all(false) } }, "person", NOW_MS)).toBe("PARITY_DIFFERS");
-    // A check that left a table out is not a clean check of the scope.
-    expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS, tables: all(true).slice(1) } }, "person", NOW_MS)).toBe("PARITY_DIFFERS");
-    expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS, tables: all(true) } }, "person", NOW_MS)).toBeNull();
-    expect(objectRefusal({ home: "dual", backfilledAt: 1, parity: { at: NOW_MS, tables: all(true) } }, "workspace", NOW_MS)).toBe("PARITY_DIFFERS");
-  });
-});
-
-test("renewal counts require agreeing homes, a stable listing and matching targets", async () => {
-  const row = { grantId: "example", workspaceId: "workspace", clientId: "ordinary", scopes: ["read"], expiresAt: 9, status: "active" };
-  const table = {
-    ...fakeDoor().door.table("connections"),
-    list: async () => ({ rows: [{ ...row, status: "revoked" }], next: null }),
-    digest: vi.fn().mockResolvedValue({ count: 1, sha: "stable" }),
-  };
-  const authority = { decider: async () => "object" as const, check: async () => ({ home: "object" as const, helpers: 1 }) };
-  const result = await explainConnections(table, [row], 1, 10, authority);
-  expect(result).toMatchObject({ confirmedObjectRevocation: 1, activeHelpers: 1, authorityUnknown: 0 });
-  expect(JSON.stringify(result)).not.toContain(row.grantId);
-  const dual = { decider: async () => "convex" as const, check: async () => ({ home: "dual" as const, helpers: 0 }) };
-  expect(await explainConnections(table, [row], 1, 10, dual)).toMatchObject({ convexAuthorityCouldRefresh: 1, authorityUnknown: 0 });
-  expect((await explainConnections(table, [row], 1, 10, { ...dual, check: authority.check })).authorityUnknown).toBe(1);
-  expect((await explainConnections(table, [{ ...row, workspaceId: "moved" }], 1, 10, authority)).authorityUnknown).toBe(1);
-  table.digest.mockResolvedValueOnce({ count: 1, sha: "changing" });
-  expect((await explainConnections(table, [row], 1, 10, authority)).authorityUnknown).toBe(1);
-  expect((await explainConnections(table, [row], 1, 10, { ...authority, decider: async () => null })).authorityUnknown).toBe(1);
 });

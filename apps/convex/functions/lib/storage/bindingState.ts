@@ -81,7 +81,12 @@ export function scrubProviderError(
 export const recordVerificationArgs = {
   workspaceId: v.id("workspaces"),
   ok: v.boolean(),
-  capabilities: v.optional(capabilitiesValidator),
+  /**
+   * What the probe found. Required so a verification cannot silently inherit
+   * an older row's partial object; production probes always supply all four
+   * booleans.
+   */
+  capabilities: capabilitiesValidator,
   error: v.optional(v.string()),
   /**
    * The machine-readable companion to `error`. See the schema's `errorCode`
@@ -128,7 +133,7 @@ export const recordVerificationReturns = v.null();
  * Internal, because only something that has genuinely talked to the provider
  * may set `connected` — a client-callable "mark me verified" would let a
  * broken binding claim to be healthy. The gateway calls this after its connect
- * probe, and passes the probed capabilities rather than assumptions.
+ * probe, and must pass the probed capabilities rather than assumptions.
  */
 export async function recordVerificationHandler(
   ctx: MutationCtx,
@@ -148,7 +153,7 @@ export async function recordVerificationHandler(
   const now = Date.now();
   await ctx.db.patch(binding._id, {
     status: args.ok ? "connected" : "error",
-    capabilities: args.capabilities ?? binding.capabilities,
+    capabilities: args.capabilities,
     lastVerifiedAt: args.ok ? now : binding.lastVerifiedAt,
     // Clearing the error on success matters: a stale `lastError` next to a
     // green status is how support tickets get misdiagnosed.

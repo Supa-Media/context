@@ -66,3 +66,20 @@ export type {
   WatchState,
   WindowSignal,
 } from "@context/meetings/protocol";
+
+/** What the screens read and press (`packages/meetings/src/contract.d.ts`). */
+export type {
+  DeviceView,
+  Done,
+  LiveNotices,
+  MeetingPhase,
+  MeetingsActions,
+  MeetingsApp,
+  MeetingsState,
+  MeetingView,
+  OpenNote,
+  Refusal,
+  StartMeeting,
+  Started,
+  TranscriptLine,
+} from "@context/meetings/contract";

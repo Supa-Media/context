@@ -132,7 +132,7 @@ export const getBindingForGatewayHandler = async (
     throw error;
   }
 
-  // Where the workspace's note texts are read from while they move into its object (`functions/workspaceObjects.ts`):
+  // Where the workspace's note texts are read from while they move into its object (`functions/workspaceObjectsMove.ts`):
   // absent while `bucket`, so every store built from this credential, the gateway's and the console's, routes by it.
   const notes: { home: "bucket" | "dual" | "object"; backfilledAt?: number } | null = await ctx.runQuery(
     internal.functions.workspaceObjectsRows.recordFor,

@@ -19,8 +19,12 @@ export function bindRecorder(controller: MeetingsControllerShape, meetingId: str
       allowed to claim about the transcript.
 
       A recoverable interruption (a phone call, Siri) also lands here so the
-      chip can say so while it lasts; the next successful `start` clears it.
+      chip can say so while it lasts; `capture-back` or the next `start` clears it.
     */
+    if (error.kind === "capture-back") {
+      if (controller.snapshot.captureError === error.message) controller.set({ ...controller.snapshot, captureError: null });
+      return;
+    }
     if (error.kind === "background-unavailable") {
       controller.activityControlTokens.delete(meetingId);
       controller.activity.end(meetingId);

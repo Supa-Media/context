@@ -408,7 +408,7 @@ Dec 9 2026, Sayo (the first half reversed on Dec 30): the floating + goes; New m
 
 ### The phone has a meter, and it always did
 
-**The claim that was never checked.** `capture/level.ts` argued that a level
+**The claim that was never checked.** `recordings/level.ts` argued that a level
 does not belong on `MeetingRecorder`, and gave three reasons. The second was
 that *"only one of the five recorders can produce one — the desktop shell holds
 an `AnalyserNode` on the stream it is recording; the phone's `expo-audio` and
@@ -432,7 +432,7 @@ that nobody had asked the device.
 
 **So the recorder reads its own meter and publishes it, and the conclusion
 about the interface survives.** The channel is a module-level publisher in
-`capture/level.ts`, not an event on `MeetingRecorder` and not a field on the
+`recordings/level.ts`, not an event on `MeetingRecorder` and not a field on the
 snapshot: the first reason in that header is intact and is the load-bearing
 one — a level moves ten times a second, everything that reaches the controller
 rebuilds the app's whole meetings snapshot, and six hundred rebuilds a minute

@@ -20,7 +20,7 @@
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import { propsOf } from "../../workspaceStore/commentReach.js";
 import { positionByIdOrAlias } from "../../workspaceStore/orgChart.js";
-import { namesIn } from "../../workspaceStore/lineNames.js";
+import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { botNamed } from "./projectHandoff.js";
 

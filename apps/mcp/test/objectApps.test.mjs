@@ -8,6 +8,8 @@ import { test } from "node:test";
 
 import { objectBindings } from "../src/apps/bindings/object.js";
 import { objectApps } from "../src/apps/objectApps.js";
+import { compileSheets } from "../src/apps/sheetCatalog.js";
+import { defineApp } from "../../../packages/sdk/app.js";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
 import { dueTimes } from "../src/workspaceStore/dueTimes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -90,6 +92,35 @@ test("a move asks again only the jobs that say so, and every app hears a switch"
   await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
   await call("ws.facts", { ask: "appsOff", off: [], on: ["projects"], scope: "private" });
   assert.deepEqual(heard, ["switched"], "told once, when it changed");
+});
+
+test("an app's own CSV file reaches it as rows, through the object's own calls, and no other app hears of it", async () => {
+  const declares = (id, file) => defineApp({ id, name: "Fake", version: "0.1.0", schemaVersion: 1, permissions: ["notes.read"], indexes: [], actions: [], views: [], sheets: [{ id: "beds", version: 1, file, key: "id", columns: [{ name: "id", type: "text", required: true }, { name: "state", type: "text", values: ["sown", "grown"], lookup: true }] }] });
+  const heard = [];
+  let host = null;
+  const garden = { id: "garden", start: (given) => ((host = given), { rowsChanged: (change) => heard.push(["garden", change.rebuilt, change.added.length, change.changed.length, host.sheetRows("beds", { where: { state: "grown" } }, () => true).rows.length]) }) };
+  const park = { id: "park", start: () => ({ rowsChanged: () => heard.push(["park"]) }) };
+  const { store, call } = await objectOf("ws_fake", { apps: [park, garden], sheetCatalog: compileSheets([declares("garden", "beds.csv"), declares("park", "trees.csv")]) });
+  const save = async (etag, text) => {
+    store.rows.put([{ id: "row-beds", noteId: "n-beds", path: "areas/beds.csv", kind: "file", etag, at: Number(etag.slice(1)) }]);
+    store.onTreeChange({ paths: ["areas/beds.csv"] });
+    await call("ws.form.saved", { path: "areas/beds.csv", etag, text });
+  };
+  await save("e10", "id,state\na,sown\n");
+  await save("e11", "id,state\na,grown\nb,eaten\n");
+  assert.deepEqual(heard, [["garden", true, 1, 0, 0], ["garden", false, 0, 1, 1]], "its rows are already the new ones when it is told");
+  assert.deepEqual(host.sheetFlags("beds", () => true).map((file) => file.bad[0].why), ['row 2, state: "eaten" isn\'t one of sown, grown']);
+  assert.throws(() => host.sheetRows("trees", {}, () => true), /No such sheet/);
+  // Saved locked: the object is told so alone, and keeps nothing of its text.
+  store.rows.put([{ id: "row-beds", noteId: "n-beds", path: "areas/beds.csv", kind: "file", etag: "e12", at: 12 }]);
+  await call("ws.sheet.locked", { path: "areas/beds.csv", etag: "e12" });
+  assert.deepEqual([host.sheetRows("beds", {}, () => true).rows, host.sheetFlags("beds", () => true).map((file) => file.state)], [[], ["locked"]]);
+  assert.equal(store.sql.exec("SELECT COUNT(*) AS n FROM ws_sheet_rows").toArray()[0].n, 0);
+  await save("e13", "id,state\na,grown\n");
+  await call("ws.facts", { ask: "appsOff", off: ["garden"], scope: "private" });
+  assert.deepEqual([host.sheetRows("beds", {}, () => true).rows, store.sheets.stale()], [[], []]);
+  await call("ws.facts", { ask: "appsOff", off: [], on: ["garden"], scope: "private" });
+  assert.equal(host.sheetRows("beds", {}, () => true).rows.length, 1);
 });
 
 /** Areas' real routines, registered the way Projects is, so the contract is not shaped to one app. */

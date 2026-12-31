@@ -247,6 +247,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
+      /** The same sheet saved locked: its rows are forgotten, and none of its text is sent. */
+      locked: async ({ path, etag = null }) => await ask("ws.sheet.locked", { path, etag }),
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
       own: async ({ path, etag }) => await ask("ws.form.own", { path, etag }),
     },

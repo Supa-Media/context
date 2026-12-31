@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { AWAY_MS } from "../src/projects/object/projectLimits.js";
+import { AWAY_MS } from "../src/projects/rules.js";
 
 const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] };
 const about = (assignee, status = "to do") => `---\nstatus: ${status}\nassignee: ${assignee}\n---\n\n# Fake project\n`;

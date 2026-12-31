@@ -4,8 +4,8 @@ import { useConvex } from "convex/react";
 import { DICTATION_CONSENT_COPY, DICTATION_SETTINGS_COPY } from "@context/shared";
 
 import { Switch } from "../../../design/components/Switch";
-import { TranscriptionConsent } from "../../../meetings/components/TranscriptionConsent";
-import { CONSENT_NOT_SAVED, useTranscriptionConsentAnswer } from "../../../meetings/useTranscriptionConsent";
+import { TranscriptionConsent } from "../../../recordings/TranscriptionConsent";
+import { CONSENT_NOT_SAVED, useTranscriptionConsentAnswer } from "../../../recordings/useTranscriptionConsent";
 import { allowDictation, refuseDictation } from "../../../voice/dictationAnswer";
 import { stopSpeaking } from "../../../voice/phone/turnedOff";
 import { RowProblem, SettingsRow } from "../rows/SettingsRow";

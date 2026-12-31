@@ -51,7 +51,8 @@ counted in the review and covered by the digest, by the version the bucket itsel
 
 **One born on a Mac gets its storage first.** A workspace made on a Mac never had any here. The first step of its move
 asks for the storage every new shared workspace gets, from the same jobs: the free managed bucket, then the workspace
-object (`functions/lib/workspaces/cloudRoom.ts`). That takes about 5 minutes, most of it waiting, and the move says so.
+object, which is its home from that first storage and opens empty (`functions/lib/workspaces/cloudRoom.ts`). It can take a
+few minutes, and the move says so.
 Nothing is ever bought: a workspace over the free plan's 1,000 notes (while pricing is on), or on a deployment that
 offers no free storage, is told so in the review and stays on the Mac. Looking at the review makes nothing.
 

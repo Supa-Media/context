@@ -19,7 +19,6 @@ const NOT_NOTES: Record<string, string> = {
   "moveCatchUp.ts": "copies one bucket's raw objects to another during a storage move",
   "provisioning.ts": "probes a connected bucket before it holds notes",
   "vault.ts": "the autofill vault, under .context/vault, which stays in the bucket",
-  "workspaceObjects.ts": "the copy and compare, which must see the bucket alone beside the object",
 };
 
 function sources(dir: string): string[] {

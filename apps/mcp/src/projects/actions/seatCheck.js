@@ -15,11 +15,7 @@ import { readSheet } from "../../tools/notes/sheetRows.js";
 import { toolWriteNote } from "../../tools/notes/write.js";
 import { toolError, toolText } from "../../tools/results.js";
 import { addMissingActivity } from "../lifecycleActivity.js";
-import { lifecycleGraph } from "../graphSteps.js";
-import { cellOf, FAILS_BEFORE_LEAD, graphReview, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../seatSteps.js";
 import { checkIdentity } from "./seatExecution.js";
-
-const steps = Object.freeze({ cellOf, FAILS_BEFORE_LEAD, graphReview, isSeatStep, lifecycleGraph, readRun, RUN_COLUMN, writeRun });
 
 /** `context` is an app call's (`apps/run.js`). `now` is a test's clock. */
 export function seatCheckHost({ store, scope, rules, overrides, args, options = {}, recordAnswer, now = () => new Date().toISOString() }) {
@@ -27,7 +23,6 @@ export function seatCheckHost({ store, scope, rules, overrides, args, options = 
   const saving = { ...options.noteWrite, seatCheck: true };
 
   const over = (access) => ({
-    steps,
     here: inWorkspace(access[0]),
     now,
     say: toolText,

@@ -38,6 +38,7 @@
 
 import { INDEX_ROWS } from "../../../../packages/sdk/workspaceIndex.js";
 import { noteMatches } from "./noteMatches.js";
+import { GONE, UNTOLD, VALUES_AT, noteValues } from "./noteValues.js";
 import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -145,12 +146,14 @@ function declared(apps) {
  *   `unread` (`moveLinks.js`) keeps the notes looked at while no live row named them, whose facts are not read here.
  *   `objects` is the object's key store (`texStore/objects.js`); `read` is `facts.js`'s own: it reads a live note's text again and keeps its facts, which the index then copies.
  */
-export function noteIndex({ sql, objects, read, filters = [], unread = null, apps = [], work, now = Date.now }) {
+export function noteIndex({ sql, objects, read, filters = [], values = [], unread = null, apps = [], work, now = Date.now }) {
   const postings = noteMatches(sql, filters);
+  // The notes holding each value of a column an app offers as a filter.
+  const held = noteValues(sql, values);
   // The warm ID-only path keeps its existing allowance. Additional
   // selectors divide that allowance across the possible posting updates.
-  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length));
-  const columnTypes = declared(apps);
+  const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length + values.length));
+  const columnTypes = [...declared(apps), ...(values.length ? [[VALUES_AT, "TEXT"]] : [])];
   const names = columnTypes.map(([name]) => name);
   const idReader = apps.find((app) => app.idOf)?.idOf ?? null;
   const readId = idReader ?? (() => null);
@@ -158,9 +161,12 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
   const KEEP = `INSERT INTO ws_project_index (${[...OWN_COLUMNS, ...names].join(", ")}) VALUES (${[...OWN_COLUMNS, ...names].map(() => "?").join(", ")})
     ON CONFLICT(key) DO UPDATE SET ${["id", "etag", ...names].map((name) => `${name} = excluded.${name}`).join(", ")}`;
   let ready = false;
+  // The first use may be a save that is taken back, and the tables with it. A question looks again, once.
+  let confirmed = !values.length;
   function schema() {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
+    held.schema();
     if (postings) postings.schema();
     else if (hasTable(sql, "ws_note_build")) {
       // The last property selector was removed. Reinstalling it must
@@ -250,6 +256,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       postings?.update(key, null);
+      held.update(key, GONE);
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
       unread?.drop(key);
       return false;
@@ -257,7 +264,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     const note = liveNote(key);
     let id = null;
     let json = null;
-    const columns = {};
+    // Facts that didn't fit or couldn't be read, and not those of a note that holds none.
+    let untold = true;
+    const columns = { [VALUES_AT]: held.stamp(object.etag) };
     let readText = false;
     if (note !== null) {
       // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
@@ -268,7 +277,7 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
         readText = true;
         facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
       }
-      if (current(facts) && Number(facts.whole) === 1) json = facts.props;
+      if (current(facts) && Number(facts.whole) === 1) [json, untold] = [facts.props, false];
       id = idOf(json);
       if (current(facts)) {
         // An app's columns may open the text once more: not counted, since only its own notes' are.
@@ -279,10 +288,12 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
       const props = propsOf(textOf(key));
       json = props === null ? null : JSON.stringify(props);
-      if (json !== null && json.length > PROPS_BYTES) json = null;
+      untold = json !== null && json.length > PROPS_BYTES;
+      if (untold) json = null;
       id = idOf(json);
     }
     postings?.update(key, json);
+    held.update(key, untold ? UNTOLD : json);
     sql.exec(KEEP, key, id, object.etag, ...names.map((name) => columns[name] ?? null));
     if (note === null) unread?.add(key);
     else unread?.drop(key);
@@ -414,7 +425,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
 
   /** Whether the index holds every note as it is now, once this call's share of the sweep (`keys`) and the marks are applied. */
   function settled(keys) {
+    if (!confirmed) ready = false;
     schema();
+    confirmed = true;
     dropOutside();
     // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
     const share = state("ready") === "1" ? keys : BACKFILL_KEYS;
@@ -452,6 +465,9 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     postings.build(apply);
     return liveRows(all(sql.exec(MATCHED, selector)), true);
   }
+
+  /** Where the notes that may hold this value are, those of `folder` among them, `[{path, noteId}]`, or null when the index can't say for certain. */
+  const valued = (folder, field, value) => (values.length > 0 && settled(0) ? held.find(folder, field, value, apply) : null);
 
   function liveRows(rows, withKeys) {
     const found = [];
@@ -491,7 +507,8 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     sql.exec("DELETE FROM ws_project_dirty");
     sql.exec("DELETE FROM ws_project_index_state");
     if (postings) sql.exec("UPDATE ws_note_build SET cursor = NULL WHERE id = 1");
+    held.forget();
   }
 
-  return { noted, notedAt, holders, heldIds, selected, settled, liveNote, apply, health, count, counted, forget, returned };
+  return { noted, notedAt, holders, heldIds, selected, valued, settled, liveNote, apply, health, count, counted, forget, returned };
 }

@@ -3,11 +3,11 @@
  */
 
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { setAudioSpool } from "../../features/meetings/capture/spool";
+import { setAudioSpool } from "../../features/recordings/spool";
 import { jest } from "@jest/globals";
 import type { MeetingRecorder, RecorderError } from "../../features/meetings/capture";
 import { audioRecorder } from "../../features/meetings/capture/audio.web";
-import { fakeTranscriber, setTranscriber, setTranscriptionConsent, type FakeTranscriber } from "../../features/meetings/capture/transcriber";
+import { fakeTranscriber, setTranscriber, setTranscriptionConsent, type FakeTranscriber } from "../../features/recordings/transcriber";
 import { setCallAudioStorage } from "../../features/meetings/capture/callAudioMemory";
 
 /**

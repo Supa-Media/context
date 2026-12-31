@@ -12,10 +12,10 @@ import { meetingKey, parseMeetingKey } from "../keys";
 import { NOT_DURABLE_REASON, finishedElsewhere, verifyReleased, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
-import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../recordingLease";
+import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../../recordings";
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
-import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, UNCONFIGURED } from "./types";
+import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, RECORDING_ELSEWHERE, UNCONFIGURED } from "./types";
 
 export class LifecycleMixin {
   /* ------------------------------- lifecycle ------------------------------ */
@@ -130,7 +130,7 @@ export class LifecycleMixin {
     if (held !== this.held) return;
     // An unavailable audio index is not evidence that a recording was empty.
     // Hold only records that might still need their audio, leaving New available.
-    const pending = unavailable ? records.filter((r) => isLive(r.session.state) || r.session.state === "finalizing") : [];
+    const pending = unavailable ? records.filter((r) => isLive(r.session.state) || r.session.state === "finalizing" || r.session.state === "idle") : [];
     const ready = pending.length ? records.filter((r) => !pending.includes(r)) : records;
     if (pending.length) {
       const epoch = this.epoch;
@@ -252,7 +252,7 @@ export class LifecycleMixin {
       const finished = await finishedElsewhere(config.workspaceId, ids.filter(id => locked.has(id)),
         id => this.journalStores.get(id) ?? config.store);
       if (config !== this.config || this.snapshot.live || !finished)
-        throw Error("A meeting is recording in another tab.");
+        throw Error(RECORDING_ELSEWHERE);
     }
     const noStorage = !input.typedOnly && !config.visitor && config.recorder.requiresDurableStore && !config.store.durable;
     if (noStorage) input = { ...input, typedOnly: true };

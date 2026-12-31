@@ -63,7 +63,65 @@ its old files go, within it.
 package, a Projects screen imports the console, a new page or a rule imports an
 old page, or a file is added to `screens/old`. A check that reads the console's
 source for a rule (type sizes, colours, typed marks, ghost buttons, window
-listeners) reads `packages/projects/screens` too, and `sdk-guard.mjs` refuses a
+listeners) reads every app's `screens` too (`scripts/app-screens.cjs`), and `sdk-guard.mjs` refuses a
 raw request anywhere in an app's package but its tests: moving code into the app
 must not move it out of a rule. Reversing it
 puts the forty names back, and no page can be replaced on its own.
+
+## An app shows another's things only if they exist
+
+Dev2, 2026-12-31: "allow apps to talk to each other maybe through folders and
+maybe also through tables, but optionally, so they should never depend on each
+other ... if it exists, show it here, if it exists show this button". The parts
+are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
+
+- **An app asks, and never puts something on another app's page.** So each app
+  stays in charge of its own pages.
+- **Missing looks the same every time**, whatever the reason, because a page
+  that told them apart would tell a reader that something hidden is there.
+  A refusal isn't logged on their device either.
+- **The app that owns an action owns its button.** The page passes only the note
+  it is on. Passing fields would break every page when the form changed.
+- **A rename can't slip through.** "If it's missing, draw nothing" would hide
+  one, so names come from one committed list, `packages/sdk/offered.json`: a
+  stale name doesn't compile, and the check refuses a list that lost a name.
+  Dev2 asked what happens when `projects.create` becomes `projects.make`; the
+  old name stays in `was` and works.
+- **The list is JSON** because TypeScript keeps a JSON file's keys as exact
+  names, and because no SDK code may name an app. That is why a column's type is
+  a key there (`"title": { "text": true }`).
+- **The list only grows.** Nothing takes an offer back yet. Doing so means
+  changing the check on purpose, once no app and no phone uses the name.
+- **One folder layer.** A folder that files its notes in folders of their own,
+  as Meetings does by month, can't be offered this way.
+- **A page's questions are not joined on the server.** Measured 2026-12-31 over
+  172 made-up projects, in rows read, sent apart and in one request: four
+  questions on one folder 3,360 and 4,290, eight 8,784 and 8,546, four folders
+  1,263 and 1,680. Only the number of statements halves. Don't reopen it
+  without new numbers.
+- **A list costs the rows it finds, not its folder.** The same day, one
+  question with a filter and a limit of five read 1,608 rows, its unchanged
+  repeat 55, and the repeat after a save anywhere in the workspace 1,606. So an
+  app names the columns a list may be found by (`filter`), `IfRows` doesn't
+  compile without the exact value of one, and the workspace keeps which notes
+  hold each value of those columns and no other
+  (`apps/mcp/src/workspaceStore/noteValues.js`). The same question then reads
+  74, and 90 after a save. A save writes nothing more: it marks the note as it
+  did, and the next question reads it.
+- **That index only finds notes. It never decides who sees one.** Each is
+  judged where it is now before it counts toward a limit or a cursor, and the
+  gateway judges the page again. Whenever it can't answer for certain (still
+  being filled, more than 500 notes with the value, the two sides disagree, or
+  a note in the folder has its text elsewhere), the folder is read as
+  before. A note whose properties are too large to keep is looked at every
+  time. The one difference: where a note's text is missing from the workspace
+  altogether, a folder read refuses, and this answers with the others.
+
+Reversing it makes one app import another, and neither can be taken out.
+`sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
+`scripts/sdkOffers.test.mjs` holds the list. The console's side is
+`apps/mobile/features/sdk/together.ts`: it finds a folder by its job in the
+listings it holds, so one nobody has listed yet counts as missing, and it asks
+nothing again while offline, so what is on the page stays there.
+`sdkTogetherHost.test.ts` holds it, and `apps/mcp/test/noteValues.test.mjs`
+holds the index to the answers a read of the whole folder gives.

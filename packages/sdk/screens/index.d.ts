@@ -38,7 +38,7 @@ export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
 export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title", number>>;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
-export const layout: Readonly<Record<"minTouchTarget", number>>;
+export const layout: Readonly<Record<"minTouchTarget" | "phoneRowSub", number>>;
 
 export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
@@ -50,7 +50,7 @@ export function useHoverTitle(ref: RefObject<View | null>, title: string | null)
 
 export type TextVariant =
   | "body" | "meta" | "rowSub" | "mono" | "tree" | "treeTouch" | "treeMeta" | "rowTitle" | "railHead" | "eyebrow"
-  | "paneTitle" | "paneSub" | "pageTitle" | "statValue" | "pill" | "error";
+  | "paneTitle" | "paneSub" | "foot" | "pageTitle" | "statValue" | "pill" | "error";
 export function Text(props: TextProps & { variant?: TextVariant }): ReactElement;
 export function PageTitle(props: {
   children: ReactNode;
@@ -79,7 +79,7 @@ export function StatusWords(props: {
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =
   | "arrowUp" | "bell" | "check" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
-  | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "person" | "plus" | "search" | "touch";
+  | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch";
 export function Icon(props: { name: IconName; size?: number; color?: string; bold?: boolean; style?: ViewStyle }): ReactElement;
 export function ProgressRing(props: { fraction: number; seed: string; label: string; detail: string; testID?: string }): ReactElement;
 export function FocusRing(props: { visible: boolean; radius: number; inside?: boolean }): ReactElement | null;
@@ -339,6 +339,8 @@ export function ListRow(props: {
   testID?: string;
 }): ReactElement;
 export function ListGroup(props: { title?: string; aside?: ReactNode; children: ReactNode; testID?: string }): ReactElement;
+/** A group's name over a list or a table that `ListGroup` does not draw. */
+export function GroupHeading(props: { children: ReactNode; aside?: ReactNode; testID?: string }): ReactElement;
 export function RowFact(props: { children: ReactNode; wrap?: boolean; testID?: string }): ReactElement;
 
 export interface Column {

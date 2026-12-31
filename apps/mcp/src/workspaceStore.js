@@ -115,6 +115,8 @@ import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceSto
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
 import { objectApps } from "./apps/objectApps.js";
+import { sheetCatalog } from "./apps/sheetCatalog.js";
+import { sheetsHere } from "./workspaceStore/sheetIndex.js";
 import { objectBindings } from "./apps/bindings/object.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
@@ -160,6 +162,7 @@ export class WorkspaceStore {
     this.texSide = null;
     // Which apps run in this object; a test hands others.
     this.objectApps = objectBindings;
+    this.sheetCatalog = sheetCatalog;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
   }
@@ -630,6 +633,8 @@ export class WorkspaceStore {
       // Never block workspace startup. The marker rolls back with the change.
       console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
     }
+    // The rows of the CSV files apps declared, before the apps that ask for them (`workspaceStore/sheetIndex.js`).
+    store.sheets = sheetsHere(store, { catalog: this.sheetCatalog, together: allOrNone(this.state.storage) });
     apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()), sees, tell: (message) => void tellBot(message) });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
@@ -669,6 +674,7 @@ export class WorkspaceStore {
       commentTags.treeChanged(change);
       board.treeChanged(change);
       docAsks.treeChanged(change);
+      store.sheets.treeChanged(change);
       apps.treeChanged(change);
     };
     this.tree = tree;

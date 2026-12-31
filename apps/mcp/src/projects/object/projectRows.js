@@ -21,8 +21,8 @@
 
 import { projectIdNumber } from "../projectPaths.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
-import { isFinished } from "./ownedProjects.js";
-import { PROJECT_COLUMNS, filledAt } from "./projectColumns.js";
+import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { PROJECT_COLUMNS, filledAt } from "../../../../../packages/projects/rules/projectColumns.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { IS_ABOUT } from "../../workspaceStore/rows.js";
 

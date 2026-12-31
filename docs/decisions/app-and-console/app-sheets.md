@@ -14,7 +14,7 @@ comments or privacy is a note. An app has no table of its own for either.
 - **Only in the app's own folders.** Anybody may have a `beds.csv` that has nothing to do with the app. The app says which
   paths are its own (`apps/mcp/src/apps/bindings/sheets.js`), and a file of that name anywhere else saves as any CSV does.
 - **One reader.** `packages/sdk/sheets.js` says which rows a file holds and what is wrong with the rest. The gateway
-  checks a save with it and the row index that follows will read rows with it, so a row refused in one is never read in the other.
+  checks a save with it and the workspace object indexes rows with it, so a row refused in one is never read in the other.
 - **A save is refused only for what it made wrong.** A mistake that was there before, or a column the file never had, stops
   nobody from fixing something else. An app's column can't be renamed, removed or written twice, unless it is
   `removable`: one of several shapes the app reads, which a file may move between. A person's own column is kept, and
@@ -22,12 +22,38 @@ comments or privacy is a note. An app has no table of its own for either.
 - **Every save route asks.** A tool's save asks in the host's own stage (`apps/mcp/src/apps/hostStages.js`) and is given
   an ID for each row it adds without one. A row that had none before, a heading perhaps, is never made a row
   by a save. The app's (`live/sheetWrite.js`) lands exactly as typed, because the next save is made from the text the
-  person still has, and a row half filled in is let through: it is left out of the index until it is whole. An edit made offline that no longer fits is kept on the device with the reason, as any refused save is.
+  person still has, and a row half filled in is let through: it is left out of the index until it is whole. An edit made
+  offline that no longer fits is kept on the device with the reason, as any refused save is.
 - **With the app off, the file is a plain CSV.** Nothing is checked, and turning it back on deletes nothing.
-- **The index comes next.** The workspace object will keep every declared file's rows, so an app asks across every folder
-  without opening a file. Until then an app gets nothing from a declaration but the check.
 - **What isn't checked:** a locked file, one over 2,000 rows, 1 MB or 100,000 cells, and the few app saves the
   gateway still hands to the control plane. A wrong row that arrives that way is left out of the index, never read as a right one.
 
-`scripts/sdkSheets.test.mjs` and `apps/mcp/test/declaredSheets.test.mjs` try all of it with a made-up app. No shipped app
-declares a sheet yet, so no save changes.
+## The row index
+
+The workspace object keeps every declared file's rows (`apps/mcp/src/workspaceStore/sheetIndex.js`), so an app asks
+across every folder without opening a file: `sheetRows` and `sheetFlags` on what it is handed (`apps/objectHost.js`), and
+`rowsChanged` among its hooks.
+
+- **The file is the truth.** Dropping the index loses nothing. A row is known by its file's permanent ID and its own, so
+  moving, renaming or sorting changes nothing.
+- **It can be a moment behind, and says so.** A file's text is in the files bucket, which the object can't read, so the
+  index can't commit with the save. Each save hands its text over with the version it wrote. An older one arriving last
+  is not kept, and a sweep names the files whose newest version nobody handed over, each again only after a minute, so
+  one that can't be read holds up nothing.
+- **It keeps no text the file no longer shows.** A file saved locked is told as locked, without its text, and its rows go.
+  An erased file's rows go with it, in the same change. One in the trash keeps its rows for its way back and answers
+  nobody.
+- **It is never behind on who may see.** The reader is judged by the file's place at the moment they ask. A row they
+  can't see is not returned, counted or hinted at, the limit below included, and neither is a hidden file that waits.
+- **An app hears what changed once a version**: rows added, changed and removed. A file read for the first time, or again
+  after a new declaration, is marked `rebuilt`, and an app announces nothing about it.
+  What changed while the app was off is marked so too.
+- **Limits.** An answer holds 2,000 rows and 3 MB. A question that would look at over 20,000 rows its reader may see, or
+  that 8 MB of rows answer, is refused, never cut short: filter it on a column marked `lookup`.
+
+Only what runs inside the object can ask so far. The sweep isn't run by any check-in yet, and the signed-in Data API
+doesn't take a sheet. Both come before an app relies on this.
+
+`scripts/sdkSheets.test.mjs`, `apps/mcp/test/declaredSheets.test.mjs`, `sheetIndex.test.mjs` and `objectApps.test.mjs`
+try all of it with made-up apps. No shipped app declares a sheet yet, so no save changes and no workspace keeps these
+tables.

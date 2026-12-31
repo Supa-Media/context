@@ -1,23 +1,23 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import * as apple from "../features/meetings/capture/appleSpeech";
+import * as apple from "../features/recordings/appleSpeech";
 import * as browser from "../../../packages/recordings/browserSpeech";
 import { jest, afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import type { TranscriptSegment } from "../features/meetings/protocol";
 import { chunkIdFor } from "@context/recordings/chunks";
-import { memorySpool, setAudioSpool, claimChunk } from "../features/meetings/capture/spool";
+import { memorySpool, setAudioSpool, claimChunk } from "../features/recordings/spool";
 import {
   MAX_REFUSALS,
   drainSpooledAudio,
   resetSpoolDrain,
   spooledAudioCounts,
-} from "../features/meetings/capture/spoolDrain";
-import { setCaptureOffline } from "../features/meetings/capture/connectivity";
+} from "../features/recordings/spoolDrain";
+import { setCaptureOffline } from "../features/recordings/connectivity";
 import {
   fakeTranscriber,
   setTranscriber, setTranscriptionConsent,
   type TranscribeChunkArgs,
-} from "../features/meetings/capture/transcriber";
+} from "../features/recordings/transcriber";
 
 /**
  * The drain: what the spool is holding goes out later, through the same door,

@@ -1,5 +1,5 @@
 import { parseMeetingNote, parseDuration, splitTranscript, renderMeetingNote } from "@context/meetings/note";
-import type { MeetingCheckpoint } from "./checkpoint";
+import type { CheckpointAttempt, MeetingCheckpoint } from "./checkpoint";
 import { MeetingGatewayError } from "./gateway";
 import { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 import { ERRORS, type MeetingSession } from "./protocol";
@@ -36,6 +36,15 @@ export function liveReceipt(text: string, session: MeetingSession, complete = fa
     h.lines.push(KEY + ': "v1:' + [...ids].join(",") + marks + '"' + (prior?.[3] ?? ""));
   }
   return h.lines.join("\n") + h.tail;
+}
+
+/** Whether the note says these words and marks reached it, whatever became of them since. */
+export function receiptHolds(text: string, session: MeetingSession, { segmentIds, flagOffsets }: Pick<CheckpointAttempt, "segmentIds" | "flagOffsets">): boolean {
+  const h = header(text);
+  const stored = h && h.at >= 0 ? liveIds.exec(h.lines[h.at]!) : null;
+  const ids = new Set(stored?.[1]?.split(",") ?? []);
+  const marks = new Set(stored?.[2]?.split(",") ?? []);
+  return stored !== null && segmentIds.every(id => ids.has(token(session, id))) && flagOffsets.every(at => marks.has(String(at)));
 }
 
 function uncertain(): never {

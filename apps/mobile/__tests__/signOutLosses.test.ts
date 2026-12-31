@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { setCurrentAccount } from "../features/offline/account";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { fakeSegment } from "../features/meetings/capture/fake";
-import { memorySpool, setAudioSpool } from "../features/meetings/capture/spool";
+import { memorySpool, setAudioSpool } from "../features/recordings/spool";
 import { meetingKey } from "../features/meetings/keys";
 import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
 import { emptyAck, metadataFingerprint, type MeetingAck, type MeetingRecord } from "../features/meetings/record";

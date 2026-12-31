@@ -16,7 +16,8 @@ import { obligations } from "../src/workspaceStore/obligations.js";
 import { handOverLine } from "../src/orient/heldWork.js";
 import { refusedFor } from "../src/projects/object/projectHandoff.js";
 import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { AWAY_MS, LOOK_MS, projectLimits } from "../src/projects/object/projectLimits.js";
+import { LOOK_MS, projectLimits } from "../src/projects/object/projectLimits.js";
+import { AWAY_MS } from "../src/projects/rules.js";
 
 const T0 = Date.parse("2026-12-26T14:00:00Z");
 const PATH = "projects/p/about.md";

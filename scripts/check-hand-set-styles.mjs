@@ -44,10 +44,11 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { APP_SCREENS } from "./app-screens.cjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASELINE = join(ROOT, "scripts/hand-set-styles-baseline.json");
-const ROOTS = ["apps/mobile/features", "apps/mobile/app", "packages/projects/screens"];
+const ROOTS = ["apps/mobile/features", "apps/mobile/app", ...APP_SCREENS];
 const TOKEN_DIR = "apps/mobile/features/design/tokens/";
 const TOKEN_FILE = "apps/mobile/features/design/tokens.ts";
 const SOURCE = /\.(?:ts|tsx|js)$/;

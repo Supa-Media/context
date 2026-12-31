@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { SEGMENT_MS } from "@context/recordings/chunks";
-import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import { setTranscriptionConsent } from "../../features/recordings/transcriber";
 import {
   advance,
   harness,

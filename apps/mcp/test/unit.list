@@ -483,6 +483,7 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/noteValues.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
@@ -490,7 +491,7 @@ test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs
-test/searchQuality.test.mjs
+test/searchTelemetry.test.mjs
 test/texJob.test.mjs
 test/texDevResponseCap.test.mjs
 test/agentBrowserLease.test.mjs
@@ -773,12 +774,12 @@ test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
 test/urgentMail.test.mjs
 test/workList.test.mjs
-test/routingSnapshot.test.mjs
 test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
 test/declaredSheets.test.mjs
+test/sheetIndex.test.mjs
 test/hostSaveStage.test.mjs
 test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
@@ -982,7 +983,6 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
-test/searchBatch.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/objectAsks.test.mjs

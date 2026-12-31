@@ -26,7 +26,11 @@ import { managedEncryptionOption } from "../managedEncryptionFns/storeOption";
 import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
 import { redactSecrets } from "../verification";
 import { PARA_FOLDERS, type CustomFolder, type ScaffoldStore, scaffoldContext } from "../scaffold";
+import { firstAccessInObject, ObjectNotOpen, objectLayoutHooks, onItsObject } from "./inObject";
 import { layStarterNotes } from "./starters";
+import { INDEX_KEY } from "./store";
+
+const FIRST_ACCESS_RETRY_MS = 5_000;
 
 /** The layout somebody chose, as `verifyStorageBinding` receives it. */
 export interface StructureChoice {
@@ -44,6 +48,8 @@ export interface ScaffoldStepResult {
   reason: "existing-context" | "created" | "partial" | "failed" | "not-attempted";
   error?: string;
   missing?: string[];
+  /** Nothing was written because the workspace's object is not open yet: the caller lays it again later. */
+  waiting?: boolean;
 }
 
 export async function scaffoldStep(
@@ -59,12 +65,17 @@ export async function scaffoldStep(
 ): Promise<ScaffoldStepResult> {
   let store: ScaffoldStore;
   let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
+  let inObject = false;
   try {
+    // A new workspace's object is opened a moment after its binding, and the layout is written there.
+    inObject = await onItsObject(ctx, options.workspaceId);
     // Independent lookups, asked together: one after another they sat on every new workspace's setup (t114).
     // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
     const [sealed, idLayout, routing] = await Promise.all([
       managedEncryptionOption(ctx, options.workspaceId),
-      consoleIdLayoutHooks(ctx, options.workspaceId),
+      inObject
+        ? objectLayoutHooks(ctx, options.workspaceId, options.structure.kind ?? "personal", consoleIdLayoutHooks(ctx, options.workspaceId))
+        : consoleIdLayoutHooks(ctx, options.workspaceId),
       consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" }),
     ]);
     sealing = sealed;
@@ -84,6 +95,7 @@ export async function scaffoldStep(
         String((error as { message?: unknown })?.message ?? error ?? "unknown error"),
         options.secrets,
       ),
+      ...(error instanceof ObjectNotOpen ? { waiting: true } : {}),
     };
   }
 
@@ -118,13 +130,31 @@ export async function scaffoldStep(
     const kind = options.structure.kind === "shared" ? "shared" : "personal";
     const folders =
       options.structure.template === "para" ? [...PARA_FOLDERS] : options.structure.folders.map((entry) => entry.folder);
-    await ctx.scheduler.runAfter(0, internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
-      workspaceId: options.workspaceId,
-      kind,
-      folders,
-      attempt: 0,
-      ...(completePersonal && { freshLayout: true }),
-    });
+    if (inObject) {
+      // A resumed layout settles only what it wrote now: a folder from the first run may since be as its owner wants it.
+      const laid = (folder: string) => !options.resume || result.written.some((path) => path.startsWith(`${folder}/`));
+      const first = {
+        kind,
+        folders: folders.filter(laid),
+        index: !options.resume || result.written.includes(INDEX_KEY),
+        fresh: completePersonal,
+      } as const;
+      try {
+        await firstAccessInObject(ctx, options.workspaceId, first);
+      } catch (error) {
+        // The layout landed and stays private, the narrower answer, until a later try opens it.
+        console.error("scaffold.first_access_failed", { workspaceId: options.workspaceId, error: error instanceof Error ? error.name : "unknown" });
+        await ctx.scheduler.runAfter(FIRST_ACCESS_RETRY_MS, internal.functions.workspaceObjectsMove.advance, { workspaceId: options.workspaceId, firstAccess: first });
+      }
+    } else {
+      await ctx.scheduler.runAfter(0, internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
+        workspaceId: options.workspaceId,
+        kind,
+        folders,
+        attempt: 0,
+        ...(completePersonal && { freshLayout: true }),
+      });
+    }
   }
   if (result.missing.length > 0) {
     // Named here because a verified binding keeps no error, so nothing else says why a layout is short.

@@ -19,7 +19,7 @@
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { namesIn } from "../../workspaceStore/lineNames.js";
+import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
 import { personNamed } from "../../workspaceStore/personNamed.js";
 
 const { mailJoinName } = areaBots;

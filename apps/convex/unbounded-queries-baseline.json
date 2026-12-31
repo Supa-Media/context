@@ -25,7 +25,7 @@
     "apps/convex/functions/lib/accessHandOff/ungroup.ts": 2,
     "apps/convex/functions/lib/account/addressedTo.ts": 2,
     "apps/convex/functions/lib/account/deletionGuards.ts": 1,
-    "apps/convex/functions/lib/account/finalizeWorkspaceDeletion.ts": 15,
+    "apps/convex/functions/lib/account/finalizeWorkspaceDeletion.ts": 14,
     "apps/convex/functions/lib/account/personalRows.ts": 32,
     "apps/convex/functions/lib/account/soleOwner.ts": 1,
     "apps/convex/functions/lib/adminFns/secrets.ts": 1,
@@ -116,8 +116,7 @@
     "apps/convex/functions/trashObject.ts": 1,
     "apps/convex/functions/usage.ts": 2,
     "apps/convex/functions/workspaceMoves.ts": 1,
-    "apps/convex/functions/workspaceObjectPush.ts": 1,
-    "apps/convex/functions/workspaceObjectsRows.ts": 1
+    "apps/convex/functions/workspaceObjectPush.ts": 1
   },
   "crons": [
     "add new emails whose seven days are up",
@@ -133,7 +132,6 @@
     "purge expired feedback receipts",
     "push waiting rows to workspace objects",
     "re-check revoked Google grants",
-    "re-probe unprobed storage capabilities",
     "re-read routine folders",
     "read Gmail send-as addresses",
     "reconcile feature flags in person objects",

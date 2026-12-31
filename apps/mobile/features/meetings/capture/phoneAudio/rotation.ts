@@ -1,5 +1,5 @@
 import { SEGMENT_MS } from "@context/recordings/chunks";
-import { meterLevel, publishRecorderLevel } from "../level";
+import { meterLevel, publishRecorderLevel } from "../../../recordings/level";
 import type { RecorderInternals } from "./internals";
 import { MAX_SLICE_MS } from "@context/recordings/expo/recordingFormat";
 import type { Chunks } from "./chunks";

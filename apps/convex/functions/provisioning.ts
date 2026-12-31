@@ -165,8 +165,10 @@ export interface VerificationOutcome {
    * Whether the bucket enforced both preconditions of a same-store copy.
    *
    * Absent means the probe never got that far, never absent-means-false: the
-   * row's field is optional for the same reason and `sweepUnprobedCapabilities`
-   * is what fills it in for a binding older than the field.
+   * row's field is optional only for a binding older than the field.
+   * `recordVerification` writes all four capabilities from every probe; the
+   * unscheduled `sweepUnprobedCapabilities` mutation remains for a manual
+   * backfill of older rows.
    */
   serverSideCopy?: boolean;
   scaffolded: boolean;
@@ -299,6 +301,8 @@ export const verifyStorageBinding = internalAction({
     resume: v.optional(v.boolean()),
     /** Retry a newly minted managed credential until this absolute deadline. */
     retryUntil: v.optional(v.number()),
+    /** Which try this is at laying a first layout whose workspace object was not open yet. */
+    layoutTry: v.optional(v.number()),
   },
   returns: v.object({
     verified: v.boolean(),
@@ -463,6 +467,11 @@ export const verifyStorageBinding = internalAction({
       scaffoldReason = step.reason;
       scaffoldError = step.error;
       scaffoldMissing = step.missing;
+      const wait = LAYOUT_RETRY_MS[Math.min(args.layoutTry ?? 0, LAYOUT_RETRY_MS.length - 1)]!;
+      if (step.waiting === true && (args.layoutTry ?? 0) < LAYOUT_TRIES) {
+        // The storage is connected, and nothing else would ever lay what was chosen.
+        await ctx.scheduler.runAfter(wait, internal.functions.provisioning.verifyStorageBinding, { ...args, retryUntil: undefined, layoutTry: (args.layoutTry ?? 0) + 1 });
+      }
     }
 
     // The status first, and the census after it. Both orderings record the
@@ -572,6 +581,10 @@ export const recountNotes = internalAction({
     return null;
   },
 });
+
+/** The waits between tries at a layout its workspace's object was not open for, the last one repeated: about two days. */
+const LAYOUT_RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
+const LAYOUT_TRIES = 50;
 
 /**
  * Persist the outcome and hand it back.

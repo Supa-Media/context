@@ -12,7 +12,7 @@ import { noteCapFor } from "../premium";
  * (`docs/decisions/storage-and-credentials/hosting-moves.md`).
  *
  * It is the storage every new shared workspace gets, made by the same jobs: the free managed bucket, then the
- * workspace's object, copied from an empty bucket and compared as always. Nothing switches here. The notes stay on the
+ * workspace's object, opened empty (`workspaceObjectsMove.ts`). Nothing switches here. The notes stay on the
  * Mac, and until the switch only those jobs may open what they are making (`getBindingRow`, `settingUp`). Nothing is
  * charged: a workspace too big for the free plan is told so and stays where it is.
  */
@@ -27,12 +27,17 @@ async function bindingOf(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   return await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
 }
 
+/** The object is named as the home with the binding, before it is open; the run that opens it says when it has. */
+function opened(home: Doc<"workspaceObjectHomes"> | null): boolean {
+  return home?.home === "object" && home.access === "object" && (home.moveNote === "done" || home.moveNote === "texting_skipped");
+}
+
 /** Whether there is a whole workspace here to bring up to date. New storage counts once its own key has answered too. */
 export async function hasCloudCopy(ctx: MutationCtx, workspace: Doc<"workspaces">): Promise<boolean> {
   const home = await homeOf(ctx, workspace._id);
   if (home?.home !== "object" || home.backfilledAt === undefined) return false;
   if (workspace.localCloudAt === undefined) return true;
-  return home.access === "object" && (await bindingOf(ctx, workspace._id))?.status === "connected";
+  return opened(home) && (await bindingOf(ctx, workspace._id))?.status === "connected";
 }
 
 /** Refuses, in words, a workspace that has no storage here and could not get enough of it for free. */
@@ -80,7 +85,7 @@ export async function cloudRoom(
   }
   const home = await homeOf(ctx, workspaceId);
   const working = home?.moveLeaseUntil !== undefined && home.moveLeaseUntil > Date.now();
-  if (working || (home?.home === "object" && home.access === "object")) return false;
+  if (working || opened(home)) return false;
   const stopped = home?.moveTriedAt !== undefined;
   if (stopped && !start) throw failed;
   // One that never got as far as a record left nothing to say so, and starting twice is harmless (`claimMove`).

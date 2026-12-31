@@ -16,6 +16,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { TextLink } from "../features/design/components/TextLink";
 import { DeleteButton } from "../features/design/components/DeleteButton";
+import { appScreens } from "./appScreens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -109,7 +110,7 @@ function sources(dir: string): string[] {
 
 describe("the rule, held across the app", () => {
   const root = join(__dirname, "..");
-  const files = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))];
+  const files = [...sources(join(root, "features")), ...sources(join(root, "app")), ...appScreens.flatMap(sources)];
 
   test("no action is a bare ghost label", () => {
     // A `Button` with the ghost variant — not the `Text` style of that name.

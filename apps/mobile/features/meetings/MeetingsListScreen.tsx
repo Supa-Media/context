@@ -16,7 +16,7 @@ import { Icon } from "../design/components/Icon";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
 import { ScheduledRow, TODAY_SHOWN } from "./components/ScheduledRow";
-import { useTranscriptionConsentGate } from "./useTranscriptionConsent";
+import { useTranscriptionConsentGate } from "../recordings/useTranscriptionConsent";
 import { joinStartInput } from "./join";
 import { useScheduledMeetings } from "./scheduled";
 import { nextMeeting } from "@context/meetings/scheduled";

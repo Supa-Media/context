@@ -1,8 +1,8 @@
 // The search try-out, `op: "try"` on the bench route (src/searchBench/tryout.js; Dev2, 2026-11-21: a draft's search
-// config run next to main's, unrecorded). Fake ids, words and workspaces only.
+// config run next to main's, unrecorded, with no timing point either). Fake ids, words and workspaces only.
 //
 // Sabotage (temporary local edits, reverted, 2026-11-21):
-//   dropping `record: false` from the draft run              "a try-out writes no counted row" fails
+//   not taking the store's timing reporter off in tryout.js  "a try-out writes no timing point" fails
 //   skipping draftSearchOf's problems check                  "a draft out of bounds is refused before any store opens" fails
 //   answering `changed` from the draft against itself        "the settings that differ are named" fails
 //   letting GitHub's workflow token `try` (no person)        "a try-out takes a developer's own grant" fails
@@ -169,7 +169,7 @@ test("the settings that differ from main are named per step", () => {
   assert.deepEqual(changedSettings({ nodes: SEARCH_CONFIG.nodes, edges: [] }), []);
 });
 
-// --- The answer for one person's store (a fake store as `searchQuality.test.mjs` builds one) ---
+// --- The answer for one person's store (a fake store as `searchTelemetry.test.mjs` builds one) ---
 
 function scannedStore(notes, extra = {}) {
   const files = new Map(Object.entries(notes));
@@ -242,7 +242,7 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.equal(answer.draft.hits.length, 2, "the draft's hits setting is the most it shows");
   assert.deepEqual(answer.draft.hits.map((h) => h.key), answer.main.hits.slice(0, 2).map((h) => h.key));
   assert.deepEqual(answer.changed, ["fuse.hits"]);
-  assert.equal(store.rows.length, 0, "a try-out writes no counted row, nor a timing row");
+  assert.equal(store.rows.length, 0, "a try-out writes no timing point");
 });
 
 test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {

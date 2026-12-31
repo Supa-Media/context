@@ -11,6 +11,9 @@ import { isActorId, isHitId } from "../searchTimingIds";
  * The same auth and the same "answered 200" rule as `/gateway/search-timing`.
  * `recorded` says the request was accepted, not that it matched a search: a
  * fetch with no search in the last ten minutes is simply not counted.
+ *
+ * Since 2026-12-31 (SUPA-93) the current gateway no longer calls this route;
+ * it stays temporarily for older gateways during deploy.
  */
 export async function gatewaySearchOpenHandler(
   ctx: ActionCtx,

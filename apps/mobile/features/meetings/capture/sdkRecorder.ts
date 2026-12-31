@@ -1,4 +1,4 @@
-import { createRecordings, type RecordingSession, type RecordingScope } from "@context/sdk/recordings";
+import { createRecordings, isMicrophoneRefused, type RecordingSession, type RecordingScope } from "@context/sdk/recordings";
 import { chunkIdFor, segmentIdFor } from "@context/recordings/chunks";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { currentAccount } from "../../offline/account";
@@ -6,17 +6,17 @@ import { currentTypingEpoch } from "../../offline/epoch";
 import type { TranscriptSegment } from "../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "./index";
 import { notesOnlyRecorder } from "./notesOnly";
-import { audioSpool, claimChunk, memorySpool, releaseChunk, spoolChanged } from "./spool";
-import { blockedByConsent, cloudTranscriptionAllowed, consentWithdrawn, onTranscriptionConsentChange, resolveCloudTranscriber } from "./transcriber";
-import { captureOffline } from "./connectivity";
-import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "./level";
-import { publishPreview } from "./preview";
+import { audioSpool, claimChunk, memorySpool, releaseChunk, spoolChanged } from "../../recordings/spool";
+import { blockedByConsent, cloudTranscriptionAllowed, consentWithdrawn, onTranscriptionConsentChange, resolveCloudTranscriber } from "../../recordings/transcriber";
+import { captureOffline } from "../../recordings/connectivity";
+import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../../recordings/level";
+import { publishPreview } from "../../recordings/preview";
 import { talkTimeline } from "./talkTimeline";
 import { browserName } from "./browser";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "./callAudioMemory";
 import { IOS_BACKGROUND_UNAVAILABLE } from "./phoneAudio/messages";
 import {
-  ALREADY_RECORDING, CALL_AUDIO_ROOM, MIC_LOST, NO_SESSION_ID, NO_TRANSCRIBER, SYSTEM_AUDIO_UNSHARED,
+  ALREADY_RECORDING, CALL_AUDIO_ROOM, INTERRUPTED, MIC_DENIED, MIC_LOST, NO_SESSION_ID, NO_TRANSCRIBER, SYSTEM_AUDIO_UNSHARED,
   TAB_ONLY, callAudioSkipped,
 } from "./audioWeb/messages";
 
@@ -105,12 +105,13 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
     },
     onInput(issue, message) {
       if (issue === "shared") { noteCallAudioShare(true); return; }
+      if (issue === "back") { report({ recoverable: true, kind: "capture-back", message: INTERRUPTED }); return; }
       if (issue === "background") {
         report({ recoverable: true, kind: "background-unavailable", message: IOS_BACKGROUND_UNAVAILABLE });
       } else if (issue === "unshared") {
         if (service.capabilities.systemAudioNeedsPicker) noteCallAudioShare(false);
         report({ recoverable: true, kind: "call-audio-missing", message: SYSTEM_AUDIO_UNSHARED });
-      } else report({ recoverable: true, message: message ?? MIC_LOST });
+      } else report({ recoverable: true, message: message ?? INTERRUPTED });
     },
   };
   const service = await createRecordings(scope);
@@ -174,7 +175,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
         take = session;
       } catch (error) {
         if (request.cancelled || !scope.isCurrent()) return;
-        throw error;
+        throw isMicrophoneRefused(error) ? Error(MIC_DENIED) : error;
       } finally {
         if (!take) offConsent?.();
         opening = undefined;

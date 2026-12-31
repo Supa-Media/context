@@ -45,6 +45,9 @@ type Options = {
 const callerLabel = (caller: string | undefined) => (typeof caller === "string" && /^[a-z][a-zA-Z0-9:._-]{0,47}$/.test(caller) ? caller : "convex");
 
 
+/** Whether this deployment has a way to the gateway, where the objects are. */
+export const gatewayReachable = (env: Record<string, string | undefined> = process.env): boolean => storageMoverOrigin(env) !== null && !!env[GATEWAY_SECRET_ENV_VAR];
+
 /** The client for `workspaceId`'s object, or `null` when this deployment cannot reach the gateway. */
 export function consoleWorkspaceClient(ctx: ActionCtx, workspaceId: Id<"workspaces">, options: Options = {}): WorkspaceObjectClient | null {
   const env = options.env ?? process.env;

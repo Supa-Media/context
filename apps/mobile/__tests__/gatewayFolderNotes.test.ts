@@ -346,6 +346,15 @@ test("a refused query remains refused if renewal fails", async () => {
   await expect(queryNotesThroughGateway(args, { folder: "projects" })).rejects.toThrow("folder_query_refused");
 });
 
+test("no answer is told apart from an answer that says the query can't be served", async () => {
+  const args = { mcpEndpoint: "https://gateway.test/mcp", token };
+  const input = { folder: "projects" };
+  const failing = async () => { throw new TypeError("Failed to fetch"); };
+  await expect(queryNotesThroughGateway({ ...args, fetchImpl: failing as unknown as typeof fetch }, input)).rejects.toThrow("note_query_unreached");
+  const unserved = fakeFetch([{ status: 503, body: { error: "note_query_unavailable" } }]);
+  await expect(queryNotesThroughGateway({ ...args, fetchImpl: unserved }, input)).rejects.toThrow("note_query_unavailable");
+});
+
 test("the on-demand folder client uses the same SDK query and Projects reader", async () => {
   const gateway = await folderGateway();
   expect(gateway.queryNotesThroughGateway).toBe(queryNotesThroughGateway);

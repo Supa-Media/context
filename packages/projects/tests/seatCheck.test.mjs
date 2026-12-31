@@ -2,6 +2,7 @@
 // gateway, is `apps/mcp/test/seatCheck.test.mjs` and `recordAnswer.test.mjs`.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 import { parseSheet } from "../../shared/src/sheetCsv.cjs";
 import { readSeatCheck, seatCheck, seatCheckSchema } from "../seatCheck.js";
@@ -30,17 +31,6 @@ test("the schema names every argument a call may carry", () => {
   assert.deepEqual(Object.keys(seatCheckSchema().properties), ["op", "project", "step", "version", "ticket", "result", "reasons"]);
 });
 
-const steps = {
-  cellOf: (row, name) => String(row[name] ?? "").trim(),
-  graphReview: () => false,
-  isSeatStep: (row) => row.type === "subagent approval",
-  lifecycleGraph: () => ({ eligible: new Set() }),
-  readRun: (cell) => JSON.parse(cell || '{"ticket":null,"to":null,"fails":0}'),
-  writeRun: (run) => JSON.stringify(run),
-  RUN_COLUMN: "check_run",
-  FAILS_BEFORE_LEAD: 3,
-};
-
 /** A project of one sheet. `record` plays Context's step: it plans on a host that only looks, and saves what it is told. */
 function project() {
   const files = new Map([["projects/gate/lifecycle.csv", SHEET]]);
@@ -48,13 +38,13 @@ function project() {
   const recorded = [];
   let etag = 1;
   const looking = {
-    steps, here: { context: "@example" }, now: () => "2026-12-30T15:00:00.000Z",
+    here: { context: "@example" }, now: () => "2026-12-30T15:00:00.000Z",
     say: (text) => ({ text }), refuse: (text) => ({ isError: true, text }),
     readSheet: async (path) => (files.has(path) ? { text: files.get(path), etag: `e${etag}` } : null),
     seat: async (slug) => ({ slug, title: "CTO" }),
     runner: async () => ({ name: "Wren", to: "wren" }),
     mayMail: () => ({}),
-    identity: async (fields, found, version) => ({ ticket: "t1", hash: `${fields.ticket ?? "t1"} ${found.seat.slug} ${version}` }),
+    identity: async (fields, found, version) => ({ ticket: "t1", hash: createHash("sha256").update(`${fields.ticket ?? "t1"} ${found.seat.slug} ${version}`).digest("hex") }),
   };
   const host = {
     ...looking,

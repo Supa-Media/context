@@ -1,5 +1,5 @@
 import { forgetQueue, queuedCount } from "../feedback/queue";
-import { spooledAudioCounts } from "../meetings/capture";
+import { spooledAudioCounts } from "../recordings";
 import { meetings } from "../meetings/controller";
 import { unsavedMeetings } from "../meetings/unsaved";
 import { forgetLocalCopies, unsentOnDevice, withDeadline, type ForgetResult } from "./forget";

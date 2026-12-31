@@ -91,8 +91,6 @@ jest.mock("expo-file-system", () => ({
     }
   },
 }));
-const mockMeeting: { live: unknown } = { live: null };
-jest.mock("../../features/meetings/controller", () => ({ meetings: { getSnapshot: () => mockMeeting, subscribe: () => () => {} } }));
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
@@ -105,6 +103,7 @@ import { MOST_MS, phoneEngine, TYPING_MS } from "../../features/voice/phone/engi
 import { liveSpeech } from "../../features/voice/phone/liveSpeech";
 import type { SpeechPort, Spoken } from "../../features/voice/phone/speech";
 import { stopSpeaking } from "../../features/voice/phone/turnedOff";
+import { setMicrophoneInUse } from "../../features/recordings";
 
 let root: Root;
 let host: HTMLElement;
@@ -142,7 +141,7 @@ beforeEach(() => {
   sent = [];
   toText = async () => "The winch is in.";
   mockDeleted.length = 0;
-  mockMeeting.live = null;
+  setMicrophoneInUse("meetings", false);
   mockReading.held = null;
   Object.assign(mockMic, { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null, modes: [], options: null, asking: null });
   host = document.createElement("div");
@@ -431,7 +430,7 @@ describe("the microphone in the phone app", () => {
   });
 
   test("a meeting keeps its microphone", async () => {
-    mockMeeting.live = {};
+    setMicrophoneInUse("meetings", true);
     await open();
     await press(find("agent-mail-mic"));
     expect(mockMic.opened).toBe(0);

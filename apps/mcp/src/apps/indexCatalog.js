@@ -16,9 +16,13 @@ export function compileIndexes(manifests) {
     }
   }
   // Every changed key can affect at most this many distinct posting lists.
+  // The columns apps offer each other as filters (`packages/sdk/offers.js`), kept by value for every note.
+  const values = [...new Set(manifests.flatMap(app => (app.offers ?? []).flatMap(offer => offer.filter ?? [])))];
+  if (values.length > 8) throw new TypeError("Too many offered filters");
   if (filters.size > 16) throw new TypeError("Too many workspace index selectors");
   return Object.freeze({
     filters: Object.freeze([...filters].map(pair => Object.freeze(pair))),
+    values: Object.freeze(values),
     find(app, id) {
       return typeof app === "string" && typeof id === "string" && !app.includes("/") && !id.includes("/")
         ? indexes.get(app + "/" + id) : undefined;

@@ -12,7 +12,6 @@
  * Which step, what it asks and what a verdict makes of its row are decided here. Everything else is the host's, bound to
  * one caller and that caller's own access:
  *
- *   - `steps`, how a seat's row reads (the gateway's `projects/seatSteps.js` and `graphSteps.js`);
  *   - `readSheet(path)`, `save({path, content, etag, summary})`, `seat(slug, path)`, `runner(path)`, `mayMail({folder, path})`;
  *   - `identity(...)`, which makes and checks the ticket. Only its hash is kept, in the row's `check_run` cell, made with
  *     the seat and the version, so a verdict never lands on another version than the one it was asked about;
@@ -20,14 +19,16 @@
  *   - `answered(...)`, a verdict posted before, and `finish(...)`, its late activity line: `kept`, `lost` or `unreadable`;
  *   - `here`, what a call into this workspace must name, `now()`, and `say(text)` and `refuse(text)`, the answers.
  */
+import { columnNamed } from "../shared/src/plainWords.cjs";
 import projectMail from "../shared/src/projectMail.cjs";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../shared/src/sheetCsv.cjs";
+import { lifecycleGraph } from "./rules/graphSteps.js";
 import { withLifecycleColumns } from "./rules/lifecycleEvidence.js";
 import { templateCandidates } from "./rules/newLifecycle.js";
+import { cellOf, FAILS_BEFORE_LEAD, graphReview, isSeatStep, readRun, RUN_COLUMN, writeRun } from "./rules/seatSteps.js";
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const oneLine = (value) => text(value).replace(/\s+/g, " ");
-const columnNamed = (names, name) => names.find((each) => each.trim().toLowerCase() === name);
 
 const POSITIONS = "organization/positions";
 const OPS = { start: ["version"], open: ["ticket"], verdict: ["ticket", "result", "reasons"] };
@@ -110,7 +111,6 @@ function folderOf(project) {
 
 /** The project's sheet and the seat's row the call names: `{path, folder, sheet, row, etag, seat}` or `{error}`. */
 async function stepOf(host, { project, step }, read = null) {
-  const { cellOf, graphReview, isSeatStep, lifecycleGraph } = host.steps;
   const { path: folder, error } = folderOf(project);
   if (error) return { error };
   const path = `${folder}/lifecycle.csv`;
@@ -130,7 +130,7 @@ async function stepOf(host, { project, step }, read = null) {
 }
 
 /** The sheet with cells of the step's row set: `{content}` or `{error}`. */
-function rowSet({ cellOf, graphReview, RUN_COLUMN }, { path, sheet, row }, step, set) {
+function rowSet({ path, sheet, row }, step, set) {
   let next = withLifecycleColumns(path, sheet);
   const named = (name) => columnNamed(next.columns.map((column) => column.name), name);
   if (graphReview(row)) {
@@ -145,13 +145,12 @@ function rowSet({ cellOf, graphReview, RUN_COLUMN }, { path, sheet, row }, step,
 
 /** Sets cells of the step's row, over the version read. → the save's result. */
 function saveRow(host, found, step, set, summary) {
-  const next = rowSet(host.steps, found, step, set);
+  const next = rowSet(found, step, set);
   if (next.error) return host.refuse(next.error);
   return host.save({ path: found.path, content: next.content, etag: found.etag, summary });
 }
 
 async function start(host, fields) {
-  const { cellOf, FAILS_BEFORE_LEAD, readRun, RUN_COLUMN, writeRun } = host.steps;
   const found = await stepOf(host, fields);
   if (found.error) return host.refuse(found.error);
   const { row, seat, path } = found;
@@ -191,15 +190,14 @@ async function templateRow(host, folder, step) {
   for (const path of templateCandidates(folder)) {
     const found = await host.readSheet(path);
     if (!found) continue;
-    const row = parseSheet(found.text).rows.find((each) => host.steps.cellOf(each, "id") === step);
-    if (row && host.steps.isSeatStep(row)) return row;
+    const row = parseSheet(found.text).rows.find((each) => cellOf(each, "id") === step);
+    if (row && isSeatStep(row)) return row;
   }
   return null;
 }
 
 /** The found step when `ticket` is its open one, else `{error}`. */
 async function openCheck(host, fields, read = null) {
-  const { cellOf, readRun, RUN_COLUMN, writeRun } = host.steps;
   const found = await stepOf(host, fields, read);
   if (found.error) return found;
   const run = readRun(cellOf(found.row, RUN_COLUMN));
@@ -222,7 +220,6 @@ async function openCheck(host, fields, read = null) {
 }
 
 async function open(host, fields) {
-  const { cellOf } = host.steps;
   const found = await openCheck(host, fields);
   if (found.error) return host.refuse(found.error);
   const { row, seat, folder } = found;
@@ -268,7 +265,7 @@ const finished = async (host, { path, text, hash }, step) => HOW[await host.fini
 
 /** The same verdict sent again after it was recorded, its first answer lost: said so, not refused. Null when it was not. */
 async function alreadyRecorded(host, { hash, seat, folder, path, text, row }, { result, step }) {
-  const state = row ? host.steps.cellOf(row, "state").toLowerCase() : "";
+  const state = row ? cellOf(row, "state").toLowerCase() : "";
   if (hash === undefined || state !== (result === "pass" ? "done" : "failed")) return null;
   const { line, newer } = await host.answered({ folder, seat, run: runMark(hash) });
   if (line === undefined || saidIn(line) !== result) return null;
@@ -277,7 +274,6 @@ async function alreadyRecorded(host, { hash, seat, folder, path, text, row }, { 
 }
 
 async function verdict(host, fields) {
-  const { cellOf, RUN_COLUMN, writeRun } = host.steps;
   const folder = folderOf(fields.project);
   if (folder.error) return host.refuse(folder.error);
   const sheet = `${folder.path}/lifecycle.csv`;
@@ -295,7 +291,7 @@ async function verdict(host, fields) {
     const proof = found.reviewer ? ` Independent computer helper ${found.reviewer}, started separately from ${found.starter}.` : "";
     const fails = found.run.fails + (fields.result === "fail" ? 1 : 0);
     const set = { state: fields.result === "pass" ? "done" : "failed", by: `${seat.title} subagent, run by ${runner.name}`, at: host.now(), [RUN_COLUMN]: writeRun({ fails }) };
-    const next = rowSet(host.steps, found, fields.step, set);
+    const next = rowSet(found, fields.step, set);
     recorded = { line: `recorded: ${fields.step} is ${set.state}, and ${runner.name} has the verdict in ${mailNote}.`, content: next.content };
     return {
       ...next, seat, to: runner.to, run, eventId: eventOf(found.run.ticket), summary: `${seat.title} subagent: ${fields.result}`,

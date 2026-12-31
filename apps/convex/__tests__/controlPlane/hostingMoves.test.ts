@@ -5,6 +5,8 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorage";
 import { api, internal } from "../../_generated/api";
+import { bornOnObject } from "../../functions/lib/noteIds/born";
+import { STORAGE_MOVER_ORIGIN_ENV_VAR } from "../../functions/lib/storageMover";
 import { hashToken } from "../../functions/lib/crypto";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, registerClient, seedConnectedClient, token, twoConnectedTenants } from "./fixtures.helpers";
@@ -166,6 +168,8 @@ describe("a workspace born on its Mac", () => {
       const { binding, home } = await find(ctx as MutationCtx);
       await ctx.db.delete(binding!._id);
       await ctx.db.delete(home!._id);
+      // It never had a row here either.
+      for (const node of await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect()) await ctx.db.delete(node._id);
       await ctx.db.patch(workspaceId, { localServerHash: await hashToken(serverId), localSince: 1 });
     });
     const room = (extra = {}) => ask({ hosting: "room", move: "cloud", accessToken: ACCESS_A, serverId, notes: 3, ...extra });
@@ -198,6 +202,12 @@ describe("a workspace born on its Mac", () => {
     expect([await opens(), await settingUp()]).toEqual([false, true]);
     await home({ home: "object", backfilledAt: 2, access: "dual", moveLeaseUntil: Date.now() + 60_000 });
     expect(await room()).toMatchObject({ ready: false });
+    // Named as the home from its first storage: not ready until the run that opens it says so, whatever came earlier.
+    await home({ access: "object" });
+    await status("connected");
+    expect(await room()).toMatchObject({ ready: false });
+    expect(await approve("cloud")).toMatchObject({ ok: false });
+    await status("unverified");
     await home({ access: "object", moveLeaseUntil: undefined, moveNote: "done", moveTriedAt: 3 });
     expect(await room()).toMatchObject({ ready: false }); // Its own key has not answered yet.
     expect(await approve("cloud")).toMatchObject({ ok: false });
@@ -228,7 +238,7 @@ describe("a workspace born on its Mac", () => {
     expect(await room({ start: true })).toMatchObject({ ready: false });
     expect(await jobs("verifyStorageBinding")).toBe(1);
     await status("connected");
-    await home({ home: "dual", moveTriedAt: 5, moveNote: "notes_parity_differs" });
+    await home({ home: "object", backfilledAt: 2, moveTriedAt: 5, moveNote: "failed_error" });
     expect(await room()).toMatchObject({ ok: false });
     const before = await jobs("workspaceObjectsMove");
     expect(await room({ start: true })).toMatchObject({ ready: false });
@@ -263,7 +273,16 @@ describe("a workspace born on its Mac", () => {
   test("only the jobs that make storage say they are making it", () => {
     const root = join(__dirname, "../../functions");
     const saying = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith(".ts") && readFileSync(join(root, file), "utf8").includes("settingUp: true"));
-    expect(saying.sort()).toEqual(["lib/managedEncryptionFns/walk.ts", "lib/managedEncryptionFns/walkMover.ts", "provisioning.ts", "workspaceObjects.ts"]);
+    expect(saying.sort()).toEqual(["lib/managedEncryptionFns/walk.ts", "lib/managedEncryptionFns/walkMover.ts", "provisioning.ts"]);
+  });
+
+  test("its new storage names its object as the home only once its owner asked for it", async () => {
+    vi.stubEnv("GATEWAY_SECRET", "not-a-real-one");
+    vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
+    const { t, workspaceId, room } = await born();
+    expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(false);
+    await room({ start: true });
+    expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(true);
   });
 
   test("storage nobody asked to have made stays shut, even to the jobs", async () => {
