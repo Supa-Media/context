@@ -180,12 +180,17 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       let waits = false;
       const pageRules = page as { rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[] };
       let reaches: (target: string, seen?: unknown) => boolean = () => true;
+      let visibilityOf: (target: string) => string = () => "team";
+      let readerVisibility = "team";
+      let state: PrivacyState | null = null;
       if (privacy.clearance && typeof privacy.rules === "function") {
-        const state = await privacy.rules();
+        state = await privacy.rules();
         if (state.invalid) return null;
-        const sees = (target: string) => canSee(target, privacy.clearance!.scope, state.rules, state.overrides, privacy.clearance!.names);
-        const visibility = (target: string) => effectiveVisibility(target, state.rules, state.overrides);
-        reaches = (target, seen) => sees(target) && readerReaches(visibility(note.path), visibility(target), typeof seen === "string" ? seen : null);
+        const sees = (target: string) => canSee(target, privacy.clearance!.scope, state!.rules, state!.overrides, privacy.clearance!.names);
+        const visibility = (target: string) => effectiveVisibility(target, state!.rules, state!.overrides);
+        visibilityOf = visibility;
+        readerVisibility = visibility(note.path);
+        reaches = (target, seen) => sees(target) && readerReaches(readerVisibility, visibility(target), typeof seen === "string" ? seen : null);
       }
       const settled = settleNote({
         place: note.path,
@@ -201,9 +206,35 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       // A path in it waits too, for a move made just now: that is followed first.
       if (waits) return null;
       const before = linkCounts(note.text);
-      const written = [...linkCounts(next.text)].filter(([key, count]) => count > (before.get(key) ?? 0)).map(([key]) => key as string);
+      const after = linkCounts(next.text);
+      // A link already left alone stays as it is: the names pass may not rewrite its text to another target.
+      const leftAlone = [...before.keys()].filter((key) => {
+        const held = linkState(settled.record, key);
+        return held.mark === true || typeof held.pin === "string";
+      });
+      if (leftAlone.some((key) => (after.get(key) ?? 0) < (before.get(key) ?? 0))) return 0;
+      const written = [...after].filter(([key, count]) => count > (before.get(key) ?? 0)).map(([key]) => key as string);
       // The same text is already there and means another note, or nobody knows which: a second one would be lost in it.
       if (written.some((key) => { const state = linkState(settled.record, key); return state.mark === true || typeof state.pin === "string"; })) return 0;
+      // A path the names pass has just written must be one this note's readers may open, and one a private move of the
+      // target did not hide from them (rule 8), even when the target was opened later.
+      const allowedTarget = (target: string): boolean => {
+        if (state === null) return true;
+        if (!reaches(target, null)) return false;
+        for (const row of page.rows as MoveRow[]) {
+          if (row.to === null || row.lost) continue;
+          if (target !== row.to && !target.startsWith(`${row.to}/`)) continue;
+          const suffix = target.slice(row.to.length).replace(/^\/+/, "");
+          const map = row.visMap;
+          const seen = map !== null && map !== undefined && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : row.vis;
+          if (typeof seen === "string" && seen !== "" && !readerReaches(readerVisibility, visibilityOf(target), seen)) return false;
+        }
+        return true;
+      };
+      for (const key of written) {
+        const target = readFrom(key, note.path);
+        if (target !== null && !allowedTarget(target)) return 0;
+      }
       const targets = [...new Set(written.map((key) => readFrom(key, note.path)).filter((target): target is string => target !== null))];
       if (targets.length > 0 && !(await links.live({ at: page.tip, paths: targets })).live.every(Boolean)) return null;
 

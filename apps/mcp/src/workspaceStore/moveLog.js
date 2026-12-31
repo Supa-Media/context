@@ -507,54 +507,20 @@ export function markVisDirty(sql, beforeSeq, afterSeq) {
 }
 
 /** Refresh only the rows marked dirty with the member rules now held (never earlier moves), then forget them. */
-export function refreshDirtyVis(sql, apply = true) {
+export function refreshDirtyVis(sql) {
   if (!moveLogKept(sql)) return;
-  if (!apply) {
-    // A non-narrowing rules push does not belong to these pending moves: keep them, but taint them so a later
-    // narrowing push never stamps them with its rules version.
-    // full-scan-ok: pending dirty rows only, bounded by one snapshot's moves.
-    sql.exec("UPDATE ws_move_dirty SET tainted = 1");
-    return;
-  }
   const held = memberRules(sql);
   if (held !== null) {
     // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
-    for (const dirty of all(sql.exec("SELECT seq, tainted FROM ws_move_dirty"))) {
-      if (Number(dirty.tainted) !== 0) continue;
-      const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
+    for (const dirty of all(sql.exec("SELECT seq FROM ws_move_dirty"))) {
+      const row = all(sql.exec("SELECT seq, dst FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
       if (row === undefined) continue;
       const next = destinationInfo(sql, row.dst, held);
-      let vis = row.vis ?? null;
-      let rv = row.rv === null || row.rv === undefined ? null : Number(row.rv);
-      let map = null;
-      if (typeof row.vis_map === "string") {
-        try { map = JSON.parse(row.vis_map); } catch { map = null; }
-      }
-      let changed = rv !== next.rv;
-      // Only narrow: a later rules push must never widen the visibility recorded at a move (and an unknown row stays unknown).
-      if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) !== vis) {
-        vis = narrowerVisibility(vis, next.vis);
-        changed = true;
-      }
-      if (next.visMap && typeof vis === "string") {
-        for (const [suffix, child] of Object.entries(next.visMap)) {
-          const have = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : vis;
-          if (child !== have && narrowerVisibility(have, child) !== have) {
-            map ??= {};
-            map[suffix] = narrowerVisibility(have, child);
-            changed = true;
-          }
-        }
-      }
-      // A pending row takes this rules version only when no earlier non-narrowing rules push intervened.
-      const clean = Number(dirty.tainted) === 0;
-      if (clean) rv = next.rv;
-      if (changed || clean) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
+      sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", next.vis, next.rv, next.visMap === null ? null : JSON.stringify(next.visMap), Number(row.seq));
     }
+    sql.exec("DELETE FROM ws_move_dirty");
   }
-  if (held !== null) sql.exec("DELETE FROM ws_move_dirty");
 }
-
 /** `watchPush` in a storage transaction of its own. */
 export const loggedPush = (store, change, work) =>
   inOne(store, () => {

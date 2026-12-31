@@ -22,8 +22,8 @@ const MOVED = [row(1, "a/x.md", "b/x.md")];
 const X = note("b/x.md", "[y](./y.md)");
 
 /** An object holding `notes`, each done with once it is saved or settled, that answers a save and a settle as told. */
-function object(notes: Note[], { rows = MOVED, page = 50, save, settle, live = () => true, waiting }: {
-  rows?: MoveRow[]; page?: number; save?: (nth: number) => Record<string, unknown> | null; settle?: () => string[]; live?: (path: string) => boolean; waiting?: (nth: number) => unknown;
+function object(notes: Note[], { rows = MOVED, page = 50, save, settle, live = () => true, waiting, rulesVersion, ruleVis }: {
+  rows?: MoveRow[]; page?: number; save?: (nth: number) => Record<string, unknown> | null; settle?: () => string[]; live?: (path: string) => boolean; waiting?: (nth: number) => unknown; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[];
 } = {}) {
   const left = new Map(notes.map((each) => [each.key, each]));
   const calls = { waiting: 0, saved: [] as Fields[], settled: [] as { key: string; record: Note["record"] }[] };
@@ -34,7 +34,7 @@ function object(notes: Note[], { rows = MOVED, page = 50, save, settle, live = (
       const said = waiting?.(calls.waiting);
       if (said !== undefined) return said;
       const found = [...left.values()].filter((each) => !skip.includes(each.key) && (of === undefined || of.includes(each.path)));
-      return { served: true, tip: rows.length, base: 0, losses: 0, rows, moved: rows, notes: found.slice(0, page), more: found.length > page };
+      return { served: true, tip: rows.length, base: 0, losses: 0, rows, moved: rows, notes: found.slice(0, page), more: found.length > page, ...(rulesVersion === undefined ? {} : { rulesVersion }), ...(ruleVis === undefined ? {} : { ruleVis }) };
     },
     live: async ({ paths }: { paths: string[] }) => ({ served: true, live: paths.map(live) }),
     async settle({ notes: done }: { notes: { key: string; record: Note["record"] }[] }) {
@@ -98,6 +98,19 @@ describe("the repair of links that are paths", () => {
     await repair(links);
     expect(calls.saved).toEqual([]);
     expect(calls.settled[0]!.record.links).toEqual([["i/a/y.md", { mark: true }]]);
+  });
+
+  test("a target private by rule history at the note's move is left alone when the rule later opens", async () => {
+    const held = note("b/x.md", "[k](/a/k.md)");
+    const moved = row(1, "a/x.md", "b/x.md", "team", 5);
+    const ruleVis = [
+      { kind: "folder", path: "a", rv: 5, vis: "private", active: 1 },
+      { kind: "folder", path: "a", rv: 6, vis: "team", active: 1 },
+    ];
+    const { links, calls } = object([held], { rows: [moved], rulesVersion: 6, ruleVis });
+    await repair(links);
+    expect(calls.saved).toEqual([]);
+    expect(calls.settled[0]!.record.links).toEqual([["i/a/k.md", { mark: true }]]);
   });
 
   test("a target that no longer stands is left alone", async () => {
@@ -301,5 +314,25 @@ describe("the save of a note's rewritten names", () => {
 
   test("not before the note's paths that wait have been followed", async () => {
     expect(await saveOne("[[foo]] [[a/foo]]", { saved: 0 })).toEqual({ changed: null, saved: [] });
+  });
+
+  test("a name rewritten to a target that moved while private is not saved after it opens", async () => {
+    const moved = [row(1, "a/foo.md", "b/bar.md", "private", 5)];
+    const { links, calls } = object([note("p/x.md", "[[foo]]")], { rows: moved });
+    const pairs = pairsNow([{ from: "a/foo.md", to: "b/bar.md" }], []);
+    pairs.follow({ moved, base: 0, tip: 1 });
+    const rewrite = (text: string) => ({ text: text.replace("[[foo]]", "[[b/bar]]"), changed: 1 });
+    const save = saveNames(links, pairs, undefined, { clearance: { scope: "team", names: NO_NAMES }, rules: async () => RULES });
+    expect(await save("p/x.md", rewrite)).toBe(0);
+    expect(calls.saved).toEqual([]);
+  });
+
+  test("a path link left alone is not rewritten by the names pass", async () => {
+    const { links, calls } = object([note("p/x.md", "[f](/a/foo.md)", { record: { saved: 1, flag: 0, links: [["i/a/foo.md", { mark: true }]] } })], { rows: ROWS });
+    const pairs = pairsNow(PAIR, []);
+    pairs.follow({ moved: ROWS, base: 0, tip: 1 });
+    const save = saveNames(links, pairs, undefined, { clearance: { scope: "team", names: NO_NAMES }, rules: async () => RULES });
+    expect(await save("p/x.md", (text) => ({ text: text.replace("/a/foo.md", "/b/foo.md"), changed: 1 }))).toBe(0);
+    expect(calls.saved).toEqual([]);
   });
 });

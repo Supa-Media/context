@@ -6,6 +6,8 @@ import test from "node:test";
 import { world } from "./moveLinks.helpers.mjs";
 import { isEncryptedNote } from "../src/encryption/format.js";
 import { editOfBytes } from "../src/workspaceStore/noteEdit.js";
+import { moveReplay, settleNote } from "../src/moves/linkReplay.js";
+import { recordRuleVis, ruleVisAt } from "../src/workspaceStore/moveLog.js";
 
 const A = "projects/a/n.md";
 const ARCHIVED = "archive/projects/a/n.md";
@@ -419,4 +421,65 @@ test("a target moved private after the linking note moved stays left alone after
   await w.repair();
   assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](./k.md)\n");
   assert.ok(w.marks("projects/b/x.md").includes("./k.md"));
+});
+
+test("rule history treats token changes as narrowing and records wider folder children", async () => {
+  const w = await world({ "vault/t.md": "T\n", "projects/a/n.md": "[t](/vault/t.md)\n" }, { rules: { vault: "private" } });
+  const sql = w.raw.sql;
+  const changed = recordRuleVis(sql, { folders: [{ prefix: "vault", visibility: "@#token-a" }], notes: [] }, { folders: [{ prefix: "vault", visibility: "@#token-b" }], notes: [], accessVersion: 6 });
+  assert.equal(changed, true);
+  assert.deepEqual(ruleVisAt(sql, "vault/t.md", 6), { vis: "@#token-b", rv: 6 });
+  const held = {
+    folders: [
+      { prefix: "projects", visibility: "team" },
+      { prefix: "inbox", visibility: "team" },
+      { prefix: "archive", visibility: "team" },
+      { prefix: "vault", visibility: "private" },
+      { prefix: "archive2", visibility: "private" },
+    ],
+    notes: [{ path: "archive2/t.md", visibility: "team" }],
+    accessVersion: 7,
+  };
+  w.raw.rows.putRules(held, "member");
+  await w.push([["vault", "archive2"]]);
+  const row = sql.exec("SELECT vis, vis_map FROM ws_move_log WHERE src = 'vault' AND dst = 'archive2' ORDER BY seq DESC LIMIT 1").toArray()[0];
+  assert.equal(row.vis, "private");
+  assert.equal(JSON.parse(row.vis_map)["t.md"], "team");
+});
+
+test("a lost own move row leaves a pinned link alone", () => {
+  const rows = [
+    { seq: 1, from: "a/x.md", to: "b/x.md", lost: true, vis: "team", rv: 5 },
+    { seq: 2, from: "inbox/t.md", to: "private/t.md", lost: false, vis: "private", rv: 5 },
+  ];
+  const record = { saved: 0, flag: 0, links: new Map([["i/inbox/t.md", { since: 0, pin: "inbox/t.md" }]]) };
+  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 2, live: () => true, reaches: () => false });
+  assert.deepEqual(settled.record.links.get("i/inbox/t.md"), { mark: true });
+});
+
+test("a trash pin carries when the target moved before and the note moves while it is trashed", () => {
+  const rows = [
+    { seq: 1, from: "inbox/t.md", to: "private/t.md", lost: false, vis: "private", rv: 5 },
+    { seq: 2, from: "private/t.md", to: ".context/trash/s/private/t.md", lost: false, vis: null, rv: null },
+    { seq: 3, from: "a/x.md", to: "b/x.md", lost: false, vis: "team", rv: 6 },
+  ];
+  const record = { saved: 0, flag: 0, links: new Map() };
+  const reaches = (path, seen) => path !== ".context/trash/s/private/t.md" && (seen !== "private" || path === "private/t.md");
+  const settled = settleNote({ place: "b/x.md", note: record, text: "[t](/inbox/t.md)\n", replay: moveReplay(rows), tip: 3, live: () => true, reaches, rulesVersion: 6 });
+  const state = settled.record.links.get("i/inbox/t.md");
+  assert.equal(state.pin, ".context/trash/s/private/t.md");
+});
+
+test("a pending move row settles on the next rules push and later pushes leave it alone", async () => {
+  const w = await world({ "projects/a/n.md": "[t](/vault/t.md)\n", "vault/t.md": "T\n" }, { rules: { vault: "private" } });
+  const sql = w.raw.sql;
+  sql.exec("INSERT INTO ws_move_log (seq, src, dst, lost, at, vis, rv) VALUES (1, 'projects/a/n.md', 'projects/b/n.md', 0, 1, 'team', 5)");
+  sql.exec("INSERT INTO ws_move_dirty (seq) VALUES (1)");
+  w.raw.rows.putRules({ folders: [{ prefix: "projects", visibility: "team" }, { prefix: "vault", visibility: "team" }], notes: [], accessVersion: 6 }, "member");
+  let row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE seq = 1").toArray()[0];
+  assert.deepEqual([row.vis, Number(row.rv)], ["team", 6]);
+  assert.equal(Number(sql.exec("SELECT COUNT(*) AS n FROM ws_move_dirty").toArray()[0].n), 0);
+  w.raw.rows.putRules({ folders: [{ prefix: "projects", visibility: "private" }, { prefix: "vault", visibility: "team" }], notes: [], accessVersion: 7 }, "member");
+  row = sql.exec("SELECT vis, rv FROM ws_move_log WHERE seq = 1").toArray()[0];
+  assert.deepEqual([row.vis, Number(row.rv)], ["team", 6]);
 });

@@ -169,7 +169,7 @@ export function moveReplay(rows) {
           if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
         }
         if (last === null) break;
-        if (last.lost) break;
+        if (last.lost) { found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to, lost: true }); break; }
         found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to });
         at = last.from + at.slice(last.to.length);
         before = last.seq;
@@ -311,6 +311,7 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
       // A move into or out of the trash is a place change (rule 7), not a move that judges the target's visibility.
       const ownMoves = allOwn.filter((own) => !under(own.from, TRASH) && !(typeof own.to === "string" && under(own.to, TRASH)));
       for (const own of ownMoves) {
+        if (own.lost === true) return { mark: true };
         const ownRv = own.rv ?? (typeof ruleAt === "function" ? 0 : null);
         if (ownRv === null) continue;
         const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || ownRv >= rulesVersion;
@@ -327,7 +328,10 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
         }
         const noHistory = typeof ruleAt !== "function" || (ruleChecked && earlyRule === null);
         if (noHistory && earlyVis !== null && carried.rv !== null && ownRv > carried.rv && rulesNoNewer) earlyVis = null;
-        if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
+        const checkMeans = typeof early.means === "string" && under(early.means, TRASH)
+          ? early.means.replace(/^\.context\/trash\/[^/]+\//, "")
+          : early.means;
+        if (earlyVis !== null && typeof checkMeans === "string" && !reaches(checkMeans, earlyVis)) return { mark: true };
         if (own.seq === ownMoves[ownMoves.length - 1].seq) {
           if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
             vis = vis === null ? earlyRule.vis : narrowerVisibility(vis, earlyRule.vis);
