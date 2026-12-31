@@ -175,7 +175,10 @@ describe("a workspace born on its Mac", () => {
     const room = (extra = {}) => ask({ hosting: "room", move: "cloud", accessToken: ACCESS_A, serverId, notes: 3, ...extra });
     const check = (notes: number) => ask({ hosting: "check", move: "cloud", accessToken: ACCESS_A, notes });
     const jobs = async (name: string) => (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.name.includes(name)).length;
-    const bind = async () => { await seedStorageBinding(t, { workspaceId, boundBy: alice, bucket: "new" }); };
+    // What the job that made the bucket says at its end, through the code that says it.
+    const bind = async () => { await t.mutation(internal.functions.managedProvisioning.completeManagedProvisioning, {
+      workspaceId, actorUserId: alice, endpoint: "https://managed.example.invalid", bucket: "new", accessKeyId: "AKIAFAKE", encryptedSecretAccessKey: "v2:fake", newManagedBucket: true,
+    }); };
     const plan = (fields: Partial<Doc<"workspacePlans">>) => t.run(async (ctx) => ctx.db.patch((await find(ctx as MutationCtx)).plan!._id, fields));
     const status = (value: "unverified" | "connected" | "error") => t.run(async (ctx) => ctx.db.patch((await find(ctx as MutationCtx)).binding!._id, { status: value }));
     const home = (fields: Partial<Doc<"workspaceObjectHomes">>) => t.run(async (ctx) => {
@@ -236,7 +239,7 @@ describe("a workspace born on its Mac", () => {
     await status("error");
     expect(await room()).toMatchObject({ ok: false });
     expect(await room({ start: true })).toMatchObject({ ready: false });
-    expect(await jobs("verifyStorageBinding")).toBe(1);
+    expect(await jobs("verifyStorageBinding")).toBe(2); // The one the binding asked for, and this press.
     await status("connected");
     await home({ home: "object", backfilledAt: 2, moveTriedAt: 5, moveNote: "failed_error" });
     expect(await room()).toMatchObject({ ok: false });
@@ -277,17 +280,20 @@ describe("a workspace born on its Mac", () => {
   });
 
   test("its new storage names its object as the home only once its owner asked for it", async () => {
-    vi.stubEnv("GATEWAY_SECRET", "not-a-real-one");
     vi.stubEnv(STORAGE_MOVER_ORIGIN_ENV_VAR, "https://gateway.invalid");
-    const { t, workspaceId, room } = await born();
+    const { t, workspaceId, room, bind, jobs } = await born();
     expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(false);
     await room({ start: true });
-    expect(await t.run((ctx) => bornOnObject(ctx as MutationCtx, workspaceId, 1))).toBe(true);
+    await bind();
+    const home = await t.run((ctx) => ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique());
+    expect(home?.home).toBe("object");
+    expect(await jobs("workspaceObjectsMove")).toBe(1);
   });
 
-  test("storage nobody asked to have made stays shut, even to the jobs", async () => {
-    const { bind, settingUp } = await born();
-    await bind();
+  test("storage nobody asked to have made is refused, and any found there stays shut even to the jobs", async () => {
+    const { t, alice, workspaceId, bind, settingUp } = await born();
+    await expect(bind()).rejects.toThrow(/LOCAL_HOSTING/);
+    await seedStorageBinding(t, { workspaceId, boundBy: alice, bucket: "new" });
     expect(await settingUp()).toBe(false);
   });
 });

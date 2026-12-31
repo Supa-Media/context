@@ -308,7 +308,9 @@ export const applyBinding = internalMutation({
       "owner",
     );
 
-    requireCloudHosting(workspace);
+    // The one binding a workspace on a Mac may get: the free managed bucket its owner asked for, to move into
+    // (`lib/workspaces/cloudRoom.ts`). Only `completeManagedProvisioning` says which bucket it made.
+    if (args.newManagedBucket === undefined || workspace.localCloudAt === undefined) requireCloudHosting(workspace);
     if (args.cutover !== true) await refuseDuringMove(ctx, args.workspaceId);
 
     const now = Date.now();

@@ -8,6 +8,9 @@ import { refreshSnapshot } from "../nodes/accessBackfill";
 import { cloudRoom, hasCloudCopy, requireRoomFor } from "./cloudRoom";
 import { requirePrimaryOwner } from "./primaryOwner";
 
+/** Long enough after the switch for the gateway to have let the object go. */
+const SETTLED_MS = 30_000;
+
 /**
  * The control plane's part in moving a workspace that holds notes between Context Cloud and its owner's Mac
  * (`docs/decisions/storage-and-credentials/hosting-moves.md`).
@@ -128,7 +131,8 @@ async function moveOrRefuse(
       localApproval: undefined, localServerHash: undefined, localSince: undefined, localCloudAt: undefined, localReturnedFrom: serverHash, updatedAt: now,
     });
     // Links and pins the return's own moves left behind waited for this (`functions/linkRepairs.ts`, `claim`).
-    await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
+    // After the gateway has let the object go, which it does once this answers.
+    await ctx.scheduler.runAfter(SETTLED_MS, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
   }
   // The workspace's access version is part of every cached grant fingerprint.
   await refreshSnapshot(ctx, workspaceId);
