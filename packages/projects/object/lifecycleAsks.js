@@ -224,7 +224,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const check = stepsKept({ db, rows, sheets, routing, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
-  }, enabled, now });
+  }, rules: modeNow, enabled, now });
 
   // Whether a sweep has anything to look at (`stale`): set when a sheet's row or a project's about.md changes, when the
   // routing rules change, and on every start of this object; cleared by a sweep that finds nothing waiting. A check-in

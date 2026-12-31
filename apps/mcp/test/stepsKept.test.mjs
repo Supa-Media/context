@@ -10,6 +10,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { appDb } from "../src/apps/objectDb.js";
+import { stepsKept } from "../src/projects/objectRules.js";
 import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 
@@ -119,6 +121,50 @@ test("the look over every sheet sees an inbox that moved since a save, counts th
   const looked = await w.said("lifecycle_steps_looked", w.some);
   assert.deepEqual(looked, [{ sheets: 2, same: 1, unsure: 0 }]);
   assert.deepEqual(await w.said("lifecycle_steps_looked", w.some), [], "not again for hours");
+});
+
+/** The check alone over `count` sheets with no steps, each as the tables last read it; `start()` is the object starting again. */
+async function looks(t, count, { sheets = () => new Map(), enabled = () => true } = {}) {
+  const w = await world(t);
+  const ids = Array.from({ length: count }, (_, n) => `n${String(n).padStart(2, "0")}`);
+  for (const id of ids) w.store.sql.exec("INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, 'e', 1, 'now')", id, `${id}/lifecycle.csv`);
+  const clock = { now: 1_000 };
+  const read = [];
+  const start = () => stepsKept({
+    db: appDb(w.store.sql), routing: { stepsOf: () => [], routed: () => ({ wanted: new Map(), unknown: [], own: [] }) },
+    rows: { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) },
+    sheets: ([id]) => (read.push(id), sheets(id)), resting: () => () => false, rules: () => "now", enabled, now: () => clock.now,
+  });
+  return { ...w, ids, clock, read, start };
+}
+const blank = (id) => new Map([[id, { etag: "e", rows: [] }]]);
+
+test("the look goes on where it stood after a restart, to the last sheet, then rests", async (t) => {
+  const w = await looks(t, 23, { sheets: blank });
+  const looked = await w.said("lifecycle_steps_looked", () => { for (let n = 0; n < 6; n += 1) w.start().some(); });
+  assert.deepEqual(looked, [{ sheets: 23, same: 23, unsure: 0 }]);
+  assert.deepEqual(w.read, w.ids, "each sheet once");
+  w.clock.now += 6 * 3_600_000;
+  w.start().some();
+  assert.equal(w.read.length, 33, "and again hours later");
+});
+
+test("a sheet read under other rules is left to its next reading, and with the inbox off nothing is looked at", async (t) => {
+  const w = await looks(t, 3, { sheets: blank });
+  w.change("UPDATE ws_lifecycle_files SET mode = 'before' WHERE note_id = 'n00'");
+  w.change("UPDATE ws_lifecycle_files SET etag = 'older' WHERE note_id = 'n01'");
+  w.start().some();
+  assert.deepEqual(w.read, ["n02"]);
+  const off = await looks(t, 3, { enabled: () => false });
+  off.start().some();
+  assert.deepEqual(off.read, []);
+});
+
+test("a check that fails is told in the log and never to the save or the check-in, which don't try again at once", async (t) => {
+  const w = await looks(t, 3, { sheets: () => { throw new RangeError("no"); } });
+  const check = w.start();
+  assert.deepEqual(await w.said("lifecycle_steps_check_failed", () => check.kept("n00", "n00/lifecycle.csv", false)), [{ error: "RangeError" }]);
+  assert.deepEqual(await w.said("lifecycle_steps_check_failed", () => { check.some(); check.some(); }), [{ error: "RangeError" }]);
 });
 
 test("a parked project's sheet and an archived one ask nobody, from either", async (t) => {

@@ -39,12 +39,12 @@ function compared(kept, found, columns) {
 const ASK = ["step_name", "roles", "via", "due", "owner", "state", "done_when", "prompt", "step_assigned", "expects"];
 
 /**
- * `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
+ * `rules()` names the rules a sheet is read under now, as `ws_lifecycle_files.mode` keeps them. `resting()` says which sheets ask nobody: a parked project's, or one that is no project's any more.
  *
  * @param {{db: any, rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any,
- *   resting: () => (path: string) => boolean, enabled: () => boolean, now: () => number}} deps
+ *   resting: () => (path: string) => boolean, rules: () => string, enabled: () => boolean, now: () => number}} deps
  */
-export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) {
+export function stepsKept({ db, rows, sheets, routing, resting, rules, enabled, now }) {
   /** `{asks, unknown, own}` of the sheet at `path`, from its rows, or null where they can't answer for its newest save. */
   function fromRows(noteId, path, rests) {
     const kept = sheets([noteId]).get(noteId);
@@ -61,7 +61,7 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
       const at = log.openedAt(db.askId("lifecycle", noteId, step.id, bot));
       if (at !== null) seen.set(step.id, Math.min(at, seen.get(step.id) ?? at));
     }
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: routing.sinceOf(steps, each.step, seen.get(each.step.id) ?? null) })) };
+    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: routing.sinceOf(steps, each.step, seen.get(each.step.id) ?? Infinity) })) };
   }
 
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
@@ -125,14 +125,14 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
         const { notBefore, after, ...count } = lookNow();
         if (now() < notBefore) return;
         let last = after;
-        const files = all(db.exec("SELECT note_id, path, etag FROM ws_lifecycle_files WHERE note_id > ? ORDER BY note_id LIMIT ?", after, LOOKED_AT));
+        const files = all(db.exec("SELECT note_id, path, etag, mode FROM ws_lifecycle_files WHERE note_id > ? ORDER BY note_id LIMIT ?", after, LOOKED_AT));
         // Once for them all: finding the projects folder lists every folder.
         const rests = files.length === 0 ? null : resting();
-        for (const { note_id: noteId, path, etag } of files) {
+        for (const { note_id: noteId, path, etag, mode } of files) {
           last = noteId;
           const row = rows.byNoteId?.(noteId);
-          // Moved, gone or saved since: the next hand-over reads it, and there is nothing to hold it against until then.
-          if (row?.path !== path || row.etag !== etag) continue;
+          // Moved, gone, saved since or read under other rules: the next hand-over reads it, and there is nothing to hold it against until then.
+          if (row?.path !== path || row.etag !== etag || !(mode.startsWith("project-") || mode === rules())) continue;
           const found = compare(noteId, path, rests(path));
           count.sheets += 1;
           if (found.same) count.same += 1;
