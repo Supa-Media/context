@@ -15,7 +15,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
-import { AWAY_TABLE, isAway } from "./texAway.js";
+import { AWAY_TABLE, UNSETTLED, isAway } from "./texAway.js";
 import { ACCESS_HOMES } from "./access.js";
 import { GREP_JUDGE_ROWS } from "./grepHere.js";
 import { WorkspaceRowRefused } from "./rows.js";
@@ -163,6 +163,11 @@ export function readSearchBodies(sql, items, { texReady = false, includeText = t
     const live = liveNoteAt(sql, item.rowId, { texReady });
     if (live === null) {
       results.push({ rowId: item.rowId, live: false });
+      continue;
+    }
+    if (live.away && live.etag === UNSETTLED) {
+      // Its size and whether it is encrypted are not known either, until the caller has read it.
+      results.push({ rowId: live.rowId, away: live.key, ...(includeText ? {} : { includeText }) });
       continue;
     }
     if (typeof item.etag === "string" && item.etag === live.etag) {
@@ -369,6 +374,7 @@ export function readSearchPiece(
   }
   const live = liveNoteAt(sql, rowId, { texReady });
   if (live === null) return { served: true, rowId, live: false };
+  if (live.away && live.etag === UNSETTLED) return { away: live.key, etag: UNSETTLED, length: 0 }; // answered as changed, under the etag it has
   if (typeof expectedEtag === "string" && expectedEtag !== live.etag) {
     return { served: true, rowId: live.rowId, live: true, changed: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size };
   }

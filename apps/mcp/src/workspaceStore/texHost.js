@@ -220,7 +220,10 @@ export function texHost(state, env, { otherWake = () => null, dispatch = routine
 
     /** Re-arm from every wake the object has; before the Tex is here, only the host's own. */
     arm() {
-      if (texArrived(sql) && !handed(placeOf(sql))) return engine.arm();
+      const place = placeOf(sql);
+      // Being handed over, its routines wait: armed for one that is due, the alarm would only fire again and again.
+      if (handing(place, now())) return void state.storage.setAlarm(Math.min(place.handUntil, otherWake() ?? Infinity));
+      if (place.arrivedAt !== undefined && !handed(place)) return engine.arm();
       armOther();
     },
 

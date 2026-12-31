@@ -53,7 +53,7 @@ runs the person's chat takes the store the way a group's is taken. Nobody's move
 - **The rows stay.** The workspace's object still holds each Tex note's row, so who may see one is decided there as before, and every call still comes in there and is passed on.
 - **It keeps a list, not the text** (`tex_away`): each note's key, etag, size and whether it is encrypted. Search uses it to learn what changed and who may see a result, and asks Tex for the text of a note it has to read again.
 - **A write marks its note first.** The note's etag is blanked before the write is passed on and set from the answer. If the answer is lost, the note is in no result under its old text until it has been read again. Writes to one note go one at a time.
-- **Only where the search copy serves** (`CONTEXT_SEARCH_SPLIT_SERVE = "on"`): the older indexes read the text beside them. Switching search back after a person has moved would search the text their Tex notes had on the day they moved, until those indexes are taught this list.
+- **Only where the search copy serves** (`CONTEXT_SEARCH_SPLIT_SERVE = "on"`): the older indexes read the text beside them. Once a person has moved, those let go of every Tex note and never read the copy left here, so where they answer instead (a search copy too far behind) Tex notes are missing, never old.
 - **The old copy stays** in the workspace's object, read by nothing, until the person's Tex is wiped or Dev2 says to delete it. A wipe empties Tex's copy first, then this one and the list.
 - **Who may ask:** the person's own texting grant, with write scope, pinned to the personal workspace they own.
 

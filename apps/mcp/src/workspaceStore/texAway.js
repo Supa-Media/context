@@ -17,8 +17,8 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { hasTable } from "./hasTable.js";
 
 export const AWAY_TABLE = "tex_away";
-/** The etag of a note whose newest write has not answered: no candidate and no indexed copy ever has it. */
-const UNSETTLED = "";
+/** The etag of a note whose newest write has not answered: no candidate and no indexed copy ever has it, and search asks for the note whatever its size. */
+export const UNSETTLED = "";
 const HEAD_BYTES = 4096;
 
 const rows = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -51,8 +51,10 @@ export const forgetAway = (sql) => void (isAway(sql) && sql.exec(`DELETE FROM ${
 export function texAway(sql, ask) {
   /** key → the end of the last write or repair begun on it. */
   const queues = new Map();
+  /** The end of the last wipe begun: a write asked for after it lands after it. */
+  let wiped = null;
   const inTurn = (keys, work) => {
-    const before = Promise.all(keys.map((key) => queues.get(key)));
+    const before = Promise.all([wiped, ...keys.map((key) => queues.get(key))]);
     const done = before.then(work);
     const settled = done.then(() => {}, () => {});
     for (const key of keys) queues.set(key, settled);
@@ -88,8 +90,14 @@ export function texAway(sql, ask) {
     /** One note's text, or null when it is gone. */
     read: (key) => inTurn([key], () => read(key)),
 
-    /** A `put` or `delete` passed on by `send`, the list settled by its answer. Any other call changes no note. */
+    /** A `put`, `delete` or `wipe` passed on by `send`, the list settled by its answer. Any other call changes no note. */
     async write(call, body, send) {
+      if (call?.op === "wipe") {
+        // Every write already on its way first: one that landed after the wipe would outlive it.
+        const done = Promise.all([wiped, ...queues.values()]).then(send);
+        wiped = done.then(() => {}, () => {});
+        return await done;
+      }
       const named = call?.op === "put" ? [call.key] : call?.op === "delete" ? [call.keys].flat() : [];
       const keys = [...new Set(named.filter(isNote))];
       if (keys.length === 0) return await send();

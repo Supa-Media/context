@@ -8,6 +8,7 @@ import { arrivedSql, oneAtATime } from "./texStoreFixture.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { TexStore } from "../src/texStore.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { SearchStore } from "../src/searchStore.js";
 import { HOMES } from "../src/workspaceStore/api.js";
 import { gatewayTexStore, texStoreStub } from "../src/texStore/wire.js";
 import { HAND_HEADER } from "../src/texStore/handOut.js";
@@ -183,4 +184,140 @@ test("the door hands over the person's own Tex only: their texting grant, their 
   const ask = (as) => serveStoreHand(new Request("https://gateway/tex-mcp/store-hand", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "hand_out", to: TO })) } }), as, w.env);
   for (const bad of [{ actorClientId: "someone-else" }, { workspaceKind: "shared" }, { role: "editor" }, { scopes: ["context:read"] }, { texChatId: "a".repeat(64) }, { workspaceId: undefined }]) assert.equal((await ask({ ...session, ...bad })).status, 403, JSON.stringify(bad));
   assert.equal((await ask(session)).status, 200);
+});
+
+/** The older indexes of the object, built over everything it holds (a binding behind its notes falls back to them). */
+async function indexed(w) {
+  w.store.rows.putRules({ folders: [], notes: [], etag: "v1", accessVersion: 1 });
+  while (w.store.search.catchUp() > 0);
+}
+const words = (w) => rows(w.sql, "SELECT path FROM notes ORDER BY path").map((row) => row.path);
+
+test("the older word index lets go of notes whose text has left, and takes none of the copy kept here", async () => {
+  const w = await world();
+  await indexed(w);
+  assert.ok(words(w).includes("tex/n1.md"), JSON.stringify(words(w)));
+  await w.move();
+  while (w.store.search.catchUp() > 0);
+  assert.deepEqual(words(w), []);
+  await w.notes.put(KEY(1), "likes coffee", {});
+  w.sql.exec("UPDATE ws_rows SET path = 'tex/renamed.md' WHERE id = 'r1'");
+  while (w.store.search.catchUp() > 0);
+  assert.deepEqual(words(w), []);
+});
+
+test("a passage to rerank by is cut from the text where it lives now, and from none that is encrypted or gone", async () => {
+  const w = await world();
+  await w.move();
+  await w.notes.put(KEY(1), "likes coffee", {});
+  const { searchSnippets } = await import("../src/workspaceStore/searchAway.js");
+  const { workspaceMeaning } = await import("../src/workspaceStore/meaningIndex.js");
+  const meaning = workspaceMeaning(w.sql, { rows: w.store.rows, objects: w.store.objects, embed: async () => [] });
+  const cut = async () => await searchSnippets(meaning, [1, 2, 3].map((n) => ({ path: `tex/n${n}.md`, chunk: 0 })), 200, w.store.texAway());
+  const first = await cut();
+  assert.match(JSON.stringify(first["tex/n1.md"]), /coffee/);
+  assert.equal(first["tex/n2.md"], null);
+  assert.match(JSON.stringify(first["tex/n3.md"]), /third/);
+  w.after = async (op) => {
+    if (op === "get") w.sql.exec("UPDATE ws_rows SET gone = 1 WHERE id = 'r3'"); // trashed while its text was on its way
+  };
+  assert.equal((await cut())["tex/n3.md"], null);
+  w.after = async () => new Response(null, { status: 503 });
+  assert.equal((await cut())["tex/n1.md"], null);
+});
+
+test("a wipe comes after every write before it, and nothing written before it is left", async () => {
+  const w = await world();
+  await w.move();
+  let go;
+  const slow = new Promise((resolve) => (go = resolve));
+  w.after = async (op) => void (op === "put" && await slow);
+  const first = w.notes.put(KEY(1), "one", {});
+  const second = w.notes.put(KEY(1), "two", {});
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const wiped = w.call("wipe", {}, {});
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(!w.passed.some(({ op }) => op === "wipe"));
+  go();
+  await Promise.all([first, second]);
+  assert.equal((await wiped).status, 200);
+  assert.equal(w.there.objects.list({}).objects.length, 0);
+  assert.equal(rows(w.sql, "SELECT COUNT(*) AS n FROM tex_away")[0].n, 0);
+});
+
+test("a long or encrypted note whose write lost its answer is found out at the next read, not left as it was", async () => {
+  const w = await world();
+  await w.move();
+  const lose = async (n, text) => {
+    w.after = async (op) => {
+      if (op !== "put") return;
+      w.after = null;
+      throw new Error("connection lost");
+    };
+    await assert.rejects(w.notes.put(KEY(n), text, {}));
+  };
+  const long = "a".repeat(4 * 1024 * 1024 + 1);
+  await w.notes.put(KEY(1), long, {});
+  await lose(1, `${long}b`);
+  const now = await w.read(1);
+  assert.deepEqual([now.oversized, now.etag === "", now.size, now.text], [true, false, long.length + 1, undefined]);
+  await lose(2, "open now");
+  const piece = await w.search("ws.search.read.piece", { rowId: "r2", offset: 0, length: 100 });
+  assert.deepEqual([piece.changed, piece.etag], [true, w.there.objects.head(KEY(2)).etag]);
+  assert.equal((await w.read(2)).text, "open now");
+});
+
+test("the alarm waits for a hand-over to end, though a routine is due", async () => {
+  const w = await world();
+  const tex = w.held.tex();
+  tex.engine.timers.schedule({ id: "r", at: 1, payload: {} });
+  assert.equal((await w.call("hand_out")).status, 200);
+  const until = JSON.parse(rows(w.sql, "SELECT v FROM tex_place WHERE k = 'handUntil'")[0].v);
+  tex.arm();
+  assert.ok(w.held.state.storage.alarm > Date.now(), String(w.held.state.storage.alarm));
+  assert.ok(w.held.state.storage.alarm <= until);
+});
+
+test("a write made while the store is handed over lands in its new home, and in the list", async () => {
+  const w = await world();
+  const { hand } = await (await w.call("hand_out")).json();
+  const written = w.notes.put(KEY(4), "written meanwhile", {});
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(rows(w.sql, "SELECT 1 FROM tex_objects WHERE key = ?", KEY(4)).length, 0);
+  assert.ok(hand);
+  assert.equal((await w.call("hand_done")).status, 200);
+  await written;
+  assert.equal(await (await w.there.objects.get(KEY(4))) !== null, true);
+  assert.equal(rows(w.sql, "SELECT etag FROM tex_away WHERE key = ?", KEY(4))[0].etag, w.there.objects.head(KEY(4)).etag);
+});
+
+test("the search copy follows a person's Tex through the move, and keeps what it has while Tex can't be reached", async () => {
+  const w = await world();
+  const copy = stateNamed("search:w1");
+  const search = new SearchStore(copy, { CONTEXT_SEARCH_OUTBOX: "on", CONTEXT_SEARCH_SPLIT_SHADOW: "on" });
+  search.workspaceCall = (op, fields) => w.search(op, fields).then((body) => (body.error ? Promise.reject(new Error(op)) : body));
+  const sync = async () => {
+    const answer = await search.fetch(new Request("https://search-store.internal/", { method: "POST", body: JSON.stringify({ op: "ss.sync", workspaceId: "w1" }) }));
+    return answer.ok ? await answer.json() : { failed: true };
+  };
+  const texts = () => Object.fromEntries(rows(copy.storage.sql, "SELECT row_id, text FROM ss_notes ORDER BY row_id").map((row) => [row.row_id, row.text]));
+  assert.equal((await sync()).caughtUp, true);
+  const before = texts();
+  assert.equal(before.r1, "likes tea");
+  await w.move();
+  assert.equal((await sync()).caughtUp, true);
+  assert.deepEqual(texts(), before);
+  assert.equal(w.passed.length, 0, "the move alone reads nothing again");
+
+  await w.notes.put(KEY(1), "likes coffee", {});
+  w.after = async (op) => (op === "get" ? new Response(null, { status: 503 }) : undefined);
+  const failed = await sync().catch(() => ({ failed: true }));
+  assert.notEqual(failed.caughtUp, true, JSON.stringify(failed));
+  assert.equal(texts().r3, "third");
+  w.after = null;
+  assert.equal((await sync()).caughtUp, true);
+  assert.equal(texts().r1, "likes coffee");
+  await w.notes.delete(KEY(3));
+  assert.equal((await sync()).caughtUp, true);
+  assert.equal(texts().r3, undefined);
 });

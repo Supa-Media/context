@@ -5,7 +5,7 @@
  * which search asks again.
  */
 
-import { bytesToBase64, liveNoteAt, readSearchBodies, readSearchPiece } from "./searchAuthorize.js";
+import { MAX_READ_BACK_BYTES, bytesToBase64, liveNoteAt, readSearchBodies, readSearchPiece } from "./searchAuthorize.js";
 
 const decoder = new TextDecoder();
 
@@ -25,6 +25,8 @@ export async function searchBodies(sql, items, options, away) {
     if (now === null) return { rowId: item.rowId, live: false };
     const { live, found } = now;
     const base = { rowId: live.rowId, live: true, unchanged: false, path: live.path, etag: live.etag, tex: live.tex, size: live.size };
+    if (item.includeText === false) return base;
+    if (live.size > (options.maxBytes ?? MAX_READ_BACK_BYTES)) return { ...base, oversized: true };
     return live.sealed ? { ...base, encrypted: true } : { ...base, encrypted: false, text: decoder.decode(found.bytes) };
   }));
   return { ...answer, items: whole };
@@ -43,4 +45,20 @@ export async function searchPiece(sql, fields, options, away) {
   const bytes = found.bytes.subarray(offset, offset + answer.length);
   const nextOffset = offset + bytes.byteLength;
   return { ...base, encrypted: false, changed: false, offset, bytes: bytes.byteLength, nextOffset, done: nextOffset >= live.size, dataBase64: bytesToBase64(bytes) };
+}
+
+/**
+ * The passages a search shows or reranks by (`meaningIndex.js` `snippets`), those of a Tex note that lives in Tex's own
+ * object cut from the text there. Asked again once it is here, so a note moved or trashed meanwhile answers nothing. One
+ * that can't be read answers nothing too: the search goes on without its passage.
+ */
+export async function searchSnippets(meaning, asks, chars, away) {
+  const out = meaning.snippets(asks, chars);
+  await Promise.all(asks.filter((ask) => out[ask.path]?.away !== undefined).map(async (ask) => {
+    const key = out[ask.path].away;
+    const found = await away.read(key).catch(() => null);
+    const same = found !== null && found.sealed === 0 && meaning.snippets([ask], chars)[ask.path]?.away === key;
+    out[ask.path] = same ? meaning.cut(ask, decoder.decode(found.bytes), chars) : null;
+  }));
+  return out;
 }
