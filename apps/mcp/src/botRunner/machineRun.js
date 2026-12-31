@@ -28,7 +28,7 @@ import { workspaceStub } from "../workspaceStore/api.js";
 import { dedicatedTo, loginAsk, machinesForBot, WORK_FOLDER } from "../workspaceStore/machines.js";
 import { isNode } from "../workspaceStore/nodeRuns.js";
 import { MACHINE_OPS, serveMachineCall } from "../workspaceStore/serveMachines.js";
-import { asksLeft, asksOn, asksTaken, askOf, stoppedAsks, withAsk } from "./askThreads.js";
+import { asksLeft, asksOn, asksTaken, asksWaiting, askOf, stoppedAsks, withAsk } from "./askThreads.js";
 
 const { cardOwner } = botFolders;
 const { ANY_COMPUTER, runSettings, runsOnComputer, COMPUTER_HARNESSES } = botRunner;
@@ -162,6 +162,12 @@ export function botComputers(sql, deps) {
     const tries = Math.min((row.tries ?? 0) + 1, 12);
     const wait = Math.min(MINUTE * 2 ** Math.min(tries - 1, 6), hard ? HARD_MAX_MS : SOFT_MAX_MS);
     setState(row.bot, "waiting", { reason, reason_at: now(), try_at: now() + wait, hold: hard ? 1 : 0, tries, run: null, machine: null, grant_hash: null, ...(ownerId ? { owner_id: ownerId } : {}) });
+    // Only a missing or offline computer warrants this notice; other refusals have different remedies.
+    if ((reason === "offline" || reason === "noComputer") && now() - row.due_at >= WAITING_SAID_MS) {
+      sign({ bot: row.bot, waiting: asksWaiting(row.asks), waitingSince: row.due_at });
+    } else if (row.reason === "offline" || row.reason === "noComputer") {
+      signOver(row.bot);
+    }
     log({ event: "waiting", bot: row.bot, reason });
     arm();
   };
