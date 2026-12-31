@@ -311,34 +311,31 @@ describe("calling Slack through a connection", () => {
     const { t, w } = await connected();
     const posted = await call(t, { workspaceId: w.personal, actorUserId: w.nora, method: "chat.postMessage" });
     expect(posted).toEqual({ ok: false, refused: "reconnect_required" });
-    const listed = await asUser(t, w.nora).query(api.functions.connections.listConnections, { workspaceId: w.personal });
-    expect(listed[0]).toMatchObject({ reconnectRequired: true, teamName: "Acme" });
+    const [row] = await t.run((ctx) => ctx.db.query("providerConnections").collect());
+    expect(row.reconnectRequiredAt).toBeTypeOf("number");
     const audit = await t.run((ctx) => ctx.db.query("auditEvents").collect());
-    expect(audit.some((row) => row.action === "connection.called" && row.details?.method === "chat.postMessage")).toBe(true);
+    expect(audit.some((event) => event.action === "connection.called" && event.details?.method === "chat.postMessage")).toBe(true);
   });
 });
 
 describe("Settings", () => {
-  test("the person sees their connection without a token; a stranger sees none and cannot disconnect", async () => {
+  test("a stranger cannot disconnect someone's connection; the person can, and Slack is told", async () => {
     enableSlack();
     const calls = stubSlack();
     const t = setupTest();
     const w = await world(t);
     await connect(t, w.nora, (await issue(t, { workspaceId: w.personal, userId: w.nora })).token);
-    const seen = await asUser(t, w.nora).query(api.functions.connections.listConnections, { workspaceId: w.personal });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ scope: "personal", canDisconnect: true });
-    expect(JSON.stringify(seen)).not.toContain("xox");
+    const [row] = await t.run((ctx) => ctx.db.query("providerConnections").collect());
 
     const stranger = await createUser(t, "stranger@example.invalid");
-    expect(await asUser(t, stranger).query(api.functions.connections.listConnections, { workspaceId: w.personal })).toEqual([]);
     const refused = await captureError(() =>
-      asUser(t, stranger).mutation(api.functions.connections.disconnectConnection, { connectionId: seen[0].id }),
+      asUser(t, stranger).mutation(api.functions.connections.disconnectConnection, { connectionId: row._id }),
     );
     expect(errorCode(refused)).toBe("CONNECTION_NOT_FOUND");
+    expect(await t.run((ctx) => ctx.db.query("providerConnections").collect())).toHaveLength(1);
 
     calls.length = 0;
-    await asUser(t, w.nora).mutation(api.functions.connections.disconnectConnection, { connectionId: seen[0].id });
+    await asUser(t, w.nora).mutation(api.functions.connections.disconnectConnection, { connectionId: row._id });
     await t.finishAllScheduledFunctions(() => {}, 200);
     expect(await t.run((ctx) => ctx.db.query("providerConnections").collect())).toHaveLength(0);
     expect(calls.some((c) => c.url.endsWith("/auth.revoke") && c.auth === `Bearer ${USER_TOKEN}`)).toBe(true);

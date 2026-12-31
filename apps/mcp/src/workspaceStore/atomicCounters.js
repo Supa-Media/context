@@ -28,3 +28,18 @@ export function atomicCounters(sql) {
     },
   });
 }
+
+/**
+ * Whole numbers an app keeps beside its counters under names of its own, such as when something was last looked at.
+ * Reads and writes only, so a preview may ask; `atomicCounters` makes the table.
+ */
+export function counterMarks(sql) {
+  return Object.freeze({
+    /** The marks named, as a Map with those that are kept. */
+    marks: (keys) => new Map(sql.exec(`SELECT k, v FROM ws_project_ids WHERE k IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray().map(({ k, v }) => [k, Number(v)])),
+    /** The names kept under `prefix`, which ends in `:`. */
+    marksUnder: (prefix) => sql.exec("SELECT k FROM ws_project_ids WHERE k >= ? AND k < ?", prefix, `${prefix.slice(0, -1)};`).toArray().map(({ k }) => String(k)),
+    mark: (key, value) => void sql.exec("INSERT INTO ws_project_ids (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, value),
+    markOnce: (key) => void sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", key),
+  });
+}

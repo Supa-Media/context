@@ -8,7 +8,7 @@
  */
 
 import type { Id } from "../../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import type { MutationCtx } from "../../_generated/server";
 import { utcDay } from "./jev/meter";
 
 /** Who a turn is recorded against: `user:<userId>` for an account holder, or `guest` for a guest tagger. */
@@ -60,30 +60,3 @@ export async function recordGroupUsage(
   await ctx.db.insert("textGroupUsage", { groupId, who, day, turns: 1, costMicroUsd, updatedAt: now });
 }
 
-export interface UsageShare {
-  who: string;
-  turns: number;
-  /** Micro-USD, as `addUsage` prices a turn. */
-  cost: number;
-  /** This person's share of the chat's cost in the window, 0 to 100; all 0 when nothing was spent. */
-  percent: number;
-}
-
-/** The chat's usage rows in a window (every day, or from `sinceDay` on), summed per person, biggest cost first. */
-export async function sharesOf(ctx: QueryCtx, groupId: Id<"textGroups">, sinceDay?: string): Promise<UsageShare[]> {
-  const rows = await ctx.db
-    .query("textGroupUsage")
-    .withIndex("by_group_day_who", (q) =>
-      sinceDay === undefined ? q.eq("groupId", groupId) : q.eq("groupId", groupId).gte("day", sinceDay),
-    )
-    .collect();
-  const totals = new Map<string, { turns: number; cost: number }>();
-  for (const row of rows) {
-    const total = totals.get(row.who) ?? { turns: 0, cost: 0 };
-    totals.set(row.who, { turns: total.turns + row.turns, cost: total.cost + row.costMicroUsd });
-  }
-  const spent = [...totals.values()].reduce((sum, total) => sum + total.cost, 0);
-  return [...totals.entries()]
-    .map(([who, total]) => ({ who, turns: total.turns, cost: total.cost, percent: spent > 0 ? (total.cost / spent) * 100 : 0 }))
-    .sort((a, b) => b.cost - a.cost || (a.who < b.who ? -1 : a.who > b.who ? 1 : 0));
-}

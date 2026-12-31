@@ -5,8 +5,8 @@
  * ## What this module is, and why it is shaped like this
  *
  * Cloudflare Email Routing → Email Worker → `0-inbox/` (CLAUDE.md, "Stack").
- * The receiver is `infra/email-worker/`; the settings an owner configures are
- * in `functions/ingestion.ts`; and the function that turns an inbound sender
+ * The receiver is `infra/email-worker/`; the stored settings are read
+ * in `lib/ingestionStore.ts`; and the function that turns an inbound sender
  * into an accept/reject is here.
  *
  * A capture address belongs to a personal context and to nothing else. A shared
@@ -129,37 +129,6 @@ export const DEFAULT_ATTACHMENT_POLICY: AttachmentPolicy = "list";
 
 /** Matches `DEFAULT_MIME_LIMITS.maxAttachmentBytes` in the email worker. */
 export const DEFAULT_MAX_ATTACHMENT_BYTES = 2_000_000;
-
-/**
- * The largest per-attachment cap an owner may configure.
- *
- * Bounded by what the *gateway* will hand back, not by what a bucket will hold:
- * `MAX_INLINE_IMAGE_BYTES` in `apps/mcp/src/index.js` is 5,000,000, and storing
- * something larger would put bytes in the customer's bucket that nothing in
- * Context can ever read back — the broken-link failure this whole feature
- * exists to avoid. The two live in different packages, because the gateway is
- * dependency-free on purpose, so a check in `ingestionGateway.test.ts` reads
- * that file and fails if they ever drift apart.
- */
-export const MAX_ATTACHMENT_BYTES_CEILING = 5_000_000;
-
-/** Reject rather than repair; the caller just sent this value. */
-export function normalizeAttachmentPolicy(raw: unknown): AttachmentPolicy | null {
-  return typeof raw === "string" &&
-    (ATTACHMENT_POLICIES as readonly string[]).includes(raw)
-    ? (raw as AttachmentPolicy)
-    : null;
-}
-
-/** A positive whole number of bytes, at most the ceiling. */
-export function normalizeMaxAttachmentBytes(raw: unknown): number | null {
-  return typeof raw === "number" &&
-    Number.isInteger(raw) &&
-    raw > 0 &&
-    raw <= MAX_ATTACHMENT_BYTES_CEILING
-    ? raw
-    : null;
-}
 
 /** RFC 5321 §4.5.3.1 — the largest addr-spec that can legally reach us. */
 const MAX_ADDRESS_LENGTH = 320;
@@ -547,90 +516,7 @@ export function normalizeTargetFolder(raw: unknown): FolderValidation {
   return { ok: true, folder };
 }
 
-/** Human-readable text for a folder rejection. Safe to show verbatim. */
-export function describeFolderRejection(reason: FolderRejection): string {
-  switch (reason) {
-    case "empty":
-      return "Pick a folder for incoming mail, for example inbox/.";
-    case "too_long":
-      return `A folder path must be at most ${MAX_FOLDER_LENGTH} characters.`;
-    case "invalid_characters":
-      return "That folder path contains characters that are not allowed.";
-    case "traversal":
-      return 'A folder path cannot contain "." or ".." segments.';
-    case "reserved":
-      return "Folders beginning with a dot are reserved for history and audit.";
-  }
-}
-
 /* -------------------------------------------------------------------------- */
 /*                              capture address                              */
 /* -------------------------------------------------------------------------- */
 
-/**
- * A **personal** context's capture address, derived from its slug.
- *
- * Derived, never stored: the slug is already globally unique and immutable, so
- * a stored copy could only ever be a second source of truth that drifts.
- *
- * Takes a slug rather than a context, and therefore cannot check what it was
- * handed. Callers must only ask this about a context that
- * `resolvePersonalContextForIngestion` has admitted — a shared context has no
- * capture address, and rendering one for it tells a team they have an inbox
- * they do not have. `functions/ingestion.ts` is the only caller and it resolves
- * first.
- */
-export function ingestionAddressFor(slug: string): string {
-  return `${slug}@${INGESTION_DOMAIN}`;
-}
-
-/**
- * The environment variable a deployed receiver sets to announce itself.
- *
- * Named here rather than inlined so the one grep that matters — "what do I flip
- * when the Email Worker ships" — lands on this file and its header, which is
- * where the rest of the story is.
- */
-export const INGESTION_RECEIVER_ENV = "INGESTION_RECEIVER";
-
-/**
- * Is anything actually accepting mail at a capture address?
- *
- * **`false` in every environment today, and that is not a placeholder — it is
- * the truth.** There is no Email Worker deployed (see this file's header):
- * `context.lc` has no MX route to one, so a message sent to a capture address
- * is bounced by the receiving edge with `550 5.1.1 Address does not exist`.
- * The owner of this product found that out by mailing the address the console
- * told him to use.
- *
- * ## Why this is a function of the environment and not a constant
- *
- * A constant `false` would have to be *found and edited* by whoever ships the
- * receiver, and a constant `true` written a release too early is exactly the
- * bug this exists to prevent. Reading one environment variable makes the
- * answer a property of the deployment, which is what it actually is: staging
- * can have a receiver while production does not, and neither needs a code
- * change to say so.
- *
- * It is also **false by absence**. A deployment that has never heard of this
- * variable answers "not receiving", and the console draws that as "no delivery
- * claims". Getting it wrong in that direction costs a sentence that
- * understates a working feature; getting it wrong in the other direction is
- * the bug being fixed here.
- *
- * ## Flipping it
- *
- * When the Email Worker is live and routed, set `INGESTION_RECEIVER=live` on
- * the Convex deployment. Nothing else in this repository needs to change: the
- * console gates every sentence about mail landing on the value this returns,
- * so the delivery copy and the Copy button appear on their own.
- *
- * The receiver PR should replace the literal with whatever it genuinely knows
- * — a configured worker hostname, a gateway secret it authenticates with — so
- * that "deployed" cannot be asserted by a variable somebody set by hand. Until
- * there is such a fact to read, a variable somebody sets deliberately is
- * strictly better than a claim nobody has to set at all.
- */
-export function ingestionIsReceiving(): boolean {
-  return process.env[INGESTION_RECEIVER_ENV] === "live";
-}

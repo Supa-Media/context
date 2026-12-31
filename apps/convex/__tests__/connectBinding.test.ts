@@ -1,35 +1,17 @@
 /**
- * THE BINDING, ENUMERATED — so a fifth connect flow cannot arrive without it.
+ * The binding, enumerated, so a new connect flow cannot arrive without it.
  *
- * `googleConnect.ts`, `calendarConnect.ts` and
- * `chatProduct.ts` each carry the same three lines: mint a value at start,
- * return it to the starting browser alone, require it back at completion. Each
- * has its own tests for that, and each got them by somebody remembering. The
- * fourth flow is the evidence that remembering is not a guard — the change
- * that bound the first three left Chat completing on `{state, code}` alone,
- * and the attack against it still ran end to end.
- *
- * So this file does not name the four flows to check them. It **finds** every
- * function shaped like an OAuth callback and asserts the binding on each,
- * by shape rather than by name:
+ * A connect mints a secret at start, returns it to the starting browser alone and requires it back at completion.
+ * This file finds every function shaped like an OAuth callback and asserts that by shape, not by name:
  *
  *  - a table that stores a `hashedState` stores a `hashedCompletion` too;
- *  - a **public action** taking `{state, code}` is a callback, and declares
- *    `completionSecret`;
- *  - an **internal mutation** taking `hashedState` declares a required
- *    `hashedCompletion`.
+ *  - a public action taking `{state, code}` is a callback, and declares `completionSecret`;
+ *  - an internal mutation taking `hashedState` declares a required `hashedCompletion`.
  *
- * A new provider — Notion, Slack, a second storage back end — cannot skip the
- * binding by being written in a new file or under a new name, because none of
- * those rules mentions a file or a name. What it *can* do is arrive with a
- * different shape entirely, which is why the last block drives all four flows
- * end to end from their real `start` actions, and why the counts below are
- * asserted rather than left implicit: a rule whose subject list quietly went
- * empty is the failure mode `docs/decisions/testing.md` opens with.
+ * The last block drives the Google flow end to end from its real start; the connector flow is driven in
+ * `connections/slackConnect.test.ts`. The lists are asserted so no rule passes over an empty one.
  *
- * `docs/decisions/identity-and-access.md`, "A third-party OAuth callback
- * carries a secret the browser kept, not just `state`", is the decision this
- * enforces.
+ * `docs/decisions/identity-and-access.md`, "A third-party OAuth callback is bound to the browser that started it".
  */
 
 import { describe, expect, test, vi, afterEach } from "vitest";
@@ -133,20 +115,13 @@ describe("every third-party connect carries the browser binding", () => {
    */
   test("THE ENUMERATION FOUND EVERY FLOW, so no rule below is passing vacuously", () => {
     expect(callbackActions.map((f) => f.where)).toEqual([
-      "calendarConnect.completeCalendarConnect",
-      "chatProduct.completeChatConnect",
       // A connector (Slack first). Its link-first start takes a token, not a
       // workspace, so its behaviour is driven in `connections/slackConnect.test.ts`
       // ("a consent answered without the starting browser's secret lands nowhere").
       "connections.completeProviderConnect",
-      "googleConnect.completeGmailConnect",
       "googleConnect.completeGoogleConnect",
     ]);
     expect(attemptMutations.map((f) => f.where)).toEqual([
-      "calendarConnect.consumeCalendarAttemptAndExchange",
-      "calendarConnect.parkCalendarAttempt",
-      "chatProduct.consumeChatAttemptAndExchange",
-      "chatProduct.parkChatAttempt",
       "connections.consumeConnectAttempt",
       "connections.parkConnectAttempt",
       // A standard connector's PKCE verifier, sealed onto the parked attempt
@@ -156,7 +131,6 @@ describe("every third-party connect carries the browser binding", () => {
       // `completeGoogleConnect` (`googleConnect/clientRoles.test.ts`).
       "googleClients.consumeAgentAttempt",
       "googleClients.parkAgentAttempt",
-      "googleConnect.consumeAttemptAndExchange",
       "googleConnect.consumeGoogleAttemptAndExchange",
       "googleConnect.parkAttempt",
       // Google sign-in (sign-in step 3). Its callback is an HTTP route, not a public action, so it is not in the
@@ -289,22 +263,7 @@ interface Flow {
   ) => Promise<{ workspaceId: Id<"workspaces"> }>;
 }
 
-function enableGoogle() {
-  vi.stubEnv("MAIL_CONNECT_ENABLED", "true");
-  vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com");
-}
-
 const FLOWS: Flow[] = [
-  {
-    name: "gmail",
-    enable: enableGoogle,
-    start: (t, owner, workspaceId) =>
-      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
-        workspaceId,
-        redirectUri: `${APP}/mail/google/callback`,
-      }),
-    complete: (t, args) => t.action(api.functions.googleConnect.completeGmailConnect, args),
-  },
   {
     name: "google",
     enable: () => {
@@ -319,29 +278,6 @@ const FLOWS: Flow[] = [
         syncServices: { gmail: true, calendar: true, chat: true },
       }),
     complete: (t, args) => t.action(api.functions.googleConnect.completeGoogleConnect, args),
-  },
-  {
-    name: "calendar",
-    enable: () => {
-      vi.stubEnv("CALENDAR_CONNECT_ENABLED", "true");
-      vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com");
-    },
-    start: (t, owner, workspaceId) =>
-      asUser(t, owner).action(api.functions.calendarConnect.startCalendarConnect, {
-        workspaceId,
-        redirectUri: `${APP}/calendar/google/callback`,
-      }),
-    complete: (t, args) => t.action(api.functions.calendarConnect.completeCalendarConnect, args),
-  },
-  {
-    name: "chat",
-    enable: enableGoogle,
-    start: (t, owner, workspaceId) =>
-      asUser(t, owner).action(api.functions.chatProduct.startChatConnect, {
-        workspaceId,
-        redirectUri: `${APP}/chat/google/callback`,
-      }),
-    complete: (t, args) => t.action(api.functions.chatProduct.completeChatConnect, args),
   },
 ];
 

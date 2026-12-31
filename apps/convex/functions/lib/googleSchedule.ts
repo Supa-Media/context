@@ -47,13 +47,6 @@ export const MIN_SYNC_INTERVAL_MINUTES = 5;
 export const DEFAULT_SYNC_INTERVAL_MINUTES = MIN_SYNC_INTERVAL_MINUTES;
 
 /**
- * The longest interval, one day. Not a policy about attention — a bound on
- * cursor expiry: Gmail drops a `historyId` after about a week, and under a
- * forward-only policy an expired cursor is mail nobody ever fetches.
- */
-export const MAX_SYNC_INTERVAL_MINUTES = 24 * 60;
-
-/**
  * How long a claimed pass may be silent before another may start.
  *
  * The same fifteen minutes, and the same argument, as

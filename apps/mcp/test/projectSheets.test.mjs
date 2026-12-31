@@ -15,6 +15,7 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
 import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/projects/object/projectSheets.js";
@@ -58,6 +59,9 @@ function world() {
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
+  // The object's part of Projects, with nothing running in it but the index above.
+  const part = { app: { facts, lifecycleAsks: { stale: () => [], unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
+  store.apps = { of: () => part };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
   return { sql, store, ws: workspaceClient(env, "ws_one") };
 }
@@ -140,7 +144,7 @@ test("a sheet kept in the older shape is left out and named stale until it is ha
   const { ws, sql } = await seeded();
   sql.exec("UPDATE ws_project_sheets SET steps = ? WHERE path = 'projects/kitchen/lifecycle.csv'", JSON.stringify([{ id: "brief", step: "Write the brief", state: "active" }]));
   assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);
-  const sheets = projectSheets({ sql });
+  const sheets = projectSheets({ db: appDb(sql) });
   assert.deepEqual(sheets.stale(), ["projects/kitchen/lifecycle.csv"]);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k1", SHEET("active"));
   assert.deepEqual(sheets.stale(), []);
@@ -153,7 +157,7 @@ test("a sweep reads nothing until a sheet's row changes, and waits where only a 
   let clock = 1_000;
   let looks = 0;
   const counted = { ...sql, exec: (query, ...binds) => ((looks += /LEFT JOIN ws_project_sheets/.test(query) ? 1 : 0), sql.exec(query, ...binds)) };
-  const sheets = projectSheets({ sql: counted, now: () => clock });
+  const sheets = projectSheets({ db: appDb(counted), now: () => clock });
   assert.deepEqual(sheets.stale(), []);
   assert.equal(looks, 1, "a start looks once");
   sheets.stale();
@@ -178,7 +182,7 @@ test("a sweep reads nothing until a sheet's row changes, and waits where only a 
 
 test("a sheet too long to keep, a blank one and a sealed one are not named stale for ever", { skip }, async () => {
   const { ws, sql } = await seeded();
-  const sheets = projectSheets({ sql });
+  const sheets = projectSheets({ db: appDb(sql) });
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", `id,step,note\na,A,${"x".repeat(60_000)}\n`);
   assert.deepEqual(sheets.stale(), []);
@@ -203,7 +207,7 @@ test("an archived project carries no lifecycle and is not counted", { skip }, as
 
 test("project-index backfill finds old and changed sheets, respects visibility and retries after a pass", { skip }, async () => {
   const { ws, sql } = await seeded();
-  const sheets = projectSheets({ sql });
+  const sheets = projectSheets({ db: appDb(sql) });
   await sheetRow(ws, "archive/old/lifecycle.csv", "a1");
   await sheetRow(ws, "lifecycle.csv", "root1");
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
@@ -220,7 +224,7 @@ test("project-index backfill finds old and changed sheets, respects visibility a
 
 test("the inbox sweep hands an old sheet to the project index even when routing is already current", { skip }, async () => {
   const { ws, store } = await seeded();
-  store.lifecycleAsks = { stale: () => [], saved: () => ({ watched: true }) };
+  store.apps.of("projects").app.lifecycleAsks = { stale: () => [], saved: () => ({ watched: true }) };
   await sheetRow(ws, "projects/menu/lifecycle.csv", "m1", 700);
   assert.deepEqual((await ws.lifecycle.stale(owner)).paths, ["projects/menu/lifecycle.csv"]);
   await ws.lifecycle.saved({ path: "projects/menu/lifecycle.csv", text: SHEET("active"), etag: "m1", ...owner });
@@ -281,13 +285,16 @@ test("the nearest sheet governs: a nearer one created later takes over at once, 
 });
 
 test("a blank sheet governs as it does where the app reads it; a sealed one is named sealed", { skip }, async () => {
-  const { ws } = await seeded();
+  const { ws, store } = await seeded();
   await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", "  \n");
   assert.deepEqual(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), { path: "projects/kitchen/lifecycle.csv", own: true, etag: "k2", text: "" });
   await sheetRow(ws, "projects/quick.lifecycle.csv", "q2", 600);
+  const apps = store.apps;
+  store.apps = { of: () => null };
   await ws.lifecycle.saved({ path: "projects/quick.lifecycle.csv", text: "", etag: "q2", sealed: true, ...owner });
-  // No lifecycle watch on this object: the sweep's hand-over is not served, and the sheet stays behind.
+  store.apps = apps;
+  // Projects runs nothing on this object yet: the sweep's hand-over is not served, and the sheet stays behind.
   assert.equal(byPath(await list(ws, "serve")).get("projects/quick.md"), undefined);
   await handOver(ws, "projects/quick.lifecycle.csv", "q2", `---\n${MARKER_KEY}: 1\n---\nsealed\n`);
   const quick = byPath(await list(ws, "serve")).get("projects/quick.md");

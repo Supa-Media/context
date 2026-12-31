@@ -5,17 +5,14 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
 import { machinesLentTo } from "../functions/texMachineChats";
 import {
   type TestConvex,
   addMember,
-  captureError,
   createUser,
   createWorkspace,
-  errorCode,
   gatewayPost,
   setupTest,
 } from "./fixtures.helpers";
@@ -71,10 +68,6 @@ async function lent(t: TestConvex, machineId: Id<"texMachines">, groupKey = KEY_
     const { workspaceId, ownerId } = (await ctx.db.get(machineId))!;
     await ctx.db.insert("texMachineChats", { groupKey, machineId, workspaceId, ownerId, createdAt: 1 });
   });
-}
-
-async function detach(t: TestConvex, userId: Id<"users">, machineId: Id<"texMachines">, groupKey = KEY_A) {
-  return await t.mutation(internal.functions.texMachineChats.detachTexMachineFromChat, { userId, machineId, groupKey });
 }
 
 /** The chat's machines as one of its people asks for them (its first person, unless `as` names someone). */
@@ -149,31 +142,6 @@ async function aChat() {
   const bobMachine = await insertMachine(t, team, bob, "bob-desk");
   return { t, alice, bob, carol, alfa, team, aliceMachine, bobMachine };
 }
-
-describe("detaching a machine from a chat", () => {
-  test("only the owner detaches, and a second detach finds nothing", async () => {
-    const { t, alice, bob, aliceMachine } = await aChat();
-    await lent(t, aliceMachine);
-
-    expect(errorCode(await captureError(() => detach(t, bob, aliceMachine)))).toBe("MACHINE_NOT_FOUND");
-    expect(await listed(t)).toHaveLength(1);
-
-    expect(await detach(t, alice, aliceMachine)).toEqual({ detached: true });
-    expect(await listed(t)).toEqual([]);
-    expect(await detach(t, alice, aliceMachine)).toEqual({ detached: false });
-  });
-
-  test("detaching from one chat leaves the machine's attachment to another chat", async () => {
-    const { t, alice, bob, carol, alfa, aliceMachine } = await aChat();
-    await insertChat(t, KEY_B, [alice, bob, carol]);
-    await lent(t, aliceMachine, KEY_A);
-    await lent(t, aliceMachine, KEY_B);
-
-    expect(await detach(t, alice, aliceMachine, KEY_A)).toEqual({ detached: true });
-    expect(await listed(t, KEY_A)).toEqual([]);
-    expect(await listed(t, KEY_B)).toEqual([{ machineId: aliceMachine, workspaceId: alfa, ownerId: alice }]);
-  });
-});
 
 describe("listing a chat's machines", () => {
   test("a mail-only device is not listed", async () => {

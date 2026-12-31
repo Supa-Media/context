@@ -26,7 +26,6 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
 import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
-import { appsOff } from "../../workspaceStore/appsOff.js";
 import { roomNow } from "./projectRoom.js";
 import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
@@ -62,22 +61,22 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 /**
  * `{noted, treeChanged, drain, wake, run, stalls}` over the object's SQL.
  *
- * @param {any} sql
- * @param {{rows: any, objects: any, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
+ * @param {any} db
+ * @param {{rows: any, noteText: (noteId: string) => string | null, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
  *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, raisedNow?: () => (noteId: string | undefined, holder: string) => {to: string, ask: string} | null, arm?: () => void,
  *   shared?: (bot: string, sees: (path: string) => boolean, roomFor: (bots: string[]) => any[], at: number) => any[],
  *   defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
-  const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
+export function projectStallWatch(db, { rows, noteText, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, ladderNow = () => () => [], seats = () => [], raisedNow = () => () => null, shared = () => [], arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  for (const statement of SCHEMA) db.exec(statement);
+  const meta0 = all(db.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
   // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
   // wakes nobody for what was late before it.
-  if (meta0 === null) sql.exec("INSERT INTO ws_project_meta (k, v) VALUES ('since', ?)", String(now()));
-  const since = Number(meta0 ?? all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? 0);
-  const apps = appsOff(sql, { now });
-  const meta = (key) => all(sql.exec("SELECT v FROM ws_project_meta WHERE k = ?", key))[0]?.v ?? null;
-  const setMeta = (key, value) => sql.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
+  if (meta0 === null) db.exec("INSERT INTO ws_project_meta (k, v) VALUES ('since', ?)", String(now()));
+  const since = Number(meta0 ?? all(db.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? 0);
+  const apps = db.switches({ now });
+  const meta = (key) => all(db.exec("SELECT v FROM ws_project_meta WHERE k = ?", key))[0]?.v ?? null;
+  const setMeta = (key, value) => db.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
   const pending = new Set();
   let scheduled = false;
   let chain = { at: -Infinity, ladder: null, seats: null };
@@ -104,10 +103,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     return (rest.length === 3 || rest.length === 4) && rest.slice(1, -1).every((part) => part !== "" && !part.startsWith("_"));
   }
 
-  const textOf = (noteId) => {
-    const object = noteId ? objects.get(`notes/${noteId}.md`) : null;
-    return object?.body ? new TextDecoder().decode(object.body) : null;
-  };
+  const textOf = (noteId) => (noteId ? noteText(noteId) : null);
   const propsAt = (path) => {
     try {
       const found = facts.props({ paths: [path] }, () => true).props?.[0];
@@ -163,7 +159,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
 
   /** The newest update of a project note: a save seen here, its row's time, or its `updated:` words. */
   function updatedAt(row, props) {
-    const saved = Number(all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", row.noteId ?? ""))[0]?.at ?? 0);
+    const saved = Number(all(db.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", row.noteId ?? ""))[0]?.at ?? 0);
     const said = parseDue(typeof props?.updated === "string" ? props.updated : "", PROJECT_ZONE) ?? 0;
     return Math.max(saved, Number(row.uploaded ?? 0), Number(row.at ?? 0), said);
   }
@@ -175,7 +171,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   function lifecycleDue(aboutPath) {
     try {
       const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
-      const row = all(sql.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", sheet))[0];
+      const row = all(db.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", sheet))[0];
       return row && Number.isFinite(Number(row.due)) ? { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null } : null;
     } catch {
       // No lifecycle watch in this object yet: no lifecycle dues.
@@ -187,7 +183,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
   function openStep(aboutPath) {
     try {
       const sheet = `${aboutPath.slice(0, aboutPath.lastIndexOf("/"))}/lifecycle.csv`;
-      const row = all(sql.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", sheet))[0];
+      const row = all(db.exec("SELECT step_name, owner FROM ws_lifecycle_asks WHERE path = ? ORDER BY since, step LIMIT 1", sheet))[0];
       return row ? { name: String(row.step_name), owner: String(row.owner ?? "") } : null;
     } catch {
       return null;
@@ -236,7 +232,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     if (!apps.isOn("projects")) return null;
     const back = Math.max(since, apps.onSince("projects"));
     // full-scan-ok: stall rows are dropped a month after their step, so there are few.
-    const alerted = new Set(all(sql.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
+    const alerted = new Set(all(db.exec("SELECT path FROM ws_project_stalls WHERE cleared_at IS NULL AND dead_at IS NULL")).map((each) => each.path));
     const root = projectsRoot();
     setMeta("scanned", at);
     setMeta("stale", "0");
@@ -264,11 +260,11 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
         continue;
       }
       const area = typeof props.area === "string" && props.area.trim() !== "" ? props.area.trim() : null;
-      const kept = all(sql.exec("SELECT * FROM ws_project_stalls WHERE path = ? AND due = ?", row.path, step.due))[0] ?? null;
+      const kept = all(db.exec("SELECT * FROM ws_project_stalls WHERE path = ? AND due = ?", row.path, step.due))[0] ?? null;
       const route = ownerRoute(props.owner);
       if (kept === null) {
         const bot = route.bot !== null && mayRead(route.bot, row.path) ? route.bot : null;
-        sql.exec("INSERT INTO ws_project_stalls (path, due, note_id, owner_bot, alerted_at) VALUES (?, ?, ?, ?, ?)", row.path, step.due, row.noteId, bot, at);
+        db.exec("INSERT INTO ws_project_stalls (path, due, note_id, owner_bot, alerted_at) VALUES (?, ?, ?, ?, ?)", row.path, step.due, row.noteId, bot, at);
         if (bot !== null) alert(bot, row, area, at);
         soonest(at + STALL_ESCALATE_MS);
         continue;
@@ -281,12 +277,12 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       }
       const dead = route.principal === null ? null : deadLetterOwnerOf(where(), route.principal);
       const told = dead !== null && dead !== kept.owner_bot && mayRead(dead, row.path) ? dead : null;
-      sql.exec("UPDATE ws_project_stalls SET dead_bot = ?, dead_at = ? WHERE path = ? AND due = ?", told, at, row.path, step.due);
+      db.exec("UPDATE ws_project_stalls SET dead_bot = ?, dead_at = ? WHERE path = ? AND due = ?", told, at, row.path, step.due);
       if (told !== null) alert(told, row, area, at);
     }
-    sql.exec("DELETE FROM ws_project_stalls WHERE due < ?", at - KEPT_MS);
+    db.exec("DELETE FROM ws_project_stalls WHERE due < ?", at - KEPT_MS);
     if (next !== null) setMeta("next", next);
-    else sql.exec("DELETE FROM ws_project_meta WHERE k = 'next'");
+    else db.exec("DELETE FROM ws_project_meta WHERE k = 'next'");
     return next;
   }
 
@@ -295,9 +291,9 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     const row = rows.byNoteId?.(noteId);
     const root = projectsRoot();
     if (!isProjectAbout(row?.path, root)) return false;
-    sql.exec("INSERT INTO ws_project_saves (note_id, at) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET at = MAX(at, excluded.at)", noteId, at);
-    for (const open of all(sql.exec("SELECT * FROM ws_project_stalls WHERE note_id = ? AND cleared_at IS NULL", noteId))) {
-      sql.exec("UPDATE ws_project_stalls SET cleared_at = ? WHERE path = ? AND due = ?", at, open.path, open.due);
+    db.exec("INSERT INTO ws_project_saves (note_id, at) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET at = MAX(at, excluded.at)", noteId, at);
+    for (const open of all(db.exec("SELECT * FROM ws_project_stalls WHERE note_id = ? AND cleared_at IS NULL", noteId))) {
+      db.exec("UPDATE ws_project_stalls SET cleared_at = ? WHERE path = ? AND due = ?", at, open.path, open.due);
       for (const bot of [open.owner_bot, open.dead_bot]) if (typeof bot === "string" && bot !== "") inbox()?.clear?.(bot, { noteId, note: row.path }, at);
     }
     return true;
@@ -350,7 +346,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     drain,
     /** Projects was turned on or off here: nothing else may be due, so the alarm is set again from `wake`. */
     switched() {
-      projectsOff(sql, { now }).switched(apps.isOn("projects"));
+      projectsOff(db, { now }).switched(apps.isOn("projects"));
       arm();
     },
     /**
@@ -472,7 +468,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     },
     /** What is kept, for tests and the staff page: `[{path, due, ownerBot, alertedAt, deadBot, deadAt, clearedAt}]`. */
     stalls() {
-      return all(sql.exec("SELECT * FROM ws_project_stalls ORDER BY due")).map((row) => ({
+      return all(db.exec("SELECT * FROM ws_project_stalls ORDER BY due")).map((row) => ({
         path: row.path,
         due: Number(row.due),
         ownerBot: row.owner_bot ?? null,

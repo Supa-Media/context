@@ -1,7 +1,6 @@
 /** The sheet owns completion. A person's inbox and their delegate's queue share the step reference. */
 import { interactionOf } from "../../../../../packages/sdk/interactions.js";
-import { obligations, obligationId } from "../../workspaceStore/obligations.js";
-import { hasTable } from "../../workspaceStore/hasTable.js";
+import { obligationId } from "../../workspaceStore/obligations.js";
 import { parseDue } from "../../workspaceStore/dueWords.js";
 import { runsSeatCheck } from "../seatSteps.js";
 
@@ -14,15 +13,15 @@ export const STEP_REQUESTS = `CREATE TABLE IF NOT EXISTS ws_step_requests (
   PRIMARY KEY (note_id, thread, person)) WITHOUT ROWID`;
 
 /** Only call after checking access to the sheet. */
-export function lifecycleRequest(sql, row) {
-  if (!row.thread?.startsWith(THREAD) || !hasTable(sql, "ws_step_requests")) return null;
-  return all(sql.exec("SELECT topic, expects FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", row.note_id, row.thread, row.owed_by))[0] ?? null;
+export function lifecycleRequest(db, row) {
+  if (!row.thread?.startsWith(THREAD) || !db.has("ws_step_requests")) return null;
+  return all(db.exec("SELECT topic, expects FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", row.note_id, row.thread, row.owed_by))[0] ?? null;
 }
 
 /** A delegated step already queued for this bot gets no second assistant task or wake. */
-export function queuedStep(sql, bot, noteId, thread) {
-  return !!noteId && thread?.startsWith(THREAD) && hasTable(sql, "ws_bot_asks") &&
-    all(sql.exec("SELECT 1 FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc'", bot, noteId, thread)).length > 0;
+export function queuedStep(db, bot, noteId, thread) {
+  return !!noteId && thread?.startsWith(THREAD) && db.has("ws_bot_asks") &&
+    all(db.exec("SELECT 1 FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc'", bot, noteId, thread)).length > 0;
 }
 
 /** A failed review asks for repairs. No hint can ever supply a verdict or grant authority. */
@@ -39,26 +38,26 @@ export function stepInteraction(noteId, step, role, to) {
 }
 
 /** One open obligation per sheet, step and person. Only a save can move it. */
-export function keepOwnSteps(sql, { noteId, steps, at }) {
-  const owed = obligations(sql);
+export function keepOwnSteps(db, { noteId, steps, at }) {
+  const owed = db.asks();
   const wanted = new Map();
   for (const { step, person, role } of steps) {
     const entry = stepInteraction(noteId, step, role, person);
     wanted.set(JSON.stringify([entry.key, person]), { entry, person, due: parseDue(step.due) });
   }
-  const open = all(sql.exec("SELECT id, thread, owed_by FROM ws_obligations WHERE source = 'comment' AND note_id = ? AND thread LIKE 'lifecycle:%' AND owed_by LIKE '@%' AND receipt IS NULL", noteId));
+  const open = all(db.exec("SELECT id, thread, owed_by FROM ws_obligations WHERE source = 'comment' AND note_id = ? AND thread LIKE 'lifecycle:%' AND owed_by LIKE '@%' AND receipt IS NULL", noteId));
   const held = new Set();
   for (const row of open) {
     const key = JSON.stringify([row.thread, row.owed_by]);
     if (wanted.has(key)) held.add(key);
     else {
       owed.settle(row.id, { by: "note", kind: "resolve", at });
-      sql.exec("DELETE FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", noteId, row.thread, row.owed_by);
+      db.exec("DELETE FROM ws_step_requests WHERE note_id = ? AND thread = ? AND person = ?", noteId, row.thread, row.owed_by);
     }
   }
   for (const [key, { entry, person, due }] of wanted) {
     if (!held.has(key)) owed.open({ source: "comment", noteId, thread: entry.key, owedBy: person, at, due: Number.isSafeInteger(due) ? due : null });
-    sql.exec(`INSERT INTO ws_step_requests (note_id, thread, person, topic, expects) VALUES (?, ?, ?, ?, ?)
+    db.exec(`INSERT INTO ws_step_requests (note_id, thread, person, topic, expects) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(note_id, thread, person) DO UPDATE SET topic = excluded.topic, expects = excluded.expects
       WHERE topic != excluded.topic OR expects != excluded.expects`, noteId, entry.key, person, entry.body, entry.expects);
   }

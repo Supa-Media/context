@@ -53,6 +53,8 @@ const PAGE_KEYS = 200;
 const PAGE_BYTES = 2 * 1024 * 1024;
 const LEDGER_ROWS = 500;
 const LEDGER_BYTES = 2 * 1024 * 1024;
+/** The most rows one page carries: its size is the usual limit. At 500, a 65,000 row chat held its writes 18 s (2026-12-31). */
+const PAGE_ROWS = 4000;
 /** How much of a ledger is held at once while its digest is made. */
 const DIGEST_CHARS = 1024 * 1024;
 
@@ -85,11 +87,11 @@ function objectList(objects) {
  * How many of the next ledger rows hold at most `chars`, and always one: sized first, then read whole. A read stopped
  * early stays open in the runtime, and nothing in the object can drop a table until it is collected.
  */
-function fits(sql, after, binds, chars) {
-  const sizes = rows(sql.exec(`SELECT length(entry) AS size FROM ledger WHERE ${after} ORDER BY chat, seq LIMIT ?`, ...binds, LEDGER_ROWS + 1));
+function fits(sql, after, binds, chars, most = LEDGER_ROWS) {
+  const sizes = rows(sql.exec(`SELECT length(entry) AS size FROM ledger WHERE ${after} ORDER BY chat, seq LIMIT ?`, ...binds, most + 1));
   let held = 0;
   let count = 0;
-  while (count < Math.min(sizes.length, LEDGER_ROWS) && (count === 0 || held + Number(sizes[count].size) <= chars)) held += Number(sizes[count++].size);
+  while (count < Math.min(sizes.length, most) && (count === 0 || held + Number(sizes[count].size) <= chars)) held += Number(sizes[count++].size);
   return { count, more: sizes.length > count };
 }
 
@@ -193,7 +195,7 @@ export function ledgerAfter(sql, after) {
   const [chat, seq] = Array.isArray(after) && typeof after[0] === "string" && Number.isSafeInteger(after[1]) ? after : ["", -Number.MAX_SAFE_INTEGER];
   // The pair compared as one, so the read starts at `after` and never walks the rows before it.
   const where = "(chat, seq) > (?, ?)";
-  const { count, more } = fits(sql, where, [chat, seq], LEDGER_BYTES);
+  const { count, more } = fits(sql, where, [chat, seq], LEDGER_BYTES, PAGE_ROWS);
   const out = rows(sql.exec(`SELECT chat, seq, id, at, kind, entry FROM ledger WHERE ${where} ORDER BY chat, seq LIMIT ?`, chat, seq, count)).map((row) => ({
     chat: String(row.chat),
     seq: Number(row.seq),

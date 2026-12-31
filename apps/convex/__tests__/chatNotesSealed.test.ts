@@ -9,7 +9,7 @@
  * Tess's case: one workspace with a CEO chat and a staff chat bound to it.
  *  (a) A staff-chat member who is not in the CEO chat cannot read the CEO chat's note.
  *  (b) The staff chat's own turn (its `team` reach, no names) never reads the CEO chat's notes or history.
- *  (c) Nor can anyone else in the workspace, an owner included: not by read, listing, search, the audit trail or an
+ *  (c) Nor can anyone else in the workspace, an owner included: not by read, listing, the audit trail or an
  *      access change, and no answer tells them such a note exists.
  *
  * Every value here is fake. This repository is public.
@@ -32,8 +32,6 @@ import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { recordAudit } from "../functions/lib/audit";
 import { memoryS3 } from "./storeStub.helpers";
 import { addMember, asUser, captureError, copyTree, createUser, createWorkspace, errorCode, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
-import { indexBucket } from "./blendedSearch.helpers";
-
 vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
@@ -42,7 +40,7 @@ afterEach(() => {
 });
 
 const BUCKET = "kiln-co-notes";
-/** In every chat note and nowhere else, so a search that finds it found a chat. */
+/** In every chat note and nowhere else, so finding it means finding a chat. */
 const CEO_WORD = "zzqceoword";
 const CEO_MEMORY = "tex/groups/chat-aaaaaaaaaaaa.md";
 const CEO_VOICE = "tex/groups/voice-aaaaaaaaaaaa.md";
@@ -119,11 +117,6 @@ async function visible(w: World, scope: "private" | "team", grantedNames: string
   return seen.kind === "visiblePaths" ? [...seen.paths].sort() : [];
 }
 
-async function searched(w: World, scope: "private" | "team", grantedNames: string[] | undefined): Promise<string[]> {
-  const found = await op(w, scope, grantedNames, { kind: "search", query: CEO_WORD, refreshOnMiss: true });
-  return found.kind === "searchResults" ? found.hits.map((hit) => hit.path) : [];
-}
-
 /** Everyone who is not named on a home, each with the clearance their own reads get. */
 async function readers(w: World) {
   return {
@@ -145,16 +138,6 @@ describe("a chat's notes in a workspace that keeps no homes", () => {
         const refused = await captureError(() => op(w, c.scope, c.grantedNames, { kind: "read", path }));
         expect(errorCode(refused), `${who}: ${path}`).toBe("FILE_NOT_FOUND");
       }
-    }
-  });
-
-  test("are not found by search, from the same index that finds the team's note", async () => {
-    const w = await world();
-    await indexBucket(w.t, w.ws);
-    for (const [who, c] of Object.entries(await readers(w))) {
-      const hits = await searched(w, c.scope, c.grantedNames);
-      expect(hits, who).toContain(GUIDE);
-      for (const path of hits) expect(path.startsWith("tex/groups"), `${who}: ${path}`).toBe(false);
     }
   });
 

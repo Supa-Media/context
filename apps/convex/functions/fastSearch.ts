@@ -37,14 +37,8 @@ import { rolloutFastSearchStep } from "./lib/fastSearchFns/rollout";
 import { indexingPrioritiesValidator } from "./lib/indexingPriorities";
 import { statusHandler } from "./lib/fastSearchFns/status";
 import { disableMeaningHandler } from "./lib/meaningFns/rows";
-import {
-  autoEnableHandler,
-  disableHandler,
-  enableHandler,
-  releaseForStorageHandler,
-} from "./lib/fastSearchFns/toggle";
+import { disableHandler, enableHandler, releaseForStorageHandler } from "./lib/fastSearchFns/toggle";
 import { schedulePrunes } from "./lib/fastSearchFns/prune";
-import { searchableContextsForHandler, searchableContextsHandler } from "./lib/fastSearchFns/scope";
 import {
   bindingForWorkspaceHandler,
   claimProjectionHandler,
@@ -55,8 +49,8 @@ import {
   releaseProjectionHandler,
   sweepStalledBackfillsHandler,
 } from "./lib/fastSearchFns/internal";
-import { searchableContextValidator, stateValidator } from "./lib/fastSearchFns/validators";
-export type { FastSearchStatus, SearchableContext } from "./lib/fastSearchFns/validators";
+import { stateValidator } from "./lib/fastSearchFns/validators";
+export type { FastSearchStatus } from "./lib/fastSearchFns/validators";
 
 /**
  * What the settings screen draws.
@@ -182,62 +176,6 @@ export const disable = mutation({
   args: { workspaceId: v.id("workspaces") },
   returns: v.object({ state: stateValidator }),
   handler: (ctx, args) => disableHandler(ctx, args),
-});
-
-/**
- * "On for everyone" turning it on for one workspace (decided by the owner,
- * 2026-10-08). Creates a row only where none exists, so an owner's `off`
- * stays off. A mutation, never opening the D1 credential: it schedules the
- * provisioner, as `enable` does.
- */
-export const autoEnable = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.object({ scheduled: v.boolean() }),
-  handler: (ctx, args) => autoEnableHandler(ctx, args),
-});
-
-/* -------------------------------------------------------------------------- */
-/*                     which contexts a blended search may ask                */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The scope picker's list, and the upsell beside it: every context this viewer
- * can search, and — per context — whether it answers from a hosted index or
- * from its own bucket.
- *
- * Public, and readable by any member — it names contexts the caller belongs to
- * and nothing else. It carries no counts: how many notes a context holds is the
- * census `status` keeps owner-only, and a list of contexts with note totals
- * beside them would be that census in a different shape. `owner` is a role
- * read the caller already has everywhere else in this console (an owner sees
- * their own role on every context they belong to); it says nothing about who
- * else holds it.
- *
- * An object rather than the bare array, which is what it answered before the
- * two-list split and what it would otherwise go back to: the page reads a
- * second thing off this query every time the search model grows a field, and
- * a wrapper is the difference between adding one and rewriting every caller.
- */
-export const searchableContexts = query({
-  args: {},
-  returns: v.object({ contexts: v.array(searchableContextValidator) }),
-  handler: (ctx) => searchableContextsHandler(ctx),
-});
-
-/**
- * The same list, for the blended search action to resolve its scope from.
- *
- * INTERNAL, and `actorUserId` comes from the session in the public action that
- * calls it — the arrangement `authorizeFileAccess` documents. It exists
- * separately from the query above because an action cannot call a public query
- * with the caller's identity attached, and because the two must not drift: a
- * scope picker that offered a context the fan-out would refuse, or the reverse,
- * is a chip that does nothing.
- */
-export const searchableContextsFor = internalQuery({
-  args: { actorUserId: v.id("users") },
-  returns: v.array(searchableContextValidator),
-  handler: (ctx, args) => searchableContextsForHandler(ctx, args),
 });
 
 // -- internals ------------------------------------------------------------

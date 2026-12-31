@@ -13,12 +13,13 @@
 //  9. `silent` made always false → "no answer once" fails.
 // 10. A failed thread counted as being on its project → "a thread is on" fails.
 // 11. `shared` not handed over in `projectStalls.js`, or `heldBy` always null → "the workspace's own list" fails.
-// 12. `shared` or `store.shareWork` not wired in `workspaceStore.js` → "the real object" fails.
+// 12. `shared` or `shareWork` not wired in `projectObject.js` → "the real object" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 import { workTasks } from "../src/orient/workList.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { projectStallWatch } from "../src/projects/object/projectStalls.js";
 import { LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/projects/object/shareWork.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
@@ -37,7 +38,7 @@ function world() {
     status: { builder: running(4, ["id-a"]), helper: idle, lead: idle }, tasks: { builder: [project("a"), project("b")] },
     holders: { [about("a")]: "builder", [about("b")]: "builder" }, ladder: ["builder", "lead", "chief"], checks: {}, woken: [], read: [], at: T0, on: true,
   };
-  const make = (sql) => shareWork(sql, {
+  const make = (sql) => shareWork(appDb(sql), {
     bots: () => Object.keys(w.status), cardOf: (bot) => (w.status[bot] === "gone" ? null : card(4)), statusOf: async (bot) => w.status[bot],
     tasksOf: async (bot) => (w.read.push(bot), w.tasks[bot] ?? []), holderOf: (path) => w.holders[path] ?? null, ladder: () => w.ladder,
     lastCheck: (bot) => w.checks[bot] ?? null, soon: (bot) => w.woken.push(bot), enabled: () => w.on, now: () => w.at,
@@ -185,8 +186,8 @@ test("the workspace's own list: added after the bot's own projects, with only fr
   const props = { [about("mine")]: { status: "in progress", assignee: "Lead" }, [about("b")]: { status: "in progress", assignee: "Builder" }, [about("over")]: { status: "done", assignee: "Builder" }, [about("person")]: { status: "in progress", assignee: "@nora" } };
   const byName = (name) => (["lead", "builder", "helper"].includes(String(name).toLowerCase()) ? { ...card(4), slug: String(name).toLowerCase(), props: { ...card(4).props, mail_name: String(name).toLowerCase() } } : null);
   const asked = [];
-  const watch = projectStallWatch(sql, {
-    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, objects: { get: () => null },
+  const watch = projectStallWatch(appDb(sql), {
+    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
     seats: () => ["builder", "helper"].map((actor, i) => ({ id: `pos-${i}`, title: `Seat ${i}`, kind: "bot", actor })), now: () => T0,
@@ -213,21 +214,21 @@ test("the real object: its cards, projects and runner give the manager the row, 
   const text = (assignee) => `---\nstatus: in progress\nowner: Lead\nassignee: ${assignee}\npriority: P1\n---\n\n# Fake\n`;
   await put(20, about("a"), text("Builder"));
   await put(21, about("b"), text("Builder"));
-  assert.equal(store.projectStalls.heldBy(about("b")), "builder");
+  assert.equal(store.apps.of("projects").app.projectStalls.heldBy(about("b")), "builder");
   for (const name of Object.keys(states)) store.workWake.noted(name);
-  assert.equal(typeof store.shareWork.wake(), "number");
-  const rows = await store.projectStalls.owned("builder", () => true);
+  assert.equal(typeof store.apps.of("projects").app.shareWork.wake(), "number");
+  const rows = await store.apps.of("projects").app.projectStalls.owned("builder", () => true);
   const [a] = await workTasks("builder", { items: [], projects: rows.filter((row) => row.path === about("a")) });
   claims.push(a.id);
   const start = Date.now();
   let seen;
-  for (let i = 0; i < 4; i += 1) seen = await store.shareWork.run(start + i * LOOK_MS);
+  for (let i = 0; i < 4; i += 1) seen = await store.apps.of("projects").app.shareWork.run(start + i * LOOK_MS);
   assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 });
-  const shown = store.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
+  const shown = store.apps.of("projects").app.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
   const ran = [];
-  await store.apps.run(store, async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
+  await store.apps.run(async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
   // `objectApps.test.mjs` proves the alarm runs what is registered.
   assert.ok(ran.some(([kind, failed]) => kind === "sharework" && failed === "share_work_failed"), "it is registered as a job");
   assert.ok(Object.hasOwn(store.due.held(), "sharework"), "and the object asks when it is due");
@@ -243,7 +244,7 @@ test("a busy bot's projects are left with it unless the switch is on", async () 
     store.rows.put([{ id: "g-0", path: "bots/nora/builder", kind: "folder", at: 1 }]);
     await put(10, "bots/nora/builder/about.md", cardText({ holder: "builder", mail_name: "builder", bot: "builder", system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 }));
     store.workWake.noted("builder");
-    return store.shareWork;
+    return store.apps.of("projects").app.shareWork;
   };
   const off = await wakeWith({});
   assert.equal(off.wake(), null);

@@ -251,8 +251,7 @@ export async function projectSearchIndex(
  * large workspace that index falls behind and keeps notes that have left: a
  * move of @seyi's texts out of Areas left their old paths in it, so the copy
  * counted thousands of Areas notes it could never read, and T0 never
- * finished. Search by meaning lists the bucket for the same reason
- * (`meaningProjection.ts`), and the two walk the same listing tokens the
+ * finished. It walks the same listing tokens the
  * docmap held, so rows already copied stay current. `null` when the listing
  * fails, and the pass copies nothing until the next link lists again.
  */

@@ -18,7 +18,7 @@
  */
 
 import { areaOfMailNote } from "../../workspaceStore/botMail.js";
-import { obligations, ROLE_MAIL_DUE_MS } from "../../workspaceStore/obligations.js";
+import { ROLE_MAIL_DUE_MS } from "../../workspaceStore/obligations.js";
 import { assigneeOf } from "./ownedProjects.js";
 
 const PROJECT_NOTE = /^(?:.+\/)?projects\/.+\/about\.md$/;
@@ -32,9 +32,9 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
  * How the ask a project made of the person it was given to was settled at or after `since`: `{reason}`, their words or
  * null, or null while it is open. The line moving on settles it too, by `note`, which is nobody's answer.
  */
-export function assigneeAnswer(sql, noteId, since) {
-  obligations(sql);
-  const row = all(sql.exec("SELECT r.reason FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.source = 'comment' AND o.note_id = ? AND o.thread = ? AND r.by != 'note' AND r.at >= ? ORDER BY r.at DESC LIMIT 1", noteId, THREAD, since))[0];
+export function assigneeAnswer(db, noteId, since) {
+  db.asks();
+  const row = all(db.exec("SELECT r.reason FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.source = 'comment' AND o.note_id = ? AND o.thread = ? AND r.by != 'note' AND r.at >= ? ORDER BY r.at DESC LIMIT 1", noteId, THREAD, since))[0];
   return row === undefined ? null : { reason: typeof row.reason === "string" && row.reason.trim() !== "" ? row.reason.trim() : null };
 }
 
@@ -63,13 +63,13 @@ export function assigneeLine(text) {
 }
 
 /**
- * @param {any} sql
- * @param {{rows: any, objects: any, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
+ * @param {any} db
+ * @param {{rows: any, noteText: (noteId: string) => string | null, inbox: () => any, isBot: (name: string) => boolean, delegateOf: (handle: string) => string | null, personOf?: (name: string) => string | null,
  *   enabled?: () => boolean, orgCore?: () => boolean, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
-  const owed = obligations(sql);
+export function assigneeRoutesWatch(db, { rows, noteText, inbox, isBot, delegateOf, personOf = () => null, enabled = () => true, orgCore = () => false, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  for (const statement of SCHEMA) db.exec(statement);
+  const owed = db.asks();
   const pending = new Map();
   const born = new Set();
   let scheduled = false;
@@ -82,16 +82,16 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
     }
     born.delete(noteId);
     if (!PROJECT_NOTE.test(row.path) || areaOfMailNote(row.path) !== null) return;
-    const body = objects.get(`notes/${noteId}.md`)?.body;
-    if (!body) return;
+    const text = noteText(noteId);
+    if (text === null) return;
     const at = now();
-    const name = assigneeLine(new TextDecoder().decode(body));
+    const name = assigneeLine(text);
     const named = name === null || isBot(name) ? null : name;
     const person = named && personOf(named);
     const handle = named === null ? null : (person ?? named.split(/\s+/)[0].toLowerCase()).replace(/^@/, "");
     // Only a resolved person can receive a direct ask. Unknown names reach nobody.
     const bot = handle === null ? null : delegateOf(handle) ?? (person ? "tex" : null);
-    const kept = all(sql.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ?", noteId))[0] ?? null;
+    const kept = all(db.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ?", noteId))[0] ?? null;
     const where = { noteId, note: row.path };
     const current = bot === null ? "" : `${handle}\u0000${bot}`;
     if (kept !== null && (kept.bot === "" ? "" : `${kept.assignee}\u0000${kept.bot}`) === current) return;
@@ -100,7 +100,7 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
       inbox()?.dropDoc?.(kept.bot, where, THREAD);
       owed.receipt({ source: "comment", noteId, thread: THREAD, by: "note", kind: "resolve", at });
     }
-    sql.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
+    db.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
     const quiet = kept === null && created !== true;
     if (bot === null || quiet || !enabled()) return;
     // Direct recipients and people assisted by Tex have no dedicated bot queue.

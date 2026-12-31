@@ -71,7 +71,6 @@ import { renderPrivacyManifest } from "./seededRules.helpers";
 const listPins = api.functions.places.listPins;
 const pin = api.functions.places.pin;
 const unpin = api.functions.places.unpin;
-const reorderPins = api.functions.places.reorderPins;
 const recordOpen = api.functions.places.recordOpen;
 const mostOpened = api.functions.places.mostOpened;
 const followMoves = internal.functions.places.followMoves;
@@ -154,17 +153,6 @@ describe("pins", () => {
     expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["Brand"]);
     // Unpinning something that is not pinned is not an error.
     await me.mutation(unpin, { workspaceId: ws, path: "Nowhere" });
-  });
-
-  test("reorder is exactly the order asked for", async () => {
-    const { t, nora, ws } = await world();
-    const me = asUser(t, nora);
-    for (const path of ["A", "B", "C"]) await me.mutation(pin, { workspaceId: ws, path, kind: "folder" });
-    await me.mutation(reorderPins, { workspaceId: ws, paths: ["C", "A", "B"] });
-    expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["C", "A", "B"]);
-    // A partial list moves what it names to the front and keeps the rest after.
-    await me.mutation(reorderPins, { workspaceId: ws, paths: ["B"] });
-    expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["B", "C", "A"]);
   });
 
   test("a workspace the caller is not in is refused and nothing is written", async () => {

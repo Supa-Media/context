@@ -30,9 +30,7 @@ import {
   removeMemberHandler,
   setMemberRoleHandler,
 } from "./lib/workspaces/members";
-import { setMeetingsFolderHandler } from "./lib/workspaces/settings";
 import { setWorkspaceDisplayNameHandler } from "./lib/workspaces/rename";
-import { retireSetupWidgetHandler } from "./lib/workspaces/setupRetired";
 import { handOverHandler } from "./lib/workspaces/coOwners";
 import { primaryOwnerOf } from "./lib/workspaces/primaryOwner";
 import { requireWorkspaceAccess } from "./lib/workspaceAuth";
@@ -330,60 +328,6 @@ export const removeMember = mutation({
   },
   returns: v.object({ removed: v.boolean() }),
   handler: (ctx, args) => removeMemberHandler(ctx, args),
-});
-
-/**
- * Choose where meetings land in this context.
- *
- * ## Why this exists
- *
- * It is the one capture destination a person could not change. A Google
- * account carries an editable folder per service; forwarded mail carries a
- * target folder; a meeting carried `MEETINGS_FOLDER`, a constant, interpolated
- * into a sentence on the settings panel with no control beside it. Somebody
- * who files meetings under `2-areas/meetings` had to move every note by hand,
- * forever.
- *
- * ## What it does not change
- *
- * **The destination is still asked for every time, before the microphone
- * opens.** `features/meetings/destination.ts` argues that at length and it is
- * untouched: the first offer is always the person's own workspace, the page they
- * are standing on is offered second with its audience named, and no remembered
- * setting answers silently. This names the folder the *first offer points at*.
- * Those are two decisions, and conflating them is why this setting did not
- * exist.
- *
- * ## The validator is the gateway's own
- *
- * `normalizeMeetingFolder` is what `packages/meetings` uses to decide whether a
- * folder a client asked for is one it will file into, and an offer it refuses
- * is an offer the write then rejects. Calling anything else here would let a
- * person save a folder the gateway will not honour — a setting that appears to
- * work and silently files somewhere else, which is the exact defect that
- * module exists to close.
- *
- * Owner-only, and personal-only. Only the personal-inbox offer reads this, so
- * on a shared workspace it would be a control with no effect.
- */
-export const setMeetingsFolder = mutation({
-  args: {
-    workspaceId: v.id("workspaces"),
-    /** A folder, or `null` to go back to the default. */
-    folder: v.union(v.string(), v.null()),
-  },
-  returns: v.object({ folder: v.string() }),
-  handler: (ctx, args) => setMeetingsFolderHandler(ctx, args),
-});
-
-/**
- * Put the setup checklist away for the caller in this workspace, on every
- * device they use. One-way and idempotent. See `lib/workspaces/setupRetired.ts`.
- */
-export const retireSetupWidget = mutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: (ctx, args) => retireSetupWidgetHandler(ctx, args),
 });
 
 /* -------------------------------------------------------------------------- */

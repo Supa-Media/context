@@ -69,7 +69,7 @@ function hands(w) {
       await w.settled();
       return answer;
     },
-    stalled: (at) => (w.store.projectStalls.run(at), w.store.projectStalls.stalls().map((each) => each.path)),
+    stalled: (at) => (w.store.apps.of("projects").app.projectStalls.run(at), w.store.apps.of("projects").app.projectStalls.stalls().map((each) => each.path)),
   };
 }
 

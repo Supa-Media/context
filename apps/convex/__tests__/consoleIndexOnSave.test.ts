@@ -18,14 +18,7 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../functions/lib/clearance";
 import { indexChangeOf } from "../functions/lib/filesFns/access";
-import {
-  type FileStore,
-  indexChangedNotes,
-  maintainSearchIndex,
-  movePath,
-  searchNotes,
-  writeFile,
-} from "../functions/lib/fileOps";
+import { indexChangedNotes, maintainSearchIndex, movePath } from "../functions/lib/fileOps";
 import { attachQueueMove } from "../functions/lib/nodes/moveBarrier";
 import { sqliteProjection } from "./sqliteProjection.helpers";
 import { type KeyedBucket, keyedBucket } from "./fileOps/keyedFixture.fileops1.helpers";
@@ -48,11 +41,6 @@ async function indexed(): Promise<KeyedBucket> {
 
 const owner = clearanceOf("private");
 
-async function found(store: FileStore): Promise<string[]> {
-  const answer = await searchNotes(store, { query: "narwhalist", clearance: owner, refreshOnMiss: false });
-  return answer.hits.map((hit) => hit.path).sort();
-}
-
 /**
  * The barrier's move seam with the search projection attached, as
  * `fileOperationBarrier.ts` attaches it: a keyed move follows the projection
@@ -63,24 +51,6 @@ function moveWithProjection(f: KeyedBucket, database: ReturnType<typeof sqlitePr
 }
 
 describe("indexing on save", () => {
-  test("a written note is found by the next search, beside the older match", async () => {
-    const f = await indexed();
-    const operation = { kind: "write" as const, path: "2-areas/fresh.md", text: "# Fresh\n\nA second narwhalist.\n" };
-    await writeFile(f.store, { path: operation.path, text: operation.text, clearance: owner, now: Date.now() });
-    const change = indexChangeOf(operation);
-    expect(change).toEqual({ written: ["2-areas/fresh.md"], gone: [] });
-    await indexChangedNotes(f.store, change!);
-    expect(await found(f.store)).toEqual(["2-areas/fresh.md", "2-areas/older.md"]);
-  });
-
-  test("a moved note is found at its new path and not at its old one", async () => {
-    const f = await indexed();
-    const operation = { kind: "move" as const, from: "2-areas/older.md", to: "2-areas/renamed.md" };
-    await movePath(f.store, { from: operation.from, to: operation.to, clearance: owner, now: Date.now() });
-    await indexChangedNotes(f.store, indexChangeOf(operation)!);
-    expect(await found(f.store)).toEqual(["2-areas/renamed.md"]);
-  });
-
   test("folder-wide and read-only operations schedule nothing", () => {
     expect(indexChangeOf({ kind: "list", path: "2-areas" })).toBeNull();
     expect(indexChangeOf({ kind: "maintainIndex" })).toBeNull();
