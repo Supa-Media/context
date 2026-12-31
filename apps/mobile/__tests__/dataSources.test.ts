@@ -315,7 +315,10 @@ describe("words", () => {
     expect(sourceStatus(sources[0]!, sheets, NOW, { syncedAt: NOW - 5 * 60_000 })).toEqual({ tone: "ok", text: "Synced 5 min ago", short: "5 min ago" });
     expect(sourceStatus(sources[0]!, sheets, NOW, { syncedAt: NOW - 3_600_000, failedAt: NOW - 25 * 60_000 }).text).toBe("Sync failed 25 min ago");
     // No sync has run yet (stage B has none): said plainly, never "Synced".
-    expect(sourceStatus(sources[0]!, sheets, NOW)).toEqual({ tone: "quiet", text: "Not synced yet", short: "not synced yet" });
+    // Until the sync has answered nothing says it never ran.
+    expect(sourceStatus(sources[0]!, sheets, NOW)).toEqual({ tone: "quiet", text: "Checking the last sync", short: "checking the last sync" });
+    expect(sourceStatus(sources[0]!, sheets, NOW, { unchecked: true }).text).toBe("Couldn't check the last sync");
+    expect(sourceStatus(sources[0]!, sheets, NOW, { known: true })).toEqual({ tone: "quiet", text: "Not synced yet", short: "not synced yet" });
     expect(sourceStatus(sources[1]!, sheets, NOW).text).toBe("Last row 11h ago");
   });
 });

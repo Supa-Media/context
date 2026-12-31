@@ -75,6 +75,8 @@ export interface DataSource {
   readonly name: string;
   readonly aboutPath: string;
   readonly about: ListNote | null;
+  /** Its folder's listing, at this reader's clearance, has an about.md: one hidden from them is not listed, like one never written. */
+  readonly aboutListed?: boolean;
   readonly datasets: readonly Dataset[];
 }
 
@@ -135,7 +137,7 @@ function sourceOf(folder: string, listing: FolderListing | undefined, notes: rea
       : sheets;
   // A sheet kept with the work it measures (an area's own folder), linked from the about note: named like one beside it.
   const linked = linkedSheets(about?.properties, datasets.map((each) => each.name)).map((each) => ({ ...each, computed: false }));
-  return { folder, slug, kind, name: named || KIND_NAMES[kind] || slug, aboutPath, about, datasets: [...datasets, ...linked] };
+  return { folder, slug, kind, name: named || KIND_NAMES[kind] || slug, aboutPath, about, aboutListed: listing?.entries.some((entry) => entry.path === aboutPath) === true, datasets: [...datasets, ...linked] };
 }
 
 /**
@@ -152,6 +154,9 @@ export function sourcesIn(
     .filter((entry) => entry.kind === "folder" && entry.path !== metrics)
     .map((entry) => sourceOf(entry.path, listingOf(entry.path), notes));
 }
+
+/** Whether this reader has an about.md for `source`, read or not: what a page may list, count or open. */
+export const hasAbout = (source: DataSource): boolean => source.about !== null || source.aboutListed === true;
 
 /** One source by its folder. */
 export function sourceAt(folder: string, listingOf: (path: string) => FolderListing | undefined, notes: readonly ListNote[]): DataSource {

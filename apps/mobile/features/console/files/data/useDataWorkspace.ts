@@ -10,11 +10,13 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { FolderListSource, ListNote } from "../listBlock/model";
 import type { FolderListing } from "../types";
+import { pageCacheGeneration, type FolderRead } from "../folderPage/pageCache";
 import { areasFolderNow } from "../jobIcons/jobFoldersNow";
 import { contextSheets, countedFolders, foldersToRead } from "./contextSource";
 import { metricsIn, usesByMetric, type MetricNote, type Use } from "./metrics";
 import { metricsFolderOf, sourceBySlug, sourcesIn, type DataSource } from "./sources";
-import { sheetsSettled, useFolderReads, useSheets } from "./useData";
+import { holdNotes, type NotesRead } from "./sourceNotes";
+import { sheetsSettled, useFolderReads, useFolderReadStates, useSheets } from "./useData";
 import { inputsOf, workOut, type RowsOf, type Sheet, type Worked } from "./workOut";
 
 export interface Listings {
@@ -35,6 +37,8 @@ export interface DataWorkspace {
   readonly rowsOf: RowsOf;
   /** The data folder's notes: about.md lines and metric notes. */
   readonly notes: readonly ListNote[] | null;
+  /** How the read of those notes stands: what a source with no about.md here may say of itself (`sourceNotes.ts`). */
+  readonly notesRead: NotesRead;
   /** The metrics named that are worked out elsewhere (the gateway, `elsewhere`), which this reads no sheet for. */
   readonly elsewhere: readonly MetricNote[];
 }
@@ -144,9 +148,21 @@ export function useDataWorkspace(
   }, [dataFolder, children, askOnce]);
 
   const areas = areasFolderNow();
-  const dataRead = useFolderReads(source, useMemo(() => [dataFolder, areas], [dataFolder, areas]));
-  const dataNotes = dataRead.get(dataFolder) ?? null;
-  const areaNotes = dataRead.get(areas) ?? null;
+  const { reads: folderReads, tried, again } = useFolderReadStates(source, useMemo(() => [dataFolder, areas], [dataFolder, areas]));
+  // What is on the page stays through a refresh that comes back with no answer; never past a sign-out (`generation`).
+  const held = useRef<{ source: FolderListSource | undefined; folder: string; generation: number; read: FolderRead | undefined } | null>(null);
+  const dataRead = useMemo(() => {
+    const generation = pageCacheGeneration();
+    const before = held.current;
+    const same = before !== null && before.source === source && before.folder === dataFolder && before.generation === generation;
+    const read = holdNotes(same ? before.read : undefined, folderReads.get(dataFolder));
+    held.current = { source, folder: dataFolder, generation, read };
+    return read;
+  }, [source, dataFolder, folderReads]);
+  const dataTried = tried.get(dataFolder);
+  const notesRead = useMemo<NotesRead>(() => ({ read: dataRead, tried: dataTried, again }), [dataRead, dataTried, again]);
+  const dataNotes = dataRead?.notes ?? null;
+  const areaNotes = folderReads.get(areas)?.notes ?? null;
   const notes = dataNotes ?? NO_NOTES;
   // The listings change identity as they load; what is drawn follows their entries, and a sheet is read again when its listing says it changed.
   const listingKey = [dataFolder, ...children]
@@ -235,5 +251,5 @@ export function useDataWorkspace(
     linkedFolders.every((folder) => listingOf(folder) !== undefined) &&
     sheetsSettled(source?.readBody, wanted.keys()) &&
     [...countRead.values()].every((list) => list !== null);
-  return { sources, metrics, uses, sheets, worked, settled, rowsOf, notes: dataNotes, elsewhere };
+  return { sources, metrics, uses, sheets, worked, settled, rowsOf, notes: dataNotes, notesRead, elsewhere };
 }

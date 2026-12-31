@@ -12,16 +12,20 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { writeClipboard } from "../../../design/clipboard";
+import { EmptyState } from "../../../design/components/EmptyState";
+import { Loading } from "../../../design/components/Loading";
 import { dataFolderNow } from "../jobIcons/jobFoldersNow";
 import type { FolderPageHost } from "../folderPage/useFolderPage";
 import { PanelBeside } from "../folderPage/panel/PanelBeside";
 import type { RowNesting } from "../NestedRows";
+import { ABOUT_NOTE, baseName } from "../paths";
 import { sheetRowsEndpoint } from "../sheet/SheetSources";
 import { DataPage, metricViews, type DataActions } from "./DataPage";
 import { MetricPanel } from "./MetricPanel";
 import { MetricsPage } from "./MetricsPage";
 import { PushKeys } from "./PushKeys";
 import { SourcePage } from "./SourcePage";
+import { useSourceNotes } from "./sourceNotes";
 import { dataPageKind, metricsFolderOf, sourceAt } from "./sources";
 import { useSheets } from "./useData";
 import { useDataMaking } from "./useDataMaking";
@@ -61,6 +65,7 @@ export function DataFolderPage({
   const open = (path: string) => void onSelect(path);
   const making = useDataMaking({ host, listings: nesting, ws, compact, open });
   const { mayKey } = making;
+  const own = useSourceNotes(ws.notesRead, kind === "source" ? `${folder}/${ABOUT_NOTE}` : null);
   const actions: DataActions = {
     ...(making.connect === undefined ? {} : { connect: making.connect }),
     ...(making.newMetric === undefined ? {} : { newMetric: making.newMetric }),
@@ -111,6 +116,17 @@ export function DataFolderPage({
         onOpen={open}
       />
     );
+  } else if (kind === "source" && (own.state === "loading" || own.state === "failed")) {
+    // What kind of source this is comes from its about.md: nothing of it is drawn, or claimed, before that is read.
+    const name = baseName(folder);
+    page =
+      own.state === "loading" ? (
+        <Loading words={`Loading ${name}`} place="pane" testID="data-source-loading" />
+      ) : (
+        <View testID="data-source-failed">
+          <EmptyState level={1} headline={`Couldn't load ${name}`} action={{ label: "Try again", onPress: own.retry, testID: "data-source-retry" }} />
+        </View>
+      );
   } else if (kind === "source") {
     const source = ws.sources.find((each) => each.folder === folder) ?? sourceAt(folder, nesting.listingOf, ws.notes ?? []);
     const first = source.datasets.find((dataset) => !dataset.computed);
@@ -124,7 +140,8 @@ export function DataFolderPage({
         metrics={metrics.filter((metric) => metric.reads.includes(source.folder))}
         compact={compact}
         now={now}
-        {...(source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" || app !== null ? { sync: making.syncOf(source.folder) ?? { known: false } } : {})}
+        settings={own.state === "ready"}
+        {...(source.kind === "fetch" || source.kind === "usage" || source.kind === "mail" || app !== null ? { sync: making.syncOf(source.folder) ?? {} } : {})}
         endpoint={sheetRowsEndpoint()}
         actions={{
           ...((source.kind === "fetch" || source.kind === "usage" || source.kind === "mail") && making.syncNow !== undefined ? { syncNow: () => making.syncNow?.(source) } : {}),

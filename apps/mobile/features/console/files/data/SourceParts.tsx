@@ -34,6 +34,13 @@ const NOTE_COLUMNS = FILE_COLUMNS.map((column): Column => (column.label === "Row
 /** The files a source holds: the shared table on a pointer, the shared list row on a phone. */
 export function FileRows({ files, compact, onOpen }: { files: readonly FileLine[]; compact: boolean; onOpen: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
+  if (files.length === 0) {
+    return (
+      <View style={styles.files}>
+        <Words text="No files yet." quiet />
+      </View>
+    );
+  }
   if (compact) {
     return (
       <View style={styles.files}>
