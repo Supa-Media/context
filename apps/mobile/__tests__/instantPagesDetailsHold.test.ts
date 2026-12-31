@@ -13,7 +13,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FolderPage } from "../features/console/files/folderPage/FolderPage";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
-import { DETAILS_WAIT_MS, holdsForDetails, useDetailsHold } from "../features/console/files/folderPage/projects/detailsHold";
+import { DETAILS_WAIT_MS, holdsForDetails, useDetailsHold } from "../features/console/files/folderPage/detailsHold";
 import { useDerivedProjectItemsState } from "../features/console/files/folderPage/projects/useDerivedProjectItems";
 import { useOutsideProjectsState } from "../features/console/files/folderPage/projects/useOutsideProjects";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";

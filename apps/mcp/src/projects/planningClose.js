@@ -139,7 +139,7 @@ function folderOf(path) {
  * it, just before the write. `stillCurrent(text)` false means a later save changed the facts and has its own turn.
  * Answers `closed`, `nothing` (no open planning row here) or the reason the row was left open.
  */
-async function closePlanning(store, session, folder, { by, callTool, stillCurrent = () => true, now = Date.now }) {
+async function closePlanning(store, session, folder, { by, callTool, isOn = async () => true, stillCurrent = () => true, now = Date.now }) {
   const about = `${folder}/${ABOUT_FILE}`;
   const path = `${folder}/${LIFECYCLE_FILE}`;
   const outcome = await (async () => {
@@ -156,6 +156,7 @@ async function closePlanning(store, session, folder, { by, callTool, stillCurren
       const properties = noteProperties(note.text);
       const problem = missingFact(properties) ?? ownersProblem(planning.steps, wordsOf(properties.builder));
       if (problem !== null) return problem;
+      if (!(await isOn())) return "app_off";
       const saved = await callTool(
         { name: "write_note", arguments: { path, rows: closingChange(planning, about, now()), expected_etag: sheet.etag, summary: SUMMARY } },
         store,
@@ -193,12 +194,12 @@ const NOT_A_SAVE = ["comment", "mail", "site", "upload"];
  * the answer where the host allows it. `callTool` is `callToolForSession`; its own save here is marked `closesPlanning`,
  * so it never sets this off again.
  */
-export async function closePlanningAfterTool(store, session, { name, args, result, options = {} }, callTool) {
+export async function closePlanningAfterTool(store, session, { name, args, result, options = {}, isOn }, callTool) {
   if (name !== "write_note" || !result || result.isError || options.closesPlanning === true || !runsHere(store, session)) return;
   if (NOT_A_SAVE.some((key) => args?.[key] !== undefined)) return;
   const folder = folderOf(normalizePath(args?.path));
   if (folder === null) return;
-  const work = closePlanning(store, session, folder, { by: "tool", callTool });
+  const work = closePlanning(store, session, folder, { by: "tool", callTool, isOn });
   if (!behind(store, work)) await work;
 }
 
@@ -215,13 +216,13 @@ const factsOf = (text) => {
  * adds, change the note in the same pause and start no run of their own.
  * Returns the work's promise, for tests; null when there is nothing to do.
  */
-export function closePlanningAfterAppSave(store, session, path, text, callTool, { quietMs = DATE_QUIET_MS } = {}) {
+export function closePlanningAfterAppSave(store, session, path, text, callTool, { quietMs = DATE_QUIET_MS, isOn } = {}) {
   if (typeof text !== "string" || !path.endsWith(`/${ABOUT_FILE}`) || !runsHere(store, session)) return null;
   // Most saves of a project's note leave a fact out or are no project at all: those never wait or read.
   if (missingFact(noteProperties(text)) !== null) return null;
   const stillCurrent = (now) => factsOf(now) === factsOf(text);
   const work = new Promise((resolve) => setTimeout(resolve, quietMs)).then(() =>
-    closePlanning(store, session, folderOf(path), { by: "app", callTool, stillCurrent }),
+    closePlanning(store, session, folderOf(path), { by: "app", callTool, isOn, stillCurrent }),
   );
   behind(store, work);
   return work;

@@ -44,17 +44,17 @@ import type { PropertyChanges } from "../useFolderPage";
 import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
-import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
+import type { PanelProjectWrites } from "./PanelProjectRows";
 import { ProjectCommentsFor, type ProjectCommentsHost } from "./ProjectComments";
 import { faceFor } from "../taskFace";
 import { ownersOf } from "../taskProps";
-import { projectsFolderNow } from "../../jobIcons/jobFoldersNow";
-import { ControllerPanel } from "../projects/ControllerPanel";
-import { isProjectId } from "../projects/projectIds";
-import { projectName } from "../projects/projectFilters";
+import { dataFolderNow, projectsFolderNow } from "../../jobIcons/jobFoldersNow";
+import type { SheetHost } from "@context/sdk/folder";
+import { AppChecks } from "../appHost/AppChecks";
+import { appItems } from "../appHost/appItems";
+import { folderApp } from "../appHost/appViews";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
-import { ProjectLifecycle, type ProjectLifecycleHost } from "../projects/LifecycleStatus";
 import { DenseRows } from "./PanelRow";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
@@ -104,8 +104,8 @@ export interface TaskPanelProps {
   backInBar?: boolean;
   /** The project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
   comments?: ProjectCommentsHost;
-  /** The project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
-  lifecycle?: ProjectLifecycleHost;
+  /** The project's lifecycle.csv, read and approved by the app (`FolderAppViews.panel.Steps`). */
+  lifecycle?: SheetHost;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
@@ -159,8 +159,8 @@ export function TaskPanel(props: TaskPanelProps) {
   const isTask = item.status !== "";
   const project = isTask && props.projects !== undefined && props.projects !== null && parent === null;
   // A project can have lost its status and still have an ID. Its checks also belong on the plain note panel.
-  const controller = props.source && isProjectId(item.properties.id) ? (
-    <ControllerPanel key={item.path} source={props.source} folder={projectsFolderNow()} project={item.target} />
+  const controller = props.source && appItems.isItem(item.properties) ? (
+    <AppChecks key={item.path} source={props.source} folder={projectsFolderNow()} project={item.target} />
   ) : null;
   // A tab holds a note: a folder opens its front note, and one with none is not offered a tab.
   const words = bodyPath(ref);
@@ -239,17 +239,15 @@ export function TaskPanel(props: TaskPanelProps) {
           )}
           <View style={styles.title}>
             <Text variant="paneTitle" testID="task-panel-title">
-              {projectName(item)}
+              {appItems.nameOf(item)}
             </Text>
-            <ProjectHealthLine item={item} now={now} done={done} source={props.source} />
+            <folderApp.panel.Health item={item} now={now} done={done} source={props.source} />
           </View>
           {controller}
-          <ProjectLifecycle
+          <folderApp.panel.Steps
             host={props.lifecycle}
             source={props.source}
-            project={item.path}
-            kind={item.kind}
-            status={item.status}
+            item={item}
             onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
             onEdit={onNavigate}
             phone={props.onBack !== undefined}
@@ -264,12 +262,13 @@ export function TaskPanel(props: TaskPanelProps) {
             projects={props.projects ?? null}
             part="lead"
           />
-          <ProjectLinks
+          <folderApp.panel.Links
             item={item}
             notes={entry.notes}
             onOpen={onShow}
-            {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })}
-            {...(props.source?.readBody === undefined ? {} : { readSheet: props.source.readBody })}
+            settings={props.projects?.settings}
+            dataFolder={dataFolderNow()}
+            source={props.source}
           />
           {props.comments === undefined || words === null ? null : (
             <ProjectCommentsFor

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { FolderPageView } from "./model";
-import type { BoardLoop } from "./projects/boardHead";
+import { folderApp } from "./appHost/appViews";
 import { rememberView, rememberedView } from "./viewMemory";
 
 /** The page can change workspaces or folders without remounting. The view is
@@ -16,8 +16,8 @@ export function useFolderView(workspaceId: string | undefined, folder: string) {
     setSelected({ workspaceId, folder, view });
     if (workspaceId !== undefined) rememberView(workspaceId, folder, view);
   };
-  const [held, setHeld] = useState<(Place & { loop: BoardLoop }) | null>(null);
-  const boardLoop: BoardLoop = held && held.workspaceId === workspaceId && held.folder === folder ? held.loop : "everything";
-  const pickLoop = (loop: BoardLoop) => setHeld({ workspaceId, folder, loop });
+  const [held, setHeld] = useState<(Place & { loop: string }) | null>(null);
+  const boardLoop: string = held && held.workspaceId === workspaceId && held.folder === folder ? held.loop : (folderApp.board.loops[0]?.loop ?? "");
+  const pickLoop = (loop: string) => setHeld({ workspaceId, folder, loop });
   return { picked, choose, boardLoop, pickLoop };
 }

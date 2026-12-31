@@ -64,6 +64,20 @@ export function searchTimingFields(body: Record<string, unknown>): SearchTimingF
   };
 }
 
+// A burst shares its first row's workspace. Never accept another identity,
+// quality pair or free text in a subsequent row.
+function extraTiming(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const { surface, answeredBy, found, ms } = row;
+  if (Object.keys(row).some(key => !["surface", "answeredBy", "found", "ms", "refresh", "refreshWork"].includes(key)) ||
+      (surface !== "ai" && surface !== "app") || typeof answeredBy !== "string" || !ANSWERED_BY.has(answeredBy) ||
+      typeof found !== "boolean" || typeof ms !== "number") return null;
+  const { refresh, refreshWork } = searchTimingFields(row);
+  return { surface: surface as "ai" | "app", answeredBy: answeredBy as SearchAnsweredBy, found, ms,
+    ...(refresh === undefined ? {} : { refresh }), ...(refreshWork === undefined ? {} : { refreshWork }) };
+}
+
 /**
  * `POST /gateway/search-timing` — how long an AI client's search took, for the
  * search timing log (`functions/searchTimings.ts`).
@@ -95,12 +109,23 @@ export async function gatewaySearchTimingHandler(
     return json({ recorded: false });
   }
   const fields = searchTimingFields(body);
+  const more = [];
+  if (body.more !== undefined) {
+    if (!Array.isArray(body.more) || body.more.length > 9 ||
+        body.actor !== undefined || body.who !== undefined || body.hits !== undefined) return json({ recorded: false });
+    for (const row of body.more) {
+      const timing = extraTiming(row);
+      if (!timing) return json({ recorded: false });
+      more.push(timing);
+    }
+  }
   try {
     await ctx.runMutation(internal.functions.searchTimings.record, {
       // Checked by the mutation's own validator: a malformed id is a refused
       // call, not a stored row.
       workspaceId: workspaceId as Id<"workspaces">,
       surface: fields.surface,
+      ...(more.length ? { more } : {}),
       answeredBy: answeredBy as SearchAnsweredBy,
       found,
       ms,

@@ -20,9 +20,17 @@ to do with projects.
   `apps/bindings/decisions.js`, the one place that names Projects for it. With
   that binding empty, a decision about a project is refused by name, and the
   chart, the inbox and position reviews carry on.
-- **What still crosses is listed and only shrinks.** Position numbers and the
-  `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
-  out today would stop both. They need a host save stage of their own.
+- **The gateway's own tools never name an app.** Reading a note by its id,
+  mail to a project, orient's health, converting a page and changing a sheet's
+  rows ask `apps/notes.js`, which asks each app in `apps/bindings/notes.js`. A
+  folder query asks `apps/bindings/query.js`. With no app there, an id is not
+  found and the rest treat the note as any other. An app answers with words
+  and paths, never access: the tool still opens the note under its own checks.
+  `tools/notes/seatCheck.js` still imports Projects, because checking a step is
+  Projects' own tool and moves there with its other actions.
+- **Context's own save rules are not an app's.** Position numbers and the
+  `ask_lead` sheet's check run in `apps/hostStages.js`, after the apps' stages
+  and on the text they leave. They hold with every app turned off or taken out.
 - **`approvals/` and `organization/` still read each other.** An approval asks
   the chart who owns an area, and the simulator replays approvals. That is
   Organization's extraction to settle, after Projects passes.

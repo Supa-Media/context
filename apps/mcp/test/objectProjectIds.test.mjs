@@ -218,3 +218,31 @@ test("twenty projects created at once through write_note's stamp get twenty diff
   assert.ok(ids.every((id) => typeof id === "string"));
   assert.equal(new Set(ids).size, 20);
 });
+
+test("a number a note already holds is passed over, and the counter never goes back", { skip }, async () => {
+  const { ws } = await seeded();
+  const next = async (floor) => (await ws.facts({ ask: "projectIdNext", floor, label: "SUPA", ...team })).n;
+  // SUPA-7 and SUPA-9 are written in notes; ENG-9's label is nobody's here.
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.deepEqual([await next(5), await next(), await next(), await next()], [6, 8, 10, 11]);
+  // So is one typed right after the last number handed out.
+  await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: SUPA-12\n---\n# Loose, numbered by hand\n");
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.equal(await next(), 13);
+  // However it was typed.
+  await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: supa-14\n---\n# Loose\n");
+  await ws.bodies.put(`notes/${ID(3)}.md`, "---\nid: Supa-15\n---\n# Task\n");
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.equal(await next(), 16);
+});
+
+test("many numbers typed in a row are passed over a bounded share at a time", { skip }, async () => {
+  const { ws } = await seeded();
+  for (let n = 1; n <= 40; n++) {
+    await ws.rows.put([{ id: `h${n}`, noteId: ID(100 + n), path: `projects/hand-${n}.md`, kind: "file", created: 1, at: 1 }]);
+    await ws.bodies.put(`notes/${ID(100 + n)}.md`, `---\nid: SUPA-${n}\nstatus: to do\n---\n# By hand ${n}\n`);
+  }
+  await ws.facts({ ask: "projectIds", ...owner });
+  const next = async () => (await ws.facts({ ask: "projectIdNext", label: "SUPA", ...team })).n;
+  assert.deepEqual([await next(), await next(), await next()], [null, 41, 42]);
+});

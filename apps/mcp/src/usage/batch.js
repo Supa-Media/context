@@ -6,6 +6,7 @@
 import { createTransport, WORLD_CONTROL_PLANE } from "../controlPlane/client.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { objectByName } from "../objectPlace.js";
+import { SearchBatch } from "./searchBatch.js";
 
 const DAILY = new Set(["mcp.tool_call", "mcp.session", "search.query", "note.write"]);
 const HOURLY = new Set(["mcp.request_tokens", "mcp.response_tokens", "mcp.calls", "mcp.failed_calls", "mcp.images", "note.write"]);
@@ -70,10 +71,12 @@ export class UsageBatch {
     this.state = state;
     this.env = env;
     this.pending = [];
+    this.search = new SearchBatch(state, env);
   }
 
   async fetch(request) {
     if (this.env.DISABLE_GATEWAY_COUNTERS === "1") return new Response(null, { status: 204 });
+    if (request.method === "POST" && new URL(request.url).pathname === "/search") return this.search.enqueue(request);
     if (request.method !== "POST" || new URL(request.url).pathname !== "/batch") return new Response(null, { status: 404 });
     const body = await request.json();
     const report = counters(body?.events, body?.hourly);

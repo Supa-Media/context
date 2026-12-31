@@ -20,11 +20,7 @@
  *   stays the panel's title.
  */
 
-import type { PropertyValue } from "../../listBlock/model";
-import { projectAreaTag } from "../areas/areaProjects";
-import type { FolderItem } from "../model";
-import { groupByOwner } from "../ownerGroups";
-import { ownersOf, priorityOf, priorityWord, type Priority } from "../taskProps";
+import { areaTag, groupByOwner, ownersOf, priorityOf, priorityWord, type FolderItem, type Priority, type PropertyValue } from "@context/sdk/folder";
 import { shortReason } from "./cardStatus";
 import { prRefsOf } from "./prState";
 
@@ -56,7 +52,7 @@ function said(value: PropertyValue | undefined): string {
 
 /** The area a project serves, as the Projects page names it; "No area" when it serves none. */
 export function areaLabelOf(item: Pick<ProjectRow, "properties">): string {
-  return projectAreaTag(item.properties, null)?.label ?? NO_AREA;
+  return areaTag(item.properties, null)?.label ?? NO_AREA;
 }
 
 /** The projects that match every kind of filter that has a value. */
@@ -265,13 +261,6 @@ export function quickCounts(items: readonly ProjectRow[], now: number, isDone: (
 function startOfDay(ms: number): number {
   const date = new Date(ms);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-/** "today", "1 day ago", "N days ago", counted by calendar day; a time ahead is today. */
-export function daysAgo(ms: number, now: number): string {
-  const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
-  if (days <= 0) return "today";
-  return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
 /** Projects in priority order: P0 to P4, then no priority, then finished ones, each newest first. */

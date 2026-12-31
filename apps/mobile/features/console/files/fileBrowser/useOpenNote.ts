@@ -22,6 +22,7 @@ import { rekeyPath } from "../optimistic";
 import { raceTimeout } from "../../storage/timeout";
 import { isUnreadable } from "../unreadable";
 import { restoreFor } from "../../../offline/restore";
+import type { Draft } from "../../../offline/cache";
 import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
@@ -80,6 +81,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
     saveLedger, options,
   } = deps;
+  /** Words shown in a note that were found under the name it was opened by, until `useUnsavedWords` makes them its own. */
+  const openedWith = useRef<{ path: string; to: string; draft: Draft } | null>(null);
   /** Words the sync record holds for a note this person may write: shown at once, over a copy or a late read (SUPA-368). */
   const canEditRef = useRef(options.canEdit);
   canEditRef.current = options.canEdit;
@@ -401,13 +404,11 @@ export function useOpenNote(deps: OpenNoteDeps) {
           the first time any device notices the note is encrypted, instead of
           being left to resurface the same way on every future open.
         */
-        const restored = note.encrypted
-          ? undefined
-          : restoreFor({
-              note,
-              pending: offline.pendingFor(forwardedTo ?? path),
-              draft: await offline.draftFor(forwardedTo ?? path, note),
-            });
+        const pending = offline.pendingFor(forwardedTo ?? path);
+        const draft = note.encrypted ? null : await offline.draftFor(forwardedTo ?? path, note);
+        // Moved by somebody else, its words can still be under the name they were typed under (`useUnsavedWords.ts`).
+        const left = note.encrypted || forwardedTo === null || draft !== null ? null : await offline.draftFor(path, note);
+        const restored = note.encrypted ? undefined : restoreFor({ note, pending, draft: draft ?? left });
         if (note.encrypted === true) {
           offline.dropQueued(path);
           offline.forgetDraft(path);
@@ -420,11 +421,14 @@ export function useOpenNote(deps: OpenNoteDeps) {
         const kept = withKeptWords(note, restored === undefined ? await keptTyping(forwardedTo ?? path) : null);
         if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
-        dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: restored ?? carried ?? kept.restored });
+        // Words another note left waiting under a name are not put over the typing this one was given it with.
+        const shown = pending === undefined && draft?.unsent === true ? carried ?? restored : restored ?? carried;
+        dispatch({ type: "opened", note: kept.note, fromCache, notice, restored: shown ?? kept.restored });
+        openedWith.current = left === null || forwardedTo === null || shown !== restored || pending !== undefined ? null : { path, to: forwardedTo, draft: left };
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
         trackEvent("note_opened", { cached: fromCache });
-        if (restored === undefined && carried !== undefined) autosave.edited(path);
+        if (carried !== undefined && shown === carried) autosave.edited(path);
       } finally {
         /*
           Every exit, including the early returns above that end in `closed`
@@ -674,7 +678,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
 
   const followRename = useFollowRename({ ...deps, openNote, headedTo });
 
-  return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
+  return { openNote, openedWith, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }
 
 export type OpenNoteValues = ReturnType<typeof useOpenNote>;

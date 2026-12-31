@@ -226,7 +226,7 @@ describe("a batch is one operation", () => {
 
     // The third is never attempted: the batch stops at the first refusal.
     expect(argsOf("trashEntry")).toHaveLength(2);
-    expect(browser.toasts).toEqual([]);
+    expect(browser.toasts).toEqual([expect.not.objectContaining({ undo: expect.anything() })]);
     expect(browser.notice).toMatch(/^Moved 1 item to trash\. b\.md did not: /);
   });
 
@@ -239,7 +239,7 @@ describe("a batch is one operation", () => {
     await act(async () => browser.moveMany([A, B], ""));
     await settle();
 
-    expect(browser.toasts).toEqual([]);
+    expect(browser.toasts).toEqual([expect.not.objectContaining({ undo: expect.anything() })]);
     expect(browser.notice).not.toBeNull();
     expect(browser.notice).not.toMatch(/^Moved/);
   });

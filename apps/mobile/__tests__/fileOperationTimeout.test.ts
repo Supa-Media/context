@@ -206,7 +206,7 @@ describe("a file operation that never comes back", () => {
     expect(browser.busy).toBe(false);
     // Honest about not knowing: the request may have landed and only the answer
     // was lost, so "try again" would be an invitation to create a duplicate.
-    expect(browser.notice).toMatch(/stopped waiting/);
+    expect(browser.notice).toMatch(/may not have finished/);
     expect(browser.notice).not.toMatch(/That did not work/);
     // And the person really can act again.
     act(() => browser.duplicate(OTHER_PATH));
@@ -324,7 +324,7 @@ describe("a file operation that worked but whose listing did not reload", () => 
     jest.useRealTimers();
   });
 
-  test("is not reported to the person as a failure", async () => {
+  test("says nothing to the person", async () => {
     listFails = true;
     act(() => browser.duplicate(NOTE_PATH));
     await settle();
@@ -332,8 +332,8 @@ describe("a file operation that worked but whose listing did not reload", () => 
     expect(browser.busy).toBe(false);
     // The old wrapper awaited the mutation and the refresh in one `try`, so
     // this said "That did not work. Try again." about a copy that exists.
-    expect(browser.notice).not.toMatch(/That did not work/);
-    expect(browser.notice).toMatch(/did not reload/);
+    // And a list that will be read again anyway is not the person's to hear about (Dev2, 2026-12-30).
+    expect(browser.notice).toBeNull();
   });
 
   test("still counts as a success to the caller, so the rename follows the file", async () => {

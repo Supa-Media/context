@@ -24,6 +24,8 @@ import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { RunOperationValues } from "./useRunOperation";
+import type { LeavingValues } from "./useLeaving";
+import { useUnfinishedMoves } from "./useUnfinishedMoves";
 import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 type ContextMovesDeps =
@@ -36,8 +38,9 @@ type ContextMovesDeps =
     | "startContextMoveAction"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "dispatch" | "drawRemoval" | "selectedPath" | "setNotice" | "setSelectedPath">
-  & Pick<OfflineQueueValues, "listingsRef">
+  & Pick<BrowserStateValues, "dispatch" | "drawRemoval" | "said" | "selectedPath" | "setNotice" | "setSelectedPath" | "toasts">
+  & Pick<OfflineQueueValues, "listingsRef" | "offline">
+  & Pick<LeavingValues, "quietLine">
   & Pick<ListingsValues, "refresh">
   & Pick<RunOperationValues, "run">;
 
@@ -110,6 +113,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
       objects: row.movedObjects,
       skipped: row.skipped,
       ...(row.error === undefined ? {} : { error: row.error }),
+      resumable: row.resumable === true,
     }));
   }, [moveRows, options.destinations]);
   const contextMovesRef = useRef(contextMoves);
@@ -192,7 +196,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
     (path: string, contextId: string, destinationFolder: string) => {
       const destination = moveDestinations.find((one) => one.id === contextId);
       if (destination === undefined) {
-        return setNotice("You can only move things into a context you can write to.");
+        return setNotice("You can only move things into a workspace you can write to.");
       }
       const to = joinPath(destinationFolder, baseName(path));
       const row = drawRemoval(path);
@@ -209,8 +213,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
         const settled = contextMovesRef.current.find((move) => move.id === moveId && move.status !== "moving");
         if (settled !== undefined) settleRow(settled);
         // No message: the row leaving the tree is what says it.
-        return { touched: [path], drawn: true };
-      }, row.refused, undefined, { leaving: path });
+        return { touched: [path] };
+      }, row.refused, undefined, { doing: "move", leaving: path });
       if (selectedPath !== null && (selectedPath === path || selectedPath.startsWith(`${path}/`))) {
         setSelectedPath(null);
         dispatch({ type: "closed" });
@@ -219,6 +223,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
     [drawRemoval, moveDestinations, run, selectedPath, settleRow, startContextMoveAction, workspaceId],
   );
 
+  /** Try again, pressed. */
   const resumeContextMove = useCallback(
     (id: string) => {
       void run(async () => {
@@ -233,15 +238,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
   /**
    * Record that the outcome has been read, so the row stops being listed.
    *
-   * Outside `run`, unlike every other call here, because it touches no file
-   * and has nothing to say: `run` exists to reload what an operation changed
-   * and to put a sentence on the screen, and a toast reporting that a notice
-   * was dismissed is the notice again. The pane hides the line on the press
-   * from its own state; this is what makes that answer survive the launch.
-   *
-   * Swallowed on failure on `dismissStorageMigrationOffer`'s model — what a
-   * lost write costs is seeing the line once more, and an error banner over a
-   * dismissal is a worse version of the thing being dismissed.
+   * Outside `run`, because it touches no file and has nothing to say. Swallowed on failure: what a lost write costs is
+   * hearing the line once more.
    */
   const dismissContextMove = useCallback(
     (id: string) => {
@@ -250,10 +248,9 @@ export function useContextMoves(deps: ContextMovesDeps) {
     [dismissContextMoveMutation],
   );
 
-  return {
-    moveDestinations, destinationFolders, contextMoves, moveToContext, resumeContextMove,
-    dismissContextMove,
-  };
+  const unfinishedMoves = useUnfinishedMoves({ ...deps, contextMoves, dismissContextMove, resumeContextMove });
+
+  return { moveDestinations, destinationFolders, contextMoves, moveToContext, resumeContextMove, unfinishedMoves };
 }
 
 export type ContextMovesValues = ReturnType<typeof useContextMoves>;

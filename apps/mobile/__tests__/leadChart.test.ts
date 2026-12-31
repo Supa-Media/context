@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
-import type { LeadChart } from "../features/console/files/folderPage/projects/projectLeads";
+import type { LeadChart } from "@context/sdk/folder";
 import { CHART_FRESH_MS, CHART_WAIT_MS, forgetLeadCharts, useLeadChart, type LeadChartRead } from "../features/console/files/folderPage/projects/useLeadChart";
 
 const CHART: LeadChart = { root: "company/areas", positions: [{ id: "pos-1", title: "Head", parent: null, actor: "ada", kind: "bot", areas: [""] }] };

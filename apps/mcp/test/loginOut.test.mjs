@@ -14,7 +14,7 @@ import { holds, spellingsOf, withoutLogins } from "../src/http/loginScan.js";
 import { route } from "../src/http/route.js";
 import { ADES, b64url, CARD, CLAUDE, KEPT, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
 import { saveNetworkSecret } from "../src/botRunner/networkSecrets.js";
-import { ENV, MINUTE, NEW, TOKEN } from "./botOnMachineWorld.mjs";
+import { ENV, MINUTE, NEW, TOKEN, WS } from "./botOnMachineWorld.mjs";
 import { keyPair } from "./machineWorld.mjs";
 
 const SITE_URL = "https://api.example.org/v2/items";
@@ -99,6 +99,27 @@ test("another website gets its own login in its own header, any method, and its 
   assert.deepEqual(out.tries[0].headers, { accept: "a/b", "accept-encoding": "identity", "x-site-key": SITE, ...(out.tries[0].headers["content-type"] ? { "content-type": out.tries[0].headers["content-type"] } : {}) });
   assert.equal(JSON.stringify(out.tries).includes(CLAUDE), false);
   for (const address of ["https://api.ades.example/", "https://evil.example/", "https://api.example.org/oauth/token"]) assert.equal((await w.out(assign, { address, method: "GET" })).code, "not_allowed", address);
+});
+
+test("the Worker drops malformed and expired requests before machine resolution and rechecks valid requests after revocation", async () => {
+  const { w, assign } = await started();
+  let calls = 0;
+  const deps = { controlPlane: { texMachineResolve: async () => {
+    calls += 1;
+    return calls === 1 ? { machineId: w.machine.id, workspaceId: WS } : null;
+  } } };
+  for (const options of [
+    { over: { "x-context-signature": "" } },
+    { over: { "x-context-nonce": "short" } },
+    { over: { "x-context-run": "" } },
+    { at: w.clock.at - MINUTE - 1 },
+  ]) {
+    assert.equal((await w.out(assign, options, { deps })).status, 401);
+    assert.equal(calls, 0);
+  }
+  assert.equal((await w.out(assign, { at: w.clock.at - MINUTE }, { deps })).state, "used");
+  assert.equal((await w.out(assign, {}, { deps })).status, 401);
+  assert.equal(calls, 2);
 });
 
 test("a pairing copied without its key, and a request changed after it was signed, open nothing", async () => {

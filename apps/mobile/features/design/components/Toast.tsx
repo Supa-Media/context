@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } fro
 import { arriveAlone, leaveBehind } from "../leaving";
 import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { useSeen } from "../useSeen";
 import type { QuietIconName } from "./quietIcons";
 import { useSharedReducedMotion } from "./Reveal";
 import { UndoLine } from "./UndoLine";
@@ -18,12 +19,10 @@ import { UndoLine } from "./UndoLine";
  * The toast itself is a line of text, not a card: no surface, border, shadow or
  * radius. Its action is a bold word (`UndoLine`), so a notice does not read as a dialog.
  *
- * The real reason is the plainer one. A move, a rename and an archive all
- * *succeed*, silently and completely, and the console's single `notice` line
- * can only say so — it cannot offer a way back, and "move it back" means
- * finding the file again in a tree it has just left. So the undo is here, on
- * the operations that have an exact inverse, and the notice line keeps the
- * refusals and the failures it is good at.
+ * A move, a rename and an archive all succeed silently, and "move it back"
+ * means finding the file again in a tree it has just left. So the undo is here,
+ * on the operations that have an exact inverse. Refusals and failures are the
+ * same line (`console/files/quietLines.ts`): nothing is drawn above a note.
  */
 
 export interface ToastSpec {
@@ -36,6 +35,8 @@ export interface ToastSpec {
   action?: string;
   /** The brush drawing in front of the words. */
   icon?: QuietIconName;
+  /** Up until whoever put it there takes it down: neither the clock nor its own press does. */
+  stays?: boolean;
 }
 
 /**
@@ -50,7 +51,8 @@ export interface ToastSpec {
  *
  * Eight is long enough to read, decide and reach, and short enough that a stack
  * of them does not become furniture. Hovering pauses it, so "I am still reading
- * this" is honoured rather than raced.
+ * this" is honoured rather than raced. So does a window nobody can see: a line
+ * said while somebody is in another tab has its eight seconds when they return.
  */
 export const TOAST_MS = 8000;
 
@@ -114,6 +116,7 @@ function Toast({
   const styles = useThemedStyles(makeStyles);
   const reduced = useSharedReducedMotion();
   const [paused, setPaused] = useState(false);
+  const seen = useSeen();
 
   /**
    * The timer is budget-based rather than restarted, so hovering *pauses* the
@@ -124,15 +127,20 @@ function Toast({
   const remaining = useRef(TOAST_MS);
   const startedAt = useRef(0);
 
+  // New words in the same line (a download getting on) are read from the start.
   useEffect(() => {
-    if (paused) return;
+    remaining.current = TOAST_MS;
+  }, [toast.message]);
+
+  useEffect(() => {
+    if (paused || !seen || toast.stays === true) return;
     startedAt.current = Date.now();
     const timer = setTimeout(() => onDismiss(toast.id), remaining.current);
     return () => {
       clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
     };
-  }, [paused, toast.id, onDismiss]);
+  }, [paused, seen, toast.id, toast.message, toast.stays, onDismiss]);
 
   const opacity = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -189,7 +197,7 @@ function Toast({
     >
       <UndoLine
         announce={false}
-        whole={!toast.undo && toast.message.length <= 160}
+        whole={!toast.undo && toast.message.length <= 240}
         message={toast.message}
         tone={tone}
         touch={strip}
@@ -199,7 +207,7 @@ function Toast({
           ? {
               onUndo: () => {
                 toast.undo?.();
-                onDismiss(toast.id);
+                if (toast.stays !== true) onDismiss(toast.id);
               },
             }
           : {})}

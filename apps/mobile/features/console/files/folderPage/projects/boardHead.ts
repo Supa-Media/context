@@ -5,8 +5,7 @@
  * (`BoardCard`'s `hideUnless`); the others read the card's own properties and status here.
  */
 
-import type { FolderItem } from "../model";
-import { ownersOf } from "../taskProps";
+import { ownersOf, type FolderItem } from "@context/sdk/folder";
 import { sameName, waitingOn, currentSteps, type LifecycleStep } from "./lifecycle";
 import type { CardLifecycle } from "./CardSteps";
 

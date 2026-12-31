@@ -133,17 +133,11 @@ crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyD
  * 2026-10-18). It moves notes inside the customer's own Archive, on a clock, so it re-asks at the moment
  * it acts: what is in each date folder, where the built-in folders are now, and what is already in
  * Archive are all read inside the move, at the owner's clearance, and nothing is overwritten or deleted.
- * Once no date folder is left it reads one row per workspace and returns.
+ * The same bounded page of 20 workspaces discovers unfinished mail and calendar cleanup. Each pass
+ * rechecks the original rules before hiding a copy and never deletes it. An interrupted run has an
+ * hourly safety net. Successive pages of a running cleanup still follow one another immediately.
  */
-crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, {});
-
-/**
- * Hide the copies of mail, calendar, chat, contacts and iMessage Context made
- * before it stopped (`functions/oldCopies.ts`, owner 2026-10-21): each keyed
- * personal workspace is looked through once, its copies moved to a hidden
- * name and never erased by a timer. Once all are done, a read of one row each.
- */
-crons.interval("hide old copies of mail and calendar", { minutes: 10 }, internal.functions.oldCopies.catchUp, {});
+crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, { includeOldCopies: true });
 
 /**
  * Grant founding Premium to accounts still owed it (`lib/billing/founding.ts`),

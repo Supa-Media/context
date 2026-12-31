@@ -16,7 +16,7 @@ import { afterEach, expect, test } from "@jest/globals";
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ProjectLinks } from "../features/console/files/folderPage/panel/PanelProjectRows";
+import { ProjectLinks } from "../features/console/files/folderPage/projects/ProjectLinks";
 import { forgetPrStates } from "../features/console/files/folderPage/projects/prState";
 import type { FolderItem } from "../features/console/files/folderPage/model";
 
@@ -39,7 +39,7 @@ test("a private repository's PR shows the note's mark; one with no mark shows no
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ProjectLinks, { item, notes: [], onOpen: () => undefined }));
+    root.render(createElement(ProjectLinks, { dataFolder: "data", item, notes: [], onOpen: () => undefined }));
   });
   await act(async () => {
     await new Promise((done) => setTimeout(done, 0));

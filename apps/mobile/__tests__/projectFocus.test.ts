@@ -20,12 +20,14 @@ import { areaTitles } from "../features/console/files/folderPage/areas/useAreaCh
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { cachedFolder, forgetPageCache, rememberFolder, readFolder } from "../features/console/files/folderPage/pageCache";
 import { areaPlaces, byUrgencyGroups, leadPlaces, placesAt, sentenceTitle, urgentWords, type FocusPlace } from "../features/console/files/folderPage/projects/projectFocus";
-import { chartIndex, leadOf, type LeadChart } from "../features/console/files/folderPage/projects/projectLeads";
+import type { LeadChart } from "@context/sdk/folder";
+import { chartIndex, leadOf } from "../features/console/files/folderPage/projects/projectLeads";
 import { projectName } from "../features/console/files/folderPage/projects/projectFilters";
 import { forgetLeadCharts } from "../features/console/files/folderPage/projects/useLeadChart";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
-import { forgetViews, rememberedFocus, rememberFocus, rememberView } from "../features/console/files/folderPage/viewMemory";
+import { forgetViews, rememberView } from "../features/console/files/folderPage/viewMemory";
+import { forgetProjectViews, rememberedFocus, rememberFocus } from "../features/console/files/folderPage/projects/viewPreferences";
 import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "../features/e2e/projects/leadsSeed";
 import { projectsStore } from "../features/e2e/projects/projectsStore";
 import { all, mount, one, press, strip, unmountAll, windowOf } from "./projectPage/fixtures";
@@ -144,6 +146,7 @@ describe("the page", () => {
     unmountAll();
     clearBots();
     forgetViews();
+    forgetProjectViews();
     forgetLeadCharts();
     forgetPageCache();
     window.localStorage.clear();
@@ -365,6 +368,7 @@ describe("the page", () => {
     await open();
     expect(all("projects-focus-place")).toHaveLength(3);
     forgetViews();
+    forgetProjectViews();
     expect(rememberedFocus("ws_test", "projects")).toEqual(["left-the-chart"]);
     expect(rememberedFocus("ws_other", "projects")).toEqual([]);
   });

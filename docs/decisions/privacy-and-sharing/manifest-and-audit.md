@@ -138,11 +138,14 @@ on the details it actually carries, and adding one is where that happens:
   `team` folder holding three team notes and three private ones wrote
   `files: 6` where the member could list three: the exact subtraction the note
   census is owner-only to prevent.
-- **Anything another API answers only at a higher role.** `listGrants` is
-  owner-only (it was `editor`+ when this was written, and the entry held for
-  the same reason at both), so `grant.created`'s `{ scopes, tier }` on the trail
-  republished it a rung lower. `grant.revoked` stays — its details name no
-  scope, no client and no third party.
+- **Another person's connected apps.** `listGrants` is personal for every
+  role. The audit trail keeps the person, action and timestamp visible on
+  otherwise visible events. It shows `actorClientId` and `actorBot` only to
+  the actor, and hides them even from that actor for historical revocations
+  made on someone else's behalf. An owner cannot read a colleague's grant
+  scopes, OAuth, machine or provider connection details, or details carrying a
+  client name or id. The ordinary path and detail rules still apply. A plain
+  revocation reason can remain visible because it names no client.
 - **An exception flag that turns a same-shape detail into a note-level
   existence signal, once `paths` no longer rides beside it.**
   `visibility.note`'s `{ visibility, exception }` was harmless while every
@@ -278,8 +281,8 @@ gate withholds, and it is left open on purpose: removing the row is the one
 thing that would make the trail stop answering the question it exists for, and
 "the row vanished" is itself a disclosure with none of the honesty of a marked
 hole. Closing it means gating incidence, which is a separate decision with a
-separate cost, and the same one that `grant.created`'s ungated
-`actorUserId`/`actorClientId`/`at` columns are waiting on.
+separate cost. A `grant.created` event still shows who acted and when.
+The client identity follows the personal connection rule above.
 
 A fourth column rides beside those three: **`details`**, on whichever actions
 `MEMBER_VISIBLE_DETAIL_ACTIONS` allow-lists, per the section above. That gate

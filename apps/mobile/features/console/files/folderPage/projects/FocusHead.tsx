@@ -20,7 +20,6 @@ import {
   type Anchor,
   type Colors,
 } from "@context/sdk/screens";
-import { HolderFace } from "../../../orgApp/HolderFace";
 import type { ProjectFocus } from "./useProjectFocus";
 
 /** The holder's face beside the title. */
@@ -64,7 +63,7 @@ export function FocusHead({ focus, title, compact }: { focus: ProjectFocus; /** 
         style={({ pressed }) => [styles.title, pressed && styles.pressed]}
         testID="projects-focus-switch"
       >
-        {here.position === null ? null : <HolderFace holder={focus.holderOf(here.position)} size={TITLE_FACE} />}
+        {here.position === null || focus.Face === undefined ? null : <focus.Face holder={focus.holderOf(here.position)} size={TITLE_FACE} />}
         <PageTitle compact={compact} level={2} style={styles.words}>
           {here.label}
         </PageTitle>
