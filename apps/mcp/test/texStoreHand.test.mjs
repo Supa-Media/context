@@ -112,6 +112,8 @@ test("a second object can't take a store that is going, or gone, to another", as
   for (const op of ["hand_out", "hand_page", "hand_done", "hand_cancel"]) assert.equal((await w.hand(op, other)).status, 409, op);
   await w.hand("hand_done");
   for (const op of ["hand_out", "hand_page", "hand_done", "hand_cancel"]) assert.equal((await w.hand(op, other)).status, 409, op);
+  assert.equal((await w.hand("hand_out", other).then((r) => r.json())).hand, undefined);
+  assert.match((await w.hand("hand_out").then((r) => r.json())).hand, /^[0-9a-f-]{36}$/); // the one it went to may ask which try it was
 });
 
 test("a routine due during a hand-over waits, and one handed over runs only in its new home", async () => {
@@ -126,6 +128,19 @@ test("a routine due during a hand-over waits, and one handed over runs only in i
   assert.equal(w.store.state.storage.alarm, null);
   await w.store.alarm();
   assert.deepEqual(w.ran, []);
+});
+
+test("a write held through a try that is begun again still lands", async () => {
+  const w = await filled();
+  await w.hand("hand_out");
+  w.clock.now += HAND_MS - 20;
+  const held = w.notes().ledger.append(CHAT, [say("t3")]); // held for 20 ms, when the first try would end
+  await new Promise((go) => setTimeout(go, 5));
+  await w.hand("hand_out");
+  await new Promise((go) => setTimeout(go, 60));
+  await w.hand("hand_cancel");
+  await held;
+  assert.equal((await w.notes().ledger.read(CHAT, {})).entries.length, 3);
 });
 
 test("a store is not handed over while one of its routines runs", async () => {

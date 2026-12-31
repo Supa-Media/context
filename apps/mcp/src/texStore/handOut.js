@@ -50,8 +50,8 @@ export async function serveHandOut(call, owner, { sql, objects, place, now, env,
   if (typeof call.to !== "string" || !OBJECT_ID.test(call.to)) return refuse("bad_hand", 400);
   const mine = place.handTo === call.to && place.hand === call.hand;
   if (call.op === "hand_out") {
-    // Handed over already, to this very object: it lost its answer, and asks `hand_done` again.
-    if (handed(place)) return refuse("handed", 409);
+    // Handed over already. To this very object, whose record of it was lost: told which try it was.
+    if (handed(place)) return Response.json({ error: "handed", ...(place.handTo === call.to ? { hand: place.hand } : {}) }, { status: 409 });
     if (handing(place, now()) && place.handTo !== call.to) return refuse("handing", 409);
     // A gateway that can't reach the object (a preview) could never pass a call on.
     if (!reachable(env, call.to)) return refuse("tex_store_unavailable", 503);

@@ -32,6 +32,9 @@ import { MERGE_OPS, clearMerged, forwardMerged, serveMergeOut } from "./texStore
 
 export { RETRY_MS };
 
+/** How many hand-overs, one begun again after another, a call is held through. */
+const MAX_HAND_WAITS = 3;
+
 /** What a call says, whole, or `{}`. */
 function callOf(request) {
   try {
@@ -144,7 +147,7 @@ export class TexStore {
   }
 
   /** An ordinary call, answered here or passed on. One held back by a hand-over (`handOut.js`) is asked again once that ends. */
-  async answer(op, request, body, again = true) {
+  async answer(op, request, body, waits = MAX_HAND_WAITS) {
     const sql = this.state.storage.sql;
     if (handed(placeOf(sql))) return await this.passOn(op, request, body);
     try {
@@ -158,9 +161,9 @@ export class TexStore {
         if (handed(now)) return await this.passOn(op, request, body);
         // Being copied: held until that ends, since a ledger's writer drops a line that is refused.
         if (now.handUntil !== undefined && now.mergedTo === undefined && now.movedTo === undefined) {
-          if (!again) return Response.json({ error: "tex_store_moving" }, { status: 503 });
+          if (waits <= 0) return Response.json({ error: "tex_store_moving" }, { status: 503 });
           await this.untilHandSettles(now.handUntil - this.now());
-          return await this.answer(op, request, body, false);
+          return await this.answer(op, request, body, waits - 1);
         }
         return now.mergedTo !== undefined ? await forwardMerged(this.env, now, request, body) : await forward(this.env, now, request, body);
       }
