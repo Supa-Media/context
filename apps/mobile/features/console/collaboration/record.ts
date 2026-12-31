@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { fromBase64 } from "../presence/sharedDoc";
+import type { KeyValueStore } from "../../offline/memory";
 import { documentIdOf, holdsDocument, keepsEveryWord, type Recovery } from "./offlineDraft";
 
 /** What this device keeps for one shared note: its document, the updates not confirmed yet, and any offline draft. */
@@ -10,6 +11,18 @@ export interface Persisted {
   snapshot: string;
   pending: { id: string; update: string }[];
   recovery?: Recovery;
+}
+
+/**
+ * Reads the stored record for one note. A store with `getOrThrow` tells a failed read apart from an absent key;
+ * a store that only has `get` reports its failures by rejecting while `null` means the key is absent.
+ */
+export async function readStoredRecord(key: string, store: KeyValueStore): Promise<{ raw: string | null; failed: boolean }> {
+  try {
+    return { raw: await (store.getOrThrow ?? store.get).call(store, key), failed: false };
+  } catch {
+    return { raw: null, failed: true };
+  }
 }
 
 export function validRecord(value: unknown): value is Persisted {

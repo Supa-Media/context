@@ -91,6 +91,31 @@ function delayedReadStore(inner: KeyValueStore) {
   return { store, asked, release: () => releaseGate?.() };
 }
 
+/** A memory store whose read waits for the test, then fails the way a device storage error does. */
+function failingReadStore(inner: KeyValueStore, withGetOrThrow: boolean) {
+  let markAsked: (() => void) | null = null;
+  let releaseGate: (() => void) | null = null;
+  const asked = new Promise<void>((resolve) => { markAsked = resolve; });
+  const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+  const fail = async () => {
+    markAsked?.();
+    await gate;
+    throw new Error("read failed");
+  };
+  const store: KeyValueStore = {
+    ...inner,
+    // A platform `get` converts a read error to null; `getOrThrow` reports the failure instead.
+    get: async () => {
+      if (!withGetOrThrow) return await fail();
+      markAsked?.();
+      await gate;
+      return null;
+    },
+    ...(withGetOrThrow ? { getOrThrow: fail } : {}),
+  };
+  return { store, asked, release: () => releaseGate?.() };
+}
+
 /** A memory store whose writes can be made to fail, as a full or closed storage would. */
 function failingWriteStore(inner: KeyValueStore) {
   let failing = false;
@@ -276,6 +301,137 @@ describe("SUPA-392: typing before start() loads the stored record", () => {
     expect(stored.recovery?.desired).toContain("early words");
     expect(stored.recovery?.early).toBeUndefined();
     controller.stop();
+  });
+});
+
+describe("SUPA-392: a failed device read during pre-load typing", () => {
+  const drafts: [string, { baseline: string; desired: string; baseEtag: string; offline?: true }, boolean][] = [
+    ["offline draft / getOrThrow rejects", { baseline: OPENED, desired: `${OPENED}old offline words`, baseEtag: "c2.doc-1.r1", offline: true }, true],
+    ["offline draft / get throws", { baseline: OPENED, desired: `${OPENED}old offline words`, baseEtag: "c2.doc-1.r1", offline: true }, false],
+    ["review draft / getOrThrow rejects", { baseline: OPENED, desired: `${OPENED}old review words`, baseEtag: "c2.doc-1.r1" }, true],
+  ];
+
+  test.each(drafts)("a failed read keeps the stored %s record untouched and sends nothing", async (_label, recovery, withGetOrThrow) => {
+    const inner = memoryStore();
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [], recovery };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingReadStore(inner, withGetOrThrow);
+    let requests = 0;
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { requests += 1; throw new Error("403"); },
+      },
+      store: failing.store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    await failing.asked;
+    expect(controller.state.drafting).toBe(true);
+    controller.changeForHook(`${OPENED}early words`);
+    expect(controller.state.text).toBe(`${OPENED}early words`);
+    failing.release();
+    await started;
+    expect(requests).toBe(0);
+    expect(controller.state.status).toBe("error");
+    expect(controller.state.unsynced).toBe("unstored");
+    expect(controller.state.text).toBe(`${OPENED}early words`);
+    expect(controller.state.recovery?.desired).toBe(`${OPENED}early words`);
+    expect(JSON.parse((await inner.get(KEY))!)).toEqual(stored);
+    controller.stop();
+  });
+
+  test("a failed read keeps stored pending updates and snapshot untouched", async () => {
+    const inner = memoryStore();
+    const stored = {
+      version: 1, documentId: "doc-1", etag: "c2.doc-1.r1",
+      snapshot: "c25uYXBzaG90", pending: [{ id: "p1", update: "cHVuZA==" }],
+    };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingReadStore(inner, true);
+    let requests = 0;
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { requests += 1; throw new Error("403"); },
+      },
+      store: failing.store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    await failing.asked;
+    controller.changeForHook(`${OPENED}early words`);
+    failing.release();
+    await started;
+    expect(requests).toBe(0);
+    expect(controller.state.unsynced).toBe("unstored");
+    expect(JSON.parse((await inner.get(KEY))!)).toEqual(stored);
+    controller.stop();
+  });
+
+  test("stopping while the clearing write is in flight does not apply the drop", async () => {
+    let refuseRead: (() => void) | null = null;
+    const inner = memoryStore();
+    const waiting: (() => void)[] = [];
+    let gated = false;
+    const store: KeyValueStore = {
+      ...inner,
+      set: async (key, value) => {
+        if (gated) await new Promise<void>((resolve) => { waiting.push(resolve); });
+        await inner.set(key, value);
+      },
+    };
+    const texts: string[] = [];
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => await new Promise<CollaborationResponse>((_resolve, reject) => {
+          refuseRead = () => reject(new Error("403"));
+        }),
+      },
+      store,
+      onText: (text) => texts.push(text),
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+    expect(refuseRead).not.toBeNull();
+    controller.changeForHook(`${OPENED}hello`);
+    for (let i = 0; i < 50 && !(await inner.get(KEY))?.includes("hello"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(await inner.get(KEY)).toContain("hello");
+    gated = true;
+    refuseRead!();
+    await until(() => waiting.length > 0);
+    controller.stop();
+    waiting[0]!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(texts).not.toContain(OPENED);
+    expect(texts.at(-1)).toBe(`${OPENED}hello`);
   });
 });
 

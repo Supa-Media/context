@@ -8,7 +8,7 @@ import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, readStoredRecord, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 
@@ -305,17 +305,17 @@ export class DurableCollaborationController {
       setLive(this.key, this.answered);
       await openNote(this.key);
     }
-    let raw: string | null = null;
     const held = this.record;
-    try {
-      raw = await this.store.get(this.key);
-    } catch {
+    const read = await readStoredRecord(this.key, this.store);
+    if (this.stopped) return;
+    if (read.failed) { // Unread record: keep what is held in memory and report it, never overwrite or send over it.
       this.persistFailed = true;
       this.emit("error");
+      return;
     }
-    if (!this.stopped && raw !== null) {
+    if (read.raw !== null) {
       try {
-        const parsed: unknown = JSON.parse(raw);
+        const parsed: unknown = JSON.parse(read.raw);
         if (validRecord(parsed)) this.record = keptOver(parsed, this.record);
       } catch {
         // A malformed local record is ignored; the old draft/cache remains.
@@ -436,7 +436,7 @@ export class DurableCollaborationController {
     const base = recovery.baseline;
     // Clear on the device before memory: if the write fails the stored draft stays, so report it as kept, not discarded.
     const cleared: Persisted = { ...this.record, recovery: undefined };
-    if (!(await this.persist(cleared))) return;
+    if (!(await this.persist(cleared, false)) || this.stopped) return;
     this.record = cleared;
     this.late = null;
     this.draftedEarly = false;
@@ -572,7 +572,7 @@ export class DurableCollaborationController {
     });
   }
 
-  private persist(record: Persisted = this.record): Promise<boolean> {
+  private persist(record: Persisted = this.record, report = true): Promise<boolean> {
     // Not over the kept record before it is read: `start` lays what is held over it, then saves.
     if (!this.loaded) return Promise.resolve(false);
     // Only a document that holds something: see `holdsDocument`.
@@ -587,7 +587,7 @@ export class DurableCollaborationController {
         // The in-memory queue remains authoritative. The UI stays local/error
         // rather than claiming a restart can recover data that could not fit.
         this.persistFailed = true;
-        this.emit("error");
+        if (report) this.emit("error");
         return false;
       }
     });
