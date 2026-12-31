@@ -11,6 +11,14 @@ import { LIFECYCLE_THREAD } from "./ownSteps.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
+/** What the next save of a sheet needs of an ask besides who and since when, as `workspaceStore/lastAsked.js` keeps it, and back. */
+export const saidOf = ({ state, roles, due }) => JSON.stringify([state, roles, due ?? null]);
+export const lastAsks = (db, noteId) =>
+  db.lastAsked().of(noteId, LIFECYCLE_THREAD).map(({ thread, bot, since, said }) => {
+    const [state, roles, due] = JSON.parse(said);
+    return { step: thread.slice(LIFECYCLE_THREAD.length), bot, since, state, roles, due };
+  });
+
 /** Without `steps`, the tables alone. @param {{db: any, rows?: any, steps?: any, on?: () => boolean}} deps */
 export function stepsAnswered({ db, rows, steps = null, on = () => false }) {
   const kept = (noteId) => all(db.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ? ORDER BY step, bot", noteId));
@@ -33,6 +41,11 @@ export function stepsAnswered({ db, rows, steps = null, on = () => false }) {
   return {
     /** The asks of the sheet `noteId`, by step and bot. */
     of,
+    /** What the sheet `noteId` asked at its last save, `{step, bot, since, state, roles, due}`; the table's where that isn't kept yet. */
+    last(noteId) {
+      const asks = on() ? lastAsks(db, noteId) : [];
+      return asks.length > 0 ? asks : kept(noteId);
+    },
     /** The bots with a step in their queue that waits on them now, or only `only`. */
     waiting(only = null) {
       if (!on()) return waitingKept(only);

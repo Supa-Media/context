@@ -2,8 +2,8 @@
  * Open steps worked out from a sheet's rows, held against the tables that answer (`packages/projects/object/stepsKept.js`,
  * SUPA-542), through the real object. Fake values only.
  *
- * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests out of `same`; take a
- * cut character as written; keep no start on the asks, from a save or the look; answer for a
+ * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests, or what the next save is told, out of `same`; take a
+ * cut character as written; keep nothing for the next save, from a save or the look; answer for a
  * sheet the index left a row out of; read `done when` by its old name; read an assignee's sheet as an owner's; look again
  * at once.
  */
@@ -43,6 +43,7 @@ test("each difference is counted, by its list and column, and no cell's words ar
   assert.deepEqual(found, {
     same: false, asks: 2, on: "look", since: 1,
     inbox: { missing: 1, extra: 0, columns: ["due", "prompt"] },
+    last: { missing: 1, extra: 0, columns: ["due"] },
     unknown: { missing: 1, extra: 1, columns: [] },
     requests: { missing: 0, extra: 0, columns: ["topic"] },
   });
@@ -53,6 +54,13 @@ test("a list that differs alone is enough", async (t) => {
   await w.save(A, OWNERS, "a1");
   w.change("DELETE FROM ws_step_requests WHERE person = '@ben'");
   assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", requests: { missing: 0, extra: 1, columns: [] } }]);
+});
+
+test("so is what the next save is told of the last", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS, "a1");
+  w.change("UPDATE ws_last_asked SET said = replace(said, 'active', 'ready') WHERE bot = 'aide'");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", last: { missing: 0, extra: 0, columns: ["state"] } }]);
 });
 
 test("a step's start stays what the save made of it, whoever is added and whatever the clock says", async (t) => {
@@ -68,27 +76,18 @@ test("a step's start stays what the save made of it, whoever is added and whatev
   assert.deepEqual(await w.said("lifecycle_steps_check", () => w.save(A, OWNERS.replace("2026-12-06T15:00:00Z", "").replace("Nora Quill,Keeper; Nobody Here", "Keeper,"), "a3")), [{ same: true, asks: 1, on: "save" }], "whoever is left was asked later");
 });
 
-test("the look says on asks from before it was kept there when their step began waiting", async (t) => {
+test("the look keeps what a sheet asked for its next save, for one saved before that was kept", async (t) => {
   const w = await world(t);
   await w.save(A, OWNERS, "a1");
-  const starts = () => w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => [row.bot, row.since]);
-  const done = Date.parse("2026-12-06T15:00:00Z");
-  assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
-  w.change("UPDATE ws_bot_asks SET since = NULL");
-  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, since: 2, on: "look" }]);
-  assert.deepEqual(starts(), [["aide", done], ["keeper", done]]);
-  // Moved to another bot's queue (`botHandover.js`), it is still that step's.
-  const { noteId, inbox } = { noteId: w.kept("ws_lifecycle_files")[0].note_id, inbox: w.store.apps.of("projects").app.inbox() };
-  w.change("UPDATE ws_bot_asks SET bot = 'other', handed_from = 'aide' WHERE bot = 'aide'");
-  w.change("DELETE FROM ws_bot_asks WHERE bot = 'keeper'");
-  assert.deepEqual([...inbox.waitedSince({ noteId })], [["lifecycle:qa", done]]);
-  // Its names reach nobody any more, it is still open: the bot it was handed to keeps it.
-  await w.save(A, OWNERS.replace("Nora Quill,Keeper; Nobody Here", "Nobody Here,"), "a2");
-  assert.deepEqual(starts(), [["other", done]]);
-  // The step closed, it leaves whoever has it, so asked again it starts again.
-  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a3");
-  assert.deepEqual(starts(), []);
-  assert.deepEqual([...inbox.waitedSince({ noteId })], []);
+  const last = () => w.kept("ws_last_asked").map(({ thread, bot, since, said }) => [thread, bot, since, ...JSON.parse(said)]);
+  const done = Date.parse("2026-12-06T15:00:00Z"), due = Date.parse("2026-12-08T15:00:00Z");
+  const asked = [["lifecycle:qa", "aide", done, "active", "owner", due], ["lifecycle:qa", "keeper", done, "active", "approve", due]];
+  assert.deepEqual(last(), asked);
+  w.change("DELETE FROM ws_last_asked");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, last: { missing: 2, extra: 0, columns: [] }, since: 2, on: "look" }]);
+  assert.deepEqual(last(), asked);
+  await w.save(A, OWNERS.replace("Keeper; Nobody Here,,active", "Keeper; Nobody Here,,done"), "a2");
+  assert.deepEqual(last(), []);
 });
 
 test("two open steps of one sheet each keep their own start", async (t) => {
@@ -99,7 +98,7 @@ test("two open steps of one sheet each keep their own start", async (t) => {
   await w.save(B, GRAPH, "b1");
   at += 3_600_000;
   await w.save(B, `${GRAPH}extra,Another,manual,Nora Quill,,pending,More,Done,\n`, "b2");
-  const starts = new Map(w.kept("ws_bot_asks").filter((row) => row.kind === "doc").map((row) => [row.thread_key, row.since]));
+  const starts = new Map(w.kept("ws_last_asked").map((row) => [row.thread, row.since]));
   assert.deepEqual([starts.get("lifecycle:build"), starts.get("lifecycle:review"), starts.get("lifecycle:extra")], [first, first, at]);
 });
 
@@ -123,7 +122,7 @@ async function looks(t, count, { sheets = () => new Map(), enabled = () => true 
   const read = [];
   const rows = { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) };
   const routing = { stepsOf: () => [], routed: () => ({ wanted: new Map(), unknown: [], own: [] }) };
-  const steps = () => stepsNow({ rows, routing, sheets: ([id]) => (read.push(id), sheets(id)), inbox: () => null, asked: () => [], files: () => [], roots: () => [], parked: () => false, rules: () => "now", now: () => clock.now });
+  const steps = () => stepsNow({ db: appDb(w.store.sql), rows, routing, sheets: ([id]) => (read.push(id), sheets(id)), asked: () => [], files: () => [], roots: () => [], parked: () => false, rules: () => "now", now: () => clock.now });
   const start = () => stepsKept({ db: appDb(w.store.sql), rows, steps: steps(), carry() {}, resting: () => () => false, rules: () => "now", enabled, now: () => clock.now });
   return { ...w, ids, clock, read, start };
 }

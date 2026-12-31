@@ -92,8 +92,12 @@ Those last are being worked out from the rows too, beside the tables that answer
 sheet, and over every sheet, ten a check-in and then not for an hour, which also shows where who has which inbox moved since the
 save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
 `lifecycle_steps_looked` sums up a whole look. When a step began waiting is not in a sheet (a step handed to somebody
-else keeps its start), so it is said on the step's own row in the bots' queue (`botInbox.js` `waits`): at each save, and by
-the look for sheets not saved since.
+else keeps its start), nor whom the save before asked, in what state and due when, which a save needs to tell a new ask from an old
+one. Context keeps that for an app: whom a note asked at its last save, since when, and a few words of the app's own that only it reads
+(`workspaceStore/lastAsked.js`). It is written at each save, and by the look for sheets not saved since. It is not on the bots'
+queue, where an ask is handed over, merged and closed with no save. The table answers for a sheet whose last save isn't kept yet, and
+the look counts where the two differ (`last`). After going back to a
+gateway older than this record and forward again, let one look finish before `"steps"`: that gateway saves the table alone.
 
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. It is `"on"` in production, which reads only the
