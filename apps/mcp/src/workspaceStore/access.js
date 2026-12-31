@@ -252,6 +252,8 @@ const rowNames = (value) => Array.isArray(value) && value.length <= MAX_ROW_NAME
  * The app's own client and every AI connection are given them, as its groups (`personRows.js` `sessionFor`). Left out when there are none.
  * `aliases` are the workspace's former names, still its own (a changed username, `MAX_ALIASES` at most), which a
  * call may address it by (`session.js` `sessionForContext`). Left out when there are none.
+ * `hosting: "local"` says its notes are on its owner's Mac, so a call is answered there (`http/ownMac.js`). Left out for
+ * one in Context Cloud.
  */
 export function checkReachRow(row) {
   if (!row || typeof row !== "object") refuse("not a reach row");
@@ -262,6 +264,7 @@ export function checkReachRow(row) {
   if (!names(row.groups ?? [])) refuse("not a list of names");
   if (!rowNames(row.rowNames ?? [])) refuse("not a list of row names");
   if (!aliasList(row.aliases ?? [])) refuse("not a list of former names");
+  if (row.hosting !== undefined && row.hosting !== "local") refuse("a workspace is on a Mac or says nothing");
   if (row.pinned !== undefined && typeof row.pinned !== "boolean") refuse("pinned is true or false");
   if (!clock(row.at)) refuse("a row needs its writer's clock");
   const held = [...new Set(row.rowNames ?? [])];
@@ -274,6 +277,7 @@ export function checkReachRow(row) {
     groups: [...(row.groups ?? [])],
     ...(held.length > 0 ? { rowNames: held } : {}),
     ...(aliases.length > 0 ? { aliases } : {}),
+    ...(row.hosting === "local" ? { hosting: "local" } : {}),
     pinned: row.pinned === true,
     at: row.at,
   };

@@ -4,7 +4,7 @@
  * _Decided by Sayo, 2026-12-04, 9:55 AM ET_ ("Yes to both B1 and B2 with
  * Steve's conditions"; `projects/forms-and-tables/b-security-review.md`): when
  * a workspace has no site, an owner's or editor's agent may turn it on so a
- * form it built is live at `<workspace>.ctxlc.site`, with no trip to Settings.
+ * form it built is live on the site, with no trip to Settings.
  * Until then only the owner could, in the app (`state.ts`).
  *
  * What keeps that narrow, each checked here in code:

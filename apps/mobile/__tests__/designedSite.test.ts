@@ -17,6 +17,7 @@ import { createRoot } from "react-dom/client";
 import { DesignedSite } from "../features/site/website/DesignedSite.web";
 import { pageSections, sitePathOf } from "../features/site/website/designHtml";
 import { parseNote } from "../features/share/markdown";
+import { chatBlocks } from "../features/tex/chat/appChatMarkdown";
 import * as observability from "../features/observability/client";
 import * as siteSheet from "../features/site/website/siteSheet";
 
@@ -60,6 +61,17 @@ function render(navigate = jest.fn<(path: string) => void>(), drawn: WebsiteDesi
   cleanups.push(() => act(() => root.unmount()));
   return { container, navigate };
 }
+
+test("Spotify's embed code on a line of its own is the player on the page, and a link where no frame is drawn", () => {
+  const code =
+    '<iframe style="border-radius:12px" src="https://open.spotify.com/embed/playlist/2RvTJ7SGqBzy2sMuVH6meK?utm_source=generator&theme=0" width="100%" height="352" frameBorder="0" loading="lazy"></iframe>';
+  const { blocks } = parseNote(`## Setlist\nWorship\n${code}\nAfter\n`);
+  expect(blocks.map((block) => block.kind)).toEqual(["heading", "paragraph", "player", "paragraph"]);
+  const { sections } = pageSections(blocks, { emoji: {}, images: {} });
+  expect(sections[0]!.contentHtml).toMatch(/^<p>Worship<\/p><iframe [^<>]*><\/iframe><p>After<\/p>$/);
+  expect(JSON.stringify(chatBlocks(code))).toContain("https://open.spotify.com/playlist/2RvTJ7SGqBzy2sMuVH6meK");
+  expect(parseNote('<iframe src="https://evil.test/embed/playlist/2RvTJ7SGqBzy2sMuVH6meK"></iframe>').blocks[0]!.kind).toBe("paragraph");
+});
 
 describe("a designed site page", () => {
   test("draws the frame, the layout and the page's sections inside the scoped container", () => {

@@ -14,6 +14,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { Image, Linking, Text as RNText, StyleSheet, View } from "react-native";
+import { spotifyPlayerLink } from "@context/shared/src/siteDesign/spotify";
 import { Button } from "../design/components/Button";
 import { TextLink } from "../design/components/TextLink";
 import { Text } from "../design/components/Text";
@@ -205,6 +206,13 @@ function BlockView({
 
     case "rule":
       return <View style={styles.rule} />;
+
+    case "player":
+      return (
+        <Text variant="body" style={styles.paragraph}>
+          <Runs runs={[{ kind: "link", text: "Open in Spotify", href: spotifyPlayerLink(block.player) }]} />
+        </Text>
+      );
 
     case "images":
       return <ImageRow images={block.images} align={block.align} />;

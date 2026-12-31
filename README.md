@@ -205,7 +205,7 @@ or one folder and can revoke, and a folder link still hides whatever
 - **Texting assistant** — Tex, a separate service, answers texts from your
   notes with your own grant, through Context's door.
 - **Websites** — a workspace's `website/` folder can be published at
-  `context.lc/@<handle>`, `<handle>.ctxlc.site` or your own domain, narrowed by
+  `context.lc/<handle>` or your own domain, narrowed by
   `privacy.md` ([decision](docs/decisions/websites.md)).
 
 ## Repository layout

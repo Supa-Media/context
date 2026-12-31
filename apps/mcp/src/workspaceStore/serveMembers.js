@@ -24,7 +24,7 @@ export const INVITE_FIND = "ws.invites.find";
 /** `{}` → `{pending}`: send what the reach outbox still owes. */
 export const REACH_FLUSH = "ws.reach.flush";
 
-/** This workspace's handle, kind and former names, for a person's reach row; null until a member write has said. */
+/** This workspace's handle, kind, former names and whether it is on a Mac, for a person's reach row; null until a member write has said. */
 function identityOf(store) {
   const held = store.members.getMeta(IDENTITY);
   return held && typeof held.slug === "string" && typeof held.kind === "string" ? held : null;
@@ -37,8 +37,9 @@ function keepIdentity(store, workspace) {
   }
   // A changed username's former names, still the workspace's own (`apps/convex/functions/lib/usernameChange.ts`).
   if (workspace.aliases !== undefined && !aliasList(workspace.aliases)) throw new AccessRowRefused("not a list of former names");
+  if (workspace.hosting !== undefined && workspace.hosting !== "local") throw new AccessRowRefused("a workspace is on a Mac or says nothing");
   const aliases = [...new Set((workspace.aliases ?? []).map((name) => name.toLowerCase()))];
-  store.members.setMeta(IDENTITY, { slug: workspace.slug, kind: workspace.kind, ...(aliases.length > 0 ? { aliases } : {}) });
+  store.members.setMeta(IDENTITY, { slug: workspace.slug, kind: workspace.kind, ...(aliases.length > 0 ? { aliases } : {}), ...(workspace.hosting === "local" ? { hosting: "local" } : {}) });
 }
 
 /**
@@ -93,7 +94,7 @@ function owe(store, workspaceId, member, removed, at) {
   const identity = identityOf(store);
   if (identity === null) throw new AccessRowRefused("a member write names the workspace's handle and kind first (`workspace`)");
   const aliases = Array.isArray(identity.aliases) && identity.aliases.length > 0 ? { aliases: identity.aliases } : {};
-  const row = { workspaceId, slug: identity.slug, kind: identity.kind, ...aliases, role: member.role, groups: member.groups, at: member.at };
+  const row = { workspaceId, slug: identity.slug, kind: identity.kind, ...aliases, ...(identity.hosting === "local" ? { hosting: "local" } : {}), role: member.role, groups: member.groups, at: member.at };
   store.members.owe(person, workspaceId, ACCESS_OPS.REACH_PUT, { personalWorkspaceId: person, rows: [row] });
 }
 

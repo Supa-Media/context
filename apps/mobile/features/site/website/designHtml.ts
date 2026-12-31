@@ -11,6 +11,7 @@
 import {
   composeSitePage,
   escapeHtml,
+  spotifyPlayerHtml,
   type ResolvedWebsitePage,
   type SitePageData,
   type SiteSection,
@@ -87,6 +88,8 @@ function blockHtml(block: Block, pictures: DesignPictures): string {
       return `<pre><code${block.language === undefined ? "" : ` class="language-${escapeHtml(block.language)}"`}>${escapeHtml(block.text)}</code></pre>`;
     case "rule":
       return "<hr>";
+    case "player":
+      return spotifyPlayerHtml(block.player);
     case "images":
       return `<figure class="images align-${block.align}">${block.images
         .map((image) => {

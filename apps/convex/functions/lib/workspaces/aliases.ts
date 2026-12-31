@@ -10,6 +10,7 @@
 import type { Doc } from "../../../_generated/dataModel";
 
 type Named = Pick<Doc<"workspaces">, "slug" | "formerSlugs">;
+type Hosted = Pick<Doc<"workspaces">, "localServerHash">;
 
 /** The former names, lower-case and without the current one; empty for a workspace never renamed. */
 export function aliasesOf(workspace: Named): string[] {
@@ -23,7 +24,14 @@ export function aliasesField(workspace: Named): { aliases?: string[] } {
   return aliases.length > 0 ? { aliases } : {};
 }
 
-/** The handle, kind and former names a workspace object keeps for its members' reach rows (`serveMembers.js`). */
-export function objectIdentity(workspace: Named & Pick<Doc<"workspaces">, "kind">): { slug: string; kind: string; aliases?: string[] } {
-  return { slug: workspace.slug, kind: workspace.kind, ...aliasesField(workspace) };
+/** `{hosting: "local"}` for a workspace on its owner's Mac, else nothing: what sends its calls there (`apps/mcp/src/http/ownMac.js`). */
+export function hostingField(workspace: Hosted): { hosting?: "local" } {
+  return workspace.localServerHash ? { hosting: "local" } : {};
+}
+
+export type ObjectIdentity = { slug: string; kind: string; aliases?: string[]; hosting?: "local" };
+
+/** What a workspace object keeps of its workspace for its members' reach rows (`serveMembers.js`). */
+export function objectIdentity(workspace: Named & Hosted & Pick<Doc<"workspaces">, "kind">): ObjectIdentity {
+  return { slug: workspace.slug, kind: workspace.kind, ...aliasesField(workspace), ...hostingField(workspace) };
 }

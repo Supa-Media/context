@@ -106,7 +106,7 @@ describe("/gateway/site on", () => {
     const f = await onFixture();
     const answer = await turnOn(f, EDITOR, "website/serve.md");
     expect(answer).toMatchObject({ action: "on", turnedOn: true });
-    expect(answer?.addresses).toContain("https://atlas.ctxlc.site");
+    expect(answer?.addresses).toEqual(["https://context.lc/@atlas"]);
     expect(answer?.settingsUrl).toBe("https://context.lc/console/@atlas?settings=website");
 
     const row = await state(f);
