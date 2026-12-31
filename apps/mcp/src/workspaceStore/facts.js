@@ -129,7 +129,10 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     sql.exec("ALTER TABLE ws_facts ADD COLUMN links_at TEXT");
   }
 
-  /** Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`. */
+  /**
+   * Every live note row, later rows winning a path: `{path, key, etag, parsed, whole, at}`; with `where`, only those.
+   * `+` keeps the sort from choosing the index on the time, which would read every note to find the few asked for.
+   */
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
@@ -138,7 +141,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
          WHERE r.gone = 0 AND r.kind = 'file' AND r.path LIKE '%.md' ${where}
-         ORDER BY r.at`,
+         ORDER BY ${where === "" ? "" : "+"}r.at`,
         ...binds,
       ),
     );

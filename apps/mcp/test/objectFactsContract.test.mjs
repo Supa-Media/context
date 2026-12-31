@@ -40,7 +40,7 @@ test("a second app fits: position numbers run through the contract beside the ob
   const { store, put } = await objectOf("ws_fake");
   store.rows.put(["organization", "organization/positions", "organization/positions/helping"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   await put(30, "organization/positions/helping/about.md", "---\nid: helping\npos: pos-7\n---\n");
-  await put(31, "Archive/organization/positions/gone/about.md", "---\nid: gone\npos: pos-9\n---\n");
+  await put(31, "aRchive/organization/positions/gone/about.md", "---\nid: gone\npos: pos-9\n---\n");
   await put(32, "notes/organization/positions/not-one/about.md", "---\npos: pos-40\n---\n");
   const organization = { id: "organization", asks: ["positionNext", "positionHeld"], budgeted: ["positionHeld"], start: (parts) => positionNumberAsks(parts) };
   const facts = workspaceFacts(store.sql, store.objects, { apps: objectFacts([organization]) });
@@ -56,4 +56,16 @@ test("an app's call is not served while the notes live elsewhere, and names noth
   assert.equal((await call("ws.lifecycle.stale", { scope: "team" })).served, true);
   store.rows.setHome("bucket");
   for (const op of PROJECT_OPS) assert.deepEqual(await call(op, { scope: "private", path: "a.csv" }), { served: false }, op);
+});
+
+test("a position number is found by folder: the query never goes through every note", async () => {
+  const { store } = await objectOf("ws_fake");
+  store.rows.put(Array.from({ length: 900 }, (_, i) => ({ id: `z-${i}`, noteId: `0199a000-0000-7000-8000-${String(i).padStart(12, "0")}`, path: `notes/n${i}.md`, kind: "file", at: i })));
+  const asked = [];
+  const sql = { exec: (query, ...binds) => { if (/^\s*SELECT r\.path/.test(query)) asked.push([query, binds]); return store.sql.exec(query, ...binds); } };
+  workspaceFacts(sql, store.objects).positionNext();
+  assert.equal(asked.length, 1);
+  const plan = store.sql.exec(`EXPLAIN QUERY PLAN ${asked[0][0]}`, ...asked[0][1]).toArray().map(({ detail }) => detail).filter((detail) => /\br\b/.test(detail));
+  assert.equal(plan.length, 2, plan.join("; "));
+  for (const step of plan) assert.match(step, /^SEARCH r USING INDEX ws_rows_path_folded /);
 });

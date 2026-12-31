@@ -9,10 +9,10 @@ import { POSITIONS_ROOT, positionSlugOf } from "../organization/positionPaths.js
 import { atomicCounters } from "./atomicCounters.js";
 import { notePropertiesOf } from "./noteProperties.js";
 
-// Only the notes under these, by the index on the path: never every note. `archive` is read in any of its usual cases.
-const ROOTS = ["", "archive/", "Archive/", "ARCHIVE/"].map((at) => `${at}${POSITIONS_ROOT}`);
-const UNDER = `AND (${ROOTS.map(() => "(r.path > ? AND r.path < ?)").join(" OR ")})`;
-const RANGES = ROOTS.flatMap((root) => [`${root}/`, `${root}0`]);
+// Only the notes under these two folders, by the index on the folded path (`rows.js`): never every note, and an archive
+// in any letter case, as `held` reads it.
+const UNDER = "AND ((lower(r.path) > ? AND lower(r.path) < ?) OR (lower(r.path) > ? AND lower(r.path) < ?))";
+const RANGES = [POSITIONS_ROOT, `archive/${POSITIONS_ROOT}`].flatMap((root) => [`${root}/`, `${root}0`]);
 
 /** @param {{sql: object, notes: Function, stale: Function, parsed: Function, read: Function}} facts `facts.js`'s own helpers. */
 export function positionNumberAsks({ sql, notes, stale, parsed, read }) {
