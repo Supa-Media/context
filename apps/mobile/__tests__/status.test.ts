@@ -187,6 +187,16 @@ describe("the save claim", () => {
     expect(saveChip({ editor, now: NOW })?.detail).toBe("The bucket refused the write.");
   });
 
+  test("a delegate-seat refusal is Not saved with the server's sentence at every status, never Saving soon or Saved", () => {
+    const sentence = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    for (const status of ["dirty", "clean", "saved"] as const) {
+      const chip = saveChip({ editor: editorWith(status, "draft", { refusal: sentence }), now: NOW });
+      expect(chip?.text).toBe("Not saved");
+      expect(chip?.tone).toBe("crit");
+      expect(chip?.detail).toBe(sentence);
+    }
+  });
+
   test("nothing open means no chip at all", () => {
     expect(saveChip({ editor: emptyEditor, now: NOW })).toBeNull();
   });

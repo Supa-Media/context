@@ -39,6 +39,11 @@ export interface Recovery {
   sent?: string;
   /** This is going once more because the server had not put it in: never a third time, or it could be added without end. */
   again?: true;
+  /**
+   * The server refused these exact words for what they change (a delegate seat), and its sentence.
+   * The refused text is not sent again as-is, on a repair or after a reload; the person's corrected draft goes next.
+   */
+  refused?: { text: string; sentence: string };
   /** Typed here before the shared document arrived; see this file. Absent on an older legacy draft. */
   offline?: true;
   /**

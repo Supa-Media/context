@@ -350,6 +350,16 @@ export async function writeFile(
             existing.etag,
           );
         }
+        // The workspace object's own delegate-seat check (`workspaceStore/seatCheck.js`): its refusal is the
+        // person's to read, never a retryable storage failure.
+        if (code === "SEAT_READ_ONLY") {
+          throw new FileOpError(
+            "SEAT_READ_ONLY",
+            error instanceof Error && error.message !== ""
+              ? error.message
+              : "refused: only a person may change their own delegate seat. Nothing was written.",
+          );
+        }
         if (code === "UNSUPPORTED_STORAGE" || code === "STORAGE_WRITE_FAILED" || code === "CORRUPT_STATE") {
           throw new FileOpError(
             "STORAGE_UNSAFE",

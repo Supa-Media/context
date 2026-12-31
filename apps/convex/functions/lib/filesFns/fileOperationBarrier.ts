@@ -421,7 +421,7 @@ export async function runFileOperationHandler(
     if (args.operation.kind !== "googleForwardSync") throw error;
     return await failForwardSync(ctx, args.operation.connectionId, "NOT_SERVED", "This workspace is updating. The next sync will try again.");
   }
-  store = withActorSaver(store, args.actorUserId);
+  store = withActorSaver(store, args.actorUserId, args.actorName);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 

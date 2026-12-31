@@ -174,8 +174,9 @@ export async function writeNoteThroughGateway(options: {
         : "refused: you may not change this position's records. Nothing was written.",
     });
   }
-  // Another person's delegate seat (`personSeat.js`, SUPA-194): refused, never handed to the control plane, whose
-  // save does not guard the seat and would write the change the gateway just refused.
+  // Another person's delegate seat (`personSeat.js`, SUPA-194): refused here too, so the save is not sent on. The
+  // control plane's own save guards the seat as well (`lib/fileOps/personSeat.ts`); keeping the refusal here carries
+  // the gateway's exact sentence and code.
   if (answer.status === 403 && fields.code === "SEAT_READ_ONLY") {
     throw new ConvexError({
       code: "SEAT_READ_ONLY",

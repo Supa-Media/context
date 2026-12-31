@@ -148,7 +148,7 @@ describe("one save", () => {
   });
 
   test("another person's delegate seat is refused in its words, never handed to the control plane (SUPA-194)", async () => {
-    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Nothing was written.";
+    const message = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
     const refused = () => save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "SEAT_READ_ONLY", message } }]));
     await expect(refused()).rejects.toMatchObject({ data: { code: "SEAT_READ_ONLY", message } });
     const send = queuedWriteSender((async () => refused()) as never);
@@ -156,6 +156,17 @@ describe("one save", () => {
       kind: "rejected",
       code: "SEAT_READ_ONLY",
       message,
+    });
+  });
+
+  test("message-less memo and position refusals are refused on the code alone too", async () => {
+    const memo = "refused: this mail is read-only (a memo), and only its area's owner or delegate can post here.";
+    const position = "refused: you may not change this position's records. Nothing was written.";
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "MAIL_READ_ONLY" } }]))).rejects.toMatchObject({
+      data: { code: "MAIL_READ_ONLY", message: memo },
+    });
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "POSITION_READ_ONLY" } }]))).rejects.toMatchObject({
+      data: { code: "POSITION_READ_ONLY", message: position },
     });
   });
 
