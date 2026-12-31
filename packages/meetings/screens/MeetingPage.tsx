@@ -168,7 +168,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
     <>
       {waiting ? null : <Outcome app={app} meeting={meeting} onNote={onNote} onRecordAgain={onRecordAgain} />}
       {left === null ? null : <Text style={styles.quiet} testID="meeting-audio-kept">{left}</Text>}
-      {phase === "empty" && (settled(meeting) || sound.waiting === 0) ? null : (
+      {phase === "empty" && (settled(meeting) || sound.kept === 0) ? null : (
         <View testID="meeting-summary">
           <Text style={heading} accessibilityRole="header">Summary</Text>
           <Text style={[...body, meeting.summary === null && styles.faint]}>{meeting.summary ?? summaryWaits(meeting, sound, device.offline)}</Text>

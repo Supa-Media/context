@@ -129,6 +129,8 @@ test("one nothing was heard in yet keeps its pad while its sound is still becomi
   const waits = await open(device([refused], { audio: { [ID]: { waiting: 3, kept: 3 } } as never }));
   expect(waits.words()).toContain("3 pieces of this recording are still being transcribed");
   expect(field("meeting-own-notes-pad")).not.toBeNull();
+  const gaveUp = await open(device([refused], { audio: { [ID]: { waiting: 0, kept: 3 } } as never }));
+  expect(gaveUp.words()).toContain("3 pieces of this recording could not be transcribed and are kept on this device.");
   expect((await open(device([refused]))).words()).not.toContain("Summary");
 });
 

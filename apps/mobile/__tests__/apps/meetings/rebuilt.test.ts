@@ -122,12 +122,12 @@ afterEach(() => {
 });
 
 /**
- * Said another way on purpose: a length read aloud in the words it is written in, a
- * height set in the style and not on the element, and the meter's bars rounded by the shared token, which looks the same at their width.
+ * Said another way on purpose: a length read aloud in the words it is written in, one box round
+ * the meter and not two, the recorder's strip placed by a class, and the meter's bars rounded by the shared token, which looks the same at their width.
  */
 const inOldWords = (html: string) => html
   .replace(/<div class="css-view-g5y9jx" data-testid="([a-z-]+-level)">(<div[^>]*) data-testid="\1-you">((?:<div[^>]*><\/div>)*)<\/div><\/div>/g, '$2 data-testid="$1">$3</div>').replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m")
-  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"').replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
+  .replace('class="css-view-g5y9jx r-marginTop-7bp80j r-pointerEvents-12vffkv r-zIndex-136ojw6"', 'class="css-view-g5y9jx" style="margin-top: -88px; z-index: 2; pointer-events: box-none;"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
 
 /** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
 const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").replaceAll(/class="([^"]*)"/g, (_all, names: string) => `class="${names.split(" ").sort().join(" ")}"`).split("\n");
