@@ -61,7 +61,7 @@ function held({ on = true, props = { status: "in progress", builder: "Worker" },
   const { sql } = durableSqlite();
   seedSeats(sql, [{ id: "pos-4", name: "QA lead", title: "QA lead", kind: "bot", actor: "Checker" }]);
   const inbox = botInbox(sql, { now: () => T0 });
-  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, holder: () => null, refused: (bot, on) => refusedFor({ db: appDb(sql), projectHandoff: object.projectHandoff, bots: () => ({ cardOf, cardOfMail: cardOf }), areasRoot: () => null, ...objectPeople({ facts: null }) }, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
+  const object = { sql, rows: null, projectHandoff: on, areaRoutines: { inbox, bots: { cardOf, cardOfMail: cardOf } }, apps: { describe: (_bot, items) => items, mark() {}, refused: (bot, on) => refusedFor({ db: appDb(sql), projectHandoff: object.projectHandoff, bots: () => ({ cardOf, cardOfMail: cardOf }), areasRoot: () => null, ...objectPeople({ facts: null }) }, bot, on), work: (bot) => owned({ "projects/p/about.md": props }, bot) } };
   const client = { botsState() {}, botsCheck: (fields) => serveBotCheck(object, fields, () => true, { now: () => T0 }) };
   const objectBots = objectFirstBots({ client, home: "object", workspaceId: "ws_fake", scope: "team", names: [] });
   const store = { treeFacts: noCard, objectBots, actor };

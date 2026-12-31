@@ -23,10 +23,17 @@
  * failure is the caller's to handle, since a list that left work out would read as complete:
  *    `work(bot, sees, at)`: the app's own rows for the bot, only from notes `sees` lets the reader open;
  *    `describe(bot, items)`: the bot's queued items, with what the app knows of its own added;
- *    `holder(bot, path)`: `{assignee, holds}` where one holder has the work the note sits in, else null;
+ *    `mark(bot, items, sees)`: writes on its own items who has the work now and how urgent it is, only from notes `sees`
+ *    lets the reader open;
+ *    `waiting(bot?)`: the bots with something of the app's in their queue that waits on them now, or only `bot`;
  *    `refused(bot, on)`: who a block on the bot's own work would leave it with, or null when the block may stand;
  *    `pinned(bot, noteId)`: the bot's items on the note that no reply closes;
  *    `atRest(bot, paths)`: the bot was woken twice and moved none of these.
+ *
+ * And what somebody's words are about (`workspaceStore/asks/finishedWork.js`, `asks/list.js`), both optional:
+ *    `named(words)`: `{ids, notes}`, the IDs of its work and the notes the words name, each once, seen or not;
+ *    `places(ids, sees)`: `{found: [{id, path, updatedAt}], whole}`, the notes holding those IDs that the reader may
+ *    open. `whole` says it answered with everything it has, so the same reader need not ask again.
  */
 
 import { appHost } from "./objectHost.js";
@@ -80,7 +87,18 @@ export function objectApps(apps, log = (line) => console.log(JSON.stringify(line
     onMove: Object.freeze(jobs.filter((job) => job.onMove === true).map((job) => job.kind)),
     work: (bot, sees, at) => started.flatMap(({ hooks }) => hooks?.work?.(bot, sees, at) ?? []),
     describe: (bot, items) => started.reduce((said, { hooks }) => hooks?.describe?.(bot, said) ?? said, items),
-    holder: first("holder"),
+    mark(bot, items, sees) {
+      for (const { hooks } of started) hooks?.mark?.(bot, items, sees);
+    },
+    waiting: (bot = null) => [...new Set(started.flatMap(({ hooks }) => hooks?.waiting?.(bot) ?? []))],
+    named(words) {
+      const said = started.map(({ hooks }) => hooks?.named?.(words) ?? {});
+      return { ids: [...new Set(said.flatMap(({ ids = [] }) => ids))], notes: [...new Set(said.flatMap(({ notes = [] }) => notes))] };
+    },
+    places(ids, sees) {
+      const said = started.flatMap(({ hooks }) => hooks?.places?.(ids, sees) ?? []);
+      return { found: said.flatMap(({ found }) => found), whole: said.every(({ whole }) => whole === true) };
+    },
     refused: first("refused"),
     pinned: (bot, noteId) => started.flatMap(({ hooks }) => hooks?.pinned?.(bot, noteId) ?? []),
     atRest(bot, paths) {

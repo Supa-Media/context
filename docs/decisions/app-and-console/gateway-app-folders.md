@@ -278,4 +278,9 @@ The number counter, `ws_project_ids`, is the object's and not in the sixteen.
 Notes hold the numbers in use, not one whose note was deleted, so a rebuilt
 counter could give a number out twice.
 
+The object's own code names none of the sixteen (`appFolders.test.mjs`). What it
+needs of them it asks every app: who waits on what (`waiting`, `describe`,
+`mark`), which work some words name, and where that work is (`named`, `places`,
+`apps/mcp/src/apps/objectApps.js`).
+
 Reversing this means taking an app out needs edits in the object itself.

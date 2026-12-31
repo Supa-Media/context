@@ -44,6 +44,14 @@ test("the gateway's tools ask Projects about a note only through the app binding
   assert.deepEqual(between("queryExtensions.js", "projects/"), []);
 });
 
+test("no statement outside Projects names a table Projects keeps", () => {
+  const made = files.filter((name) => name.startsWith("projects/")).flatMap((name) => [...readFileSync(new URL(name, SRC), "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (ws_\w+)/g)].map(([, table]) => table));
+  const tables = [...new Set(made)];
+  assert.ok(tables.length >= 16 && tables.includes("ws_lifecycle_asks"), `the scan sees them: ${tables}`);
+  const outside = files.filter((name) => !name.startsWith("projects/"));
+  assert.deepEqual(outside.filter((name) => new RegExp(`\\b(${tables.join("|")})\\b`).test(readFileSync(new URL(name, SRC), "utf8"))), []);
+});
+
 // This list only shrinks.
 test("Projects reaches into another app's folder only from the offline rehearsal", () => {
   const owned = ["organization/", "approvals/", "asks/"];

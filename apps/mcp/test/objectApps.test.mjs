@@ -62,16 +62,22 @@ test("a job keeps its own time and event name, and two of one name are refused",
   assert.throws(() => apps.kinds({ first: {} }), /Two jobs named first/);
 });
 
-test("a bot's work list is asked of every app: rows are joined, the first holder answers, and a failure is the caller's", () => {
+test("a bot's work list is asked of every app: rows are joined, and a failure is the caller's", () => {
   const left = [];
-  const one = { work: (bot, sees, at) => [{ path: `${bot}/${at}`, seen: sees("a") }], describe: (_bot, items) => items.map((item) => ({ ...item, one: true })), holder: () => null, pinned: () => ["x"], atRest: (...said) => left.push(["one", ...said]) };
-  const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), holder: () => ({ assignee: "Ann", holds: false }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
+  const one = { work: (bot, sees, at) => [{ path: `${bot}/${at}`, seen: sees("a") }], describe: (_bot, items) => items.map((item) => ({ ...item, one: true })), mark: (bot, items, sees) => items.forEach((item) => Object.assign(item, { [bot]: sees(item.id) })), waiting: (bot) => (bot === null ? ["ann", "bo"] : []), named: (words) => ({ ids: [words, "A-1"], notes: [] }), places: (ids) => ({ found: ids.map((id) => ({ id, path: "one" })), whole: false }), pinned: () => ["x"], atRest: (...said) => left.push(["one", ...said]) };
+  const two = { work: () => [{ path: "two" }], describe: (_bot, items) => items.map((item) => ({ ...item, two: true })), waiting: () => ["bo"], named: () => ({ ids: ["A-1"], notes: ["n.md"] }), places: () => ({ found: [{ id: "B-1", path: "two" }], whole: true }), refused: () => "ann", pinned: () => ["y"], atRest: (...said) => left.push(["two", ...said]) };
   const apps = objectApps([{ id: "one", start: () => one }, { id: "none", start() {} }, { id: "two", start: () => two }]);
-  assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [[], [{}], null, null, []], "nothing before the apps start");
+  assert.deepEqual([apps.work("b", () => true, 1), apps.describe("b", [{}]), apps.refused("b", "ann"), apps.pinned("b", "n"), apps.waiting(), apps.named("w")], [[], [{}], null, [], [], { ids: [], notes: [] }], "nothing before the apps start");
   apps.start(BARE, {});
   assert.deepEqual(apps.work("b", () => false, 7), [{ path: "b/7", seen: false }, { path: "two" }]);
   assert.deepEqual(apps.describe("b", [{ id: 1 }]), [{ id: 1, one: true, two: true }]);
-  assert.deepEqual([apps.holder("b", "n"), apps.refused("b", "ann"), apps.pinned("b", "n")], [{ assignee: "Ann", holds: false }, "ann", ["x", "y"]]);
+  assert.deepEqual([apps.refused("b", "ann"), apps.pinned("b", "n")], ["ann", ["x", "y"]]);
+  const items = [{ id: "seen" }, { id: "hidden" }];
+  apps.mark("b", items, (id) => id === "seen");
+  assert.deepEqual(items, [{ id: "seen", b: true }, { id: "hidden", b: false }]);
+  assert.deepEqual([apps.waiting(), apps.waiting("bo")], [["ann", "bo"], ["bo"]]);
+  assert.deepEqual(apps.named("w"), { ids: ["w", "A-1"], notes: ["n.md"] });
+  assert.deepEqual(apps.places(["A-1"], () => true), { found: [{ id: "A-1", path: "one" }, { id: "B-1", path: "two" }], whole: false }, "whole only when every app gave all it has");
   apps.atRest("b", ["p"]);
   assert.deepEqual(left, [["one", "b", ["p"]], ["two", "b", ["p"]]]);
   const broken = objectApps([{ id: "broken", start: () => ({ work: () => { throw new RangeError("late"); } }) }]);

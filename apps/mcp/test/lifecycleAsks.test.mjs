@@ -370,13 +370,13 @@ test("an existing review request never dispatches a duplicate", () => {
 });
 
 test("named graph assignments stay executable in the runner without transferring the project", { skip }, async () => {
-  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { stepMarks } = await import("../src/projects/object/stepMarks.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const mark = stepMarks({}, name => ({ assignee: "Workhorse", holds: name === "workhorse" }));
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
-    markHolders(store, bot, items);
+    mark(bot, items);
     const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 1, previousAt: null }) } },
       bot, async () => ({ content: [] }), NOW, async () => [{ bot, name: bot }], { work: true });
     return JSON.parse(answer.content[0].text).tasks[0];
