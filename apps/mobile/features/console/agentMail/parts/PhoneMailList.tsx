@@ -124,15 +124,28 @@ export function PhoneMailList({
   // Back to where the list was scrolled to before the switch to Notes (SUPA-527); once it is put back, the next line
   // of the list is no longer a first page.
   const listRef = useRef<FlatList<Line>>(null);
-  const startAt = useRef<number | null>(null);
-  if (startAt.current === null) startAt.current = scroll?.start ?? 0;
+  // The handle can arrive after the first render and the rows after it: put the offset back when both are here,
+  // rather than lock it at zero on mount (SUPA-527).
+  const applied = useRef<{ start: number; keep(y: number): void } | null>(null);
+  const seek = useRef(0);
+  const restoring = useRef(false);
+  if (scroll !== applied.current) {
+    applied.current = scroll;
+    if (scroll !== null && scroll.start > 0) {
+      seek.current = scroll.start;
+      restoring.current = true;
+    } else {
+      restoring.current = false;
+    }
+  }
   const loaded = lines.length > 0;
   useEffect(() => {
-    const y = startAt.current ?? 0;
+    const y = seek.current;
     if (!loaded || y <= 0) return;
-    startAt.current = 0;
+    seek.current = 0;
+    restoring.current = false;
     listRef.current?.scrollToOffset({ offset: y, animated: false });
-  }, [loaded]);
+  }, [loaded, scroll]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
   const { menuOf, foot } = useListActs({ pins, people, onPin, quiet, touch: true });
@@ -183,7 +196,9 @@ export function PhoneMailList({
         initialNumToRender={14}
         onEndReached={onMore}
         scrollEventThrottle={64}
-        onScroll={(event) => scroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y))}
+        onScroll={(event) => {
+          if (!restoring.current) scroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y));
+        }}
         contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: barRoomFor(insets.bottom) }}
         ListHeaderComponent={
           <PhoneTitle>Mail</PhoneTitle>

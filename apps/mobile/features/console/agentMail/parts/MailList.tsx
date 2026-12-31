@@ -1,6 +1,6 @@
 /** The first column: Tex and Needs you, the pinned chats, the reader's sections, then the rest of the chats of Inbox or Team. */
 
-import { Fragment, memo, useRef, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PickedName } from "../../../design/components/PickedName";
@@ -114,8 +114,30 @@ export function MailList({
   const colors = useColors();
   const look = useMailLook();
   const resting = useRef(0);
-  const startAt = useRef<{ x: number; y: number } | null>(null);
-  if (startAt.current === null) startAt.current = { x: 0, y: scroll?.start ?? 0 };
+  // The handle can arrive after the first render (the flag hook starts off, and Agent Mail is rebuilt on every
+  // open): put the offset back when it is here, not lock the scroll at zero on mount (SUPA-527).
+  const listRef = useRef<ScrollView | null>(null);
+  const applied = useRef<{ start: number; keep(y: number): void } | null>(null);
+  const startAt = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const seek = useRef(0);
+  const restoring = useRef(false);
+  if (scroll !== applied.current) {
+    applied.current = scroll;
+    if (scroll !== null && scroll.start > 0) {
+      startAt.current = { x: 0, y: scroll.start };
+      seek.current = scroll.start;
+      restoring.current = true;
+    } else {
+      restoring.current = false;
+    }
+  }
+  useEffect(() => {
+    const y = seek.current;
+    if (y <= 0) return;
+    seek.current = 0;
+    restoring.current = false;
+    listRef.current?.scrollTo({ x: 0, y, animated: false });
+  }, [scroll]);
   const rows = unpinned(list.rows ?? [], pins);
   const shared = sharedNames(rows);
   const press = useSteady(onChat);
@@ -186,6 +208,7 @@ export function MailList({
         </>
       )}
       <ScrollView
+        ref={listRef}
         contentOffset={startAt.current}
         style={styles.grow}
         contentContainerStyle={faces ? styles.stripRows : styles.rows}
@@ -193,7 +216,7 @@ export function MailList({
         scrollEventThrottle={64}
         onScroll={(event) => {
           resting.current = Math.max(0, event.nativeEvent.contentOffset.y);
-          scroll?.keep(resting.current);
+          if (!restoring.current) scroll?.keep(resting.current);
           if (resting.current > 0) onHold(true);
           else if (look.compact) onHold(false);
           if (nearEnd(event.nativeEvent)) onMore();

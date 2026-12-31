@@ -31,9 +31,10 @@ export function useMailScrolls({
 }): { listScroll: ScrollMemory | null; topicScroll: ScrollMemory | null; topicRef: { current: ScrollView | null }; topicStartAt: { x: number; y: number } } {
   const rows = list.rows;
   const listScroll = useMemo(() => {
-    if (keep === null) return null;
+    // Rows not read yet are not an empty list: reading now would see an empty stamp and drop what was kept.
+    if (keep === null || rows === null) return null;
     const key = `mail:list:${view}`;
-    const stamp = `${view}:${rows?.length ?? 0}:${rows?.[0]?.chat ?? ""}:${rows?.[0]?.last_at ?? ""}`;
+    const stamp = `${view}:${rows.length}:${rows[0]?.chat ?? ""}:${rows[0]?.last_at ?? ""}`;
     return { start: keep.scroll(key, stamp) ?? 0, keep: (y: number) => keep.keepScroll(key, y, stamp) };
   }, [keep, view, rows]);
   const identity = place?.kind === "chat" ? `chat:${place.chat}` : (place?.kind ?? "home");
@@ -45,20 +46,48 @@ export function useMailScrolls({
         : place?.kind === "closed"
           ? `closed:${closed.rows?.length ?? 0}:${closed.rows?.[0]?.ask ?? ""}`
           : `other:${place?.kind ?? "home"}`;
+  // The rows the stamp is made of must be in before reading: an unloaded thread or closed list has an empty stamp
+  // that does not match what was kept and would delete it instead of waiting.
+  const topicReady =
+    place === null || place.kind === "tex"
+      ? true
+      : place.kind === "chat"
+        ? threads !== undefined && threads.open.rows !== null && (!doneOn || threads.closed.rows !== null)
+        : place.kind === "asks"
+          ? asks.counts !== null && asks.sections !== null
+          : place.kind === "closed"
+            ? closed.rows !== null
+            : true;
   const topicScroll = useMemo(() => {
-    if (keep === null) return null;
+    if (keep === null || !topicReady) return null;
     const key = `mail:topics:${identity}`;
     return { start: keep.scroll(key, stamp) ?? 0, keep: (y: number) => keep.keepScroll(key, y, stamp) };
-  }, [keep, identity, stamp]);
+  }, [keep, identity, stamp, topicReady]);
   const topicRef = useRef<ScrollView | null>(null);
-  const startAt = useRef<{ x: number; y: number } | null>(null);
-  if (startAt.current === null) startAt.current = { x: 0, y: topicScroll?.start ?? 0 };
+  // A place's offset is put back once, when both the handle and this place's rows are here; later refreshes of the
+  // same place (a new stamp, a stale offset now 0) must not carry the page back to the top under the reader.
   const shown = useRef(identity);
-  useEffect(() => {
-    if (shown.current === identity) return;
+  const restored = useRef(false);
+  const startAt = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const seek = useRef(0);
+  if (shown.current !== identity) {
     shown.current = identity;
-    const y = topicScroll?.start ?? 0;
-    if (y > 0) topicRef.current?.scrollTo({ y, animated: false });
+    restored.current = false;
+    startAt.current = { x: 0, y: 0 };
+  }
+  if (!restored.current && topicScroll !== null) {
+    restored.current = true;
+    const y = topicScroll.start;
+    if (y > 0) {
+      startAt.current = { x: 0, y };
+      seek.current = y;
+    }
+  }
+  useEffect(() => {
+    const y = seek.current;
+    if (y <= 0) return;
+    seek.current = 0;
+    topicRef.current?.scrollTo({ y, animated: false });
   }, [identity, topicScroll]);
   return { listScroll, topicScroll, topicRef, topicStartAt: startAt.current };
 }
