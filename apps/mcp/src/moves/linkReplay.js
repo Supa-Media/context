@@ -188,7 +188,7 @@ export function moveReplay(rows) {
         }
         if (last === null) return null;
         if (last.lost) return null;
-        if (last.seq !== undefined) return { seq: last.seq, rv: last.rv ?? null };
+        if (last.seq !== undefined) return { seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to };
         at = last.from + at.slice(last.to.length);
         before = last.seq;
       }

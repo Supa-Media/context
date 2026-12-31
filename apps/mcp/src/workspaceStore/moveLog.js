@@ -168,7 +168,7 @@ function destinationInfo(sql, to, held = memberRules(sql)) {
       for (const file of files) {
         if (typeof file.path !== "string" || file.path === to) continue;
         const child = effectiveVisibility(file.path, held.rules, held.overrides);
-        if (child === vis || narrowerVisibility(vis, child) === vis) continue;
+        if (child === vis) continue;
         visMap ??= {};
         visMap[file.path.slice(to.length + 1)] = child;
       }
@@ -215,7 +215,7 @@ export function recordRuleVis(sql, oldRules, newRules) {
   const newFolders = [...newF].map(([prefix, vis]) => ({ prefix, vis }));
   const oldOverrides = new Map(oldN);
   const newOverrides = new Map(newN);
-  const changedTo = (beforeVis, afterVis) => beforeVis !== afterVis && narrowerVisibility(beforeVis, afterVis) === afterVis;
+  const changedTo = (beforeVis, afterVis) => beforeVis !== afterVis && narrowerVisibility(beforeVis, afterVis) !== beforeVis;
   for (const [path, vis] of newF) if (oldF.get(path) !== vis) {
     if (changedTo(effectiveVisibility(path, oldFolders, new Map()), effectiveVisibility(path, newFolders, new Map()))) narrowed = true;
     put("folder", path, vis);
@@ -520,6 +520,7 @@ export function refreshDirtyVis(sql, apply = true) {
   if (held !== null) {
     // full-scan-ok: only rows waiting for their rules push, bounded by one snapshot's moves.
     for (const dirty of all(sql.exec("SELECT seq, tainted FROM ws_move_dirty"))) {
+      if (Number(dirty.tainted) !== 0) continue;
       const row = all(sql.exec("SELECT seq, dst, vis, rv, vis_map FROM ws_move_log WHERE seq = ?", Number(dirty.seq)))[0];
       if (row === undefined) continue;
       const next = destinationInfo(sql, row.dst, held);
@@ -531,16 +532,16 @@ export function refreshDirtyVis(sql, apply = true) {
       }
       let changed = rv !== next.rv;
       // Only narrow: a later rules push must never widen the visibility recorded at a move (and an unknown row stays unknown).
-      if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) === next.vis) {
-        vis = next.vis;
+      if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) !== vis) {
+        vis = narrowerVisibility(vis, next.vis);
         changed = true;
       }
       if (next.visMap && typeof vis === "string") {
         for (const [suffix, child] of Object.entries(next.visMap)) {
           const have = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : vis;
-          if (child !== have && narrowerVisibility(have, child) === child) {
+          if (child !== have && narrowerVisibility(have, child) !== have) {
             map ??= {};
-            map[suffix] = child;
+            map[suffix] = narrowerVisibility(have, child);
             changed = true;
           }
         }

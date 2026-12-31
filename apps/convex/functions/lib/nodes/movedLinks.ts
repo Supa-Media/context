@@ -175,7 +175,7 @@ export async function repairMovedLinks(
         live,
         rewrite: sees(note.path),
         rulesVersion: page.rulesVersion ?? null,
-        ruleAt,
+        ruleAt: hasRuleVis ? ruleAt : null,
         // Never to a name some of the note's own readers could not open (`reachableRenames`).
         reaches: (path: string, seen?: unknown) => !blocked.has(path) && canReach(note.path, path, seen),
       });
