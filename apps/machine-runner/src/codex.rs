@@ -20,7 +20,83 @@
 
 use crate::cli::{CliEvent, StepLine};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Programs a Codex shell may find whatever `allowedCommands` says: the shell itself, and `env`, which a script's
+/// `#!/usr/bin/env` line needs. None of them starts a program that is not on the list.
+const SHELL_PLUMBING: &[&str] = &["sh", "bash", "env"];
+
+/// Codex has no per-command allowlist, so an `edits` run's shell is given a `PATH` of links to the programs its owner
+/// allows, and to nothing else: a bare name off the list is "not found". This is a wall against names, not a sandbox:
+/// an absolute path still runs (the workspace sandbox is what limits writes).
+///
+/// Builds `dir` once: a folder that is already there is kept as it is. Each link is made only for a program found on
+/// `search`. The folder is built beside `dir` and renamed into place, so a run never sees a half-made one.
+#[cfg(unix)]
+pub fn command_shim(
+    dir: &Path,
+    allowed: &[String],
+    search: &[PathBuf],
+) -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    if dir.is_dir() {
+        return Ok(dir.to_path_buf());
+    }
+    let parent = dir.parent().unwrap_or(Path::new("."));
+    let tmp = parent.join(format!(
+        ".{}.tmp-{}",
+        dir.file_name().unwrap_or_default().to_string_lossy(),
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&tmp)?;
+    let found = |name: &str| {
+        search.iter().map(|d| d.join(name)).find(|p| {
+            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    };
+    let names = allowed
+        .iter()
+        .map(String::as_str)
+        .chain(SHELL_PLUMBING.iter().copied());
+    for name in names {
+        if !crate::rules::is_program_name(name) {
+            continue;
+        }
+        if let Some(target) = found(name) {
+            let link = tmp.join(name);
+            if !link.exists() {
+                symlink(&target, &link)?;
+            }
+        }
+    }
+    match std::fs::rename(&tmp, dir) {
+        Ok(()) => Ok(dir.to_path_buf()),
+        // Another run made it first: theirs is the same list.
+        Err(_) if dir.is_dir() => {
+            let _ = std::fs::remove_dir_all(&tmp);
+            Ok(dir.to_path_buf())
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&tmp);
+            Err(e)
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn command_shim(_: &Path, _: &[String], _: &[PathBuf]) -> std::io::Result<PathBuf> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "edits runs need unix links",
+    ))
+}
+
+/// The environment of an `edits` Codex run: its own, with `PATH` set to the shim alone.
+pub fn env_with_path(shim: &Path) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "PATH").collect();
+    env.push(("PATH".into(), shim.display().to_string()));
+    env
+}
 
 pub struct CodexPlan<'a> {
     pub workdir: &'a Path,
@@ -238,6 +314,49 @@ pub fn usage_delta(prev: (u64, u64), now: (u64, u64)) -> (u64, u64) {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    // Threat: a Codex edits run starts a program its owner did not allow, by its bare name.
+    #[cfg(unix)]
+    #[test]
+    fn an_edits_run_finds_only_its_allowed_programs_by_name() {
+        let d = tempfile::tempdir().unwrap();
+        let search: Vec<PathBuf> =
+            std::env::split_paths(&std::env::var_os("PATH").unwrap()).collect();
+        let shim = command_shim(
+            &d.path().join("shim"),
+            &["cat".into(), "../evil".into()],
+            &search,
+        )
+        .unwrap();
+        // Built once: the same folder comes back, and a second call does not change it.
+        assert_eq!(command_shim(&shim, &["cat".into()], &search).unwrap(), shim);
+        assert!(shim.join("cat").exists());
+        assert!(shim.join("sh").exists(), "the shell itself is always found");
+        assert!(
+            !shim.join("wc").exists(),
+            "a program off the list is not linked"
+        );
+        assert!(!shim.join("../evil").exists() && !shim.join("evil").exists());
+        let run = |script: &str| {
+            std::process::Command::new("/bin/sh")
+                .args(["-c", script])
+                .env_clear()
+                .env("PATH", &shim)
+                .output()
+                .unwrap()
+        };
+        assert!(
+            run("cat /dev/null").status.success(),
+            "an allowed program runs"
+        );
+        let refused = run("wc -l /dev/null");
+        assert_eq!(
+            refused.status.code(),
+            Some(127),
+            "a program off the list is not found: {refused:?}"
+        );
+        assert!(env_with_path(&shim).contains(&("PATH".into(), shim.display().to_string())));
+    }
 
     #[test]
     fn reads_the_thread_and_a_turn() {

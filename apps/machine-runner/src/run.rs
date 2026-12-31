@@ -381,6 +381,22 @@ fn prepare_driver(
             } else {
                 format!("{system}\n\n{first}")
             };
+            // Codex has no command allowlist of its own: an edits run's shell finds only the owner's allowed programs.
+            let shim = if a.permission == PermissionMode::Edits {
+                let search: Vec<PathBuf> =
+                    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+                let dir = ctx
+                    .state
+                    .dir
+                    .join("command-shims")
+                    .join(shim_key(&ctx.allowed_commands, &search));
+                Some(
+                    crate::codex::command_shim(&dir, &ctx.allowed_commands, &search)
+                        .map_err(|_| "the command list cannot be made")?,
+                )
+            } else {
+                None
+            };
             Ok(Driver::Codex {
                 exe,
                 cwd: place.dir.clone(),
@@ -391,9 +407,29 @@ fn prepare_driver(
                 read_only: a.permission == PermissionMode::Read,
                 thread: resume.then(|| session.to_string()),
                 first,
+                shim,
             })
         }
     }
+}
+
+/// The name of a shim folder: the same allowed list and the same search path always make the same folder.
+fn shim_key(allowed: &[String], search: &[PathBuf]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for c in allowed {
+        h.update(c.as_bytes());
+        h.update(b"\n");
+    }
+    for d in search {
+        h.update(d.as_os_str().as_encoded_bytes());
+        h.update(b"\0");
+    }
+    h.finalize()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Moves Claude Code's system prompt out of its arguments into a 0600 file, deleted with the run: a turn's holds what

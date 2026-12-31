@@ -47,6 +47,8 @@ pub enum Driver {
         read_only: bool,
         thread: Option<String>,
         first: String,
+        /// The folder of links the shell's `PATH` is held to, for an `edits` run (`codex::command_shim`).
+        shim: Option<PathBuf>,
     },
 }
 
@@ -135,6 +137,7 @@ pub async fn drive(
             read_only,
             thread,
             first,
+            shim,
         } => {
             let spec = CodexSpec {
                 exe,
@@ -144,6 +147,7 @@ pub async fn drive(
                 endpoint,
                 network,
                 read_only,
+                shim,
                 place: (start.logins.as_ref(), start.boxed.as_ref()),
             };
             codex(spec, thread, first, inputs, deadline, &mut sink).await
@@ -517,6 +521,7 @@ struct CodexSpec<'a> {
     endpoint: String,
     network: bool,
     read_only: bool,
+    shim: Option<PathBuf>,
     place: Place<'a>,
 }
 
@@ -553,8 +558,14 @@ async fn codex(
         });
         let on_stdin = sink.a.is_node();
         let resumed = on_stdin && thread.is_some();
+        // In a box the box builds the tool's environment, so the links apply only to a run on this computer.
+        let env = spec
+            .shim
+            .as_deref()
+            .filter(|_| spec.place.1.is_none())
+            .map(crate::codex::env_with_path);
         let Ok((mut child, mut lines)) = spawn(
-            &spec.exe, &args, &spec.cwd, on_stdin, resumed, None, spec.place,
+            &spec.exe, &args, &spec.cwd, on_stdin, resumed, env, spec.place,
         ) else {
             return ended(Outcome::Failed, "the tool did not start");
         };
