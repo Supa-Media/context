@@ -37,7 +37,7 @@ export function changes(plan: HostingMovePlan): ReviewRow[] {
   }
   return [
     { icon: "phone", title: "Every device", value: "Works any time, even when this Mac is off." },
-    ...people("Get back the access they had."),
+    ...people("Open what you’ve shared with them. Everything else stays private to you."),
     { icon: "device", title: "Copy on this Mac", value: "Stays as a read-only backup." },
   ];
 }
