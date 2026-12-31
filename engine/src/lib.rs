@@ -1,6 +1,7 @@
 //! Local, single-workspace Context engine. All transports use Command.
 pub mod device;
 mod index;
+pub mod moves;
 mod shared;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -105,6 +106,8 @@ pub enum Command {
 }
 pub struct Engine {
     db: Connection,
+    /// On its way back to the cloud: readable, and changed by nobody.
+    still: bool,
 }
 impl Engine {
     /// Export must never initialize an empty workspace on a mistyped path.
@@ -116,7 +119,7 @@ impl Engine {
         if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 1 {
             return Err(Error::Invalid("unsupported schema version".into()));
         }
-        Ok(Self { db })
+        Ok(Self { db, still: false })
     }
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
@@ -142,7 +145,7 @@ impl Engine {
  PRAGMA user_version=1;",
         )?;
         tx.commit()?;
-        Ok(Self { db })
+        Ok(Self { db, still: false })
     }
 
     pub fn execute(&mut self, role: Role, command: Command) -> Result<Value> {
@@ -150,6 +153,9 @@ impl Engine {
         let read = matches!(command, List { .. } | Read { .. } | Query { .. });
         if role == Role::Guest && !read {
             return Err(Error::Forbidden);
+        }
+        if self.still && !(read || matches!(command, History { .. })) {
+            return Err(Error::Conflict("this workspace is moving".into()));
         }
         let tx = self.db.transaction_with_behavior(if read {
             TransactionBehavior::Deferred

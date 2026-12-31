@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 pub struct Device {
     root: PathBuf,
-    hosts: Option<PathBuf>,
-    writers: HashMap<String, Arc<Mutex<Engine>>>,
+    pub(crate) hosts: Option<PathBuf>,
+    pub(crate) writers: HashMap<String, Arc<Mutex<Engine>>>,
 }
 
 fn folder(path: &Path) -> Result<()> {
@@ -27,7 +27,7 @@ fn folder(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn checked(path: &Path) -> Result<()> {
+pub(crate) fn checked(path: &Path) -> Result<()> {
     if !path.symlink_metadata()?.is_dir() {
         return Err(Error::Forbidden);
     }
@@ -60,14 +60,14 @@ fn checked(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn directory(path: &Path) -> Result<()> {
+pub(crate) fn directory(path: &Path) -> Result<()> {
     if !path.symlink_metadata()?.is_dir() {
         return Err(Error::Forbidden);
     }
     Ok(())
 }
 
-fn ensure_folder(path: &Path) -> Result<()> {
+pub(crate) fn ensure_folder(path: &Path) -> Result<()> {
     if !path.try_exists()? {
         folder(path)?;
     }
@@ -90,6 +90,20 @@ fn metadata_text(path: &Path, field: &str) -> Result<String> {
     Ok(fs::read_to_string(file)?)
 }
 
+pub(crate) fn titled(name: &str, slug: &str) -> Result<()> {
+    if name.trim().is_empty()
+        || name.chars().count() > 256
+        || name.chars().any(char::is_control)
+        || !(2..=32).contains(&slug.len())
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
+}
+
 impl Device {
     /// Native-only partition. Never reuse an open writer after switching accounts.
     pub fn account(&mut self, account: Option<&str>) -> Result<()> {
@@ -106,7 +120,7 @@ impl Device {
         Ok(())
     }
 
-    fn reservation(&self, id: &str) -> Result<PathBuf> {
+    pub(crate) fn reservation(&self, id: &str) -> Result<PathBuf> {
         if id.is_empty()
             || id.len() > 64
             || !id
@@ -154,16 +168,7 @@ impl Device {
     /// Only after a successful owner-authorized binding. Replaying a response
     /// never replaces an existing database, including an incomplete one.
     pub fn host(&mut self, id: &str, server: &str, name: &str, slug: &str) -> Result<()> {
-        if name.trim().is_empty()
-            || name.chars().count() > 256
-            || name.chars().any(char::is_control)
-            || !(2..=32).contains(&slug.len())
-            || !slug
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
-            return Err(Error::Forbidden);
-        }
+        titled(name, slug)?;
         let path = self.reservation(id)?;
         directory(&path)?;
         if metadata_text(&path, "server")? != server || metadata_text(&path, "id")? != id {
@@ -369,7 +374,9 @@ impl Device {
         }
         let path = self.data_path(id)?;
         checked(&path)?;
-        let writer = Arc::new(Mutex::new(Engine::open(path)?));
+        let mut engine = Engine::open(&path)?;
+        engine.still = path.join("asked").try_exists()?;
+        let writer = Arc::new(Mutex::new(engine));
         self.writers.insert(id.to_owned(), writer.clone());
         Ok(writer)
     }
@@ -377,11 +384,15 @@ impl Device {
     /// else. A workspace that exists only on this device was never listed to
     /// the console, so naming one is refused like an unknown id.
     pub fn execute_hosted(&mut self, id: &str, request: Value) -> Result<Value> {
-        let hosted = self.reservation(id)?.join("data");
-        if self.data_path(id)? != hosted {
+        self.hosted_writer(id)?;
+        self.execute(id, request)
+    }
+
+    pub fn hosted_writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
+        if self.data_path(id)? != self.reservation(id)?.join("data") {
             return Err(Error::Forbidden);
         }
-        self.execute(id, request)
+        self.writer(id)
     }
 
     pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {

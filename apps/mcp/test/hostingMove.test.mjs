@@ -1,92 +1,10 @@
 // Moving a workspace between Context Cloud and its owner's Mac (`src/workspaceStore/hostingMove.js`,
-// `src/http/hostingMove.js`): over the real workspace object and the real route. The control plane is a stand-in that
-// keeps the one field its own tests cover (`apps/convex/__tests__/controlPlane/hostingMoves.test.ts`).
+// `src/http/hostingMove.js`): over the real workspace object and the real route.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleDeviceWorkspace } from "../src/http/deviceWorkspace.js";
 import { digestOf, HOLD_MS, SWITCH_MS } from "../src/workspaceStore/hostingMove.js";
-import { etagHex } from "../../../packages/shared/src/texContract/objectEtag.cjs";
-import { world, workspaceId } from "./moveLinks.helpers.mjs";
-
-const APPROVAL = "ad".repeat(32);
-const SERVER = "a393b270-2015-41b4-86a8-28d8ced6ca54";
-const OTHER = SERVER.replace(/^a/, "b");
-const TOKEN = "hold_0123456789abcdef";
-const etag = (text) => etagHex(new TextEncoder().encode(text));
-const NEW = (n) => `0199b000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-
-async function moving(notes = { "projects/a.md": "# A\n", "projects/plans/b.md": "# B\n", "hr/pay.md": "secret\n" }) {
-  const w = await world(notes, { rules: { hr: "private" } });
-  const person = (userId, role) => ({ userId, personalWorkspaceId: `ws_${userId}`, role, groups: [], at: 1 });
-  await w.client.members.put([person("owner", "owner"), person("editor", "editor")], { workspace: { slug: "team", kind: "shared" } });
-  await w.client.members.setHome("object");
-  // A sent change is the control plane's; here nobody is listening.
-  let time = Date.now();
-  w.raw.hosting.now = () => time;
-  const plane = { local: null, returned: null, approved: null, answers: "yes", asked: [] };
-  const layoutWorkspace = async (_token, id, { hosting, move, approval, serverId }) => {
-    plane.asked.push(hosting);
-    if (plane.answers === "lost before") throw new Error("offline");
-    if (plane.blocked) return { ok: false, message: plane.blocked };
-    const answer = () => {
-      const named = { ok: true, workspaceId: id, name: "Team", slug: "team" };
-      if (hosting === "check") return (move === "mac") === (plane.local === null) ? named : { ok: false, message: "elsewhere" };
-      if (hosting === "approve") return (plane.approved = `${move} ${approval}`), named;
-      if (hosting === "local" && plane.local === serverId) return named;
-      if (hosting === "cloud" && plane.local === null && plane.returned === serverId) return named;
-      if (plane.approved !== `${move} ${approval}`) return { ok: false, message: "Approve the move again in the app." };
-      if (hosting === "cloud" && plane.local !== serverId) return { ok: false, message: "another Mac" };
-      plane.approved = null;
-      Object.assign(plane, hosting === "local" ? { local: serverId } : { local: null, returned: serverId });
-      return named;
-    };
-    const said = answer();
-    if (plane.answers === "lost after" && hosting !== "check" && hosting !== "approve") throw new Error("offline");
-    return said;
-  };
-  const request = async (path, body, grant = {}) => {
-    const console_ = path === "approve";
-    const controlPlane = { layoutWorkspace, resolveSession: async () => ({
-      grantId: "grant_mac", clientId: console_ ? "context_console" : "mcp_desktop", actorUserId: "owner", defaultWorkspaceId: workspaceId,
-      scopes: ["context:read", "context:write", "context:private"],
-      workspaces: [{ workspaceId, slug: "team", role: "owner", kind: "shared", grantedNames: [] }],
-      ...(console_ ? {} : { clientDesktopShell: true }), expiresAt: Date.now() + 3600000, ...grant,
-    }) };
-    const url = `https://gateway.test/device-workspace/${path}`;
-    const response = await handleDeviceWorkspace(
-      new Request(url, { method: "POST", headers: { Authorization: "Bearer cat_mac_" + "0".repeat(32) }, body: JSON.stringify({ workspaceId, ...body }) }),
-      w.env, { path: `/device-workspace/${path}`, slug: null, origin: "https://gateway.test" }, { controlPlane });
-    return { status: response.status, ...(await response.json()) };
-  };
-  const step = (body, grant) => request("move", body, grant);
-  const approve = (move) => request("approve", { move, approval: APPROVAL });
-  const listed = async () => {
-    const items = [];
-    let after;
-    do {
-      const page = await step({ action: "list", ...(after ? { after } : {}) });
-      assert.equal(page.ok, true, JSON.stringify(page));
-      items.push(...page.items);
-      after = page.after;
-    } while (after);
-    return items;
-  };
-  /** The Mac's side as plain steps: a copy of everything, checked, then the switch. */
-  const commit = async (items, extra = {}) => await step({ action: "commit", token: TOKEN, digest: digestOf(items), serverId: SERVER, approval: APPROVAL, ...extra });
-  const toMac = async () => {
-    const items = await listed();
-    await step({ action: "hold", token: TOKEN });
-    await approve("mac");
-    const done = await commit(items);
-    assert.equal(done.ok, true, JSON.stringify(done));
-    return items;
-  };
-  const back = async (local, extra = {}) =>
-    await step({ action: "return", serverId: SERVER, approval: APPROVAL, known: local.map((item) => item.id), digest: digestOf(local.filter((item) => item.kind === "note"), { access: false }), ...extra });
-  const apply = async (ops, extra = {}) => await step({ action: "apply", serverId: SERVER, ops, ...extra });
-  const write = async (path, text) => await w.client.bodies.put(w.keyOf(w.idAt(path)), text).then(() => "saved", () => "refused");
-  return { ...w, w, plane, request, step, approve, listed, commit, toMac, back, apply, write, later: (ms) => (time += ms), mark: () => w.raw.hosting.get()?.place ?? "cloud" };
-}
+import { APPROVAL, etag, moving, NEW, OTHER, SERVER, TOKEN } from "./hostingMove.helpers.mjs";
+import { workspaceId } from "./moveLinks.helpers.mjs";
 
 test("the review says what moves, and who else opens it", async () => {
   const m = await moving();
@@ -333,4 +251,31 @@ test("a note that was never on the Mac is left alone when it comes back", async 
   await m.approve("cloud");
   assert.equal((await m.back(items)).ok, true);
   assert.equal(m.textOf(m.idAt("projects/filed.md")), "filed meanwhile");
+});
+
+/** The same three lines are in `engine/src/moves.rs`: the two sides must agree to the letter. */
+test("the digest is the Mac engine's own", () => {
+  const items = [
+    { id: "0190a000-0000-7000-8000-00000000000a", path: "team/one.md", kind: "note", etag: etag("one"), team: true },
+    { id: "f1", path: "team", kind: "folder", team: true },
+    { id: "0190a000-0000-7000-8000-00000000000b", path: "two.md", kind: "note", etag: etag("é\u{1F600}"), team: false },
+  ];
+  assert.equal(etag("one"), "7692c3ad3540bb803c020b3aee66cd88");
+  assert.equal(digestOf(items), "aa311253b9e72907ba8c8b42e44ba668");
+  assert.equal(digestOf(items, { access: false }), "4a9b32ebbf673f567381bf5a8f152e6c");
+});
+
+test("what was private on the Mac stays private wherever it was moved to", async () => {
+  const m = await moving({ "projects/a.md": "# A\n", "hr/pay.md": "secret\n", "hr/deep/more.md": "secret\n" });
+  const items = await m.toMac();
+  const id = (path) => items.find((item) => item.path === path).id;
+  const { results } = await m.apply([{ op: "move", id: id("hr/pay.md"), path: "projects/pay.md" }, { op: "move", id: id("hr/deep"), path: "projects/deep" }]);
+  assert.deepEqual(results, [{ ok: true }, { ok: true }]);
+  const now = await m.listed();
+  assert.equal(now.find((item) => item.path === "projects/pay.md").team, false);
+  assert.equal(now.find((item) => item.path === "projects/deep/more.md").team, false);
+  // Put in a folder made private on the Mac, which the cloud has no rule for: closed by itself.
+  assert.equal(now.find((item) => item.path === "projects/a.md").team, true);
+  assert.deepEqual((await m.apply([{ op: "close", id: id("projects/a.md") }, { op: "close", id: NEW(5) }])).results, [{ ok: true }, { ok: false, code: "NOT_FOUND" }]);
+  assert.equal((await m.listed()).find((item) => item.path === "projects/a.md").team, false);
 });

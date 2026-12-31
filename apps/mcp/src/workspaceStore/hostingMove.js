@@ -276,6 +276,8 @@ async function applyOne(store, actor, workspaceId, op, writes) {
   if (row === null) return refuse("NOT_FOUND");
   if (op.op === "move") return text(op.path) ? run("ws.write.move", { from: row.path, to: op.path }) : refuse("BAD_CALL");
   if (op.op === "trash") return run("ws.write.trash", { path: row.path });
+  // Put in a folder that was made private on the Mac: this side has no rule for that folder, so the note is closed.
+  if (op.op === "close") return row.kind === "file" ? run("ws.write.noteVisibility", { path: row.path, visibility: "private", actor: { userId: actor, role: "owner" } }) : refuse("BAD_CALL");
   if (op.op !== "text" || typeof op.text !== "string" || row.kind !== "file" || !NOTE_KEY.test(row.storageKey ?? "")) return refuse("BAD_CALL");
   return await saveText(store, workspaceId, row, op, writes);
 }
