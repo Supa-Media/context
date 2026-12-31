@@ -137,7 +137,7 @@ async function start(access, fields, options, now) {
   return toolText(
     [
       `started: ${fields.step} in ${path}, check ${fails + 1}`,
-      ...(identity.computer ? ["Have the coordinator dispatch a new start_thread with apart set to independent_review for this ticket alone. If you cannot dispatch, return the brief to your coordinator."] : []),
+      ...(identity.computer ? ["Have the coordinator dispatch a new start_thread with apart set to independent_review and weight set to light for this ticket alone. If you cannot dispatch, return the brief to your coordinator."] : []),
       "Give this to a new subagent that has not planned or built any of this, word for word and with nothing added about what you hope for:",
       "",
       `You are the ${seat.title} subagent for one check. Open it in Context with write ${JSON.stringify(call)}, then do what it says. Change nothing yourself.`,
