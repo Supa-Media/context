@@ -101,7 +101,7 @@ export async function nameTwinRefusal(store, scope, rules, overrides, path, { ki
   // is left to ask here; listing the destination's own folder took 333 ms in production (2026-11-03).
   const levels = levelsOf(store);
   const segments = path.split("/");
-  // Every folder on the way down, asked of the object in one call; the root only if the walk reaches it.
+  // Every folder on the way down. They are asked for together, after the last one alone; the root only if the walk reaches it.
   const below = (topOnly ? segments.slice(0, 1) : segments.slice(0, -1)).map((_, index) => segments.slice(0, index + 1).join("/"));
   try {
     // The folder it lands in first: when that holds something this caller sees, so does every folder above it, so none of
