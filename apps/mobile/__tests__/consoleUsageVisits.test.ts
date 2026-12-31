@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import type { UsageAudience } from "@context/convex/functions/lib/adminFns/usageAnalyticsShape";
 import { axis, drawGraphs, graph } from "../features/admin/console/graph";
-import { hostedSection, visitSections } from "../features/admin/console/pages/visits";
+import { visitSections } from "../features/admin/console/pages/visits";
 import { recordedSince, sourceRows, visitTimes } from "../features/admin/console/pages/visitsData";
 import { S } from "../features/admin/console/state";
 
@@ -160,18 +160,5 @@ describe("the graph", () => {
     expect(tip.hidden).toBe(false);
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     expect(tip.hidden).toBe(true);
-  });
-});
-
-describe("hosted sites", () => {
-  test("lists each site's visits and top page, escaped, and tells none from unknown", () => {
-    S.d = "30";
-    const html = hostedSection({ hosted: [{ site: "atlas", visits: 1240, topPage: "/<b>about" }] });
-    expect(html).toContain("@atlas");
-    expect(html).toContain("1,240");
-    expect(html).toContain("/&lt;b&gt;about");
-    expect(hostedSection({ hosted: [] })).toContain("No visits to hosted sites");
-    expect(hostedSection({ hosted: null })).toContain("could not be counted");
-    expect(hostedSection({})).toContain("could not be counted");
   });
 });

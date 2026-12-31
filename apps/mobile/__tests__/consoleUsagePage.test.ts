@@ -181,8 +181,8 @@ describe("console Usage page", () => {
     const html = renderUsage(undefined);
     expect(html).toContain("context.lc visits");
     expect(html).toContain('<div class="v">—</div>');
-    expect(html.match(/aria-label="Loading"/g)?.length).toBe(8);
-    for (const key of ["u-sites", "u-ev", "u-j", "u-cli", "u-cap"])
+    expect(html.match(/aria-label="Loading"/g)?.length).toBe(7);
+    for (const key of ["u-ev", "u-j", "u-cli", "u-cap"])
       expect(html).toContain(`data-k="${key}"`);
   });
 

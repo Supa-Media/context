@@ -17,7 +17,8 @@ were one part of context.lc's total on the staff Usage page, and nobody could se
   when the site is published. Too few: moving about inside a site the app draws, and a page the browser had already
   drawn before the address was finished.
 - **Who reads it.** A site's owners and editors, in its status (`site: { action: "status" }`), so Tex can answer them.
-  Staff, in Hosted sites on the Usage page. The control plane reads the totals with the analytics token it already has
+  Staff, for every site, beside the Usage page's figures (its list follows once
+  its look is approved). The control plane reads the totals with the analytics token it already has
   (`apps/convex/functions/lib/websites/siteVisits.ts`), and "can't say" is never shown as nobody came.
 - **Kept three months**, which is as long as Analytics Engine keeps a point.
 

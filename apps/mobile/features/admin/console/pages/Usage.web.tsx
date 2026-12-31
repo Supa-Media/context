@@ -25,7 +25,7 @@ import {
   type AnalyticsLike,
   type UsageTile,
 } from "./usageData";
-import { hostedSection, visitSections } from "./visits";
+import { visitSections } from "./visits";
 
 type UsageReport = FunctionReturnType<typeof api.functions.admin.usageReport>;
 type CensusReport = FunctionReturnType<typeof api.functions.admin.censusReport>;
@@ -142,7 +142,6 @@ export function renderUsage(d: UsageData | undefined): string {
       : "") +
     `<div class="kpis">${tiles.map((t) => kpi(esc(t.label), esc(t.value), tileDetail(t))).join("")}</div>` +
     visitSections(analyticsReady(analytics) ? analytics.audience : null, analytics === undefined ? LOADING : note && `<div class="empty">${esc(note)}</div>`) +
-    hostedSection(analytics) +
     panel("u-ev", "Events", "", eventsBody) +
     panel("u-j", "Journeys", "visitors, not accounts", journeysBody) +
     `<div class="grid2">` +
