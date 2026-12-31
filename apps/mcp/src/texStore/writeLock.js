@@ -31,8 +31,11 @@ export function writeLocks(now = Date.now) {
   let held = null;
   let last = null;
   const claims = new Map(); // page -> { job, title, until }
+  const gone = new Map(); // a job said to have ended -> until when a last step of its own claims nothing
   const release = (ended, at) => {
-    for (const [page, claim] of claims) if (claim.until <= at || (Array.isArray(ended) && ended.includes(claim.job))) claims.delete(page);
+    for (const [job, until] of gone) if (until <= at) gone.delete(job);
+    for (const job of Array.isArray(ended) ? ended : []) gone.set(job, at + CLAIM_MS);
+    for (const [page, claim] of claims) if (claim.until <= at || gone.has(claim.job)) claims.delete(page);
   };
   return {
     /** Take the lock for `turn` (its `tool`): `{ ok: false }` while another turn holds it, with `claimed` while another job is on its page. */
@@ -45,7 +48,7 @@ export function writeLocks(now = Date.now) {
       if (other !== undefined) return { ok: false, claimed: other.title };
       if (held !== null && held.until > at && held.turn !== turn) return { ok: false };
       held = { turn, tool: String(tool ?? ""), until: at + LOCK_LEASE_MS };
-      if (job?.claims === true && typeof job.id === "string") for (const page of wanted) claims.set(page, { job: job.id, title: String(job.title ?? ""), until: at + CLAIM_MS });
+      if (job?.claims === true && typeof job.id === "string" && !gone.has(job.id)) for (const page of wanted) claims.set(page, { job: job.id, title: String(job.title ?? ""), until: at + CLAIM_MS });
       const before = last !== null && last.turn !== turn && at - last.at < RECENT_CHANGE_MS ? { tool: last.tool, at: last.at } : null;
       return { ok: true, ...(before ? { before } : {}) };
     },
