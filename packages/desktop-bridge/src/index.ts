@@ -34,6 +34,8 @@ export type {
   CaptureSummary,
   ConnectionView,
   DesktopBridge,
+  LocalNotes,
+  LocalNotesReply,
   DesktopCapabilities,
   DesktopPlatform,
   DesktopShell,

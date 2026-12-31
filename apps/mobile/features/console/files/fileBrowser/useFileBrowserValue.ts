@@ -190,6 +190,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   return useMemo(
     () => ({
       canEdit: options.canEdit,
+      onThisMac: options.device !== undefined,
       iconOf,
       setIcon,
       suggestIcon,

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { cloudIdOf } from "../cloudId";
 import { useDeviceSearch, useMirrorPaths } from "../../offline/useDeviceSearch";
 import { recentPaths, type HistoryState } from "../files/history";
 import { itemsFromListings, itemsFromPaths, recentItems, type NoteNaming } from "../files/palette";
@@ -50,7 +51,7 @@ export function usePaletteSearch({
     answers when the device is offline or the bucket does not — see
     `useContextSearch` for when, and `mirrorSearch.ts` for what it reads.
   */
-  const wholeDeviceSearch = useDeviceSearch(insideContext ? (current?.id ?? null) : null, current?.role);
+  const wholeDeviceSearch = useDeviceSearch(insideContext ? cloudIdOf(current) : null, current?.role);
   const deviceSearch = useMemo(
     () =>
       wholeDeviceSearch === null || scope === null
@@ -109,7 +110,7 @@ export function usePaletteSearch({
     only the folders that had been expanded before the signal went.
   */
   const mirrorPaths = useMirrorPaths(
-    insideContext ? (current?.id ?? null) : null,
+    insideContext ? cloudIdOf(current) : null,
     current?.role,
     paletteOpen && reachability === "offline",
   );
@@ -129,7 +130,7 @@ export function usePaletteSearch({
     this tab has been.
   */
   const signedIn = data.visitor === undefined && current?.role !== undefined;
-  const accountRecents = useAccountRecents(current?.id, insideContext && signedIn);
+  const accountRecents = useAccountRecents(cloudIdOf(current), insideContext && signedIn);
   const openPath = data.files.selectedPath ?? null;
   const recent = useMemo(() => {
     if (!paletteOpen || !insideContext) return [];
@@ -158,7 +159,7 @@ export function usePaletteSearch({
     device's copy, read only while search is open on a phone.
   */
   const places = useHomeSource(
-    phone && paletteOpen && insideContext ? current?.id : null,
+    phone && paletteOpen && insideContext ? cloudIdOf(current) : null,
     current?.role,
     listings,
   );

@@ -45,6 +45,7 @@ const SHELL_CHANNELS = {
   offlineStore: "context:offline-store",
   openLocalWorkspaces: "context:open-local-workspaces",
   hostLocalWorkspace: "context:host-local-workspace",
+  localNotes: "context:local-notes",
 } as const;
 
 function install(): void {
@@ -123,6 +124,8 @@ function install(): void {
           ...(shell.platform === "macos" ? {
             ...(__CONTEXT_SHELL__.localWorkspaces ? {
               deviceSharing: true,
+              localNotes: (workspaceId: string, command: Record<string, unknown>) =>
+                ask(SHELL_CHANNELS.localNotes, { workspaceId, command }),
               hostLocalWorkspace: async (workspaceId: string, approval: string) => {
                 await ask(SHELL_CHANNELS.hostLocalWorkspace, { workspaceId, approval });
               },

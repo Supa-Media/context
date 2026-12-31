@@ -76,6 +76,18 @@ pub async fn host(shell: &Shell, payload: Value) -> Result<(), u16> {
     context_device_link::host_workspace(shell.connection.as_ref(), device.inner(), payload).await
 }
 
+/// The main window's notes on this Mac (`context_device_link::local_notes`).
+/// Off the main thread: a large save must not stall the window.
+pub async fn notes(shell: &Arc<Shell>, payload: Value) -> Value {
+    let shell = shell.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let device = shell.app.state::<Mutex<Device>>();
+        context_device_link::local_notes(shell.connection.as_ref(), device.inner(), payload)
+    })
+    .await
+    .unwrap_or_else(|_| json!({"ok":false,"status":503}))
+}
+
 pub fn try_show(shell: &Arc<Shell>) -> tauri::Result<()> {
     open(shell, false)
 }

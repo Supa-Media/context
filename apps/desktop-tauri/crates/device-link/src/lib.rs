@@ -16,6 +16,8 @@ use uuid::Uuid;
 use workspace_host::{Consent, Host};
 mod hosting;
 pub use hosting::host_workspace;
+mod notes;
+pub use notes::local_notes;
 mod wire;
 
 #[derive(Deserialize, Serialize)]

@@ -64,3 +64,14 @@ test("hosting sends only the stable workspace id and approval to native code", a
   assert.equal(install({ platform: "linux" }).desktop.hostLocalWorkspace, undefined);
   assert.equal(install({ localWorkspaces: false }).desktop.hostLocalWorkspace, undefined);
 });
+
+test("local notes send only the workspace id and the command, on the Mac alone", async () => {
+  const { desktop, calls } = install();
+  calls.length = 0;
+  const command = { op: "read", id: "n1" };
+  assert.equal(await desktop.localNotes("ws_alpha", command, "ignored"), "ignored");
+  assert.deepEqual(calls, [["bridge", { channel: "context:local-notes", payload: { workspaceId: "ws_alpha", command } }]]);
+  assert.equal(install({ platform: "linux" }).desktop.localNotes, undefined);
+  assert.equal(install({ localWorkspaces: false }).desktop.localNotes, undefined);
+  assert.equal(install({ origin: "https://example.org" }).desktop, undefined);
+});

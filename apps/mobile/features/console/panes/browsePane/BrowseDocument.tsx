@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { cloudIdOf } from "../../cloudId";
 import type { useConsoleNav } from "../../ConsoleNavContext";
 import { contextFootLine } from "../../files/contextFoot";
 import type { FileBrowser } from "../../files/browser";
@@ -323,13 +324,13 @@ export function BrowseDocument({
     );
   // Count this arrival for You open most: the folder on screen, or a note's folder.
   useRecordOpen(
-    current?.id,
+    cloudIdOf(current),
     data.visitor === undefined && current?.role !== undefined && settled,
     selected === null ? null : { path: selected.path, kind: selected.kind },
   );
   // And for Recent: the note on screen, again while this person types in it.
   useRecordRecent(
-    current?.id,
+    cloudIdOf(current),
     data.visitor === undefined && current?.role !== undefined && settled,
     selected?.kind === "file" ? selected.path : null,
     files.editor.path === selected?.path && files.editor.draft !== files.editor.baseline ? files.editor.draft : null,
@@ -352,7 +353,7 @@ export function BrowseDocument({
   const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
-    current?.id,
+    cloudIdOf(current) ?? undefined,
     settled && selected?.kind === "file" && mapRoute !== undefined ? selected.path : null,
     files.editor.path === selected?.path && files.editor.draft !== files.editor.baseline,
   );
@@ -679,7 +680,7 @@ export function BrowseDocument({
   */
   function routineNote(editor: ReactNode) {
     return data.routines === true ? (
-      <RoutineProvider workspaceId={current?.id} shared={current?.kind === "shared"} path={files.editor.path} canEdit={files.canEdit}>
+      <RoutineProvider workspaceId={cloudIdOf(current) ?? undefined} shared={current?.kind === "shared"} path={files.editor.path} canEdit={files.canEdit}>
         {editor}
       </RoutineProvider>
     ) : (

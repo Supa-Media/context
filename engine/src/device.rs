@@ -373,6 +373,17 @@ impl Device {
         self.writers.insert(id.to_owned(), writer.clone());
         Ok(writer)
     }
+    /// The console's own door: a workspace hosted for this account and nothing
+    /// else. A workspace that exists only on this device was never listed to
+    /// the console, so naming one is refused like an unknown id.
+    pub fn execute_hosted(&mut self, id: &str, request: Value) -> Result<Value> {
+        let hosted = self.reservation(id)?.join("data");
+        if self.data_path(id)? != hosted {
+            return Err(Error::Forbidden);
+        }
+        self.execute(id, request)
+    }
+
     pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         let command: Command = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
@@ -415,6 +426,37 @@ mod hosting_tests {
         assert_eq!(device.catalog().unwrap()["unavailable"], 1);
         fs::hard_link(path.join("server"), dir.path().join("linked")).unwrap();
         assert!(device.reserve("ws_a").is_err());
+    }
+
+    #[test]
+    fn the_consoles_door_opens_only_this_accounts_hosted_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut device = Device::new(dir.path().into());
+        let list = json!({"op":"list"});
+        let local = device.create("Only here", None).unwrap();
+        // Signed out: nothing at all, a device-only workspace included.
+        assert!(device.execute_hosted(&local, list.clone()).is_err());
+        device.account(Some("a")).unwrap();
+        let server = device.reserve("ws_a").unwrap();
+        assert!(device.execute_hosted("ws_a", list.clone()).is_err());
+        device.host("ws_a", &server, "Team", "team").unwrap();
+        assert_eq!(
+            device.execute_hosted("ws_a", list.clone()).unwrap(),
+            json!([])
+        );
+        assert!(device.execute(&local, list.clone()).is_ok());
+        for id in [local.as_str(), "ws_b", "../ws_a", ""] {
+            assert!(device.execute_hosted(id, list.clone()).is_err());
+        }
+        for command in [
+            json!({"op":"reindex"}),
+            json!({"op":"delete","id":"n","expected":1}),
+            json!({"op":"restore","id":"n","expected":1,"revision":1}),
+        ] {
+            assert!(device.execute_hosted("ws_a", command).is_err());
+        }
+        device.account(Some("b")).unwrap();
+        assert!(device.execute_hosted("ws_a", list).is_err());
     }
 
     #[test]

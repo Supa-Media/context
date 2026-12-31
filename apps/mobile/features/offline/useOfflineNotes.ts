@@ -118,6 +118,8 @@ export function useOfflineNotes(options: {
    * note and listing cache off — see the file comment.
    */
   tier: VisibilityTier;
+  /** The notes are on this device already (a workspace hosted on this Mac), so a lost connection stops nothing. */
+  alwaysReachable?: boolean;
   /** Performs one queued write against the control plane. */
   write: (write: PendingWrite) => Promise<WriteOutcome>;
   /** Keep legacy full-file writes parked while durable collaboration owns a note. */
@@ -145,7 +147,8 @@ export function useOfflineNotes(options: {
   folderDefaultFor?: (path: string) => Visibility;
 }): OfflineNotes {
   const { tier, workspaceId } = options;
-  const reachability = useReachability();
+  const network = useReachability();
+  const reachability = options.alwaysReachable === true ? "online" : network;
   const browserCopy = useBrowserCopy();
   const singleSend = useFlagOnceKnown("files.offline-single-send");
 

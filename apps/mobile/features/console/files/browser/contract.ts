@@ -62,6 +62,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   canEdit: boolean;
   /** Why not. Shown once, plainly, rather than on every disabled control. */
   readOnlyReason?: string;
+  /** The notes are on this Mac and this browser reads them there (a workspace hosted on it, opened by its owner). */
+  onThisMac?: boolean;
 
   /**
    * The context every other field here is *about*, or `null` before any.

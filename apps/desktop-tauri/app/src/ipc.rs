@@ -37,6 +37,11 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     let (shell, mut body) = asked(&webview, &request)?;
     let channel = body["channel"].as_str().ok_or(REFUSED)?.to_owned();
     let payload = body["payload"].take();
+    // No focus check: autosave runs while another app is in front.
+    #[cfg(target_os = "macos")]
+    if channel == "context:local-notes" {
+        return Ok(crate::device::notes(&shell, payload).await);
+    }
     #[cfg(target_os = "macos")]
     if channel == "context:open-local-workspaces" || channel == "context:host-local-workspace" {
         if shell.app.config().build.frontend_dist.is_none() {

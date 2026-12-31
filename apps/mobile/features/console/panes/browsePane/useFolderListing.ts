@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { cloudIdOf } from "../../cloudId";
 import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import { isApplePlatform } from "../../../design/applePlatform";
@@ -102,14 +103,14 @@ export function useFolderListing({
     has no account to keep them on.
   */
   const places = useHomePlaces(
-    current?.id,
+    cloudIdOf(current),
     compact && data.visitor === undefined && current?.role !== undefined,
   );
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
-  const homeSource = useHomeSource(compact ? current?.id : null, current?.role, files.listings);
+  const homeSource = useHomeSource(compact ? cloudIdOf(current) : null, current?.role, files.listings);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
-  const device = useFolderLists(local === undefined ? current?.id : undefined, current?.role);
+  const device = useFolderLists(local === undefined ? cloudIdOf(current) : undefined, current?.role);
   const folderLists = local ?? device;
   /**
    * A folder's Tags sheet writes the folder's front note (board 14). Empty

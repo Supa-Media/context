@@ -4,6 +4,7 @@
  * argument, given a name so each part can take the fields it reads.
  */
 import type { MoveDestination } from "../browser";
+import type { LocalNotes } from "@context/desktop-bridge";
 import type { FolderListing } from "../types";
 import type { VisibilityTier } from "../../visibility";
 
@@ -11,6 +12,12 @@ export type Listings = Record<string, FolderListing | undefined>;
 
 export interface FileBrowserOptions {
   workspaceId: string | null;
+  /**
+   * The Mac app's door to this workspace's notes, for one hosted on this Mac. With it the browser asks nothing of the
+   * cloud about the workspace: its file actions are `deviceFiles`, and every part that would call the control plane
+   * or the gateway sees no workspace (`cloudWorkspace`).
+   */
+  device?: LocalNotes;
   canEdit: boolean;
   readOnlyReason?: string;
   /**
@@ -59,6 +66,11 @@ export interface FileBrowserOptions {
    * rather than trusting the caller to have done both.
    */
   destinations?: readonly MoveDestination[];
+}
+
+/** The workspace to name to the cloud: none for one hosted on this Mac, whose names and words stay here. */
+export function cloudWorkspace(options: Pick<FileBrowserOptions, "device" | "workspaceId">): string | null {
+  return options.device === undefined ? options.workspaceId : null;
 }
 
 /** One step of a batch — see `runBatch`. */

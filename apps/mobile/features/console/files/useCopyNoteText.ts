@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { copyDeferred } from "../../design/clipboard";
 import { trackButton } from "../../observability/client";
-import type { ConsoleData } from "../types";
+import { selectedContext, type ConsoleData } from "../types";
 import { useReadNote } from "./useReadNote";
 
 /**
@@ -16,13 +16,16 @@ import { useReadNote } from "./useReadNote";
 export function useCopyNoteText(data: ConsoleData): (path: string) => Promise<boolean> {
   const readNote = useReadNote({ peek: true });
   const workspaceId = data.selectedContextId;
-  const say = data.files.say;
+  const { readRaw, say } = data.files;
+  const local = selectedContext(data)?.hosting === "local";
   return useCallback(
     async (path: string) => {
       if (workspaceId === null) return false;
       trackButton("copy_text");
       const { ok } = await copyDeferred(async () => {
         try {
+          // Read by the browser that opened it: a workspace on this Mac has no other way to be read.
+          if (local) return (await readRaw(path))?.text ?? null;
           return (await readNote({ workspaceId: workspaceId as Id<"workspaces">, path })).text;
         } catch {
           return null;
@@ -31,6 +34,6 @@ export function useCopyNoteText(data: ConsoleData): (path: string) => Promise<bo
       say(ok ? "Text copied." : "Couldn't copy the text.");
       return ok;
     },
-    [readNote, workspaceId, say],
+    [local, readNote, readRaw, workspaceId, say],
   );
 }

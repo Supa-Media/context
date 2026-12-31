@@ -12,7 +12,9 @@
  */
 
 import { useCallback, useRef } from "react";
+import { ConvexError } from "convex/values";
 import { useAction, useConvex } from "convex/react";
+import { NOT_ON_THIS_MAC } from "./device/deviceWords";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { sameAccountCheck } from "../../offline/account";
@@ -28,7 +30,7 @@ type WriteNoteAction = ReturnType<typeof useAction<typeof api.functions.files.wr
 export function gatewayFirstWriter(deps: {
   action: WriteNoteAction;
   /** The slug of the save's own workspace (`saveRouteReader`); none sends the save to the control plane. */
-  route: (workspaceId: string) => Promise<{ slug: string | null }>;
+  route: (workspaceId: string) => Promise<{ slug: string | null; local?: boolean }>;
   token: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
   endpoint?: string;
   fetchImpl?: typeof fetch;
@@ -40,8 +42,10 @@ export function gatewayFirstWriter(deps: {
       any other file goes straight to the control plane: asking first only added a round trip to every save of one.
     */
     const askGateway = args.path.toLowerCase().endsWith(".md") && (typeof globalThis.fetch === "function" || deps.fetchImpl !== undefined);
-    const route = askGateway ? await deps.route(args.workspaceId) : null;
-    const url = route != null ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
+    const route = await deps.route(args.workspaceId);
+    // Notes hosted on a Mac are saved there, by the browser that opened them. Their words are never sent here instead.
+    if (route.local === true) throw new ConvexError({ code: "NOT_AVAILABLE", message: NOT_ON_THIS_MAC });
+    const url = askGateway ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
     if (url !== null) {
       const written = await writeNoteThroughGateway({
         url,
@@ -68,8 +72,8 @@ export const SAVE_ROUTE_TTL_MS = 60_000;
  * read through the client, so a screen that never saves subscribes to nothing. No slug (no answer, an error, or a
  * workspace not listed) sends the save to the control plane.
  */
-export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string> }>, now = () => Date.now()) {
-  let held: { at: number; slugs: Map<string, string> } | null = null;
+export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string>; local?: ReadonlySet<string> }>, now = () => Date.now()) {
+  let held: { at: number; slugs: Map<string, string>; local?: ReadonlySet<string> } | null = null;
   let pending: Promise<void> | null = null;
   const refresh = () => {
     pending ??= read()
@@ -77,16 +81,16 @@ export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string>
         held = { at: now(), ...answer };
       })
       .catch(() => {
-        held = { at: now(), slugs: new Map() };
+        held = { at: now(), slugs: new Map(), ...(held?.local === undefined ? {} : { local: held.local }) };
       })
       .finally(() => {
         pending = null;
       });
     return pending;
   };
-  return async (workspaceId: string): Promise<{ slug: string | null }> => {
+  return async (workspaceId: string): Promise<{ slug: string | null; local?: boolean }> => {
     if (held === null || now() - held.at > SAVE_ROUTE_TTL_MS) await refresh();
-    return { slug: held?.slugs.get(workspaceId) ?? null };
+    return { slug: held?.slugs.get(workspaceId) ?? null, ...(held?.local?.has(workspaceId) === true ? { local: true } : {}) };
   };
 }
 
@@ -102,7 +106,10 @@ export function useWriteNote(): WriteNoteAction {
     const route = saveRouteReader(async () => {
       const convex = now.current.client;
       const workspaces = await convex.query(api.functions.workspaces.listMyWorkspaces, {});
-      return { slugs: new Map(workspaces.map((workspace) => [workspace.workspaceId as string, workspace.slug])) };
+      return {
+        slugs: new Map(workspaces.map((workspace) => [workspace.workspaceId as string, workspace.slug])),
+        local: new Set(workspaces.filter((workspace) => workspace.hosting === "local").map((workspace) => workspace.workspaceId as string)),
+      };
     });
     writer.current = gatewayFirstWriter({
       action: (async (args: Parameters<WriteNoteAction>[0]) => {

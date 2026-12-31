@@ -1,0 +1,272 @@
+/**
+ * The file actions of a workspace hosted on this Mac.
+ *
+ * `useFileBrowser` is one editor over a set of actions (`useFileActions`): in
+ * the cloud they are the gateway's and the control plane's; here they are the
+ * Mac app's. Everything above them (autosave, titles, the tree, undo, drafts)
+ * is the same code, which is what makes a local workspace work like any other.
+ *
+ * The Mac app keeps rows by id and answers small commands (`Command` in
+ * `engine/src/lib.rs`). The console thinks in paths, so this is the
+ * translation, with no React and no network in it: every call goes to
+ * `execute` and nowhere else, and a failure is thrown shaped as the cloud's
+ * own refusals, so the console says it the same way.
+ *
+ * Nothing is remembered between calls. A path is walked down from the root
+ * each time, on a local database, so a row renamed in another window can never
+ * be answered from a stale id.
+ */
+import { DEFAULT_FOLDER } from "@context/shared/src/folderRoles.cjs";
+import { ConvexError } from "convex/values";
+import { listingJobs } from "../jobIcons/folderJobs";
+import { retitled } from "../linkedTitle";
+import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
+import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
+import type { LocalNotes } from "@context/desktop-bridge";
+
+interface DeviceNode {
+  id: string;
+  name: string;
+  kind: "note" | "folder";
+  version: number;
+  path: string;
+}
+
+/** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
+export const DEVICE_TRASH = "trash";
+
+const RIGHTS = { visibility: "private", inherited: "private", exception: false, readOnly: false } as const;
+
+type Failure = { code: string; message: string; currentEtag?: string };
+const refusal = (failure: Failure) => new ConvexError({ ...failure });
+
+/** What the Mac said no with (`local_notes` in the Mac app), in the console's words. */
+function failureOf(status: number): Failure {
+  switch (status) {
+    case 409:
+      return { code: "CONFLICT", message: "This note changed somewhere else since you opened it." };
+    case 404:
+      return { code: "FILE_NOT_FOUND", message: "It isn't here any more. It may have been moved or renamed." };
+    case 400:
+      return { code: "PATH_INVALID", message: "Your Mac couldn't save that. Check the name, and the properties at the top of the note." };
+    case 413:
+      return { code: "CONTENT_TOO_LARGE", message: "This note is too large to save on this Mac." };
+    case 401:
+    case 403:
+      // A failure and never a refusal, so what was typed is kept and tried again.
+      return { code: "STORAGE_FAILED", message: "This Mac isn't connected to the account that keeps this workspace. Connect it in Settings, Hosting." };
+    default:
+      return { code: "STORAGE_FAILED", message: "Couldn't reach the notes on this Mac. Restart Context and try again." };
+  }
+}
+
+export function deviceFiles(workspace: string, localNotes: LocalNotes) {
+  async function ask<T>(command: Record<string, unknown>): Promise<T> {
+    let status = 503;
+    try {
+      const reply = await localNotes(workspace, command);
+      if (reply.ok === true) return reply.value as T;
+      if (typeof reply.status === "number") status = reply.status;
+    } catch {
+      // The bridge itself refused: said as a Mac that did not answer.
+    }
+    throw refusal(failureOf(status));
+  }
+
+  /** `run`, with a taken name said as the cloud says it. */
+  async function naming<T>(run: Promise<T>): Promise<T> {
+    try {
+      return await run;
+    } catch (error) {
+      if (codeOf(error) !== "CONFLICT") throw error;
+      throw refusal({ code: "DESTINATION_EXISTS", message: "Something with that name is already there." });
+    }
+  }
+
+  const children = (parent?: string) => ask<DeviceNode[]>({ op: "list", ...(parent === undefined ? {} : { parent }) });
+
+  async function find(path: string): Promise<DeviceNode | undefined> {
+    let found: DeviceNode | undefined;
+    for (const part of path.split("/")) {
+      found = (await children(found?.id)).find((node) => node.name === part);
+      if (found === undefined) return undefined;
+    }
+    return found;
+  }
+
+  async function resolve(path: string): Promise<DeviceNode> {
+    const node = await find(path);
+    if (node === undefined) throw refusal(failureOf(404));
+    return node;
+  }
+
+  /** A folder's id, `undefined` for the root. `make` creates what is missing on the way down. */
+  async function folderId(path: string, make = false): Promise<string | undefined> {
+    if (path === "") return undefined;
+    const held = await find(path);
+    if (held?.kind === "folder") return held.id;
+    if (held !== undefined || !make) throw refusal(failureOf(404));
+    const parent = await folderId(parentPath(path), true);
+    return (await create(parent, baseName(path), "folder")).id;
+  }
+
+  const create = (parent: string | undefined, name: string, kind: "note" | "folder", markdown = "") =>
+    naming(ask<DeviceNode>({
+      op: "create", kind, name, private: parent === undefined,
+      ...(parent === undefined ? {} : { parent }),
+      ...(kind === "note" ? { markdown } : {}),
+    }));
+
+  const etagOf = (node: DeviceNode) => `${node.id}-${node.version}`;
+
+  function versionIn(etag: string): { id: string; expected: number } {
+    const cut = etag.lastIndexOf("-");
+    return { id: etag.slice(0, cut), expected: Number(etag.slice(cut + 1)) };
+  }
+
+  /** The folder doing Archive's job, whatever it is called now. */
+  async function archive(): Promise<string> {
+    for (const [path, job] of listingJobs("", await list(""))) if (job === "archive") return path;
+    return DEFAULT_FOLDER.archive;
+  }
+
+  async function list(path: string): Promise<FolderListing> {
+    const entries = (await children(await folderId(path))).map((node): FileEntry => ({
+      ...RIGHTS, kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
+    }));
+    return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true };
+  }
+
+  async function read(path: string): Promise<OpenNote> {
+    const at = await resolve(path);
+    if (at.kind !== "note") throw refusal(failureOf(404));
+    const { node, markdown } = await ask<{ node: DeviceNode; markdown: string }>({ op: "read", id: at.id });
+    return { ...RIGHTS, path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
+  }
+
+  /** A save over the version it was typed on, or a new note. Never over anything else. */
+  async function write(path: string, text: string, expectedEtag?: string): Promise<string> {
+    try {
+      if (expectedEtag === undefined) return etagOf(await create(await folderId(parentPath(path), true), baseName(path), "note", text));
+      const at = versionIn(expectedEtag);
+      const { version } = await ask<{ version: number }>({ op: "save", ...at, markdown: text });
+      return `${at.id}-${version}`;
+    } catch (error) {
+      const code = codeOf(error);
+      if (code !== "CONFLICT" && code !== "DESTINATION_EXISTS") throw error;
+      const current = await read(path).catch(() => null);
+      throw refusal({ ...failureOf(409), ...(current === null ? {} : { currentEtag: current.etag }) });
+    }
+  }
+
+  async function relocate(from: string, to: string, expectedEtag?: string): Promise<DeviceNode> {
+    const at = await resolve(from);
+    if (expectedEtag !== undefined && etagOf(at) !== expectedEtag) throw refusal({ ...failureOf(409), currentEtag: etagOf(at) });
+    // Refused before any folder is made for it: a folder cannot go inside itself.
+    if (to.startsWith(`${from}/`)) throw refusal({ code: "PATH_INVALID", message: "A folder can't be moved into itself." });
+    const parent = await folderId(parentPath(to), true);
+    const move = (expected: number) => ask<DeviceNode>({ op: "move", id: at.id, expected, parent: parent ?? null, name: baseName(to) });
+    try {
+      return await move(at.version);
+    } catch (error) {
+      if (codeOf(error) !== "CONFLICT") throw error;
+      // One status for two things: a taken name, or a save that landed since. Only the second is worth asking again.
+      const now = (await ask<{ node: DeviceNode }>({ op: "read", id: at.id })).node;
+      if (now.version === at.version || expectedEtag !== undefined) return await naming(Promise.reject(error));
+      return await naming(move(now.version));
+    }
+  }
+
+  const namesIn = async (folder: string) => new Set((await children(await folderId(folder, true))).map((node) => node.name));
+
+  /** Into `folder` under its own name, or the next free one. */
+  async function putAway(path: string, folder: string, expectedEtag?: string) {
+    if (path === folder || path.startsWith(`${folder}/`)) {
+      throw refusal({ code: "PATH_INVALID", message: `It is already in ${folder}.` });
+    }
+    const to = moveTargetFor(path, folder, await namesIn(folder));
+    return moved(path, to, await relocate(path, to, expectedEtag));
+  }
+
+  const moved = (from: string, to: string, node: DeviceNode) =>
+    ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: etagOf(node) } : {}) });
+
+  async function copy(from: string, to: string): Promise<DeviceNode> {
+    if (to === from || to.startsWith(`${from}/`)) throw refusal({ code: "PATH_INVALID", message: "A folder can't be copied into itself." });
+    const at = await resolve(from);
+    const parent = await folderId(parentPath(to), true);
+    if (at.kind === "note") return await create(parent, baseName(to), "note", (await read(from)).text);
+    const made = await create(parent, baseName(to), "folder");
+    for (const child of await children(at.id)) await copy(joinPath(from, child.name), joinPath(to, child.name));
+    return made;
+  }
+
+  const everyNote = (text?: string, folder?: string) =>
+    ask<DeviceNode[]>({ op: "query", ...(text === undefined ? {} : { text }), ...(folder === undefined ? {} : { folder }) });
+
+  return {
+    listFiles: ({ path }: { path: string }) => list(path),
+    readNote: ({ path }: { path: string }) => read(path),
+    readNotesAction: async ({ paths }: { paths: string[] }) => ({
+      kind: "notes" as const,
+      results: await Promise.all(paths.map(async (path) => {
+        try {
+          return { path, outcome: "read" as const, note: await read(path) };
+        } catch (error) {
+          return { path, outcome: "error" as const, ...(error as ConvexError<{ code: string; message: string }>).data };
+        }
+      })),
+    }),
+    notePathsAction: async ({ withSheets }: { withSheets?: boolean }) => {
+      const paths = (await everyNote()).map((node) => node.path).filter((path) => withSheets === true || isMarkdown(path));
+      return { kind: "notePaths" as const, paths };
+    },
+    searchContext: async ({ query, prefix }: { query: string; prefix?: string }) => {
+      const words = query.trim();
+      const under = prefix === undefined || prefix === "" ? undefined : await folderId(prefix.replace(/\/$/, ""));
+      const named = words === "" ? [] : (await everyNote(undefined, under)).filter((node) => node.name.toLowerCase().includes(words.toLowerCase()));
+      const found = words === "" ? [] : await everyNote(words, under);
+      const hits = [...new Map([...named, ...found].map((node) => [node.id, node])).values()]
+        .map((node) => ({ path: node.path, title: node.name.replace(/\.md$/i, ""), snippets: [] as string[] }));
+      return { kind: "searchResults" as const, hits, matchCount: hits.length, matchCountIsFloor: false, indexIncomplete: false, indexMissing: false };
+    },
+    writeNote: async ({ path, text, expectedEtag }: { path: string; text: string; expectedEtag?: string }) => ({
+      kind: "written" as const,
+      path,
+      etag: await write(path, text, expectedEtag),
+      bytes: text.length,
+      conflictCheck: "conditional" as ConflictCheck,
+      forms: { created: [] as string[], occupied: [] as string[] },
+    }),
+    createDirectory: async ({ path }: { path: string }) => {
+      await create(await folderId(parentPath(path), true), baseName(path), "folder");
+      return { kind: "folderCreated" as const, path };
+    },
+    undoNewFolder: async ({ path }: { path: string }) => void (await putAway(path, DEVICE_TRASH)),
+    moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
+      let node = await relocate(from, to, expectedEtag);
+      if (followHeading === true && node.kind === "note") {
+        const note = await read(to);
+        const text = retitled(from, to, note.text);
+        // The move has landed: a heading that could not follow it is not a failed move.
+        if (text !== null) await write(to, text, note.etag).catch(() => undefined);
+        node = await resolve(to);
+      }
+      return moved(from, to, node);
+    },
+    copyEntry: async ({ from, to }: { from: string; to: string }) => moved(from, to, await copy(from, to)),
+    duplicateEntry: async ({ path }: { path: string }) => {
+      const to = joinPath(parentPath(path), duplicateName(baseName(path), await namesIn(parentPath(path))));
+      return moved(path, to, await copy(path, to));
+    },
+    archiveEntry: async ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => putAway(path, await archive(), expectedEtag),
+    trashEntry: ({ path, expectedEtag }: { path: string; expectedEtag?: string }) => putAway(path, DEVICE_TRASH, expectedEtag),
+    restoreTrashEntry: async ({ from, to }: { from: string; to: string }) => moved(from, to, await relocate(from, to)),
+  };
+}
+
+function codeOf(error: unknown): string | undefined {
+  return error instanceof ConvexError ? (error.data as { code?: string }).code : undefined;
+}
+
+export type DeviceFiles = ReturnType<typeof deviceFiles>;

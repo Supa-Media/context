@@ -46,6 +46,7 @@ import { keyFor, scopedKeyFor } from "../features/offline/keys";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { emptyOutbox, enqueue, opsOf, queueMove, type Outbox } from "../features/offline/outbox";
 import type { WriteOutcome } from "../features/offline/sync";
+import { onThisMac } from "../features/offline/thisMac";
 
 const OPEN = "ws_open";
 const OTHER = "ws_other";
@@ -120,6 +121,17 @@ describe("which queues a pass takes", () => {
     await drainOtherContexts(store, null, deps(r.write));
 
     expect(r.calls.map((c) => c.workspaceId).sort()).toEqual([OPEN, OTHER]);
+  });
+
+  /** SUPA-544: the words of a workspace hosted on this Mac wait for the Mac, and are never sent to the cloud. */
+  test("a queue for a workspace hosted on this Mac is never sent", async () => {
+    await putOutbox(store, queued(onThisMac(OTHER), "private.md"));
+    const r = recorder();
+
+    await drainOtherContexts(store, null, deps(r.write));
+
+    expect(r.calls).toEqual([]);
+    expect((await getOutbox(store, onThisMac(OTHER))).writes).toHaveLength(1);
   });
 
   test("a context whose queue is already empty is not visited", async () => {

@@ -19,6 +19,7 @@ import { parentPath } from "../paths";
 import { useOfflineNotes } from "../../../offline/useOfflineNotes";
 import { holdAncestors, releaseAncestors } from "../../../offline/mirrorHolds";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
+import { onThisMac } from "../../../offline/thisMac";
 import { useMirrorStatus } from "../../../offline/mirrorStatus";
 import type { OpOutcome, OpSent } from "../../../offline/sync";
 import { applyNoteCreate } from "../optimistic";
@@ -245,8 +246,10 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   const offline = useOfflineNotes({
     stored: (path) => (workspaceId === null ? Promise.reject(new Error("No context is open.")) : storedIn(workspaceId, path)),
     onMoved,
-    workspaceId,
-    tier: options.tier,
+    workspaceId: options.device === undefined || workspaceId === null ? workspaceId : onThisMac(workspaceId),
+    // The Mac app already keeps these notes on this device: no second copy of them, and no connection to wait for.
+    tier: options.device === undefined ? options.tier : "unknown",
+    alwaysReachable: options.device !== undefined,
     write: sendQueued,
     read: async (path) => (workspaceId === null ? null : await linkedReader(readNote)(workspaceId, path)),
     shouldWrite: (write) => !collaborationPaths.current.has(write.path),

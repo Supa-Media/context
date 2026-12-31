@@ -498,6 +498,10 @@ export interface MeetingWriteAck {
   audioWaiting?: number;
 }
 
+/** A status is an HTTP-like number: 401 or 403 no access, 404 missing, 409 changed or taken, 400 invalid, 413 too large. */
+export type LocalNotesReply = { ok: true; value: unknown } | { ok: false; status: number };
+export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
+
 /**
  * THE BRIDGE.
  *
@@ -529,7 +533,12 @@ export interface MeetingWriteAck {
  * visibly.
  */
 export interface DesktopBridge {
-  /** Open or focus the Mac workspace window. All local data stays in that window. */
+  /**
+   * One command on the notes of a workspace hosted on this Mac for the signed-in account. The app answers for that
+   * workspace and no other: never a device-only workspace, a path, or a credential. Absent on older Mac apps.
+   */
+  localNotes?: LocalNotes;
+  /** Open or focus the Mac workspace window. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */
   hostLocalWorkspace?(workspaceId: string, approval: string): Promise<void>;

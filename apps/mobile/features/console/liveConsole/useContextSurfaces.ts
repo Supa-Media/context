@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
+import { localNotesFor } from "../files/device/localNotesDoor";
 import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
@@ -68,8 +69,10 @@ export function useContextSurfaces({
   /** The viewer's own `@name`, or null for an account with no personal context. */
   const ownSlug = ownPersonalContext(contexts)?.slug ?? null;
   const ownName = ownSlug === null ? null : `@${ownSlug}`;
+  // No names out of a workspace on this Mac: its activity is not in the cloud, and what is open in it is not said there.
+  const seenInCloud = selected?.hosting === "local" ? null : (membershipContextId ?? null);
   const activity = useActivity(
-    membershipContextId ?? null,
+    seenInCloud,
     // The viewer's own name, from their own personal context — the same
     // `@name` the gateway stamps on what their clients do, which is what makes
     // "was this me?" answerable at all.
@@ -81,7 +84,7 @@ export function useContextSurfaces({
     foot's "N agents active". The same per-context id as the rest, so a
     context switch never draws one workspace's marks on another's tree.
   */
-  const agents = useAgentActivity(membershipContextId ?? null, MCP_ENDPOINT);
+  const agents = useAgentActivity(seenInCloud, MCP_ENDPOINT);
 
   // Read for every member — how a context's search is served is not privileged
   // — and the switch attached only where the server said `canChange`. That is
@@ -188,7 +191,13 @@ export function useContextSurfaces({
     [contexts],
   );
 
+  /*
+    A workspace on this Mac opens in this same window, through the Mac app (Dev2, 2026-12-30: "everything should work
+    the same local or cloud"). Its bridge object is one for the page's life, so this keeps one identity.
+  */
+  const device = localNotesFor(selected);
   const files = useFileBrowser({
+    device,
     destinations: moveDestinations,
     slug: selected?.slug,
     workspaceId: selectedContextId,
@@ -203,7 +212,8 @@ export function useContextSurfaces({
     // map that decides which notes they can see at all. Same rule as
     // `storageActions`, and the same reason — the control is absent rather than
     // present and refused.
-    isOwner,
+    // Sharing, visibility and moves to another workspace are the cloud's: none is offered for notes kept on this Mac.
+    isOwner: isOwner && device === undefined,
     /*
       Two read-only sentences, because there are two reasons and the advice
       differs. "Ask an owner for editor access" is right for a context somebody

@@ -22,7 +22,7 @@ import { isServerRefusal, toFileError } from "../browser";
 import { onMirrorListed, requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import type { MirroredTree } from "../../../offline/mirror";
 import type { FolderListing } from "../types";
-import type { Listings } from "./types";
+import { cloudWorkspace, type FileBrowserOptions, type Listings } from "./types";
 import { adoptMirroredTree, stampLiveFolders, wantsLiveListing } from "./liveListing";
 import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,6 +36,7 @@ import { raceTimeout } from "../../storage/timeout";
 const NOTE_PATHS_RETRY_MS: readonly number[] = [500, 1_500];
 
 type ListingsDeps =
+  & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "listFiles" | "notePathsAction" | "searchContext" | "reportSearchScreen" | "reportSearchOpen" | "reportSearchAgain" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
@@ -64,7 +65,7 @@ export function useListings(deps: ListingsDeps) {
   const {
     confirmOnlineMoves, setBusy, setToasts, renamingRef, dispatch, expanded, selectedPath, listFiles, listedAtRef, nextListingStamp, listings, notePathsAction, offlineRef, openRun,
     searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, setClipboard, setExpanded, setIndexedPaths, setListings, setLoading, setNotice,
-    setOpening, setSelectedPath, workspaceId, workspaceGenerationRef,
+    setOpening, setSelectedPath, workspaceId, workspaceGenerationRef, options,
   } = deps;
 
   // Record accepted live answers inside the listing updater, then settle
@@ -480,8 +481,10 @@ export function useListings(deps: ListingsDeps) {
     vanishListeners.current.add(listener);
     return () => void vanishListeners.current.delete(listener);
   }, []);
+  // A workspace on this Mac has no tree in the cloud to follow.
+  const followed = cloudWorkspace(options) as typeof workspaceId;
   useLiveTree({
-    workspaceId,
+    workspaceId: followed,
     expanded,
     selectedPath,
     listings,
@@ -502,7 +505,7 @@ export function useListings(deps: ListingsDeps) {
   */
   const treeSignal = useQuery(
     api.functions.treeSignals.treeSignal,
-    workspaceId !== null ? { workspaceId } : "skip",
+    followed !== null ? { workspaceId: followed } : "skip",
   );
   const seenSignal = useRef<{ workspaceId: string | null; value: number | null | undefined }>({
     workspaceId: null,

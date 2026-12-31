@@ -10,7 +10,8 @@ import { restoreTargetFor } from "../files/paths";
 import type { FileEntry } from "../files/types";
 import { useHomePlaces } from "../home/useHomePlaces";
 import { runNoteAction } from "../layout/NoteActionsSheet";
-import type { ConsoleData } from "../types";
+import { cloudIdOf } from "../cloudId";
+import { selectedContext, type ConsoleData } from "../types";
 import { InkIcon } from "./makeMenu";
 
 type Act = "find" | "outline" | "share" | "pin" | "moveTo" | "copyLink" | "redo" | "archive" | "restore";
@@ -62,7 +63,7 @@ export function PhoneNoteMenu({
   onDismiss: () => void;
 }) {
   const reach = useEditorReach();
-  const places = useHomePlaces(data.selectedContextId, !data.demo);
+  const places = useHomePlaces(cloudIdOf(selectedContext(data)), !data.demo);
   // The note's own name heads the page already; the outline is what is under it.
   const headings = useMemo(() => (reach?.headings() ?? []).filter((heading, at) => at > 0 || heading.level > 1), [reach]);
   const summary = useNoteSummary(entry.path);

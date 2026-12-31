@@ -8,6 +8,7 @@ import type { KeyValueStore } from "./memory";
 import { counts, isEmpty, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import { drainOutbox, type OpOutcome, type OpSent, type WriteOutcome } from "./sync";
 import { claimQueue, type QueuePass } from "./queuePasses";
+import { belongsOnThisMac } from "./thisMac";
 import { reconcile } from "./offlineNotes/reconcile";
 
 /**
@@ -162,7 +163,7 @@ export async function drainOtherContexts(
   const reports: BackgroundDrainReport[] = [];
 
   for (const workspaceId of await workspacesWithQueues(store)) {
-    if (workspaceId === exceptWorkspaceId) continue;
+    if (workspaceId === exceptWorkspaceId || belongsOnThisMac(workspaceId)) continue;
     if (!deps.mine() || !maySend(store)) break;
 
     const release = deps.singleSend === true ? claimQueue(workspaceId) : undefined;

@@ -287,3 +287,48 @@ fn closing_window_during_a_local_write_cancels_queued_approval() {
     assert_eq!(task.join().unwrap(), Err(403));
     assert_eq!(shares.status("example")["state"], "off");
 }
+
+#[test]
+fn local_notes_answer_only_the_signed_in_accounts_hosted_workspace() {
+    use context_engine::device::Device;
+    let dir = tempfile::tempdir().unwrap();
+    let tokens = SignedIn(AtomicBool::new(true));
+    let partition = tokens
+        .owner()
+        .unwrap()
+        .local_partition()
+        .unwrap()
+        .to_owned();
+    let mut device = Device::new(dir.path().into());
+    let only_here = device.create("Only here", None).unwrap();
+    device.account(Some(&partition)).unwrap();
+    let server = device.reserve("ws_a").unwrap();
+    device.host("ws_a", &server, "Team", "team").unwrap();
+    let device = Mutex::new(device);
+    let ask = |id: &str, command: Value| {
+        local_notes(
+            &tokens,
+            &device,
+            json!({"workspaceId":id,"command":command}),
+        )
+    };
+    let create = json!({"op":"create","kind":"note","name":"A.md","private":true,"markdown":"hi"});
+    let made = ask("ws_a", create.clone());
+    assert_eq!(made["ok"], true);
+    assert_eq!(ask("ws_a", create)["status"], 409);
+    assert_eq!(
+        ask("ws_a", json!({"op":"list"}))["value"][0]["name"],
+        "A.md"
+    );
+    assert_eq!(ask("ws_a", json!({"op":"read","id":"gone"}))["status"], 404);
+    assert_eq!(ask("ws_a", json!({"op":"reindex"}))["status"], 403);
+    for id in [only_here.as_str(), "ws_b", "../ws_a"] {
+        assert_ne!(ask(id, json!({"op":"list"}))["ok"], true);
+    }
+    let extra = json!({"workspaceId":"ws_a","command":{"op":"list"},"owner":"b"});
+    assert_eq!(local_notes(&tokens, &device, extra)["status"], 400);
+    let large = json!({"op":"query","text":"a".repeat(4 * 1024 * 1024)});
+    assert_eq!(ask("ws_a", large)["status"], 413);
+    tokens.0.store(false, Ordering::Release);
+    assert_eq!(ask("ws_a", json!({"op":"list"}))["status"], 401);
+}

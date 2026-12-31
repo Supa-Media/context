@@ -56,7 +56,7 @@ export function StorageChip({
   // `undefined` is a binding that has not answered. Saying "no bucket
   // connected" about it is a warn pill on somebody's own bucket, and
   // `data.loading` does not cover it — see `ConsoleData.storage`.
-  if (data.loading || data.storage !== null) return null;
+  if (data.loading || data.storage !== null || data.files.onThisMac === true) return null;
   const current = selectedContext(data);
   if (current && (current.role !== "owner" || data.members?.actions?.iAmOwner === false)) return null;
 

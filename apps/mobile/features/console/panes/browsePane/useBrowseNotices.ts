@@ -50,7 +50,7 @@ export function useBrowseNotices({
     banner offered to connect a bucket that was already connected on every
     refresh.
   */
-  const noStorage = data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice));
+  const noStorage = files.onThisMac !== true && (data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice)));
   /*
     THE CONTEXT NOBODY FINISHED SETTING UP.
 
