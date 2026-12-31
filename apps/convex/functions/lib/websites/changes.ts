@@ -60,7 +60,6 @@ function touches(
     case "pluginDelete":
     case "sheetAppend":
       return isWebsitePath(operation.path);
-    case "copy":
     case "pluginRename":
       return isWebsitePath(operation.from) || isWebsitePath(operation.to);
     case "importVault":
@@ -76,9 +75,6 @@ function touches(
       return operation.sources.some((source) => isWebsitePath(source.path));
     case "contextMoveFinish":
       return isWebsitePath(operation.from);
-    case "duplicate":
-      // Their destinations are result-driven and handled by `moved` above.
-      return isWebsitePath(operation.path);
     case "form":
       // The response note is named inside the form block and is not repeated
       // in the operation shape. Rebuilding is the safe bounded answer.

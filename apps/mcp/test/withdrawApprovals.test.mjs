@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projectsNamed } from "../src/projects/object/projectsNamed.js";
+import { projectsNamed } from "../src/projects/objectRules.js";
 import { approvalTarget } from "../src/workspaceStore/asks/finishedWork.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 import { closedPulls } from "../src/asks/withdrawPull.js";

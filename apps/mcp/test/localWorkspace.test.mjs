@@ -1,0 +1,192 @@
+// The MCP tools over a workspace on its owner's Mac, through the real routing, relay and tool layer.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { surveyOtherContexts } from "../src/orient/workspaces.js";
+import { HostedOnMac, noStorageWords } from "../src/http/ownMac.js";
+import { localWorld, NAME } from "./localWorld.mjs";
+
+const PLAN = "projects/plan/launch.md";
+const TEXT = "---\nstatus: open\n---\n# Launch\n\nGo in spring.\n\n## Money\n\nTen dollars.";
+const etagIn = ({ text }) => /etag:? ([^\s)]+)/.exec(text)[1];
+
+async function world() {
+  const w = localWorld();
+  await w.connect();
+  const save = (args, ...rest) => w.tool("write", { action: "save", args }, ...rest);
+  const move = (args) => w.tool("manage", { action: "move", args });
+  const fetch = (id, args) => w.tool("fetch", { id, ...(args ? { args } : {}) });
+  assert.equal((await save({ path: PLAN, content: TEXT })).error, false);
+  return { ...w, save, move, fetch };
+}
+
+test("orient, list, fetch and search answer as they do anywhere", async () => {
+  const w = await world();
+  await w.save({ path: "index.md", content: "# Studio front page" });
+  const orient = await w.tool("orient", {});
+  assert.match(orient.text, /@studio, kept on your Mac/);
+  assert.match(orient.text, /Studio front page/);
+  assert.match(orient.text, /- projects\/ \(1 note\)\n {2}- projects\/plan\/ \(1 note\)/);
+  assert.equal((await w.fetch("projects/")).text, PLAN);
+  const whole = await w.fetch(PLAN);
+  assert.match(whole.text, /^etag: @studio\/([\w-]+):\1-1\npath: projects\/plan\/launch\.md\nvisibility: private\n\n---\n/);
+  assert.ok(whole.text.endsWith(TEXT));
+  const money = await w.fetch(PLAN, { section: "Money" });
+  assert.match(money.text, /;part#[0-9a-f]{8}/);
+  assert.ok(money.text.endsWith("## Money\n\nTen dollars."));
+  assert.match((await w.fetch("missing.md")).text, /not found/);
+  // Several words in any order, a name, and nothing.
+  for (const query of ["dollars spring", "launch"]) assert.match((await w.tool("search", { query })).text, /^1 matching note\n\nprojects\/plan\/launch\.md/);
+  assert.match((await w.tool("search", { query: "dollars spring" })).text, /Ten dollars\./);
+  assert.match((await w.tool("search", { query: "zebra" })).text, /\(no matches\)/);
+});
+
+test("a note the team will read in the cloud says so, and one the Mac says nothing about is private", async () => {
+  const w = await world();
+  assert.match((await w.fetch(PLAN)).text, /\nvisibility: private\n/);
+  const asked = [];
+  const { localNotes } = w.mac;
+  const open = (value) => (value && typeof value === "object" && "version" in value ? { ...value, team: true } : value);
+  w.mac.localNotes = async (id, command) => {
+    asked.push(command);
+    const reply = await localNotes(id, command);
+    if (!reply.ok) return reply;
+    const { value } = reply;
+    return { ...reply, value: Array.isArray(value) ? value.map(open) : value?.node ? { ...value, node: open(value.node) } : open(value) };
+  };
+  assert.match((await w.fetch(PLAN)).text, /\nvisibility: team\n/);
+  assert.match((await w.save({ path: PLAN, edits: [{ old: "spring", new: "autumn" }] })).text, /\nvisibility: team/);
+  assert.match((await w.move({ source: PLAN, destination: "projects/plan/later.md" })).text, /\nvisibility: team/);
+  await w.save({ path: "projects/plan/new.md", content: "new" });
+  assert.deepEqual(asked.filter((command) => command.op === "create").map((command) => command.private), [true]);
+});
+
+test("a write is conflict-safe: whole, by section, by edits and by property", async () => {
+  const w = await world();
+  const first = etagIn(await w.fetch(PLAN));
+  const part = etagIn(await w.fetch(PLAN, { section: "Money" }));
+  assert.match((await w.save({ path: PLAN, content: "over it" })).text, /already exists/);
+  assert.match((await w.save({ path: PLAN, content: "over it", expected_etag: part })).text, /part/);
+  assert.equal((await w.save({ path: PLAN, edits: [{ old: "spring", new: "autumn" }] })).error, false);
+  assert.match((await w.save({ path: PLAN, content: TEXT, expected_etag: first })).text, /^conflict: note changed since you read it \(current etag @studio/);
+  // The section itself has not changed since it was read, so it still lands.
+  assert.equal((await w.save({ path: PLAN, section: "Money", content: "## Money\n\nTwelve.", expected_etag: part })).error, false);
+  assert.equal((await w.save({ path: PLAN, section: "Money", insert: "append", content: "And tax." })).error, false);
+  const now = etagIn(await w.fetch(PLAN));
+  assert.equal((await w.save({ path: PLAN, properties: [{ key: "status", value: "done" }], expected_etag: now })).error, false);
+  assert.match((await w.save({ path: PLAN, properties: [{ key: "status", value: "x" }], expected_etag: now })).text, /^conflict/);
+  assert.match((await w.save({ path: PLAN, content: "tiny", expected_etag: etagIn(await w.fetch(PLAN)) })).text, /would remove/);
+  const { text } = await w.fetch(PLAN);
+  for (const words of ["status: done", "autumn", "Twelve.", "And tax."]) assert.ok(text.includes(words), words);
+});
+
+test("a version never lands on another note, or in another workspace", async () => {
+  const w = await world();
+  const read = etagIn(await w.fetch(PLAN));
+  await w.move({ source: PLAN, destination: "old.md" });
+  await w.save({ path: PLAN, content: "somebody else's" });
+  assert.match((await w.save({ path: PLAN, content: TEXT, expected_etag: read })).text, /not at projects\/plan\/launch\.md any more/);
+  assert.match((await w.fetch(PLAN)).text, /somebody else's/);
+  assert.match((await w.save({ path: PLAN, content: TEXT, expected_etag: read.replace("@studio", "@cloud") })).text, /version of a note in @cloud/);
+});
+
+test("moves and archiving", async () => {
+  const w = await world();
+  await w.save({ path: "a.md", content: "a" });
+  await w.save({ path: "b.md", content: "b" });
+  assert.match((await w.move({ source: "a.md", destination: "b.md" })).text, /already exists/);
+  // One refused move in a list moves nothing.
+  assert.equal((await w.move({ moves: [{ source: "a.md", destination: "x/a.md" }, { source: "nope.md", destination: "x/b.md" }] })).error, true);
+  assert.match((await w.fetch("a.md")).text, /^etag/);
+  assert.equal((await w.move({ moves: [{ source: "a.md", destination: "x/a.md" }, { source: "projects", destination: "x/projects" }] })).error, false);
+  assert.equal((await w.fetch("x/")).text, "x/a.md\nx/projects/plan/launch.md");
+  assert.match((await w.move({ source: "x", destination: "x/y" })).text, /into itself/);
+  assert.match((await w.tool("manage", { action: "archive", args: { path: "b.md" } })).text, /^archived: b\.md → archive\/b\.md/);
+  await w.save({ path: "b.md", content: "b again" });
+  assert.match((await w.tool("manage", { action: "archive", args: { path: "b.md" } })).text, /archive\/b 2\.md/);
+  assert.match((await w.move({ source: "x/a.md", destination: "a.md", destination_context: "@cloud" })).text, /can't be moved between it and another workspace/);
+});
+
+test("what a Mac can't do is said, and nothing is asked of it", async () => {
+  const w = await world();
+  const before = w.mac.asked.length;
+  for (const [tool, args] of [
+    ["write", { action: "comment", args: { path: PLAN, add: { text: "hi" } } }],
+    ["write", { action: "remember", args: { fact: "x" } }],
+    ["write", { action: "save", args: { path: PLAN, content: "x", visibility: "team" } }],
+    ["fetch", { id: PLAN, args: { versions: true } }],
+  ]) {
+    const answer = await w.tool(tool, args);
+    assert.equal(answer.error, true);
+    assert.match(answer.text, /@studio is on your Mac|argument/, JSON.stringify(args));
+  }
+  assert.match((await w.save({ path: ".context/x.md", content: "x" })).text, /invalid path/);
+  assert.equal(w.mac.asked.length, before);
+});
+
+test("other people get the same tools over what is shared, and nothing that says there is more", async () => {
+  const w = await world();
+  await w.save({ path: "projects/hidden/dollars.md", content: "spring dollars" });
+  const { id } = (await (await w.app({ op: "find", path: "projects/plan" })).json()).result;
+  const nobody = w.tool("fetch", { id: PLAN }, "member");
+  assert.match((await nobody).text, /not found/);
+  await w.app({ op: "share", id, kind: "folder", base: "team", people: [], expected: 0 });
+  for (const who of ["member", "editor"]) {
+    assert.match((await w.tool("fetch", { id: PLAN }, who)).text, /visibility: team[^]*Ten dollars/);
+    for (const [tool, args] of [["search", { query: "spring dollars" }], ["orient", {}], ["fetch", { id: "projects/" }], ["fetch", { id: "projects/hidden/dollars.md" }], ["fetch", { id: "projects/hidden/" }]]) {
+      const { text } = await w.tool(tool, args, who);
+      assert.doesNotMatch(text.replace(args.id ?? "", ""), /hidden|your Mac|Test Mac/, `${who} ${tool} ${text}`);
+    }
+    assert.match((await w.tool("orient", {}, who)).text, /kept on its owner's Mac\n\n1 note\./);
+  }
+  const edit = { path: PLAN, edits: [{ old: "spring", new: "autumn" }] };
+  assert.match((await w.save(edit, "member")).text, /permission denied/);
+  assert.equal((await w.save(edit, "editor")).error, false);
+  assert.match((await w.save({ path: "projects/hidden/x.md", content: "x" }, "editor")).text, /permission denied|conflict/);
+  const stranger = await w.tool("fetch", { id: PLAN }, "stranger");
+  const invented = await w.tool("fetch", { id: PLAN, context: "@nobody-has-this" }, "stranger");
+  assert.deepEqual(stranger, invented);
+  // The owner's own team-only connection reads what the team does, and a read-only one writes nothing.
+  const teamOnly = { grant: { scopes: ["context:read", "context:write"] } };
+  assert.equal((await w.tool("fetch", { id: PLAN }, "owner", teamOnly)).error, false);
+  assert.match((await w.tool("fetch", { id: "projects/hidden/dollars.md" }, "owner", teamOnly)).text, /not found/);
+  const readOnly = { grant: { scopes: ["context:read", "context:private"] } };
+  assert.match((await w.save({ path: "x.md", content: "x" }, "owner", readOnly)).text, /read-only/);
+  assert.equal((await w.tool("fetch", { id: PLAN }, "owner", readOnly)).error, false);
+  // Tex is somebody's assistant here, not a member.
+  assert.match((await w.tool("fetch", { id: PLAN }, "member", { grant: { clientId: "context_texts" } })).text, /this connection can't open it/);
+  w.config.silent = true;
+  assert.equal((await w.tool("orient", {}, "member")).text, "@studio is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.");
+});
+
+test("a Mac that is asleep is said plainly, everywhere", async () => {
+  const w = await world();
+  const words = `@studio is on your Mac (${NAME}), which is asleep or offline. Open the Mac to reach it.`;
+  w.config.silent = true;
+  assert.match((await w.save({ path: "new.md", edits: undefined, content: "x" })).text, /asleep or offline/);
+  for (const [tool, args] of [["orient", {}], ["fetch", { id: PLAN }], ["search", { query: "spring" }], ["write", { action: "save", args: { path: "n.md", content: "x" } }]]) {
+    assert.deepEqual(await w.tool(tool, args), { error: true, text: words });
+  }
+  assert.match((await localWorld().tool("orient", {})).text, /hasn't connected from your account yet/);
+});
+
+test("a Mac that goes away during a save says the save may have landed", async () => {
+  const w = await world();
+  const etag = etagIn(await w.fetch(PLAN));
+  w.config.onCommand = ({ op }) => (op === "save" ? "gone" : null);
+  assert.match((await w.save({ path: PLAN, content: `${TEXT}\nmore`, expected_etag: etag })).text, /may have been saved: read the note again/);
+  w.config.onCommand = null;
+  await w.connect();
+  assert.match((await w.save({ path: PLAN, content: `${TEXT}\nmore`, expected_etag: etag })).text, /^conflict/);
+});
+
+test("orient's list of other workspaces names it without waiting for the Mac", async () => {
+  const entry = (role) => ({ name: "@studio", role, tier: "private", canWrite: true });
+  const survey = async (role, reachable) => (await surveyOtherContexts({ contexts: [entry(role)] }, async () => {
+    throw Object.assign(new HostedOnMac({}, { workspaces: [] }, { workspaceId: "ws_local" }), { reachable });
+  })).section;
+  assert.match(await survey("owner", true), /Kept on your Mac\. It answers while that Mac is on and online/);
+  assert.match(await survey("member", true), /Kept on its owner's Mac\. It answers while/);
+  assert.match(await survey("member", false), /this connection can't open it/);
+  assert.match(noStorageWords({ workspaceId: "w", workspaceSlug: "studio", workspaces: [{ workspaceId: "w", hosting: "local" }] }), /kept on a Mac/);
+  assert.match(noStorageWords({ workspaceId: "w", workspaces: [{ workspaceId: "w" }] }), /no reachable storage/);
+});

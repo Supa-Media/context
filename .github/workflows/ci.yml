@@ -164,7 +164,7 @@ jobs:
       - name: The gateway imports none of it
         run: |
           node scripts/check-gateway-imports.mjs --self-test
-          node scripts/check-gateway-imports.mjs apps/mcp/src
+          node scripts/check-gateway-imports.mjs
 
       # Every step on the MCP entry point's path is a named, timed call (Tex's half runs in Supa-Media/tex).
       - name: Nothing joins the MCP entry point's path untimed

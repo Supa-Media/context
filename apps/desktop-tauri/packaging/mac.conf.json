@@ -1,9 +1,3 @@
 {
-  "mainBinaryName": "Context",
-  "build": { "frontendDist": "../packaging/out/dist/device" },
-  "app": {
-    "security": {
-      "csp": "default-src 'none'; script-src 'self'; connect-src 'self' ipc:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-    }
-  }
+  "mainBinaryName": "Context"
 }

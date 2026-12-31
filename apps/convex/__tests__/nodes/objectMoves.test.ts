@@ -104,7 +104,7 @@ test("only the operations that still move something are handed the calls", () =>
     return "objectMoves" in store;
   };
   expect(["pluginRename", "pluginDelete", "removeNewFolder", "contextMoveDelete", "contextMoveFinish"].map(has)).toEqual([true, true, true, true, true]);
-  expect(["read", "write", "copy", "createFolder", "contextMoveImport"].map(has)).toEqual([false, false, false, false, false]);
+  expect(["read", "write", "createFolder", "contextMoveImport"].map(has)).toEqual([false, false, false, false]);
   // Nobody sees nothing in the object, so a caller that names nobody is a fault, never "not found".
   expect(() => attachObjectMoves({} as ActionCtx, { workspaceId: "w" as Id<"workspaces">, operation: { kind: "pluginRename" } }, {} as FileStore)).toThrow(/names nobody/);
 });

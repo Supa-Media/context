@@ -20,7 +20,7 @@ import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { ownedProjects, triageAsk } from "../src/projects/rules.js";
 import { roomNow } from "../src/projects/rules.js";
-import { CHAIN_MS, projectStallWatch } from "../src/projects/object/projectStalls.js";
+import { CHAIN_MS, projectStallWatch } from "../src/projects/objectRules.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable } from "../src/workspaceStore/workWake.js";
 

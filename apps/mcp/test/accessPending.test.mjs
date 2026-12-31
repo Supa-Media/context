@@ -6,13 +6,13 @@
 // a waiting entry; an entry past the cap is PENDING_FULL.
 //
 // Sabotage, confirmed to fail here: `ws.write.adopt` without `takePending` (the record assertions fail), and the
-// pending branch answering NO_ROW (the adoption defers).
+// pending branch answering NO_ROW (the adoption defers), and `takePending` dropping a private entry asked for `late`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
+import { PENDING_TTL_MS, workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
@@ -172,6 +172,14 @@ test("a private note under a team folder is closed before its row exists, then a
   assert.equal(pendingChange.record.narrowing, true);
   assert.equal(pendingChange.record.baseVersion, 5);
   assert.equal(pendingChange.record.version, 9);
+});
+
+test("a note written private because a setting waited for it stays private when that ran out before it came", async () => {
+  const { store } = await ready();
+  await write(store, { path: NEW_PATH, base: "private", actor: OWNER }, 9);
+  const later = 9 + PENDING_TTL_MS + 1;
+  assert.equal((await adopt(store, "private", later)).body.adopted, true);
+  assert.deepEqual(store.access.render("member", undefined, later).notes, [{ path: NEW_PATH, visibility: "private" }]);
 });
 
 test("without the tier asked first, a private note under a team folder is deferred to the control plane", async () => {

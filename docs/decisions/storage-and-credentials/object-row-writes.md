@@ -391,7 +391,7 @@ delete through `useEntryMoves`, and a picture a note names is read through `useR
 /files/attachment`, with Convex second). Copy and Duplicate
 no longer wait for the live tree's socket either. A picture's gateway read is given 20 seconds, bytes included. `newNoteActions.test.ts` fails on a screen that uses one of those Convex
 actions bare. Still only Convex's, and so still blind to a note made since its copy stopped: submitting and changing a
-form, a picture from a web address, a sound uploaded to a scene, removing a note's lock, a folder's or group's access, and the copies below that are left to it.
+form, a picture from a web address, a sound uploaded to a scene, removing a note's lock, and a folder's or group's access.
 
 A move answers only once its writes are durable (decided by the owner, 2026-11-04). The object's wait for that,
 about 45 ms in production (`inside:move_commit`), is the floor of every move and archive, and answering before it
@@ -411,23 +411,26 @@ rows once for the list: one activity record, one editor announce, one forwarding
 thirty trips and thirty records, about a second each. A simplification that loops `ws.write.move` per item loses both
 the rollback and the speed; `apps/mcp/test/moveManyWrites.test.mjs` fails on it.
 
-## Copies in the object (2026-11-03)
+## Copies in the object (2026-11-03; folders and files too, 2026-12-31)
 
-The app's Copy and Duplicate of one Markdown note go to the gateway (`POST /files/copy`, `/files/duplicate`,
-`apps/mcp/src/live/fileCopy.js`) when the object serves the workspace. The gateway reads the note's current text (its
-shared-editing document where it has one, as `copyPath` reads it), lets the apps change it
+The app's Copy and Duplicate go to the gateway (`POST /files/copy`, `/files/duplicate`, `apps/mcp/src/live/fileCopy.js`),
+for a note, any other file or a folder of up to 500. Convex has no copy any more and nothing is handed back to it. The
+gateway reads each note's current text (its shared-editing document where it has one), lets the apps change it
 ([a copied project gets its own ID](../app-and-console/project-ids.md)), puts it at the new name with `onlyIf: absent`, and
-the object adopts it as a new note (`ws.write.adopt`); the bucket's backup copy and Convex's row follow behind. The
-copy is not one object transaction: the text goes to the object's body store and the row to its rows, which is the
-same order every new note's save takes.
+the object adopts it as a new note (`ws.write.adopt`). Any other file is copied as its bytes. A copy is not one object
+transaction: one that stops part way keeps what it made, because taking a copy back by name could remove a note somebody
+else made there meanwhile.
 
-What travels is `copyPrivacy`'s inherited case: a note private only because of its folder gets an exact private rule
-before its text lands in a team folder; otherwise the copy takes its new folder's tier. Anything else is left to the
-control plane (`defer`, which the app sends to `files.copyEntry` / `files.duplicateEntry`): a folder, a file that is
-not a note, a source or destination with its own rule, a source seen through a group or a person, or a chat's sealed
-home. The caller is judged by the session, source first, so a source they cannot see is `not_found` whatever the
-destination holds. Duplicate tries the control plane's "… copy", "… copy 2" names in order against every live name,
-seen or not, and leaves the choice to the control plane after 20. The tests are `apps/mcp/test/fileCopy.test.mjs`.
+Who may open each copy is decided for the whole copy before any of it is written (`apps/mcp/src/live/copyPlan.js`). A copy
+follows its new folder. An owner's copy of a note not open to the team is made private in a folder that is; anybody
+else's is refused, and nothing is copied. A note in a group chat's folder is copied only within it. A copy that stays
+private is closed **before** its text lands, by a setting the object writes only where nothing is yet (`newOnly`), so a
+copy never opens and then closes. Closing after the put, or taking `newOnly` away, fails `apps/mcp/test/fileCopy.test.mjs`
+and `fileCopyFolder.test.mjs`.
+
+The source is judged before the destination, so a source the caller cannot see is `not_found` whatever the destination
+holds; what they cannot see under a copied folder is left out without being mentioned. Duplicate takes the first free
+"… copy", "… copy 2" name against every live name, seen or not.
 
 ## People added by name in the object (2026-11-04)
 
@@ -483,8 +486,7 @@ move, from the object's own log of moves, which keeps seven days. Tests:
 - **Those rules are the object's too** (`storeAuthority.ts` `heldRules`). Every file operation the control plane runs
   used to judge by Convex's rows, so a note made private in the object since the copy stopped could be named to an
   editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
-  waited for a few seconds, then the operation is refused, never judged by Convex's rows. Tests:
-  `sharedFoldersCopy.test.ts`.
+  waited for a few seconds, then the operation is refused, never judged by Convex's rows.
 
 **Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
 object since the copy stopped opens from its link and is not listed. The design that closes it is in

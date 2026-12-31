@@ -528,7 +528,7 @@ function serialize(rows: readonly (readonly string[])[]): string {
 
 /**
  * The Status section's warning words for names with no inbox (Steve Jobs, 2026-12-09, SUPA-201): "Step waits on X, who
- * has no inbox", the same words orient's health gives (`apps/mcp/src/projects/object/lifecycleAsks.js` `noInboxWords`).
+ * has no inbox", the same words orient's health gives (`packages/projects/object/lifecycleAsks.js` `noInboxWords`).
  * Only steps still open in the sheet as shown, so a save that moved the step clears its warning before the gateway's
  * list catches up; one line per name, in step order, each name once.
  */

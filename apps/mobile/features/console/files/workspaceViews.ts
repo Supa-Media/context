@@ -23,6 +23,8 @@ export { OrgViews } from "../orgPage/OrgViews";
 export { OrgApp } from "../orgApp/OrgApp";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
+// The Tex page draws the same parts as its chat.
+export { TexPageBody } from "../../tex/page/TexPageBody";
 // A meeting where a note would be, the table of them, and the panel's Meetings tab (`../../meetings/MeetingViewsEntry.tsx`).
 export { MeetingPage } from "../../meetings/page/MeetingPage";
 export { MeetingsTable } from "../../meetings/table/MeetingsTable";

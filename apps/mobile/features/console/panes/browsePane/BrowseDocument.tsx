@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { cloudIdOf } from "../../cloudId";
 import type { useConsoleNav } from "../../ConsoleNavContext";
 import { contextFootLine } from "../../files/contextFoot";
 import type { FileBrowser } from "../../files/browser";
@@ -17,7 +18,7 @@ import { canEditActivity, capabilitiesForRole } from "../../capabilities";
 import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
-import { Empty, NoStorage } from "./Empty";
+import { Empty, NoStorage, type NoStorageFacts } from "./Empty";
 import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
@@ -136,7 +137,7 @@ export function BrowseDocument({
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** This workspace has nowhere to keep notes, and what connects somewhere. */
-  noStorage: { owner: boolean; local?: boolean; onConnect?: () => void } | null;
+  noStorage: NoStorageFacts | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**
@@ -149,6 +150,8 @@ export function BrowseDocument({
   // Where a folder list in the open note reads its notes: this device's copy.
   // The homepage brings its own (the visitor's copy of the site), and asks nothing of a device or the server.
   const local = data.folderLists;
+  // Everything below that asks the cloud about the open workspace asks with this: nothing, for one kept on a Mac.
+  const cloudId = cloudIdOf(current) ?? undefined;
   /*
     The same source, handed to a folder page: its List and Board views and a
     project's property line read and change properties exactly as a list block
@@ -159,30 +162,30 @@ export function BrowseDocument({
   // Tex in this note: the person's own Tex and the open note's log; its @ menu the people (who can't open it marked), then the bots (`comments/tex/`).
   const texInNote = useNoteComments(data, current, folderLists);
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).
-  const tasks = useTaskHost(files, local === undefined ? current?.id : undefined, folderLists, setFolderDialog);
+  const tasks = useTaskHost(files, local === undefined ? cloudId : undefined, folderLists, setFolderDialog);
   // The one editor, lent to a folder page's side peek: the note typed in there is the editor's note, in its room.
   const editing = usePeekEditing(files, presence);
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people, capabilitiesForRole(current?.role).isOwner), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people), leadChart = useLeadChartRead(current?.id, data.visitor !== undefined); // project comments and lifecycle, on for everyone
+  const commentsHost = useProjectCommentsHost(cloudId, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people, capabilitiesForRole(current?.role).isOwner), lifecycleHost = useProjectLifecycleHost(cloudId, data.visitor !== undefined, people), leadChart = useLeadChartRead(cloudId, data.visitor !== undefined); // project comments and lifecycle, on for everyone
   // The bots page's delegate bar asks the gateway, which knows whether the seat is on for this reader (SUPA-194).
-  const seat = useSeatIO(data.visitor !== undefined ? undefined : current?.id);
+  const seat = useSeatIO(data.visitor !== undefined ? undefined : cloudId);
   // The bot runner on the bots page (SUPA-208), on for everyone (Dev, 2026-12-11): the gateway's answer says whether it runs here.
-  const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
+  const botRun = useBotRunIO(data.visitor !== undefined ? undefined : cloudId);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
   const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
   const hasTex = texChatTarget(data) !== null;
   const botsOnTex = useMemo(() => (data.visitor === undefined ? { tex: hasTex } : undefined), [hasTex, data.visitor]);
   const folderPage = useMemo(
     () =>
-      folderLists === undefined || current?.id == null
+      folderLists === undefined || cloudId === undefined
         ? undefined
         : {
             source: folderLists,
             botsByOwner,
             botOwnerHandle: data.visitor ? undefined : people?.find(member => member.isMe)?.handle,
-            workspaceId: current.id,
+            workspaceId: cloudId,
             people: memberNames,
             // Who "Mine" is on a project's List: this viewer's name and address, never written anywhere.
             me: (people ?? [])
@@ -193,9 +196,9 @@ export function BrowseDocument({
             ...(seat === undefined ? {} : { seat }),
             ...(botRun === undefined ? {} : { botRun }),
             ...(botsOnTex === undefined ? {} : { botsOnTex }),
-            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
+            ...(editing === undefined ? {} : { editing }), personal: current?.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
-    [folderLists, data.visitor, botsByOwner, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+    [folderLists, data.visitor, botsByOwner, cloudId, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
@@ -323,13 +326,13 @@ export function BrowseDocument({
     );
   // Count this arrival for You open most: the folder on screen, or a note's folder.
   useRecordOpen(
-    current?.id,
+    cloudIdOf(current),
     data.visitor === undefined && current?.role !== undefined && settled,
     selected === null ? null : { path: selected.path, kind: selected.kind },
   );
   // And for Recent: the note on screen, again while this person types in it.
   useRecordRecent(
-    current?.id,
+    cloudIdOf(current),
     data.visitor === undefined && current?.role !== undefined && settled,
     selected?.kind === "file" ? selected.path : null,
     files.editor.path === selected?.path && files.editor.draft !== files.editor.baseline ? files.editor.draft : null,
@@ -352,7 +355,7 @@ export function BrowseDocument({
   const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
-    current?.id,
+    cloudIdOf(current) ?? undefined,
     settled && selected?.kind === "file" && mapRoute !== undefined ? selected.path : null,
     files.editor.path === selected?.path && files.editor.draft !== files.editor.baseline,
   );
@@ -679,7 +682,7 @@ export function BrowseDocument({
   */
   function routineNote(editor: ReactNode) {
     return data.routines === true ? (
-      <RoutineProvider workspaceId={current?.id} shared={current?.kind === "shared"} path={files.editor.path} canEdit={files.canEdit}>
+      <RoutineProvider workspaceId={cloudIdOf(current) ?? undefined} shared={current?.kind === "shared"} path={files.editor.path} canEdit={files.canEdit}>
         {editor}
       </RoutineProvider>
     ) : (

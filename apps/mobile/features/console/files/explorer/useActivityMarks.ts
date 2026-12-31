@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { FileBrowser } from "../browser";
+import { macOutOfReach } from "../../storage/macHost";
 import { loadedCounts } from "../contextFoot";
 import { agentMarkRows, agentsLine, type AgentActivityView } from "../../agents/agentActivity";
 import { footLabel, markedRows, type ActivityView } from "../../activity/activity";
@@ -20,7 +21,7 @@ export function useActivityMarks({
   agents: AgentActivityView | undefined;
   activityOpen: number | null;
 }) {
-  const counts = loadedCounts(files.listings);
+  const counts = macOutOfReach(files) && files.listings[""] === undefined ? "" : loadedCounts(files.listings);
   /*
     The foot line's words and the tree's dots, from one view of one file.
 

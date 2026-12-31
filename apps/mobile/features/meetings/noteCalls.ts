@@ -20,6 +20,16 @@ export function writeNoteThrough(client: {
   return writeNoteWith((args) => client.action(api.functions.files.writeNote, args));
 }
 
+/** The trash through `useEntryMoves()`, telling the console its folder changed, as a save does. */
+export function trashNoteWith(
+  trash: (args: { workspaceId: string; path: string; expectedEtag?: string }) => Promise<unknown>,
+): NonNullable<ConvexGatewayOptions["trashNote"]> {
+  return async (args) => {
+    await trash(args);
+    announceBucketWrite({ workspaceId: args.workspaceId, path: args.path });
+  };
+}
+
 /**
  * The same save through any `files.writeNote`-shaped callable: the app passes `useWriteNote()`, so a meeting's note
  * goes through the gateway into the workspace object, and through the control plane when the gateway hands it back,

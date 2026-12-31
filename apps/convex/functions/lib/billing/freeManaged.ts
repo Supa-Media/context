@@ -42,8 +42,10 @@ export async function freeManagedRefusal(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   plan: Doc<"workspacePlans"> | null,
+  /** One on a Mac gets storage only as the first step of moving here (`workspaces/cloudRoom.ts`). */
+  movingIn = false,
 ): Promise<FreeManagedRefusal | null> {
-  if ((await ctx.db.get(workspaceId))?.localServerHash) return "STORAGE_ALREADY_CONNECTED";
+  if (!movingIn && (await ctx.db.get(workspaceId))?.localServerHash) return "STORAGE_ALREADY_CONNECTED";
   if (!deploymentOffersFreeManaged()) return "FREE_TIER_UNAVAILABLE";
   if (planIsPaying(statusOf(plan))) return "ALREADY_PREMIUM";
   // Moving an existing bucket into managed storage is a verified copy
@@ -60,6 +62,7 @@ export async function startFreeManagedHandler(
   ctx: MutationCtx,
   userId: Id<"users">,
   workspaceId: Id<"workspaces">,
+  { movingIn = false }: { movingIn?: boolean } = {},
 ): Promise<{ started: true }> {
   await requireWorkspaceRole(ctx, workspaceId, userId, "owner");
   const plan = await planFor(ctx, workspaceId);
@@ -67,7 +70,7 @@ export async function startFreeManagedHandler(
   // A second press — a double tap, a reload — is an answer, not a second bucket.
   if (alreadyStarted(plan)) return { started: true };
 
-  const refusal = await freeManagedRefusal(ctx, workspaceId, plan);
+  const refusal = await freeManagedRefusal(ctx, workspaceId, plan, movingIn);
   if (refusal !== null) {
     throw new ConvexError({ code: refusal, message: REFUSAL_MESSAGES[refusal] });
   }

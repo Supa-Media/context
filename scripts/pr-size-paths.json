@@ -34,7 +34,7 @@
       "paths": [
         "^apps/convex/(schema\\.ts|functions/lib/schema/)",
         "^apps/convex/.*(delet|eras|purge|migrat|backfill|cleanup)",
-        "^apps/mcp/src/(collaboration|history|storageLayout|texStore|workspaceStore)?/?.*(delet|eras|purge|migrat|backfill|cleanup|schema|trash|retired)[^/]*$",
+        "^(apps/mcp/src/((collaboration|history|storageLayout|texStore|workspaceStore)/)?|packages/[^/]+/object/).*(delet|eras|purge|migrat|backfill|cleanup|schema|trash|retired)[^/]*$",
         "^apps/mcp/src/(storageLayout|texStore)(/|\\.js$)",
         "^packages/(collaboration)/",
         "^apps/mobile/features/console/(collaboration/|presence/sharedDoc\\.ts$)",

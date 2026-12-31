@@ -3,7 +3,7 @@
  * SUPA-357; `docs/decisions/app-and-console/planning-closes-itself.md`).
  *
  * A project's lifecycle has a planning row (id `fields`), done when priority, estimate and builder are in `about.md`.
- * The asks are made from the sheet alone (`projects/object/lifecycleAsks.js`), so until somebody ticked that row by hand
+ * The asks are made from the sheet alone (`packages/projects/object/lifecycleAsks.js`), so until somebody ticked that row by hand
  * its owner went on being asked for facts already written down. After a tool saves `about.md` or `lifecycle.csv`, or
  * the app saves `about.md` and typing has paused, the row is set to `done` here when every rule below holds.
  *
@@ -18,7 +18,7 @@
 
 import { sessionNotes } from "../apps/sessionNotes.js";
 import { normalizePath } from "../../../../packages/shared/src/texContract/notePath.cjs";
-import { currentSteps, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle } from "./object/lifecycleAsks.js";
+import { currentSteps, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle } from "../../../../packages/projects/object/lifecycleAsks.js";
 import { closePlanning, planningFactsReady, samePlanningFacts } from "./lifecycleOnCreate.js";
 import { projectRootsOf } from "./projectIds.js";
 

@@ -28,6 +28,11 @@ export interface MeetingsControllerShape {
   deferredConfigure: ConfigureInput | null;
   stoppingDiscard: Promise<void> | null;
   discards: Set<string>;
+  /** The drain under way, so a discard can wait for a save already sent. */
+  draining: Promise<unknown> | null;
+  /** The next time to ask again for a discard waiting on its note, and how often it was asked. */
+  removalTimer: ReturnType<typeof setTimeout> | null;
+  removalTries: number;
   removalIds: Map<string, { workspace: string; account?: string | null }>;
   pendingRemoval: Map<string, { record: MeetingRecord; store: ConfigureInput["store"]; epoch: number; account?: string | null }>;
   journalStores: Map<string, ConfigureInput["store"]>;

@@ -3,7 +3,7 @@
  * `docs/decisions/app-and-console/convex-tree.md`).
  *
  * Moving, copying and deleting a folder list every key under it
- * (`keysUnder`), and a move's link rewrite lists every note in the workspace
+ * (the folder walk), and a move's link rewrite lists every note in the workspace
  * (`rewriteReferences`). Where the tree serves the workspace those listings
  * page its rows instead of the bucket: one query per two thousand names rather
  * than one bucket request per thousand, and the names the person is looking

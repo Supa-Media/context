@@ -22,7 +22,7 @@ import { seatCheckHost } from "../src/projects/actions/seatCheck.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
-import { currentSteps, lifecycleSteps, unblockNote } from "../src/projects/object/lifecycleAsks.js";
+import { currentSteps, lifecycleSteps, unblockNote } from "../src/projects/objectRules.js";
 import { HEAD, MAIL_PATH, plan, SHEET, SHEET_PATH, started, ticketIn, VERSION, world } from "./seatCheckWorld.mjs";
 
 /** A project whose saves are counted. */

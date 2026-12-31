@@ -109,9 +109,11 @@ export function useOfflineUpkeep({
     };
   }, [reach, readNotesAction]);
   // Each context's live head from its object: a change lands, the copy catches up.
-  const feed = useNodeFeed(liveWorkspaces?.map((workspace) => workspace.workspaceId));
+  // A workspace hosted on a Mac has no copy to keep: its notes are on that Mac, and its owner's app reads them there.
+  const cloudWorkspaces = useMemo(() => liveWorkspaces?.filter((workspace) => workspace.hosting !== "local"), [liveWorkspaces]);
+  const feed = useNodeFeed(cloudWorkspaces?.map((workspace) => workspace.workspaceId));
   useMirrorSync({
-    contexts: liveWorkspaces?.map((workspace) => ({
+    contexts: cloudWorkspaces?.map((workspace) => ({
       workspaceId: workspace.workspaceId,
       role: workspace.role,
     })),

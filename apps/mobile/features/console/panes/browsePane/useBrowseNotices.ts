@@ -9,6 +9,7 @@ import {
 import type { ConsoleData, selectedContext } from "../../types";
 import { contextIntro, useContextIntro } from "../../contextIntro";
 import { contextSetupFor, setupPromptVisible } from "../../setup";
+import { notesAreAway } from "../../storage/macHost";
 import { isNoBucketNotice } from "./noBucketNotice";
 import { useFoldersComing } from "../../useFoldersComing";
 import { useInAppMessage } from "../../../messages/useInAppMessage";
@@ -50,7 +51,7 @@ export function useBrowseNotices({
     banner offered to connect a bucket that was already connected on every
     refresh.
   */
-  const noStorage = data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice));
+  const noStorage = current?.hosting === "local" ? notesAreAway(files) : data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice));
   /*
     THE CONTEXT NOBODY FINISHED SETTING UP.
 
@@ -68,7 +69,8 @@ export function useBrowseNotices({
   */
   const setup = contextSetupFor({
     role: current?.role,
-    storage: data.storage,
+    // A local workspace's bucket is what the move left behind: nothing is laid out in it.
+    storage: current?.hosting === "local" ? null : data.storage,
     /*
       The listing in front of the person, not the binding's memory of one.
 
@@ -257,8 +259,9 @@ export function useBrowseNotices({
     it stays, unanswerable, on Folders and each folder's page, where the list
     it explains is.
   */
+  // The page that says where the notes are says why nothing can be written, too.
   const introVisible =
-    !quiet && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
+    !quiet && !noStorage && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
 
   const notesVisible = useExportVisible(files.workspaceExport);
   const imagesVisible = useExportVisible(files.imageExport);

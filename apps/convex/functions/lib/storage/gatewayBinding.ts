@@ -10,7 +10,7 @@ import type { ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { capabilitiesValidator } from "./shapes";
 
-export const getBindingRowArgs = { workspaceId: v.id("workspaces") };
+export const getBindingRowArgs = { workspaceId: v.id("workspaces"), /** Only the jobs making a Mac workspace its first storage. */ settingUp: v.optional(v.boolean()), /** The digest of the Mac that holds this workspace, asking so its files can come back. */ heldBy: v.optional(v.string()) };
 
 export const getBindingRowReturns = v.union(
   v.null(),
@@ -48,6 +48,16 @@ export async function getBindingRowHandler(
     .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
     .unique();
   if (binding === null) return null;
+  // Hosted on a Mac: what is here is a backup copy, so nothing opens it as the live workspace and no background job
+  // changes or empties it (`docs/decisions/storage-and-credentials/hosting-moves.md`).
+  const workspace = await ctx.db.get(args.workspaceId);
+  // Two exceptions name themselves: a job making the first storage of a workspace that was born on its Mac, and the
+  // Mac that holds the notes bringing its files up to date before they move back.
+  if (workspace?.localServerHash !== undefined) {
+    const born = args.settingUp === true && workspace.localCloudAt !== undefined;
+    const itsMac = args.heldBy !== undefined && args.heldBy === workspace.localServerHash;
+    if (!born && !itsMac) return null;
+  }
   return {
     provider: binding.provider,
     endpoint: binding.endpoint,

@@ -29,7 +29,7 @@ import { OpenCallButton } from "../components/OpenCallButton";
 import { meetings } from "../controller";
 import { endedAudioLine, liveAudioLine } from "../keptAudio";
 import { INBOX_FOLDER } from "../destination";
-import { meetingLanding } from "../landing";
+import { meetingLanding, removalLanding } from "../landing";
 import { renderMeetingNote } from "../note";
 import { noteEditorHref } from "../noteLink";
 import { isMeetingId } from "../protocol";
@@ -131,7 +131,7 @@ export function MeetingPage({ meetingId, wide = false, onBack, onNote, onFolder 
           </Text>
         )
       ) : record.discarding ? (
-        <Text style={[styles.quiet, styles.column, wide && styles.columnWide]}>{snapshot.captureError ?? "Removal pending. Try Discard again."}</Text>
+        <Text style={[styles.quiet, styles.column, wide && styles.columnWide]}>{removalLanding(record)?.detail ?? snapshot.captureError ?? "Removal pending. Try Discard again."}</Text>
       ) : (
         <Written key={meetingId} record={record} live={live} wide={wide} copied={copied} typing={room > 0} />
       )}
@@ -357,7 +357,7 @@ function PageActions({ record, live, touch, onCopy, onGone }: { record: MeetingR
       />
       {!asking ? null : (
         <Dialog title={typed ? "Discard these notes?" : "Discard this recording?"} onClose={() => setAsking(false)} testID="meeting-discard-ask">
-          <Text variant="rowSub">{typed ? "The typed notes will be deleted. This cannot be undone." : "The recording, the transcript and what you typed will be deleted. This cannot be undone."}</Text>
+          <Text variant="rowSub">{typed ? "The typed notes will be deleted. This cannot be undone." : `The recording and what you typed will be deleted. This cannot be undone. ${record.continues ? "The note it was being added to stays as it is." : "A note already saved moves to the trash."}`}</Text>
           <DialogActions>
             <Button label="Cancel" variant="dialog" onPress={() => setAsking(false)} testID="meeting-discard-no" />
             <Button label="Discard" variant="dialogDanger" onPress={discard} testID="meeting-discard-yes" />

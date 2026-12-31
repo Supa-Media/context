@@ -3,7 +3,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../meetings/gateway";
 import { MCP_ENDPOINT } from "../placeholderData";
-import { copyThroughObject, throughObject } from "./entryMoves";
+import { throughObject } from "./entryMoves";
 import {
   objectArchive,
   objectCopy,
@@ -27,8 +27,8 @@ const NO_SLUG = () => null;
 
 /**
  * The gateway routes for trash, restore, moves, archives, copies and duplicates, with the console grant minted for the
- * workspace they act on. A move, archive, trash or restore is made there or not at all (`entryMoves.ts`); a copy takes
- * the Convex action as `otherwise`, for what the gateway does not copy yet, and the visibility change answers `null` for it.
+ * workspace they act on. Each is made there or not at all (`entryMoves.ts`); the visibility change answers `null` for
+ * the caller to send elsewhere.
  * `slugOf` names a workspace by its id, so each request is addressed to it
  * (`/@slug/files/...`); it must be stable across renders (a `useCallback`), and so must `onSaid`, which hears what the
  * gateway adds to an answer for the person.
@@ -55,10 +55,10 @@ export function useObjectMoves(slugOf: (workspaceId: string) => string | null = 
         throughObject(target(workspaceId), (to) => objectMove(to, body)),
       archive: (workspaceId: string, body: ObjectArchiveBody): Promise<ObjectMoved> =>
         throughObject(target(workspaceId), (to) => objectArchive(to, body)),
-      copy: <T>(workspaceId: string, body: ObjectCopyBody, otherwise: () => Promise<T>): Promise<ObjectMoved | T> =>
-        copyThroughObject(target(workspaceId), (to) => objectCopy(to, body), otherwise),
-      duplicate: <T>(workspaceId: string, body: ObjectDuplicateBody, otherwise: () => Promise<T>): Promise<ObjectMoved | T> =>
-        copyThroughObject(target(workspaceId), (to) => objectDuplicate(to, body), otherwise),
+      copy: (workspaceId: string, body: ObjectCopyBody): Promise<ObjectMoved> =>
+        throughObject(target(workspaceId), (to) => objectCopy(to, body)),
+      duplicate: (workspaceId: string, body: ObjectDuplicateBody): Promise<ObjectMoved> =>
+        throughObject(target(workspaceId), (to) => objectDuplicate(to, body)),
       visibility: (workspaceId: string, body: ObjectVisibilityBody): Promise<ObjectVisibility | null> =>
         objectNoteVisibility(target(workspaceId), body),
     };

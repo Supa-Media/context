@@ -1,5 +1,5 @@
 // A brand-new project's `assignee:` opens an obligation for its holder, through the real workspace object
-// (`workspaceStore.js`, `projects/object/projectHolders.js`, SUPA-255). A new note's bytes land before its row, so a
+// (`workspaceStore.js`, `packages/projects/object/projectHolders.js`, SUPA-255). A new note's bytes land before its row, so a
 // hook that only looked when bytes landed found no path and logged nothing: on the PR #1021 preview, creating
 // `projects/qa-supa255/about.md` with `assignee: QA Bot One` left QA Bot One out of the log, and the hand-on to the next
 // holder could not be counted as fulfilled. Fake values only.

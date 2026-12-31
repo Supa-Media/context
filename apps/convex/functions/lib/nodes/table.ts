@@ -12,7 +12,6 @@
  */
 
 import { isIdKey } from "../../../../mcp/src/privacy/engine.js";
-import type { FileStore } from "../fileOps/store";
 
 /** A key the bucket holds, as a listing describes it. */
 export interface NodeRow {
@@ -139,9 +138,6 @@ export interface PrivacyMirror {
   rows?: boolean;
 }
 
-/** Rows one seam batch takes; a bigger write is split by the caller. */
-export const OBSERVE_BATCH = 250;
-
 /** The bucket key of the privacy manifest. */
 export const NODE_PRIVACY_KEY = "privacy.md";
 
@@ -208,6 +204,3 @@ export function compareKeys(a: string, b: string): number {
   }
   return x.length - y.length;
 }
-
-/** The store operations a listing reader uses (`listFolder`, the parity-free walks), and nothing else of the bucket. */
-export type NodeListingStore = Pick<FileStore, "list" | "get">;

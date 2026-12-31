@@ -219,6 +219,7 @@ export function SettingsOverlay({
       section={active}
       returned={returned}
       onConnectAgent={onConnectAgent}
+      onClose={onDismiss}
     />
   );
 

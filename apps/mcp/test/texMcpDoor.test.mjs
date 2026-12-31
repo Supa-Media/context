@@ -23,6 +23,8 @@
  *     → "the store a call runs on names every workspace the grant reaches" fails
  *   the action path bounded at the call path's 4 MiB (2026-11-29)
  *     → "an action's body may carry a kept file whole" fails
+ *   a write's pictures counted against the call's own 4 MiB, as before 2026-12-31
+ *     → "a write may carry its pictures past a call's own size, and nothing else may" fails
  */
 
 import assert from "node:assert/strict";
@@ -353,6 +355,28 @@ test("an action's body may carry a kept file whole; a tool call's stays bounded"
   const tooBig = await send(TEX_MCP_ACTION_PATH, { name: "tex_state", arguments: { op: "put", key: "k", value: "A".repeat(33 * 1024 * 1024) } });
   assert.equal(tooBig.status, 400);
   assert.deepEqual(ran, ["action"]);
+});
+
+// Tex for KC, 2026-12-31: three pictures sent in a chat, 2.0 to 3.3 MB each, had to go onto a website page.
+test("a write may carry its pictures past a call's own size, and nothing else may", async () => {
+  const ran = [];
+  const tools = { call: async (params) => (ran.push(params.name), { content: [] }), action: async () => ({ content: [] }) };
+  const picture = `data:image/png;base64,${"A".repeat(5 * 1024 * 1024)}`;
+  const send = async (params) => (await serveTexMcp(
+    new Request(`https://context-mcp.binding${TEX_MCP_CALL_PATH}`, { method: "POST", headers: { Authorization: `Bearer ${DEV_TOKEN}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }) }),
+    env,
+    createWorkerCtx().ctx,
+    { tools },
+  )).status;
+  const images = [{ name: "a.png", data: picture }, { name: "b.png", data: picture }];
+  assert.equal(await send({ name: "write_note", arguments: { path: "website/a.md", content: "![[a.png]]", images } }), 200);
+  assert.equal(await send({ name: "write", arguments: { path: "website/a.md", content: "![[a.png]]", args: { images } } }), 200);
+  assert.deepEqual(ran, ["write_note", "write"]);
+  const words = "A".repeat(5 * 1024 * 1024);
+  assert.equal(await send({ name: "write_note", arguments: { path: "a.md", content: words, images } }), 400, "the note's own words stay bounded");
+  assert.equal(await send({ name: "write_note", arguments: { path: "a.md", content: "x", images: [{ name: words, data: "AAAA" }] } }), 400);
+  assert.equal(await send({ name: "write_note", arguments: { path: "a.md", content: "x", images: Array(7).fill({ name: "a.png", data: picture }) } }), 400, "a whole body stays bounded");
+  assert.equal(ran.length, 2);
 });
 
 test("the action door runs only Tex's own actions: a tool's name there is refused", async () => {

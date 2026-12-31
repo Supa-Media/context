@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cloudIdOf } from "../../cloudId";
 import type { FileBrowser } from "../../files/browser";
 import { useNoteEncryption } from "../../encryption/useNoteEncryption";
 import { useNoteLockPropagation } from "../../encryption/lockPropagation";
@@ -33,12 +34,12 @@ export function useBrowseEncryption({
    * context's actions.
    */
   const noteEncryption = useNoteEncryption(
-    settled ? (current?.id ?? null) : null,
+    settled ? cloudIdOf(current) : null,
     undefined,
     data.encryptionWriters,
   );
   const announceNoteLock = useNoteLockPropagation(
-    settled ? (current?.id ?? null) : null,
+    settled ? cloudIdOf(current) : null,
     (path) => {
       noteEncryption.close(path);
       files.encryptedElsewhere(path);

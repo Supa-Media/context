@@ -174,6 +174,8 @@ export interface ConvexGatewayOptions {
     /** `privacy.md`, an encrypted note, or a note this person may not write. Never spliced. */
     readOnly?: boolean;
   }>;
+  /** Move one note to the trash, for a discarded meeting. Absent, and a discard leaves the note where it is. */
+  trashNote?: (args: { workspaceId: string; path: string; expectedEtag: string }) => Promise<unknown>;
   /**
    * The workspace a destination names, or `null` when this app cannot reach it.
    *
@@ -221,9 +223,10 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     return to?.kind === "personalInbox" && id !== options.resolveWorkspaceId(null) ? null : id;
   }
 
-  const { continueInto, completeInto, checkpointNote, settle, addLeftOver } = createNoteSplicer({
+  const { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved } = createNoteSplicer({
     readNote: options.readNote,
     writeNote: options.writeNote,
+    trashNote: options.trashNote,
     workspaceFor,
     now,
     pathFor: notePathFor,
@@ -256,6 +259,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     }),
 
     checkpoint: options.readNote === undefined ? undefined : checkpointNote,
+    trashSaved: options.readNote === undefined || options.trashNote === undefined ? undefined : trashSaved,
 
     /*
       A finished meeting this device holds, checked once against its note:
@@ -536,4 +540,4 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
 export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 // The Convex calls a meeting's writer takes, in their own file (`noteCalls.ts`).
-export { writeNoteThrough, writeNoteWith } from "./noteCalls";
+export { trashNoteWith, writeNoteThrough, writeNoteWith } from "./noteCalls";

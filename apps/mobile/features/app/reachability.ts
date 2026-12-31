@@ -701,13 +701,13 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
       {
         surface: "the recording pill, which is mounted above every route",
         control: {
-          file: "features/meetings/components/RecordingPill.tsx",
-          contains: ['testID = "recording-pill"', "onPress={onPress}"],
+          file: "../../packages/meetings/screens/RecordingPill.tsx",
+          contains: ['testID = "recording-pill"', "onPress={() => onOpen(meeting)}"],
         },
         navigation: [
           {
-            file: "features/meetings/components/RecordingPill.tsx",
-            contains: ["onOpen === undefined ? router.push(href)"],
+            file: "features/meetings/host/RecordingPill.tsx",
+            contains: ["onOpen === undefined ? router.push(place)"],
           },
         ],
         region: "screen",

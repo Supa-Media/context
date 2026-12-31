@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Modal } from "react-native";
-import { FloatingRecordingPill } from "../../meetings/components/RecordingPill";
+import { FloatingRecordingPill } from "../../meetings/host/RecordingPill";
 import { MeetingPage } from "../../meetings/MeetingViewsEntry";
 import { meetingElapsedMs, meetings } from "../../meetings/controller";
 import { isLive } from "../../meetings/session";

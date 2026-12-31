@@ -339,7 +339,7 @@ describe("audit details are allow-listed, not deny-listed", () => {
  *
  * **A count taken at the actor's scope.** `file.move`, `file.copy`,
  * `file.duplicate` and `file.archive` record `{ files: result.paths.length }`,
- * and `keysUnder` expands that list at the *actor's* clearance -- `private`
+ * and the folder walk expands that list at the *actor's* clearance -- `private`
  * for the owner. So an owner archiving a `team` folder holding three team
  * notes and three private ones wrote `files: 6` where the member could list
  * three. That is the subtraction `getStorageBinding` withholds the note census

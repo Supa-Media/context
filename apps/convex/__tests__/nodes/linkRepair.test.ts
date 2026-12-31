@@ -317,6 +317,16 @@ describe("the queue", () => {
     expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: now + REPAIR_LEASE_MS })).not.toBeNull();
   });
 
+  test("a workspace on a Mac keeps its queue untouched, and is worked through once it is back", async () => {
+    const f = await fixture();
+    await entry(f);
+    await f.t.run((ctx) => ctx.db.patch(f.ws, { localServerHash: "a-mac" }));
+    expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 })).toBeNull();
+    expect(await queued(f)).toMatchObject([{ attempts: 0 }]);
+    await f.t.run((ctx) => ctx.db.patch(f.ws, { localServerHash: undefined }));
+    expect(await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 2 })).not.toBeNull();
+  });
+
   test("an entry whose notes failed waits, and is claimed again with those notes alone", async () => {
     const f = await fixture();
     const id = await entry(f);

@@ -14,12 +14,12 @@ import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
 import type { UnsentCount } from "@context/sdk/recordings";
 import { recordings } from "../recordings";
-import { discardRecording } from "./discard";
+import { discardRecording, finishRemovals } from "./discard";
 import { meetingKey } from "../keys";
 import { forgetMeeting } from "../local";
 import { MeetingGatewayError } from "../gateway";
 import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
-import { isSynced, markSyncRejected, reopenFinalize, parseRecord, retrySync, type MeetingRecord } from "../record";
+import { isSynced, markSyncRejected, reopenFinalize, parseRecord, retrySync, standingRefusal, type MeetingRecord } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
 import { acceptsTranscript, hasNothingCaptured, isLive } from "../session";
 import { drainMeetings, writerFor } from "../sync";
@@ -465,7 +465,7 @@ export class FinalizeRecoveryMixin {
 
     this.set({ ...this.snapshot, syncing: true });
     try {
-      const { records } = await drainMeetings(waiting, {
+      const drain = drainMeetings(waiting, {
         gateway: config.gateway,
         maySend: id => {
           const record = this.find(id);
@@ -497,6 +497,8 @@ export class FinalizeRecoveryMixin {
           for (const event of events) this.apply(meetingId, event);
         },
       });
+      this.draining = drain;
+      const { records } = await drain;
       /*
         Only the sync bookkeeping is written back, never the session.
 
@@ -517,9 +519,8 @@ export class FinalizeRecoveryMixin {
           {
             ...current,
             acked: drained.acked,
-            attempts: drained.attempts,
-            rejection: drained.rejection,
-            lastError: drained.lastError,
+            // Judged against the meeting as it is now: words may have come in while the send was out.
+            ...standingRefusal({ ...drained, session: current.session }),
             // Sync bookkeeping like the four above it: the gateway's answer
             // about the request this drain just made, not about the session.
             ...(drained.folderRejected === true ? { folderRejected: true as const } : {}),
@@ -534,7 +535,10 @@ export class FinalizeRecoveryMixin {
         );
       }
     } finally {
-      if (held === this.held) this.set({ ...this.snapshot, syncing: false });
+      if (held === this.held) {
+        this.draining = null;
+        this.set({ ...this.snapshot, syncing: false });
+      }
     }
   }
 
@@ -549,9 +553,14 @@ export class FinalizeRecoveryMixin {
    * keep it. `useMeetingsSetup` calls this just after `useRecordingsHost` calls `setCaptureOffline`.
    */
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
+    const cameBack = this.offlineNow && !offline;
     this.offlineNow = offline;
     if (this.snapshot.offline !== offline) this.set({ ...this.snapshot, offline });
     if (!offline || recordings.unsent.worksOffline()) this.requestAudioDrain();
+    if (cameBack) {
+      this.removalTries = 0;
+      void finishRemovals(this);
+    }
   }
 
   /**

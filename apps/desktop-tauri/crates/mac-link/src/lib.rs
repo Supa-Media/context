@@ -30,7 +30,7 @@ use tokio::task::{Id, JoinSet};
 use tokio::time::Instant;
 
 use connection::Connection;
-pub use dial::{Dialler, Failed, Socket, WorkspaceRoute};
+pub use dial::{Dialler, Failed, OwnRoute, Socket};
 
 /// This Mac's own grant on the gateway, asked for each connection.
 pub trait Grant: Send + Sync + 'static {

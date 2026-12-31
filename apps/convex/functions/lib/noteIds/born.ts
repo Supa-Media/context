@@ -67,8 +67,10 @@ async function hasBucketNotes(ctx: MutationCtx, workspaceId: Id<"workspaces">): 
 /** Records a workspace's object as its home at its first storage; whether there is one to open. */
 export async function bornOnObject(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number): Promise<boolean> {
   const workspace = await ctx.db.get(workspaceId);
-  // One hosted on somebody's computer has no object of ours, and a deployment with no gateway has none at all.
-  if (workspace === null || workspace.localServerHash !== undefined || !gatewayReachable()) return false;
+  // One hosted on somebody's computer has no object of ours, unless its owner asked for one to move into
+  // (`lib/workspaces/cloudRoom.ts`), and a deployment with no gateway has none at all.
+  const onAMac = workspace?.localServerHash !== undefined && workspace.localCloudAt === undefined;
+  if (workspace === null || onAMac || !gatewayReachable()) return false;
   const record = await ctx.db
     .query("workspaceObjectHomes")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

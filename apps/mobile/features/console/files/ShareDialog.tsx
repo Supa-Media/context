@@ -58,7 +58,7 @@ import { moreItems } from "./shareDialog/moreItems";
 import { isPersonShare, PeopleSection, type ShowMenu } from "./shareDialog/PeopleSection";
 import type { CopyTarget, ShareDialogProps } from "./shareDialog/props";
 import { RecipientPicker } from "./shareDialog/RecipientPicker";
-import { addGrant, hasAccounts, hasMembers, peopleOf, type GrantWrite } from "./shareDialog/grants";
+import { addGrant, hasAccounts, hasMembers, peopleOf, tierWrite, type GrantWrite } from "./shareDialog/grants";
 import { domainRow, grantLine, pickOf, reachingOf } from "./shareDialog/grantMode";
 import { GrantRows } from "./shareDialog/GrantRows";
 import { contextHandle } from "../privacy/audience";
@@ -149,6 +149,7 @@ export function ShareDialog({
     });
   };
 
+  const onMac = grants?.onMac === true;
   const mine = sharesFor(shares, path);
   const openLink = mine?.find((share) => share.audience === "anyone");
   /*
@@ -213,14 +214,16 @@ export function ShareDialog({
           handleFound,
         };
   const domain =
-    grants === undefined
+    grants === undefined || onMac
       ? null
       : domainRow(recipient, grants.list, { handle, scope, personal: context.kind === "personal" });
   const suggestions = [
-    ...recipientsFor(recipient, access?.members ?? [], groups ?? [], reaching),
+    ...recipientsFor(recipient, access?.members ?? [], groups ?? [], reaching).filter((row) => !onMac || row.kind !== "invite" || row.reaches === true),
     ...(domain === null ? [] : [domain]),
   ];
-  const emptyHint = suggestions.length === 0 ? noMatchHint(recipient, HandleProbe === undefined ? false : handleFound) : undefined;
+  const emptyHint = suggestions.length === 0 && recipient.trim() !== "" && onMac
+    ? `Nobody in ${handle} by that name. While it’s on a Mac, it can be shared with people and groups already in it.`
+    : suggestions.length === 0 ? noMatchHint(recipient, HandleProbe === undefined ? false : handleFound) : undefined;
   const submit = () => {
     // With a list, Enter picks a row; a bare string is never minted as a share.
     if (recipient.trim() === "" || grants !== undefined) return;
@@ -242,11 +245,16 @@ export function ShareDialog({
     });
   };
 
+  // On a Mac the whole list is written in one go, so its tier goes the same way.
+  const setScope: typeof onSetScope = !onMac || grants === undefined
+    ? onSetScope
+    : (_from, to) => (to === "anyone" ? undefined : write(tierWrite(grants.list, to)));
+
   const people = (mine ?? []).filter(isPersonShare).length + (grants === undefined ? 0 : peopleOf(grants.list).length);
   const raw = folderLabel(baseName(path));
   const name = displayName(raw);
 
-  const linkOptions = (
+  const linkOptions = onMac ? null : (
     <LinkOptions
       entryKind={entryKind}
       context={context}
@@ -267,10 +275,11 @@ export function ShareDialog({
     copyAndClose,
     onRevoke,
     onSetPreviewTitle,
-    onToggleHelp: () => setHelp((open) => !open),
+    // The long answers are about people outside the workspace and links, and neither reaches a Mac.
+    onToggleHelp: onMac ? undefined : () => setHelp((open) => !open),
   });
 
-  const copyLink = (
+  const copyLink = onMac ? null : (
     <Button
       label="Copy link"
       kind="quiet"
@@ -433,9 +442,10 @@ export function ShareDialog({
             setConfirming={setConfirming}
             menuId={menu?.id ?? null}
             showMenu={showMenu}
-            onSetScope={onSetScope}
+            onSetScope={setScope}
             onRemovalRoute={onRemovalRoute}
             membersWritable={grants !== undefined}
+            linkable={!onMac}
           >
             {linkOptions}
           </GeneralAccess>

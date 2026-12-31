@@ -1,0 +1,453 @@
+/**
+ * The MCP tools over a workspace kept on its owner's Mac (SUPA-544; `docs/decisions/gateway-protocol/local-workspace-reach.md`).
+ *
+ * `routeToolCall` comes here in place of opening a store. The Mac answers the same small commands the app asks it
+ * (`workspaceStore/ownMac.js` `validOwnCommand`), and this builds the tools' ordinary answers from them, so a client
+ * reads `orient`, `search`, `fetch` and `write` here as it does anywhere. No text, name or path is kept or logged: the
+ * activity log, search index, mail and usage figures of a workspace in the cloud have no part in it.
+ *
+ * Who may ask is decided in `http/ownMac.js`, and what each of them may open by the workspace object with every command.
+ * A person who isn't its owner gets the same tools over what they may open, and nothing that says there is more.
+ *
+ * An etag is `<row id>-<version>`, as the app's own is, so a write names the row it was read from and never lands on
+ * another note that has taken the path since.
+ */
+import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
+import { DEFAULT_FOLDER, folderRole } from "../../../../packages/shared/src/folderRoles.cjs";
+import { macWords, onMacWords } from "../http/ownMac.js";
+import { isPlumbing } from "../privacy/engine.js";
+import { renderStructure } from "../orient/render.js";
+import { normalizePath, noteUrl } from "../notes/paths.js";
+import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
+import { MAC_ASLEEP } from "../workspaceStore/ownMac.js";
+import { toolArgumentRefusal } from "./advertised.js";
+import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
+import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
+import { capBatch, capWhole } from "./notes/readCapped.js";
+import { cutPart, partArgsRefusal, wantsPart } from "./notes/readPart.js";
+import { shrinkRefusal, takePartialEtags } from "./partialEtag.js";
+import { toolIsWriting } from "./registry.js";
+import { toolError, toolText } from "./results.js";
+
+const NOTES_AT_ONCE = 20;
+const SNIPPETS = 5;
+const HITS = 25;
+const WORDS = 5;
+/** Commands in flight for one call: the relay holds few, and another call may be running. */
+const WIDTH = 6;
+
+/** A refusal in words, thrown out of a handler. */
+class Refused extends Error {}
+/** The Mac did not do it, by the relay's own code. */
+class MacSaidNo extends Error {
+  constructor(code, detail) {
+    super(code);
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+const refuse = (words) => { throw new Refused(words); };
+const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+const etagOf = (node) => `${node.id}-${node.version}`;
+
+function versionIn(etag) {
+  const bare = bareEtag(etag);
+  const cut = bare.lastIndexOf("-");
+  const expected = Number(bare.slice(cut + 1));
+  return cut > 0 && Number.isSafeInteger(expected) && expected > 0 ? { id: bare.slice(0, cut), expected } : null;
+}
+
+async function inTurns(items, run) {
+  const answers = [];
+  for (let at = 0; at < items.length; at += WIDTH) answers.push(...await Promise.all(items.slice(at, at + WIDTH).map(run)));
+  return answers;
+}
+
+/** `path` as a tool names it, made plain; refused where no row could have it. */
+function pathIn(value, what = "path") {
+  const path = typeof value === "string" ? normalizePath(value) : null;
+  if (!path || isPlumbing(path)) refuse(`invalid ${what}: pass the full path inside the workspace`);
+  return path.replace(/\/+$/, "");
+}
+
+function notePath(value, what) {
+  const path = pathIn(value, what);
+  if (!isNotePath(path)) refuse(`invalid ${what ?? "path"}: only Markdown notes (.md) are kept on a Mac`);
+  return path;
+}
+
+/** The Mac as rows: every answer is asked again, so nothing here can be stale. */
+function rowsOn(run, role) {
+  async function ask(command) {
+    const response = await run(command);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new MacSaidNo(String(body?.error ?? "failed"), body ?? {});
+    return body.result;
+  }
+  const find = (path) => ask({ op: "find", path });
+  const open = (id) => ask({ op: "read", id });
+  const inside = (folder) => (folder === undefined ? {} : { folder });
+
+  /** A folder's id, made with every folder above it that is missing. `undefined` is the top. */
+  async function folder(path) {
+    if (path === "") return undefined;
+    const names = path.split("/");
+    const ways = names.map((_, at) => names.slice(0, at + 1).join("/"));
+    const held = await inTurns(ways, find);
+    let parent;
+    for (const [at, node] of held.entries()) {
+      if (node !== null && node.kind !== "folder") refuse(`invalid path: ${ways[at]} is a note, not a folder`);
+      parent = (node ?? await create(parent, names[at], "folder")).id;
+    }
+    return parent;
+  }
+
+  /** Private wherever it is made, as the Mac makes it. */
+  const create = (parent, name, kind, markdown) => ask({
+    op: "create", kind, name, private: true,
+    ...(parent === undefined ? {} : { parent }), ...(kind === "note" ? { markdown } : {}),
+  });
+
+  return {
+    role, ask, find, open, folder, create,
+    notes: (text, under) => ask({ op: "query", ...(text === undefined ? {} : { text }), ...inside(under) }),
+    top: () => ask({ op: "list" }),
+  };
+}
+
+/** Who reads it once the workspace is in the cloud. An older Mac app doesn't say, and made everything private. */
+const reachOf = (node) => (node.team === true ? "team" : "private");
+
+/** One note as `read_note` answers it, `opened` beside it for the parts and etags cut from it. */
+function asRead({ node, markdown }) {
+  const result = toolText(`etag: ${etagOf(node)}\npath: ${node.path}\nvisibility: ${reachOf(node)}\n\n${markdown}`);
+  return Object.defineProperty(result, "opened", { value: { path: node.path, text: markdown, noteId: node.id }, enumerable: false });
+}
+
+async function readAt(mac, value) {
+  const node = await mac.find(pathIn(value));
+  return node === null || node.kind !== "note" ? null : asRead(await mac.open(node.id));
+}
+
+async function readNote(mac, args, { fetchCap }) {
+  const tooMany = partArgsRefusal(args);
+  if (tooMany) return toolError(tooMany);
+  const read = await readAt(mac, args.path);
+  if (read === null) return toolError("not found");
+  if (wantsPart(args)) return cutPart(read, args);
+  return fetchCap && args.full !== true ? capWhole(read) : read;
+}
+
+async function readNotes(mac, { paths }, { fetchCap }) {
+  if (!Array.isArray(paths) || paths.length === 0) return toolError("paths needs at least one note path: pass a list of note paths");
+  if (paths.length > NOTES_AT_ONCE) return toolError(`a workspace on a Mac opens at most ${NOTES_AT_ONCE} notes at a time; split them into smaller calls`);
+  const asked = [...new Set(paths)];
+  const reads = await inTurns(asked, async (path) => await readAt(mac, path));
+  const content = reads.map((read, at) => ({ type: "text", text: read?.content[0].text ?? `path: ${asked[at]}\nerror: not found` }));
+  const answer = reads.every((read) => read === null) ? { content, isError: true } : { content };
+  Object.defineProperty(answer, "notesOpened", { value: reads.filter(Boolean).map((read) => read.opened), enumerable: false });
+  return fetchCap ? capBatch(answer) : answer;
+}
+
+/** `fetch`, in OpenAI's answer shape. */
+async function fetchNote(mac, { id }, { workspace }) {
+  const read = await readAt(mac, id);
+  if (read === null) return toolError("not found");
+  const { path, text, noteId } = read.opened;
+  const etag = placeEtag(/^etag: (.+)$/m.exec(read.content[0].text)[1], workspace, noteId);
+  return toolText(JSON.stringify({ id: path, title: titleOf(path), text, url: noteUrl(path), metadata: { etag } }));
+}
+
+const titleOf = (path) => withoutTextExtension(nameOf(path));
+
+async function underPrefix(mac, prefix) {
+  if (prefix === undefined || prefix === "") return undefined;
+  const node = await mac.find(pathIn(prefix, "prefix"));
+  return node?.kind === "folder" ? node.id : null;
+}
+
+async function listNotes(mac, { prefix }) {
+  const under = await underPrefix(mac, prefix);
+  const notes = under === null ? [] : await mac.notes(undefined, under);
+  return toolText(notes.length === 0 ? "(no visible notes under that prefix)" : notes.map((node) => node.path).sort((a, b) => a.localeCompare(b)).join("\n"));
+}
+
+/**
+ * The best notes for `query`. The Mac finds a phrase, so several words are also asked one by one and a note holding
+ * more of them comes first. A name counts as much as the whole phrase.
+ */
+async function findNotes(mac, query, prefix) {
+  const phrase = query.trim();
+  const under = await underPrefix(mac, prefix);
+  if (phrase === "" || under === null) return [];
+  const all = [...new Set(phrase.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean))];
+  const telling = all.filter((word) => word.length > 2);
+  const words = (telling.length > 0 ? telling : all).slice(0, WORDS);
+  const [named, whole, ...each] = await inTurns([undefined, phrase, ...(all.length > 1 ? words : [])], (text) => mac.notes(text, under));
+  const scored = new Map();
+  const add = (node, points) => scored.set(node.id, { node, points: (scored.get(node.id)?.points ?? 0) + points });
+  for (const node of named) {
+    const name = nameOf(node.path).toLowerCase();
+    const inName = words.filter((word) => name.includes(word)).length;
+    if (inName > 0) add(node, inName === words.length ? WORDS + 1 : inName);
+  }
+  for (const node of whole) add(node, WORDS + 1);
+  for (const found of each) for (const node of found) add(node, 1);
+  const hits = [...scored.values()].sort((a, b) => b.points - a.points || a.node.path.localeCompare(b.node.path)).map(({ node }) => node);
+  const bodies = await inTurns(hits.slice(0, SNIPPETS), (node) => mac.open(node.id).catch((error) => {
+    // A note moved or removed since it was found has no snippet; a Mac that has gone has no answer.
+    if (error instanceof MacSaidNo && error.code === "not_found") return null;
+    throw error;
+  }));
+  return hits.map((node, at) => ({ path: node.path, snippets: snippetsOf(bodies[at]?.markdown ?? "", phrase, words) }));
+}
+
+function snippetsOf(text, phrase, words) {
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const holding = (wanted) => lines.filter((line) => line.toLowerCase().includes(wanted));
+  const found = [...holding(phrase.toLowerCase()), ...words.flatMap(holding)];
+  return [...new Set(found)].slice(0, 2).map((line) => line.slice(0, 200));
+}
+
+async function searchNotes(mac, { query, prefix }) {
+  if (typeof query !== "string" || query === "") return toolError("query required");
+  const hits = await findNotes(mac, query, prefix);
+  if (hits.length === 0) {
+    return toolText("(no matches)\n\nThis searched the words in the notes, not their meaning. Try the term the person would have typed, or call orient to see which folders exist.");
+  }
+  const shown = hits.slice(0, HITS);
+  return toolText(
+    `${hits.length} matching note${hits.length === 1 ? "" : "s"}${shown.length < hits.length ? ` — the ${shown.length} best shown` : ""}\n\n` +
+      shown.map(({ path, snippets }) => `${path}\n${(snippets.length > 0 ? snippets : [titleOf(path)]).map((line) => `    ${line}`).join("\n")}`).join("\n\n"),
+  );
+}
+
+async function searchForOpenAi(mac, { query, args }) {
+  if (typeof query !== "string" || query === "") return toolError("query required");
+  const hits = (await findNotes(mac, query, args?.prefix)).slice(0, HITS);
+  return toolText(JSON.stringify({
+    results: hits.map(({ path, snippets }) => ({ id: path, title: titleOf(path), text: (snippets.join(" … ") || titleOf(path)).slice(0, 400), url: noteUrl(path) })),
+  }));
+}
+
+/** The folder map `orient` draws, from the rows at the top and every note's path. */
+function surveyOf(top, notes) {
+  const folders = new Map(top.filter((node) => node.kind === "folder").map((node) => [node.name, { prefix: `${node.name}/`, count: 0, children: new Map() }]));
+  for (const { path } of notes) {
+    const [first, second, ...rest] = path.split("/");
+    const folder = folders.get(first);
+    if (folder === undefined) continue;
+    folder.count += 1;
+    if (rest.length > 0) folder.children.set(second, (folder.children.get(second) ?? 0) + 1);
+  }
+  return {
+    rootNotes: top.filter((node) => node.kind === "note").map((node) => ({ key: node.name })),
+    folders: [...folders.values()].map(({ prefix, count, children }) => ({
+      prefix, count, children: [...children].sort(([a], [b]) => a.localeCompare(b)).map(([name, held]) => ({ prefix: `${prefix}${name}/`, count: held })),
+    })),
+  };
+}
+
+async function orient(mac, args, { workspace, whose }) {
+  const [top, notes] = await Promise.all([mac.top(), mac.notes()]);
+  const front = top.find((node) => node.kind === "note" && node.name === "index.md");
+  const page = front === undefined ? null : capWhole(asRead(await mac.open(front.id)));
+  return toolText([
+    `# ${workspace}, kept on ${whose}`,
+    `${notes.length === 1 ? "1 note" : `${notes.length} notes`}. They live on that Mac and answer while it is on and online.`,
+    page === null ? "No front page here yet. `index.md` is where the person's own conventions go; offer to write one." : `## Front page (index.md)\n\n${page.content[0].text}`,
+    `## Folders\n\n${renderStructure(surveyOf(top, notes))}`,
+    `## What works here\n\n${WORKS} Pass context: "${workspace}" on every call.` +
+      (args.about === undefined ? "" : ` There is no guide about "${String(args.about).slice(0, 60)}" for a workspace on a Mac.`),
+  ].join("\n\n"));
+}
+
+const conflict = (etag) => `conflict: note changed since you read it (current etag ${etag}); re-read and retry`;
+const written = (path, node) => toolText(`written: ${path} (etag ${etagOf(node)})\nvisibility: ${reachOf(node)}`);
+
+async function createNote(mac, path, content) {
+  const parent = await mac.folder(parentOf(path));
+  return written(path, await mac.create(parent, nameOf(path), "note", content));
+}
+
+async function writeNote(mac, raw) {
+  const args = withoutBlankPart(raw);
+  const path = notePath(args.path);
+  const part = args.properties !== undefined || writesPart(args);
+  const shape = part ? checkShape(args) : typeof args.content === "string" ? null : "content must be a string: call it again with the note's Markdown as text.";
+  if (shape) return toolError(shape);
+  const asked = args.expected_etag === undefined ? null : versionIn(args.expected_etag);
+  // An etag names its row, so the note is opened by it: one question, and never another note at the same path.
+  const id = asked?.id ?? (await mac.find(path))?.id;
+  if (id === undefined) {
+    if (args.expected_etag !== undefined) return toolError("conflict: note no longer exists; write again without expected_etag to recreate it");
+    if (part && !addsToBody(args)) return toolError("not found");
+    return await createNote(mac, path, args.content);
+  }
+  const held = await mac.open(id).catch((error) => {
+    if (error instanceof MacSaidNo && ["not_found", "invalid_request"].includes(error.code)) return null;
+    throw error;
+  });
+  if (held === null) return toolError("conflict: note no longer exists; write again without expected_etag to recreate it");
+  const { node, markdown } = held;
+  if (node.path !== path) return toolError(`conflict: the note you read is not at ${path} any more; read it again before you write`);
+  if (node.kind !== "note") return toolError(`invalid path: that is a ${node.kind === "folder" ? "folder" : "file, not a note"}`);
+  const current = etagOf(node);
+  if (!part) {
+    if (args.expected_etag === undefined) return toolError(`conflict: ${path} already exists (current etag ${current}); read it, then write with its etag as expected_etag`);
+    if (asked === null || asked.expected !== node.version) return toolError(conflict(current));
+    const shrunk = shrinkRefusal(path, markdown, args.content, args);
+    if (shrunk) return toolError(shrunk);
+    return await save(mac, path, node, args.content);
+  }
+  if (args.properties !== undefined && asked?.expected !== node.version) return toolError(conflict(current));
+  const built = partEdit(markdown, { ...args, ...(args.expected_etag === undefined ? {} : { expected_etag: bareEtag(args.expected_etag) }) }, current);
+  if (built.error) return toolError(built.error);
+  if (built.unchanged) return toolText(built.unchanged);
+  return await save(mac, path, node, built.text);
+}
+
+async function save(mac, path, node, markdown) {
+  const saved = await mac.ask({ op: "save", id: node.id, expected: node.version, markdown }).catch((error) => {
+    if (error instanceof MacSaidNo && error.code === "conflict") refuse("conflict: the note changed while this was being saved. Nothing was written; call it again.");
+    throw error;
+  });
+  return written(path, { ...node, version: saved.version });
+}
+
+const NOT_RELINKED = "\nLinks to it in other notes were not changed.";
+
+/** One move checked: the row, or the words that refuse it. Nothing has moved yet. */
+async function checkMove(mac, { source, destination, expected_source_etag: etag }, kind) {
+  const read = kind === "note" ? notePath : pathIn;
+  const from = read(source, "source");
+  const to = read(destination, "destination");
+  if (from === to) refuse("source and destination are the same");
+  if (to.startsWith(`${from}/`)) refuse("a folder can't be moved into itself");
+  const [node, taken] = await Promise.all([mac.find(from), mac.find(to)]);
+  if (node === null || node.kind !== kind) refuse(`not found: ${from}`);
+  if (etag !== undefined && bareEtag(etag) !== etagOf(node)) refuse(conflict(etagOf(node)));
+  if (taken !== null) refuse(`conflict: destination already exists: ${to}`);
+  return { from, to, node };
+}
+
+async function relocate(mac, { from, to, node }) {
+  const parent = await mac.folder(parentOf(to));
+  return await mac.ask({ op: "move", id: node.id, expected: node.version, parent: parent ?? null, name: nameOf(to) });
+}
+
+async function moveOne(mac, args, kind) {
+  const move = await checkMove(mac, args, kind);
+  const end = kind === "folder" ? "/" : "";
+  const line = `${move.from}${end} → ${move.to}${end}`;
+  if (args.dry_run === true) return toolText(`preflight ok: 1 moves\n- ${line}`);
+  const node = await relocate(mac, move);
+  return toolText((kind === "folder" ? `moved folder: ${line}` : `moved: ${line} (etag ${etagOf(node)})\nvisibility: ${reachOf(node)}`) + NOT_RELINKED);
+}
+
+/** Several moves: all of them checked before the first one, then one by one. */
+async function moveSeveral(mac, args, kind) {
+  if (!Array.isArray(args.moves) || args.moves.length === 0) return toolError("moves needs at least one source and destination");
+  const checked = await inTurns(args.moves, (move) => checkMove(mac, move ?? {}, kind));
+  if (new Set(checked.map(({ to }) => to)).size !== checked.length) return toolError("conflict: two of those moves have the same destination");
+  const lines = checked.map(({ from, to }) => `- ${from}${kind === "folder" ? "/" : ""} → ${to}${kind === "folder" ? "/" : ""}`);
+  if (args.dry_run === true) return toolText(`preflight ok: ${checked.length} moves\n${lines.join("\n")}`);
+  for (const [at, move] of checked.entries()) {
+    try {
+      await relocate(mac, move);
+    } catch (error) {
+      if (at === 0) throw error;
+      refuse(`${wordsFor(error, "That workspace", mac.role)} ${at} of ${checked.length} had already moved:\n${lines.slice(0, at).join("\n")}`);
+    }
+  }
+  return toolText(`moved ${kind}s: ${checked.length}\n${lines.join("\n")}${NOT_RELINKED}`);
+}
+
+async function archiveNote(mac, args) {
+  const top = await mac.top();
+  const root = top.find((node) => node.kind === "folder" && folderRole(node.name) === "archive")?.name ?? DEFAULT_FOLDER.archive;
+  const from = notePath(args.path);
+  if (from.startsWith(`${root}/`)) return toolText("already archived");
+  const folder = top.find((node) => node.name === root);
+  const taken = new Set((folder === undefined ? [] : await mac.ask({ op: "list", parent: folder.id })).map((node) => node.name));
+  const stem = titleOf(from);
+  let name = nameOf(from);
+  for (let next = 2; taken.has(name); next += 1) name = `${stem} ${next}.md`;
+  const move = await checkMove(mac, { source: from, destination: `${root}/${name}`, expected_source_etag: args.expected_etag }, "note");
+  const node = await relocate(mac, move);
+  return toolText(`archived: ${from} → ${move.to}\nvisibility: ${reachOf(node)}${NOT_RELINKED}`);
+}
+
+const PLACE = ["person_said", "mailbox", "context"];
+const TOOLS = {
+  orient: { run: orient, takes: null },
+  search_notes: { run: searchNotes, takes: ["query", "prefix"], ignores: ["boost", "asker_text"] },
+  search: { run: searchForOpenAi, takes: ["query", "args"] },
+  list_notes: { run: listNotes, takes: ["prefix"] },
+  read_note: { run: readNote, takes: ["path", "outline", "section", "lines", "full"] },
+  read_notes: { run: readNotes, takes: ["paths"] },
+  fetch: { run: fetchNote, takes: ["id"] },
+  write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace"] },
+  move_note: { run: (mac, args) => moveOne(mac, args, "note"), takes: ["source", "destination", "expected_source_etag", "kind", "dry_run"] },
+  move_folder: { run: (mac, args) => moveOne(mac, args, "folder"), takes: ["source", "destination", "kind", "dry_run"] },
+  move_notes: { run: (mac, args) => moveSeveral(mac, args, "note"), takes: ["moves", "dry_run"] },
+  move_folders: { run: (mac, args) => moveSeveral(mac, args, "folder"), takes: ["moves", "dry_run"] },
+  archive_note: { run: archiveNote, takes: ["path", "expected_etag"] },
+};
+
+const WORKS = "orient, search, and reading, writing, moving and archiving notes work here. Sharing, comments, mail, forms, versions and other apps don't.";
+
+const given = (value) => value !== undefined && value !== null && value !== false;
+
+export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap }) {
+  const { target } = hosted;
+  const workspace = `@${String(target.workspaceSlug).toLowerCase()}`;
+  if (!hosted.reachable) return toolError(onMacWords(workspace));
+  const whose = target.role === "owner" ? "your Mac" : "its owner's Mac";
+  // Somebody shared one note to edit in a workspace they otherwise read: the Mac says which that is.
+  const mayEdit = hasScope(target, SCOPE_WRITE) || (target.role === "member" && target.grantScopes?.includes(SCOPE_WRITE));
+  if (toolIsWriting(name) && !mayEdit) {
+    return toolError(writesAnywhere(target)
+      ? `permission denied: you have read-only access to ${workspace}.`
+      : "permission denied: this connection holds a read-only grant. Reconnect the client with write access from the Context dashboard.");
+  }
+  const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
+  if (tool === null) return toolError(`${workspace} is on ${whose}, and that isn't available there. ${WORKS}`);
+  if (given(raw.source_context) || given(raw.destination_context)) return toolError(moveAcrossMacWords(hosted));
+  const badArguments = toolArgumentRefusal(name, supplied, target.scope);
+  if (badArguments) return toolError(badArguments);
+  const { args, refusal } = takePartialEtags(name, Object.fromEntries(Object.entries(raw).filter(([key]) => !PLACE.includes(key))));
+  if (refusal) return toolError(refusal);
+  const extra = tool.takes === null ? undefined : Object.keys(args).find((key) => given(args[key]) && !tool.takes.includes(key) && !tool.ignores?.includes(key));
+  if (extra !== undefined) return toolError(`${workspace} is on ${whose}, where ${name} doesn't take "${extra}". Nothing was done. ${WORKS}`);
+  // The version names its own row, so no lookup is needed to place it.
+  const wrongPlace = await checkEtagPlaces(args, { workspace, store: null });
+  if (wrongPlace) return toolError(wrongPlace);
+  try {
+    return placeAnswerEtags(await tool.run(rowsOn(hosted.run, target.role), args, { workspace, whose, fetchCap }), workspace);
+  } catch (error) {
+    if (!(error instanceof Refused) && !(error instanceof MacSaidNo)) throw error;
+    return toolError(wordsFor(error, workspace, target.role));
+  }
+}
+
+function wordsFor(error, workspace, role) {
+  if (error instanceof Refused) return error.message;
+  if (!(error instanceof MacSaidNo)) throw error;
+  switch (error.code) {
+    case "conflict": return "conflict: something with that name is already there, or the note changed since it was read. Nothing was changed by this step; read it again and retry.";
+    case "not_found": return "not found";
+    case "forbidden": return "permission denied: you can't change that here. Nothing was changed by this step.";
+    case "invalid_request": return "invalid path or text: the Mac couldn't save that. Check the name, and the properties at the top of the note.";
+    default: return macWords(workspace, error.code, { mac: error.detail.mac ?? null, seen: error.code !== MAC_ASLEEP || error.detail.seen === true }, role);
+  }
+}
+
+/** A move with a Mac on either side. Copying is the person's to ask for, so nothing is done halfway. */
+export function moveAcrossMacWords(hosted) {
+  const name = `@${String(hosted.target.workspaceSlug).toLowerCase()}`;
+  if (!hosted.reachable) return onMacWords(name);
+  return `${name} is on ${hosted.target.role === "owner" ? "your" : "its owner's"} Mac, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
+}

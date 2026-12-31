@@ -26,6 +26,7 @@ jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
+jest.mock("../features/studio/CastStudio", () => ({ CastStudio: function CastStudio() {} }));
 jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
 
 jest.mock("../features/console/emoji/AddEmojiDialog", () => ({ AddEmojiDialog: function AddEmojiDialog() {} }));
@@ -69,6 +70,8 @@ import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverla
 import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
 import * as ComponentSheetModule from "../features/kitSheet/ComponentSheet";
+import * as CastStudioEntry from "../features/studio/CastStudioEntry";
+import * as CastStudioModule from "../features/studio/CastStudio";
 import * as CreateWorkspaceEntry from "../features/workspace/CreateWorkspaceEntry";
 import * as CreateWorkspaceModule from "../features/workspace/CreateWorkspaceScreen";
 
@@ -147,6 +150,10 @@ describe("code split entries with the flag off", () => {
 
   it("hands the new workspace route the same pages as before", () => {
     expect(CreateWorkspaceEntry.CreateWorkspaceScreen).toBe(CreateWorkspaceModule.CreateWorkspaceScreen);
+  });
+
+  it("hands a demo note's play button the same studio as before", () => {
+    expect(CastStudioEntry.CastStudio).toBe(CastStudioModule.CastStudio);
   });
 
   it("hands the kit preview route the same component sheet as before", () => {

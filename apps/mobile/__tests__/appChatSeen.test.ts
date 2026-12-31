@@ -1,6 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 
-import { seenFrom } from "../features/tex/chat/appChatSeen";
+import { seenFrom, useTexSeen } from "../features/tex/chat/appChatSeen";
 
 const base = { slug: "work", editorPath: "projects/plan.md", tabPaths: [] as string[], selection: null as string | null };
 
@@ -73,4 +75,21 @@ describe("seenFrom", () => {
     const note = seenFrom({ ...base, editorPath: "a/b.md" })?.note;
     expect(note).toEqual({ workspace: "@work", path: "a/b.md" });
   });
+});
+
+test("a workspace on a Mac tells the chat nothing of what is open", () => {
+  const seen = (hosting?: "local") => {
+    let read: ReturnType<typeof useTexSeen> = () => null;
+    function Probe() {
+      read = useTexSeen(
+        { contexts: [{ id: "w1", slug: "work", ...(hosting === undefined ? {} : { hosting }) }], selectedContextId: "w1", files: { editor: { path: "a.md" } } },
+        () => ["b.md"],
+      );
+      return null;
+    }
+    renderToString(createElement(Probe));
+    return read();
+  };
+  expect(seen()).toMatchObject({ note: { path: "a.md" } });
+  expect(seen("local")).toBeNull();
 });

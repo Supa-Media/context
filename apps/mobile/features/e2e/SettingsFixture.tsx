@@ -9,6 +9,8 @@ import { viewFor as domainView } from "./DomainFixture";
 import { DomainViewOverride } from "../console/settings/panels/DomainPanel";
 import { TexSourceOverride } from "../console/settings/panels/TexHabits";
 import { WebsiteViewOverride } from "../console/settings/panels/WebsiteCard";
+import { HostingAnswersOverride } from "../console/storage/hosting/HostingSection";
+import { hostingFixture } from "./hostingFixture";
 import { SettingsOverlay } from "../console/settings/SettingsOverlay";
 import type { SettingsSectionKey } from "../console/settings/sections";
 import type { GoogleActions } from "../console/google/GoogleConnectionsCard";
@@ -25,16 +27,20 @@ import { useDemoConsoleData } from "../console/useDemoConsoleData";
  * signed-in owner sees it, so the whole of it can be checked against its
  * design in a browser. `state=shared` opens a shared workspace; `state=removals`
  * shows apps and Macs whose removal is on its way or failing, where every new
- * press fails. Everything is invented, nothing is sent, and a change goes nowhere.
+ * press fails; `state=hosting-…` has a workspace's hosting in one state (`hostingFixture.ts`). Everything is invented, nothing is sent, and a change goes nowhere.
  */
 export function SettingsFixture({ at, state }: { at?: string; state?: string }) {
   const demo = useDemoConsoleData();
   const [section, setSection] = useState<SettingsSectionKey>((at as SettingsSectionKey | undefined) ?? "workspace");
   const [home, setHome] = useState(at === undefined);
   const shared = state === "shared";
-  const data = useMemo(() => withRemovals(asOwner(demo, shared), state === "removals"), [demo, shared, state]);
+  const { data, answers } = useMemo(() => {
+    const owned = withRemovals(asOwner(demo, shared), state === "removals");
+    return hostingFixture(state, owned) ?? { data: owned, answers: null };
+  }, [demo, shared, state]);
   return (
     <Signed client={state === "removals" ? REMOVALS_CLIENT : CLIENT}>
+      <HostingAnswersOverride.Provider value={answers}>
       <TexSourceOverride.Provider value={TEX}>
         <CustomEmojiContext.Provider value={EMOJI}>
           <WebsiteViewOverride.Provider value={{ state: { state: "enabled", handlePath: "/@ada", canManage: true } as never, actions: { enable: nothing, disable: nothing }, failed: false } as never}>
@@ -57,6 +63,7 @@ export function SettingsFixture({ at, state }: { at?: string; state?: string }) 
           </WebsiteViewOverride.Provider>
         </CustomEmojiContext.Provider>
       </TexSourceOverride.Provider>
+      </HostingAnswersOverride.Provider>
     </Signed>
   );
 }

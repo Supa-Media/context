@@ -197,6 +197,22 @@ function folder(name: string): Record<string, unknown> {
 const find = (container: HTMLElement, testID: string) =>
   container.querySelector(`[data-testid="${testID}"]`) as HTMLElement | null;
 
+describe("a workspace on a Mac whose cloud bucket is still on the record", () => {
+  const local = (role: string, files: object): ConsoleData => {
+    const data = emptyContextConsole({ role });
+    return { ...data, contexts: data.contexts.map((context) => ({ ...context, hosting: "local" as const })), files: { ...data.files, ...files } } as ConsoleData;
+  };
+  test.each([
+    ["owner", { onAMac: true, macAsleep: { mac: "Studio", seen: true } }],
+    ["member", {}],
+  ])("the %s is told where the notes are, and offered no layout for the bucket", (role, files) => {
+    const { container, unmount } = mount(local(role, files), () => {});
+    expect(find(container, "browse-on-a-mac")).not.toBeNull();
+    expect(find(container, "console-setup-prompt")).toBeNull();
+    unmount();
+  });
+});
+
 describe("an owner who never finished setting a context up", () => {
   test("is offered the layout and the import, in the console they landed in", () => {
     const { container, unmount } = mount(emptyContextConsole(), () => {});

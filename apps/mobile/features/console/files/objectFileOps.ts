@@ -9,12 +9,12 @@ import { ConvexError } from "convex/values";
  * The answer is one of three things, and the caller acts on each:
  *  - the moved result;
  *  - `null`: nothing answered it, and nothing is known to have moved: a workspace its object does not serve
- *    (`409 not_object`, which is also how the gateway leaves a copy to Convex), a 5xx, a network failure or timeout, a
- *    mint that failed, a 401 that a re-mint did not cure, or an answer nobody listed here. A move is then reported as
+ *    (`409 not_object`), a 5xx, a network failure or timeout, a
+ *    mint that failed, a 401 that a re-mint did not cure, or an answer nobody listed here. The change is then reported as
  *    not gone through (`entryMoves.ts`);
  *  - a thrown `ConvexError` the console reads by its code: `FILE_NOT_FOUND`,
  *    `CONFLICT` (with `currentEtag`), `DESTINATION_EXISTS`, `PATH_INVALID`,
- *    `FORBIDDEN`, `ARCHIVE_UNAVAILABLE`, and `SYNCING` for a 503 `mirror_pending` (the object has the
+ *    `FORBIDDEN`, `COPY_NOT_ALLOWED`, `FOLDER_TOO_LARGE`, `ARCHIVE_UNAVAILABLE`, and `SYNCING` for a 503 `mirror_pending` (the object has the
  *    move and Convex is catching up; retry, never re-send). A refusal that
  *    brings its own words (`message`) shows those.
  *
@@ -26,6 +26,8 @@ import { ConvexError } from "convex/values";
 
 /** Long enough for a slow link; short enough that a person is told. */
 export const OBJECT_FILE_OP_TIMEOUT_MS = 10_000;
+/** A copy writes every file it makes, up to 500 of them, before it answers; hanging up on it would stop it part way. */
+export const OBJECT_COPY_TIMEOUT_MS = 120_000;
 
 export interface ObjectMoved {
   kind: "moved";
@@ -87,14 +89,14 @@ export function objectArchive(target: ObjectMoveTarget, { path, expectedEtag }: 
 export type ObjectCopyBody = { from: string; to: string };
 export type ObjectDuplicateBody = { path: string };
 
-/** Copy one note (paste). A folder, or anything the gateway leaves to Convex, answers `null`. */
+/** Copy one note, file or folder (paste). */
 export async function objectCopy(target: ObjectMoveTarget, body: ObjectCopyBody): Promise<ObjectMoved | null> {
-  return sendObjectMove(target, "/files/copy", body);
+  return sendObjectMove({ timeoutMs: OBJECT_COPY_TIMEOUT_MS, ...target }, "/files/copy", body);
 }
 
-/** Duplicate one note beside itself under a free "… copy" name. */
+/** Duplicate one note, file or folder beside itself under a free "… copy" name. */
 export async function objectDuplicate(target: ObjectMoveTarget, body: ObjectDuplicateBody): Promise<ObjectMoved | null> {
-  return sendObjectMove(target, "/files/duplicate", body);
+  return sendObjectMove({ timeoutMs: OBJECT_COPY_TIMEOUT_MS, ...target }, "/files/duplicate", body);
 }
 
 async function sendObjectMove(
@@ -205,6 +207,9 @@ const REFUSALS: Refusals = {
   "400:invalid_path": { code: "PATH_INVALID", message: "That path is not allowed." },
   "403:move_not_allowed": { code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." },
   "403:move_view_only": { code: "MOVE_VIEW_ONLY", message: "You can't move this, because you can only view the folder it's in." },
+  "403:copy_not_allowed": { code: "COPY_NOT_ALLOWED", message: "You can't copy this here, because some people here can't open the original." },
+  "403:note_cap_reached": { code: "NOTE_CAP_REACHED", message: "This workspace has as many notes as its plan holds." },
+  "409:too_large": { code: "FOLDER_TOO_LARGE", message: "This folder has too many files to copy at once. Copy it in smaller pieces." },
   "403:forbidden": { code: "FORBIDDEN", message: "You cannot change that here." },
 };
 /** The same for an archive, whose person never named a place to move to, in the words the Convex action uses. */

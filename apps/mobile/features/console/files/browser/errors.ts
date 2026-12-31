@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { FileError } from "../types";
+import { MAC_ASLEEP } from "../device/macAsleep";
 
 /**
  * What a thrown thing is allowed to say on somebody's screen.
@@ -117,7 +118,8 @@ function serverPayload(error: unknown): (Partial<FileError> & { message: string 
  * `executeOperation`, or this allow-list is describing a version of the server
  * that no longer exists.
  */
-const OVERRIDABLE_STORAGE_CODES = new Set(["STORAGE_NOT_CONNECTED", "STORAGE_UNUSABLE"]);
+// `MAC_ASLEEP` is the same case for a workspace on the owner's Mac: the gateway let its owner in, and no Mac answered.
+const OVERRIDABLE_STORAGE_CODES = new Set(["STORAGE_NOT_CONNECTED", "STORAGE_UNUSABLE", MAC_ASLEEP]);
 
 export function isServerRefusal(error: unknown): boolean {
   const payload = serverPayload(error);

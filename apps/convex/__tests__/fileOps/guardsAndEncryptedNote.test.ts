@@ -1,72 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { copyPath, readFile, writeFile } from "../../functions/lib/fileOps";
+import { readFile, writeFile } from "../../functions/lib/fileOps";
 import { NOW, bucket, shareProjects, capture, errorShape } from "./fixtures.helpers";
 import { setVisibility } from "../seededRules.helpers";
-
-describe("two guards that no test was holding", () => {
-  /**
-   * Both of these mutated to **zero** failures across the whole suite
-   * before this block existed: `copyPath`'s `canSee(from)` and `copyPath`'s `sources.length === 0`. Each was written
-   * deliberately and each was doing real work — a guard nobody has checked is
-   * not a guard, and the way that gets found is by breaking it on purpose.
-   */
-
-  test("a team caller cannot copy a note they cannot see", async () => {
-    // `copyPrivacy` carries an exact-note exception and nothing else, so a note
-    // private by folder rule arrives at a `team` destination with no exception
-    // at all. The copy is not a lesser harm than the move: it is the contents,
-    // readable, and the original still in place to make it look untouched.
-    const store = bucket();
-    await shareProjects(store);
-
-    const refusal = await capture(() =>
-      copyPath(store, { from: "2-areas/health.md", to: "1-projects/leaked.md", clearance: clearanceOf("team") }),
-    );
-    const absent = await capture(() =>
-      copyPath(store, {
-        from: "2-areas/never-existed.md",
-        to: "1-projects/leaked.md",
-        clearance: clearanceOf("team"),
-      }),
-    );
-
-    expect(refusal.code).toBe("FILE_NOT_FOUND");
-    expect(errorShape(refusal)).toBe(errorShape(absent));
-    expect(store.snapshot()["1-projects/leaked.md"]).toBeUndefined();
-    expect(
-      (await capture(() => readFile(store, { path: "1-projects/leaked.md", clearance: clearanceOf("team") }))).code,
-    ).toBe("FILE_NOT_FOUND");
-  });
-
-  test("copying a visible folder whose every note is hidden is not a quiet success", async () => {
-    // The folder is `team` — the caller can see it — and everything inside it
-    // carries a `private` exception, so the walk returns nothing. Without the
-    // guard this answers `paths: []` and HTTP success, while a folder that was
-    // never there answers `FILE_NOT_FOUND`. That difference is an existence
-    // oracle for a folder whose entire contents are private.
-    const store = bucket();
-    await shareProjects(store);
-    store.seed("1-projects/hr/comp.md", "# Salaries\n\n200k\n");
-    await setVisibility(store, {
-      path: "1-projects/hr/comp.md",
-      visibility: "private",
-      clearance: clearanceOf("private"),
-    });
-
-    const refusal = await capture(() =>
-      copyPath(store, { from: "1-projects/hr", to: "1-projects/hr-copy", clearance: clearanceOf("team") }),
-    );
-    const absent = await capture(() =>
-      copyPath(store, { from: "1-projects/nothing", to: "1-projects/hr-copy", clearance: clearanceOf("team") }),
-    );
-
-    expect(refusal.code).toBe("FILE_NOT_FOUND");
-    expect(errorShape(refusal)).toBe(errorShape(absent));
-    expect(store.snapshot()["1-projects/hr-copy/comp.md"]).toBeUndefined();
-  });
-});
-
 
 /**
  * THE CONTROL PLANE'S HALF OF THE FOLDED-TWIN RULE.

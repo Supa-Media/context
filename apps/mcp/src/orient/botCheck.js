@@ -208,7 +208,7 @@ export function waitedWords(since, now = Date.now()) {
 }
 
 /**
- * A lifecycle step that waits on this bot (`projects/object/lifecycleAsks.js`): the project, the step, the role (owner,
+ * A lifecycle step that waits on this bot (`packages/projects/object/lifecycleAsks.js`): the project, the step, the role (owner,
  * approve), for whom when it is a person's, how long it has waited, its due time and the sheet. It stays until the sheet
  * says the step moved: closing or replying never clears it.
  */

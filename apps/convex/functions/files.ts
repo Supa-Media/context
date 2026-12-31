@@ -75,14 +75,12 @@ import type { Doc } from "../_generated/dataModel";
 import { type ActivityEntry } from "./lib/activity";
 import {
   activityEntryValidator,
-  folderCreatedValidator,
-  movedValidator,
-  storageMigrationResultValidator,
+  folderCreatedValidator, storageMigrationResultValidator,
   vaultImportJobStatusValidator,
   visibilityResultValidator,
   visibilityValidator,
   builtInGrantArgs,
-  writtenValidator,
+  writtenValidator
 } from "./lib/filesFns/validators";
 import {
   pluginInventoryValidator,
@@ -107,9 +105,7 @@ import {
   markWorkspaceActivityHandler,
 } from "./lib/filesFns/activityMarks";
 import {
-  copyEntryHandler,
   createDirectoryHandler,
-  duplicateEntryHandler,
 } from "./lib/filesFns/entries";
 import {
   setDirectoryVisibilityHandler,
@@ -181,16 +177,10 @@ export const authorizeFileAccess = internalQuery({
     minimum: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
     // A body write a member may make through an edit grant (`lib/filesFns/memberWrite.ts`).
     memberWrite: v.optional(v.object({ path: v.string(), formBlocks: v.boolean() })),
-    // A copy: answers `copiesIntoShared` too.
-    copying: v.optional(v.boolean()),
   },
   returns: v.object({
     role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")),
     scope: v.union(v.literal("private"), v.literal("team")),
-    /** Whether `files.copy-into-shared` is on for them; answered only when `copying`. */
-    copiesIntoShared: v.optional(v.boolean()),
-    /** The workspace's own name; answered only when `copying`. */
-    workspaceSlug: v.optional(v.string()),
     /**
      * The `@name` rules this caller reaches, from live membership.
      *
@@ -503,20 +493,6 @@ export const createDirectory = action({
   args: { workspaceId: v.id("workspaces"), path: v.string() },
   returns: folderCreatedValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "folderCreated" }>> => await createDirectoryHandler(ctx, args),
-});
-
-/** Paste a copy at an explicit destination. Requires `editor`. */
-export const copyEntry = action({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await copyEntryHandler(ctx, args)),
-});
-
-/** Copy beside itself under a free "… copy" name. Requires `editor`. */
-export const duplicateEntry = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await duplicateEntryHandler(ctx, args)),
 });
 
 /** See `setNoteVisibilityHandler` in `lib/filesFns/visibility.ts`. */

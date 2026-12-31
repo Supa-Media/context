@@ -11,12 +11,12 @@ import type { LocationProps } from "./locationProps";
 import { locationInk } from "./workspaceInk";
 
 const places = [
-  { id: "cloud", name: "Context Cloud", detail: "Access your notes on any device and invite others to work with you." },
-  { id: "mac", name: "Local Server", detail: "Store notes on this Mac. Read and edit them offline." },
+  { id: "cloud", name: "Context Cloud", detail: "Open it from any device, any time." },
+  { id: "mac", name: "This Mac", detail: "Works offline. Other devices reach it while this Mac is awake." },
 ] as const;
 
-const question = "Where should your notes live?";
-const sharingNotice = "Your Mac must be online for others to reach your workspace.";
+const question = "Where should it live?";
+const later = "You can move it later, either way, in Settings, Hosting.";
 
 // Reuse the homepage's torn paper, dry brush and grain inside the desktop shell.
 const css = `
@@ -74,11 +74,11 @@ export function WorkspaceLocation({ value, onChange, onContinue, onLeave, embedd
           }}
         />
         <div className="ws-location-foot">
-          <aside aria-live="polite" style={{ color: local ? c.crit : c.muted }}>{message ?? (local ? sharingNotice : null)}</aside>
+          <aside aria-live="polite" style={{ color: c.text2 }}>{message ?? later}</aside>
           <Button
             kind="primary"
             size="lg"
-            label={action ?? "Continue"}
+            label={action ?? (local ? "Start on this Mac" : "Start in the cloud")}
             disabled={busy || continueDisabled}
             onPress={onContinue}
             testID="workspace-location-continue"

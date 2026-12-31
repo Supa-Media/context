@@ -218,7 +218,7 @@ minutes it can be in good standing".
   well as a new thread, unless the owner muted the thread.
 - **Lifecycle steps are asks too** (@supa `projects/lifecycle-inbox-tasks`,
   signed off by Steve Jobs, Seyi and Urkel, 2026-12-08;
-  `projects/object/lifecycleAsks.js`). Each open step of a project's
+  `packages/projects/object/lifecycleAsks.js`). Each open step of a project's
   `lifecycle.csv` (the app's rule: the first step not done or skipped, with its
   neighbouring verification steps) is a `doc` ask, thread key
   `lifecycle:<step id>`, for each of its owners (several are separated by `;`, as approvers are) and each approver not yet in its

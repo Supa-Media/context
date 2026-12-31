@@ -1,19 +1,19 @@
 /**
  * `POST /files/trash`, `/files/restore` and `/files/move`: the app's trash, restore, moves and renames, answered by
  * the workspace's object in one transaction (`workspaceStore/treeWrites.js`, `moveWrites.js`), with Convex mirrored
- * behind it and never asked on the way. `POST /files/copy` and `/files/duplicate`: the app's Copy and Duplicate of
- * one note, made by the gateway and adopted by the object as a new note (`fileCopy.js`).
+ * behind it and never asked on the way. `POST /files/copy` and `/files/duplicate`: the app's Copy and Duplicate, of a
+ * note, a file or a folder, made by the gateway and adopted by the object as new notes (`fileCopy.js`).
  *
  * `/files/move` with `{from, archive: true}` archives: the object finds the Archive and names the place in it. The app's
  * archive went to the control plane, whose stopped copy of the tree refused every note made since as "That file does
  * not exist." (Dev2, 2026-12-30), as a rename did (`moveFollow.js`).
  *
- * The object decides every trash, restore and move; the app sends none of them anywhere else. A workspace not served by
+ * The app sends none of these anywhere else. A workspace not served by
  * its object answers 409 `not_object`, and one that cannot decide just now 503, which the app shows as a step to try
  * again. The object judges the caller by the scope, groups and user id this session
  * resolved, never by anything in the body, and a path the caller cannot see is `not_found` exactly like one that
  * does not exist. A refusal with words of its own (one of the Inbox's folders, a name that differs only by case)
- * carries them as `message`. A copy of a folder or a file still answers `not_object` for the control plane to make.
+ * carries them as `message`.
  */
 
 import { json } from "../http/responses.js";
@@ -23,7 +23,7 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { archiveRoot, archiveRoots, withoutOwnFolder } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { copyNote, duplicateNote } from "./fileCopy.js";
+import { copyPath, duplicatePath } from "./fileCopy.js";
 import { followMove, headingFor, rowVersion } from "./moveFollow.js";
 import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
@@ -32,7 +32,7 @@ export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/
 /** The rollback switch for moving a folder with everything in it (`packages/shared/src/texShared/flags.cjs`). */
 export const WHOLE_FOLDER_MOVES_FLAG = "files.whole-folder-moves";
 
-/** Copy and Duplicate: made by the gateway itself (`fileCopy.js`), the copy adopted by the object as a new note. */
+/** Copy and Duplicate: made by the gateway itself (`fileCopy.js`), each copy adopted by the object as a new note. */
 const COPY_PATHS = new Set(["/files/copy", "/files/duplicate"]);
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -175,26 +175,29 @@ export async function handleFileOp(request, path, store, session) {
   return json({ error: "unavailable" }, 503);
 }
 
-/** How a copy's refusals reach the app: the status the control plane's action would have failed with. */
+/** How a copy's refusals reach the app. */
 const COPY_REFUSALS = new Map([
-  ["not_found", [404, "not_found"]],
-  ["taken", [409, "taken"]],
-  ["invalid_path", [400, "invalid_path"]],
-  ["forbidden", [403, "forbidden"]],
-  // Something the control plane decides (a folder, a file that is not a note, a carried exception): sent there.
-  ["defer", [409, "not_object"]],
+  ["not_found", 404],
+  ["taken", 409],
+  ["too_large", 409],
+  ["invalid_path", 400],
+  ["forbidden", 403],
+  ["copy_not_allowed", 403],
 ]);
 
 async function serveCopy(path, asked, store, caller) {
   let answer;
   try {
-    answer = path === "/files/copy" ? await copyNote(store, caller, asked.from, asked.to) : await duplicateNote(store, caller, asked.path);
-  } catch {
-    // Nothing was put, or a put the app's retry would find taken: the control plane's copy is the honest fallback only
-    // when nothing was made, so this answers `unavailable`, which the app sends there.
+    answer = path === "/files/copy" ? await copyPath(store, caller, asked.from, asked.to) : await duplicatePath(store, caller, asked.path);
+  } catch (error) {
+    // A memo or a delegate's seat this writer may not make (`workspaceStore/memoCheck.js`, `seatCheck.js`).
+    if (error?.code === "MAIL_READ_ONLY" || error?.code === "SEAT_READ_ONLY") return json({ error: "forbidden" }, 403);
+    // The free plan's notes are full: the words say how to get more room, and trying again would not help.
+    if (error?.name === "NoteCapReached") return json({ error: "note_cap_reached", message: error.message }, 403);
+    // What was copied before it failed stays, under its own names; the app is told it did not go through.
+    console.warn(JSON.stringify({ event: "file_copy_failed", workspaceId: store?.actor?.workspaceId ?? null, error: error?.name ?? "Error" }));
     return json({ error: "unavailable" }, 503);
   }
-  if (answer?.ok === true) return json({ kind: "moved", from: answer.from, to: answer.to, paths: [answer.to] });
-  const [status, error] = COPY_REFUSALS.get(answer?.code) ?? [503, "unavailable"];
-  return json({ error }, status);
+  if (answer.ok === true) return json({ kind: "moved", from: answer.from, to: answer.to, paths: answer.paths });
+  return json({ error: answer.code, ...(answer.message === undefined ? {} : { message: answer.message }) }, COPY_REFUSALS.get(answer.code) ?? 503);
 }

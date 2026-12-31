@@ -1,6 +1,5 @@
 /**
- * Creating, moving, copying, archiving, trashing and deleting files and
- * folders from the console.
+ * Creating a folder from the console, and taking a new one back.
  *
  * Handler bodies of functions `functions/files.ts` registers, moved verbatim;
  * the registrations (names, args, returns) stay there. Each one authorizes
@@ -40,71 +39,6 @@ export async function createDirectoryHandler(
     actorUserId,
     action: "folder.create",
     paths: [result.path],
-  });
-  return result;
-}
-
-export async function copyEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    from: string;
-    to: string;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, copiesIntoShared, workspaceSlug } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-    copying: true,
-  });
-  requireBotsTotalOwner(role, [args.from, args.to]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: { kind: "copy", from: args.from, to: args.to, intoShared: copiesIntoShared === true, ...(workspaceSlug === undefined ? {} : { workspaceSlug }) },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.copy",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length },
-  });
-  return result;
-}
-
-export async function duplicateEntryHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    path: string;
-  },
-): Promise<Extract<OperationResult, { kind: "moved" }>> {
-  const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, copiesIntoShared, workspaceSlug } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "editor",
-    copying: true,
-  });
-  requireBotsTotalOwner(role, [args.path]);
-  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    scope,
-    grantedNames,
-    operation: { kind: "duplicate", path: args.path, intoShared: copiesIntoShared === true, ...(workspaceSlug === undefined ? {} : { workspaceSlug }) },
-  })) as Extract<OperationResult, { kind: "moved" }>;
-
-  await ctx.runMutation(internal.functions.audit.recordEvent, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    action: "file.duplicate",
-    paths: [result.from, result.to],
-    details: { files: result.paths.length },
   });
   return result;
 }

@@ -13,6 +13,7 @@ import { canSee } from "../privacy/engine.js";
 import { parsedRules } from "./parsedRules.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
+import { AWAY } from "./hostingMark.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
 import { judgedReader } from "./members.js";
 import { serveThreads } from "./sharedThreads.js";
@@ -315,6 +316,8 @@ function listingAnswer(store, fields, reader = null) {
  */
 export async function serveWorkspaceStore(store, request, timing = {}) {
   const op = opOf(request);
+  // Moving, or hosted on its owner's Mac: what is here is not to be changed (`hostingMove.js`).
+  if (typeof op === "string" && store.hosting?.refuses(op)) return Response.json({ error: "refused", message: AWAY }, { status: 422 });
   if (typeof op !== "string" || !(op.startsWith("ws.") || isPersonCall(op) || isIndexCall(op))) {
     // A note's text written or removed reaches the word index by its own triggers (`searchIndex.js`).
     return serveTexStore(store.objects, request);
@@ -716,7 +719,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           return { served: true, rows: paths.map(path => {
             const row = rows.byPath(path);
             if (!row) return { path, found: false };
-            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag,
+            return { path, found: true, kind: row.kind, noteId: row.noteId, etag: row.etag, uploaded: row.uploaded ?? null,
               key: row.storageKey ?? (row.noteId ? `notes/${row.noteId}.md` : null) };
           }) };
         }));
