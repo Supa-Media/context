@@ -107,7 +107,7 @@ export async function mergeManifest(sql, objects) {
 }
 
 /** One page of notes and records, whole: a 4-byte length, the metadata as JSON, then each body in order. */
-function notesAfter(objects, after) {
+export function notesAfter(objects, after) {
   const metas = [];
   const bodies = [];
   let bytes = 0;
@@ -155,7 +155,7 @@ function readNotesPage(buffer) {
 }
 
 /** One page of ledger rows after `[chat, seq]`, in (chat, seq) order, as they were kept. */
-function ledgerAfter(sql, after) {
+export function ledgerAfter(sql, after) {
   const [chat, seq] = Array.isArray(after) && typeof after[0] === "string" && Number.isSafeInteger(after[1]) ? after : ["", -Number.MAX_SAFE_INTEGER];
   const found = rows(sql.exec("SELECT chat, seq, id, at, kind, entry FROM ledger WHERE chat > ? OR (chat = ? AND seq > ?) ORDER BY chat, seq LIMIT ?", chat, chat, seq, LEDGER_ROWS + 1));
   const out = [];

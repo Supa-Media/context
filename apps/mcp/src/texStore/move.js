@@ -88,11 +88,13 @@ export function setPlace(sql, fields) {
 }
 
 /** The objects' write guard for this store: throws once it has moved. */
-export function moveGuard(sql) {
+export function moveGuard(sql, now = Date.now) {
   return () => {
     const place = placeOf(sql);
     // Moved to a placed store, or merged into a person's workspace object (`merge.js`).
     if (place.movedTo !== undefined || place.mergedTo !== undefined) throw new TexMoved();
+    // Handed, or being handed, to the chat's own Tex object (`handOut.js`).
+    if (place.handedAt !== undefined || (typeof place.handUntil === "number" && now() < place.handUntil)) throw new TexMoved();
   };
 }
 

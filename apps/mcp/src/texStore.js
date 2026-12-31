@@ -20,15 +20,26 @@
  * (`texStore/move.js`). The old one then passes every call on, and clears its
  * copy after three days. A person's store then moves once more, into their
  * workspace's object (`texStore/merge.js`), and passes every call on there;
- * only a group chat's store is still answered from here.
+ * only a group chat's store is still answered from here, until it is handed to
+ * the Tex object that runs the chat (`texStore/handOut.js`).
  */
 
 import { routineDispatchFor } from "./texStore/dispatch.js";
 import { RETRY_MS, TexEngine } from "./texStore/engine.js";
 import { MOVE_OPS, TexMoved, arrive, clearOld, forward, logMove, moveGuard, opOf, ownerOf, placeOf, purgeOld, serveMoveOut, setPlace } from "./texStore/move.js";
+import { HAND_HEADER, HAND_OPS, clearHanded, forwardHanded, handed, handing, logHand, serveHandOut } from "./texStore/handOut.js";
 import { MERGE_OPS, clearMerged, forwardMerged, serveMergeOut } from "./texStore/merge.js";
 
 export { RETRY_MS };
+
+/** What a call says, whole, or `{}`. */
+function callOf(request) {
+  try {
+    return JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "null")) ?? {};
+  } catch {
+    return {};
+  }
+}
 
 export class TexStore {
   /**
@@ -41,7 +52,7 @@ export class TexStore {
     this.state = state;
     this.env = env;
     this.now = now;
-    this.engine = new TexEngine(state, env, { dispatch, now, pageDeps, guard: () => moveGuard(state.storage.sql)() });
+    this.engine = new TexEngine(state, env, { dispatch, now, pageDeps, guard: () => moveGuard(state.storage.sql, now)() });
   }
 
   /** The object's notes, ledger, page and alarms, built on first use. */
@@ -106,6 +117,24 @@ export class TexStore {
       return answer;
     }
     if (placeOf(sql).mergedTo !== undefined) return await forwardMerged(this.env, placeOf(sql), request, body);
+    // A chat's store going to its own Tex object: only the door says so, after checking the chat's grant.
+    if (HAND_OPS.has(op)) {
+      if (request.headers.get(HAND_HEADER) !== "door") return Response.json({ error: "unknown_op" }, { status: 400 });
+      const answer = await serveHandOut(callOf(request), ownerOf(request), {
+        sql,
+        objects: this.objects,
+        place: placeOf(sql),
+        now: this.now,
+        // Its open pages come back through the gateway, to the chat's object; its routines run there.
+        retired: () => {
+          this.engine.wipePage();
+          this.state.storage.deleteAlarm();
+        },
+      });
+      if (op !== "hand_page" && op !== "hand_ledger") logHand(op, answer.status, placeOf(sql));
+      return answer;
+    }
+    if (handed(placeOf(sql))) return await this.passOn(op, request, body);
     try {
       const answer = await this.engine.serve(request, body);
       if (op === "wipe") this.engine.wiped();
@@ -114,10 +143,24 @@ export class TexStore {
     } catch (error) {
       if (error instanceof TexMoved) {
         const now = placeOf(sql);
+        if (handed(now)) return await this.passOn(op, request, body);
+        // Its copy is under way: a write waits its turn and the caller tries again.
+        if (now.handUntil !== undefined && now.mergedTo === undefined && now.movedTo === undefined) return Response.json({ error: "tex_store_moving" }, { status: 503 });
         return now.mergedTo !== undefined ? await forwardMerged(this.env, now, request, body) : await forward(this.env, now, request, body);
       }
       throw error;
     }
+  }
+
+  /** A call to a store that was handed over. A wipe reaches the kept copy too, and only once the chat's own is gone. */
+  async passOn(op, request, body) {
+    const sql = this.state.storage.sql;
+    const answer = await forwardHanded(this.env, placeOf(sql), request, body);
+    if (op === "wipe" && answer.ok) {
+      clearHanded(sql);
+      if (placeOf(sql).from !== undefined) await purgeOld(this.env, placeOf(sql).from);
+    }
+    return answer;
   }
 
   /**
@@ -145,6 +188,9 @@ export class TexStore {
       } else this.state.storage.setAlarm(place.purgeAt);
       return;
     }
+    // Handed over: its routines run in the chat's own object. Being handed over: asked again once that is settled.
+    if (handed(place)) return void this.state.storage.deleteAlarm();
+    if (handing(place, this.now())) return void this.state.storage.setAlarm(place.handUntil);
     await this.engine.runDue();
   }
 

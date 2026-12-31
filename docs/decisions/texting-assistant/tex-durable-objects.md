@@ -32,6 +32,19 @@ A store is built with the one object key its session carries, so a person's turn
 
 A person's object is wiped when their personal workspace is deleted with their account. A group chat's is wiped when the chat ends. Unlinking a phone wipes nothing: the notes are rows in the person's own workspace, still read, searched and exported like any note, and an unlink is texted from the phone, so whoever holds the number could send it. Cloudflare encrypts Durable Object storage at rest. The object decides no access; the gateway has already checked who is asking before it calls.
 
+## Stores move to Tex's own objects (Dev2, 2026-12-30)
+
+Dev2: "migrate everything to stay in tex". A group chat's store moves out of the object described above and into the one
+in Tex's Worker that runs the chat, so a reply reads its history without leaving the object. Staff chats go first. A
+person's Tex notes follow later, and that changes the 2026-11-02 decision above when it happens, not before.
+
+- **The way in stays.** Every reader names an owner (`chat:<key>`). A store that was handed over passes each call on to the chat's object, so the app, search, Download as folders, the thread closer and a wipe need no change.
+- **Nothing is final until the copy is proved.** From `hand_out` the store refuses writes, still answers reads, and waits 60 seconds at most. The copy is compared entry by entry, and only `hand_done` switches. A failed or late copy changes nothing.
+- **The old copy stays**, read by nothing, until the chat's store is wiped or Dev2 says to delete it.
+- **Who may ask:** the chat's own grant, for that one chat, with write scope and a staff member's text, on production's binding. Whether a row may be read is still decided here, before any call.
+
+What a simplification costs: with no time limit, a copy that stops half way leaves a chat that can't write. With no refusal of a late `hand_done`, two stores each take part of the history. Tests: `apps/mcp/test/texStoreHand.test.mjs`.
+
 ## Routine alarms
 
 A routine's time is kept in the object that keeps its notes: one row per routine, with the time it is due and the payload needed to find the run again. The object holds one runtime alarm, armed at the earliest row. When it fires, each due row is handed on, and a row that ran is removed.
