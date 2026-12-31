@@ -87,6 +87,7 @@ export function Explorer({
   activity,
   agents,
   personal,
+  own,
   dataSource,
   onStartBusiness,
 }: ExplorerProps) {
@@ -135,7 +136,7 @@ export function Explorer({
     onOverlayChange,
     pickProp,
     onPickChange,
-    personal,
+    own,
     activity,
     agents,
     frame,

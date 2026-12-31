@@ -662,6 +662,9 @@ export interface ConsoleData {
   encryptionWriters?: { write: NoteWriter; removeEncryption: NoteWriter };
 }
 
+/** The person's own personal workspace. One they were invited into is `personal` too, and its Tex is somebody else's. */
+export const isOwnWorkspace = (context: Pick<ConsoleContext, "kind" | "role"> | null): boolean => context?.kind === "personal" && context.role === "owner";
+
 /** The selected context, or `null` when there is none yet. */
 export function selectedContext(data: ConsoleData): ConsoleContext | null {
   if (data.selectedContextId === null) return null;

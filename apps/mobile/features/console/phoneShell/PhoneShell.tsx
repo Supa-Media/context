@@ -12,7 +12,7 @@ import type { MailRoute } from "../mailPage/MailRouteContext";
 import { stopWaitingForMail } from "../mailPage/openWhenHere";
 import { useNewMail } from "../mailPage/useNewMail";
 import { TexHomeProvider } from "../../tex/chat/texHome";
-import { selectedContext, type ConsoleData } from "../types";
+import { isOwnWorkspace, selectedContext, type ConsoleData } from "../types";
 import { entryAt } from "../files/tree";
 import { useOffersPillRoom } from "../../meetings/components/pillRoom";
 import { barGapFor } from "./barRoom";
@@ -154,7 +154,7 @@ function Drawn({ shell, data, page, work, goHome, mail, files, tools, you, onNew
           left={
             <PhoneFiles
               files={data.files}
-              personal={selectedContext(data)?.kind === "personal"}
+              own={isOwnWorkspace(selectedContext(data))}
               open={shell.side === "left"}
               onSearch={() => {
                 setSide("page");

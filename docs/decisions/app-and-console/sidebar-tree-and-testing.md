@@ -183,12 +183,12 @@ drag verdicts).
 **A person's `tex/` folder is on the Tex page, not in the file list (2026-12-31).**
 Decided by Dev2 ("move the folder out"), with a person's Tex moving out of
 their workspace's object ([tex-durable-objects](../texting-assistant/tex-durable-objects.md)):
-it is Tex's store, not a folder of theirs. In a personal workspace the sidebar
+it is Tex's store, not a folder of theirs. In a person's own workspace the sidebar
 and the phone's file list leave `tex/` out (`TEX_FOLDER`, `buildTreeRows`), and
 the Tex page's **Files** row opens the whole folder, so every kind of note in it
 is still one tap away. It is left out of a list, never hidden: search, links,
 `tex/...` addresses and Download as folders reach every note as before. A
-shared workspace's `tex/` stays where it is. Held by `texFolderAside.test.ts`.
+shared workspace's `tex/`, or somebody else's personal one's, stays where it is. Held by `texFolderAside.test.ts`.
 
 ### The sort control was a third instance, and it had nothing to point at
 
