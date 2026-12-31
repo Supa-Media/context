@@ -38,6 +38,22 @@ project. A workspace named from a digit gets a `P` before its label (`3m` →
 `P3M`), so every label starts with a letter, the one shape the gateway, the
 List and the tex contract share.
 
+**A copy is another project** (SUPA-542, 2026-12-30). The app's Copy and
+Duplicate put the source's text under a new name without a save, so a copied
+project kept the original's ID. Now each app is asked what a copy holds before
+it is written (`apps/mcp/src/apps/copyHooks.js`), by the gateway for one note and
+by the control plane for a folder. Every copied project gets the next number,
+sub-projects included; a sub-project's parent is its folder, so nothing else
+is repointed. Which copies count is a save's own rule: any ID in a projects
+folder, and elsewhere one under the workspace's name now. So a project under
+the name before a rename, copied to an ordinary folder, still keeps its ID. A folder asks for its numbers a batch at a time (100 notes), in
+one call to the object. The original is never written. A project with no ID yet
+gives a copy with none, numbered like any other later. Where no number comes,
+the copy lands with no ID, never with the original's. With Projects off a copy
+is exactly its source, as before, and so it is in a workspace whose notes are
+not in its object. Pinned by `apps/mcp/test/fileCopy.test.mjs` and
+`apps/convex/__tests__/consoleObjectWrites.test.ts`.
+
 **Numbering is explicit.** Opening the List reads the numbered projects a
 reader can see. Neither the owner nor a member starts a backfill on open,
 even in the background. The object can refresh derived facts within its
@@ -55,9 +71,9 @@ If that order changes, restart without `after`. Existing IDs and sheets
 are preserved. A denied pass with no progress can be retried after a minute.
 The List rejects incomplete answers and responses over 3 MiB.
 
-**Two projects with one number** (SUPA-542, 2026-12-30). A save replaces a
-copied number, but not while Projects is off, and a copy made from the app's
-file menu is no save. Once a `project_ids` pass has numbered everything, it
+**Two projects with one number** (SUPA-542, 2026-12-30). A save and a
+copy each give a copied project its own number, but not while Projects is off.
+Copies made from the app's file menu before that rule kept theirs too. Once a `project_ids` pass has numbered everything, it
 looks at the numbers more than one note holds. If the number was given out
 before Projects was last turned off, and exactly one of those notes was there by
 then, that one is the project and keeps the number, and each newer note is a
@@ -75,7 +91,7 @@ Projects was off, beside a copy older than that, looks like the copy. Nothing is
 settled on a save, on opening the List, or by turning Projects on. The rule is
 `packages/projects/repeats.js`; the workspace object keeps when Projects was
 last turned off, and the last number given out by then
-(`workspaceStore/projectsOff.js`).
+(`projects/object/projectsOff.js`).
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -90,7 +106,7 @@ membership: a projects-folder note without an id is not on the List until it
 gets one.
 
 **Who hands out numbers: the workspace object.** Its counter is a row in the
-object's own SQLite (`workspaceStore/projectIdFacts.js`, the `projectIdNext`
+object's own SQLite (`projects/object/projectIdFacts.js`, the `projectIdNext`
 facts ask), raised and read in two statements with no await between them, so
 two agents creating projects at once never share a number: a Durable Object
 runs one request's synchronous code to its end. A counter kept anywhere a read

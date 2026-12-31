@@ -1,5 +1,5 @@
 // A workspace's project id counter and its projects, answered by the workspace object
-// (src/workspaceStore/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
+// (src/projects/object/projectIdFacts.js; docs/decisions/app-and-console/project-ids.md, asked for by Dev 2026-12-07).
 //
 // Sabotage record, each confirmed to fail a case here:
 // - Raising the counter with an await between its read and its write (`const v = last(); await null; set(v + 1)`,
@@ -258,4 +258,18 @@ test("a number a note the reader may not see holds too comes with no dates, in a
   assert.deepEqual((await ask("team", "member")).repeats, [{ id: "SUPA-7", notes: [{ path: "projects/a/about.md", created: null }, { path: "projects/b/about.md", created: null }] }]);
   const all = (await ask("private", "member")).repeats;
   assert.deepEqual(all.map(({ notes }) => notes.map(({ created }) => created).sort((a, b) => a - b)), [[5, 10, 20], [5, 10]]);
+});
+
+test("a count asks for many numbers at once: none held, none given twice, and one ask is bounded", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.facts({ ask: "projectIds", ...owner });
+  const ask = async (fields) => await ws.facts({ ask: "projectIdNext", label: "SUPA", ...team, ...fields });
+  // SUPA-7 and SUPA-9 are written in notes.
+  const first = await ask({ floor: 5, count: 4 });
+  assert.deepEqual([first.n, first.ns], [6, [6, 8, 10, 11]]);
+  assert.equal((await ask({})).n, 12);
+  assert.equal((await ask({})).ns, undefined, "an ask without a count answers as before");
+  const many = await ask({ count: 5_000 });
+  assert.deepEqual([many.ns.length, many.ns[0], many.ns.at(-1)], [100, 14, 113]);
+  assert.equal((await ask({ count: 0 })).n, 114);
 });

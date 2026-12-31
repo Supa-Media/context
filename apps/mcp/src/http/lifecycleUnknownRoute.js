@@ -2,7 +2,7 @@
  * `POST /files/lifecycle-unknown`: the app's project Status section asking which open lifecycle steps wait on a name
  * that reaches no inbox (@supa `projects/lifecycle-no-inbox-warning`, SUPA-201, Steve Jobs, 2026-12-09). The same list
  * `orient { about: "health" }` gives an agent under "Lifecycle steps nobody receives" (`orient/tool.js`), read from
- * the workspace object (`workspaceStore/lifecycleAsks.js` `unknown`) at this session's own clearance
+ * the workspace object (`projects/object/lifecycleAsks.js` `unknown`) at this session's own clearance
  * (`store/objectBots.js`): a sheet the session cannot open is left out. Under `/files/`, a first segment no workspace
  * can be called; the app addresses it as `/@<slug>/files/lifecycle-unknown`.
  *

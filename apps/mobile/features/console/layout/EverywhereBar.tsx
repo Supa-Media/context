@@ -121,7 +121,7 @@ export function TimingPanel({ timing }: { timing: TimingBreakdown }) {
 
 /** What ⌘K draws with: its search, and the pill and bar around the field. */
 export interface PaletteChrome {
-  search: PaletteSearch | undefined;
+  search: (PaletteSearch & { hideLocal?: boolean }) | undefined;
   accessory: ReactNode;
   bar: ReactNode;
   /** The every-workspace search, or `null` where ⌘K searches the old way. */
@@ -149,7 +149,7 @@ export function PaletteSearchHost({
 }: {
   enabled: boolean;
   /** The single-workspace search (`usePaletteSearch`), used where this does not run. */
-  fallback: PaletteSearch | undefined;
+  fallback: (PaletteSearch & { hideLocal?: boolean }) | undefined;
   currentSlug: string | null;
   contexts: readonly { id: string; slug: string; displayName: string; role: string }[];
   reachability: Reachability;

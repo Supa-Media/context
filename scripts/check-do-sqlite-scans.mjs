@@ -211,6 +211,12 @@ function constantsOf(src, literals) {
   return consts;
 }
 
+/**
+ * SQL the apps' lists build (`apps/mcp/src/apps/objectAsks.js`), which no file spells out: a condition of the same shape
+ * stands in, so the statements around it are still judged.
+ */
+const BUILT = new Map([["appAsks.keptWhere", "kind = 'doc' AND thread_key LIKE 'app:%'"]]);
+
 /** The text of a literal with each `${NAME}` resolved through same-file constants, or null if any stays open. */
 function resolve(lit, consts, params, seen = new Set()) {
   let out = lit.parts[0];
@@ -218,6 +224,7 @@ function resolve(lit, consts, params, seen = new Set()) {
     const expr = lit.exprs[k];
     let value = null;
     if (params && Object.hasOwn(params, expr)) value = params[expr];
+    else if (BUILT.has(expr)) value = BUILT.get(expr);
     else if (consts.has(expr) && !seen.has(expr)) {
       seen.add(expr);
       value = resolve(consts.get(expr), consts, params, seen);

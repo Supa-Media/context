@@ -1,12 +1,12 @@
 /**
  * The projects attached to an area (`orient { area }`): those whose front note says `area:` that folder or one inside it.
- * The workspace's object names them from its projects table (`workspaceStore/projectIdFacts.js` `areaProjects`,
+ * The workspace's object names them from its projects table (`projects/object/projectIdFacts.js` `areaProjects`,
  * `docs/decisions/app-and-console/one-projects-table.md`), so no other area's project is looked at. Where the object cannot answer, every front note in the projects folder is read, as before.
  */
 
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { resolveStatusList, statusGroupOf } from "../lists/statuses.js";
-import { areaKey } from "../areas/areaKey.js";
+import { areaKey } from "../lists/areaKey.js";
 import { factProps } from "../tree/facts.js";
 
 /** The order projects are listed in, and the words their groups are said in. */

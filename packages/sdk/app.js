@@ -117,7 +117,7 @@ export function defineApp(input) {
     return Object.freeze(index);
   });
   if (Object.hasOwn(app, "hooks")) {
-    const stages = ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved"];
+    const stages = ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved", "noteCopied"];
     app.hooks = list("hooks", app.hooks, stages.length, stage => {
       check(stages.includes(stage) && app.permissions.includes("notes.write"), "hook");
       return stage;
@@ -151,7 +151,10 @@ export function defineApp(input) {
     return Object.freeze(view);
   });
   if (Object.hasOwn(app, "ui")) {
-    const ui = record(app.ui, ["description", "offMeans", "surfaces", ...(app.actions.length ? ["tools"] : [])]);
+    const ui = record(app.ui, ["description", "offMeans", "surfaces", ...(app.actions.length ? ["tools"] : []),
+      ...(app.ui != null && Object.hasOwn(app.ui, "startsOff") ? ["startsOff"] : [])]);
+    // Off until a workspace's owner turns it on. Left out, an app starts on.
+    check(!Object.hasOwn(ui, "startsOff") || ui.startsOff === true, "startsOff");
     const copy = text => typeof text === "string" && text.trim() && text.length <= 512 && !/[\x00-\x1f]/.test(text);
     check(copy(ui.description) && copy(ui.offMeans), "settings");
     if (app.actions.length) {

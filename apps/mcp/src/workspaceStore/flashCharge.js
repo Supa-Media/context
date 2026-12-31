@@ -9,7 +9,7 @@ import { addToTotal, totalToday } from "./botsTotal.js";
 import { userOfHandle } from "./commentReach.js";
 import { hasTable } from "./hasTable.js";
 import { standing } from "./loginRuns.js";
-import { addUse, isUse } from "./projectUse.js";
+import { addUse, isUse } from "./runUse.js";
 import { botDayLimit } from "./texLimits.js";
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ws_flash_charges (

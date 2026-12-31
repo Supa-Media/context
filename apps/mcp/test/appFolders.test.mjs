@@ -20,8 +20,8 @@ test("the import scan reads the gateway", () => {
   assert.ok(imports.some((one) => one.from === "tools/projectAuthority.js" && one.to === "approvals/authorityAction.js"), "a dynamic import counts");
 });
 
-test("organization, approvals, areas and asks never reach into Projects", () => {
-  for (const folder of ["organization/", "approvals/", "areas/", "asks/"]) {
+test("organization, approvals and asks never reach into Projects", () => {
+  for (const folder of ["organization/", "approvals/", "asks/"]) {
     assert.ok(files.some((name) => name.startsWith(folder)), folder);
     assert.deepEqual(between(folder, "projects/"), [], folder);
   }
@@ -41,32 +41,30 @@ test("the gateway's tools ask Projects about a note only through the app binding
 
 // This list only shrinks.
 test("Projects reaches into another app's folder only from the offline rehearsal", () => {
-  const owned = ["organization/", "approvals/", "areas/", "asks/"];
+  const owned = ["organization/", "approvals/", "asks/"];
   const users = Object.fromEntries(owned.map((folder) => [folder, between("projects/", folder)]));
   assert.deepEqual(users, {
     "organization/": [],
     "approvals/": ["projects/routingReplay.js"],
-    "areas/": [],
     "asks/": [],
   });
 });
 
-// The workspace object ends with nothing about projects in it. What still reads a Projects file is listed, and only shrinks.
-const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps|shareWork)\.js$/;
+// The workspace object holds nothing about projects: what Projects does inside it is `projects/object/`.
+test("the workspace object holds none of Projects' files and reads none", () => {
+  assert.ok(files.includes("projects/object/projectObject.js"));
+  assert.deepEqual(files.filter((name) => /^workspaceStore\/(project[A-Z]|projectsOff|ownedProjects|assigneeRoutes|lifecycle[A-Z]|ownSteps|shareWork)/.test(name)), []);
+  assert.deepEqual([...between("workspaceStore/", "projects/"), ...between("workspaceStore.js", "projects/")], []);
+});
 
-test("the workspace object reads Projects' files only where this list says", () => {
-  assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
-  const users = imports.filter((one) => /^workspaceStore[./]/.test(one.from) && !PROJECTS_IN_STORE.test(one.from) && PROJECTS_IN_STORE.test(one.to));
-  assert.deepEqual([...new Set(users.map((one) => one.from))].sort(), [
-    "workspaceStore/askCloses.js",
-    "workspaceStore/asks/forPerson.js",
-    "workspaceStore/asks/rules.js",
-    "workspaceStore/botSpend.js",
-    "workspaceStore/flashCharge.js",
-    "workspaceStore/loginRuns.js",
-    "workspaceStore/mailRows/asks.js",
-    "workspaceStore/serveMachines.js",
+test("what Projects does inside the object is reached through the lists of apps", () => {
+  // The three routes beside them serve the Projects List itself. This list only shrinks.
+  assert.deepEqual([...new Set(imports.filter((one) => one.to.startsWith("projects/object/") && !one.from.startsWith("projects/")).map((one) => one.from))].sort(), [
+    "apps/bindings/asks.js",
+    "apps/bindings/facts.js",
+    "apps/bindings/object.js",
+    "live/folderNotesRoute.js",
+    "live/indexHealth.js",
+    "live/projectListRoute.js",
   ]);
-  // Everything else reaches the object through the one list of apps with work in it.
-  assert.deepEqual(imports.filter((one) => one.to === "workspaceStore/projectObject.js").map((one) => one.from), ["apps/bindings/object.js"]);
 });

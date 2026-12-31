@@ -138,6 +138,16 @@ test("tex.lc's number is the people who texted Tex, each once, staff left out (D
   assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [2] });
 });
 
+test("a text in a group chat makes its person active that day, and is no reply to time (Dev2, 2026-12-31)", { skip }, async () => {
+  const w = await usageWorld({ exported: { ...structuredClone(EXPORT), groupTexts: [{ at: NOW - DAY, userId: "uEli" }, { at: "yesterday", userId: "uFay" }] } });
+  await arm(w, w.alice, "data/usage/about.md");
+  const [eli, fay] = [await usagePersonId(KEY, "uEli"), await usagePersonId(KEY, "uFay")];
+  const rows = (await w.usage.sheet("activity")).rows;
+  assert.deepEqual(rows.filter((row) => row.person === eli).map((row) => [row.day, row.texted, row.wrote, row.active]), [[new Date(NOW - DAY).toISOString().slice(0, 10), "1", "0", "1"]]);
+  assert.equal(rows.some((row) => row.person === fay), false);
+  assert.equal((await w.usage.sheet("replies")).rows.length, 2);
+});
+
 test("the signed-up number is written only as a whole count, and a missing or broken dataset never fails the run", () => {
   const points = [];
   const env = { SIGNUP_TOTALS: { writeDataPoint: (point) => points.push(point) } };

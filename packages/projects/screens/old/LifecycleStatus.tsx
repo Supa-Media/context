@@ -40,24 +40,15 @@ import {
   noInboxLines,
   parseLifecycle,
   reasonOf,
-  sameName,
   skipStep,
   startLifecycle,
   stepsDone,
   unblockStep,
-  waitingOn,
   type LifecycleStep,
 } from "../logic/lifecycle";
 import { useNearestLifecycle } from "../logic/useNearestLifecycle";
+import { linkedFile, myApproval, shortAt, STATE_WORD } from "../logic/stepWords";
 import { StepTrack } from "./StepTrack";
-
-/** "2026-12-07 10:40 AM ET" as the panel says a time: "10:40 AM Dec 7". */
-export function shortAt(at: string): string {
-  const found = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}:\d{2}\s*[AP]M)/i.exec(at.trim());
-  if (found === null) return at;
-  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(found[2]) - 1] ?? "";
-  return `${found[4]!.toUpperCase()} ${month} ${Number(found[3])}`;
-}
 
 /** A project's Status section, read from the `lifecycle.csv` in its folder; nothing with no host or no file. */
 export function ProjectLifecycle({
@@ -202,17 +193,6 @@ function useNoInbox(host: SheetHost | undefined, path: string | null, text: stri
   return found === null || found.path !== path ? [] : found.unknown;
 }
 
-/** The approver name, as the step spells it, that the viewer answers to; null when they are not one still waiting. */
-export function myApproval(step: LifecycleStep, me: readonly string[]): string | null {
-  return waitingOn(step).find((who) => me.some((mine) => sameName(mine, who))) ?? null;
-}
-
-/** The note or sheet a step's `link` names ("projects/x/about.md (Steve approved)"), else null. */
-export function linkedFile(link: string): string | null {
-  const found = /(?:^|\s)([^\s()]+\.(?:md|csv))(?=$|[\s),;])/i.exec(link);
-  return found === null ? null : found[1]!;
-}
-
 /** A step's actions in its details (the Dec 7 mock): Skip and Blocked ask why first; a blocked step has Unblock. */
 export interface StepActions {
   /** Resolves true once saved, so the reason box can close. */
@@ -237,7 +217,6 @@ export function LifecycleStatus({
   onSkip,
   onBlock,
   onUnblock,
-  now,
 }: {
   steps: readonly LifecycleStep[];
   status?: string;
@@ -259,11 +238,9 @@ export function LifecycleStatus({
   onSkip?: StepActions["onSkip"];
   onBlock?: StepActions["onBlock"];
   onUnblock?: StepActions["onUnblock"];
-  /** The time due dates are read against; now, by default (a test pins it). */
-  now?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const clock = now ?? Date.now();
+  const clock = Date.now();
   const [opened, setOpened] = useState<string | null | undefined>(undefined);
   if (listed.length === 0) return null;
   const notStarted = from !== null;
@@ -582,9 +559,6 @@ function whoHasIt(step: LifecycleStep): string {
   const yes = step.approved;
   return step.approvers.map((who) => (yes.includes(who) ? `${who} ✓` : who)).join(", ");
 }
-
-/** The state a screen reader hears after a step's name, now that no mark draws it. */
-const STATE_WORD: Record<LifecycleStep["state"], string> = { pending: "pending", ready: "ready", cancelled: "cancelled", waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked", parked: "parked", failed: "failed", historical: "historical exception" };
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

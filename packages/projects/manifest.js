@@ -9,7 +9,7 @@ export const projectsApp = defineApp({
   schemaVersion: 2,
   migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }],
   permissions: ["notes.read", "notes.write"],
-  hooks: ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved"],
+  hooks: ["checkSave", "prepareSave", "sheetSaved", "appSaved", "toolSaved", "noteCopied"],
   indexes: [
     // An installed index covers ID-bearing notes outside the Projects folder.
     {

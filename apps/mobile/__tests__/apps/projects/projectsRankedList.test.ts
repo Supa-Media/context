@@ -3,7 +3,7 @@
  */
 
 /**
- * The Projects List (`screens/old/RankedList.tsx`), grouped by
+ * The Projects List (`screens/ProjectList.tsx`), grouped by
  * priority P0 to P4 (Dev, 2026-12-08, replacing the rank): its groups and rows, what a drop on a group or row means (`dropPlans.ts`), and
  * the health word, owner and "N days ago" a row ends with.
  */
@@ -18,9 +18,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RowExtrasProvider, rowExtras } from "../../../features/console/files/folderPage/rowExtras";
 import { folderItems, type FolderItem } from "../../../features/console/files/folderPage/model";
 import { DROP_FINISHED_NOTE, DROP_HEADER_NOTE, planGroupDrop } from "@context/projects/screens/logic/dropPlans";
-import { RankedList, STATUS_MAX, densityOf, sortedItems } from "@context/projects/screens/old/RankedList";
+import { COLUMNS, MID_HEALTH_MAX, MID_NAME_MIN, STATUS_MAX, densityOf, sortedItems } from "@context/projects/screens/logic/projectList";
+import { RankedList } from "@context/projects/screens/old/RankedList";
+import { ProjectList } from "@context/projects/screens/ProjectList";
 import { healthWordsOf } from "@context/projects/screens/logic/healthWords";
-import { COLUMNS, MID_HEALTH_MAX, MID_NAME_MIN } from "@context/projects/screens/old/RankedTrail";
 import { parseLifecycle } from "@context/projects/screens/logic/lifecycle";
 import { projectsLook, setProjectsRedesign } from "../../../features/console/files/folderPage/projectsLook";
 import type { FolderListSource, ListNote } from "../../../features/console/files/listBlock/model";
@@ -161,12 +162,18 @@ describe("planGroupDrop, by status", () => {
   });
 });
 
-describe("the list by priority", () => {
+// Both versions until the old one goes (SUPA-542).
+const VERSIONS: [string, typeof RankedList][] = [
+  ["old", RankedList],
+  ["rebuilt", ProjectList],
+];
+
+describe.each(VERSIONS)("the list by priority, %s", (_version, List) => {
   // Sabotage: drop the empty priorities' heads and P3 and P4 go missing here.
   test("P0 to P4 in order, an empty one still a head to drop on, then No priority newest first, with the counts", async () => {
     setProjectsRedesign(true);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -192,7 +199,7 @@ describe("the list by priority", () => {
   // Sabotage: FolderRow ignoring `title` draws "alpha.md", and this fails.
   test("a row is called by its short name: its file or folder name in words, first letter up", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -215,7 +222,7 @@ describe("the list by priority", () => {
   // Sabotage: hide the ok pill again and the first "On track" goes missing.
   test("every row has its health pill, On track included, and Assignee names who has it, not when it changed", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -254,7 +261,7 @@ describe("the list by priority", () => {
   test("a P3 row draws no P3 text; its head still names the group", async () => {
     const p3 = folderItems(FOLDER, [ENTRIES[0]!], [note("alpha.md", { status: "to do", priority: "p3" }, NOW - DAY, "Alpha")]).items;
     const container = await mount(() =>
-      createElement(RankedList, {
+      createElement(List, {
         items: p3,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -283,7 +290,7 @@ describe("the list by priority", () => {
     for (const width of [1280, 800, 600, 390]) {
       act(() => windowOf(width));
       const container = await mount((items) =>
-        createElement(RankedList, {
+        createElement(List, {
           items,
           by: "priority",
           filter: { owner: [], status: [], area: [] },
@@ -308,7 +315,7 @@ describe("the list by priority", () => {
   test("no status mark or dot before a name at any width", async () => {
     windowOf(1280);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -329,7 +336,7 @@ describe("the list by priority", () => {
 
   test("the count chips say how many are active, in progress, to do, need attention and have no priority, and each one filters", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -355,7 +362,7 @@ describe("the list by priority", () => {
   test("under 880 wide a row is the mock's one line: the face, and the health words for a row that needs a look (no dot: the owner, 2026-12-08)", async () => {
     windowOf(800);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -380,7 +387,7 @@ describe("the list by priority", () => {
     projectsLook.redesign = true;
     windowOf(390);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -418,7 +425,7 @@ describe("the list by priority", () => {
   test("beside a panel (mid) a row keeps its name and both faces, and drops the owner's name and the On track word", async () => {
     windowOf(600);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -449,7 +456,7 @@ describe("the list by priority", () => {
   test("beside a panel (mid) the health words are held to a column and cut to one line, and give way before the name", async () => {
     windowOf(600);
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -480,7 +487,7 @@ describe("the list by priority", () => {
   // A-P40: a sentence written as a status took the whole cell and the name was 0 wide. Sabotage: drop the cap.
   test("a row's status word never shrinks, and has a widest", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -504,7 +511,7 @@ describe("the list by priority", () => {
 
   test("wide, the owner is drawn and the percent is not", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -526,7 +533,7 @@ describe("the list by priority", () => {
   test("each project's row has no ring, stalled mark or dot, with the redesign on", async () => {
     projectsLook.redesign = true;
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },
@@ -561,7 +568,7 @@ describe("the list by priority", () => {
 
   test("a filter that matches nothing says so", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: ["@nobody"], status: [], area: [] },
@@ -581,10 +588,10 @@ describe("the list by priority", () => {
 });
 
 // Dev, 2026-12-08: "remove the proposal thing". Sabotage: draw any line under a row again and this fails.
-describe("no proposal lines", () => {
+describe.each(VERSIONS)("no proposal lines, %s", (_version, List) => {
   test("a row is its one line: nothing proposed, approved or undone under it", async () => {
     const container = await mount((items) =>
-      createElement(RankedList, {
+      createElement(List, {
         items,
         by: "priority",
         filter: { owner: [], status: [], area: [] },

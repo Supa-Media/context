@@ -2,17 +2,21 @@
  * The search bar asked through the gateway's `POST /app/search`, the same search an AI client's `search_notes` runs
  * (`apps/mcp/src/http/appSearch.js`; the search revamp, 2026-11-04: one search path for the bar and the AIs).
  *
- * Before this, the bar asked the control plane's `searchContext`, which reached each workspace's search database and
- * Vectorize over HTTP and never the workspace's own object, so the bar and an assistant answered the same words in a
- * different order and at a different speed. The control plane's search stays as the fallback: an answer that does not
- * come, or comes refused or unreadable, is `null`, and the caller asks the control plane exactly as before.
+ * When the gateway cannot answer the app can use the offline copy.
  *
  * Pure apart from `fetch`, so what is sent and what is kept are decided in one place a test can reach. Fields are read
  * by name, never spread.
  */
 
 import type { SearchAnswer } from "../files/browser/supportingTypes";
-import type { BlendedAnswer, BlendedResult } from "./results";
+import type { BlendedAnswer, BlendedResult, BlendedSource } from "./results";
+
+/** A refused search must never be answered from an older device copy. */
+export class SearchDenied extends Error {
+  constructor() { super("Search access denied"); }
+}
+
+export const WORKSPACE_LIMIT = 50;
 
 /** Long enough for a search across workspaces with meaning; short enough that the fallback still feels like one. */
 export const GATEWAY_SEARCH_TIMEOUT_MS = 5_000;
@@ -88,13 +92,19 @@ export async function searchThroughGateway(options: {
       body,
       ...(controller ? { signal: controller.signal } : {}),
     });
+  let refused = false;
   try {
     const token = await options.token(false);
     let response = await send(token);
-    if (response.status === 401 || response.status === 403) response = await send(await options.token({ rejected: token }));
+    if (response.status === 401 || response.status === 403) {
+      refused = true;
+      response = await send(await options.token({ rejected: token }));
+      if (!response.ok) throw new SearchDenied();
+    }
     if (!response.ok) return null;
     return readAppSearch(await response.json(), options.slug);
   } catch {
+    if (refused) throw new SearchDenied();
     return null;
   } finally {
     clearTimeout(timer);
@@ -122,7 +132,7 @@ export function readAppSearchEverywhere(body: unknown, contexts: readonly Gatewa
   const counts = new Map<string, number>();
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") return null;
-    const { workspace, path, title, snippet, meaningOnly, loose } = entry as Record<string, unknown>;
+    const { workspace, path, title, snippet, meaningOnly, loose, edited } = entry as Record<string, unknown>;
     if (typeof path !== "string" || typeof workspace !== "string") return null;
     const context = bySlug.get(workspace);
     if (context === undefined) continue;
@@ -135,20 +145,43 @@ export function readAppSearchEverywhere(body: unknown, contexts: readonly Gatewa
       title: typeof title === "string" ? title : "",
       snippet: typeof snippet === "string" ? snippet : "",
       ...(meaningOnly === true ? { meaningOnly: true } : {}),
+      ...(typeof edited === "number" && Number.isFinite(edited) ? { edited } : {}),
       ...(loose === true ? { loose: true } : {}),
     });
   }
-  const matchCount = Number((body as { matchCount?: unknown }).matchCount);
+  const { cursor, incomplete, sources, matchCount, matchCountIsFloor } = body as Record<string, unknown>;
+  if (cursor != null && (typeof cursor !== "string" || !cursor)) return null;
+  const byWorkspace = new Map<string, BlendedSource>();
+  if (sources !== undefined) {
+    if (!Array.isArray(sources)) return null;
+    for (const entry of sources) {
+      if (!entry || typeof entry !== "object") return null;
+      const { workspace, state, matchCount, matchCountIsFloor } = entry as Record<string, unknown>;
+      if (typeof workspace !== "string") return null;
+      const context = bySlug.get(workspace);
+      if (!context) continue;
+      if (state !== "failed" && state !== "indexing" && state !== "ok") return null;
+      byWorkspace.set(context.workspaceId, {
+        workspaceId: context.workspaceId, slug: context.slug, displayName: context.displayName,
+        state,
+        matchCount: typeof matchCount === "number" && Number.isSafeInteger(matchCount) && matchCount >= 0
+          ? matchCount : counts.get(context.workspaceId) ?? 0,
+        matchCountIsFloor: matchCountIsFloor === true,
+      });
+    }
+  }
   return {
     results,
-    matchCount: Number.isFinite(matchCount) && matchCount >= results.length ? matchCount : results.length,
-    matchCountIsFloor: (body as { matchCountIsFloor?: unknown }).matchCountIsFloor === true,
-    cursor: null,
-    sources: contexts.map((context) => ({
+    matchCount: typeof matchCount === "number" && Number.isSafeInteger(matchCount) && matchCount >= results.length
+      ? matchCount : results.length,
+    matchCountIsFloor: matchCountIsFloor === true,
+    cursor: typeof cursor === "string" ? cursor : null,
+    sources: contexts.map((context) => byWorkspace.get(context.workspaceId) ?? ({
       workspaceId: context.workspaceId,
       slug: context.slug,
       displayName: context.displayName,
-      state: "ok" as const,
+      // An older gateway only knows whether the overall index is incomplete.
+      state: sources !== undefined ? "failed" : incomplete === true ? "indexing" : "ok",
       matchCount: counts.get(context.workspaceId) ?? 0,
       matchCountIsFloor: false,
     })),
@@ -158,20 +191,25 @@ export function readAppSearchEverywhere(body: unknown, contexts: readonly Gatewa
 
 /**
  * One search across `contexts` through the gateway, with the console grant of `grantWorkspaceId` (a person's grant
- * reaches every workspace they can, `contextsFor`). `null` when no usable answer came back; the caller asks the
- * control plane.
+ * reaches every workspace they can, `contextsFor`). `null` when no usable answer came back.
  */
 export async function searchEverywhereThroughGateway(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   query: string;
   contexts: readonly GatewayContext[];
+  cursor?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<BlendedAnswer | null> {
   if (options.contexts.length === 0) return null;
   const doFetch = options.fetchImpl ?? globalThis.fetch;
-  const body = JSON.stringify({ query: options.query, workspaces: options.contexts.map((context) => `@${context.slug}`) });
+  const body = JSON.stringify({
+    query: options.query,
+    workspaces: options.contexts.slice(0, WORKSPACE_LIMIT).map((context) => `@${context.slug}`),
+    pages: true,
+    ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
+  });
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = setTimeout(() => controller?.abort(), options.timeoutMs ?? GATEWAY_SEARCH_TIMEOUT_MS);
   const send = (accessToken: string) =>
@@ -181,13 +219,27 @@ export async function searchEverywhereThroughGateway(options: {
       body,
       ...(controller ? { signal: controller.signal } : {}),
     });
+  let refused = false;
   try {
     const token = await options.token(false);
     let response = await send(token);
-    if (response.status === 401 || response.status === 403) response = await send(await options.token({ rejected: token }));
+    if (response.status === 401 || response.status === 403) {
+      refused = true;
+      response = await send(await options.token({ rejected: token }));
+      if (!response.ok) throw new SearchDenied();
+    }
     if (!response.ok) return null;
-    return readAppSearchEverywhere(await response.json(), options.contexts);
+    const page = readAppSearchEverywhere(await response.json(), options.contexts.slice(0, WORKSPACE_LIMIT));
+    if (!page) return null;
+    // Unsupported capacity is a retryable source, never a silent omission.
+    for (const { workspaceId, slug, displayName } of options.contexts.slice(WORKSPACE_LIMIT)) {
+      page.sources.push({ workspaceId, slug, displayName, state: "failed", matchCount: 0, matchCountIsFloor: false });
+      page.matchCountIsFloor = true;
+    }
+    page.searchableCount = options.contexts.length;
+    return page;
   } catch {
+    if (refused) throw new SearchDenied();
     return null;
   } finally {
     clearTimeout(timer);

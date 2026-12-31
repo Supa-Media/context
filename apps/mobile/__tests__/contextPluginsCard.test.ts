@@ -133,7 +133,7 @@ describe("the wording, without mounting anything", () => {
     expect(settingsErrorNote(null)).toBeNull();
     const note = settingsErrorNote("not valid JSON") ?? "";
     expect(note).toContain("not valid JSON");
-    expect(note).toContain("default");
+    expect(note).toContain("stays on for now");
     expect(note).toContain("Nothing was changed");
   });
 });

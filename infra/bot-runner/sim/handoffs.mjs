@@ -11,6 +11,7 @@
  * a project blocked still picks it up when the answer comes, and how many pull requests need a review or a turn. Those
  * are fitted to how long real pull requests stayed open (`LIVE`, `fitHandoffs`).
  */
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HOUR, MIN, sampleLatency } from "../../../apps/mcp/src/organization/orgSim/engine.js";
@@ -58,7 +59,9 @@ export const WAYS = Object.freeze({
  */
 export async function shownBy(root) {
   const from = (path) => import(pathToFileURL(join(root, "apps/mcp/src", path)).href);
-  const [{ ownedProjects }, { workTasks, withTaskBlock }, { movable }] = await Promise.all(["workspaceStore/ownedProjects.js", "orient/workList.js", "workspaceStore/workWake.js"].map(from));
+  // A checkout from before 2026-12-31 has it among the workspace object's own files.
+  const owned = ["projects/object/ownedProjects.js", "workspaceStore/ownedProjects.js"].find((path) => existsSync(join(root, "apps/mcp/src", path)));
+  const [{ ownedProjects }, { workTasks, withTaskBlock }, { movable }] = await Promise.all([owned, "orient/workList.js", "workspaceStore/workWake.js"].map(from));
   const now = Date.UTC(2027, 0, 12, 15);
   const path = "projects/p1/about.md";
   const listed = async (bot, assignee, blocked = false) => {

@@ -3,7 +3,7 @@
  * console's (`docs/decisions/app-and-console/app-screens.md`), so a page of theirs can be replaced on its own.
  *
  * Sabotage, confirmed: `@context/projects/screens` imported in `FolderPage.tsx`, or the console's `pageCache` in
- * `RankedList.tsx`, or `../old/StepTrack` in `cardStatus.ts`, or a new file in `screens/old`, or `ProjectChecks` exported
+ * `RankedList.tsx`, or `../old/StepTrack` in `cardStatus.ts`, or a new file in `screens/old`, or `FolderChecks` exported
  * from `bundledApps.ts`, or `./lifecycle` imported in `indexedLifecycles.ts`.
  */
 import { expect, jest, test } from "@jest/globals";

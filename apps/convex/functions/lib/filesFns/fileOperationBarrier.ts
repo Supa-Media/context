@@ -13,6 +13,7 @@
  * runs; the same test holds that.
  */
 
+import { convexMeaningRebuild } from "../meaningFns/background";
 import { consoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ConvexError, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
@@ -76,6 +77,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
+import { attachAppAsks, attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -95,6 +97,7 @@ export async function runFileOperationHandler(
   /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
   meter?: EgressMeter,
 ): Promise<OperationResult> {
+  if (args.operation.kind === "projectMeaning" && !convexMeaningRebuild()) return IDLE_MEANING;
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
@@ -546,14 +549,14 @@ export async function runFileOperationHandler(
   */
   const treeChange = treeChangeOf(args.operation as FileOperation);
   const privacyBefore = treeChange?.narrows === true ? await loadPrivacyState(store).catch(() => null) : null;
-  // A move inside this context adds no note, so it runs in the cap's
-  // relocation window (`store/noteCap.js`). Copying, duplicating, restoring
-  // from the trash and a move in from another context all add one, and stay
-  // capped.
+  // A move inside this context adds no note, so it runs in the cap's relocation window (`store/noteCap.js`). Copying,
+  // duplicating, restoring from the trash and a move in from another context all add one, and stay capped.
   const listing = { store };
   attachQueueMove(ctx, args, listing.store, bucket, projection);
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
+  attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
+  attachAppAsks(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).

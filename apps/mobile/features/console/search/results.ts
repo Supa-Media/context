@@ -120,17 +120,15 @@ export interface BlendedAnswer {
 /**
  * A context this page searches, and how it will be answered.
  *
- * Mirrors the control plane's own `SearchableContext` field for field —
- * `search`, `fastSearch` and `owner` included — because a client that
- * re-derived any of them would be a second place for this page to disagree
- * with the settings card it points at.
+ * The app already knows its workspaces. Until the gateway has identified
+ * the index that served a query we make no claim about its speed.
  */
 export interface SearchableContext {
   workspaceId: string;
   slug: string;
   displayName: string;
   /** `"fast"` from a hosted index, `"slow"` from the context's own bucket. */
-  search: "fast" | "slow";
+  search: "fast" | "slow" | "unknown";
   /** Why it is not fast. `"on"` when it is. */
   fastSearch: "off" | "preparing" | "on" | "failed" | "unavailable";
   /** Whether this viewer may change that. */

@@ -11,7 +11,7 @@
  * gateway's own `prefix`, with a trailing slash so `1-projects` never finds
  * `1-projects-old`. One chip widens it; from Home, and after search closes,
  * it is unscoped again — and unscoped ⌘K searches every workspace through
- * `files.searchContexts` (Dev2, 2026-10-09: "by default it should search all
+ * `POST /app/search` (Dev2, 2026-10-09: "by default it should search all
  * workspaces"), not the one bucket.
  *
  * SABOTAGE (each run once, each failed the test named):
@@ -94,8 +94,8 @@ describe("search on a phone follows the folder you are in", () => {
     app.press(app.find("search-scope-everywhere"));
     type(app, "roadmaps");
     await settle();
-    // The words half is asked last; the meaning half went with it (the search tune-up).
-    expect(everywhereAsked.at(-1)).toEqual({ query: "roadmaps", half: "words" });
+    // Words and meaning now share one request across the console list.
+    expect(everywhereAsked.at(-1)).toEqual({ query: "roadmaps", contexts: ["w1", "w2"] });
     expect(asked.slice(before).some((each) => each.query === "roadmaps")).toBe(false);
     app.unmount();
   });
@@ -123,7 +123,7 @@ describe("search on a phone follows the folder you are in", () => {
     const before = asked.length;
     type(app, "roadmap");
     await settle();
-    expect(everywhereAsked.at(-1)).toEqual({ query: "roadmap", half: "words" });
+    expect(everywhereAsked.at(-1)).toEqual({ query: "roadmap", contexts: ["w1", "w2"] });
     expect(asked.slice(before).some((each) => each.prefix === "1-projects/")).toBe(false);
     app.unmount();
   });

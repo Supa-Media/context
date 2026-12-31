@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 
 import { act, createElement, Fragment, useMemo, useState, type FunctionComponent } from "react";
 import { createRoot } from "react-dom/client";
-import { drawnSheet } from "../../../../mcp/src/workspaceStore/projectSheets.js";
+import { drawnSheet } from "../../../../mcp/src/projects/object/projectSheets.js";
 import type { FolderItem } from "../../../features/console/files/folderPage/model";
 import { forgetPageCache, readFolder, rememberBody } from "../../../features/console/files/folderPage/pageCache";
 import { useCardLifecycle } from "@context/projects/screens/logic/cardLifecycle";

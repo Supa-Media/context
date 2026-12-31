@@ -13,7 +13,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
-import { readProjectIndex } from "../console/plugins/bundledApps";
+import { readFolderIndex } from "../console/plugins/bundledApps";
 import { queryNotes, type NoteQueryInput } from "@context/sdk/operations";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
@@ -153,7 +153,7 @@ export async function projectNotesThroughGateway(options: {
 }): Promise<ListNote[] | null> {
   const folderUrl = folderNotesUrl(options.mcpEndpoint);
   if (folderUrl === null) return null;
-  const notes = await readProjectIndex((path, request) =>
+  const notes = await readFolderIndex((path, request) =>
     postWithGrant({ url: new URL(path, folderUrl).href, token: options.token, retainDenial: true,
       body: JSON.stringify(request), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       ...(options.signal === undefined ? {} : { signal: options.signal }) }));

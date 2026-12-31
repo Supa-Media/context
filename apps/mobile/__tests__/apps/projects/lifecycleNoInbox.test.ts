@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { LifecycleStatus } from "@context/projects/screens/old/LifecycleStatus";
+import { STEPS_VERSIONS } from "@context/projects/tests/stepsVersions";
 import { noInboxLines, parseLifecycle } from "@context/projects/screens/logic/lifecycle";
 import { askNoInbox, lifecycleUnknownUrl, readNoInbox } from "../../../features/console/files/folderPage/projects/lifecycleNoInbox";
 
@@ -86,37 +86,39 @@ describe("the gateway's answer", () => {
   });
 });
 
-async function draw(props: Record<string, unknown>): Promise<HTMLElement> {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  roots.push(root);
-  await act(async () => {
-    root.render(createElement(LifecycleStatus, { me: [], onOpen: () => {}, ...props } as unknown as Parameters<typeof LifecycleStatus>[0]));
-  });
-  return container;
-}
+describe.each(STEPS_VERSIONS)("the steps, %s", (_version, LifecycleStatus) => {
+  async function draw(props: Record<string, unknown>): Promise<HTMLElement> {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(createElement(LifecycleStatus, { me: [], onOpen: () => {}, ...props } as unknown as Parameters<typeof LifecycleStatus>[0]));
+    });
+    return container;
+  }
 
-describe("the Status section", () => {
-  const steps = csv('brief,Write the brief,blocking,Ada,"Bo; Grace",,all,,active,,,,Bo', "code,Code complete,blocking,Ada,,,merged,,waiting,,,,");
+  describe("the Status section", () => {
+    const steps = csv('brief,Write the brief,blocking,Ada,"Bo; Grace",,all,,active,,,,Bo', "code,Code complete,blocking,Ada,,,merged,,waiting,,,,");
 
-  test("says who the open step waits on that has no inbox, as words with no tinted box", async () => {
-    const box = await draw({ steps, noInbox: [{ step: "brief", name: "Grace" }] });
-    const line = box.querySelector('[data-testid="lifecycle-no-inbox"]') as HTMLElement | null;
-    expect(line?.textContent).toBe("Step waits on Grace, who has no inbox");
-    expect(getComputedStyle(line!).backgroundColor).toMatch(/^(|transparent|rgba\(0, 0, 0, 0\))$/);
-    // Under the track, inside the section's one status line.
-    expect(box.querySelector('[data-testid^="lifecycle-blocker"]')?.contains(line)).toBe(true);
-  });
+    test("says who the open step waits on that has no inbox, as words with no tinted box", async () => {
+      const box = await draw({ steps, noInbox: [{ step: "brief", name: "Grace" }] });
+      const line = box.querySelector('[data-testid="lifecycle-no-inbox"]') as HTMLElement | null;
+      expect(line?.textContent).toBe("Step waits on Grace, who has no inbox");
+      expect(getComputedStyle(line!).backgroundColor).toMatch(/^(|transparent|rgba\(0, 0, 0, 0\))$/);
+      // Under the track, inside the section's one status line.
+      expect(box.querySelector('[data-testid^="lifecycle-blocker"]')?.contains(line)).toBe(true);
+    });
 
-  test("nothing when every name reaches an inbox", async () => {
-    const box = await draw({ steps });
-    expect(box.querySelector('[data-testid="lifecycle-no-inbox"]')).toBeNull();
-  });
+    test("nothing when every name reaches an inbox", async () => {
+      const box = await draw({ steps });
+      expect(box.querySelector('[data-testid="lifecycle-no-inbox"]')).toBeNull();
+    });
 
-  test("nothing for a project that has not started", async () => {
-    const box = await draw({ steps, from: "projects/lifecycle.csv", noInbox: [{ step: "brief", name: "Grace" }] });
-    expect(box.querySelector('[data-testid="lifecycle-no-inbox"]')).toBeNull();
+    test("nothing for a project that has not started", async () => {
+      const box = await draw({ steps, from: "projects/lifecycle.csv", noInbox: [{ step: "brief", name: "Grace" }] });
+      expect(box.querySelector('[data-testid="lifecycle-no-inbox"]')).toBeNull();
+    });
   });
 });
 

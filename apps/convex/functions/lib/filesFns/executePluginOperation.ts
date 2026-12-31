@@ -9,6 +9,7 @@
 import { FileOpError, type FileStore, movePath, readFile, trashKeyedRows } from "../fileOps";
 import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
 import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
+import { keepAppOn } from "../../../../mcp/src/apps/keepOn.js";
 import type { Clearance } from "../clearance";
 import type { FileOperation, OperationResult } from "./operationTypes";
 import type { ManagedInstalls, PluginInventory } from "./pluginValidators";
@@ -78,6 +79,9 @@ export async function executePluginOperation(
         // what the bucket now says, which is the only thing the console should
         // draw a switch from.
         return contextPluginsResult(await resolveContextPlugins(store));
+      }
+      case "contextAppKeep": {
+        return { kind: "contextAppKept", ...(await keepAppOn(store, operation.appId, { dryRun: operation.dryRun })) };
       }
       case "pluginManagedInstall": {
         if (

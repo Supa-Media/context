@@ -22,7 +22,7 @@ import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
-import { addRun, cacheHours, projectDays, projectsOf, usedFor } from "./projectUse.js";
+import { addRun, cacheHours, projectDays, projectsOf, usedFor } from "./runUse.js";
 import { awaySince } from "./serverWatch.js";
 import { turnStart } from "./texGiven.js";
 
@@ -437,7 +437,7 @@ export async function serveMachineCall(store, op, fields) {
         // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
         return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.PROJECT_DAYS:
-        // What each project's bot runs used each day, for the same sync (`projectUse.js`).
+        // What each project's bot runs used each day, for the same sync (`runUse.js`).
         if (fields.hourly === true) return Response.json({ ok: true, hours: cacheHours(store.sql) });
         return Response.json({ ok: true, days: projectDays(store.sql) });
       case MACHINE_OPS.LOGINS:

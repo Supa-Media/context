@@ -13,24 +13,9 @@ import { StyleSheet } from "react-native";
 import { Text, useThemedStyles, type Colors } from "@context/sdk/screens";
 import { useMemo } from "react";
 import type { FolderListSource } from "@context/sdk/folder";
-import { currentSteps, lifecycleCandidates, parseLifecycle, projectPause, trackLabel } from "../logic/lifecycle";
+import { currentSteps, lifecycleCandidates, parseLifecycle } from "../logic/lifecycle";
+import { rowStepOf } from "../logic/projectList";
 import { useNearestLifecycle } from "../logic/useNearestLifecycle";
-
-/**
- * The words for a project's row, from its own lifecycle.csv's text: the open step as the panel's step track says it
- * ("Write the brief: waiting on Lin and Grace"), side-by-side steps joined with "+", and the strongest mark among
- * them. Null when there is nothing to say.
- */
-export function rowStepOf(text: string | null, status = ""): { kind: "blocked" | "waiting" | "moving"; words: string } | null {
-  const paused = projectPause(status);
-  if (paused !== null) return { kind: "waiting", words: `Project ${paused}` };
-  if (text === null) return null;
-  const open = currentSteps(parseLifecycle(text));
-  if (open.length === 0) return null;
-  const labels = open.map(trackLabel);
-  const kind = labels.some((label) => label.tone === "blocked") ? "blocked" : labels.some((label) => label.tone === "waiting") ? "waiting" : "moving";
-  return { kind, words: labels.map((label) => label.words).join(" + ") };
-}
 
 export function RowStep({ source, project, kind, status = "" }: { source: FolderListSource; project: string; kind: "folder" | "note"; status?: string }) {
   const styles = useThemedStyles(makeStyles);

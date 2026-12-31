@@ -19,7 +19,7 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { boxesRuns, dedicatedTo, keptForAll, takesLogins } from "./machineRoom.js";
 import { verifyEd25519 } from "./machineSockets.js";
 import { noteSavers } from "./noteSavers.js";
-import { usedFor } from "./projectUse.js";
+import { usedFor } from "./runUse.js";
 
 const { machineOutSigningText } = protocol;
 

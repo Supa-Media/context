@@ -4,6 +4,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { migrate, pinnedWorld, PLAN, OLD_BUG, BENCH, GUIDE, SECRET, type PinnedWorld } from "./pinnedReaders.helpers";
+import { hashToken } from "../functions/lib/crypto";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { ensureChatHome } from "../functions/lib/textGroupHome";
 import { usageWho } from "../functions/lib/textGroupUsage";
@@ -27,6 +28,10 @@ import { canSee } from "../functions/lib/privacy";
  *   the `homeOnly` branch dropped from `validateLiveGrantRecord` -> "a home-only grant needs no membership" fails
  *   `groupStillShares` home-only branch returning true           -> "a muted chat" and "a paused sponsor" fail
  *   a home-only grant read under a non-texts client              -> "not an ordinary pin reader" fails
+ *   `ownText: senderUser !== null` (no routine check) in `homeOnlyTurn` -> "count for nobody" fails
+ *   `textTokensAfter` keeping only the newest mint's token         -> "minted on the same grant before its turn ended" fails
+ *   `args.kind === "group"` dropped from `recordAgentTurn`         -> "count for nobody" fails
+ *   the account lookup dropped from the export                     -> "an account deleted since" fails
  *   `usageWho` ignoring `guestPhone`                             -> "a guest tagger is recorded by number" fails
  */
 
@@ -431,5 +436,59 @@ describe("a vault link asked for from a chat that reads only its home", () => {
     const band = await createWorkspace(w.t, w.bo, "band", { kind: "shared" });
     await addMember(w.t, band, w.ada, "editor");
     expect((await ask([ADA, BO, LINE])).some((row) => !row.never && row.made)).toBe(true);
+  });
+});
+
+describe("who the usage counts as texting in the chat (`lib/groupTexter.ts`; Dev2, 2026-12-31)", () => {
+  /** One finished turn on the token Tex's Worker was handed, reported as the gateway reports it. */
+  const report = async (t: T, answer: Record<string, unknown>, kind: "group" | "job" | "routine" = "group") =>
+    expect(await t.mutation(internal.functions.agentTurns.recordAgentTurn, { hashedAccessToken: await hashToken(String(answer.accessToken)), expectedWorkspaceId: null, provider: "builtin", model: "fake-model", outcome: "answered", ms: 1, modelMs: 1, toolMs: 0, rounds: 1, inputTokens: 1, outputTokens: 1, kind, trace: [] })).toBe(true);
+  /** Who the export and the Active people page say texted: always the same people. */
+  const texted = async (t: T) => {
+    const out = await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() - 86_400_000 });
+    const page = await t.query(internal.functions.consolePeopleActivity.activityRows, { active: { window: 7, writers: [] } });
+    const people = [...new Set(out.groupTexts.map((row: { userId: string }) => row.userId))].sort();
+    expect((page.active?.people ?? []).map((row: { userId: string }) => row.userId).sort()).toEqual(people);
+    expect(out.texts).toEqual([]);
+    expect(out.groupTexts.every((row: object) => Object.keys(row).sort().join() === "at,userId")).toBe(true);
+    return people;
+  };
+  const people = [ADA, BO, GUEST, LINE];
+
+  test("an account holder's own text counts for them, and nobody else in the chat", async () => {
+    const w = await world();
+    await report(w.t, await turn(w.t, ADA, people)); // the first to tag Tex, so the chat's sponsor from here on
+    expect(await texted(w.t)).toEqual([w.ada]);
+    await report(w.t, await turn(w.t, BO, people));
+    expect(await texted(w.t)).toEqual([w.ada, w.bo].sort());
+  });
+
+  test("a guest's text, a check-in, a routine, a job and a job's report count for nobody", async () => {
+    const w = await world();
+    await turn(w.t, ADA, people);
+    await report(w.t, await turn(w.t, GUEST, people));
+    await report(w.t, await turn(w.t, ADA, people, { routine: true }));
+    await report(w.t, await turn(w.t, ADA, people, { routine: true }), "routine");
+    // Tex's Worker marks a job's report `asked`: it runs on Ada's own grant, as a group turn.
+    await report(w.t, await turn(w.t, ADA, people, { routine: true, asked: true }));
+    await report(w.t, await turn(w.t, ADA, people), "job");
+    expect(await texted(w.t)).toEqual([]);
+  });
+
+  test("a text still counts when the job it started minted on the same grant before its turn ended", async () => {
+    const w = await world();
+    const text = await turn(w.t, ADA, people);
+    const job = await turn(w.t, ADA, people);
+    await turn(w.t, ADA, people, { routine: true, asked: true });
+    await report(w.t, text);
+    await report(w.t, job, "job");
+    expect(await texted(w.t)).toEqual([w.ada]);
+  });
+
+  test("an account deleted since is in neither", async () => {
+    const w = await world();
+    await report(w.t, await turn(w.t, ADA, people));
+    await w.t.run(async (ctx) => await ctx.db.delete(w.ada));
+    expect(await texted(w.t)).toEqual([]);
   });
 });

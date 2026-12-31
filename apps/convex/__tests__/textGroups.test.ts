@@ -342,6 +342,25 @@ describe("a grant follows the chat while it lives", () => {
   });
 });
 
+describe("who the usage counts as texting, with no workspace pinned (`lib/groupTexter.ts`)", () => {
+  // Sabotage: pass `ownText: true` in `singleWorkspaceTurn` and this fails.
+  test("a member's own text, not a check-in or a job's report run as them", async () => {
+    const t = setupTest();
+    const { ada } = await crew(t);
+    const texted = async () => (await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() - 86_400_000 })).groupTexts.map((row: { userId: string }) => row.userId);
+    const finish = async (extra: Record<string, unknown> = {}) => {
+      const answer = await turn(t, ADA, [ADA, BO, CY, LINE], extra);
+      expect(answer).toMatchObject({ status: "ready", slug: "studio" });
+      expect(await t.mutation(internal.functions.agentTurns.recordAgentTurn, { hashedAccessToken: await hashToken(answer.accessToken as string), expectedWorkspaceId: null, provider: "builtin", model: "fake-model", outcome: "answered", ms: 1, modelMs: 1, toolMs: 0, rounds: 1, inputTokens: 1, outputTokens: 1, kind: "group", trace: [] })).toBe(true);
+    };
+    await finish({ routine: true });
+    await finish({ routine: true, asked: true });
+    expect(await texted()).toEqual([]);
+    await finish();
+    expect(await texted()).toEqual([ada.userId]);
+  });
+});
+
 describe("what a turn is charged to", () => {
   test("the tagger's own personal workspace, never the chat's", async () => {
     const t = setupTest();

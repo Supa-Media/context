@@ -69,6 +69,7 @@ export default function ConsoleLayout() {
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
   const data = useLiveConsoleData({
+    settingsOpen: openSettingsSection !== null,
     auditOpen: openSettingsSection === "activity",
     sharingOpen: openSettingsSection === "sharing",
     // Browsing a note does not display an account-wide connection list.

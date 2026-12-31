@@ -9,7 +9,8 @@ import type { MutationCtx } from "../_generated/server";
  * the app or an AI client of theirs called a tool. The person is the gateway's MAC (`apps/mcp/src/usage/person.js`),
  * 16 hex under a key the control plane never holds, so a row names no account here; the gateway marks it behind its
  * own response (`/gateway/usage`'s `people`), and the day is this deployment's, never the caller's. Texting needs no
- * row of its own: a person's own texts are already `agentTurnMarks` in their personal workspace.
+ * row of its own: a person's own texts are already `agentTurnMarks` in their personal workspace, and their texts in a
+ * group chat are marks that name them (`lib/groupTexter.ts`).
  *
  * `exportRows` is what the gateway's hourly usage run reads (`/gateway/usage/export`): those rows, the texts a
  * personal workspace's owner sent, the accounts made and the bug reports people sent, for the run to MAC and write into the one workspace the
@@ -109,6 +110,8 @@ export interface UsageExport {
   activity: { day: string; person: string; wrote: boolean; called: boolean }[];
   /** A person's own texts: a turn in their personal workspace (`kind` one), its owner's account. */
   texts: { at: number; userId: string; outcome: "answered" | "exhausted" | "failed" }[];
+  /** Accounts' own texts in group chats (`lib/groupTexter.ts`): who and when, never which chat. */
+  groupTexts: { at: number; userId: string }[];
   /** A new account, with its sign-up channel and `ref` token when they were recorded (`signupChannels.ts`), else none. */
   signups: { at: number; userId: string; channel?: SignupChannel; ref?: string }[];
   /**
@@ -194,7 +197,15 @@ export const exportRows = internalQuery({
     if (marks.length > MAX_EXPORT_ROWS) cut = true;
     const owners = new Map<Id<"workspaces">, string | null>();
     const texts: UsageExport["texts"] = [];
+    const groupTexts: UsageExport["groupTexts"] = [];
+    const here = new Map<Id<"users">, boolean>();
     for (const turn of marks.slice(0, MAX_EXPORT_ROWS)) {
+      if (turn.texter !== undefined) {
+        // These marks are in the chat's workspace, so they outlive the account; a 1:1 text's go with it.
+        if (!here.has(turn.texter)) here.set(turn.texter, (await ctx.db.get(turn.texter)) !== null);
+        if (here.get(turn.texter) === true && !isTest(turn.texter)) groupTexts.push({ at: turn.at, userId: turn.texter });
+        continue;
+      }
       if (!isOwnText(turn)) continue;
       if (!owners.has(turn.workspaceId)) {
         const workspace: Doc<"workspaces"> | null = await ctx.db.get(turn.workspaceId);
@@ -274,7 +285,7 @@ export const exportRows = internalQuery({
     // Their total over three weeks: after the weeks, on what those left.
     const longer = args.guestStretch === undefined ? null : await guestOwnChatStretch(plain, args.guestStretch, now, staff, guests?.rowsLeft, guests?.calls ?? callsMade(), accounts);
 
-    return { activity, texts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), ...(longer === null ? {} : "cut" in longer ? { guestStretchCut: true as const } : { guestStretch: longer.stretch }), cut };
+    return { activity, texts, groupTexts, signups, firstDay, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), ...(guests === null ? {} : { guestChats: guests.weeks, guestChatsCut: guests.cut }), ...(longer === null ? {} : "cut" in longer ? { guestStretchCut: true as const } : { guestStretch: longer.stretch }), cut };
   },
 });
 

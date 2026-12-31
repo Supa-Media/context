@@ -6,7 +6,7 @@ there a way we can have it so that a project must Always stay in someones inbox"
 the project off its holder's list for up to a day and put it on nobody else's; and a pass that the next bot only met at
 its next hourly look.
 
-- **An active project always has a holder** (`apps/mcp/src/workspaceStore/ownedProjects.js` `actingHolder`). With no
+- **An active project always has a holder** (`apps/mcp/src/projects/object/ownedProjects.js` `actingHolder`). With no
   `assignee:` line it is held by the first bot its `builder:` names, else the first its `owner:` names. `open_project`
   writes the line.
 - **Any other project with no assignee is in its lowest owner's inbox** (2026-12-26). Seyi: "if something doesnt have an
@@ -35,7 +35,7 @@ its next hourly look.
   its `ask:` line; for one with an assistant, the assistant sees it first. It comes back to the bot that passed it
   (`projectHolders.js` `passedBy`), which is woken, when the ask is settled, with the words they settled it with, or
   after a day with nothing saved, so that bot follows up. Only then does it go up the ladder.
-- **A project goes only to somebody with a mailbox** (`apps/mcp/src/projects/assigneeInbox.js`; Seyi, 2026-12-26: "we
+- **A project goes only to somebody with a mailbox** (`packages/projects/rules/inbox.js`; Seyi, 2026-12-26: "we
   have to make sure they can only choose assignees with a mailbox"). A bot had passed one back to a Claude project's
   thread, which no mail reaches. A save through a tool that gives a project to a name with no inbox is refused, with who
   to name instead. A bot with a card has one, and so has a person with an assistant: the project is an ask in that

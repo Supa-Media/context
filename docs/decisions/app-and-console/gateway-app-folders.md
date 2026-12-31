@@ -8,15 +8,13 @@ to do with projects.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv` |
+| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. `projects/object/` is what runs inside the workspace object |
 | `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
 | `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
-| `areas/` | Areas | How an `area:` line is compared |
 | `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
 | `botRunner/` | Bots | Running a bot, and waking one when an approval clears its step |
 
-- **`organization/`, `approvals/`, `areas/` and `asks/` never import
-  `projects/`.** An approval reads and writes its step through
+- **`organization/`, `approvals/` and `asks/` never import `projects/`.** An approval reads and writes its step through
   `apps/bindings/decisions.js`, the one place that names Projects for it. With
   that binding empty, a decision about a project is refused by name, and the
   chart, the inbox and position reviews carry on.
@@ -41,12 +39,12 @@ second app then breaks the first.
 
 ## The workspace object's files, by owner
 
-`apps/mcp/src/workspaceStore` is one folder and stays one for now. These labels
-say who owns the files that name an app, so the database work sorts them once.
+`apps/mcp/src/workspaceStore` holds nothing of Projects': its 27 files there moved
+to `projects/object/`, and the object reaches them only through the lists in
+`apps/bindings/`. The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
-| Projects | `project*`, `ownedProjects`, `assigneeRoutes`, `lifecycle*`, `ownSteps`, `shareWork` |
 | Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Areas | `areaRoutines` |
@@ -54,10 +52,11 @@ say who owns the files that name an app, so the database work sorts them once.
 | Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |
 
 What mail, bots and asks also use is in a file of its own, not in a Projects
-one: due times (`dueWords`), short lines (`shortWords`), names in a line
+one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
-says finished (`lists/finishedStatus`). `appFolders.test.mjs` lists the files outside
-Projects' that still read one of its files here. That list only shrinks.
+says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
+object's reads one of Projects', or one of them comes back here. Three routes in
+`live/` that serve the Projects List still read `projects/object/` themselves.
 
 ## How an app does work inside the workspace object
 
@@ -65,7 +64,7 @@ The object names no app. It runs what `apps/bindings/object.js` lists: an app
 there gives its timed jobs and a `start` that returns what it does when a note
 is stored, once its text has changed, and when the tree changes
 (`apps/objectApps.js` has the contract). Projects registers
-`workspaceStore/projectObject.js`.
+`projects/object/projectObject.js`.
 
 - An app's hook that throws is logged as `object_app_failed` with the app and
   the hook. It never fails the save or stops another app's.
@@ -95,6 +94,28 @@ as before and never name the app.
   position numbers through the same contract with Projects left out.
 - Position numbers are Organization's (`positionNumbers.js`). Their counter
   stays in `ws_project_ids`, so no number is handed out twice.
+
+**Asks an app keeps on its own notes** are listed in `apps/bindings/asks.js`
+(contract: `apps/objectAsks.js`), by the thread its rows are kept under:
+`assignee`, `finished` and `lifecycle:` are Projects'. Mail, Needs you and a
+bot's queue ask it what such an ask says, whether closing it accepts it, and
+whether only a save of the note moves it on. No rule and no age closes one.
+
+- With no app registered, rows left under those threads are ordinary asks on a
+  page: listed by the page's title, and anybody they wait on can close them.
+- It is apart from `bindings/object.js` because mail reads it. What an app
+  registers there loads nothing that reads mail, or the modules would load in
+  a circle.
+
+**Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
+(contract: `apps/folderMail.js`): which note holds it and who answers it, for
+Projects `mail.md` and the first bot its `owner:` names. The thread list still
+calls the folder a thread belongs to its `project`, which is that API's word.
+
+**What bot runs used** (`runUse.js`) is Bots': a run names what it is for, and
+the ledger keeps the id. The app that numbers folders answers which id a named
+folder has (`idsOfFolders`, from its `serve`). With none, such a run is counted
+under no id. The table keeps its name, `ws_project_use`.
 
 **What an app keeps in the note index.** `workspaceStore/noteIndex.js` keeps
 one row a note: the id its front matter holds, plus the columns apps declare.

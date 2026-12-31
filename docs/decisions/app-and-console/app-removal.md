@@ -49,14 +49,41 @@ date the gateway, the console and the SDK itself all failed to build without
   when a switch changes, and the gateway tells it again when it reads the file
   for a tool list or, at most every ten minutes, behind an `orient`, which corrects a failed call and covers a
   workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
-  Until told, an app counts as on. With Projects off, stall alerts and the index
+  It is told of apps that are on too, and keeps that. Until told, an app is at
+  its default. With Projects off, stall alerts and the index
   reads behind them stop; who holds a project is still answered. A step that
   fell due before Projects was turned back on never alerts; one already alerted still
   escalates.
+- **An app may start off** (2026-12-31). `startsOff: true` in its presentation
+  means off until a workspace's owner turns it on; its tools come on with it.
+  Settings that can't be read still mean on.
+- **Before an app that people use starts off, their choice is recorded.**
+  `scripts/keep-app-on.mjs` (the workflow "Keep Projects on where it is used")
+  asks each workspace's object whether it uses the app and gets a yes or no, no
+  paths and no text. For Projects that is a number ever handed out, or a project
+  in a projects folder. A yes, or no answer at all, is recorded as on. A choice
+  somebody made and a file that can't be read are left alone. It only counts
+  unless told to record. Run it just before the release that starts the app off,
+  and once after, for a workspace that began using the app in between.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
   package, tests included, and a new package with a `manifest.js` has to join it.
+- **The web app is built with the package really gone.** `Full checks` runs
+  `without-app.yml`: `scripts/without-app.mjs projects` deletes the package, its
+  dependency, its tests in the console and its registrations, then the job
+  installs, typechecks, exports the web app and opens the Projects folder and an
+  ordinary one in a browser. Its red holds a deploy, or nobody would see it. It
+  takes minutes, so a pull request gets the quick half: the import list in
+  `sdkAppRemoval.test.mjs`, and `withoutApps.test.ts`, which draws both folders
+  on the plain files.
+- **Without the app, a registration file becomes its plain version.** Each names
+  what the console calls (`folderViews`, `folderReads`) and not the app, so
+  `bundledApps.ts` can be `noApps.ts` and `bundledScreens.ts` can be
+  `noScreens.ts`, and no page has to ask whether there is an app. A folder is
+  then its ordinary files. To build your own console without Projects, run that
+  script. The app builds, but its jest and lint do not run there: their settings
+  and about fifteen style tests still list the package's folder.
 - **One place per side names an app.** The server registers apps in
   `apps/mcp/src/apps/bindings/`, and the phone and web app in one list,
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
@@ -85,8 +112,9 @@ are kept apart by `apps/mcp/test/appFolders.test.mjs`
 ([gateway-app-folders](./gateway-app-folders.md)).
 
 What it does not cover: Projects code that sits in shared folders without
-importing the package (tables, the gateway's `projects` folder), and
-the web and phone bundles, which only the import list stands for. Nor
+importing the package (tables, the gateway's `projects` folder), the gateway,
+which still needs the files on the list, and the phone bundle, which is built
+from the same files as the web one but not exported without the app. Nor
 does it stop an import that reaches past an app's entry file into its private
 ones. An empty list is needed for independence and is not proof of it.
 

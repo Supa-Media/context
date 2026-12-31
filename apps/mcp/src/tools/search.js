@@ -60,7 +60,7 @@ export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
 
-export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined, onPick = undefined } = {}) {
+export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined, page = undefined, onPick = undefined } = {}) {
   store.lastSearch = null;
   // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
   store.searchRowPending = true;
@@ -79,7 +79,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     };
     // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
     const chosen = config ?? store.searchConfig
-    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
+    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, page, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
     logStepTimes(steps);
     if (record) reportCountedSearch(store, answer.hits.map((hit) => hit.key));
     return answer;

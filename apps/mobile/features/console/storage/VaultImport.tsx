@@ -22,6 +22,7 @@ import {
   type VaultImportStrategy,
   type VaultPlan,
 } from "../../onboarding/vaultImport";
+import { planVaultPictures } from "../../onboarding/vaultPictures";
 import { radii } from "../../design/tokens/radii";
 
 type UploadState =
@@ -139,7 +140,7 @@ export function VaultImportBody({
     jobId: Id<"vaultImportJobs">;
     sourceFingerprint: string;
     batchIndex: number;
-    files: { path: string; bytes: ArrayBuffer; contentType: string }[];
+    files: { path: string; bytes: ArrayBuffer; contentType: string; picture?: true }[];
   }) => Promise<VaultJobStatus>;
   clearReplacementBatch?: (args: {
     workspaceId: Id<"workspaces">;
@@ -193,7 +194,7 @@ export function VaultImportBody({
       }
       if (picked.kind === "selected") {
         const nextPlan = vaultPlanForStrategy(
-          planVaultFiles(picked.files),
+          await planVaultPictures(planVaultFiles(picked.files)),
           strategy,
         );
         if (nextPlan.files.length === 0) {
@@ -272,6 +273,7 @@ export function VaultImportBody({
             path: file.path,
             bytes: await file.read(),
             contentType: file.contentType,
+            ...(file.leaf === undefined ? {} : { picture: true as const }),
           })),
         );
         latest = await importBatch({
