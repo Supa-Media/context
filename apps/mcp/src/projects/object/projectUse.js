@@ -10,15 +10,15 @@ const SHEETS = "SELECT path FROM ws_rows INDEXED BY ws_rows_sheets WHERE gone = 
 /**
  * Any of, reading and never writing:
  *  - `lifecycle`: a project outside the archive has a lifecycle sheet;
- *  - `steps`: an open step waits on a person;
- *  - `alerts`: a stall alert was sent in the last 30 days (`projectStalls.js` keeps them that long).
+ *  - `steps`: an open step of a sheet still there waits on a person;
+ *  - `alerts`: a stall alert reached a bot in the last 30 days (`projectStalls.js` keeps them that long).
  */
 export function projectUse(sql, roots) {
   // A table is made by the part of the object that fills it, which may not have run.
   const holds = (table, where) => hasTable(sql, table) && all(sql.exec(`SELECT 1 FROM ${table} WHERE ${where} LIMIT 1`)).length > 0;
   return [
     ...(all(sql.exec(SHEETS)).some(({ path }) => projectOfLifecycle(path, roots) !== null) ? ["lifecycle"] : []),
-    ...(holds("ws_step_requests", "1 = 1") ? ["steps"] : []),
-    ...(holds("ws_project_stalls", "alerted_at IS NOT NULL") ? ["alerts"] : []),
+    ...(holds("ws_step_requests", "note_id IN (SELECT note_id FROM ws_rows WHERE gone = 0)") ? ["steps"] : []),
+    ...(holds("ws_project_stalls", "alerted_at IS NOT NULL AND (owner_bot IS NOT NULL OR dead_bot IS NOT NULL)") ? ["alerts"] : []),
   ];
 }

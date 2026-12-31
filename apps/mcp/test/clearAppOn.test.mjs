@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { clearAppOn } from "../src/apps/clearOn.js";
 import { objectFacts } from "../src/apps/objectFacts.js";
-import { ENABLEMENT_KEY, readEnablement, setPluginEnabled } from "../src/plugins/enablement.js";
+import { ENABLEMENT_KEY, EnablementConflict, readEnablement, setPluginEnabled, undecide } from "../src/plugins/enablement.js";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 
 let inSwitched = null;
@@ -93,9 +93,30 @@ test("a person turning it off while this runs keeps their choice", { skip }, () 
       if (request.ask === "appsOff" && request.on === undefined) { await w.turn(false); return { served: true, turnedOn: [] }; }
       return { served: true };
     });
-    await racing.clear();
+    await assert.rejects(racing.clear(), EnablementConflict);
     assert.deepEqual((await racing.decisions()).disabled, [APP]);
   }));
+
+test("once the app starts off, an on is taken for a person's and stays", { skip }, () =>
+  inSwitched({}, async (w) => {
+    const { record, file } = clearing(w);
+    await record();
+    const recorded = await file();
+    const store = { ...w.settings, objectFacts: async () => ({ served: true, turnedOn: [], uses: [] }) };
+    assert.equal((await clearAppOn(store, "projects", { dryRun: false, offAtFirst: () => true })).outcome, "turnedOn");
+    assert.equal(await file(), recorded);
+  }));
+
+test("taking one app back keeps another app's saved versions, and an off keeps its own", async () => {
+  const saved = { projects: { release: "0.2.0" }, orbit: { release: "1.0.0" } };
+  let written = null;
+  const store = { put: async (_key, text) => (written = JSON.parse(text)) };
+  await undecide(store, APP, { error: null, decisions: { enabled: [APP], disabled: [], apps: saved } });
+  assert.deepEqual(written.apps, { orbit: saved.orbit });
+  written = null;
+  await undecide(store, APP, { error: null, decisions: { enabled: [], disabled: [APP], apps: saved } });
+  assert.equal(written, null);
+});
 
 test("settings that can't be read, and an object that can't answer, clear nothing", { skip }, () =>
   inSwitched({}, async (w) => {
@@ -120,11 +141,18 @@ test("a project's lifecycle sheet, a step asked for and an alert sent are use, a
   inSwitched({ "projects/orbit/about.md": "# Orbit\n", "projects/orbit/lifecycle.csv": SHEET }, async (w) => {
     const { uses } = clearing(w);
     assert.deepEqual(await uses(), ["lifecycle"]);
-    w.store.sql.exec("INSERT INTO ws_step_requests (note_id, thread, person, topic, expects) VALUES ('n1', 't1', 'ada', 'brief', 'yes')");
+    const asked = (noteId) => w.store.sql.exec("INSERT INTO ws_step_requests (note_id, thread, person, topic, expects) VALUES (?, 't1', 'ada', 'brief', 'yes')", noteId);
+    // A step of a sheet that is gone waits on nobody.
+    asked("no-such-sheet");
+    assert.deepEqual(await uses(), ["lifecycle"]);
+    asked(w.store.sql.exec("SELECT note_id FROM ws_rows WHERE path = 'projects/orbit/lifecycle.csv'").toArray()[0].note_id);
     assert.deepEqual(await uses(), ["lifecycle", "steps"]);
     w.store.sql.exec("INSERT INTO ws_project_stalls (path, due) VALUES ('projects/orbit/about.md', 1)");
     assert.deepEqual(await uses(), ["lifecycle", "steps"]);
     w.store.sql.exec("UPDATE ws_project_stalls SET alerted_at = 2");
+    // Nobody could be told.
+    assert.deepEqual(await uses(), ["lifecycle", "steps"]);
+    w.store.sql.exec("UPDATE ws_project_stalls SET owner_bot = 'orbit-bot'");
     assert.deepEqual(await uses(), ["lifecycle", "steps", "alerts"]);
   }));
 
