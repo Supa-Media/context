@@ -123,8 +123,10 @@ export function useMacLive(deps: MacLiveDeps): void {
       const run = openRun.current;
       const { path } = before;
       // One never saved is nowhere else yet. One being typed in is looked for, in case it moved, and never replaced.
-      if (path === null || before.etag === null || before.collaborationEtag !== undefined) return;
-      if (kind === "note" && !settled(before)) return;
+      if (path === null || before.etag === null) return;
+      // One typed in together hears of new words in its room (`useNoteRoom`), and is only looked for here.
+      const shared = before.collaborationEtag !== undefined;
+      if (kind === "note" && (shared || !settled(before))) return;
       let note: OpenNote | null = null;
       try {
         note = await readNote({ workspaceId: onMac, path });
@@ -133,13 +135,13 @@ export function useMacLive(deps: MacLiveDeps): void {
       }
       const now = editorRef.current;
       // Anything opened, typed or saved since makes this answer the older one.
-      if (!current() || openRun.current !== run || now.path !== path || now.etag !== before.etag) return;
+      if (!current() || openRun.current !== run || now.path !== path || (!shared && now.etag !== before.etag)) return;
       if (note === null || note.path !== path) {
         leave(before);
         return;
       }
       left = null;
-      if (!settled(now) || (note.etag === now.etag && note.readOnly === now.readOnly)) return;
+      if (shared || !settled(now) || (note.etag === now.etag && note.readOnly === now.readOnly)) return;
       openNoteReplaced();
       latest.current.dispatch({ type: "reloaded", note });
     };

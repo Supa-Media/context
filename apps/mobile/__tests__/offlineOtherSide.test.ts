@@ -3,6 +3,7 @@
  */
 import { describe, expect, test } from "@jest/globals";
 import { getDraft, getOutbox, putDraft, putOutbox } from "../features/offline/cache";
+import { scopedKeyFor } from "../features/offline/keys";
 import { memoryStore } from "../features/offline/memory";
 import { takeOtherSide, takeOver, type NotesSide } from "../features/offline/otherSide";
 import { emptyOutbox, enqueue, markConflict, markRejected, opsOf, queueMove, type Outbox } from "../features/offline/outbox";
@@ -31,6 +32,24 @@ test("both ways, with the version each was typed on, and gone from where it wait
   // And written down, not only on screen.
   expect((await getOutbox(store, MAC)).writes).toHaveLength(2);
   expect((await open(store, "cloud")).writes.map(({ path }) => path)).toEqual(["a.md", "b.md"]);
+});
+
+test("words typed together with others and never sent come too, and a record with nothing to send does not", async () => {
+  const store = memoryStore();
+  const record = (more: object) => JSON.stringify({ version: 1, documentId: "d", etag: "c2.d.r1", snapshot: "", pending: [], ...more });
+  const [waits, sent] = ["a.md", "b.md"].map((path) => scopedKeyFor("collaboration", "private", MAC, path)) as [string, string];
+  await store.set(waits, record({ recovery: { baseline: "one", desired: "one two", baseEtag: "c2.d.r1" } }));
+  await store.set(sent, record({}));
+  expect((await open(store, "cloud")).writes).toMatchObject([{ path: "a.md", text: "one two", baseEtag: "c2.d.r1", state: "pending" }]);
+  expect(await store.get(waits)).toBeNull();
+  // Beside newer words of the same note they stay until those have landed, and beside the same words they go with them.
+  const both = memoryStore();
+  await putOutbox(both, edit(emptyOutbox(MAC), "a.md", "one two and newer", "c2.d.r1"));
+  await putDraft(both, MAC, { path: "b.md", text: "one two", baseEtag: "c2.d.r0", savedAt: 5 });
+  for (const key of [waits, sent]) await both.set(key, record({ recovery: { baseline: "one", desired: "one two", baseEtag: "c2.d.r1" } }));
+  expect((await open(both, "cloud")).writes.map(({ text }) => text)).toEqual(["one two and newer", "one two"]);
+  expect([await both.get(waits), await both.get(sent)]).toEqual([expect.any(String), null]);
+  expect(await store.get(sent)).not.toBeNull();
 });
 
 test("a path with words waiting here keeps them, and the others stay for next time", async () => {

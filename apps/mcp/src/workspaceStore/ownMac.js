@@ -14,6 +14,8 @@ export const MAC_UNCERTAIN = "mac_uncertain";
 export const MAC_OLD = "mac_old";
 /** A note is one command, so a command is at most a large note. */
 export const OWN_COMMAND_BYTES = 1_000_000;
+/** A note people type in together goes with what its shared document needs, so it is let be larger. With a person's settings it still fits that frame. */
+export const TOGETHER_BYTES = 1_900_000;
 /** What one person may open, by id: about 20,000 places. With a note it fits the largest frame the Mac takes. */
 export const PERSON_RULES_BYTES = 2_000_000;
 /** The Mac says it is there every 25 seconds: two missed is asleep. */
@@ -26,7 +28,7 @@ const nodeId = (value) => typeof value === "string" && value.length > 0 && value
 const words = (value) => typeof value === "string";
 const bytes = (value) => new TextEncoder().encode(value).length;
 
-const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep"]);
+const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep", "together_save"]);
 /** What the Mac's engine keeps and cuts (`engine/src/files.rs`): a file crosses in pieces, each well inside one command. */
 const LARGEST_FILE = 25 * 1024 * 1024;
 const PIECE = 512 * 1024;
@@ -73,6 +75,18 @@ export function validPersonCommand(command) {
   return Object.keys(command).length === 3 && nodeId(id) && Number.isSafeInteger(expected) && expected > 0;
 }
 
+/** The gateway's own, for a note people type in together (`live/localTyping.js`). No client's command is let in here. */
+export function validTogetherCommand(command) {
+  if (!record(command)) return false;
+  const only = (...keys) => Object.keys(command).every((key) => key === "op" || keys.includes(key));
+  const { op, id, path, document, brief, expected, from, etag, record: kept, markdown } = command;
+  const either = (value, right) => value === undefined || right(value);
+  if (op === "together_read") return only("id", "path", "document", "brief") && (id !== undefined || path !== undefined) && either(id, nodeId) &&
+    either(path, (value) => words(value) && value.length > 0 && value.length <= 4096) && either(document, nodeId) && either(brief, (value) => typeof value === "boolean");
+  return op === "together_save" && only("id", "expected", "from", "etag", "document", "record", "markdown") && nodeId(id) &&
+    Number.isSafeInteger(expected) && expected > 0 && Number.isSafeInteger(from) && from >= 0 && nodeId(etag) && nodeId(document) && words(kept) && either(markdown, words);
+}
+
 const reply = (value, status) => json(value, status, { "Cache-Control": "no-store" });
 export const macTooLarge = () => reply({ error: "too_large" }, 413);
 export const macUncertain = () => reply({ error: MAC_UNCERTAIN }, 504);
@@ -83,7 +97,7 @@ export const macOld = () => reply({ error: MAC_OLD }, 503);
 export const personAsleep = () => reply({ error: MAC_ASLEEP, mac: null, seen: true }, 503);
 
 /** `{command}` too large to send, by the same measure at each door. */
-export const ownTooLarge = (command) => bytes(JSON.stringify(command)) > OWN_COMMAND_BYTES;
+export const ownTooLarge = (command, most = OWN_COMMAND_BYTES) => bytes(JSON.stringify(command)) > most;
 
 /** The Mac's name, kept beside the workspace's other plumbing for its owner alone. */
 export function macNames(storage) {

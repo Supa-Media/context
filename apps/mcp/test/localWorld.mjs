@@ -103,6 +103,8 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
     }),
     /** The app on another device asks. */
     app: (command, who = "owner", { grant = {}, workspaceId = home } = {}) => request("/device-workspace/own", who, { grant, body: { workspaceId, command } }),
+    /** The session a person's app holds in this workspace, as every other route resolves it. */
+    session: (who = "owner", { grant = {}, slug = "studio" } = {}) => resolveSession("cat_app_" + "0".repeat(32), slug, controlPlane(who, grant), "header"),
     /** The app's live socket, as `live/treeRoute.js` hands it on; null when the object leaves it to the ordinary tree. */
     async watch(who = "owner", { grant = {}, deadline = config.time + 300_000 } = {}) {
       const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, grant), "header");

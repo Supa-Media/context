@@ -237,8 +237,8 @@ export function useConflictReview(input: {
         cached: ancestor,
         retryable,
         unreadable: retryable
-          ? "The version in your bucket could not be read just now, so it cannot be shown or merged. Your draft is safe, and this screen will retry automatically."
-          : "The version in your bucket could not be read, so it cannot be shown or merged. Your draft is still safe on this device.",
+          ? "The other version could not be read just now, so it cannot be shown or merged. Your draft is safe, and this screen will retry automatically."
+          : "The other version could not be read, so it cannot be shown or merged. Your draft is still safe on this device.",
       });
 
       if (retryable) {

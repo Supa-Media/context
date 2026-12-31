@@ -88,8 +88,9 @@ export function useFollowMoves(deps: FollowDeps): void {
           if (!still() || moved === path) return;
           // Words not saved yet, over a note on a Mac that was changed as well as moved: carried on, they would go over
           // the change with nothing asked. They stay here, and their save says so.
-          const { draft, baseline } = editorRef.current;
-          if (onMac && draft !== baseline && text !== baseline) return setNotice(MOVED_ELSEWHERE);
+          const { draft, baseline, collaborationEtag } = editorRef.current;
+          // Typed in together they go into the note wherever it is.
+          if (onMac && collaborationEtag === undefined && draft !== baseline && text !== baseline) return setNotice(MOVED_ELSEWHERE);
           movePage(path, moved, workspaceId);
           followRename(path, moved);
         })();

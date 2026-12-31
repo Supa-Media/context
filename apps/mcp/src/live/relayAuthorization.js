@@ -14,6 +14,7 @@ import {
 import { canSee, effectiveVisibility, READS_AS_GUEST, readsAsChat } from "../privacy/engine.js";
 import { takePersonNames } from "../store/heldNames.js";
 import { workspaceClient } from "../workspaceStore/api.js";
+import { authorizeLocalRelay, isLocal } from "./localTyping.js";
 import { mayEditNote } from "../privacy/noteEdit.js";
 import { collaborationHead } from "./collaborationHttp.js";
 import { createControlPlane } from "../controlPlane.js";
@@ -59,13 +60,21 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
     ) {
       return refused;
     }
-    store = await storeForSession(session, env, controlPlane);
   } catch {
     return refused;
   }
 
   const uniqueGrantIds = [...new Set(recipients.map((recipient) => recipient?.grantId))];
   if (uniqueGrantIds.some((grantId) => typeof grantId !== "string" || !grantId)) return refused;
+  const recipientRows = () => (uniqueGrantIds.length > 0 ? controlPlane.resolveGrantSessions(sender.workspaceId, uniqueGrantIds) : Promise.resolve([]));
+
+  try {
+    // Kept on somebody's computer: that computer says who may read it and who may change it. Its room knows it by its id.
+    if (isLocal(session)) return await authorizeLocalRelay(env, session, { noteId: sender.path, documentId, recipients, rows: await recipientRows() });
+    store = await storeForSession(session, env, controlPlane);
+  } catch {
+    return refused;
+  }
 
   let privacy;
   let head;
@@ -76,9 +85,7 @@ export async function authorizeLiveRelay(env, { sender, accessToken, documentId,
       loadPrivacyState(store),
       collaborationHead(store, sender.path),
       objectExists(store, sender.path, { metadataOnly: true }),
-      uniqueGrantIds.length > 0
-        ? controlPlane.resolveGrantSessions(sender.workspaceId, uniqueGrantIds)
-        : Promise.resolve([]),
+      recipientRows(),
     ]);
   } catch {
     return refused;

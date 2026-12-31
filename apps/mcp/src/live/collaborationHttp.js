@@ -6,7 +6,10 @@
  */
 
 import { noteOfDocument, supported as collaborationSupported } from "@context/collaboration";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { json } from "../http/responses.js";
+import { normalizePath } from "../notes/paths.js";
+import { isPlumbing } from "../privacy/engine.js";
 
 // Collaboration carries a bounded JSON envelope around a bounded Yjs update.
 // Keep the request cap above the note cap for base64 and JSON overhead while
@@ -158,4 +161,62 @@ export async function readBoundedRequestBytes(request, limit) {
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+/**
+ * What a `/collaboration` request asks, checked before anything is opened: `{body, path, isUpdate, isReplacement}`, or
+ * `{refused}` with the answer.
+ */
+export async function readCollaborationRequest(request) {
+  const refuse = (error, status) => ({ refused: json({ error }, status) });
+  const length = Number(request.headers.get("content-length"));
+  if (Number.isFinite(length) && length > MAX_COLLABORATION_REQUEST_BYTES) {
+    return refuse("request_too_large", 413);
+  }
+
+  let body;
+  try {
+    const bounded = await readBoundedRequestBytes(request, MAX_COLLABORATION_REQUEST_BYTES);
+    if (bounded === null) return refuse("request_too_large", 413);
+    body = JSON.parse(new TextDecoder().decode(bounded));
+  } catch {
+    return refuse("invalid_json", 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return refuse("invalid_request", 400);
+  }
+  const keys = Object.keys(body);
+  if (keys.some((key) => !["path", "documentId", "update", "replacement"].includes(key))) {
+    return refuse("invalid_request", 400);
+  }
+  const path = normalizePath(body.path);
+  if (!path || !isNotePath(path) || isPlumbing(path)) {
+    return refuse("invalid_path", 400);
+  }
+
+  const hasDocumentId = Object.prototype.hasOwnProperty.call(body, "documentId");
+  const hasUpdate = Object.prototype.hasOwnProperty.call(body, "update");
+  const hasReplacement = Object.prototype.hasOwnProperty.call(body, "replacement");
+  const isUpdate = hasDocumentId || hasUpdate || hasReplacement;
+  const isReplacement = hasReplacement && !hasDocumentId && !hasUpdate;
+  if (hasReplacement && (!isReplacement || body.replacement === null ||
+      typeof body.replacement !== "object" || Array.isArray(body.replacement) ||
+      Object.keys(body.replacement).some((key) => !["expectedEtag", "text", "unseen"].includes(key)) ||
+      (body.replacement.unseen !== undefined && typeof body.replacement.unseen !== "boolean") ||
+      typeof body.replacement.expectedEtag !== "string" ||
+      body.replacement.expectedEtag.length === 0 || body.replacement.expectedEtag.length > 512 ||
+      typeof body.replacement.text !== "string" ||
+      new TextEncoder().encode(body.replacement.text).byteLength > MAX_COLLABORATION_NOTE_BYTES)) {
+    return refuse("invalid_replacement", 400);
+  }
+  if (isUpdate) {
+    if (!isReplacement && (!hasDocumentId || !hasUpdate || typeof body.documentId !== "string" ||
+        body.documentId.length === 0 || body.documentId.length > 256 ||
+        typeof body.update !== "string" || body.update.length === 0 ||
+        body.update.length > MAX_COLLABORATION_UPDATE_CHARS ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(body.update))) {
+      return refuse("invalid_update", 400);
+    }
+  }
+  return { body, path, isUpdate, isReplacement };
 }

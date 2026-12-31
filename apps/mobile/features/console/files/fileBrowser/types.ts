@@ -4,7 +4,7 @@
  * argument, given a name so each part can take the fields it reads.
  */
 import type { MoveDestination } from "../browser";
-import type { LocalNotes } from "@context/desktop-bridge";
+import type { NotesDoor } from "../device/notesDoor";
 import type { FolderListing } from "../types";
 import type { VisibilityTier } from "../../visibility";
 
@@ -17,7 +17,7 @@ export interface FileBrowserOptions {
    * cloud about the workspace: its file actions are `deviceFiles`, and every part that would call the control plane
    * or the gateway sees no workspace (`cloudWorkspace`).
    */
-  device?: LocalNotes;
+  device?: NotesDoor;
   canEdit: boolean;
   readOnlyReason?: string;
   /**

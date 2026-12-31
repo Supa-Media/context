@@ -18,9 +18,7 @@ import {
   collaborationHead,
   collaborationIdentityFromRequest,
   MAX_COLLABORATION_NOTE_BYTES,
-  MAX_COLLABORATION_REQUEST_BYTES,
-  MAX_COLLABORATION_UPDATE_CHARS,
-  readBoundedRequestBytes,
+  readCollaborationRequest,
 } from "./collaborationHttp.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
@@ -42,57 +40,11 @@ export async function handleCollaboration(request, store, session, origin) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
 
-  const length = Number(request.headers.get("content-length"));
-  if (Number.isFinite(length) && length > MAX_COLLABORATION_REQUEST_BYTES) {
-    return json({ error: "request_too_large" }, 413);
-  }
-
-  let body;
-  try {
-    const bounded = await readBoundedRequestBytes(request, MAX_COLLABORATION_REQUEST_BYTES);
-    if (bounded === null) return json({ error: "request_too_large" }, 413);
-    body = JSON.parse(new TextDecoder().decode(bounded));
-  } catch {
-    return json({ error: "invalid_json" }, 400);
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json({ error: "invalid_request" }, 400);
-  }
-  const keys = Object.keys(body);
-  if (keys.some((key) => !["path", "documentId", "update", "replacement"].includes(key))) {
-    return json({ error: "invalid_request" }, 400);
-  }
-  const path = normalizePath(body.path);
-  if (!path || !path.endsWith(".md") || isPlumbing(path)) {
-    return json({ error: "invalid_path" }, 400);
-  }
-
-  const hasDocumentId = Object.prototype.hasOwnProperty.call(body, "documentId");
-  const hasUpdate = Object.prototype.hasOwnProperty.call(body, "update");
-  const hasReplacement = Object.prototype.hasOwnProperty.call(body, "replacement");
-  const isUpdate = hasDocumentId || hasUpdate || hasReplacement;
-  const isReplacement = hasReplacement && !hasDocumentId && !hasUpdate;
+  const asked = await readCollaborationRequest(request);
+  if (asked.refused) return asked.refused;
+  const { body, path, isUpdate, isReplacement } = asked;
   if (isUpdate && touchesBotsTotal(path) && session.role !== "owner") {
     return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
-  }
-  if (hasReplacement && (!isReplacement || body.replacement === null ||
-      typeof body.replacement !== "object" || Array.isArray(body.replacement) ||
-      Object.keys(body.replacement).some((key) => !["expectedEtag", "text", "unseen"].includes(key)) ||
-      (body.replacement.unseen !== undefined && typeof body.replacement.unseen !== "boolean") ||
-      typeof body.replacement.expectedEtag !== "string" ||
-      body.replacement.expectedEtag.length === 0 || body.replacement.expectedEtag.length > 512 ||
-      typeof body.replacement.text !== "string" ||
-      new TextEncoder().encode(body.replacement.text).byteLength > MAX_COLLABORATION_NOTE_BYTES)) {
-    return json({ error: "invalid_replacement" }, 400);
-  }
-  if (isUpdate) {
-    if (!isReplacement && (!hasDocumentId || !hasUpdate || typeof body.documentId !== "string" ||
-        body.documentId.length === 0 || body.documentId.length > 256 ||
-        typeof body.update !== "string" || body.update.length === 0 ||
-        body.update.length > MAX_COLLABORATION_UPDATE_CHARS ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(body.update))) {
-      return json({ error: "invalid_update" }, 400);
-    }
   }
 
   const privacy = await loadPrivacyState(store);

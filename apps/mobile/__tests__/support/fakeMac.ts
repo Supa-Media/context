@@ -16,10 +16,10 @@ import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 /** What one person may open, by id, as the workspace object sends it (`apps/mcp/src/workspaceStore/macPeople.js`). */
 export interface Rules { root?: [number, string]; set: Record<string, [number, string]> }
 
-type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string };
+type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string; brief?: boolean; document?: string; from?: number; etag?: string; record?: string };
 /** One piece of a file, as the engine cuts them. */
 const PIECE = 512 * 1024;
-interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null }
+interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null; together?: { from: number; document: string; etag: string; record: string; words: string } }
 
 export interface FakeMac {
   localNotes: LocalNotes;
@@ -84,7 +84,20 @@ function inMemory() {
   });
   const taken = (parent: string | null, name: string, except?: string) =>
     [...rows.values()].some((row) => row.parent === parent && row.name === name && row.id !== except);
+  /** The note a together command means: its document's, wherever that is now, else the one named. */
+  const meant = ({ id, path, document }: Command) => {
+    const all = [...rows.values()];
+    return (document === undefined ? undefined : all.find((row) => row.together?.document === document)) ??
+      all.find((row) => (id === undefined ? pathOf(row) === path : row.id === id));
+  };
   const answer = (command: Command): LocalNotesReply => {
+    if (command.op === "together_read") {
+      const row = meant(command);
+      if (row === undefined) return no(404);
+      if (row.kind !== "note") return no(400);
+      if (command.brief === true) return { ok: true, value: { node: node(row), document: row.together?.document ?? null } };
+      return { ok: true, value: { node: node(row), markdown: row.markdown, from: row.together?.from ?? 0, record: row.together?.record ?? null } };
+    }
     const row = command.id === undefined ? undefined : rows.get(command.id);
     if (command.id !== undefined && row === undefined) return no(404);
     if (command.expected !== undefined && command.expected !== row!.version) return no(409);
@@ -96,7 +109,13 @@ function inMemory() {
       case "find":
         return { ok: true, value: [...rows.values()].filter((held) => pathOf(held) === command.path).map(node)[0] ?? null };
       case "read":
-        return { ok: true, value: { node: node(row!), markdown: row!.markdown } };
+        return { ok: true, value: { node: node(row!), markdown: row!.markdown, together: row!.together?.words === row!.markdown ? row!.together.etag : null } };
+      case "together_save": {
+        if (command.from !== (row!.together?.from ?? 0)) return no(409);
+        if (command.markdown !== undefined) Object.assign(row!, { markdown: command.markdown, version: row!.version + 1 });
+        row!.together = { from: command.from + 1, document: command.document!, etag: command.etag!, record: command.record!, words: row!.markdown };
+        return { ok: true, value: node(row!) };
+      }
       case "create": {
         if (taken(parent, command.name)) return no(409);
         const made: Row = { id: `row-${++next}`, parent, name: command.name, kind: command.kind, version: 1, private: command.private === true, markdown: command.markdown ?? "" };
@@ -171,7 +190,17 @@ function inMemory() {
   const inside = (id: string): Row[] => [...rows.values()].filter((row) => row.parent === id).flatMap((row) => [row, ...inside(row.id)]);
   const shown = (rules: Rules, id: string) => reach(rules, id) !== null || inside(id).some((row) => reach(rules, row.id) !== null);
   const answerFor = (rules: Rules, raw: Record<string, unknown>): LocalNotesReply => {
-    const command = raw as Command;
+    let command = raw as Command;
+    if (command.op === "together_read") {
+      const row = meant(command);
+      if (row === undefined || reach(rules, row.id) === null) return no(404);
+      command = { ...command, id: row.id };
+    }
+    if (command.op === "together_save") {
+      const held = reach(rules, command.id!);
+      if (held === null) return no(404);
+      if (command.markdown !== undefined && held[0] !== 2) return no(403);
+    }
     const told = (value: ReturnType<typeof node>) => ({ ...value, placed: undefined, team: reach(rules, value.id)?.[1] === "team", editable: reach(rules, value.id)?.[0] === 2 });
     const row = command.id === undefined ? undefined : rows.get(command.id);
     if (command.id !== undefined && (row === undefined || !shown(rules, command.id))) return no(404);
@@ -207,7 +236,7 @@ function inMemory() {
     if (command.op === "create" || command.op === "move" || (command.op === "file_keep" && row === undefined)) rows.get(value.id)!.placed = up;
     if (Array.isArray(value)) return { ok: true, value: value.filter(({ id }) => (command.op === "query" ? reach(rules, id) !== null : shown(rules, id))).map(told) };
     if (command.op === "find") return { ok: true, value: value !== null && shown(rules, value.id) ? told(value) : null };
-    if (command.op === "read") return { ok: true, value: { ...value, node: told(value.node!) } };
+    if (command.op === "read" || command.op === "together_read") return { ok: true, value: { ...value, node: told(value.node!) } };
     return { ok: true, value: told(node(rows.get(command.id ?? value.id)!)) };
   };
   const share: FakeMac["share"] = ({ id, open, team, kept }) => {
