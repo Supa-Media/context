@@ -162,6 +162,17 @@ describe("starting a meeting", () => {
     expect(snapshot.captureError).toBe("The microphone was taken by a call.");
   });
 
+  test("that sentence goes when the microphone is back, and another one stays", async () => {
+    const { controller, recorder } = await harness();
+    await controller.start({ title: "Design review" });
+    recorder.fail({ recoverable: true, message: "Taken." });
+    recorder.fail({ recoverable: true, kind: "capture-back", message: "Taken." });
+    expect(controller.getSnapshot().captureError).toBeNull();
+    recorder.fail({ recoverable: false, message: "Gone for good." });
+    recorder.fail({ recoverable: true, kind: "capture-back", message: "Taken." });
+    expect(controller.getSnapshot().captureError).toBe("Gone for good.");
+  });
+
   test("a foreground-only warning survives later capture notices", async () => {
     const { controller, recorder } = await harness();
     await controller.start({ title: "Design review" });

@@ -15,6 +15,11 @@ export const mockPhone = {
   asked: [] as string[],
   /** `prepareToRecordAsync` refuses. */
   busy: false,
+  /** An iPhone call or Siri: the module pauses every recorder and tells nobody. See `startCall`. */
+  inCall: false,
+  /** The paused recorder never starts again, whatever it is told; a new one does. */
+  deaf: false,
+  onScreen: true,
   /** `null` is a phone with no speech recognition of its own; a function answers for one clip. */
   speech: null as (() => Promise<string>) | null,
   devices: [] as MockMicrophone[],
@@ -48,7 +53,10 @@ export class MockMicrophone {
   readonly uri: string;
   open = false;
   released = false;
+  heardMs = 0;
   private since = 0;
+  private before = HEADER;
+  private believes: "prepared" | "recording" | "paused" = "prepared";
   private readonly listeners = new Set<(status: { hasError: boolean }) => void>();
 
   constructor() {
@@ -63,27 +71,46 @@ export class MockMicrophone {
     return { remove: () => this.listeners.delete(listener) };
   }
   async prepareToRecordAsync() {
-    if (mockPhone.busy) throw Error("AVAudioSession error 561017449");
+    if (mockPhone.busy || mockPhone.inCall) throw Error("AVAudioSession error 561017449");
     mockDisk.set(this.uri, header());
+    mockPhone.deaf = false;
   }
-  record() { this.open = true; this.since = Date.now(); }
+  /** As `AudioRecorder.swift`: it starts only from prepared or paused, and believes it started even when it did not. */
+  record() {
+    if (this.believes === "recording") return;
+    this.believes = "recording";
+    if (mockPhone.inCall || mockPhone.deaf) return;
+    this.open = true;
+    this.since = Date.now();
+  }
+  pause() {
+    if (this.believes !== "recording") return;
+    this.stopHearing();
+    this.believes = "paused";
+  }
+  /** The microphone stops without the module noticing, so it goes on believing it records. */
+  stopHearing() {
+    this.flush();
+    this.before = mockDisk.get(this.uri)!.length;
+    this.open = false;
+  }
   getStatus() { return {}; }
   /** What has been said reaches the file: the disk is behind the clock until somebody looks. */
   flush() {
     if (!this.open) return;
-    const size = HEADER + (Date.now() - this.since) * BYTES_PER_MS;
+    const size = this.before + (Date.now() - this.since) * BYTES_PER_MS;
     const before = mockDisk.get(this.uri)!;
     if (size === before.length) return;
+    this.heardMs = (size - HEADER) / BYTES_PER_MS;
     const grown = new Uint8Array(size);
     grown.set(before);
-    mockDisk.set(this.uri, grown);
+    // A hard link is another name for the same file, so it grows too.
+    for (const [name, body] of [...mockDisk]) if (body === before) mockDisk.set(name, grown);
   }
   async stop() { this.flush(); this.open = false; }
   release() { this.released = true; }
   /**
    * The recorder fails while it is running, which is the only loss `expo-audio` reports.
-   *
-   * An iPhone call is not this: the module pauses its recorder and tells nobody, and these fakes do not cover it.
    */
   fails() {
     this.flush();
@@ -180,5 +207,17 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, deaf: false, onScreen: true, speech: null, devices: [] });
+}
+
+/** `AudioModule.swift`, `handleInterruptionBegan`. */
+export function startCall() {
+  mockPhone.inCall = true;
+  for (const device of mockPhone.devices) if (device.open) device.pause();
+}
+
+/** `handleInterruptionEnded`: iOS says whether audio may resume, and only then does the module try. */
+export function endCall(mayResume: boolean) {
+  mockPhone.inCall = false;
+  if (mayResume) for (const device of mockPhone.devices) if (!device.open && !device.released) device.record();
 }

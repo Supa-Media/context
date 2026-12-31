@@ -183,11 +183,20 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
         }
         // The system took the input, as for a call. The recorder keeps running and hears silence until it is back.
         // A mute shorter than this, as while headphones connect, is not worth a sentence that stays on the screen.
-        for (const track of mic?.getAudioTracks() ?? []) track.addEventListener("mute", () => {
-          setTimeout(() => {
-            if (track.muted && !released && slices.length) scope?.onInput?.("interrupted");
-          }, 2000);
-        });
+        for (const track of mic?.getAudioTracks() ?? []) {
+          let told = false;
+          track.addEventListener("mute", () => {
+            setTimeout(() => {
+              if (!track.muted || released || !slices.length) return;
+              told = true;
+              scope?.onInput?.("interrupted");
+            }, 2000);
+          });
+          track.addEventListener("unmute", () => {
+            if (told && !released) scope?.onInput?.("back");
+            told = false;
+          });
+        }
         for (const source of sources) {
           const stream = source === "system" ? shared! : mic!;
           const graph = await buildGraph(stream, mix ? shared : null);

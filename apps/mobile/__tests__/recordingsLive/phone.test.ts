@@ -3,7 +3,7 @@ import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@
 import type { RecorderError } from "../../features/meetings/capture";
 import type { TranscriptSegment } from "../../features/meetings/protocol";
 import {
-  mockAudioModule, mockDirectory, mockDisk, mockFile, mockLinkWav, mockPhone, mockSpeechHost, openMicrophones, resetPhone,
+  mockAudioModule, mockDirectory, mockDisk, mockFile, mockLinkWav, mockPhone, mockSpeechHost, endCall, openMicrophones, resetPhone, startCall,
 } from "./phoneFakes";
 
 /**
@@ -12,7 +12,7 @@ import {
  * `__tests__/meetingsCapture/` tests `capture/audio.ts`, which no app build reaches any more.
  */
 
-jest.mock("react-native", () => ({ Platform: { get OS() { return mockPhone.os; } } }));
+jest.mock("react-native", () => ({ AppState: { get currentState() { return mockPhone.onScreen ? "active" : "background"; } }, Platform: { get OS() { return mockPhone.os; } } }));
 jest.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "sha256" }, digestStringAsync: async () => "a".repeat(64), randomUUID: () => "unused",
 }));
@@ -209,7 +209,7 @@ describe.each(phones)("the microphone (%s)", (os) => {
     mockPhone.devices.at(-1)!.fails();
     await advance(10_000);
     expect(openMicrophones()).toBe(0);
-    expect(errors.map((error) => error.recoverable)).toEqual([true]);
+    expect(errors.map((error) => [error.recoverable, error.kind])).toEqual([[true, undefined]]);
     expect(errors[0]!.message).toMatch(/picks up when it is free/);
     mockPhone.busy = false;
     await advance(2_000);
@@ -298,4 +298,150 @@ describe.each(phones)("no words are lost (%s)", (os) => {
     expect(rows).toHaveLength(before.rows);
     expect(kept()).toHaveLength(clips);
   });
+});
+
+/** Nothing in `expo-audio` says a call happened: the recorder is simply no longer recording. */
+describe("a call on an iPhone, while a meeting is recording", () => {
+  const spoken = (rows: TranscriptSegment[]) => rows.reduce((total, row) => total + row.endMs - row.startMs, 0);
+  const about = (value: number, wanted: number) => expect(Math.abs(value - wanted)).toBeLessThanOrEqual(1_000);
+
+  async function call(options: { mayResume: boolean; onScreen: boolean; deaf?: boolean }) {
+    const meeting = await open("ios");
+    await meeting.start();
+    await advance(5_200);
+    mockPhone.onScreen = options.onScreen;
+    startCall();
+    if (options.deaf) mockPhone.deaf = true;
+    await advance(3_000);
+    expect(meeting.errors.map((error) => [error.recoverable, error.message])).toEqual([
+      [true, expect.stringMatching(/picks up when it is free/)],
+    ]);
+    // What was said before the call is already safe.
+    about(spoken(meeting.rows), 5_200);
+    await advance(37_000);
+    expect(openMicrophones()).toBe(0);
+    endCall(options.mayResume);
+    await advance(options.deaf ? 13_000 : 3_000);
+    expect(openMicrophones()).toBe(1);
+    expect(meeting.errors.at(-1)!.kind).toBe("capture-back");
+    await advance(7_000);
+    await meeting.recorder.stop();
+    await meeting.recorder.drain?.();
+    return meeting;
+  }
+
+  test.each([
+    ["iOS starts it again", { mayResume: true, onScreen: false }],
+    ["iOS does not, and the phone is locked", { mayResume: false, onScreen: false }],
+    ["iOS does not, and the app is on the screen", { mayResume: false, onScreen: true }],
+  ])("%s: the rest is recorded, once, at the right times", async (_, options) => {
+    const { rows } = await call(options);
+    const after = rows.filter((row) => row.startMs > 6_500);
+    // Nothing is placed during the call, and nothing after it is placed early.
+    expect(after[0]!.startMs).toBeGreaterThanOrEqual(options.onScreen ? 45_000 : 44_000);
+    about(rows.at(-1)!.endMs, 55_200);
+    about(spoken(after), 55_200 - after[0]!.startMs);
+    for (const [i, row] of rows.entries()) if (i) expect(row.startMs).toBeGreaterThanOrEqual(rows[i - 1]!.endMs);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    expect(audioLeft()).toEqual([]);
+  });
+
+  test("a paused recorder is never replaced while the phone is locked", async () => {
+    await call({ mayResume: true, onScreen: false });
+    expect(mockPhone.devices).toHaveLength(1);
+  });
+
+  test("trying again during the call does not spoil iOS's own restart", async () => {
+    const { recorder, start } = await open("ios");
+    await start();
+    await advance(5_000);
+    mockPhone.onScreen = false;
+    startCall();
+    await advance(20_000);
+    endCall(true);
+    expect(openMicrophones()).toBe(1);
+    await recorder.stop();
+  });
+
+  test("a microphone that stops unnoticed by the audio library is started again", async () => {
+    const { recorder, start } = await open("ios");
+    await start();
+    await advance(5_000);
+    mockPhone.onScreen = false;
+    mockPhone.devices[0]!.stopHearing();
+    await advance(3_000);
+    expect(openMicrophones()).toBe(1);
+    await recorder.stop();
+  });
+
+  test("a recorder that will not start again is replaced once the app is on the screen", async () => {
+    const { rows } = await call({ mayResume: true, onScreen: true, deaf: true });
+    expect(mockPhone.devices.length).toBeGreaterThan(1);
+    expect(mockPhone.devices.slice(0, -1).every((device) => device.released)).toBe(true);
+    about(rows.at(-1)!.endMs, 65_200);
+  });
+
+  test("a call that came and went while iOS had stopped the app does not pull later words forward", async () => {
+    const { recorder, start, rows } = await open("ios");
+    await start();
+    await advance(5_200);
+    startCall();
+    jest.setSystemTime(Date.now() + 40_000);
+    endCall(true);
+    await advance(6_000);
+    await recorder.stop();
+    await recorder.drain?.();
+    about(rows.at(-1)!.endMs, 51_200);
+    about(spoken(rows), 11_200);
+  });
+
+  test("Pause during a call is a pause, and Resume after it records", async () => {
+    const { recorder, start, errors } = await open("ios");
+    await start();
+    await advance(5_000);
+    startCall();
+    await advance(5_000);
+    await recorder.pause();
+    endCall(false);
+    await advance(20_000);
+    expect(openMicrophones()).toBe(0);
+    await recorder.resume();
+    await advance(3_000);
+    expect(openMicrophones()).toBe(1);
+    expect(errors.at(-1)!.kind).toBe("capture-back");
+    await recorder.stop();
+  });
+
+  // Before the call, as it starts, while it is said, during it, as it ends, as the clock is caught up, and after.
+  const moments = [4_900, 5_300, 5_600, 7_000, 15_600, 30_000, 45_100, 45_600, 46_100, 47_100, 49_000, 52_000];
+  test.each(moments.flatMap((killed) => [[killed, "locked"], [killed, "on the screen"]] as [number, string][]))(
+    "the app killed %i ms in, %s: every second heard is there afterwards, once", async (killed, where) => {
+      const { start, rows } = await open("ios");
+      mockPhone.onScreen = where !== "locked";
+      await start();
+      const steps = [[5_200, startCall], [45_000, () => endCall(true)]] as const;
+      let now = 0;
+      for (const [at, happens] of steps) if (at < killed) {
+        await advance(at - now);
+        now = at;
+        happens();
+      }
+      await advance(killed - now);
+      for (const device of mockPhone.devices) device.flush();
+      const heard = mockPhone.devices.reduce((sum, device) => sum + device.heardMs, 0);
+      const written = rows.map((row) => [row.startMs, row.endMs] as const);
+      jest.clearAllTimers();
+
+      const next = createDeviceSpool();
+      await next.restore();
+      await next.restore();
+      const kept = next.list().map((clip) => [clip.offsetMs, clip.offsetMs + clip.durationMs] as const);
+      const all = [...written, ...kept].sort((a, b) => a[0] - b[0]);
+      const total = all.reduce((sum, [from, to]) => sum + to - from, 0);
+      expect(Math.abs(total - heard)).toBeLessThanOrEqual(all.length);
+      for (const [i, [from]] of all.entries()) if (i) expect(from).toBeGreaterThanOrEqual(all[i - 1]![1]);
+      // Words after the call are not found at a time during it.
+      if (where === "locked" && killed > 46_000) expect(all.at(-1)![1]).toBeGreaterThanOrEqual(killed - 700);
+      expect(next.interruptedWavs()).toEqual([]);
+    });
 });

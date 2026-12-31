@@ -190,6 +190,8 @@ describe("the microphone and the shared tab", () => {
     mute(true);
     await advance(2_100);
     expect(errors.map((error) => [error.recoverable, error.message])).toEqual([[true, expect.stringMatching(/picks up when it is free/)]]);
+    mute(false);
+    expect(errors.at(-1)!.kind).toBe("capture-back");
     await finish();
   });
 

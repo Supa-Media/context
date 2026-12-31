@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { digestStringAsync, CryptoDigestAlgorithm, randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
@@ -8,6 +8,7 @@ import { createExpoSpool } from "./expo/spool";
 import { linkWav, speechHost } from "./expo/apple";
 import { configureAudioSession } from "./expo/audioSession";
 import { createDevice, type DeviceState } from "./expo/device";
+import { createPauseWatch } from "./expo/pauseWatch";
 import { readRange } from "./expo/recordingFiles";
 import { microphoneRefused } from "./microphone";
 import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "./wav";
@@ -82,10 +83,9 @@ export async function connectNativeDriver(scope: RecordingScope) {
         clearInterval(meter);
         scope.onLevel?.(null, null, state.chunkStartOffsetMs);
       }
-      function interrupt() {
+      function interrupt(interruptedAt = Date.now()) {
         if (ending || recovering) return;
         recovering = true;
-        const interruptedAt = Date.now();
         scope.onInput?.("interrupted");
         stopMeter();
         rotation = rotation.then(async () => {
@@ -109,6 +109,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
                   throw error;
                 }
                 recovering = false;
+                scope.onInput?.("back");
               }).catch(retryInput);
             }, 2000);
           }
@@ -189,11 +190,31 @@ export async function connectNativeDriver(scope: RecordingScope) {
         }
       }
       let openedAtOffset = 0;
+      const pauses = createPauseWatch({
+        input: () => state.device,
+        onScreen: () => AppState?.currentState === "active",
+        flush: () => slice(true),
+        /** The recorder's file has no gap in it, so what it writes next is moved to where the clock is. */
+        catchUp() {
+          const format = state.pcmFormat;
+          const unread = format && state.device?.uri
+            ? pcmDurationMs(Math.max(0, new File(state.device.uri).size - state.pcmRead), format) : 0;
+          const clock = openedAtOffset + Date.now() - state.chunkStartedAtMs;
+          if (clock - state.chunkStartOffsetMs - unread < 1000) return;
+          slice(true);
+          state.chunkStartOffsetMs = Math.max(state.chunkStartOffsetMs, clock);
+          state.activeWav?.advance(state.chunkIndex, state.chunkStartOffsetMs, state.pcmRead);
+        },
+        told: () => scope.onInput?.("interrupted"),
+        back: () => scope.onInput?.("back"),
+        reopen: interrupt,
+      });
       async function open() {
         openedAtOffset = state.chunkStartOffsetMs;
         if (!store.isCurrent()) throw Error("Recording scope changed");
         await driver.openDevice();
         await driver.openChunk();
+        pauses.reset();
         if (state.sessionWarning) sink.warning("storage");
         if (scope.onLevel) meter = setInterval(() => {
           try {
@@ -259,7 +280,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
               await driver.releaseDevice();
               return;
             }
-            if (ios) slice(false);
+            if (ios) { if (pauses.poll()) slice(false); }
             else {
               await seal();
               if (!ending && !recovering && store.isCurrent()) await open();

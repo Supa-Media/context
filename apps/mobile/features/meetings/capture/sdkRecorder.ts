@@ -105,6 +105,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
     },
     onInput(issue, message) {
       if (issue === "shared") { noteCallAudioShare(true); return; }
+      if (issue === "back") { report({ recoverable: true, kind: "capture-back", message: INTERRUPTED }); return; }
       if (issue === "background") {
         report({ recoverable: true, kind: "background-unavailable", message: IOS_BACKGROUND_UNAVAILABLE });
       } else if (issue === "unshared") {
