@@ -11,6 +11,7 @@
 // Sabotage, confirmed to fail here (2026-11-29): `treeChanged(store, result)` dropped from `serveWrites.js` fails the
 // rename case (the routine goes to the old mail name); `bots.forget()` dropped from `routinesWatch.js` `treeChanged`
 // fails it the same way. Fake values only.
+import { appsOnHere } from "./helpers/areasOn.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -72,6 +73,7 @@ async function world({ holder = "Speed" } = {}) {
   const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
   const store = object.ready();
   store.rows.pinWorkspace(WS);
+  appsOnHere(sql);
   store.rows.put(FOLDERS.map((path) => ({ id: `folder:${path}`, path, kind: "folder", at: 1 })));
   const ids = new Map();
   const putNote = async (path, text) => {

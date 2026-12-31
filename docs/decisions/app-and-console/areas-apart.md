@@ -125,8 +125,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
 *Dev2, 2026-12-31: turning Areas off stops its bots' routines, and the Apps
 page says how many first.*
 
-- **The switch is `packages/areas`' own**, on Settings > Apps, on for a
-  workspace that never chose. Off, no note changes.
+- **The switch is `packages/areas`' own**, on Settings > Apps. Off, no note
+  changes. It is off where nobody has chosen (Dev2, 2026-12-31: "Only the 5
+  that use it"): the workspaces with an owner, a goal or a running routine had
+  "on" recorded for them first, and a new one starts without it.
 - **The routines of its areas stop, and nothing is owed.** The clock keeps their
   rows with no next time. On again, each waits for its next time, and what fell
   due in between is never sent (`workspaceStore/routineClock.js`). A position's

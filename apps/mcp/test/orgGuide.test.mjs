@@ -9,6 +9,7 @@
  * orient". Listing every link's powers without `assistantsWithPower` fails "a revoked or expired power is not
  * listed". Dropping the `since` filter in `orgGuideText` fails "only what moved since the last check-in is flagged".
  */
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { cardRead } from "./cardRead.mjs";
 import { test } from "node:test";
@@ -125,6 +126,7 @@ test("a cheap check-in gets one line when the chart moved for it, and none other
 
 test("orient { for } carries the section, flagged against the bot's previous check-in, and a bot with no area still gets it", async () => {
   const base = createMemoryStore();
+  await chooseAreas(base);
   const notes = {
     "organization/positions/ops-lead/about.md": "---\npos: pos-3\n---\n# Ops lead\n",
     "organization/policies/team/mail.md": "---\npolicy: mail_reach\nenforced: true\n---\n# Mail\n",

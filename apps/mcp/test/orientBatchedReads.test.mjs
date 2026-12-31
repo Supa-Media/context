@@ -21,6 +21,8 @@ import { callTool } from "../src/tools/dispatch.js";
 import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js";
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { ENABLEMENT_KEY } from "../src/plugins/enablement.js";
+import { areasOnFile } from "./helpers/areasOn.mjs";
 
 async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {}) {
   const ops = [];
@@ -66,7 +68,7 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
     CONTEXT_DELEGATE_SEAT: "on",
     GATEWAY_SECRET: "fixture-only-secret-not-for-deployment",
     BENCH_WORLD_BUCKETS: () => ({
-      get: async () => null, head: async () => null, list: async () => ({ objects: [], truncated: false }),
+      get: async (key) => (key.endsWith(ENABLEMENT_KEY) ? { etag: "on", text: async () => areasOnFile() } : null), head: async () => null, list: async () => ({ objects: [], truncated: false }),
     }),
     WORKSPACE_STORE: {
       idFromName: (name) => name,

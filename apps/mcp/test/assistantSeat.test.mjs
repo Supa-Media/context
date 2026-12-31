@@ -1,4 +1,5 @@
 // Retiring delegate lines at cutover (SUPA-228 Step 0, `src/organization/assistantSeat.js`). Invented people and bots.
+import { chooseAreas } from "./helpers/areasOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -75,6 +76,7 @@ const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }
 const card = (holder, handle, owner) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "${owner}"\nreach: webhook\n---\n\n# ${holder}\n`;
 async function world({ orgCore = "on", chart = { positions, links }, stale = false } = {}) {
   const base = createMemoryStore();
+  await chooseAreas(base);
   await base.put("bots/ana/rex/about.md", card("Rex", "rex", "@ana"));
   await base.put("bots/ana/quill/about.md", card("Quill", "quill", "@ana"));
   await base.put("bots/ben/tally/about.md", card("Tally", "tally", "@ben"));

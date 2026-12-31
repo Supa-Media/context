@@ -1,6 +1,7 @@
 // An area's routines, run by the workspace object, and its bot's weekly budget there
 // (`src/workspaceStore/routineClock.js`, `packages/shared/src/areaRoutines.cjs`; decided by the owner, 2026-11-25:
 // routines are the area's and Context runs them, and a bot's person caps how much of its week an area may spend).
+import { appsOnHere } from "./helpers/areasOn.mjs";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -74,6 +75,7 @@ function world({ owner = "Grok Bot", delegate, worksIn, routineText = DAILY, rep
     }),
   };
   const sql = durableSql();
+  appsOnHere(sql);
   const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: (message) => (told.push(message), reply?.(message)), defer: (work) => work(), now: () => clock });
   const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, tell: (message) => told.push({ type: "mail", ...message }), defer: () => {} });
   const save = (id, path, text) => {
