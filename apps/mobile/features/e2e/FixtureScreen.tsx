@@ -53,6 +53,7 @@ import { MeetingCardFixture } from "./MeetingCardFixture";
 import { MeetingJoinFixture } from "./MeetingJoinFixture";
 import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
 import { TrashFixture } from "./TrashFixture";
+import { WorkspaceFixture } from "./WorkspaceFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
@@ -221,6 +222,8 @@ function settingUp(data: ConsoleData): ConsoleData {
 }
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
+  // The real console file browser and editor over the dev slot's writable synthetic workspace (`scripts/dev-slots`).
+  if (first(params.screen) === "workspace") return <WorkspaceFixture note={first(params.note)} />;
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
