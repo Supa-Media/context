@@ -88,7 +88,10 @@ Since 2026-12-31 a scheduled turn's grant (a routine, a check-in, a night) is
 held by its person's object. The control plane still asks whether the run may
 start and writes its row; the object keeps the connection and the token names the
 object (`accessHandOff/jobMint.ts`). One the object does not take is revoked and
-never handed out; there is no second answer to fall back to. The control plane's
+never handed out; there is no second answer to fall back to. A put is given up
+after 8 seconds and asked twice, since Tex waits 30 for its answer; a routine that
+got none is due again in a few minutes. An end the object missed is queued like a
+removal (`connection.ts`), and its row is not used again. The control plane's
 copy of a person's connections carries neither kind (`CONVEX_ONLY_CLIENTS` in
 Convex, `CONTROL_PLANE_CLIENTS` in the gateway, held equal by a test), so a full
 copy never takes one away.

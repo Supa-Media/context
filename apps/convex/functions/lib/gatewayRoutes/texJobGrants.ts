@@ -61,14 +61,14 @@ export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, un
   if (userId === null) return json({ status: "unknown" });
   const accessToken = stringField(body, "accessToken");
   if (body.accessToken !== undefined && accessToken === null) return badRequest();
-  const { status, grantIds } = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
+  const { status, ended } = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
     userId,
     job: body.job,
     ...(accessToken === null ? {} : { hashedAccessToken: await hashToken(accessToken) }),
     ...(body.texted === true ? { texted: true } : {}),
     ...(body.kind === "attention" && body.job === "heartbeat" ? { kind: "attention" as const } : {}),
   });
-  await endJobGrants(ctx, userId, grantIds);
+  await endJobGrants(ctx, userId, ended);
   return json({ status });
 }
 

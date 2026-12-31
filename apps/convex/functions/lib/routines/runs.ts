@@ -35,7 +35,7 @@ import {
   nextRunFor,
 } from "./model";
 import { fallsBackToOwner, scheduleReconcile } from "./sync";
-import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, type MintedToken } from "../texJobs";
+import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, type EndedGrant, type MintedToken } from "../texJobs";
 
 const ROUTINE_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_PRIVATE];
 
@@ -247,8 +247,8 @@ export async function grantRoutineRun(
  */
 export async function recordRoutineResultHandler(
   ctx: MutationCtx,
-  args: { runId: string; outcome: string },
-): Promise<{ status: "recorded" | "unknown"; ended?: { userId: Id<"users">; grantIds: Id<"oauthGrants">[] } }> {
+  args: { runId: string; outcome: string; notStarted?: boolean },
+): Promise<{ status: "recorded" | "unknown"; ended?: { userId: Id<"users">; grants: EndedGrant[] } }> {
   if (!isRoutineOutcome(args.outcome)) return { status: "unknown" };
   const row = await ctx.db
     .query("routines")
@@ -263,7 +263,7 @@ export async function recordRoutineResultHandler(
     updatedAt: now,
   });
 
-  const grantIds = (await writerHasRunOut(ctx, row, now))
+  const grants = (await writerHasRunOut(ctx, row, now))
     ? []
     : await endTexJobGrant(ctx, { clientId: ROUTINES_CLIENT_ID, userId: row.writerUserId, workspaceId: row.workspaceId, now });
 
@@ -280,7 +280,12 @@ export async function recordRoutineResultHandler(
     }
   }
 
+  // A repeating one that never started, because its sign-in could not be made, is due again soon: its slot was not used.
+  if (args.notStarted === true && row.cadence.unit !== "once" && row.nextRunAt !== null) {
+    await ctx.db.patch(row._id, { nextRunAt: Math.min(row.nextRunAt, now + ONE_OFF_RETRY_EVERY_MS) });
+  }
+
   // The row no longer describes the file: read the folder again.
   if (RECONCILE_OUTCOMES.has(args.outcome)) await scheduleReconcile(ctx, row.workspaceId, []);
-  return { status: "recorded", ended: { userId: row.writerUserId, grantIds } };
+  return { status: "recorded", ended: { userId: row.writerUserId, grants } };
 }

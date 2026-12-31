@@ -25,6 +25,7 @@ import {
   takeRoutineWritersHandler,
   type RoutineTaken,
 } from "./lib/routines/sync";
+import { endedGrants } from "./lib/texJobs";
 import { claimDueRoutinesHandler, recordRoutineResultHandler } from "./lib/routines/runs";
 import { homeRoutineFiles as homeRoutineFilesOf } from "./lib/routines/homes";
 
@@ -144,10 +145,10 @@ export const claimDueRoutines = internalMutation({
 });
 
 export const recordRoutineResult = internalMutation({
-  args: { runId: v.string(), outcome: v.string() },
+  args: { runId: v.string(), outcome: v.string(), notStarted: v.optional(v.boolean()) },
   returns: v.object({
     status: v.union(v.literal("recorded"), v.literal("unknown")),
-    ended: v.optional(v.object({ userId: v.id("users"), grantIds: v.array(v.id("oauthGrants")) })),
+    ended: v.optional(v.object({ userId: v.id("users"), grants: endedGrants })),
   }),
   handler: recordRoutineResultHandler,
 });

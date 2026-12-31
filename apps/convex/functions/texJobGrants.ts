@@ -13,6 +13,7 @@ import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { MAX_LINKED_PAGE, endTexJobHandler, grantTexJobHandler, type GrantedJob } from "./lib/texJobGrant";
+import { endedGrants } from "./lib/texJobs";
 import { grantRoutineRun } from "./lib/routines/runs";
 
 const job = v.union(v.literal("dream"), v.literal("heartbeat"), v.literal("housekeeping"));
@@ -37,7 +38,7 @@ export const grantTexJob = internalMutation({
 
 export const endTexJob = internalMutation({
   args: { userId: v.id("users"), job, hashedAccessToken: v.optional(v.string()), texted: v.optional(v.boolean()), kind: v.optional(v.literal("attention")) },
-  returns: v.object({ status: v.union(v.literal("ended"), v.literal("unknown")), grantIds: v.array(v.id("oauthGrants")) }),
+  returns: v.object({ status: v.union(v.literal("ended"), v.literal("unknown")), ended: endedGrants }),
   handler: endTexJobHandler,
 });
 

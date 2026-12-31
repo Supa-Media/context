@@ -13,7 +13,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
 import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, clampScopes, hasOperationScope } from "./consentScopes";
-import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, type MintedToken } from "./texJobs";
+import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, type EndedGrant, type MintedToken } from "./texJobs";
 import { personalWorkspaceOf } from "../textLinks";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
@@ -114,12 +114,12 @@ export async function grantTexJobHandler(
 export async function endTexJobHandler(
   ctx: MutationCtx,
   args: { userId: Id<"users">; job: TexJob; hashedAccessToken?: string; texted?: boolean; kind?: "attention" },
-): Promise<{ status: "ended" | "unknown"; grantIds: Id<"oauthGrants">[] }> {
-  if ((await ctx.db.get(args.userId)) === null) return { status: "unknown", grantIds: [] };
+): Promise<{ status: "ended" | "unknown"; ended: EndedGrant[] }> {
+  if ((await ctx.db.get(args.userId)) === null) return { status: "unknown", ended: [] };
   const workspaceId = await personalWorkspaceOf(ctx, args.userId);
-  if (workspaceId === null) return { status: "unknown", grantIds: [] };
+  if (workspaceId === null) return { status: "unknown", ended: [] };
   const now = Date.now();
-  const grantIds = await endTexJobGrant(ctx, {
+  const ended = await endTexJobGrant(ctx, {
     clientId: TEX_JOBS[args.job].clientId,
     userId: args.userId,
     workspaceId,
@@ -127,7 +127,7 @@ export async function endTexJobHandler(
     now,
   });
   if (args.job === "heartbeat" && args.kind !== "attention") await settleMailNotices(ctx, args.userId, args.texted === true, now);
-  return { status: "ended", grantIds };
+  return { status: "ended", ended };
 }
 
 /** A check-in ended: what its look raised becomes a notice only if it texted them; either way nothing is raising now. */

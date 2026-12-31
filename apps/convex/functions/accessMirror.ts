@@ -26,6 +26,7 @@ import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
 import { deleteMemberPlaces } from "./lib/places";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
+import { removeAtObjectFirst } from "./lib/accessHandOff/connection";
 import { bookDrop } from "./lib/grants/takeGrantsOut";
 import { personalWorkspaceOf } from "./lib/faces/people";
 import { isPending } from "./lib/invitations/forCaller";
@@ -55,9 +56,9 @@ export const accessChangeValidator = v.union(
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
 
 export const apply = internalMutationMirrored({
-  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()) },
+  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()), objectFirst: v.optional(v.boolean()) },
   returns: v.object({ applied: v.boolean(), refused: v.optional(v.union(v.literal("NOT_FOUND"), v.literal("OWNER"), v.literal("WRONG_WORKSPACE"))) }),
-  handler: async (ctx, { workspaceId, change, failedMintHash }): Promise<MirrorAnswer> => {
+  handler: async (ctx, { workspaceId, change, failedMintHash, objectFirst }): Promise<MirrorAnswer> => {
     const actor = "by" in change && change.by !== undefined ? ctx.db.normalizeId("users", change.by) : null;
     const now = Date.now();
 
@@ -147,6 +148,8 @@ export const apply = internalMutationMirrored({
     if (failedMintHash !== undefined && grant.hashedAccessToken !== failedMintHash) return { applied: false };
     // Revoked by the person, or by their own client: either way the person acted.
     const by = actor ?? grant.userId;
+    // The object was not told, and may still answer the token: queued to end there, and here behind it.
+    if (objectFirst === true && (await removeAtObjectFirst(ctx, grant, by))) return { applied: true };
     await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
     await ctx.db.patch(grant._id, { status: "revoked", revokedAt: now });
     await recordAudit(ctx, {

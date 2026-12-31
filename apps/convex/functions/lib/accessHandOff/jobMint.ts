@@ -5,14 +5,22 @@
  * An action, so it can reach the object. A person not switched yet gets a token Convex answers.
  */
 
+import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { randomOpaqueToken } from "../gatewayAuth";
-import type { MintedToken } from "../texJobs";
-import { keepConnection, objectPair, switchedPerson } from "./objectMint";
+import type { EndedGrant, MintedToken } from "../texJobs";
+import { objectPair, openConnectionsWithin, putConnection, switchedPerson } from "./objectMint";
 
 type Minted<T> = { status: "granted"; accessToken: string; granted: T } | { status: "refused" } | { status: "not_kept" };
+
+/**
+ * How long the object may take to answer, and how often it is asked. Tex waits 30 seconds for its answer, and one
+ * person's slow object must not cost another their run.
+ */
+const PUT_TIMEOUT_MS = 8_000;
+const PUT_TRIES = 2;
 
 /**
  * `make` writes the grant's row for these hashes, or answers null where the run may not start. `not_kept`: the object
@@ -23,25 +31,36 @@ export async function mintJobGrant<T extends { grantId: Id<"oauthGrants"> }>(ctx
   const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
   const granted = await make({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
   if (granted === null) return { status: "refused" };
-  if (personal !== null && !(await kept(ctx, personal, granted.grantId, userId))) return { status: "not_kept" };
+  if (personal !== null && !(await kept(ctx, personal, granted.grantId))) {
+    await endBehind(ctx, personal, { grantId: granted.grantId, tokenHash: await hashToken(accessToken) }, userId);
+    return { status: "not_kept" };
+  }
   return { status: "granted", accessToken, granted };
 }
 
 /**
- * Give the object the rows Convex just ended, so their tokens stop there too. One it does not take is revoked in
- * Convex, and ends in the object at its own time.
+ * Give the object the rows Convex just ended, so their tokens stop there too. One it does not take is queued to end
+ * there (`connection.ts`), and tried until it has. A row another run already holds again is that run's, and left alone.
  */
-export async function endJobGrants(ctx: ActionCtx, userId: Id<"users">, grantIds: readonly Id<"oauthGrants">[]): Promise<void> {
-  if (grantIds.length === 0) return;
+export async function endJobGrants(ctx: ActionCtx, userId: Id<"users">, ended: readonly EndedGrant[]): Promise<void> {
+  if (ended.length === 0) return;
   const personal = await switchedPerson(ctx, userId);
-  if (personal !== null) for (const grantId of grantIds) await kept(ctx, personal, grantId, userId);
+  if (personal === null) return;
+  for (const grant of ended) if (!(await kept(ctx, personal, grant.grantId))) await endBehind(ctx, personal, grant, userId, true);
 }
 
-async function kept(ctx: ActionCtx, personal: Id<"workspaces">, grantId: Id<"oauthGrants">, userId: Id<"users">): Promise<boolean> {
-  try {
-    await keepConnection(ctx, personal, grantId, userId);
-    return true;
-  } catch {
-    return false;
-  }
+async function kept(ctx: ActionCtx, personal: Id<"workspaces">, grantId: Id<"oauthGrants">): Promise<boolean> {
+  const row = await ctx.runQuery(internal.functions.accessConnections.connectionOf, { grantId });
+  for (let tried = 0; tried < PUT_TRIES; tried += 1) if (await putConnection(ctx, personal, row, openConnectionsWithin(PUT_TIMEOUT_MS))) return true;
+  return false;
+}
+
+/** The grant's row ends in Convex while it still holds that token, `objectFirst` once the object has ended it. */
+async function endBehind(ctx: ActionCtx, personal: Id<"workspaces">, grant: EndedGrant, userId: Id<"users">, objectFirst = false): Promise<void> {
+  await ctx.runMutation(internal.functions.accessMirror.apply, {
+    workspaceId: personal,
+    failedMintHash: grant.tokenHash,
+    objectFirst,
+    change: { op: "revoke_connection", grantId: String(grant.grantId), at: Date.now(), by: String(userId) },
+  });
 }

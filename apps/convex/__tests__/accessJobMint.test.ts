@@ -4,17 +4,21 @@
  * the one list of workspaces that object keeps (`functions/lib/accessHandOff/jobMint.ts`). Every value is fake.
  *
  * Sabotage, each confirmed to fail here: mint a token Convex answers for a switched person; skip `keepConnection`; skip
- * `endJobGrants` on either route; hand out a token the object refused; leave the lease on a routine that got no token;
+ * `endJobGrants` on either route; hand out a token the object refused; leave the lease on a routine that got no token, or its slot used; ask the object once;
+ * drop the call's time limit; forget an end the object missed, or reuse its row;
  * put the scheduled clients back in `NEVER_HELD_CLIENTS`.
  */
 import { afterEach, expect, test, vi } from "vitest";
-import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 import { hashToken } from "../functions/lib/crypto";
 import { objectHolding } from "../functions/lib/accessHandOff/heldGrants";
+import { ONE_OFF_RETRY_EVERY_MS } from "../functions/lib/routines/model";
 import { consoleWorld } from "./consoleWorld.helpers";
+import { opOf } from "./workspaceObjectWorld.helpers";
 import { AGENT_SECRET, agentPost, due, linkPhone, rowAt } from "./routines.helpers";
 
 const PUT = "person.connections.put";
+const isPut = (init: RequestInit) => opOf(init) === PUT;
 const PATH = "routines/standup.md";
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,8 +30,8 @@ async function world() {
   vi.stubEnv("AGENT_WORKER_SECRET", AGENT_SECRET);
   await linkPhone(w.t, w.alice, "+15555550100");
   const grants = (clientId: string) => w.t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).filter((grant) => grant.clientId === clientId));
-  const routine = () =>
-    w.t.run((ctx) => ctx.db.insert("routines", { workspaceId: w.personal, path: PATH, writerUserId: w.alice, writerSource: "signal", cadence: { unit: "day", every: 1 }, at: { hour: 7, minute: 30 }, paused: false, send: "text", to: [], nextRunAt: Date.now() - 1000, updatedAt: 1 }));
+  const routine = (workspaceId = w.personal, writerUserId = w.alice) =>
+    w.t.run((ctx) => ctx.db.insert("routines", { workspaceId, path: PATH, writerUserId, writerSource: "signal", cadence: { unit: "day", every: 1 }, at: { hour: 7, minute: 30 }, paused: false, send: "text", to: [], nextRunAt: Date.now() - 1000, updatedAt: 1 }));
   return { ...w, grants, routine };
 }
 
@@ -74,12 +78,65 @@ test("a routine's run is its writer's object's too, and ends with its result", a
   expect(await grants("context_routines")).toHaveLength(1);
 });
 
-test("a routine whose sign-in the object did not take is no run: it is recorded as failed and its lease goes", async () => {
+test("one put that fails costs nobody their run", async () => {
+  const { t, alice, sessionOf } = await world();
+  const through = globalThis.fetch;
+  let failed = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (failed === 0 && isPut(init)) {
+      failed += 1;
+      throw new Error("cut off");
+    }
+    return await through(url, init);
+  });
+  const { body } = await agentPost(t, "/agent-texts/jobs/grant", { userId: alice, job: "dream" });
+  expect(failed).toBe(1);
+  expect(await sessionOf((body.grant as { accessToken: string }).accessToken)).not.toBeNull();
+});
+
+test("an end the object did not take is queued until it has, and its row is not used for the next run meanwhile", async () => {
+  const { t, alice, fail, grants, sessionOf } = await world();
+  const grant = async () => ((await agentPost(t, "/agent-texts/jobs/grant", { userId: alice, job: "heartbeat" })).body.grant as { accessToken: string }).accessToken;
+  const first = await grant();
+  fail([PUT, "person.connections.revoke"]);
+  expect((await agentPost(t, "/agent-texts/jobs/end", { userId: alice, job: "heartbeat", accessToken: first })).body).toEqual({ status: "ended" });
+  const jobs = await t.run((ctx) => ctx.db.query("accessTakeAways").collect());
+  expect(jobs).toHaveLength(1);
+  expect(await sessionOf(first)).not.toBeNull();
+  // Still ending: the next run gets a row of its own.
+  await t.run((ctx) => ctx.db.patch(jobs[0]!._id, { attempt: 5 }));
+  fail([]);
+  const second = await grant();
+  await t.action(internal.functions.accessTakeAway.run, { id: jobs[0]!._id, attempt: 5 });
+  expect(await sessionOf(first)).toBeNull();
+  expect(await sessionOf(second)).not.toBeNull();
+  expect((await grants(CLIENTS.heartbeat)).map((row) => row.status)).toEqual(["revoked", "active"]);
+});
+
+test("a routine whose sign-in the object did not take is no run: it is recorded as failed and is due again soon", async () => {
   const { t, personal, fail, routine } = await world();
   await routine();
   fail([PUT]);
   expect(await due(t)).toEqual([]);
-  const row = await rowAt(t, personal as Id<"workspaces">, PATH);
+  const row = await rowAt(t, personal, PATH);
   expect(row).toMatchObject({ lastOutcome: "failed" });
   expect(row!.claimedAt).toBeUndefined();
+  expect(row!.nextRunAt! - Date.now()).toBeLessThanOrEqual(ONE_OFF_RETRY_EVERY_MS);
+});
+
+test("one person's store that never answers holds up nobody else's routine for longer than Tex waits", async () => {
+  const { t, mallory, others, routine } = await world();
+  await routine();
+  await linkPhone(t, mallory, "+15555550101");
+  await routine(others, mallory);
+  const through = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    !isPut(init) ? through(url, init) : new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted")))));
+  // The waits it asks for, run a thousand times faster.
+  const waits: number[] = [];
+  const real = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => real(run, ms < 1000 ? ms : (waits.push(ms), ms / 1000)));
+  expect(await due(t)).toHaveLength(1);
+  expect(waits.length).toBeGreaterThan(0);
+  expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(20_000);
 });

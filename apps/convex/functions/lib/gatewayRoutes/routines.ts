@@ -5,7 +5,7 @@
  *    root (`routines/` or `tex/routines/`).
  *  - `POST /agent-texts/routines/due` (texting Worker's secret): the runs due
  *    now, each with a short-lived grant its writer's object holds
- *    (`accessHandOff/jobMint.ts`). A run whose object does not take it is recorded `failed`.
+ *    (`accessHandOff/jobMint.ts`). A run whose object does not take it is recorded `failed` and due again in a few minutes.
  *  - `POST /agent-texts/routines/result` (same): how one went, as a code.
  *  - `POST /gateway/time-zone` (gateway secret and the person's token): the workspace owner's zone, which the
  *    gateway writes a note's date properties in.
@@ -92,24 +92,22 @@ export async function agentRoutinesDueHandler(
     if (scope !== null && error instanceof ConvexError && error.data === INVALID_SCOPE) return badRequest();
     throw error;
   }
-  const tokens = new Map<string, string | null>();
-  const runs = [];
-  for (const { writer, workspaceId, ...run } of claimed) {
+  // Each writer's sign-in at once, so one person's slow object holds up nobody else's run.
+  const minting = new Map<string, Promise<string | null>>();
+  const handed = await Promise.all(claimed.map(async ({ writer, workspaceId, ...run }) => {
     // A chat routine's run carries no token: the chat's own turn mints one.
-    if (writer === undefined || workspaceId === undefined) {
-      runs.push(run);
-      continue;
-    }
+    if (writer === undefined || workspaceId === undefined) return run;
     const key = `${workspaceId}:${writer}`;
-    if (!tokens.has(key)) {
-      const minted = await mintJobGrant(ctx, writer, async (token) => await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, { userId: writer, job: "routine", workspaceId, token })).catch(() => null);
-      tokens.set(key, minted?.status === "granted" ? minted.accessToken : null);
-    }
-    const accessToken = tokens.get(key) ?? null;
-    // No token, no run: recorded as failed, so its lease goes and a one-off is tried again.
-    if (accessToken === null) await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId: run.runId, outcome: "failed" });
-    else runs.push({ ...run, accessToken });
-  }
+    const minted = minting.get(key) ?? mintJobGrant(ctx, writer, async (token) => await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, { userId: writer, job: "routine", workspaceId, token }))
+      .then((answer) => (answer.status === "granted" ? answer.accessToken : null), () => null);
+    minting.set(key, minted);
+    const accessToken = await minted;
+    if (accessToken !== null) return { ...run, accessToken };
+    // No token, no run: its lease goes and it is due again in a few minutes.
+    await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId: run.runId, outcome: "failed", notStarted: true }).catch(() => null);
+    return null;
+  }));
+  const runs = handed.filter((run) => run !== null);
   return json({ runs });
 }
 
@@ -136,7 +134,7 @@ export async function agentRoutinesResultHandler(
   const outcome = body.outcome;
   if (runId === null || runId.length > 128 || !isRoutineOutcome(outcome)) return badRequest();
   const { status, ended } = await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId, outcome });
-  if (ended !== undefined) await endJobGrants(ctx, ended.userId, ended.grantIds);
+  if (ended !== undefined) await endJobGrants(ctx, ended.userId, ended.grants);
   return json({ status });
 }
 

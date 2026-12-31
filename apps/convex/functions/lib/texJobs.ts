@@ -10,14 +10,20 @@
  * the personal workspace it runs in.
  */
 
+import { v } from "convex/values";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { getMembership } from "./workspaceAuth";
+import { removalsOf } from "./accessHandOff/connection";
 import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
 
 /** A token pair minted by the calling action: hashes only, never the plaintext. */
 export type MintedToken = { hashedAccessToken: string; hashedRefreshToken: string };
+
+/** A grant just ended, and the hash of the token it held. */
+export type EndedGrant = { grantId: Id<"oauthGrants">; tokenHash: string };
+export const endedGrants = v.array(v.object({ grantId: v.id("oauthGrants"), tokenHash: v.string() }));
 
 /** The personal workspace the person still owns and texts from, or null. */
 export async function texJobWorkspace(
@@ -57,9 +63,12 @@ export async function applyTexJobGrant(
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
     .collect();
-  const reusable = grants.find(
+  const over = grants.filter(
     (grant) => grant.clientId === args.clientId && grant.status === "active" && (grant.accessTokenExpiresAt ?? 0) <= args.now,
   );
+  // One still waiting to end in the person's object would end the new run with it.
+  const ending = over.length === 0 ? null : await removalsOf(ctx, over);
+  const reusable = over.find((grant) => ending?.has(grant._id) !== true);
   const fields = {
     scopes: args.scopes,
     hashedAccessToken: args.token.hashedAccessToken,
@@ -89,8 +98,8 @@ export async function applyTexJobGrant(
 export async function endTexJobGrant(
   ctx: MutationCtx,
   args: { clientId: string; userId: Id<"users">; workspaceId: Id<"workspaces">; hashedAccessToken?: string; now: number },
-): Promise<Id<"oauthGrants">[]> {
-  const ended: Id<"oauthGrants">[] = [];
+): Promise<EndedGrant[]> {
+  const ended: EndedGrant[] = [];
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
@@ -101,7 +110,7 @@ export async function endTexJobGrant(
     if ((grant.accessTokenExpiresAt ?? 0) > args.now) {
       await forgetGrantResolveCache(ctx, { hashedAccessToken: grant.hashedAccessToken });
       await ctx.db.patch(grant._id, { accessTokenExpiresAt: args.now });
-      ended.push(grant._id);
+      ended.push({ grantId: grant._id, tokenHash: grant.hashedAccessToken ?? "" });
     }
   }
   return ended;
