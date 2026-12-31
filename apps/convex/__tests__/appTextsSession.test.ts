@@ -11,7 +11,7 @@
  * Run as temporary local edits and reverted (2026-11-19).
  *
  *   the route registered without `agentWorkerRoute`             1 failed ("refuses without the worker secret")
- *   `applyAppTextsGrant` minting before `personalWorkspaceOf`   1 failed ("refuses someone with no personal workspace")
+ *   `applyTextsGrant` minting before `personalWorkspaceOf`   1 failed ("refuses someone with no personal workspace")
  *   `via: "app"` dropped from the app's mint                    1 failed ("marks the audit row and starts no check-ins")
  */
 

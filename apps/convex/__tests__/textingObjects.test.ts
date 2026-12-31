@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
-import { objectRecord, REFRESH_MS } from "../functions/textingObjects";
+import { REFRESH_MS } from "../functions/lib/textingRefresh";
+import { objectRecord } from "../functions/textingObjects";
 import { TEXTS_CLIENT_ID } from "../functions/textLinks";
 import { textingPhoneHash } from "../../mcp/src/texts/textingPhone.js";
 
@@ -120,7 +121,7 @@ describe("a session the object opened", () => {
 describe("a change to what the record says reaches the object at once", () => {
   // The zone a text's session answers with is the object's copy: a new one pushed only by a text ten minutes after the
   // last push reached Tex a text late at best (2026-11-05).
-  test("a new time zone pushes the record again, for a switched person only", async () => {
+  test("a new time zone pushes the record again, for anyone whose object opens their Tex sessions", async () => {
     const t = setupTest();
     const { userId } = await person(t);
     const scheduled = async () => (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((job) => job.name.includes("textingObjects") && job.name.includes("push"));
@@ -128,7 +129,13 @@ describe("a change to what the record says reaches the object at once", () => {
     expect(await scheduled()).toHaveLength(1);
     const other = await person(t, { switched: false, phone: OTHER, email: "bo@home.example", slug: "bo" });
     await asUser(t, other.userId).mutation(api.functions.routines.setMyTimeZone, { timeZone: "Europe/Paris" });
-    expect(await scheduled()).toHaveLength(1);
+    expect(await scheduled()).toHaveLength(2);
+    await t.run(async (ctx) => {
+      const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", other.workspaceId)).unique();
+      await ctx.db.patch(home!._id, { personAccess: undefined });
+    });
+    await asUser(t, other.userId).mutation(api.functions.routines.setMyTimeZone, { timeZone: "Europe/Rome" });
+    expect(await scheduled()).toHaveLength(2);
   });
 
   test("a Google account connected or disconnected pushes the record again, at once", async () => {
@@ -158,13 +165,14 @@ describe("a change to what the record says reaches the object at once", () => {
 
 describe("the Worker is told whose object to ask", () => {
   test("only for a switched person", async () => {
+    const mint = { hashedAccessToken: "a".repeat(64), hashedRefreshToken: "b".repeat(64), expiresAt: Date.now() + 60_000 };
     const t = setupTest();
     const { workspaceId } = await person(t);
-    expect(await t.mutation(internal.functions.textingObjects.sessionHint, { phone: PHONE })).toBe(workspaceId);
+    expect(await t.mutation(internal.functions.textLinks.applyTextsGrant, { phone: PHONE, ...mint })).toMatchObject({ texting: workspaceId });
     const t2 = setupTest();
     await person(t2, { switched: false });
-    expect(await t2.mutation(internal.functions.textingObjects.sessionHint, { phone: PHONE })).toBeNull();
-    expect(await t2.mutation(internal.functions.textingObjects.sessionHint, { phone: OTHER })).toBeNull();
+    expect(await t2.mutation(internal.functions.textLinks.applyTextsGrant, { phone: PHONE, ...mint })).toMatchObject({ texting: null });
+    expect(await t2.mutation(internal.functions.textLinks.applyTextsGrant, { phone: OTHER, ...mint })).toBe("unlinked");
   });
 
 });

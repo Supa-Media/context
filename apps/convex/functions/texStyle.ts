@@ -8,19 +8,16 @@
  * `appearance.ts`. By text they change through Tex's own commands (`texCommands.ts`).
  */
 
-import { accountForPhone } from "./lib/identities";
 import { v } from "convex/values";
 import { getAuthUserId, requireAuthId } from "./lib/signedIn";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, query, type QueryCtx } from "../_generated/server";
+import { query } from "../_generated/server";
 import { mutation } from "./lib/rowWatch/mutations";
 import { instructionsChangeValidator, QUICK_PICKS, texUpdatesValidator } from "./lib/texInstructions";
-import { personRow, setPersonSettings, settingsOf } from "./lib/texChatRules";
-import { isPhoneNumber } from "./textLinks";
+import { personRow, setPersonSettings, settingsOf, textSettingsValidator } from "./lib/texChatRules";
 
-const settingsValidator = v.object({ instructions: v.optional(v.string()), updates: v.optional(texUpdatesValidator) });
 /** A change refused, by why: a pick nobody made, too long, or nothing to undo. */
-const savedValidator = v.union(settingsValidator, v.object({ refused: v.union(v.literal("bad_request"), v.literal("too_long"), v.literal("nothing_to_undo")) }));
+const savedValidator = v.union(textSettingsValidator, v.object({ refused: v.union(v.literal("bad_request"), v.literal("too_long"), v.literal("nothing_to_undo")) }));
 const askValidator = { change: v.optional(instructionsChangeValidator), updates: v.optional(texUpdatesValidator) };
 
 /** The caller's own settings and the quick picks to offer, or null signed out. */
@@ -43,27 +40,4 @@ export const setMyTexStyle = mutation({
     return await setPersonSettings(ctx, userId, args);
   },
 });
-
-/** The account a number answers for: one lookup, a texted link or a confirmed sign-in (`lib/identities.ts`). */
-async function linkedUser(ctx: QueryCtx, phone: string): Promise<Id<"users"> | null> {
-  return isPhoneNumber(phone) ? await accountForPhone(ctx, phone) : null;
-}
-
-/** The settings a 1:1 texted turn uses: the linked person's own, `{}` when unset or unlinked. */
-export const textsStyle = internalQuery({
-  args: { phone: v.string() },
-  returns: settingsValidator,
-  handler: async (ctx, args) => await settingsForUser(ctx, await linkedUser(ctx, args.phone)),
-});
-
-/** The same settings for an in-app chat, by user id (`appChat.ts`): `{}` for a malformed id, as for an unlinked phone. */
-export const textsStyleOfUser = internalQuery({
-  args: { userId: v.string() },
-  returns: settingsValidator,
-  handler: async (ctx, args) => await settingsForUser(ctx, ctx.db.normalizeId("users", args.userId)),
-});
-
-async function settingsForUser(ctx: QueryCtx, userId: Id<"users"> | null) {
-  return userId === null ? {} : settingsOf((await personRow(ctx, userId)) ?? {});
-}
 
