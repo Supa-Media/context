@@ -1,6 +1,6 @@
 import { documentIdOf } from "../../collaboration/offlineDraft";
 import type { KeptTyping } from "../../collaboration/record";
-import type { RestoredDraft } from "../editor";
+import type { EditorState, RestoredDraft } from "../editor";
 import type { OpenNote } from "../types";
 
 /** Whether the kept words are of another note than this one, which has their path now or had it before. */
@@ -28,4 +28,9 @@ export function withKeptWords(note: OpenNote, kept: KeptTyping | null): { note: 
   const shared = documentIdOf(note.etag) === null ? { ...note, etag: kept.etag } : note;
   if (kept.text === note.text) return { note: shared };
   return { note: shared, restored: { text: kept.text, status: "dirty", baseEtag: kept.etag, keptInSync: true } };
+}
+
+/** The version the editor's seed text is of: a restored kept draft is of its stored base, not a newer read. */
+export function seedEtagFor(editor: Pick<EditorState, "etag" | "draftBase" | "keptInSync">): string | null {
+  return editor.keptInSync === true && editor.draftBase != null ? editor.draftBase : editor.etag;
 }

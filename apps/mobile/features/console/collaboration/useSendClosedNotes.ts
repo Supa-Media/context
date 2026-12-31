@@ -8,6 +8,8 @@ import { maySend } from "../../offline/filed";
 import { openStore } from "../../offline/store";
 import { sendClosedNotes } from "./closedNotes";
 import { collaborationTransport } from "./transport";
+import { KEEP_EARLY_TYPING_FLAG } from "./earlyTyping";
+import { useFlagOnceKnown } from "../../flags/useFlag";
 
 /**
  * Once per reconnection, and on launch, send the typing closed shared notes
@@ -19,6 +21,7 @@ export function useSendClosedNotes(endpoint: string | null): void {
   const mint = useConsoleGrant();
   const mintRef = useRef(mint);
   mintRef.current = mint;
+  const keepEarlyTyping = useFlagOnceKnown(KEEP_EARLY_TYPING_FLAG) === true;
   const running = useRef(false);
 
   useEffect(() => {
@@ -36,6 +39,7 @@ export function useSendClosedNotes(endpoint: string | null): void {
         }),
       mine: () => epoch === currentEpoch() && maySend(store),
       online: () => !knownOffline(),
+      dropEarlyDraftOnRevoked: keepEarlyTyping,
     })
       .catch(() => {
         // Whatever was not sent stays in its record for the next reconnection.
@@ -43,5 +47,5 @@ export function useSendClosedNotes(endpoint: string | null): void {
       .finally(() => {
         running.current = false;
       });
-  }, [endpoint, reachability]);
+  }, [endpoint, keepEarlyTyping, reachability]);
 }

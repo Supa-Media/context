@@ -84,6 +84,7 @@ export const SYNC_REFUSED =
 /** What the note's foot says about its sync, or nothing where the save state says it all. */
 function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "unsynced" | "refusal">): string | undefined {
   if (state.refusal !== undefined) return state.refusal;
+  if (state.unsynced === "unstored") return statusMessage("error");
   if (state.unsynced === "revoked") return statusMessage("revoked");
   if (state.unsynced === "discarded") return "You can no longer change this note. Your early typing was not kept.";
   if (state.unsynced === "refused" && state.status !== "storing") return SYNC_REFUSED;

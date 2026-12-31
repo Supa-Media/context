@@ -1,9 +1,46 @@
 import type { SharedDoc } from "../presence/sharedDoc";
 import type { DurableControllerOptions, DurableStatus, Unsynced } from "./durableContract";
-import { documentIdOf } from "./offlineDraft";
-import type { Persisted } from "./record";
+import type { KeyValueStore } from "../../offline/memory";
+import { documentIdOf, type Recovery } from "./offlineDraft";
+import { snapshotTextOf, type Persisted } from "./record";
 import { applyTextEdits } from "./textEdits";
 import { mergeTyping } from "./unseenWords";
+
+/** Put the legacy full-file marker on the device before the first read; true when that write failed. */
+export async function writeLegacyMarker(
+  store: KeyValueStore,
+  key: string,
+  record: Persisted,
+  legacyDraft: unknown,
+): Promise<boolean> {
+  if (legacyDraft === undefined || record.snapshot !== "" || record.pending.length !== 0 || record.documentId !== null) return false;
+  try {
+    // Keep the empty snapshot sentinel intact so the authoritative response remains the first Yjs content.
+    await store.set(key, JSON.stringify(record));
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export function newId(now: () => number): string {
+  return `${now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function recoveryAfterTurnedDown(current: Recovery, text: string, refusal: { sentence: string } | null): Recovery {
+  return refusal !== null
+    ? { ...current, sent: undefined, refused: { text, sentence: refusal.sentence } }
+    : { ...current, sent: undefined, refused: undefined };
+}
+
+/** Whether an early recovery replacing a stored snapshot carries that snapshot's pending updates in its text. */
+export function foldedStoredPending(
+  recovery: { early?: true; baseEtag?: string | null; baseline: string },
+  record: Persisted,
+): boolean {
+  return recovery.early === true && record.pending.length > 0 && recovery.baseEtag === record.etag &&
+    snapshotTextOf(record.snapshot) === recovery.baseline;
+}
 
 /** Updates waiting for the bucket, an offline draft counted as one. */
 export function pendingCountFor(record: Persisted): number {

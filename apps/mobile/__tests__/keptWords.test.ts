@@ -4,7 +4,7 @@ import { createSharedDoc } from "../features/console/presence/sharedDoc";
 import { keptTypingIn, type Persisted } from "../features/console/collaboration/record";
 import { legacyDraftFor } from "../features/console/collaboration/legacyDraft";
 import { mergeTyping, UnseenWords } from "../features/console/collaboration/unseenWords";
-import { withKeptWords } from "../features/console/files/fileBrowser/keptWords";
+import { withKeptWords, seedEtagFor } from "../features/console/files/fileBrowser/keptWords";
 import { editorReducer, emptyEditor } from "../features/console/files/editor";
 import type { OpenNote } from "../features/console/files/types";
 
@@ -60,6 +60,12 @@ describe("putting them back", () => {
   test("they are the record's to send, never a second copy from the editor", () => {
     const { note, restored } = withKeptWords(NOTE, KEPT);
     expect(legacyDraftFor(editorReducer(emptyEditor, { type: "opened", note, restored }))).toBeUndefined();
+  });
+  test("the seed version of a kept draft is its stored base, not the note's newer read", () => {
+    const { note, restored } = withKeptWords({ ...NOTE, text: "newer", etag: "c2.doc-1.r9" }, KEPT);
+    const editor = editorReducer(emptyEditor, { type: "opened", note, restored });
+    expect(editor.etag).toBe("c2.doc-1.r9");
+    expect(seedEtagFor(editor)).toBe(ETAG);
   });
   test("a version arriving behind a held copy goes in under them; a locked one takes the screen", () => {
     const { note, restored } = withKeptWords({ ...NOTE, readOnly: true, heldCopy: true }, KEPT);

@@ -428,6 +428,45 @@ describe("SUPA-392: a failed device read during pre-load typing", () => {
     expect(texts).not.toContain(OPENED);
     expect(texts.at(-1)).toBe(`${OPENED}hello`);
   });
+
+  test("a refused early draft that was never stored reports unstored, not revoked", async () => {
+    const inner = memoryStore();
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingWriteStore(inner);
+    failing.fail();
+    const delayed = delayedReadStore(failing.store);
+    let requests = 0;
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: OPENED,
+      base: () => ({ text: OPENED, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { requests += 1; throw new Error("403"); },
+      },
+      store: delayed.store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    await delayed.asked;
+    controller.changeForHook(`${OPENED}early words`);
+    delayed.release();
+    await started;
+    expect(requests).toBe(1);
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.unsynced).toBe("unstored");
+    expect(controller.state.text).toBe(`${OPENED}early words`);
+    const kept = JSON.parse((await inner.get(KEY))!) as { recovery?: unknown };
+    expect(kept.recovery).toBeUndefined();
+    controller.stop();
+  });
+
 });
 
 describe("SUPA-392: a refused early draft whose clearing write fails", () => {
@@ -530,6 +569,59 @@ describe("SUPA-392: a refused early draft whose clearing write fails", () => {
         spy.mockRestore();
       }
     } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  test("a refused early draft whose writes always failed reports unstored in memory, not kept on device", async () => {
+    let refuseRead: (() => void) | null = null;
+    const fetcher = (async () => await new Promise<Response>((resolve) => {
+      refuseRead = () => resolve({ ok: false, status: 403, json: async () => ({ error: "forbidden" }) } as Response);
+    })) as typeof fetch;
+    mockFlags = [KEEP_EARLY_TYPING_FLAG];
+    globalThis.fetch = fetcher;
+    let latest: DurableCollaboration | undefined;
+    function Probe() {
+      latest = useCollaboration({
+        workspaceId: "workspace",
+        endpoint: "https://gateway.example/mcp",
+        path: PATH,
+        scope: "private",
+        initialText: () => OPENED,
+        initialEtag: () => "c2.doc-1.r1",
+        editable: true,
+        onText: () => {},
+      } satisfies UseCollaborationOptions);
+      return null;
+    }
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const original = Storage.prototype.setItem;
+    const spy = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (String(key).includes("collaboration")) throw new Error("QuotaExceededError");
+      return original.call(this, key, value);
+    });
+    try {
+      await act(async () => {
+        root.render(createElement(Probe));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(latest?.drafting).toBe(true);
+      act(() => latest!.onChange(`${OPENED}early words`));
+      for (let i = 0; i < 50 && refuseRead === null; i += 1) await Promise.resolve();
+      expect(refuseRead).not.toBeNull();
+      await act(async () => {
+        refuseRead!();
+        for (let i = 0; i < 50 && latest?.status !== "revoked"; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(latest?.status).toBe("revoked");
+      expect(latest?.unsynced).toBe("unstored");
+      expect(latest?.message).toBe("Saved in memory; local storage or sync failed, so keep this note open until it recovers.");
+      expect(latest?.message).not.toContain("kept on this device");
+    } finally {
+      spy.mockRestore();
       act(() => root.unmount());
       host.remove();
     }

@@ -8,11 +8,11 @@ import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, layHeldOverStored, readStoredRecord, recordAfter, supersededKey, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, layHeldOverStored, readStoredRecord, recordAfter, storedRecordHasDraft, supersededKey, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable, refusalOf } from "./refusals";
 import { UnseenWords } from "./unseenWords";
 import { applyLiveUpdate, applyNativeUpdate, applyVersionedSnapshot } from "./snapshotEdits";
-import { draftingFor, mayDraftFor, pendingCountFor, putLateIn, shownTextFor, unsyncedFor } from "./durableState";
+import { draftingFor, foldedStoredPending, mayDraftFor, newId, pendingCountFor, putLateIn, recoveryAfterTurnedDown, shownTextFor, unsyncedFor, writeLegacyMarker } from "./durableState";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -56,6 +56,9 @@ export class DurableCollaborationController {
   private target: string;
   private flushing = false;
   private persistFailed = false;
+  /** Whether the stored record holds a draft, and a refused early draft that could not be cleared was never stored. */
+  private storedDraft = false;
+  private earlyUnstored = false;
   private reading: Promise<void> | null = null;
   private readAgain = false;
   private loading: Promise<void> | null = null;
@@ -279,7 +282,7 @@ export class DurableCollaborationController {
     // A writable peer can finish persisting an operation if its original
     // author closes. The same Yjs identities make those retries idempotent.
     // Read-only peers retain it but never publish it to the bucket.
-    this.record.pending.push({ id: this.id(), update });
+    this.record.pending.push({ id: newId(this.now), update });
     const persisted = this.persist();
     this.emit("storing");
     this.options.onText(this.doc.markdown());
@@ -328,6 +331,7 @@ export class DurableCollaborationController {
       return;
     }
     this.persistFailed = false; // the device read succeeded, so a storage failure from the earlier failed read is over
+    this.storedDraft = storedRecordHasDraft(read.raw);
     if (this.isRevokedState() || this.statusState === "unavailable") { this.markLoaded(); return; }
     const laid = layHeldOverStored(read.raw, held);
     this.record = laid.record;
@@ -351,28 +355,21 @@ export class DurableCollaborationController {
         await this.persist();
       }
       if (this.stopped) return;
-      if (this.options.online?.() === false) this.emit("offline");
-      else if (laid.kept === undefined && holdsDocument(this.record.snapshot) && this.record.recovery.early === true) {
+      if (laid.kept === undefined && holdsDocument(this.record.snapshot) && this.record.recovery.early === true) {
         // Early typing over a cached shared snapshot: authorize the read first, then send the draft.
         this.readBeforeRecovery = true;
-        await this.readRemote();
-      } else await this.replaceRecovery();
+        if (this.options.online?.() === false) this.emit("offline");
+        else await this.readRemote();
+      } else if (this.options.online?.() === false) this.emit("offline");
+      else await this.replaceRecovery();
       this.scheduleRepair();
       return;
     }
-    // Write the ownership marker before the first remote read. A crash or
-    // reload during that read must leave the legacy full-file queue parked for
-    // the next controller, rather than allowing a background drain to mint a
-    // second set of Yjs IDs for the same draft.
-    if (this.options.legacyDraft !== undefined && this.record.snapshot === "" && this.record.pending.length === 0 && this.record.documentId === null) {
-      // Keep the empty snapshot sentinel intact so the authoritative response
-      // remains the first Yjs content that can establish character IDs.
-      try {
-        await this.store.set(this.key, JSON.stringify(this.record));
-      } catch {
-        this.persistFailed = true;
-        this.emit("error");
-      }
+    // Write the ownership marker before the first remote read, so a reload during that read keeps the legacy queue
+    // parked for the next controller rather than letting a drain mint a second set of Yjs IDs for the same draft.
+    if (await writeLegacyMarker(this.store, this.key, this.record, this.options.legacyDraft)) {
+      this.persistFailed = true;
+      this.emit("error");
     }
     if (holdsDocument(this.record.snapshot)) {
       this.applyServer(this.record.snapshot);
@@ -434,18 +431,23 @@ export class DurableCollaborationController {
     const base = recovery.baseline;
     // Clear on the device before memory: if the write fails the stored draft stays, so report it as kept, not discarded.
     const cleared: Persisted = { ...this.record, recovery: undefined };
-    if (this.loaded && !(await this.persist(cleared, false))) return;
+    if (this.loaded && !(await this.persist(cleared, false))) {
+      if (!this.storedDraft) this.earlyUnstored = true;
+      return;
+    }
     if (this.stopped) return;
     this.record = cleared;
     this.late = null;
     this.draftedEarly = false;
     this.discarded = true;
+    this.earlyUnstored = false;
     this.refusedBase = base;
     this.unseen.shows(base);
     this.options.onText(base);
   }
 
   private unsynced(): { unsynced?: Unsynced } {
+    if (this.earlyUnstored) return { unsynced: "unstored" };
     return unsyncedFor({
       discarded: this.discarded, record: this.record, status: this.statusState, earlyTyping: this.earlyTyping,
       readyState: this.readyState, persistFailed: this.persistFailed, refused: this.refused,
@@ -518,10 +520,6 @@ export class DurableCollaborationController {
     }, 600);
   }
 
-  private id(): string {
-    return `${this.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  }
-
   private emit(status: DurableStatus, legacyAdopted?: { path: string; text: string; baseEtag: string }): void {
     const effective = this.persistFailed && status !== "revoked" ? "error" : status;
     if (effective !== "error") this.refusal = null;
@@ -568,6 +566,7 @@ export class DurableCollaborationController {
       try {
         await this.store.set(this.key, value);
         this.persistFailed = false;
+        this.storedDraft = record.recovery !== undefined;
         return true;
       } catch {
         // The in-memory queue remains authoritative. The UI stays local/error
@@ -586,7 +585,7 @@ export class DurableCollaborationController {
   private async replaceRecovery(): Promise<void> {
     const recovery = this.record.recovery;
     const documentId = this.record.documentId;
-    if (recovery === undefined || !this.loaded) return;
+    if (recovery === undefined || !this.loaded || this.isRevokedState()) return;
     if (this.options.canWrite?.() === false) {
       // Kept, and not sent for somebody who may no longer write here; asked again by the repair.
       this.emit("local");
@@ -611,6 +610,7 @@ export class DurableCollaborationController {
     }
     const expectedBaseEtag = recovery.baseEtag;
     const text = recovery.sent ?? recovery.desired;
+    const folded = foldedStoredPending(recovery, this.record);
     try {
       if (recovery.sent === undefined) {
         // On the device before it goes when storage can write: a reload must send the same text again. A failed local
@@ -652,6 +652,7 @@ export class DurableCollaborationController {
         // Typed while this was on its way, or not put in by the server: sent next, before the editor binds, merged into the
         // version that just answered. Sent as typed, it would read as deleting what that version gained (SUPA-368).
         this.record.recovery = { ...now, baseline: response.text, desired: all, baseEtag: response.etag, sent: undefined, again: missing || undefined };
+        if (folded) this.record.pending = [];
         this.options.onText(all);
         if (!(await this.persist())) return;
         this.emit("syncing");
@@ -659,6 +660,7 @@ export class DurableCollaborationController {
         return;
       }
       this.record.recovery = undefined;
+      if (folded) this.record.pending = [];
       this.draftedEarly = false;
       this.readyState = true;
       this.options.onText(this.doc.markdown());
@@ -674,10 +676,7 @@ export class DurableCollaborationController {
       // same for these exact words: clear `sent` and remember what was refused, so no repair or reload resends it
       // while the draft still says it.
       if ((isTurnedDown(error) || refusal !== null) && this.record.recovery !== undefined) {
-        const current = this.record.recovery;
-        this.record.recovery = refusal !== null
-          ? { ...current, sent: undefined, refused: { text, sentence: refusal.sentence } }
-          : { ...current, sent: undefined, refused: undefined };
+        this.record.recovery = recoveryAfterTurnedDown(this.record.recovery, text, refusal);
         await this.persist();
       }
       // A draft kept for an earlier note at this path names that note's
@@ -717,7 +716,7 @@ export class DurableCollaborationController {
     if (this.stopped || !this.readyState) return;
     // A new local edit is the person's corrected words: the refused batch may go again, merged with it.
     this.record.refusedPending = undefined;
-    this.record.pending.push({ id: this.id(), update: toBase64(update) });
+    this.record.pending.push({ id: newId(this.now), update: toBase64(update) });
     const persisted = this.persist();
     this.emit("storing");
     void persisted.then((ok) => {
@@ -772,7 +771,6 @@ export class DurableCollaborationController {
       await this.replaceRecovery();
       return;
     }
-    this.readBeforeRecovery = false;
     if (this.options.online?.() === false) {
       this.emit("offline");
       return;
@@ -781,6 +779,7 @@ export class DurableCollaborationController {
       const response = await this.send({
         path: this.options.path,
       });
+      this.readBeforeRecovery = false;
       if (this.stopped || this.isRevokedState()) return;
       if (this.record.documentId !== null && response.documentId !== this.record.documentId) {
         await this.adoptGeneration(response);

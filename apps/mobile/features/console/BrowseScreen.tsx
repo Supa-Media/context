@@ -10,6 +10,7 @@ import type { SetupAgent } from "../agentSetup/guides";
 import { useMeetingSummary } from "../meetings/useMeetingSummary";
 import { legacyDraftFor } from "./collaboration/legacyDraft";
 import { isUnsaved } from "./files/editor";
+import { seedEtagFor } from "./files/fileBrowser/keptWords";
 import { roomPathOf } from "./files/noteEditor/trashed";
 import { BrowsePane } from "./panes/BrowsePane";
 import { useNoteRoom } from "./presence/useNoteRoom";
@@ -59,7 +60,7 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     */
     textForSeed: () => data.files.editor.draft,
     // The version that text is, so a note opened offline takes typing as a draft.
-    etagForSeed: () => data.files.editor.etag,
+    etagForSeed: () => seedEtagFor(data.files.editor),
     legacyDraft: () => legacyDraftFor(data.files.editor),
     /*
       An MCP client wrote this note while it was open. Presence has already
