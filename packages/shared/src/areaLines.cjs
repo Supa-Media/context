@@ -58,20 +58,6 @@ function parseMetric(line) {
 }
 
 /**
- * The same line as the gateway reads it for bots, where a target follows a middle dot only and a comma is part of the
- * name: `Monthly cost · target under $600` → `{name: "Monthly cost", target: "under $600"}`; null for a blank line. It
- * differs from `parseMetric` until somebody decides otherwise (`packages/areas/tests/bothReadings.test.mjs`).
- */
-function metricOfLine(line) {
-  const said = text(line);
-  if (said === "") return null;
-  const match = /^(.*?)\s*·\s*(proposed\s+)?target\s+(.+)$/i.exec(said);
-  if (!match) return { name: said, target: null };
-  const metric = { name: match[1].trim(), target: match[3].trim() };
-  return match[2] ? { ...metric, proposed: true } : metric;
-}
-
-/**
  * The line a metric is written as, in the seat's `metrics: [...]`. An inline
  * list item cannot hold a comma (`setProperty.js` refuses it, and the save
  * failed with "cannot hold a comma"), so the target follows a middle dot and
@@ -113,4 +99,4 @@ function metricKey(name) {
   return name.replace(/,/g, "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-module.exports = { AREA_KEY, CONTRIBUTIONS, MODES, list, metricKey, metricLine, metricOfLine, metricsOf, parseMetric, text };
+module.exports = { AREA_KEY, CONTRIBUTIONS, MODES, list, metricKey, metricLine, metricsOf, parseMetric, text };

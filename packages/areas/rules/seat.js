@@ -18,7 +18,7 @@
  * any deeper folder whose `about.md` declares a seat (one of `SEAT_KEYS`, or
  * `area: true`). Anything else is a plain folder, listed under its area.
  *
- * The gateway answers bots from one `about.md` at a time and reads five cases differently (`gatewaySeat.js`).
+ * The gateway answers bots from one `about.md` at a time and reads three cases differently (`gatewaySeat.js`).
  */
 
 import areaLines from "../../shared/src/areaLines.cjs";

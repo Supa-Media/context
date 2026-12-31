@@ -27,7 +27,6 @@ export interface Metric {
 export declare function text(value: LineValue | undefined): string;
 export declare function list(value: LineValue | undefined, commas?: boolean): string[];
 export declare function parseMetric(line: string): Metric;
-export declare function metricOfLine(line: LineValue | null | undefined): Metric | null;
 export declare function metricLine(metric: Metric): string;
 export declare function metricsOf(props: Lines): Metric[];
 export declare function metricKey(name: string): string;

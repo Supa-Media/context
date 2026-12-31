@@ -8,7 +8,7 @@ import areaLines from "../../shared/src/areaLines.cjs";
 import { botOfSeat, firstMetricLineOf, metricLineOf, seatSays } from "../rules/gatewaySeat.js";
 import { isArea, seatOf, statesSeat } from "../rules/seat.js";
 
-const { metricOfLine } = areaLines;
+const { parseMetric } = areaLines;
 
 const metric = (name, target = null, proposed = false) => ({ name, target, ...(proposed ? { proposed: true } : {}) });
 const NOTHING = { owner: null, delegate: null, modes: [], metric: null, approvals: [], area: true };
@@ -20,7 +20,7 @@ const CASES = {
   "every line": [`owner: "@nora"\ndelegate: Muse\nmodes: [Manager, Doer]\nmetrics: [PR time · target 2 days, Bugs · target 0]\napprovals: [Spending over $20]`,
     { owner: "@nora", delegate: "Muse", modes: ["Manager", "Doer"], metric: metric("PR time", "2 days"), approvals: ["Spending over $20"] }],
   "lists over several lines, the target after a comma": [`owner: "@nora"\nmetrics:\n  - PR time to ship, target 2 days\n  - Bugs · target 0\napprovals:\n  - One.\n  - Two, with a comma.`,
-    { owner: "@nora", approvals: ["One.", "Two, with a comma."] }, { metric: [metric("PR time to ship", "2 days"), metric("PR time to ship, target 2 days")] }],
+    { owner: "@nora", metric: metric("PR time to ship", "2 days"), approvals: ["One.", "Two, with a comma."] }],
   "helper, the delegate's old name": [`owner: "@nora"\nhelper: Muse`, { owner: "@nora", delegate: "Muse" }],
   "helper and delegate": [`owner: "@nora"\ndelegate: Billy\nhelper: Muse`, { owner: "@nora", delegate: "Billy" }],
   "a bot's area with a delegate": [`owner: Muse\ndelegate: Billy`, { owner: "Muse" }, { delegate: ["Billy", null] }],
@@ -38,11 +38,11 @@ const CASES = {
   "a comma in a list on one line, which cannot hold one": [`metrics: ["Revenue, target over $5"]`, { metric: metric('"Revenue') }],
   "metric: and target:": [`metric: Revenue\ntarget: over $5`, { metric: metric("Revenue", "over $5") }],
   "metric: with its own target": [`metric: Revenue · target over $5`, { metric: metric("Revenue", "over $5") }],
-  "metric: with its own target, and target:": [`metric: Revenue · target over $5\ntarget: over $9`, {}, { metric: [metric("Revenue", "over $9"), metric("Revenue", "over $5 · target over $9")] }],
+  "metric: with its own target, and target:": [`metric: Revenue · target over $5\ntarget: over $9`, { metric: metric("Revenue", "over $9") }],
   "metric: and metrics:": [`metric: Revenue\ntarget: over $5\nmetrics: [Cost · target under $3, revenue · target 1]`, { metric: metric("Revenue", "over $5") }],
-  "metric: with a target after a comma": [`metric: Revenue, target over $5`, {}, { metric: [metric("Revenue", "over $5"), metric("Revenue, target over $5")] }],
+  "metric: with a target after a comma": [`metric: Revenue, target over $5`, { metric: metric("Revenue", "over $5") }],
   "a proposed target": [`metrics: [Actives · proposed target 200]`, { metric: metric("Actives", "200", true) }],
-  "a proposed target after a comma": [`metrics:\n  - Actives, proposed target 200`, {}, { metric: [metric("Actives", "200", true), metric("Actives, proposed target 200")] }],
+  "a proposed target after a comma": [`metrics:\n  - Actives, proposed target 200`, { metric: metric("Actives", "200", true) }],
   "two targets": [`metrics: ["Ship · target 3 · target 5"]`, { metric: metric("Ship", "3 · target 5") }],
   "no space after the dot": [`metrics: ["Ship ·target 3"]`, { metric: metric("Ship", "3") }],
   "the word target in a name": [`metrics: ["On target rate"]`, { metric: metric("On target rate") }],
@@ -75,8 +75,8 @@ const app = (properties) => {
 };
 
 const gateway = (properties) => {
-  const { owner, delegate, modes, approvals } = seatSays(properties);
-  return { owner, delegate, modes, metric: metricOfLine(metricLineOf(properties)), approvals, area: statesSeat(properties) };
+  const { owner, delegate, modes, metric: line, approvals } = seatSays(properties);
+  return { owner, delegate, modes, metric: line === null ? null : parseMetric(line), approvals, area: statesSeat(properties) };
 };
 
 for (const [name, [lines, both, differ = {}]] of Object.entries(CASES)) {
@@ -89,7 +89,7 @@ for (const [name, [lines, both, differ = {}]] of Object.entries(CASES)) {
 
 test("no difference but the ones written down", () => {
   assert.equal(Object.keys(CASES).length, 41);
-  assert.equal(Object.values(CASES).filter(([, , differ]) => differ !== undefined).length, 11);
+  assert.equal(Object.values(CASES).filter(([, , differ]) => differ !== undefined).length, 7);
 });
 
 test("a blank first metric in quotes: the seat says the next one, the area's context none", () => {
