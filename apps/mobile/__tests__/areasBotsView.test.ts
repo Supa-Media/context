@@ -123,6 +123,15 @@ describe("The bots folder", () => {
     expect(all("bot-panel-cap-Weekly cap for Scorecard")).toHaveLength(1);
   });
 
+  // SABOTAGE: `AreasPage.tsx` handing the bots page no `seatBar` draws the page without it.
+  test("the reader's own delegate seat is above the list, handed in from Organization", async () => {
+    windowOf(1280);
+    const seat = { load: async () => ({ on: true, seat: "Grok Bot", dead_letter: "", bots: [{ name: "Grok Bot", mail: "grok-bot" }] }), set: async () => ({ on: true }) };
+    await mount({ ...host([], { notes: NOTES, bodies: BODIES, files: [] }), seat }, BOTS);
+    await settle();
+    expect(one("delegate-bar-seat")).not.toBeNull();
+  });
+
   test("a bot whose card says more words than its name on the agents list is drawn with its logo", async () => {
     // Dev, 2026-11-26: "Tex Quality · Tex reply quality" was drawn as a person's head in the bots list.
     windowOf(1440);

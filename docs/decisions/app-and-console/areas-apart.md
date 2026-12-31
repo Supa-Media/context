@@ -33,6 +33,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
   `bots/BotsFolder.tsx` draws the bots folder now, `useHolders.ts` reads the
   cards and faces both need, and `AreasPage.tsx` gives the folder page the one
   it asks for and hands Bots Organization's delegate bar.
+- **An area is given its owner's part.** `areas/areaParts.ts` says what the
+  Owner section, the approval rules and the seat's pop-up are given, and
+  `AreasPage.tsx` hands in Organization's. Nothing in `areas/` reads
+  `organization/`.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 

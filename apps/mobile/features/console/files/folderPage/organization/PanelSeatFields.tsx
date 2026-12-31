@@ -23,9 +23,8 @@ import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import type { OwnerSearch } from "../../owners";
 import { OwnerFace, type Face } from "../Glyphs";
-import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
+import type { PanelSeatTools } from "../holderTools";
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "../bots/PanelBotFields";
 import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "../bots/botHealth";
@@ -35,29 +34,6 @@ import { KEY_WIDTH, Row } from "../panelFields";
 import { SeatPicker } from "./SeatPicker";
 import { actingLabel, assistantOf, type Card } from "../cards";
 import { MODES, type Mode, type Seat, type SeatEdit } from "../areas/seat";
-
-/** What the panel needs to edit an owner where it is drawn. */
-export interface PanelSeatTools {
-  people: OwnerSearch;
-  agents: readonly string[];
-  isAgent: (owner: string) => boolean;
-  cardFor: (holder: string, kind: Card["kind"]) => Card;
-  label: (owner: string) => string;
-  /** Adds a name to the workspace's agents; absent for somebody who may not. */
-  addAgent?: (name: string) => Promise<string | null>;
-  /** The workspace's handle, `@supa`, named in a bot's prompt. */
-  workspace?: string;
-  /** The workspace's id, where a bot's webhook is saved; absent where none can be. */
-  workspaceId?: string;
-  /** Every area `holder` owns, named in its setup prompt (a bot can own several). */
-  ownedAreas?: (holder: string) => readonly OwnedArea[];
-  /** Where a holder's card is, named in a bot's prompt so it puts its logo there. */
-  cardPath?: (holder: string) => string;
-  /** Opens a bot's own page, `bots/<bot>/`, where its setup and health are. */
-  openBot?: (holder: string) => void;
-  /** Stores a picture (a bot's logo); absent where the reader may not write. */
-  storePicture?: (picture: { bytes: ArrayBuffer; contentType: string }) => Promise<{ leaf: string } | { error: string }>;
-}
 
 export type PanelWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;
 
