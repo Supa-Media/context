@@ -112,7 +112,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   time, never the chat) and the console read that mark. Guests, routines, check-ins, a job's report and Lab chats never
   count, and neither does being in a group without texting. Tex reads nearly every text in a group it is set up in, so a
   text there counts even when it wasn't addressed to Tex. Turns from before it shipped name nobody, so the 7-day counts
-  are whole a week after.
+  are whole a week after. Everything read from `texted` moves with it: weekly texters, returning, first-day and cohort
+  counts, and the public number of people who texted Tex on tex.lc.
 - **What the first week could and could not fill.** Texted, Tex replies and
   calls go back as far as those records do (30 days of turns). Wrote and
   called start the day this shipped: rebuilding them would mean reading every
