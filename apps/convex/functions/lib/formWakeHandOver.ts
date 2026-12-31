@@ -4,7 +4,7 @@
  *
  * A sheet's save reaches the workspace object's form watch (`apps/mcp/src/workspaceStore/formRows.js`) only when
  * something hands it over: the gateway does for every tool call (`apps/mcp/src/forms/wakeFeed.js`). A public collect
- * link, the app's form submit and the app's sheet editor save through `runFileOperation` instead, so until now the
+ * link, the app's form submit and an app's sheet save the gateway handed back run through `runFileOperation` instead, so until now the
  * answers that matter most, a stranger's on a published form, woke nobody.
  *
  * This wraps the file operation's store for those operations only: each sheet (`.csv`) it saves is kept in memory for

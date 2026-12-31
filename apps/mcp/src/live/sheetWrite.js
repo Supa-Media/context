@@ -8,16 +8,21 @@
  * sheet's words: what a person typed is kept, a ragged row included, as it was before.
  *
  * What the control plane still settles is handed back with `notServed`: a locked sheet, one over its size limit, a
- * folder whose access is a group, and a name twinned by case.
+ * folder whose access is a group, a name twinned by case, and text that reads as a mail memo's.
+ *
+ * Not put in the search copies a note's save goes to (`search/writeProjection.js`): nothing follows a sheet there when
+ * it is moved, trashed or made private, and the control plane's save never put one in.
  */
+import memoMail from "../../../../packages/shared/src/memoMail.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 import { formWatchedStore } from "../forms/wakeFeed.js";
 import { recordChange } from "../activity/record.js";
 import { byteSize } from "../notes/format.js";
-import { effectiveVisibility, visibilityOf } from "../privacy/engine.js";
-import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
+import { effectiveVisibility, isTexKey, visibilityOf } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { nameTwinRefusal } from "../tree/twins.js";
+
+const { memoAsked } = memoMail;
 
 /** The control plane's own limit for one file (`fileOps/store.ts` `MAX_NOTE_BYTES`), whose words a larger one gets. */
 const MAX_SHEET_BYTES = 2_000_000;
@@ -28,8 +33,10 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
   if (isEncryptedNote(text)) return notServed(store, "envelope");
   if (store.capabilities?.conditionalWrite !== true || store.capabilities?.conditionalCreate !== true) return notServed(store, "unconditional");
   const stored = await getWithLegacyFallback(store, path);
+  if (stored !== null && isTexKey(stored.key)) return notServed(store, "tex");
   const before = stored === null ? null : await stored.text();
   if (before !== null && isEncryptedNote(before)) return notServed(store, "encrypted");
+  if (memoAsked(before, text)) return notServed(store, "memo");
   if (stored === null && expectedEtag !== undefined) return conflict("gone");
   if (stored !== null && expectedEtag === undefined) return conflict("exists", stored.etag);
   if (stored !== null && stored.etag !== expectedEtag) return conflict("changed", stored.etag);
@@ -65,6 +72,5 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
     content_bytes: byteSize(text),
     ...(before === null ? {} : { previous_bytes: byteSize(before) }),
   });
-  await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   return written(path, put.etag, text);
 }

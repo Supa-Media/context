@@ -7,6 +7,10 @@
 //  4. `canSee` dropped → "a note held back is answered as a missing one…" fails (the member's save lands).
 //  5. `tier: inherited` replaced by `tier: "private"` → "a new note takes its folder's access…" fails.
 //  6. A flag check put back in `handleNoteWrite` → "a save over a note…" fails (the session holds no flags).
+//  7. In `sheetWrite.js`, each taken out alone fails a sheet case: the locked, size, memo, twin, etag and team reader's
+//     folder checks, `etagMatches`, `recordChange`, and the hand-over to the object. Three are held by a second guard
+//     below them, so taking one out fails nothing: `absent` (a new file has a key of its own), the group folder check
+//     (the team reader's comes next) and the tier (the object judges it again).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkNoteQuery } from "./checkNoteQuery.mjs";
@@ -90,7 +94,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "meetings", visibility: "team" }, { prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "meetings", visibility: "team" }, { prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }, { prefix: "leads", visibility: "@leads" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }, { path: "left.csv", visibility: "team" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -198,7 +202,7 @@ function withBucket(run) {
       return new Response(request.method === "HEAD" ? null : kept.get(key), { status: 200, headers: { etag: versions.get(key), "content-length": String(kept.get(key).byteLength) } });
     };
     try {
-      await run(kept);
+      await run(kept, versions);
     } finally {
       globalThis.fetch = real;
     }
@@ -340,6 +344,10 @@ test("a note held back is answered as a missing one, and never written", { skip 
   assert.deepEqual(privateFolder, NOT_SERVED, "a team reader creates only where the folder is open to them");
   const sheet = { path: "private-plan.csv", text: "id\n" };
   assert.deepEqual([await save(w, sheet), await save(w, { ...sheet, expectedEtag: "e" })], [NOT_SERVED, NOT_SERVED], "a sheet is held back the same way");
+  assert.deepEqual(await save(w, { path: "left.csv", text: "id\n" }), NOT_SERVED, "an exception left by a trashed sheet opens no private folder");
+  w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "editor", groups: ["leads"], at: 2 }]);
+  await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "shared", role: "editor", groups: ["leads"], at: 2 }]);
+  assert.deepEqual(await save(w, { path: "leads/plan.csv", text: "id\n" }), NOT_SERVED, "a group's folder is the control plane's");
   assert.equal(await stored(w, SECRET_KEY), "# Secret\n\nNot for members.\n");
   assert.ok(!w.ns.ops.some((op) => op.startsWith("ws.collab") || op === "put"), w.ns.ops.join(", "));
 }));
@@ -397,15 +405,63 @@ test("a sheet's save is handed to the workspace object, as an agent's is", { ski
 
 test("a sheet this route does not settle goes to the control plane: locked, too big, twinned, a cell save, a link's press", { skip }, withBucket(async () => {
   const w = await world();
+  await save(w, { path: "areas/mine.csv", text: "id\n" });
   const envelope = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
   for (const fields of [
     { path: "areas/locked.csv", text: envelope },
     { path: "areas/big.csv", text: "x".repeat(2_000_001) },
-    { path: "Areas/plan.csv", text: "id\n" },
+    { path: "areas/Mine.csv", text: "id\n" },
     { path: "areas/cell.csv", text: "id\n", expectedEtag: "e", onlyCurrent: true, expectedNoteId: "n" },
     { path: "areas/link.csv", text: "id\n", pressedAt: Date.now() },
     { path: "tex/mine.csv", text: "id\n" },
+    { path: "areas/memo.csv", text: "---\nread_only: true\n---\nid\n" },
   ]) assert.deepEqual(await save(w, fields), NOT_SERVED, fields.path);
+}));
+
+test("a locked sheet stays locked, and a sheet changed between the look and the save is not written over", { skip }, withBucket(async (kept, versions) => {
+  const w = await world();
+  const path = "areas/plan.csv";
+  const made = await save(w, { path, text: "id\na\n" });
+  const key = [...kept.keys()].find((each) => each.endsWith(".csv"));
+  const plain = kept.get(key);
+  const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
+  kept.set(key, new TextEncoder().encode(locked));
+  assert.deepEqual(await save(w, { path, text: "id\nb\n", expectedEtag: made.body.etag }), NOT_SERVED);
+  assert.deepEqual(sheetIn(kept), [locked]);
+  kept.set(key, plain);
+  // Somebody else's save lands after this one looked and before it puts.
+  const other = "id\nsomebody\n";
+  const raced = async (fields) => {
+    const real = globalThis.fetch;
+    let landed = false;
+    globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const at = new URL(request.url).pathname;
+      if (!landed && request.method === "PUT" && at.endsWith(".csv")) {
+        landed = true;
+        kept.set(at, new TextEncoder().encode(other));
+        versions.set(at, '"theirs"');
+      }
+      return await real(request);
+    };
+    try {
+      return await save(w, fields);
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const late = await raced({ path, text: "id\nmine\n", expectedEtag: made.body.etag });
+  assert.deepEqual([late.status, late.body.code], [409, "CONFLICT"]);
+  const twice = await raced({ path: "areas/new.csv", text: "id\nmine\n" });
+  assert.deepEqual([twice.status, twice.body.code], [409, "CONFLICT"]);
+  assert.deepEqual(sheetIn(kept), [other, other]);
+}));
+
+test("a sheet's save is recorded like a note's", { skip }, withBucket(async (kept) => {
+  const w = await world();
+  await save(w, { path: "areas/plan.csv", text: "id\n" });
+  const audited = [...kept].filter(([key]) => key.includes("/.context/audit/")).map(([, bytes]) => new TextDecoder().decode(bytes));
+  assert.ok(audited.some((entry) => entry.includes("create_note") && entry.includes("areas/plan.csv")), String(audited.length));
 }));
 
 // A read-only mail note, a memo (`mail/memo.js`; Dev, 2026-11-30): the app's save is held to the rule the MCP tools are.
