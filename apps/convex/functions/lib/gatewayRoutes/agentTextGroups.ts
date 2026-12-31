@@ -17,7 +17,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
-import { objectFirst } from "../rowWatch/objectFirst";
+import { markedOnlyIfNarrowing } from "../rowWatch/objectFirst";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { isStagingSimulatedGroup } from "../stagingPersona";
 import { agentTextsRosterHandler, readListed } from "./agentTextGroupRoster";
@@ -87,9 +87,9 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
   const mint = body.mint === true && command === undefined;
   const accessToken = `cat_${randomOpaqueToken(32)}`;
   const groupKey = await groupKeyOf(line, groupId);
-  // A turn that may take people off a folder or a home: each object it touches hears it first (`textGroupsMarked.ts`).
+  // A turn that may take people off a folder or a home: each object it touches hears it first, when it does (`textGroupsMarked.ts`).
   const marked = await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey });
-  const turn = async (): Promise<GroupAnswer> => await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
+  const turn = async (unlessNarrows: boolean): Promise<GroupAnswer> => await ctx.runMutation(internal.functions.textGroups.applyGroupTurn, {
     line,
     groupKey,
     sender,
@@ -108,11 +108,11 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     // The hash of a value nobody was given: this grant has no refresh token.
     hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
     expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
+    ...(unlessNarrows ? { unlessNarrows: true } : {}),
     // Set only by the staging door on the simulator's group (`STAGING_SIMULATED_GROUP`); a body cannot set it.
     ...(isStagingSimulatedGroup(body) ? { staging: true as const } : {}),
   });
-  const run = marked.reduceRight<() => Promise<GroupAnswer>>((inner, workspaceId) => () => objectFirst(ctx, workspaceId, inner, { settle: GATEWAY_SETTLE }), turn);
-  const answer = await run();
+  const answer = await markedOnlyIfNarrowing(ctx, marked, turn, { settle: GATEWAY_SETTLE });
   if (answer.status === "ready" && answer.minted) return json({ ...answer, accessToken });
   return json(answer);
 }

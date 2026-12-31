@@ -15,8 +15,13 @@
  * asked about. The mail is posted first and names its run, so a verdict that has to be sent again posts it once.
  */
 
+import { boundedStore } from "../../apps/budget.js";
+import { recordAnswer } from "../../approvals/recordAnswer.js";
 import { checkIdentity } from "./seatExecution.js";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
+import { writerActor } from "../../live/activityBot.js";
+import { effectiveVisibility } from "../../privacy/engine.js";
+import { addMissingActivity } from "../../projects/lifecycleActivity.js";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { templateCandidates, withLifecycleColumns } from "../../projects/lifecycleOnCreate.js";
 import { lifecycleGraph } from "../../projects/graphSteps.js";
@@ -26,7 +31,7 @@ import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { readSheet } from "./sheetRows.js";
-import { hashOf, inWorkspace, isConflict, lineOf, mailTier, oneLine, POSITIONS, postFromSeat, runnerOf, seatOf, senderOf, text, textOf, TRIES } from "./seatSubagent.js";
+import { answeredSince, hashOf, inWorkspace, isConflict, lineOf, mailTier, oneLine, POSITIONS, runnerOf, seatOf, senderOf, text, textOf, TRIES } from "./seatSubagent.js";
 import { toolWriteNote } from "./write.js";
 
 const OPS = { start: ["version"], open: ["ticket"], verdict: ["ticket", "result", "reasons"] };
@@ -38,8 +43,11 @@ const COMMIT = /(?:^|[\s@/])[0-9a-f]{7,40}(?=$|\s|[.,;)])/i;
 const LINK = /https:\/\/\S+/i;
 const NOTE = /^\S+\.(md|csv)$/i;
 
-const saidIn = (line) => / subagent: (PASS|FAIL) on /.exec(line.text)?.[1].toLowerCase() ?? "fail";
+/** What a verdict's line says. Its topic is the step's name, which is the project's to write, so it is left out. */
+const saidIn = (line) => / subagent: (PASS|FAIL) on /.exec(line.text.replace(/^\[topic:[^\]]*\]/, ""))?.[1].toLowerCase() ?? "fail";
 const runMark = (hash) => `(check ${hash.slice(0, 12)})`;
+/** The id of a verdict's line in activity.csv. */
+const eventOf = (hash) => `check-${hash.slice(0, 12)}`;
 
 /** The call's fields, checked: `{ fields }` or `{ error }`. */
 export function readSeatCheck(args) {
@@ -77,13 +85,19 @@ async function noteOf(access, version) {
   return found ? { etag: found.etag } : { error: `not found: ${version}, the note to check` };
 }
 
+/** The project's folder, `{path}`, or `{error}`: a verdict is mailed in the project's own mail, which only a project's folder has. */
+function folderOf(project) {
+  const path = project.includes("/") ? project : `projects/${project}`;
+  if (projectMail.projectOfMailNote(projectMail.projectMailPath(path)) === null) return { error: `${path} is no project folder: pass the folder that holds its about.md and lifecycle.csv.` };
+  return { path };
+}
+
 /** The project's sheet and the seat's row the call names: `{path, folder, sheet, row, etag, seat}` or `{error}`. */
-async function stepOf(access, { project, step }) {
-  const folder = project.includes("/") ? project : `projects/${project}`;
+async function stepOf(access, { project, step }, read = null) {
+  const { path: folder, error } = folderOf(project);
+  if (error) return { error };
   const path = `${folder}/lifecycle.csv`;
-  // The verdict is mailed in the project's own mail, which only a project's folder has.
-  if (projectMail.projectOfMailNote(projectMail.projectMailPath(folder)) === null) return { error: `${folder} is no project folder: pass the folder that holds its about.md and lifecycle.csv.` };
-  const current = await readSheet(...access, path);
+  const current = read ?? await readSheet(...access, path);
   if (!current) return { error: `not found: ${path}` };
   const sheet = parseSheet(current.text);
   if (sheet.tooLarge || sheet.errors.length) return { error: `${path} does not read back whole: fix it with write, then try again.` };
@@ -95,11 +109,11 @@ async function stepOf(access, { project, step }) {
     return { error: step + " is blocked or has unmet prerequisites." };
   const seat = await seatOf(access, cellOf(row, "seat").toLowerCase(), path);
   if (seat.error) return { error: `${step}: ${seat.error}` };
-  return { path, folder, sheet, row, etag: current.etag, seat };
+  return { path, folder, text: current.text, sheet, row, etag: current.etag, seat };
 }
 
-/** Sets cells of the step's row, over the version read. → the save's result. */
-function saveRow(access, { path, sheet, etag, row }, step, set, options, summary) {
+/** The sheet with cells of the step's row set: `{content}` or `{error}`. */
+function rowSet({ path, sheet, row }, step, set) {
   let next = withLifecycleColumns(path, sheet);
   const named = (name) => columnNamed(next.columns.map((column) => column.name), name);
   if (graphReview(row)) {
@@ -109,8 +123,14 @@ function saveRow(access, { path, sheet, etag, row }, step, set, options, summary
   } else for (const name of ["state", RUN_COLUMN]) if (!named(name)) next = addColumn(next, { name, type: "text" });
   const cells = Object.fromEntries(Object.entries(set).map(([name, value]) => [named(name), value]));
   const changed = changeRows(next, { update: { match: { [named("id")]: step }, set: cells } });
-  if (!changed.ok) return toolError(`nothing was written: ${changed.errors.slice(0, 3).join("; ")}`);
-  return toolWriteNote(...access, { path, content: serializeSheet(changed.sheet), expected_etag: etag, summary }, { ...options, seatCheck: true });
+  return changed.ok ? { content: serializeSheet(changed.sheet) } : { error: `nothing was written: ${changed.errors.slice(0, 3).join("; ")}` };
+}
+
+/** Sets cells of the step's row, over the version read. → the save's result. */
+function saveRow(access, found, step, set, options, summary) {
+  const next = rowSet(found, step, set);
+  if (next.error) return toolError(next.error);
+  return toolWriteNote(...access, { path: found.path, content: next.content, expected_etag: found.etag, summary }, { ...options, seatCheck: true });
 }
 
 async function start(access, fields, options, now) {
@@ -160,8 +180,8 @@ async function templateRow(access, folder, step) {
 }
 
 /** The found step when `ticket` is its open one, else `{error}`. */
-async function openCheck(access, fields, options) {
-  const found = await stepOf(access, fields);
+async function openCheck(access, fields, options, read = null) {
+  const found = await stepOf(access, fields, read);
   if (found.error) return found;
   const run = readRun(cellOf(found.row, RUN_COLUMN));
   const version = cellOf(found.row, "link");
@@ -216,38 +236,72 @@ async function open(access, fields, options) {
   );
 }
 
+const LOST_ACTIVITY = "Its line in activity.csv was not saved: send the same verdict again to add it.";
+
+/** Adds the line in activity.csv the save that recorded the verdict may have lost. → how the answer ends. */
+async function finished([raw, ...authority], { path, text, hash }, id) {
+  const [, rules, overrides] = authority;
+  // Within what any app call may use.
+  const store = boundedStore(raw);
+  const ask = { path, text, id, eventId: eventOf(hash), visibility: effectiveVisibility(path, rules, overrides), actor: writerActor(store, { path }).catch(() => null) };
+  return addMissingActivity([store, ...authority], toolWriteNote, ask).then(() => "You are done.",
+    (error) => (error?.code === "ACTIVITY_UNREADABLE" ? "Its line can't be added to activity.csv, which doesn't read as the sheet Context writes. You are done." : LOST_ACTIVITY));
+}
+
 /** The same verdict sent again after it was recorded, its first answer lost: said so, not refused. Null when it was not. */
-async function alreadyRecorded(access, { hash, seat, folder, row }, { result, step }) {
+async function alreadyRecorded(access, { hash, seat, folder, path, text, row }, { result, step }) {
   const state = row ? cellOf(row, "state").toLowerCase() : "";
   if (hash === undefined || state !== (result === "pass" ? "done" : "failed")) return null;
   const read = await toolReadNote(...access, projectMail.projectMailPath(folder));
-  const line = read?.isError ? undefined : lineOf(parseRead(read)?.body ?? "", senderOf(seat), runMark(hash));
-  return line !== undefined && saidIn(line) === result ? toolText(`already recorded: ${step} is ${state}. You are done.`) : null;
+  const body = read?.isError ? "" : (parseRead(read)?.body ?? "");
+  const line = lineOf(body, senderOf(seat), runMark(hash));
+  if (line === undefined || saidIn(line) !== result) return null;
+  // A newer check of the same step left the row as it reads now: this one's line would come after that one's.
+  const end = answeredSince(body, senderOf(seat), line) ? "You are done." : await finished(access, { path, text, hash }, step);
+  return toolText(`already recorded: ${step} is ${state}. ${end}`);
 }
 
 async function verdict(access, fields, options, now) {
-  let found = await openCheck(access, fields, options);
-  if (found.error) return (await alreadyRecorded(access, found, fields)) ?? toolError(found.error);
-  const { seat, folder, row } = found;
-  const runner = { name: /, started by (.+)$/.exec(cellOf(row, "by"))?.[1] ?? found.run.to ?? "somebody", to: found.run.to };
-  const run = runMark(found.run.ticket);
-  const word = fields.result.toUpperCase();
-  const proof = found.reviewer ? ` Independent computer helper ${found.reviewer}, started separately from ${found.starter}.` : "";
-  const line = `[topic: ${seat.title} subagent: ${cellOf(row, "step").replace(/[[\]]/g, "")}] ${seat.title} subagent: ${word} on ${cellOf(row, "link")}. Run by ${runner.name}.${proof}\n${fields.reasons}\n${run}`;
-  const mailed = await postFromSeat(access, found, { to: runner.to, line, run, summary: `${seat.title} subagent: ${fields.result}` }, now);
-  if (mailed.error) return toolError(`nothing was recorded: the verdict could not be mailed (${mailed.error}). Send the same verdict again.`);
-  if (mailed.there && saidIn(mailed.there) !== fields.result) return toolError(`this check already answered ${saidIn(mailed.there)}: send that verdict again to record it. A different answer needs a new check.`);
-  const fails = found.run.fails + (fields.result === "fail" ? 1 : 0);
-  const set = { state: fields.result === "pass" ? "done" : "failed", by: `${seat.title} subagent, run by ${runner.name}`, at: now(), [RUN_COLUMN]: writeRun({ fails }) };
-  for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const saved = await saveRow(access, found, fields.step, set, options, `${seat.title} subagent: ${fields.result}`);
-    if (!saved?.isError) return toolText(`recorded: ${fields.step} is ${set.state}, and ${runner.name} has the verdict in ${projectMail.projectMailPath(folder)}. You are done.`);
-    if (!isConflict(saved)) return saved;
-    // Somebody else changed the sheet meanwhile: the verdict stands while this is still the step's open check.
-    found = await openCheck(access, fields, options);
-    if (found.error) return (await alreadyRecorded(access, found, fields)) ?? toolError(found.error);
+  const folder = folderOf(fields.project);
+  if (folder.error) return toolError(folder.error);
+  const sheet = `${folder.path}/lifecycle.csv`;
+  const mailNote = projectMail.projectMailPath(folder.path);
+  let recorded;
+  const kept = await recordAnswer(access, {
+    app: "projects", folder: folder.path, sheet, row: fields.step,
+    agrees: (there) => saidIn(there) === fields.result,
+  }, async (current, own) => {
+    const found = await openCheck(own, fields, options, current);
+    if (found.error) return { over: found };
+    const { seat, row } = found;
+    const runner = { name: /, started by (.+)$/.exec(cellOf(row, "by"))?.[1] ?? found.run.to ?? "somebody", to: found.run.to };
+    const run = runMark(found.run.ticket);
+    const proof = found.reviewer ? ` Independent computer helper ${found.reviewer}, started separately from ${found.starter}.` : "";
+    const fails = found.run.fails + (fields.result === "fail" ? 1 : 0);
+    const set = { state: fields.result === "pass" ? "done" : "failed", by: `${seat.title} subagent, run by ${runner.name}`, at: now(), [RUN_COLUMN]: writeRun({ fails }) };
+    const next = rowSet(found, fields.step, set);
+    recorded = { line: `recorded: ${fields.step} is ${set.state}, and ${runner.name} has the verdict in ${mailNote}.`, content: next.content };
+    return {
+      ...next, seat, to: runner.to, run, eventId: eventOf(found.run.ticket), summary: `${seat.title} subagent: ${fields.result}`,
+      line: `[topic: ${seat.title} subagent: ${cellOf(row, "step").replace(/[[\]]/g, "")}] ${seat.title} subagent: ${fields.result.toUpperCase()} on ${cellOf(row, "link")}. Run by ${runner.name}.${proof}\n${fields.reasons}\n${run}`,
+    };
+  }, { options: { ...options, seatCheck: true }, now });
+  if (kept.saved) return toolText(`${recorded.line} ${kept.activity ? "You are done." : LOST_ACTIVITY}`);
+  if (kept.over) {
+    // This answer's own save, whose end was lost: the sheet reads as it wrote it.
+    if (kept.mailed && kept.over.text === recorded.content) return toolText(`${recorded.line} ${await finished(access, kept.over, fields.step)}`);
+    const again = await alreadyRecorded(access, kept.over, fields);
+    if (again) return again;
+    if (!kept.mailed) return toolError(kept.over.error);
+    // Only a check whose ticket was looked at and is not the open one is over (`hash`): anything else may pass.
+    if (kept.over.hash) return toolError(`the verdict is in ${mailNote}, and the row of ${fields.step} no longer waits for it: ${kept.over.error}`);
+    kept.error = kept.over.error;
   }
-  return toolError("conflict: the sheet kept changing. Send the same verdict again.");
+  if (kept.there) return toolError(`this check already answered ${saidIn(kept.there)}: send that verdict again to record it. A different answer needs a new check.`);
+  if (kept.mailed) return toolError(`the verdict is in ${mailNote}, but the row of ${fields.step} is not saved (${kept.error}). Send the same verdict again to save it: it is not mailed twice.`);
+  if (kept.unasked) return toolError(kept.error);
+  if (kept.mailed === null) return toolError(`the row of ${fields.step} is not saved, and Context can't tell whether the verdict reached ${mailNote} (${kept.error}). Send the same verdict again: it is not mailed twice.`);
+  return toolError(`nothing was recorded: ${kept.error}. Send the same verdict again.`);
 }
 
 export async function toolSeatCheck(store, scope, rules, overrides, args, options = {}, now = () => new Date().toISOString()) {
