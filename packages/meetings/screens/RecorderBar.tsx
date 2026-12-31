@@ -5,7 +5,7 @@
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, fonts, radii, space, Text, touchType, useShadows, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
-import { clockWords } from "./logic/words";
+import { clockWords } from "./logic/recordingWords";
 import { PauseButton } from "./PauseButton";
 import { SoundMeter, type HearSound } from "./SoundMeter";
 import { useHeld, useMeetings, useNow } from "./useMeetingsApp";

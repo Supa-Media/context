@@ -13,6 +13,7 @@ import { appScreens } from "./appScreens";
 
 const features = join(__dirname, "../features");
 const screens = join(__dirname, "../../../packages/projects/screens");
+const meetingScreens = join(__dirname, "../../../packages/meetings/screens");
 /** The only files here that may name the app's package. The checks of the whole repository are `scripts/sdkAppRemoval.test.mjs`'s. */
 const wiring = ["bundledApps", "bundledScreens"].map((name) => `console/plugins/${name}.ts`);
 
@@ -78,6 +79,16 @@ test("what the console reads of its apps when it opens loads no screen", () => {
     expect(folderScreens.views).toBeUndefined();
     expect(loaded).toEqual(["@context/meetings/screens", "@context/projects/screens"]);
   });
+});
+
+test("what an app draws over every page brings none of its pages with it", () => {
+  const own = new Map(filesOf(meetingScreens).map((file) => [file.replace(/\.tsx?$/, ""), file]));
+  const reached = new Set(["everywhere"]);
+  for (const name of reached) for (const next of own.has(name) ? imports(meetingScreens, own.get(name)!) : []) reached.add(next);
+  // It is in Context's first load, so a name added here is bytes everybody waits for. `contract` is only types.
+  expect([...reached].sort()).toEqual([
+    "../src/contract", "@context/sdk/screens", "NotSavedNotice", "RecordingPill", "SoundMeter", "everywhere", "logic/recordingWords", "react", "react-native", "useMeetingsApp",
+  ]);
 });
 
 test("the console's reads load neither a screen nor the rules for a sheet's steps", () => {
