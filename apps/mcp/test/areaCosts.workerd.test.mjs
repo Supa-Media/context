@@ -30,7 +30,7 @@ const { Miniflare, convertV4MiniflareOptions } = fromWrangler("miniflare");
  * over the baseline. Lower one when a step gets cheaper; raise one only with the reason, in the same pull request.
  */
 const STEPS = {
-  "the alarm, first": { read: 46_500, written: 36_500, says: /^ran/ },
+  "the alarm, first": { read: 46_500, written: 36_500, says: /^\d+ sent$/ },
   "orient in an area": { read: 17_000, written: 10, says: /^# Area: A2 / },
   "orient in an area inside another": { read: 950, written: 0, says: /^# Area: A3 / },
   "orient as a bot": { read: 860, written: 0, says: /^# Areas forge1 holds/ },
@@ -46,8 +46,9 @@ const STEPS = {
   "an area and its bot in one call": { read: 6_500, written: 3_400, says: /^- areas\/a5: set modes\n- forge4: Grok bot, reached by checking its mail/ },
   "attach a project": { read: 580, written: 80, says: /^- projects\/p9: now serves areas\/a5/ },
   "turn on an area's pulse checks": { read: 1_450, written: 470, says: /manager-loop\.md: written/ },
-  "the alarm after those": { read: 13_500, written: 800, says: /^ran/ },
-  "the alarm, every routine due": { read: 14_500, written: 830, says: /^ran/ },
+  "the alarm after those": { read: 13_500, written: 800, says: /^\d+ sent$/ },
+  // One to each of the six bots: a bot is sent one at a time.
+  "the alarm, every routine due": { read: 14_500, written: 830, says: /^[6-9] sent$/ },
   "run a routine now": { read: 140, written: 30, says: /^- sent areas\/a1\/routines/ },
   "what the area panel asks": { read: 310, written: 0, says: /^\{"served":true/ },
   "a bot checks in": { read: 3_200, written: 40, says: /^# Areas forge1 holds/ },
@@ -189,8 +190,10 @@ async function calls(real) {
   const orient = (args) => tool("orient", args);
   // Past each routine's next time, so the alarm has one to send.
   const pass = (days) => void (ahead += days * DAY);
+  // The alarm, and how many routines have been sent by it: a clock that stopped is never a cheap one.
+  const alarm = async () => (await inside("/test/alarm"), (await inside("/test/sql", "SELECT count(*) AS n FROM ws_area_routines WHERE last_at IS NOT NULL"))[0].n + " sent");
   return { inside, steps: {
-    "the alarm, first": { run: () => inside("/test/alarm") },
+    "the alarm, first": { run: alarm },
     "orient in an area": { run: () => orient({ area: "areas/a2" }) },
     "orient in an area inside another": { run: () => orient({ area: "areas/a2/a3" }) },
     "orient as a bot": { run: () => orient({ for: "forge1" }) },
@@ -205,8 +208,8 @@ async function calls(real) {
     "an area and its bot in one call": { run: () => area({ area: "areas/a5", modes: ["Manager", "Doer"], bot: { name: "forge4", reach: "mail" } }) },
     "attach a project": { run: () => area({ area: "areas/a5", attach: "projects/p9" }) },
     "turn on an area's pulse checks": { run: () => area({ area: "areas/a5", pulse: true }) },
-    "the alarm after those": { run: () => inside("/test/alarm") },
-    "the alarm, every routine due": { before: () => pass(1), run: () => inside("/test/alarm") },
+    "the alarm after those": { run: alarm },
+    "the alarm, every routine due": { before: () => pass(1), run: alarm },
     "run a routine now": { run: () => area({ run_routine: "areas/a1/routines/daily/check.md" }) },
     "what the area panel asks": { run: () => send("/@club" + AREA_ROUTINES_PATH, "context_console", { workspaceId: TEAM }) },
     "a bot checks in": { before: () => area({ bind_bot: "forge1" }), run: () => orient({ for: "forge1", check: true }) },

@@ -14,8 +14,8 @@ export const COSTS_FOLDERS = /^packages\/(?:projects|sdk)\/.*\.js$/;
 /** What an app runs outside the object, which a change to the object never reaches: found by name. */
 const OUTSIDE_THE_OBJECT = [
   [COSTS_FOLDERS, PROJECT_COSTS],
-  // Orienting in an area and `manage area` run in the gateway.
-  [/^apps\/mcp\/src\/(?:orient\/area|tools\/notes\/(?:setArea|area|bot|noteChange))/, AREA_COSTS],
+  // Orienting in an area, `manage area` and the area panel's route run in the gateway.
+  [/^apps\/mcp\/src\/(?:orient\/area|http\/areaRoutines|tools\/notes\/(?:setArea|area|bot|noteChange))/, AREA_COSTS],
 ];
 
 /** The cost tests a change runs. `object` says it reaches the workspace object. */
