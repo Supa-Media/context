@@ -30,20 +30,11 @@ export function scrollFor(from: string | null, to: string): number {
   return leftAt(to);
 }
 
-/** Forget every remembered offset: beside every clear of this device's copy (sign-out, account or workspace change). */
-export function forgetPageScrolls(): void {
-  offsets.clear();
-}
-
-/**
- * `scrollFor`, decided once per page change, so a re-render never moves a page under somebody's thumb.
- * `returned` is a page coming back from a full-page slot (Mail, the map): it opens where it was left, whatever the
- * direction says, because it is the same page and its scroll may have moved since it was first shown (SUPA-527).
- */
-export function usePageScroll(page: string, returned = false): number {
+/** `scrollFor`, decided once per page change, so a re-render never moves a page under somebody's thumb. */
+export function usePageScroll(page: string): number {
   const last = useRef<{ page: string; y: number } | null>(null);
-  if (last.current === null || last.current.page !== page || returned) {
-    last.current = { page, y: returned ? leftAt(page) : scrollFor(last.current?.page ?? null, page) };
+  if (last.current === null || last.current.page !== page) {
+    last.current = { page, y: scrollFor(last.current?.page ?? null, page) };
   }
   return last.current.y;
 }
