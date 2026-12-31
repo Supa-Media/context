@@ -32,13 +32,20 @@ function offeredAction(app, item) {
 }
 
 function offeredFolder(app, item) {
-  const folder = record(item, ["folder", "columns"]);
+  const folder = record(item, ["folder", "columns", ...(has(item, "filter") ? ["filter"] : [])]);
   check(app.ui?.surfaces.some(surface => surface.role === folder.folder), "offered folder");
   const names = folder.columns && typeof folder.columns === "object" ? Reflect.ownKeys(folder.columns) : [];
   const columns = record(folder.columns, names);
   check(names.length > 0 && names.length <= 32 && names.every(property), "offered columns");
   check(names.every(name => COLUMN_TYPES.includes(columns[name])), "offered column type");
   folder.columns = Object.freeze(columns);
+  if (has(folder, "filter")) {
+    folder.filter = list("offer filter", folder.filter, 8, name => {
+      check(has(columns, name) && columns[name] === "text", "offer filter");
+      return name;
+    });
+    check(folder.filter.length > 0, "offer filter");
+  }
   return Object.freeze(folder);
 }
 
@@ -67,7 +74,8 @@ export function offeredBy(apps) {
   for (const offer of apps.flatMap(app => app.offers ?? [])) {
     if (offer.folder !== undefined) {
       if (folders.has(offer.folder)) throw new TypeError("Two apps offer the folder " + offer.folder);
-      folders.set(offer.folder, { columns: sorted(Object.entries(offer.columns).map(([name, type]) => [name, { [type]: true }])) });
+      folders.set(offer.folder, { columns: sorted(Object.entries(offer.columns).map(([name, type]) =>
+        [name, { [type]: true, ...(offer.filter?.includes(name) ? { filter: true } : {}) }])) });
       continue;
     }
     for (const name of [offer.id, ...(offer.was ?? [])]) {
@@ -112,6 +120,7 @@ export function brokenPromises(before, after) {
       const [was] = Object.keys(type);
       if (!Object.hasOwn(now, name)) broken.push(`${folder}'s column ${name} is offered to other apps and is gone. Offer a new column beside it instead.`);
       else if (!Object.hasOwn(now[name], was)) broken.push(`${folder}'s column ${name} was ${was} and is now ${Object.keys(now[name])[0]}. Offer a new column beside it instead.`);
+      else if (type.filter && !now[name].filter) broken.push(`${folder}'s column ${name} is offered as a filter and no longer is. Lists that find their rows by it would stop working.`);
     }
   }
   return broken;

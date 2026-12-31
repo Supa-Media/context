@@ -57,8 +57,8 @@ export type AppRead = Readonly<{
 
 /** An action's button that other apps may show. `id` is its public name, starting with the app's own ID. `was` lists the names it had. */
 export type OfferedAction = Readonly<{ id: string; permission: AppPermission; was?: readonly string[] }>;
-/** The columns other apps may count on in the folder this app draws. `folder` is its job, never its name. */
-export type OfferedFolder = Readonly<{ folder: string; columns: Readonly<Record<string, "text" | "list">> }>;
+/** The columns other apps may count on in the folder this app draws. `folder` is its job, never its name. `filter` names the text columns a list may find its rows by. */
+export type OfferedFolder = Readonly<{ folder: string; columns: Readonly<Record<string, "text" | "list">>; filter?: readonly string[] }>;
 /** What an app may show from others, when it is there. Nothing here makes another app required. */
 export type AppUse = Readonly<{ id: string }> | Readonly<{ folder: string }>;
 

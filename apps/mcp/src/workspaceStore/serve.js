@@ -264,6 +264,7 @@ function readFacts(store, fields) {
   if ((fields.ask === "workspaceIndex" || fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
+  if (fields.ask === "queryNotes" && fields.matched) return judge.parsed === null ? { served: false } : store.facts.queryMatched({ ...fields, stamp: store.rows.queryStamp(judge) }, sees, folderSees);
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
   return store.facts[fields.ask](fields, sees, folderSees);
 }

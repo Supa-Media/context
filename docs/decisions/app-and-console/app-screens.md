@@ -99,12 +99,29 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   questions on one folder 3,360 and 4,290, eight 8,784 and 8,546, four folders
   1,263 and 1,680. Only the number of statements halves. Don't reopen it
   without new numbers.
-- **A question costs its whole folder until an index answers it.** The same
-  day, one question with a filter and a limit of five read 1,608 rows, its
-  unchanged repeat 55, the repeat after a save anywhere in the workspace 1,606,
-  and after another question on that folder 1,087. No page uses `IfRows` before
-  its cost follows the matching rows and not the folder.
+- **A list costs the rows it finds, not its folder.** The same day, one
+  question with a filter and a limit of five read 1,608 rows, its unchanged
+  repeat 55, and the repeat after a save anywhere in the workspace 1,606. So an
+  app names the columns a list may be found by (`filter`), `IfRows` doesn't
+  compile without the exact value of one, and the workspace keeps which notes
+  hold each value of those columns and no other
+  (`apps/mcp/src/workspaceStore/noteValues.js`). The same question then reads
+  74, and 90 after a save. A save writes nothing more: it marks the note as it
+  did, and the next question reads it.
+- **That index only finds notes. It never decides who sees one.** Each is
+  judged where it is now before it counts toward a limit or a cursor, and the
+  gateway judges the page again. Whenever it can't answer for certain (still
+  being filled, more than 500 notes with the value, the two sides disagree, or
+  a note in the folder has its text elsewhere), the folder is read as
+  before. A note whose properties are too large to keep is looked at every
+  time. The one difference: where a note's text is missing from the workspace
+  altogether, a folder read refuses, and this answers with the others.
 
 Reversing it makes one app import another, and neither can be taken out.
 `sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
-`scripts/sdkOffers.test.mjs` holds the list.
+`scripts/sdkOffers.test.mjs` holds the list. The console's side is
+`apps/mobile/features/sdk/together.ts`: it finds a folder by its job in the
+listings it holds, so one nobody has listed yet counts as missing, and it asks
+nothing again while offline, so what is on the page stays there.
+`sdkTogetherHost.test.ts` holds it, and `apps/mcp/test/noteValues.test.mjs`
+holds the index to the answers a read of the whole folder gives.

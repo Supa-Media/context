@@ -42,6 +42,7 @@ test("an app offers only its own actions and the folders it draws", () => {
     [{ id: "garden.plant" }], [{ ...PLANT, was: [] }], [{ ...PLANT, was: ["garden.plant"] }], [{ ...PLANT, was: ["kitchen.cook"] }],
     [PLANT, PLANT], [{ ...PLANT, press() {} }],
     [{ ...BEDS, folder: "projects" }], [{ ...BEDS, columns: {} }], [{ ...BEDS, columns: { title: "number" } }], [{ ...BEDS, columns: null }],
+    [{ ...BEDS, filter: [] }], [{ ...BEDS, filter: ["soil"] }], [{ ...BEDS, filter: ["crops"] }], [{ ...BEDS, filter: ["title", "title"] }], [{ ...BEDS, filter: ["constructor"] }],
     [{ ...BEDS, columns: ["title"] }], [{ ...BEDS, columns: { constructor: "text" } }],
   ]) assert.throws(() => offers(...bad), TypeError, JSON.stringify(bad));
   assert.throws(() => garden({ permissions: ["notes.read"] }), /offer permission/);
@@ -92,6 +93,14 @@ test("an offered folder or column is never taken back, renamed or retyped, and n
   assert.match(brokenPromises(before, after({ name: "text", crops: "list" })).join(), /column title .*gone/);
   assert.match(brokenPromises(before, after({ title: "text", crops: "text" })).join(), /column crops was list and is now text/);
   assert.deepEqual(brokenPromises(before, after({ title: "text", crops: "list", soil: "text" })), []);
+});
+
+test("a column offered as a filter stays one", () => {
+  const plain = offeredBy([offers(BEDS)]);
+  const filtered = offeredBy([offers({ ...BEDS, filter: ["title"] })]);
+  assert.deepEqual(filtered.folders.beds.columns, { crops: { list: true }, title: { text: true, filter: true } });
+  assert.match(brokenPromises(filtered, plain).join(), /column title is offered as a filter/);
+  assert.deepEqual(brokenPromises(plain, filtered), []);
 });
 
 test("the guard compares the list with the one on main", () => {
