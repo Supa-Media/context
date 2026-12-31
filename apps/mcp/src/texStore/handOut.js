@@ -21,7 +21,7 @@ import { objectById } from "../objectPlace.js";
 import hand from "../../../../packages/shared/src/texContract/storeHand.cjs";
 import { clearAlarms } from "./alarms.js";
 import { ledgerAfter, mergeManifest, notesAfter } from "./merge.js";
-import { OWNER_HEADER, passedOn, setPlace } from "./move.js";
+import { OWNER_HEADER, TexMoved, passedOn, setPlace } from "./move.js";
 
 /** The calls only the chat's own `TexChat` makes, through the door. */
 export const HAND_OPS = new Set(hand.HAND_OPS);
@@ -32,6 +32,10 @@ export const HAND_HEADER = "x-tex-hand";
 /** The route a passed-on call takes to a `TexChat`, which has routes of its own. */
 export const CHAT_STORE_PATH = hand.CHAT_STORE_PATH;
 const CHAT_OWNER = /^chat:[0-9a-f]{64}$/;
+/** A person's store, handed over by their workspace's object (`workspaceStore/texHost.js`). */
+export const PERSON_OWNER = /^person:[A-Za-z0-9_-]{1,64}$/;
+/** How many hand-overs, one begun again after another, a call is held through. */
+const MAX_HAND_WAITS = 3;
 const OBJECT_ID = /^[0-9a-f]{64}$/;
 
 /** Whether this store now belongs to the chat's `TexChat`. */
@@ -43,10 +47,11 @@ const refuse = (error, status) => Response.json({ error }, { status });
 
 /**
  * This store's answer to one hand-over call. `call` is what it says; `owner` whose store the caller named, already
- * checked against the chat's grant by the door.
+ * checked against the chat's grant by the door. `write` keeps the place where the host keeps its own, and `whose` is the
+ * owners the host may hand over.
  */
-export async function serveHandOut(call, owner, { sql, objects, place, now, env, busy, retired }) {
-  if (!CHAT_OWNER.test(owner ?? "")) return refuse("not_a_chat", 400);
+export async function serveHandOut(call, owner, { sql, objects, place, now, env, busy, retired, whose = CHAT_OWNER, write = (fields) => setPlace(sql, fields) }) {
+  if (!whose.test(owner ?? "")) return refuse("not_a_chat", 400);
   if (typeof call.to !== "string" || !OBJECT_ID.test(call.to)) return refuse("bad_hand", 400);
   const mine = place.handTo === call.to && place.hand === call.hand;
   if (call.op === "hand_out") {
@@ -58,7 +63,7 @@ export async function serveHandOut(call, owner, { sql, objects, place, now, env,
     // A routine running now would be copied as still due, and run again in its new home.
     if (busy()) return refuse("busy", 409);
     const name = crypto.randomUUID();
-    setPlace(sql, { handTo: call.to, handOwner: owner, hand: name, handUntil: now() + HAND_MS });
+    write({ handTo: call.to, handOwner: owner, hand: name, handUntil: now() + HAND_MS });
     return Response.json({ hand: name, ...(await mergeManifest(sql, objects)) });
   }
   if (!mine) return refuse("not_handing", 409);
@@ -66,7 +71,7 @@ export async function serveHandOut(call, owner, { sql, objects, place, now, env,
     if (handed(place)) return Response.json({ ok: true });
     if (!handing(place, now())) return refuse("not_handing", 409);
     // One synchronous step: every call from here is passed on.
-    setPlace(sql, { handedAt: now() });
+    write({ handedAt: now() });
     retired();
     return Response.json({ ok: true });
   }
@@ -74,7 +79,7 @@ export async function serveHandOut(call, owner, { sql, objects, place, now, env,
   if (call.op === "hand_page") return new Response(notesAfter(objects, call.after));
   if (call.op === "hand_ledger") return Response.json(ledgerAfter(sql, call.after));
   if (call.op === "hand_cancel") {
-    setPlace(sql, { handUntil: 0 });
+    write({ handUntil: 0 });
     return Response.json({ ok: true });
   }
   return refuse("unknown_op", 400);
@@ -86,6 +91,38 @@ function reachable(env, id) {
   } catch {
     return false;
   }
+}
+
+/**
+ * The calls held back while a store is handed over. A ledger's writer drops a line that is refused, so a write stopped by
+ * the guard (`TexMoved`) waits until the hand-over ends, and is asked again.
+ */
+export function handHolds(now) {
+  const held = [];
+  const until = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms));
+    held.push(() => (clearTimeout(timer), resolve()));
+  });
+  return {
+    /** The hand-over under way is done, called off or out of time. */
+    settled() {
+      for (const go of held.splice(0)) go();
+    },
+    /** `work()`, asked again after each hand-over that stopped it; `otherwise()` once there is no store here to ask. */
+    async through(work, place, otherwise, waits = MAX_HAND_WAITS) {
+      for (let left = waits; ; left -= 1) {
+        if (handed(place())) return await otherwise();
+        try {
+          return await work();
+        } catch (error) {
+          if (!(error instanceof TexMoved)) throw error;
+          if (handed(place())) return await otherwise();
+          if (left <= 0) return refuse("tex_store_moving", 503);
+          await until((place().handUntil ?? 0) - now());
+        }
+      }
+    },
+  };
 }
 
 /** An ordinary call to a store that was handed over, passed on to the chat's object, with the bytes already read. */

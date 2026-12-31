@@ -36,7 +36,7 @@ A person's object is wiped when their personal workspace is deleted with their a
 
 Dev2: "migrate everything to stay in tex". A group chat's store moves out of the object described above and into the one
 in Tex's Worker that runs the chat, so a reply reads its history without leaving the object. Staff chats go first. A
-person's Tex notes follow later, and that changes the 2026-11-02 decision above when it happens, not before.
+person's Tex notes follow ("move everything", Dev2, 2026-12-31): the next section.
 
 - **The way in stays.** Every reader names an owner (`chat:<key>`). A store that was handed over passes each call on to the chat's object, so the app, search, Download as folders, the thread closer and a wipe need no change.
 - **Nothing is final until the copy is proved.** From `hand_out` the store holds writes back, still reads out its notes and ledger, and waits 30 seconds at most. The copy is compared entry by entry, and only `hand_done` switches; the held writes then land in the new home. A failed or late copy changes nothing and they land here. Each try has its own name, so a late end never settles a newer try. A store with a routine running, or a gateway that can't reach the chat's object, hands nothing over.
@@ -44,6 +44,20 @@ person's Tex notes follow later, and that changes the 2026-11-02 decision above 
 - **Who may ask:** the chat's own grant, for that one chat, with write scope, on production's binding. Tex's flag (`TEX_CHATS_IN_TEX`) says which chats move: staff's first, then every group (Dev2, 2026-12-30). Whether a row may be read is still decided here, before any call.
 
 What a simplification costs: with no time limit, a copy that stops half way leaves a chat that can't write. With no refusal of a late `hand_done`, two stores each take part of the history. With writes refused rather than held, a line said during the copy is lost: the ledger's writer drops what is refused. Tests: `apps/mcp/test/texStoreHand.test.mjs`.
+
+## A person's Tex moves too, and their workspace's object keeps a list for search (Dev2, 2026-12-31)
+
+Dev2: "move everything". It replaces the 2026-11-02 decision above for each person whose Tex has moved. The Tex object that
+runs the person's chat takes the store the way a group's is taken. Nobody's moves until Tex asks for it.
+
+- **The rows stay.** The workspace's object still holds each Tex note's row, so who may see one is decided there as before, and every call still comes in there and is passed on.
+- **It keeps a list, not the text** (`tex_away`): each note's key, etag, size and whether it is encrypted. Search uses it to learn what changed and who may see a result, and asks Tex for the text of a note it has to read again.
+- **A write marks its note first.** The note's etag is blanked before the write is passed on and set from the answer. If the answer is lost, the note is in no result under its old text until it has been read again. Writes to one note go one at a time.
+- **Only where the search copy serves** (`CONTEXT_SEARCH_SPLIT_SERVE = "on"`): the older indexes read the text beside them. Once a person has moved, those let go of every Tex note and never read the copy left here, so where they answer instead (a search copy too far behind) Tex notes are missing, never old.
+- **The old copy stays** in the workspace's object, read by nothing, until the person's Tex is wiped or Dev2 says to delete it. A wipe empties Tex's copy first, then this one and the list.
+- **Who may ask:** the person's own texting grant, with write scope, pinned to the personal workspace they own.
+
+What a simplification costs: with no list, search either loses a person's Tex notes or shows old text. With the etag left alone during a write, a lost answer leaves search serving text that is no longer there. Tests: `apps/mcp/test/texAway.test.mjs`.
 
 ## Routine alarms
 

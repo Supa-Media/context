@@ -32,6 +32,7 @@ import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { settledGrep } from "./grepHere.js";
+import { searchSnippets } from "./searchAway.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
 import { accessCall, accessOfPush, keepPushRows } from "./serveAccess.js";
@@ -634,7 +635,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The passage each note found by meaning matched, read beside its text; the gateway asks only for notes its
         // `canSee` already let through.
         if (!store.meaning || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json({ served: true, snippets: store.meaning.snippets(fields.asks, fields.chars) });
+        return Response.json({ served: true, snippets: await searchSnippets(store.meaning, fields.asks, fields.chars, store.texAway?.()) });
       case "ws.forwarding.put":
         // The control plane's ledger, whole, at the version it moved to (`forwardingRows.js`), through the door.
         if (!store.forwarding) return Response.json({ kept: false });

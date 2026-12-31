@@ -90,6 +90,7 @@ export async function readOversizedNote(store, workspaceId, rowId) {
     if (first.encrypted === true) {
       return store.storeItem({ rowId, live: true, encrypted: true, path: first.path, etag: first.etag });
     }
+    if (first.changed === true) continue; // a Tex note whose size was not known until now (`workspaceStore/searchAway.js`)
     const expectedEtag = String(first.etag);
     const totalSize = Number(first.size);
     const parts = [base64ToBytes(first.dataBase64)];

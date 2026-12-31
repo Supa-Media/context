@@ -11,6 +11,7 @@
 
 import { TEX_TABLES } from "../texStore/objects.js";
 import { hasTable } from "./hasTable.js";
+import { isAway } from "./texAway.js";
 
 /** Where a person's Tex keys start (a storage key, not a folder: `["tex", "person"]`, as `texRouting.js` spells them). */
 const PERSON_TEX = ["tex", "person"].join("/");
@@ -75,6 +76,7 @@ export function changeLog(sql, name) {
 
   let ready = false;
   let texReady = false;
+  let texAway = false;
 
   return {
     /** Make the tables and triggers; the Tex tables' once they exist (`texHost.js` makes them on first use). */
@@ -83,15 +85,30 @@ export function changeLog(sql, name) {
         for (const statement of [...schema, ...textTriggers("objects", 0)]) sql.exec(statement);
         ready = true;
       }
-      if (!texReady && hasTable(sql, TEX_TABLES.objects)) {
+      if (!texAway && isAway(sql)) {
+        // The notes' text left for Tex's own object: once for each index, every Tex row is looked at again, so what it
+        // holds of them goes, and the copy left here is followed no more.
+        const followed = all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?", `${name}_${TEX_TABLES.objects}_in`)).length > 0;
+        if (followed) {
+          sql.exec(`INSERT OR IGNORE INTO ${rowsTable} (id) SELECT id FROM ws_rows WHERE storage_key >= ? AND storage_key < ?`, `${PERSON_TEX}:`, `${PERSON_TEX};`);
+          for (const when of ["in", "up", "out"]) sql.exec(`DROP TRIGGER IF EXISTS ${name}_${TEX_TABLES.objects}_${when}`);
+        }
+        texAway = true;
+      }
+      if (!texReady && !texAway && hasTable(sql, TEX_TABLES.objects)) {
         for (const statement of textTriggers(TEX_TABLES.objects, 1)) sql.exec(statement);
         texReady = true;
       }
     },
 
-    /** Whether the person's Tex tables are here and watched. */
+    /** Whether the person's Tex notes have their text here, and it is watched. */
     get texReady() {
-      return texReady;
+      return texReady && !texAway;
+    },
+
+    /** Whether that text lives in Tex's own object now (`texAway.js`). */
+    get texAway() {
+      return texAway;
     },
 
     /** Look at every note row again, in the order they were made, and at `heldIds` (the rows an index holds entries for). */
