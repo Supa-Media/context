@@ -88,9 +88,12 @@ export const advance = internalAction({
       return null;
     }
     let note = "done";
+    let owed = firstAccess;
     try {
       await openNotes(ctx, workspaceId);
-      if (firstAccess !== undefined) await firstAccessInObject(ctx, workspaceId, firstAccess);
+      if (owed !== undefined) await firstAccessInObject(ctx, workspaceId, owed);
+      // Once only: a later try would open again a folder its owner has since closed.
+      owed = undefined;
       await accessOntoObject(ctx, workspaceId);
       if (facts.personal && facts.hasPerson && facts.texting !== "object") {
         const pushed = await ctx.runAction(internal.functions.textingObjects.push, { workspaceId, switchOn: true });
@@ -102,9 +105,9 @@ export const advance = internalAction({
       console.warn(JSON.stringify({ event: "workspace_open_failed", workspaceId, attempt, ...failure }));
     }
     await ctx.runMutation(internal.functions.workspaceObjectsMoveRows.releaseMove, { workspaceId, now: Date.now(), note });
-    const wait = RETRY_MS[attempt] ?? (firstAccess !== undefined && attempt < FIRST_ACCESS_TRIES ? HOUR_MS : undefined);
+    const wait = RETRY_MS[attempt] ?? (owed !== undefined && attempt < FIRST_ACCESS_TRIES ? HOUR_MS : undefined);
     if (note !== "done" && wait !== undefined) {
-      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1, ...(firstAccess === undefined ? {} : { firstAccess }) });
+      await ctx.scheduler.runAfter(wait, internal.functions.workspaceObjectsMove.advance, { workspaceId, attempt: attempt + 1, ...(owed === undefined ? {} : { firstAccess: owed }) });
     }
     return null;
   },

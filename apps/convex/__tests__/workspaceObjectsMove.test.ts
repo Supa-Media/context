@@ -333,9 +333,15 @@ describe("born on its object", () => {
     await w.t.action(internal.functions.provisioning.verifyStorageBinding, { workspaceId: w.workspaceId, structure: { template: "para", folders: [], kind } } as never);
     const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
     expect(rows.byPath("meetings")).toBeNull();
+    // Given once: the try after one that failed later on does not carry it, or it would open a folder closed since.
     const again = (await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0] as { firstAccess?: unknown }).find((args) => args.firstAccess !== undefined);
-    w.fail([]);
-    await w.t.action(internal.functions.workspaceObjectsMove.advance, again as never);
+    w.fail(["ws.access.home"]);
+    await w.t.run(async (ctx) => {
+      const record = (await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique())!;
+      await ctx.db.patch(record._id, { access: "dual" });
+    });
+    await w.t.action(internal.functions.workspaceObjectsMove.advance, { ...again, attempt: 2 } as never);
+    expect((await scheduled(w.t, "workspaceObjectsMove")).map((job) => job.args[0])).toContainEqual({ workspaceId: w.workspaceId, attempt: 3 });
     const folders = (rows.rules("member") as { folders: { prefix: string; visibility: string }[] }).folders;
     if (kind === "shared") expect(folders.find((entry) => entry.prefix === "projects")?.visibility).toBe("team");
     else expect(rows.byPath("meetings")).toMatchObject({ role: "meetings" });
