@@ -147,6 +147,17 @@ describe("one save", () => {
     });
   });
 
+  test("a value an app's own CSV file can't hold is refused in its words, and is not resent", async () => {
+    const message = "nothing was written: row 1, state: \"eaten\" isn't one of sown, grown.";
+    const refused = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "SHEET_VALUE", message } }]));
+    const send = queuedWriteSender((async () => refused()) as never);
+    expect(await send("ws1", { path: "areas/beds.csv", text: "id,state\na,eaten\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "SHEET_VALUE",
+      message,
+    });
+  });
+
   test("an answer this build cannot read is never taken as one", () => {
     expect(readWritten({ ...WRITTEN, etag: "" })).toBeNull();
     expect(readWritten({ ...WRITTEN, conflictCheck: "none" })).toBeNull();
