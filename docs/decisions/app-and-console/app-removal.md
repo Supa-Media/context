@@ -100,9 +100,18 @@ workspace's database reads and writes for it. Each has a limit about a quarter
 over what it cost before the move. A limit goes down when a step gets cheaper,
 and up only with the reason in the same pull request.
 
-Known on that date, for the parts that follow: with Projects turned off, its
-stall alerts and index upkeep still run, and an edit costs the same as with it
-on.
+With Projects turned off, a run of its stall alerts reads one row, from about
+4,400. An edit costs the same as with it on, because it still keeps the
+project's ID and its lifecycle's history.
+
+## The whole life of an install is one test
+
+`apps/mcp/test/projectsInstallLife.test.mjs` uses an install, turns it off,
+creates, edits, moves and deletes projects, and turns it on again,
+through the Worker. It starts from a workspace with no saved record and from
+every record in `scripts/sdk-app-releases.json`, so the oldest always skips the
+most versions. Every word, ID and permission that was there has to stand, each
+number has to be held once, and the list and the alerts have to match the notes.
 
 Reversing the check lets a shared file import an app again, and nobody finds out until
 somebody tries to ship without it.
