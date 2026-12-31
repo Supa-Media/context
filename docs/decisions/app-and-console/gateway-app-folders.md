@@ -144,7 +144,33 @@ is `projectIndex.js`.
   or includes something more needs an app to offer it (`lists`); with none
   offering it, the answer is `unknown_index`.
 
-## What an app is handed there
+## How an app's action reads and saves notes
+
+Outside the object an app's action gets `notesAs(...)` (`apps/callerNotes.js`):
+notes as the person or bot who asked may use them. It is a handful of calls,
+`read`, `stored`, `save`, `taken`, `sees` and `seenAlike`, and each runs the
+gateway's own read or save. So access, the etag, the audit line and every save
+rule hold without the app knowing them.
+
+- **No session, scope, store or key reaches the app.** The binding makes
+  `notesAs`, and what is special about an action's saves (`own`) is the
+  binding's to say. Passing the gateway's functions through one by one would
+  have kept every app tied to their arguments.
+- A note the caller can't open and one that isn't there both read as `null`,
+  so an app can't tell somebody that a hidden note exists. `taken` is the one
+  call that counts hidden notes, because two notes can't share a name; its
+  answer is for refusing a name, checked against `sees` before it is said.
+- `conflict` is a flag. An app that wants to try again must not read the
+  sentence written for people.
+- A drawing is named as one, with no text, so nothing an app saves can write
+  over it. `stored` does the same for a sealed note. `read` opens one the
+  caller may open, as `read_note` does, and says `sealed`, so an app doesn't
+  copy it into a plain note.
+
+`callerNotes.test.mjs` holds each of these. Reversing it means every app
+imports the gateway's read and save files again.
+
+## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what
 `apps/objectHost.js` and `apps/objectDb.js` make for it:

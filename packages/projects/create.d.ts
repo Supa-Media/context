@@ -11,10 +11,10 @@ export interface ProjectFields {
   goal: string;
 }
 
-export function readOpenProject(args: unknown, frontNotes: readonly string[]): { fields: ProjectFields } | { error: string };
+export function readOpenProject(args: unknown, frontNotes?: readonly string[]): { fields: ProjectFields } | { error: string };
 export function frontMatterValue(value: string): string;
-export function projectAboutNote(fields: ProjectFields & { held: boolean }): string;
-export function projectPaths(slug: string, frontNotes: readonly string[]): {
+export function projectAboutNote(fields: ProjectFields & { held?: boolean }): string;
+export function projectPaths(slug: string, frontNotes?: readonly string[]): {
   folder: string;
   path: string;
   candidates: string[];

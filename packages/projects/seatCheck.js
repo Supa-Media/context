@@ -116,8 +116,8 @@ async function stepOf(host, { project, step }, read = null) {
   const path = `${folder}/lifecycle.csv`;
   const current = read ?? await host.readSheet(path);
   if (!current) return { error: `not found: ${path}` };
-  const sheet = parseSheet(current.text);
-  if (sheet.tooLarge || sheet.errors.length) return { error: `${path} does not read back whole: fix it with write, then try again.` };
+  const sheet = parseSheet(current.text ?? "");
+  if (current.sealed || sheet.tooLarge || sheet.errors.length) return { error: `${path} does not read back whole: fix it with write, then try again.` };
   const rows = sheet.rows.filter((row) => cellOf(row, "id") === step);
   if (rows.length !== 1) return { error: `${path} has ${rows.length === 0 ? "no" : "more than one"} step ${step}. Its steps: ${sheet.rows.map((row) => cellOf(row, "id")).filter(Boolean).slice(0, 30).join(", ")}.` };
   const [row] = rows;
@@ -190,7 +190,7 @@ async function templateRow(host, folder, step) {
   for (const path of templateCandidates(folder)) {
     const found = await host.readSheet(path);
     if (!found) continue;
-    const row = parseSheet(found.text).rows.find((each) => cellOf(each, "id") === step);
+    const row = parseSheet(found.text ?? "").rows.find((each) => cellOf(each, "id") === step);
     if (row && isSeatStep(row)) return row;
   }
   return null;
