@@ -40,6 +40,6 @@ export {
 
 export { canRecognizeOffline } from "./localSpeech";
 export { microphoneInUse, setMicrophoneInUse, useMicrophoneInUse } from "./microphoneInUse";
-export { useMeetingPreview } from "./preview";
+export { previewWords, useMeetingPreview } from "./preview";
 export { onRecorderLevel, onRecorderSplit, publishRecorderSplit, useAudioLevel, useSplitAudioLevel, type SplitLevel } from "./level";
 export { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "./recordingLease";

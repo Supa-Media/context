@@ -17,6 +17,7 @@ import { TextField } from "../design/components/Input";
 import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../design/components/ListRow";
 import { Loading } from "../design/components/Loading";
 import { Menu } from "../design/components/Menu";
+import { MoreMenu } from "../design/components/MoreMenu";
 import { PageTitle } from "../design/components/PageTitle";
 import { PickedName } from "../design/components/PickedName";
 import { PressRow } from "../design/components/PressRow";
@@ -29,8 +30,10 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
-import { useColors, useThemedStyles } from "../design/theme";
-import { areasType, fonts, layout, pointerType, radii, space } from "../design/tokens";
+import { useColors, useTheme, useThemedStyles } from "../design/theme";
+import { noteColumnWidth } from "../app/columns";
+import { areasType, fonts, layout as tokens, pointerType, radii, space, touchType } from "../design/tokens";
+import { useFieldFont } from "../design/fieldFont";
 import { useHoverTitle } from "../design/useHoverTitle";
 
 export {
@@ -47,11 +50,11 @@ export {
   fonts,
   GroupHeading,
   Icon,
-  layout,
   ListGroup,
   ListRow,
   Loading,
   Menu,
+  MoreMenu,
   nextSort,
   PageTitle,
   PickedName,
@@ -72,11 +75,16 @@ export {
   Text,
   TextField,
   TextLink,
+  touchType,
   useColors,
+  useFieldFont,
   useHoverTitle,
   useThemedStyles,
   ViewSwitch,
 };
+
+export const layout = { ...tokens, noteColumn: noteColumnWidth };
+export const useShadows = () => useTheme().shadows;
 
 type Fits<Host extends Contract, Contract> = Host;
 /** Everything the SDK declares, supplied and of a type that fits. */

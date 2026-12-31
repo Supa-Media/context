@@ -9,7 +9,7 @@
  * too. On 2026-12-31 the five came to 16,005, 9,298, 7,316, 8,210 and 4,918; each limit is a quarter over, so a change
  * to a shared control has room, and only goes down. All meetings is the dearest because each line of words draws all of
  * its rows again, though none of them changed. The rebuilt tab came to 4,538,
- * nearly all of it the moving meter. A rebuilt page has to cost less than the page it replaces (SUPA-543).
+ * and the rebuilt meeting to 3,841 on both, nearly all of it the moving meter. A rebuilt page has to cost less than the page it replaces (SUPA-543).
  *
  * SABOTAGE, each applied, run and reverted: the table's clock at a second instead of a minute fails
  * "all meetings" (78,958); the page listening to the sound itself, and not only its meter, fails "a meeting" on both.
@@ -39,7 +39,7 @@ const mockListed: unknown[] = [];
 
 import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
+import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { fakeRecorder, publishRecorderSplit } from "../../../features/meetings/capture";
 import { publishRecorderLevel } from "../../../features/recordings/level";
@@ -49,7 +49,7 @@ import { fakeGateway } from "../../../features/meetings/fakeGateway";
 import { MeetingPage } from "../../../features/meetings/page/MeetingPage";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
-import { hearSound } from "../../../features/meetings/screensHost";
+import { hearSound, hearWords } from "../../../features/meetings/screensHost";
 import { memoryStore } from "../../../features/offline/memory";
 import { FROM, listed, NOW, said } from "./madeUp";
 
@@ -98,6 +98,9 @@ async function talkForAMinute(): Promise<number> {
   return mockHanded - before;
 }
 
+const page = (wide: boolean) =>
+  h(RebuiltPage, { app: meetingsApp, id, wide, leading: null, typing: false, onDoneTyping: nothing, hear: hearSound, hearWords, browser: null, onMacApp: nothing, onNote: nothing, onGone: nothing, onRecordAgain: nothing, onCopy: async () => true });
+
 test.each<[string, number, number, () => ReactElement]>([
   ["all meetings, 51 of them", 1280, 20_000, () => h(MeetingsTable, { wide: true, from: FROM, onOpenMeeting: nothing, onOpenNote: nothing })],
   ["the Meetings tab", 1280, 11_600, () => h(MeetingsTab, { onOpenNote: nothing, pastFrom: FROM })],
@@ -107,6 +110,8 @@ test.each<[string, number, number, () => ReactElement]>([
   ["all meetings, rebuilt", 1280, 150, () => h(AllMeetings, { app: meetingsApp, notes: mockListed as never, wide: true, onMeeting: nothing, onNote: nothing })],
   ["the phone's Meetings page, rebuilt", 390, 150, () => h(PhoneMeetings, { app: meetingsApp, notes: mockListed as never, today: [], onJoin: nothing, problem: null, onMeeting: nothing, onNote: nothing })],
   ["the Meetings tab, rebuilt", 1280, 5_700, () => h(RebuiltTab, { app: meetingsApp, notes: mockListed as never, today: { meetings: [], reconnect: [], unanswered: [], unavailable: false }, beside: false, resume: null, hear: hearSound, browser: null, onMacApp: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, onNote: nothing, onMeeting: nothing })],
+  ["a meeting on a phone, rebuilt", 390, 4_800, () => page(false)],
+  ["a meeting on a computer, rebuilt", 1280, 4_800, () => page(true)],
 ])("%s", async (_name, width, most, element) => {
   const box = drawn(element(), width);
   expect(box.textContent).toMatch(/Crew meeting|Recording/);

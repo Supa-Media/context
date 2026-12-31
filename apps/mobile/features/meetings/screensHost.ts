@@ -4,7 +4,8 @@
  */
 import { Linking, Platform } from "react-native";
 import { getDesktopBridge } from "@context/desktop-bridge";
-import { browserName, MAC_APP_URL, onMac, onPhoneOrTablet, onRecorderLevel, onRecorderSplit, type SplitLevel } from "./capture";
+import { onRecorderLevel, onRecorderSplit, previewWords, type SplitLevel } from "../recordings";
+import { browserName, MAC_APP_URL, onMac, onPhoneOrTablet } from "./capture";
 
 /** The browser on this computer; null in the Mac app, on a phone and on a tablet. */
 export function computerBrowser(): { name: string | null; mac: boolean } | null {
@@ -29,3 +30,6 @@ export const hearSound = (listener: (level: SplitLevel | null) => void): (() => 
   ];
   return () => offs.forEach((off) => off());
 };
+
+/** The words being said now, which reach no note and no transcript until they settle. */
+export const hearWords = previewWords;
