@@ -72,9 +72,8 @@ export function projectsOf(facts, value) {
   const named = Array.isArray(value) ? once(value.filter((each) => typeof each === "string" && (ID.test(each) || SLUG.test(each)))) : [];
   const slugs = named.filter((each) => !ID.test(each));
   if (slugs.length === 0) return named;
-  const ids = facts.idsOfFolders?.(slugs) ?? new Map();
-  const idOf = (slug) => (ID.test(ids.get(slug) ?? "") ? ids.get(slug) : UNNUMBERED);
-  return once(named.map((each) => (ID.test(each) ? each : idOf(each))));
+  const ids = new Map((facts.idsOfFolders?.(slugs) ?? []).filter(([, id]) => ID.test(id ?? "")));
+  return once(named.map((each) => (ID.test(each) ? each : (ids.get(each) ?? UNNUMBERED))));
 }
 
 const partOf = (run) => (run.kind !== "helper" || (run.turn !== undefined && run.turn !== null) ? "turn" : "helper");

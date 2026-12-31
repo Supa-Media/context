@@ -36,10 +36,10 @@ export const projectFacts = Object.freeze({
         const table = projectRows({ sql, index, sheets, root });
         const asks = projectIdAsks({ ...parts, index, sheets, table, root });
         return {
-          // The ids of project folders a bot's run named, by their names (`runUse.js`), wherever each is kept now.
+          // `[name, id]` of each project folder a bot's run named (`runUse.js`), wherever it is kept now.
           idsOfFolders(slugs) {
             const pages = new Map(slugs.flatMap((slug) => ["", "archive/"].flatMap((at) => ["", "backlog/"].map((in_) => [`${at}${root()}/${in_}${slug}/about.md`, slug]))));
-            return new Map((asks.projectRowsFor({ paths: [...pages.keys()] }, () => true) ?? []).filter(({ id }) => id).map(({ path, id }) => [pages.get(path), id]));
+            return (asks.projectRowsFor({ paths: [...pages.keys()] }, () => true) ?? []).map(({ path, id }) => [pages.get(path), id]);
           },
           // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
           projectStepsNoted: sheetNoted(index),

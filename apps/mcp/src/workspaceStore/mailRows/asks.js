@@ -309,7 +309,7 @@ export function askOf(ctx, found, row, now) {
   const comment = row.source === "comment" ? commentOf(ctx, row) : null;
   const accepts = comment !== null && acceptsComment(ctx, row);
   // What an app says of an ask on its own note (`apps/objectAsks.js`).
-  const own = row.source === "comment" ? appAsks.of(row.thread)?.says({ sql: ctx.sql, props: () => propsOf(ctx.store.facts, found.path) }, row) ?? null : null;
+  const own = row.source === "comment" ? appAsks.of(row.thread)?.says?.({ sql: ctx.sql, props: () => propsOf(ctx.store.facts, found.path) }, row) ?? null : null;
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   const debtor = waitingOn(ctx, row, found.seat);
   const ask = {

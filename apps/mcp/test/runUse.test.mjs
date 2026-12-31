@@ -16,7 +16,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const tokens = { fresh: 90, cacheWrite: 30, cacheRead: 600, output: 12 };
 
 /** What Projects answers a start with (`serverWatch.test.mjs` asks the real one): two numbered folders. */
-const facts = { idsOfFolders: (slugs) => new Map([["org-app", "SUPA-7"], ["old-work", "SUPA-3"]].filter(([slug]) => slugs.includes(slug))) };
+const facts = { idsOfFolders: (slugs) => [["org-app", "SUPA-7"], ["org-app", "supa-07"], ["old-work", "SUPA-3"], ["unnumbered", null]].filter(([slug]) => slugs.includes(slug)) };
 
 test("a project is kept by its id, however it is named, each once and five at most", () => {
   assert.deepEqual(projectsOf(facts, ["org-app", "SUPA-7", "old-work", "CRYSTAL-CARE-3", "../x", "Has Spaces", "", 7, null, "a".repeat(81)]), ["SUPA-7", "SUPA-3", "CRYSTAL-CARE-3"]);
@@ -37,6 +37,16 @@ test("Projects finds a folder's id where it is now: open, in the backlog or arch
   store.facts.projectIdNext({ label: "WS" });
   assert.deepEqual(projectsOf(store.facts, slugs), ["WS-1", "WS-2", "WS-3", "WS-4"]);
   assert.deepEqual(projectsOf(store.facts, ["unnumbered", "org-app"]), [UNNUMBERED, "WS-1"]);
+});
+
+test("Projects looks in the folder that does the projects job, whatever it is called", async () => {
+  const { store, put, settle } = await objectOf("ws_fake");
+  store.rows.put([{ id: "g-work", path: "1-projects", kind: "folder", at: 1 }]);
+  await put(30, "1-projects/org-app/about.md", "---\nid: WS-1\nstatus: in progress\n---\n");
+  await settle();
+  store.facts.projectIdNext({ label: "WS" });
+  assert.equal(store.facts.jobs({}, null, () => true).jobs.projects, "1-projects");
+  assert.deepEqual(projectsOf(store.facts, ["org-app"]), ["WS-1"]);
 });
 
 test("a run for several projects is shared evenly, so a day adds up to what was used", () => {
