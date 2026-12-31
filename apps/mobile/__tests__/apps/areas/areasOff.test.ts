@@ -30,13 +30,14 @@ const mockPeople = new Map<string, string>();
 jest.mock("../../../features/console/orgPage/peopleNames", () => ({ usePeopleNames: () => mockPeople }));
 const POSITIONS = [
   { id: "pos-1", title: "Company lead", kind: "human", actor: "ada", parent: null, areas: [] },
-  { id: "pos-2", title: "CTO", kind: "bot", actor: "bo", parent: "pos-1", areas: ["finance"] },
+  { id: "pos-2", title: "CTO", kind: "bot", actor: "bo", parent: "pos-1", areas: ["finance"], noteWritable: true },
 ];
 const mockAnswer = { version: 1, areasRoot: "areas", chart: { positions: POSITIONS, links: [], rules: [], authorizedHumans: {} } };
 jest.mock("../../../features/console/settings/organization/projectAuthority", () => ({ ...(jest.requireActual("../../../features/console/settings/organization/projectAuthority") as object), requestAuthority: async () => mockAnswer }));
 
 import type { ListNote } from "../../../features/console/files/listBlock/model";
 import type { FolderListing } from "../../../features/console/files/types";
+import { problemWith } from "../../../features/console/orgApp/edits";
 import { menuActs } from "../../../features/console/orgApp/panel/menuActs";
 import { useOrgData, type OrgData } from "../../../features/console/orgApp/useOrgData";
 import { areasOnIn, useAreasOn, WAIT_MS } from "../../../features/console/plugins/areasOn";
@@ -108,6 +109,8 @@ test("the org chart has positions alone when off, and reads no area", async () =
   if (data.read.kind !== "ready") throw new Error(data.read.kind);
   expect(data.read.model.seats.map((seat) => seat.id)).toEqual(["pos-1", "pos-2"]);
   expect(data.read.model.areas).toEqual([]);
+  // One that holds an area can still be removed.
+  expect(problemWith(data.read.model, { kind: "seat.remove", id: "pos-2" })).toBeNull();
   expect([data.areasOn, data.areasFailed, loads]).toEqual([false, false, []]);
 });
 

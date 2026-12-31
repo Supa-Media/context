@@ -131,8 +131,10 @@ export function useOrgData(context: { readonly id: string; readonly slug: string
   const chart = seats?.data?.chart ?? null;
   const positions = useMemo(() => {
     const held = seats?.data?.held ?? [];
-    return (chart?.positions ?? []).map((position) => ({ ...position, noteWritable: position.noteWritable === true && !heldBack(chart!.positions, position.id, held) }));
-  }, [chart, seats]);
+    return (chart?.positions ?? []).map((position) => ({ ...position, noteWritable: position.noteWritable === true && !heldBack(chart!.positions, position.id, held),
+      // Off, a position holds none here, or its areas would look unread and keep it from being removed.
+      ...(areasOn === true ? {} : { areas: [] }) }));
+  }, [chart, seats, areasOn]);
   const areas = useOrgAreas(positions, root, areaNotes.kind === "ready" ? notes : null, host, listings);
   const metrics = areas?.metrics;
   const model = useMemo(
