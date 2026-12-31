@@ -117,6 +117,13 @@ photographed as it stands and says so (2026-12-31). Loaded one after another,
 three widths took 19 to 39 seconds; Tex gives a call 20, so most of its
 screenshots failed and it asked again, minutes at a time.
 
+A picture stops at 5,000 pixels, and the one cut short says how much is below it
+and to look again with `section`, a heading (or a picture's words) the next
+picture starts at, 2,000 pixels tall so it is still readable (2026-12-31). On a
+page 9,000 pixels tall the photos were below the cut, so Tex told a chat they
+swiped, from a picture that stopped above them. A section nobody finds names the
+page's headings rather than photographing the top.
+
 ## Rolling back is writing an old version back as the draft
 
 _Decided by the owner, 2026-10-03: "Keep last 5"._ Every Publish already copied

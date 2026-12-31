@@ -114,8 +114,16 @@ test.each(Object.entries(PLACES))("%s: today's without the switch, the rebuilt o
   expect(draw(page()).versions()).toEqual(["rebuilt"]);
 });
 
-test("only staff have it", () => {
-  expect(FLAGS[FLAG]).toMatchObject({ defaultOn: false, staff: true });
+test("on for everyone until today's pages go", () => {
+  expect(FLAGS[FLAG]).toMatchObject({ defaultOn: true });
+});
+
+test("before the answer, signed out or offline: the rebuilt pages", () => {
+  mockFlags = undefined;
+  for (const page of Object.values(PLACES)) {
+    expect(draw(page()).versions()).toEqual(["rebuilt"]);
+    gone();
+  }
 });
 
 describe("the note's frame, when the switch arrives late", () => {

@@ -7,7 +7,9 @@ name: Fast repository guards
 #
 # Precheck runs only the `run:` bodies, so a step's `if:` and `env:` do not reach
 # it. A name a step here reads from `env:` must also be set in merge-check.yml's
-# precheck step; `node scripts/precheck.mjs --self-test` fails when one is not.
+# `words` job; `node scripts/precheck.mjs --self-test` fails when one is not. A step
+# that sets one of those names runs there and never reuses an earlier pass; the
+# others are told nothing of the pull request (scripts/precheck-parts.mjs).
 on:
   workflow_call:
 
@@ -274,6 +276,9 @@ jobs:
           node scripts/check-exit-is-ungated.mjs --self-test
           node scripts/check-exit-is-ungated.mjs
 
+      - name: The self-review line and the merge check's parts still judge what they say
+        run: node --test scripts/pr-self-review.test.mjs scripts/merge-check-parts.test.mjs
+
       - name: Gateway dependency boundary remains explicit
         run: |
           node --input-type=module <<'JS'
@@ -339,7 +344,6 @@ jobs:
           node scripts/pr-size.mjs --self-test
           node scripts/pr-size.mjs
           # Its builder's self-review passed, on the change as it is now (Seyi, 2026-12-27, scripts/pr-self-review.mjs).
-          node --test scripts/pr-self-review.test.mjs
           node scripts/pr-self-review.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how

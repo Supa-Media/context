@@ -55,6 +55,8 @@ const { MeetingLists } = require("../features/console/aside/MeetingLists") as ty
 const { resetNextUpDismissals } = require("../features/meetings/components/NextUpCard") as typeof import("../features/meetings/components/NextUpCard");
 const { AsideStrip } = require("../features/console/aside/AsideStrip") as typeof import("../features/console/aside/AsideStrip");
 const { OpenCallButton } = require("../features/meetings/components/OpenCallButton") as typeof import("../features/meetings/components/OpenCallButton");
+// Today's pages, which this file is about until they are deleted (SUPA-543); the rebuilt ones have their own tests.
+(require("../features/meetings/rebuilt") as typeof import("../features/meetings/rebuilt")).rebuiltMeetings.forced = false;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type CalendarEvent = import("../features/meetings/protocol").CalendarEvent & { account?: string };

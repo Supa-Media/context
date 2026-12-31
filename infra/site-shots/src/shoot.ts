@@ -20,6 +20,9 @@ export type SizeName = keyof typeof SIZES;
 
 /** The tallest picture taken; a longer page is cut here and says so. */
 export const MAX_SHOT_HEIGHT = 5_000;
+/** The picture of one section: a few screens from its heading down, so what it shows is still readable. */
+export const SECTION_SHOT_HEIGHT = 2_000;
+export const MAX_SECTION_CHARS = 200;
 /**
  * How long a page may keep loading before it is photographed as it stands. Tex stops waiting for a call after 20
  * seconds: on 2026-12-31 three widths loaded one after another took 19 to 39, and it asked again and again.
@@ -34,6 +37,8 @@ const DRAWN = ".ctx-site, main, h1";
 export interface ShootRequest {
   url: string;
   sizes: SizeName[];
+  /** A heading, or other words on the page: the picture starts there, not at the top. */
+  section?: string;
 }
 
 export interface Measurements {
@@ -60,6 +65,8 @@ export interface Shot {
   width: number;
   height: number;
   truncated: boolean;
+  /** How much of the page is below the picture, in CSS pixels. */
+  below: number;
   /** JPEG, base64. */
   jpeg: string;
   measurements: Measurements;
@@ -143,13 +150,14 @@ export function publicHttpsUrl(url: unknown): string | null {
  */
 export function parseShootRequest(body: unknown): ShootRequest | null {
   if (!body || typeof body !== "object") return null;
-  const { url, sizes } = body as { url?: unknown; sizes?: unknown };
+  const { url, sizes, section } = body as { url?: unknown; sizes?: unknown; section?: unknown };
+  if (section !== undefined && (typeof section !== "string" || section.trim() === "" || section.length > MAX_SECTION_CHARS)) return null;
   const parsed = publicHttpsUrl(url);
   if (parsed === null) return null;
   const wanted = Array.isArray(sizes) ? sizes : Object.keys(SIZES);
   const valid = [...new Set(wanted)].filter((size): size is SizeName => typeof size === "string" && size in SIZES);
   if (valid.length === 0) return null;
-  return { url: parsed, sizes: valid };
+  return { url: parsed, sizes: valid, ...(typeof section === "string" ? { section: section.trim() } : {}) };
 }
 
 /**
@@ -230,6 +238,40 @@ export const HIDDEN_HEIGHT_SOURCE = `(() => {
 /** Lets the page finish easing in, and lay itself out again after the screen grows. */
 const SETTLE_SOURCE = "new Promise((resolve) => setTimeout(resolve, 600))";
 
+/**
+ * Scrolls to the first heading holding these words, else the innermost element or picture that does, waits for the
+ * pictures then on screen (a lazy one loads only once it is near; a second and a half at most, for each width), and answers how much of the page is still below.
+ * -1 when nothing on the page says them.
+ */
+export const sectionSource = (section: string) => `(async () => {
+  const plain = (text) => (text || "").replace(/\\s+/g, " ").trim().toLowerCase();
+  const wanted = plain(${JSON.stringify(section)});
+  const root = document.querySelector(".ctx-site") || document.body;
+  const says = (el) => plain(el.tagName === "IMG" ? el.getAttribute("alt") : el.textContent).includes(wanted);
+  const shown = (el) => el.getClientRects().length > 0 && !["SCRIPT", "STYLE"].includes(el.tagName);
+  let found = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((el) => shown(el) && says(el));
+  if (!found) {
+    const all = [...root.querySelectorAll("*")].filter((el) => shown(el) && says(el));
+    const inner = all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+    // A menu says the same words as the part it leads to.
+    found = inner.find((el) => !el.closest('nav, header, a[href*="#"]')) || inner[0];
+  }
+  if (!found) return -1;
+  found.style.scrollMarginTop = "80px";
+  const go = () => found.scrollIntoView({ block: "start", behavior: "instant" });
+  go();
+  const near = () => [...root.querySelectorAll("img")].filter((img) => {
+    const box = img.getBoundingClientRect();
+    // One to the side in a row that swipes never starts loading, so it is not waited for.
+    return box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth && !img.complete;
+  });
+  for (let tries = 0; tries < 7 && (tries < 3 || near().length > 0); tries += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+  go();
+  const boxes = [document.scrollingElement || document.documentElement];
+  for (let el = found.parentElement; el; el = el.parentElement) if (["auto", "scroll"].includes(getComputedStyle(el).overflowY)) boxes.push(el);
+  return Math.max(0, ...boxes.map((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)));
+})()`;
+
 function base64(data: string | Uint8Array): string {
   if (typeof data === "string") return data;
   let binary = "";
@@ -290,7 +332,7 @@ async function open(browser: BrowserLike, url: string, size: SizeName): Promise<
   }
 }
 
-async function photographPage({ page, errors }: Opened, size: SizeName): Promise<Shot> {
+async function photographPage({ page, errors }: Opened, size: SizeName, section?: string): Promise<Shot> {
   const viewport = SIZES[size];
   try {
     await page.bringToFront?.();
@@ -300,12 +342,19 @@ async function photographPage({ page, errors }: Opened, size: SizeName): Promise
     // Grow the screen until nothing is hidden below it, or the cap: a page
     // that lays out to the screen's height may reveal more as it grows.
     let height: number = viewport.height;
-    let truncated = false;
-    for (let round = 0; round < 3; round += 1) {
+    let below = 0;
+    if (section !== undefined) {
+      height = SECTION_SHOT_HEIGHT;
+      await page.setViewport(viewportOf(size, height));
+      await page.evaluate(SETTLE_SOURCE);
+      below = await page.evaluate<number>(sectionSource(section));
+      if (below < 0) throw new Error(`nothing on the page says "${section}". Its headings: ${measurements.headings.join(" · ") || "none"}`);
+    }
+    for (let round = 0; section === undefined && round < 3; round += 1) {
       const hidden = await page.evaluate<number>(HIDDEN_HEIGHT_SOURCE);
       if (hidden <= 0) break;
       if (height >= MAX_SHOT_HEIGHT) {
-        truncated = true;
+        below = hidden;
         break;
       }
       height = Math.min(height + hidden, MAX_SHOT_HEIGHT);
@@ -313,7 +362,7 @@ async function photographPage({ page, errors }: Opened, size: SizeName): Promise
       await page.evaluate(SETTLE_SOURCE);
     }
     const jpeg = base64(await page.screenshot({ type: "jpeg", quality: 60, encoding: "base64", fullPage: false }));
-    return { size, width: viewport.width, height, truncated, jpeg, measurements, errors };
+    return { size, width: viewport.width, height, truncated: below > 0, below, jpeg, measurements, errors };
   } finally {
     await page.close().catch(() => undefined);
   }
@@ -332,7 +381,7 @@ export async function shoot(browser: BrowserLike, request: ShootRequest): Promis
       const one = opened[index]!;
       try {
         if (one.status === "rejected") throw one.reason;
-        shots.push(await photographPage(one.value, size));
+        shots.push(await photographPage(one.value, size, request.section));
       } catch (error) {
         failures.push({ size, reason: errorText(error) });
       }

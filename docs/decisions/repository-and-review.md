@@ -470,6 +470,9 @@ Record the tier, evidence and actual rounds on the reviewed commit.
   when the head is not that commit put on the main it is built on. So an update
   from main keeps the pass, unless a conflict was settled by hand or main has
   reverted a change to the same file since.
+- **There is no limit on the rounds** (Dev2, 2026-12-31). Past three, the check used
+  to ask for the CTO's word. Only a serious finding holds a change, which is what
+  stops a review going in circles.
 - **Access changes use the same line.** The check ignores old `Access review:`
   lines on open pull requests. They cannot substitute for a current self-review.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
