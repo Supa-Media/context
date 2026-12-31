@@ -58,11 +58,11 @@ test("the paths are asked again when a listing changes, and a failed question is
     await act(async () => { await jest.advanceTimersByTimeAsync(500); });
     return found;
   };
-  expect(await draw()).toEqual({ retry: expect.any(Function) });
+  expect(await draw()).toEqual({ retry: expect.any(Function), asking: false });
   expect(await draw()).toEqual({ paths: ["a.md"] });
   expect(await draw()).toEqual({ paths: ["b.md"] });
   expect(await draw({ macAsleep: { mac: null, seen: true } })).toEqual({ paths: ["b.md"] });
   expect(readNotePaths).toHaveBeenCalledTimes(3);
-  expect(await draw({ contextId: "another" })).toEqual({ retry: expect.any(Function) });
+  expect(await draw({ contextId: "another" })).toEqual({ retry: expect.any(Function), asking: false });
   jest.useRealTimers();
 });

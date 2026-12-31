@@ -26,6 +26,8 @@ export interface HomeSource {
   undated?: boolean;
   /** Set when the Mac that holds the notes did not say what they are: asks it again. */
   retry?: () => void;
+  /** Asked again, and not answered yet. */
+  asking?: boolean;
   /** The top level's Sort setting (`listingOrder.ts`). */
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }

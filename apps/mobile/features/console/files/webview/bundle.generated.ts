@@ -216,7 +216,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/transcript/extension.ts": "0d338dcf64235dd50db22f20ce768e2b2e472b10dbc085a89e7e205c35ae1831",
   "apps/mobile/features/console/files/transcript/model.ts": "839011464114cc4cd6fb006c8e39ea6cc41d2b388655ac5f0a947ea18ee1af28",
   "apps/mobile/features/console/files/transcript/styles.ts": "f01a5b5db168d6d5a9d34d88024e5ec38d206ce7438ebe3be6605ce76281bcb7",
-  "apps/mobile/features/console/files/tree.ts": "3e29207f9b867573ea767b5fc80aedbb43dc539790a9b7a3a6dc25097c4f1d10",
+  "apps/mobile/features/console/files/tree.ts": "9bc8d914efbe29d458b0722e520176eb9bbc13f4a2fb679ba1e7cf37c1a35d08",
   "apps/mobile/features/console/files/types.ts": "fcfc4023b3f405aff85ed9e07e5ea67377e85665da5f0c335a873fd9e1f54368",
   "apps/mobile/features/console/files/untitled.ts": "30a98a778c3bb7e6d79b0d4b47734212bca982aa38f0020d7ba765e63fc38033",
   "apps/mobile/features/console/files/untitledTitle.ts": "5432313d4c8207abe6a606ce11847af4d95ae86756ba53698bdc0f94215e8be9",

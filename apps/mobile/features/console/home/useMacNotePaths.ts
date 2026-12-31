@@ -14,14 +14,16 @@ const SETTLE_MS = 400;
 export function useMacNotePaths(
   files: Pick<FileBrowser, "contextId" | "listings" | "macAsleep" | "macReach" | "readNotePaths">,
   asking: boolean,
-): { paths?: readonly string[]; retry?: () => void } {
+): { paths?: readonly string[]; retry?: () => void; asking?: boolean } {
   const { contextId, listings, macReach, readNotePaths } = files;
   const asleep = files.macAsleep !== undefined;
   const [answer, setAnswer] = useState<{ of: string | null; paths: readonly string[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The workspace whose question failed. Kept while it is asked again, so the button that asked stays where it is.
+  const [failed, setFailed] = useState<string | null>(null);
+  const [again, setAgain] = useState(false);
   const [asks, setAsks] = useState(0);
   const retry = useCallback(() => {
-    setFailed(false);
+    setAgain(true);
     setAsks((n) => n + 1);
   }, []);
   const read = useRef(readNotePaths);
@@ -33,10 +35,15 @@ export function useMacNotePaths(
       void read.current?.().then(
         (paths) => {
           if (cancelled) return;
-          setFailed(paths === null);
+          setAgain(false);
+          setFailed(paths === null ? contextId : null);
           if (paths !== null) setAnswer({ of: contextId, paths });
         },
-        () => void (cancelled || setFailed(true)),
+        () => {
+          if (cancelled) return;
+          setAgain(false);
+          setFailed(contextId);
+        },
       );
     }, SETTLE_MS);
     return () => {
@@ -45,5 +52,5 @@ export function useMacNotePaths(
     };
   }, [asking, asleep, contextId, listings, macReach, asks]);
   if (asking && answer !== null && answer.of === contextId) return { paths: answer.paths };
-  return asking && failed ? { retry } : {};
+  return asking && failed !== null && failed === contextId ? { retry, asking: again } : {};
 }

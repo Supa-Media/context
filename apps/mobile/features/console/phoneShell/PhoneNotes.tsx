@@ -101,6 +101,17 @@ export function PhoneNotes({
     const rows = (allNotes.current as unknown as HTMLElement | null)?.querySelectorAll<HTMLElement>('[data-testid="phone-note-row"]');
     rows?.[shown - MORE]?.focus();
   }, [shown]);
+  // An answer takes "Try again" away with the keyboard on it: that goes to the first note instead.
+  const unanswered = source.retry !== undefined;
+  const page = useRef<View>(null);
+  const was = useRef(unanswered);
+  useEffect(() => {
+    const answered = was.current && !unanswered;
+    was.current = unanswered;
+    if (!answered || Platform.OS !== "web" || document.activeElement !== document.body) return;
+    const here = page.current as unknown as HTMLElement | null;
+    here?.querySelector<HTMLElement>('[data-testid="phone-note-row"], [data-testid="phone-meetings-row"]')?.focus();
+  }, [unanswered]);
   // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
   const under = insets.top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
@@ -160,9 +171,9 @@ export function PhoneNotes({
     );
   const empty = recordingRow === null && list.pinned.length === 0 && list.groups.length === 0;
   return (
-    <View style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
+    <View ref={page} style={[styles.root, { marginTop: -under, paddingTop: under, paddingBottom: barRoomFor(insets.bottom) }]} testID="phone-notes">
       <PhoneTitle>{!selecting ? HOME_LABEL : picked.length === 0 ? "Select notes" : `${picked.length} selected`}</PhoneTitle>
-      {place === undefined || selecting ? null : (
+      {place === undefined || selecting || unanswered ? null : (
         <Text variant="meta" numberOfLines={1} style={styles.place} testID="phone-notes-place">
           {place}
         </Text>
@@ -224,7 +235,7 @@ export function PhoneNotes({
       ) : source.retry !== undefined ? (
         <View style={styles.more} testID="phone-notes-unanswered">
           <Text style={styles.unanswered}>The Mac didn’t answer, so its notes can’t be listed.</Text>
-          <Button kind="quiet" size="lg" label="Try again" onPress={source.retry} testID="phone-notes-retry" />
+          <Button kind="quiet" size="lg" label={source.asking === true ? "Trying again…" : "Try again"} onPress={source.asking === true ? () => {} : source.retry} testID="phone-notes-retry" />
         </View>
       ) : (
         <View style={styles.waiting} testID="phone-notes-loading">

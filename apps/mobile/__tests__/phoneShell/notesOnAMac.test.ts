@@ -18,8 +18,9 @@ function home(source: object, ready = true) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   undo.push(() => (act(() => root.unmount()), container.remove()));
-  act(() => root.render(createElement(PhoneNotes, { source: { notes: [], folders: [], shared: new Set(), ...source }, pins: [], recents: [], opened: [], entries: [], isMe: () => true, ready, opening: null, onOpen: () => {} } as never)));
-  return (id: string) => [...container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+  const draw = (source: object, ready: boolean) => act(() => root.render(createElement(PhoneNotes, { source: { notes: [], folders: [], shared: new Set(), ...source }, pins: [], recents: [], opened: [], entries: [], isMe: () => true, ready, opening: null, onOpen: () => {} } as never)));
+  draw(source, ready);
+  return Object.assign((id: string) => [...container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)], { draw });
 }
 
 test("a long list comes in parts, and the keyboard goes on to the first new note", () => {
@@ -38,4 +39,14 @@ test("a Mac that did not answer is said, with a way to ask again", () => {
   expect(find("phone-notes-empty")).toHaveLength(0);
   act(() => find("phone-notes-retry")[0]!.click());
   expect(retry).toHaveBeenCalledTimes(1);
+  // The button stays under the keyboard while the Mac is asked, and its answer moves the keyboard to the notes.
+  const button = () => find("phone-notes-retry")[0]!;
+  button().focus();
+  find.draw({ retry, asking: true }, false);
+  expect(document.activeElement).toBe(button());
+  expect(button().textContent).toBe("Trying again…");
+  act(() => button().click());
+  expect(retry).toHaveBeenCalledTimes(1);
+  find.draw({ notes: [{ path: "a.md", title: "A", lede: null, tags: [] }], undated: true }, true);
+  expect(document.activeElement).toBe(find("phone-note-row")[0]);
 });
