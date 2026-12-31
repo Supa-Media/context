@@ -16,7 +16,7 @@ import { isNotePath, withoutTextExtension } from "../../../../packages/shared/sr
 import { DEFAULT_FOLDER, folderRole } from "../../../../packages/shared/src/folderRoles.cjs";
 import { actorFor } from "../context/identity.js";
 import { macWords, onMacWords } from "../http/ownMac.js";
-import { isPlumbing } from "../privacy/engine.js";
+import { isPlumbing, overrideFor } from "../privacy/engine.js";
 import { renderStructure } from "../orient/render.js";
 import { normalizePath, noteUrl } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -302,7 +302,7 @@ async function commentNote(mac, args, { target }) {
   const said = answer?.isError === true ? "" : (answer?.content[0].text ?? "");
   const about = said.split("\n").filter((line) => line.startsWith("comment: "));
   return toolText([
-    `written: ${path} (etag ${etag})`, `visibility: ${overrides.get(path)}`,
+    `written: ${path} (etag ${etag})`, `visibility: ${overrideFor(overrides, path)}`,
     ...(about.length > 0 ? about : ["comment: saved; read the note for its thread"]),
     ...(action === "add" || action === "reply" ? ["Nobody is told about a comment on a note kept on a computer yet, even one it names."] : []),
   ].join("\n"));
