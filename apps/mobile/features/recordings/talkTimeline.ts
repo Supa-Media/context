@@ -1,4 +1,4 @@
-import type { TranscriptSegment } from "../protocol";
+import type { TranscriptSegment } from "./clip";
 
 /**
  * WHO WAS LOUDER WHILE A LINE WAS SAID: THE MICROPHONE, OR THE CALL.

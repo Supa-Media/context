@@ -9,11 +9,11 @@ import type { RecorderInternals } from "./internals";
 import { configureAudioSession } from "@context/recordings/expo/audioSession";
 import {
   ALREADY_RECORDING,
-  IOS_BACKGROUND_UNAVAILABLE,
   MIC_DENIED,
   messageOf,
   requireSessionId,
 } from "./messages";
+import { IOS_BACKGROUND_UNAVAILABLE } from "../../../recordings/messages";
 import type { Chunks } from "./chunks";
 import type { Device } from "@context/recordings/expo/device";
 import type { Rotation } from "./rotation";

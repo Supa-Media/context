@@ -1,7 +1,7 @@
 /**
  * A phone, as a fake: a disk in a `Map` and a microphone that writes to it as the clock moves.
  *
- * The recorder people use on a phone is `sdkRecorder` over `@context/recordings/expo`. Nothing of ours is replaced
+ * The recorder people use on a phone is `appRecorder` over `@context/recordings/expo`. Nothing of ours is replaced
  * here, only `expo-audio` and `expo-file-system`, so the tests read what the shipped code did to the device.
  * It imports nothing from the app: a test file's `jest.mock` factories run while this module is loading.
  */
