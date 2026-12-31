@@ -289,9 +289,9 @@ test("open= opens a project's panel at once, with its priority as words and no p
   await expect(page.getByTestId("task-panel-percent")).toHaveCount(0);
 });
 
-// Both versions of the panel's links until the old one goes (SUPA-542). `rebuilt=1` draws the one in the Projects app.
-for (const version of ["", "&rebuilt=1"]) {
-  test(`the panel lists a project's pull requests, mail and notes, and opens a note${version === "" ? "" : ", rebuilt"}`, async ({ page }) => {
+// Both versions of the panel's links until the old one goes (SUPA-542). `rebuilt=0` draws the old one.
+for (const version of ["", "&rebuilt=0"]) {
+  test(`the panel lists a project's pull requests, mail and notes, and opens a note${version === "" ? "" : ", old version"}`, async ({ page }) => {
     // Without GitHub each line says what the note and the sheet say.
     await page.route("https://api.github.com/**", (route) => route.abort());
     await page.goto(`${REDESIGN}&view=list&lifecycle=1&open=Harbor${version}`);
