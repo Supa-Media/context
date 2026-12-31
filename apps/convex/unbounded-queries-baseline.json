@@ -133,7 +133,6 @@
     "purge expired feedback receipts",
     "push waiting rows to workspace objects",
     "re-check revoked Google grants",
-    "re-probe unprobed storage capabilities",
     "re-read routine folders",
     "read Gmail send-as addresses",
     "reconcile feature flags in person objects",
