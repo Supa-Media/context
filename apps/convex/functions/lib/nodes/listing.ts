@@ -20,8 +20,6 @@ import type { FileStore } from "../fileOps/store";
 import { mirrorFile } from "./privacyMirror";
 import { readerView } from "./readerRules";
 import { audienceOfNames } from "../pinnedReaders";
-import { childrenThroughMoves } from "./moveOverlay";
-import { drawnMoves } from "./rowMoveChunks";
 import { NODE_PRIVACY_KEY, type PrivacyMirror } from "./table";
 import { folderJobsOf } from "./folderJobs";
 import {
@@ -156,11 +154,7 @@ export async function listFolderFromNodes(
 ): Promise<FolderListing> {
   // The same refusal the bucket listing gives a malformed path, before any read.
   const folder = requireFolderPath(path);
-  // Moves the tree shows already, folded in before privacy is judged (`moveOverlay.ts`).
-  const moves = await drawnMoves(ctx.db, workspaceId);
-  const { rows, more } = moves.length === 0
-    ? await childrenOf(ctx, workspaceId, folder)
-    : await childrenThroughMoves(folder, moves, (source) => childrenOf(ctx, workspaceId, source), (key) => rowAt(ctx, workspaceId, key));
+  const { rows, more } = await childrenOf(ctx, workspaceId, folder);
   // The rules readers judge by (`readerRules.ts`): the mirror's own, or the access rows' once they are the source.
   // A pin reader's names say they read as a guest (`lib/pinnedReaders.ts`), and they are judged by a guest's rules.
   const { mirror, judged } = await readerView(ctx, workspaceId, audienceOfNames(clearance.names));

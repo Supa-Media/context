@@ -69,15 +69,12 @@ import { auth } from "./auth";
 import { api, internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
-import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
 import { DEV_SIGN_IN_PATH, devSignInCodeHandler, devSignInRoute } from "./functions/lib/devSignInRoute";
 import { withOneSignInRoutes } from "./functions/lib/oneSignIn/routes";
 import {
   badRequest,
-  json,
-  randomOpaqueToken,
-  MAX_PRIVACY_REQUEST_BYTES,
+  json, MAX_PRIVACY_REQUEST_BYTES,
   readJsonBody,
   requestIsFromEmailWorker,
   requestIsFromGateway,
@@ -103,8 +100,6 @@ import { gatewayTreeManifestHandler } from "./functions/lib/nodes/gatewayManifes
 import { gatewayTreeFactsHandler } from "./functions/lib/nodes/gatewayFacts";
 import { gatewayNoteIdsAdoptHandler, gatewayNoteIdsLookupHandler, gatewayNoteIdsRemovedHandler, gatewayNoteIdsResolveHandler, gatewayNoteIdsWroteHandler } from "./functions/lib/noteIds/http";
 import { ingestNoteIdsAdoptHandler, ingestNoteIdsLookupHandler, ingestNoteIdsWroteHandler } from "./functions/lib/noteIds/ingestHttp";
-import { servedNoteCount } from "./functions/lib/nodes/servedCount";
-import * as moveRoutes from "./functions/lib/gatewayRoutes/moves";
 import { gatewayMoveAcrossHandler } from "./functions/lib/gatewayRoutes/moveAcross";
 import * as jobs from "./functions/lib/gatewayRoutes/jobs";
 import * as oauth from "./functions/lib/gatewayRoutes/oauth";
@@ -160,7 +155,6 @@ import { sheetRowsHandler, sheetSourceRoute } from "./functions/lib/sheetSourceR
 import { TEX_MACHINE_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texMachines";
 import { BOT_HELPER_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/botHelpers";
 import { TEX_ONBOARDING_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texOnboarding";
-import { ingestEncryptionSiblings } from "./functions/lib/managedEncryptionFns/storeOption";
 import { addAuthHttpRoutes, withSecurityHeaders } from "./functions/lib/httpSecurityHeaders";
 
 const http = httpRouter();
@@ -358,7 +352,6 @@ export const gatewayActivity = gatewayRoute(signals.gatewayActivityHandler);
 export const gatewayMoves = gatewayRoute(signals.gatewayMovesHandler);
 
 /* 2b-quinquies. POST /gateway/moves/start — an AI client's folder move, queued */
-export const gatewayMoveStart = gatewayRoute(moveRoutes.gatewayMoveStartHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2b-tree. POST /gateway/tree — a context's file tree changed               */
@@ -745,8 +738,6 @@ http.route({ path: "/gateway/tool-failures", method: "POST", handler: gatewayRou
 http.route({ path: "/gateway/search-index/progress", method: "POST", handler: gatewaySearchIndexProgress });
 http.route({ path: "/gateway/activity", method: "POST", handler: gatewayActivity });
 http.route({ path: "/gateway/moves", method: "POST", handler: gatewayMoves });
-http.route({ path: "/gateway/moves/start", method: "POST", handler: gatewayMoveStart });
-http.route({ path: "/gateway/moves/batch", method: "POST", handler: gatewayRoute(moveRoutes.gatewayMoveBatchHandler) });
 http.route({ path: "/gateway/moves/across", method: "POST", handler: gatewayRoute(gatewayMoveAcrossHandler) });
 http.route({ path: "/gateway/tree", method: "POST", handler: gatewayTree });
 http.route({ path: "/gateway/tree/touch", method: "POST", handler: gatewayTreeTouch });

@@ -1,23 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
-import {
-  errorCode,
-  createUser,
-  createWorkspace,
-  seedGoogleConnection,
-  setupTest,
-} from "../fixtures.helpers";
-import {
-  SYNC_FAILURE_BACKOFF_MS,
-} from "../../functions/lib/googleSchedule";
+import { createUser, createWorkspace, seedGoogleConnection, setupTest } from "../fixtures.helpers";
+import { SYNC_FAILURE_BACKOFF_MS } from "../../functions/lib/googleSchedule";
 import {
   MINUTE,
   enableMailSync,
   scenario,
   patchConnection,
-  readConnection,
-  sweep,
-  googleAndBucket,
+  readConnection, googleAndBucket,
   endToEnd,
   type Scenario,
 } from "./fixtures.helpers";

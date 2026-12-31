@@ -15,9 +15,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-
-// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
-vi.setConfig({ testTimeout: 30_000 });
+import { objectMoved, objectTrashed } from "./rowEdits.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -36,6 +34,9 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+
+// Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -144,11 +145,7 @@ function read(f: Fixture, who: Id<"users">, token: string, path?: string) {
 }
 
 function move(f: Fixture, from: string, to: string) {
-  return asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-    workspaceId: f.workspaceId,
-    from,
-    to,
-  });
+  return objectMoved(f.t, f.workspaceId, f.owner, from, to);
 }
 
 
@@ -270,7 +267,7 @@ describe("the id carries the link", () => {
   test("a trashed note's link is refused", async () => {
     const f = await fixture();
     const token = await teamLink(f);
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, { workspaceId: f.workspaceId, path: ENTRY });
+    await objectTrashed(f.t, f.workspaceId, f.owner, ENTRY);
     expect(errorCode(await captureError(() => read(f, f.lk, token)))).toBe("SHARE_UNAVAILABLE");
   });
 

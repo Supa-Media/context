@@ -2,16 +2,14 @@
  * THE CHAOS SCORE COUNTED FROM THE TREE'S ROWS.
  *
  * On a served workspace the app's score is counted at read time from the
- * tree's keys (pending moves folded in), with only the per-note extras a key
+ * tree's keys, with only the per-note extras a key
  * cannot carry (long notes, contact reviews) read from the Convex facts. It
  * must answer exactly what reading those extras straight from the bucket
- * answers, at both clearances, and score a moved folder under its new name at
- * once. Until the facts have read every note there is no score: the search
+ * answers, at both clearances. Until the facts have read every note there is no score: the search
  * database's own numbers it once fell back to left in phase 7.
  *
  * Sabotage-checked: answering a member from every key (not the team-visible
- * ones) fails the team case; dropping the move fold on the extras fails the
- * moved long note; dropping the `present` check lists a deleted long note.
+ * ones) fails the team case; dropping the `present` check lists a deleted long note.
  */
 
 import { describe, expect, test } from "vitest";
@@ -19,10 +17,9 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { type FileStore } from "../../functions/lib/fileOps";
 import { liveChaosScoreOf, type ChaosSource } from "../../functions/lib/filesFns/chaosOps";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
-import { foldedPages, nodesPagedStore, type NodePage } from "../../functions/lib/nodes/manifestStore";
+import { nodesPagedStore, type NodePage } from "../../functions/lib/nodes/manifestStore";
 import { privacyMirrorOf } from "../privacyMirrorOf.helpers";
 import { compareKeys } from "../../functions/lib/nodes/table";
-import type { PendingMove } from "../../functions/lib/nodes/moveOverlay";
 import type { NodeRow } from "../../functions/lib/nodes/table";
 import { chaosExtraOf } from "../../functions/lib/nodes/facts";
 import { factsOf } from "../../functions/lib/nodes/factFill";
@@ -76,7 +73,7 @@ async function withFacts(bucket: Bucket, slug: string) {
   return { t, ws, source: () => factChaosSource(ctx, ws) };
 }
 
-async function servedOf(bucket: Bucket, moves: PendingMove[] = []) {
+async function servedOf(bucket: Bucket) {
   const listing = await bucket.list({ limit: 10_000 });
   const rows: NodeRow[] = (listing.objects ?? [])
     .map((object: { key: string }) => ({ path: object.key }))
@@ -85,7 +82,7 @@ async function servedOf(bucket: Bucket, moves: PendingMove[] = []) {
     const page = rows.filter((row) => after === undefined || compareKeys(row.path, after) > 0).slice(0, Math.min(limit, 4));
     return { rows: page, cursor: page.length === Math.min(limit, 4) ? page[page.length - 1]!.path : null };
   };
-  return nodesPagedStore(bucket, moves.length === 0 ? listed : foldedPages(listed, moves), await privacyMirrorOf(bucket), moves);
+  return nodesPagedStore(bucket, listed, await privacyMirrorOf(bucket));
 }
 
 describe("chaos counted from the tree's rows", () => {
@@ -115,17 +112,6 @@ describe("chaos counted from the tree's rows", () => {
     expect((await liveChaosScoreOf(served, source(), { folder: "1-projects/crowded" }, TEAM))?.folder?.items).toBe(WORDS.length);
     expect((await liveChaosScoreOf(served, source(), { folder: "2-areas/payroll" }, TEAM))?.folder).toBeNull();
     expect((await liveChaosScoreOf(served, source(), { folder: "2-areas/payroll" }, OWNER))?.folder?.items).toBe(WORDS.length + 1);
-  });
-
-  test("a folder waiting to move is scored under its new name, its long note with it", async () => {
-    const bucket = await workspace();
-    const { source } = await withFacts(bucket, "moving");
-    const served = await servedOf(bucket, [{ from: "1-projects/calm", to: "1-projects/quiet" }]);
-    const answer = (await liveChaosScoreOf(served, source(), {}, OWNER))!;
-    expect(answer.longNotes.map((note) => note.path)).toContain("1-projects/quiet/handbook.md");
-    expect(JSON.stringify(answer)).not.toContain("1-projects/calm");
-    const chip = await liveChaosScoreOf(served, source(), { folder: "1-projects/quiet" }, OWNER);
-    expect(chip?.folder?.items).toBe(5);
   });
 
   test("a long note gone from the tree is not listed", async () => {

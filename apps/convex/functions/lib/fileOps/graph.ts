@@ -55,8 +55,7 @@ import {
   loadDocmap,
 } from "../../../../mcp/src/search/shards.js";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
-import { logicalPath as queuedLogicalPath } from "../nodes/movePaths";
-import { isServedStore, servedKeys, servedMoves } from "../nodes/manifestStore";
+import { isServedStore, servedKeys } from "../nodes/manifestStore";
 import { linkTableOf, type LinkTable } from "../nodes/linkTable";
 import type { FileStore } from "./store";
 import { loadPrivacyState } from "./privacyState";
@@ -212,16 +211,11 @@ export async function workspaceGraph(
     return { nodes: [], edges: [], truncated: false, noteCount: 0, linksCut: false, behind: true, indexMissing: true };
   }
 
-  // The links name bucket keys, and a queued move draws them elsewhere already (`moveOverlay.ts`).
-  const queued = servedMoves(store);
-  const logicalPath = (path: string) => (queued.length === 0 ? path : queuedLogicalPath(path, queued));
-  const mayDraw = (path: string) => isVisible(logicalPath(path)) && isVisible(path);
-
   const visible = new Set<string>();
   const physicalPaths =
     treePaths !== null ? [treePaths] : tableRows !== null ? [tableRows.paths] : found!.docsByShard.map((docs) => docs.keys());
   for (const paths of physicalPaths) {
-    for (const path of paths) if (mayDraw(path)) visible.add(logicalPath(path));
+    for (const path of paths) if (isVisible(path)) visible.add(path);
   }
   const sorted = [...visible].sort();
   let truncated = sorted.length > nodeCap;
@@ -237,7 +231,7 @@ export async function workspaceGraph(
     byName.set(name, byName.has(name) ? null : position);
   }
   const targetOf = (link: string): number | undefined => {
-    const direct = indexOf.get(logicalPath(link)) ?? indexOf.get(logicalPath(decoded(link)));
+    const direct = indexOf.get(link) ?? indexOf.get(decoded(link));
     if (direct !== undefined) return direct;
     const unique = byName.get(nameOf(decoded(link)));
     return unique === null ? undefined : unique;
@@ -248,7 +242,7 @@ export async function workspaceGraph(
   const namedTarget = (from: string, name: string): number | undefined => {
     const file = name.endsWith(".md") || /\.[a-z0-9]{1,8}$/i.test(name) ? name : `${name}.md`;
     const folder = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
-    const beside = indexOf.get(logicalPath(`${folder}${file}`));
+    const beside = indexOf.get(`${folder}${file}`);
     if (beside !== undefined) return beside;
     const unique = byName.get(file);
     return unique === null ? undefined : unique;
@@ -271,12 +265,12 @@ export async function workspaceGraph(
   if (tableRows !== null) {
     behind = linksBehind(table!.unparsed, tableRows.paths.length);
     for (const [physical, kind, target] of tableRows.links) {
-      const source = mayDraw(physical) ? indexOf.get(logicalPath(physical)) : undefined;
+      const source = isVisible(physical) ? indexOf.get(physical) : undefined;
       if (source === undefined) continue;
       addEdge(source, kind === "name" ? namedTarget(physical, target) : targetOf(target));
     }
   } else if (found !== null) {
-    behind = await shardEdges(store, budget, found, { indexOf, logicalPath, mayDraw, targetOf, addEdge });
+    behind = await shardEdges(store, budget, found, { indexOf, mayDraw: isVisible, targetOf, addEdge });
   } else {
     // Notes from the tree, and nothing yet that says what links to what.
     behind = true;
@@ -304,7 +298,6 @@ async function shardEdges(
   found: NonNullable<Awaited<ReturnType<typeof loadDocmap>>>,
   draw: {
     indexOf: Map<string, number>;
-    logicalPath: (path: string) => string;
     mayDraw: (path: string) => boolean;
     targetOf: (link: string) => number | undefined;
     addEdge: (source: number, target: number | undefined) => void;
@@ -314,7 +307,7 @@ async function shardEdges(
   const wanted: number[] = [];
   for (let id = 0; id < found.docsByShard.length; id += 1) {
     for (const path of found.docsByShard[id].keys()) {
-      if (draw.indexOf.has(draw.logicalPath(path)) && draw.mayDraw(path)) {
+      if (draw.indexOf.has(path) && draw.mayDraw(path)) {
         wanted.push(id);
         break;
       }
@@ -336,7 +329,7 @@ async function shardEdges(
       }
       for (const [key, doc] of shard.docs) {
         const physical = doc.notePath ?? key;
-        const source = draw.mayDraw(physical) ? draw.indexOf.get(draw.logicalPath(physical)) : undefined;
+        const source = draw.mayDraw(physical) ? draw.indexOf.get(physical) : undefined;
         if (source === undefined) continue;
         for (const link of doc.links) draw.addEdge(source, draw.targetOf(link));
       }

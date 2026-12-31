@@ -7,12 +7,14 @@
  * workspace the grant cannot reach reads the same as one that does not exist.
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { danglingWorkspaceId, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { pair, type Pair } from "./contextMove.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+
+vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
 
 const ACCESS = token("mover");
 const OWNER_PRIVATE = ["context:read", "context:write", "context:private"];

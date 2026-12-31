@@ -217,26 +217,6 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
   });
 
   /**
-   * The worst of the three. `deleteEntry` on a folder records
-   * `keysUnder(...)` expanded at the *actor's* clearance, so an owner deleting
-   * a private folder used to write every private note in it onto a row the
-   * member reads.
-   */
-  test("nor every private sibling out of a folder trash", async () => {
-    const f = await attackFixture();
-    // A keyed workspace takes nothing permanently, so the folder goes to the
-    // trash, which records the same paths the delete used to.
-    await asUser(f.t, f.owner).action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      // A subfolder: `2-areas` itself is built in and cannot be trashed.
-      path: "2-areas/deals",
-    });
-    const dump = await memberSees(f);
-    expect(dump).not.toContain(HIDDEN);
-    expect(dump).not.toContain(SIBLING);
-  });
-
-  /**
    * The owner is the reason this is a gate and not a schema change: the record
    * itself is unchanged, and the person with `private` clearance still reads
    * all of it.

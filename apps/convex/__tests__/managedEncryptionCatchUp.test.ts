@@ -21,7 +21,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { asUser, drainScheduled } from "./fixtures.helpers";
 import {

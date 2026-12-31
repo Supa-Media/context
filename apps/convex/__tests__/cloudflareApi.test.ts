@@ -9,7 +9,6 @@ import {
   residueAfterFailure,
   stripCredentialFields,
 } from "../functions/lib/cloudflare";
-import { errorCode } from "./fixtures.helpers";
 
 /** Obviously fake: this repository is public. */
 const FAKE_ACCOUNT_ID = "0123456789abcdef0123456789abcdef";

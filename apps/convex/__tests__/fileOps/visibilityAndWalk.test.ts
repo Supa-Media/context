@@ -1,26 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { DELETE_CONFIRMATION, type FileStore, copyPath, deletePath, duplicatePath, listFolder, readFile } from "../../functions/lib/fileOps";
-import {
-  PRIVACY_KEY,
-  canSee,
-  isPlumbing,
-  parsePrivacyManifest,
-} from "../../functions/lib/privacy";
+import { type FileStore, copyPath, duplicatePath, listFolder, readFile } from "../../functions/lib/fileOps";
+import { PRIVACY_KEY, parsePrivacyManifest } from "../../functions/lib/privacy";
 import { gatewayInternals } from "../gatewayFormat.helpers";
-import {
-  type MemoryStore,
-  memoryStore,
-} from "../storeStub.helpers";
-import {
-  NOW,
-  bucket,
-  historyKeys,
-  shareProjects,
-  capture,
-  errorShape,
-  names,
-} from "./fixtures.helpers";
+import { type MemoryStore } from "../storeStub.helpers";
+import { bucket, shareProjects, capture, errorShape, names } from "./fixtures.helpers";
 import { type KeyedBucket, bodyAt, keyedBucket, withTreeListing } from "../keyedFixture.fileops2.helpers";
 import { setFolderVisibility, setVisibility } from "../seededRules.helpers";
 import { withTreeOf } from "../storeStub.helpers";
@@ -134,8 +118,8 @@ describe("a walk that says it is truncated and offers nowhere to go", () => {
    * `complete`*, and the two that report a short listing reported none.
    *
    * That is the row-83 defect reachable a second way. An incomplete walk read
-   * as complete is what lets `rulesSurvivorsRestOn` decide a note it never saw
-   * is not a survivor, and drop the rule that was hiding it.
+   * as complete is what would let a rule be dropped that was hiding a note
+   * the walk never saw.
    *
    * The endpoint is the customer's own, so this is not cross-tenant; it is
    * their own bucket, on a provider or proxy that answers slightly wrong,

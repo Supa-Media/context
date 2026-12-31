@@ -291,7 +291,7 @@ describe("reads", () => {
     expect(after.answer).toBe(before.answer);
     // The names: groups, handles (and the accounts behind them), the access rows and the addresses an email grant is
     // matched against. On this fixture, before: 50 calls, 65 documents, ~25.4 KB; after: 5 calls, 4 documents, ~0.76 KB.
-    for (const table of ["workspaceGroupMembers", "workspaceGroups", "names", "users", "nodeAccessState", "rowMoves", "signInEmails"]) {
+    for (const table of ["workspaceGroupMembers", "workspaceGroups", "names", "users", "nodeAccessState", "signInEmails"]) {
       expect(after.reads.calls[table] ?? 0, table).toBe(0);
     }
     expect(before.reads.calls.workspaceGroupMembers ?? 0).toBeGreaterThan(0);

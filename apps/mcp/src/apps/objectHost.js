@@ -5,10 +5,11 @@
  * `env`, `arm(kind)`, `bots()`, `inbox()`, `managed(bot)`, `cardOf(bot)`, `orgCore()`, `sees(handle, path)`, `tell(message)`.
  */
 
-import { cardsIn } from "../workspaceStore/asks/looks.js";
+import { areaOfMailNote } from "../workspaceStore/botMail.js";
 import { handleReader } from "../workspaceStore/commentReach.js";
-import { runnerStatus, workTasksNow } from "../workspaceStore/workWake.js";
+import { movable, notFree, runnerStatus, workTasksNow, workWakeOn } from "../workspaceStore/workWake.js";
 import { appDb } from "./objectDb.js";
+import { objectPeople } from "./objectPeople.js";
 import { sheetCatalog } from "./sheetCatalog.js";
 
 /** `(noteId) => text | null` over the object's bodies. */
@@ -21,9 +22,11 @@ export function appHost(id, store, given) {
   const { sql, rows, objects, facts } = store;
   // The object's own readers, and what this app itself answers there (`objectFacts.js`).
   const named = ["props", "jobs", ...(facts?.answersOf?.(id) ?? [])];
+  const db = appDb(sql);
+  const areasRoot = () => store.areasRootNow?.() ?? null;
   return Object.freeze({
     ...given,
-    db: appDb(sql),
+    db,
     rows: Object.freeze({
       byNoteId: (noteId) => rows.byNoteId(noteId),
       byPath: (path) => rows.byPath?.(path),
@@ -41,9 +44,11 @@ export function appHost(id, store, given) {
     // Until a check-in asks for every app's files itself, an app with a sweep of its own passes them on.
     sheetsBehind: (sees) => store.sheets.stale(sees),
     sheetRead: (file) => store.sheets.saved(file),
-    areasRoot: () => store.areasRootNow?.() ?? null,
-    /** Where a person's card names their assistant, or null where that can't be said. */
-    cards: () => cardsIn(store),
+    areasRoot,
+    // A note's front matter, and who a name reaches here (`objectPeople.js`).
+    ...objectPeople({ facts, rows, bots: given.bots, areasRoot, seatActor: db.seatActor }),
+    /** Whether the note at `path` holds mail. */
+    isMail: (path) => areaOfMailNote(path) !== null,
     /** `(path) => true | false | null`: what `@person` may open, for one pass over a list. */
     readerFor: (person) => (store.commentPings ? handleReader(store, store.commentPings, person) : () => true),
     /** Starts `bot` now, where it runs here. */
@@ -53,5 +58,10 @@ export function appHost(id, store, given) {
     runnerStatus: (bot) => runnerStatus(store, given.env, bot),
     /** `bot`'s whole work list as its next run would read it. */
     workOf: (bot, card, at) => workTasksNow(store, bot, card, at),
+    /** Whether a row of that list is one its bot can move by itself now, and why the runner's answer says a bot can't start (null: it can). */
+    movable,
+    notFree,
+    /** Whether bots with work left are started here at all. */
+    startsBots: () => workWakeOn(given.env),
   });
 }

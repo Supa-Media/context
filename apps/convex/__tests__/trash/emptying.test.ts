@@ -16,39 +16,36 @@
  *  - drop `finishErasure` and an erasure is retried forever.
  */
 
+import { trashRows } from "../rowEdits.helpers";
 import { readDocument } from "@context/collaboration";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
-import { executeOperation } from "../../functions/lib/filesFns/executeOperation";
-import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
+import type { FileStore } from "../../functions/lib/fileOps";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { TRASH_KEEP_MS } from "../../functions/lib/trash/bin";
-import { OWNER, fixture, type Fixture } from "../nodes/moveFixture.helpers";
+import { fixture, type Fixture } from "../nodes/moveFixture.helpers";
 import { keyedFixture, liveAt, rowOf } from "../nodes/keyedFixture.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 import { withSession } from "../session.helpers";
 import { clearScheduled, putOnObject } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
-type Moved = { kind: "moved"; from: string; to: string };
 
 /** Trash `path` as the console does, at `now`, with the trail the console writes. */
 async function trash(f: Fixture, path: string, now = Date.now(), actorUserId: Id<"users"> = f.ownerId): Promise<string> {
-  const args = { workspaceId: f.ws, scope: OWNER.scope, operation: { kind: "trash" } };
-  attachQueueMove(f.ctx, args, f.store, f.store);
-  const moved = (await executeOperation(f.store, OWNER, { kind: "trash", path }, now)) as Moved;
+  const to = await trashRows(f.t, f.ws, path, now);
   await f.t.run(async (ctx) => {
     await ctx.db.insert("auditEvents", {
       workspaceId: f.ws,
       actorUserId,
       action: "file.archive",
-      paths: [path, moved.to],
+      paths: [path, to],
       at: now + 50,
       details: { files: 1, recoverable: true, trash: true },
     });
   });
-  return moved.to;
+  return to;
 }
 
 const list = (who: Fixture["owner"], f: Fixture) => who.query(api.functions.trash.listTrash, { workspaceId: f.ws });
@@ -149,8 +146,10 @@ describe("emptying the trash after 30 days", () => {
 
   test("an old trash is erased: its rows, its grants, its bytes and its editing history", async () => {
     const f = await keyedFixture();
-    const opened = await readDocument(f.store, "1-projects/keep.md");
     const before = await rowOf(f, "1-projects/keep.md");
+    // Its editing history is filed by its id, as a keyed store files it.
+    const byId = Object.assign(Object.create(f.store), { noteIdAt: async () => before.noteId }) as FileStore;
+    const opened = await readDocument(byId, "1-projects/keep.md");
     await f.t.run(async (ctx) => {
       await ctx.db.insert("nodeAccess", { workspaceId: f.ws, nodeId: before._id, granteeKind: "email", granteeEmail: "a@example.test", role: "view", at: 1, source: "share" });
     });
@@ -166,10 +165,6 @@ describe("emptying the trash after 30 days", () => {
     expect(historyKeys(f).filter((name) => name.includes(opened.documentId) && !name.includes("/heads/"))).toEqual([]);
     expect((await list(f.owner, f)).items).toEqual([]);
     expect(await erasures(f)).toEqual([]);
-    // Restore finds nothing to bring back.
-    const args = { workspaceId: f.ws, scope: OWNER.scope, operation: { kind: "restoreTrash" } };
-    attachQueueMove(f.ctx, args, f.store, f.store);
-    await expect(executeOperation(f.store, OWNER, { kind: "restoreTrash", from: key, to: "1-projects/keep.md" }, Date.now())).rejects.toThrow();
     // The audit says what was erased, and that it was the trash's emptying.
     const audit = await f.t.run(async (ctx) => await ctx.db.query("auditEvents").collect());
     expect(audit).toContainEqual(expect.objectContaining({ action: "file.delete", paths: ["1-projects/keep.md"], details: expect.objectContaining({ erasedFromTrash: true }) }));

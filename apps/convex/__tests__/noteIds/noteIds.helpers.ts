@@ -20,7 +20,6 @@ import { runCopyChain, type CopyDeps } from "../../functions/lib/noteIds/copyPas
 import { beginCopyPass, copyRowOf, ensureCopyRow } from "../../functions/lib/noteIds/state";
 import { memoryStore, type MemoryStore } from "../storeStub.helpers";
 import { observeBucket } from "../nodes/facts.helpers";
-import { internal as internalApi } from "../../_generated/api";
 import { applyTreeObservation } from "../fixtures.helpers";
 import { withTreeOf } from "../storeStub.helpers";
 

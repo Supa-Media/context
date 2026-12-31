@@ -22,9 +22,7 @@
  */
 
 import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
-import { propsOf } from "../../workspaceStore/commentReach.js";
 import { LIMIT_MS } from "../../../../../packages/projects/rules/standingStill.js";
-import { movable, notFree, workWakeOn } from "../../workspaceStore/workWake.js";
 
 const { runSettings } = botRunner;
 
@@ -51,9 +49,9 @@ export function shareWorkOn(env) {
 
 /**
  * What the runner's answer says of a bot's helpers: `{up, full, idle}`, or null when it did not answer. `up`: it runs or
- * could start now. A running bot that has not said how many helpers it has is neither full nor idle.
+ * could start now, which `notFree` says. A running bot that has not said how many helpers it has is neither full nor idle.
  */
-export function loadOf(status, card, wasFull = false) {
+export function loadOf(status, card, notFree, wasFull = false) {
   if (status === null || typeof status !== "object" || typeof status.state !== "string") return null;
   const running = status.state === "running";
   const up = notFree(running ? { ...status, state: "idle" } : status, card) === null;
@@ -70,7 +68,7 @@ export function touchedIn(status) {
 }
 
 /** The projects among `tasks` that their holder could move and that nobody in `touched` works on, their steps included. */
-export function waitingIn(tasks, touched, at) {
+export function waitingIn(tasks, touched, at, movable) {
   const busy = tasks.filter((task) => touched.has(task.id) && typeof task.note === "string").map((task) => task.note);
   return tasks.filter((task) => {
     if (task.kind !== "project" || task.holds !== true || task.unassigned === true || !movable(task, at)) return false;
@@ -89,12 +87,12 @@ const rank = (row) => (/^p\d$/i.test(row.priority ?? "") ? Number(row.priority.s
  * `{rowsFor, wake, run}` over the object's SQL.
  *
  * @param {any} db
- * @param {{bots: () => string[], cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, tasksOf: (bot: string, card: any, at: number) => Promise<any[]>,
+ * @param {{movable: (task: any, at: number) => boolean, notFree: (status: any, card: any) => string | null, bots: () => string[], cardOf: (bot: string) => any, statusOf: (bot: string) => Promise<any>, tasksOf: (bot: string, card: any, at: number) => Promise<any[]>,
  *   holderOf: (path: string) => string | null, ladder: (path: string) => string[], lastCheck: (bot: string) => number | null,
  *   soon?: (bot: string) => void, enabled?: () => boolean, now?: () => number}} deps
  *   `tasksOf`: a bot's work list, not counted as a check-in. `holderOf`: the bot a project's `assignee:` names now.
  */
-export function shareWork(db, { bots, cardOf, statusOf, tasksOf, holderOf, ladder, lastCheck, soon = () => {}, enabled = () => true, now = Date.now }) {
+export function shareWork(db, { movable, notFree, bots, cardOf, statusOf, tasksOf, holderOf, ladder, lastCheck, soon = () => {}, enabled = () => true, now = Date.now }) {
   for (const statement of SCHEMA) db.exec(statement);
   let lookAt = null;
   const loads = () => new Map(all(db.exec("SELECT * FROM ws_share_bots")).map((row) => [row.bot, row])); // full-scan-ok: one row for each managed bot
@@ -120,7 +118,7 @@ export function shareWork(db, { bots, cardOf, statusOf, tasksOf, holderOf, ladde
     const answers = await Promise.all(asked.map(async (each) => ({ ...each, status: await statusOf(each.bot).catch(() => null) })));
     return answers.flatMap(({ bot, card, status }) => {
       const was = before.get(bot);
-      const load = loadOf(status, card, fresh(was, at) && Number(was.full) === 1);
+      const load = loadOf(status, card, notFree, fresh(was, at) && Number(was.full) === 1);
       if (load === null) return [];
       const idleSince = load.idle ? (fresh(was, at) ? was.idle_since : null) ?? at : null;
       db.exec("INSERT INTO ws_share_bots (bot, up, full, idle_since, free, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot) DO UPDATE SET up = excluded.up, full = excluded.full, idle_since = excluded.idle_since, free = excluded.free, at = excluded.at",
@@ -161,7 +159,7 @@ export function shareWork(db, { bots, cardOf, statusOf, tasksOf, holderOf, ladde
       const waiting = new Set();
       for (const { bot, card, status, load } of answers) {
         if (!load.full) continue;
-        for (const task of waitingIn(await tasksOf(bot, card, at), touchedIn(status), at)) {
+        for (const task of waitingIn(await tasksOf(bot, card, at), touchedIn(status), at, movable)) {
           waiting.add(task.note);
           const same = kept.get(task.note)?.holder === bot;
           db.exec("INSERT INTO ws_share_waits (path, holder, since, due, priority, manager) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET holder = excluded.holder, since = excluded.since, due = excluded.due, priority = excluded.priority, manager = excluded.manager",
@@ -203,14 +201,16 @@ export function shareWork(db, { bots, cardOf, statusOf, tasksOf, holderOf, ladde
 export function shareWorkHere(app) {
   const { env, managed, cardOf, onTex } = app;
   return shareWork(app.db, {
+    movable: app.movable,
+    notFree: app.notFree,
     bots: () => app.recentBots(),
     cardOf: (bot) => (managed(bot) && !onTex(bot) ? cardOf(bot) : null),
     statusOf: (bot) => app.runnerStatus(bot),
     tasksOf: (bot, card, at) => app.workOf(bot, card, at),
     holderOf: (path) => app.projectStalls?.heldBy(path) ?? null,
-    ladder: (path) => app.projectLadder?.(propsOf(app.facts, path), path) ?? [],
+    ladder: (path) => app.projectLadder?.(app.props(path), path) ?? [],
     lastCheck: (bot) => app.inbox()?.lastCheck?.(bot) ?? null,
     soon: (bot) => app.soon(bot),
-    enabled: () => app.projectHandoff === true && workWakeOn(env) && shareWorkOn(env),
+    enabled: () => app.projectHandoff === true && app.startsBots() && shareWorkOn(env),
   });
 }

@@ -30,7 +30,6 @@
  */
 
 import { assigneeAnswer } from "./assigneeRoutes.js";
-import { propsOf } from "../../workspaceStore/commentReach.js";
 import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
 import { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../../../../../packages/projects/rules/standingStill.js";
@@ -201,7 +200,7 @@ export function projectLimitsHere(app) {
     lastCheck: (name) => app.inbox()?.lastCheck?.(name) ?? null,
     ladder: (noteId) => {
       const path = app.rows.byNoteId(noteId)?.path;
-      return path === undefined ? [] : app.projectLadder(propsOf(app.facts, path), path);
+      return path === undefined ? [] : app.projectLadder(app.props(path), path);
     },
     soon: (name) => app.soon(name),
     enabled: () => app.projectHandoff === true,

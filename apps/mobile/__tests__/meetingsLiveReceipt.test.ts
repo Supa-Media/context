@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 import { renderMeetingNote } from "@context/meetings/note";
 import { fakeSegment } from "../features/meetings/capture/fake";
 import { parseCheckpoint } from "../features/meetings/checkpoint";
+import { asGatewayError } from "../features/meetings/writeRefusals";
 import { createNoteSplicer } from "../features/meetings/noteSplice";
 import { liveBatch, liveReceipt, receiptHolds } from "../features/meetings/liveReceipt";
 import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
@@ -81,6 +82,7 @@ test("a save sent to one workspace is never sent again to another", async () => 
     readNote: async ({ workspaceId }) => { sent.push(workspaceId); throw Error("not asked"); },
     writeNote: async ({ workspaceId, path }) => { sent.push(workspaceId); return { path }; },
     workspaceFor: () => "ws-2", now: () => "2026-09-05T19:00:00.000Z", pathFor: () => legacy.path,
+    codeOf: () => "UNKNOWN", asGatewayError,
   });
   expect(await settle("ws-2", session, { ...known, trying })).toEqual(known);
   expect(sent).toEqual([]);

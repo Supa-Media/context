@@ -12,7 +12,7 @@ import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./lib/rowWatch/mutations";
 import { isIsolatedPreview } from "./lib/previewDeployment";
 import { seedPersonaWorkspaces } from "./lib/personaSeed";
-import { insertFolder } from "./lib/nodes/rowMove";
+import { insertFolder } from "./lib/nodes/standFolders";
 import { claimName, findName } from "./lib/nameClaims";
 import { seedIngestionSettings } from "./lib/ingestionStore";
 import { keyIfBornEmpty } from "./lib/noteIds/born";

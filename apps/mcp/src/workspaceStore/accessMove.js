@@ -13,7 +13,7 @@
  */
 
 import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
-import { moveOutcome } from "../privacy/landing.js";
+import { moveOutcome, opensToSomebodyNew } from "../privacy/landing.js";
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 
@@ -29,9 +29,10 @@ function judged(rules) {
 
 /**
  * Pin each moved row that would widen. `null` when none did (or there is no set to decide by: the caller then
- * leaves the narrowing to the control plane). Otherwise the change for the mirror.
+ * refuses the move). Otherwise the change for the mirror. `keepShut`: a row that would follow its new folder's list to
+ * somebody new is pinned too, for a move nobody was asked about (`archiveTwinMoves.js`).
  */
-export function narrowForMoves(ctx, moves, { owner = true, names = new Set() } = {}) {
+export function narrowForMoves(ctx, moves, { owner = true, names = new Set(), keepShut = false } = {}) {
   const set = judgingSet(ctx);
   if (set === null) return { ready: false, change: null };
   let rules = null;
@@ -47,11 +48,13 @@ export function narrowForMoves(ctx, moves, { owner = true, names = new Set() } =
     }
     const was = effectiveVisibility(from, rules.folders, rules.overrides);
     const there = visibilityOf(to, lasting.folders);
-    const outcome = moveOutcome(was, there, ctx.access.set().rows, { owner, names });
-    if (outcome === null) continue;
+    const { rows } = ctx.access.set();
     const row = ctx.rows.byPath(from);
-    if (row === null) continue;
-    const token = row.noteId ?? row.id;
+    const token = row?.noteId ?? row?.id;
+    // A row's own list goes with it, so nothing has to be kept from the folder it lands in.
+    const opens = keepShut && was !== `@#${token}` && opensToSomebodyNew(was, there, rows);
+    const outcome = opens ? "narrow" : moveOutcome(was, there, rows, { owner, names });
+    if (outcome === null || row === null) continue;
     const held = ctx.access.set().rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
     // Its own access goes with it, so nobody is refused it; one with a list and no base is still written down as private.
     if (held?.base === "private" || (outcome !== "narrow" && was === `@#${token}`)) continue;

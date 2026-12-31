@@ -135,7 +135,7 @@ async function ready(roles = null) {
     const kept = new Map();
     const bucket = { capabilities: {}, get: async () => null, head: async () => null, put: async (key, value) => (kept.set(key, value), { etag: "e" }), delete: async () => {}, list: async () => ({ objects: [], truncated: false }) };
     const reading = { client: { write: { move: async (body) => await call("ws.write.move", body) } }, home: "object", behind: false, canWrite: true, scope: "team", names, userId: name, workspaceId: WS, log: () => {} };
-    const answer = await toolMoveKeyedFolder({ ...bucket, keyedLayout: true, objectReading: reading, startQueuedMove: async () => assert.fail("left the object") }, "team", rules, overrides, from, to, false);
+    const answer = await toolMoveKeyedFolder({ ...bucket, keyedLayout: true, objectReading: reading }, "team", rules, overrides, from, to, false);
     return { asked, moved: answer.isError !== true };
   };
   const changes = () => store.mirror.pending(20).map((entry) => entry.change.op);

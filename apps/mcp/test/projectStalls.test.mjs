@@ -7,6 +7,7 @@
 // `mayRead` → "nobody is told of a project their person can't open" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
@@ -14,6 +15,9 @@ import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/pro
 import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
+
+/** The watch with the people its own bots and facts say. */
+const stallWatch = (db, given) => projectStallWatch(db, { ...given, people: objectPeople(given).people });
 
 let DatabaseSync = null;
 try {
@@ -92,7 +96,7 @@ function world({ readers = ["@nora", "@kim"] } = {}) {
   };
   const inbox = botInbox(sql, { rows, now: () => clock });
   const byName = (name) => CARDS[String(name).toLowerCase().replace(/\s+/g, "-")] ?? null;
-  const watch = projectStallWatch(appDb(sql), {
+  const watch = stallWatch(appDb(sql), {
     rows,
     noteText: (id) => notes.get(id)?.text ?? null,
     facts: { props: ({ paths }) => ({ props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }) },

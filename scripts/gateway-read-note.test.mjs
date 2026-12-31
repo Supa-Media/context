@@ -1,7 +1,7 @@
 // The preview seed's and staging checks' note read (`gateway-read-note.mjs`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gatewayLister, gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayLister, gatewayMover, gatewayNoteReader } from "./gateway-read-note.mjs";
 
 function world(statuses) {
   const sent = [];
@@ -61,4 +61,15 @@ test("a folder and every note's path come from the gateway's tree, page after pa
   assert.deepEqual(await list.paths(client, { workspaceId: "ws1" }), ["a.md", "b.md"]);
   assert.deepEqual(asked, [{ folder: "" }, { paths: "notes" }, { paths: "notes", cursor: "a.md" }].map((body) => ["https://gateway.test/files/tree", body]));
   assert.equal(minted(), 1);
+});
+
+test("a move and an archive are the gateway's, which names where an archive went", async () => {
+  const { client } = world([]);
+  const asked = [];
+  const move = gatewayMover("https://gateway.test", {
+    fetchImpl: async (url, init) => (asked.push([url, JSON.parse(init.body)]), { status: 200, json: async () => ({ kind: "moved", to: "archive/a.md" }) }),
+  });
+  await move.move(client, { workspaceId: "ws1", from: "a.md", to: "b.md" });
+  assert.equal((await move.archive(client, { workspaceId: "ws1", path: "a.md" })).to, "archive/a.md");
+  assert.deepEqual(asked, [{ from: "a.md", to: "b.md" }, { from: "a.md", archive: true }].map((body) => ["https://gateway.test/files/move", body]));
 });

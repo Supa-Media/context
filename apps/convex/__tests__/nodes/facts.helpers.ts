@@ -6,7 +6,6 @@
 
 import { convexTest } from "convex-test";
 import { getFunctionName } from "convex/server";
-import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";

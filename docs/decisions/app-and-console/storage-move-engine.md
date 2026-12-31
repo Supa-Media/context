@@ -58,10 +58,9 @@ enough to never fail").
   the byte work moves to a mover next to the bucket. Reconciling the whole page,
   or dropping the notice at the switch, fails
   `__tests__/managedHandoffControls.test.ts`.
-- **A file moved or copied in one go keeps its bytes** (2026-10-14). `movePath`
-  and `copyPath` decoded every object as text, which broke any image or PDF in
-  a folder moved that way. Putting `text()` back fails
-  `__tests__/fileOps/binaryMoves.test.ts`.
+- **A file moved or copied in one go keeps its bytes** (2026-10-14). `copyPath`
+  decoded every object as text, which broke any image or PDF in a folder copied
+  that way. A move copies no bytes since.
 - **File bytes move in the gateway's mover, never through Convex** (decided by
   the owner, 2026-10-14: a Worker mover rather than rclone in a container).
   The control plane still decides what moves and keeps the rows, pace, retries

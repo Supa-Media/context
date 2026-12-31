@@ -19,11 +19,15 @@ import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 import { workTasks } from "../src/orient/workList.js";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { projectStallWatch } from "../src/projects/object/projectStalls.js";
 import { LOOK_MS, MAX_SHOWN, loadOf, shareAsk, shareWork, shareWorkOn, waitingIn } from "../src/projects/object/shareWork.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { movable, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
+import { movable, notFree, stuck, wakesFor } from "../src/workspaceStore/workWake.js";
+
+/** The watch with the people its own bots and facts say. */
+const stallWatch = (db, given) => projectStallWatch(db, { ...given, people: objectPeople(given).people });
 
 const T0 = Date.parse("2026-12-26T18:00:00Z");
 const card = (helpers) => ({ props: { runs_on: "cloudflare", harness: "claude-code", helper_limit: String(helpers) } });
@@ -39,6 +43,7 @@ function world() {
     holders: { [about("a")]: "builder", [about("b")]: "builder" }, ladder: ["builder", "lead", "chief"], checks: {}, woken: [], read: [], at: T0, on: true,
   };
   const make = (sql) => shareWork(appDb(sql), {
+    movable, notFree,
     bots: () => Object.keys(w.status), cardOf: (bot) => (w.status[bot] === "gone" ? null : card(4)), statusOf: async (bot) => w.status[bot],
     tasksOf: async (bot) => (w.read.push(bot), w.tasks[bot] ?? []), holderOf: (path) => w.holders[path] ?? null, ladder: () => w.ladder,
     lastCheck: (bot) => w.checks[bot] ?? null, soon: (bot) => w.woken.push(bot), enabled: () => w.on, now: () => w.at,
@@ -126,8 +131,8 @@ test("who is free: two idle helpers for half an hour, able to start, under its l
 });
 
 test("one helper between two threads does not end a full bot's wait, and no answer once does not either", async () => {
-  assert.deepEqual([loadOf(running(3), card(4)).full, loadOf(running(3), card(4), true).full, loadOf(running(2), card(4), true).full], [false, true, false]);
-  assert.equal(loadOf(running(0, [], 1), card(1), true).full, false);
+  assert.deepEqual([loadOf(running(3), card(4), notFree).full, loadOf(running(3), card(4), notFree, true).full, loadOf(running(2), card(4), notFree, true).full], [false, true, false]);
+  assert.equal(loadOf(running(0, [], 1), card(1), notFree, true).full, false);
   const w = world();
   await w.look(2);
   w.status.builder = running(3, ["id-a"]);
@@ -141,7 +146,7 @@ test("one helper between two threads does not end a full bot's wait, and no answ
 test("a project a thread is on does not wait, by its own row or one of its steps, unless that thread failed", async () => {
   const step = { id: "id-step", kind: "doc", note: "projects/b/lifecycle.csv", disposition: "actionable" };
   const tasks = [project("a"), project("b"), step, project("ab"), project("theirs", { holds: false, disposition: "waiting" }), project("new", { unassigned: true })];
-  const names = (touched) => waitingIn(tasks, new Set(touched), T0).map((task) => task.id);
+  const names = (touched) => waitingIn(tasks, new Set(touched), T0, movable).map((task) => task.id);
   assert.deepEqual(names(["id-a"]), ["id-b", "id-ab"]);
   assert.deepEqual(names(["id-a", "id-step"]), ["id-ab"]);
   const w = world();
@@ -186,7 +191,7 @@ test("the workspace's own list: added after the bot's own projects, with only fr
   const props = { [about("mine")]: { status: "in progress", assignee: "Lead" }, [about("b")]: { status: "in progress", assignee: "Builder" }, [about("over")]: { status: "done", assignee: "Builder" }, [about("person")]: { status: "in progress", assignee: "@nora" } };
   const byName = (name) => (["lead", "builder", "helper"].includes(String(name).toLowerCase()) ? { ...card(4), slug: String(name).toLowerCase(), props: { ...card(4).props, mail_name: String(name).toLowerCase() } } : null);
   const asked = [];
-  const watch = projectStallWatch(appDb(sql), {
+  const watch = stallWatch(appDb(sql), {
     rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
@@ -202,14 +207,14 @@ test("the workspace's own list: added after the bot's own projects, with only fr
 
 test("the real object: its cards, projects and runner give the manager the row, and its own check-in shows it", async () => {
   const claims = [];
-  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }) };
+  const states = { builder: () => ({ ok: true, ...running(4, claims) }), helper: () => ({ ok: true, ...idle }), lead: () => ({ ok: true, ...idle }), spent: () => ({ ok: true, ...idle, spentUsd: 1e6 }) };
   const env = { CONTEXT_SHARE_WORK: "on", CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (url, init) => Response.json(url.endsWith("/status") ? states[JSON.parse(init.body).bot]() : { ok: true }) } };
   const { store, put } = await objectOf("ws_fake", { env });
   store.rows.runnerWorkspace("fake");
   store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   const bot = (name) => cardText({ holder: name, mail_name: name, bot: name, system: null, runs_on: "cloudflare", harness: "claude-code", helper_limit: 4 });
-  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
-  await Promise.all(["builder", "helper", "lead"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
+  store.rows.put(["projects", "projects/a", "projects/b", "organization", "organization/positions", "organization/positions/helping", ...["builder", "helper", "lead", "spent"].flatMap((name) => [`bots/nora/${name}`])].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
+  await Promise.all(["builder", "helper", "lead", "spent"].map((name, i) => put(10 + i, `bots/nora/${name}/about.md`, bot(name))));
   await put(15, "organization/positions/helping/about.md", "---\nid: helping\nkind: bot\nholder: Helper\nactor: helper\n---\n");
   const text = (assignee) => `---\nstatus: in progress\nowner: Lead\nassignee: ${assignee}\npriority: P1\n---\n\n# Fake\n`;
   await put(20, about("a"), text("Builder"));
@@ -223,7 +228,7 @@ test("the real object: its cards, projects and runner give the manager the row, 
   const start = Date.now();
   let seen;
   for (let i = 0; i < 4; i += 1) seen = await store.apps.of("projects").app.shareWork.run(start + i * LOOK_MS);
-  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 });
+  assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 }, "one past today's limit is not free");
   const shown = store.apps.of("projects").app.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");

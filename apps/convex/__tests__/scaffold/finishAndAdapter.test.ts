@@ -1,14 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { S3Store } from "../../../mcp/src/store/s3.js";
-import { INDEX_KEY, PARA_FOLDERS, PRIVACY_KEY, type ScaffoldStore, hasExistingContext, scaffoldContext } from "../../functions/lib/scaffold";
+import { INDEX_KEY, PRIVACY_KEY, type ScaffoldStore, hasExistingContext, scaffoldContext } from "../../functions/lib/scaffold";
 import { gatewayInternals } from "../gatewayFormat.helpers";
 import { memoryS3, memoryStore } from "../storeStub.helpers";
-import {
-  FAKE_BUCKET,
-  FAKE_S3,
-  seedLiveWorkspace,
-  PARA_FOLDER_NOTES,
-} from "./fixtures.helpers";
+import { FAKE_BUCKET, FAKE_S3, seedLiveWorkspace, PARA_FOLDER_NOTES } from "./fixtures.helpers";
 import { renderPrivacyManifest, renderPrivacyManifestForFolders } from "../seededRules.helpers";
 import { SCAFFOLD_RETRY_MS } from "../../functions/lib/scaffold/run";
 

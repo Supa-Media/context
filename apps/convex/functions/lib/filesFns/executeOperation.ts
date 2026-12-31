@@ -6,27 +6,20 @@
  */
 
 import { publishedImageBatch } from "../fileOps/publishedImages";
-import { followHeading } from "../fileOps/followHeading";
-import { handedEtagAt } from "../nodes/handedVersion";
 import { type ActivityActor, readActivity, recordActivity } from "../activity";
 import type { Clearance } from "../clearance";
 import {
-  DELETE_CONFIRMATION,
-  FileOpError,
   type FileStore,
   type ProjectionClient,
-  archivePath,
   clearVaultBatch,
   copyPath,
   createFolder,
   removeNewFolder,
-  deletePath,
   duplicatePath,
   importVaultFiles,
   listFolder,
   indexChangedNotes,
   maintainSearchIndex,
-  movePath,
   workspaceGraph,
   projectSearchIndex,
   readFile,
@@ -37,10 +30,7 @@ import {
   renameCustomEmoji,
   storeCustomEmoji,
   removeNoteEncryption as removeNoteEncryptionOp,
-  restoreTrashedPath,
   syncManifest as syncManifestOp,
-  trashKeyedRows,
-  trashPath,
   writeFile,
   writeImage,
 } from "../fileOps";
@@ -48,20 +38,16 @@ import { visiblePathsOf } from "../fileOps/visiblePaths";
 import { readRoutineRuns } from "../fileOps/routineRuns";
 import { appendSheetRows } from "../fileOps/sheetAppend";
 import { addBuiltInFolder } from "../fileOps/builtInFolders";
-import { tidyArchive } from "../fileOps/archiving";
 import {
   type FormNotifyMaterial,
   ensureFormResponseFiles,
   readResponseForNotification,
   runFormAction,
 } from "../formOps";
-import { PRIVACY_KEY, type Visibility } from "../privacy";
-import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
 import {
   migrateStorageLayout as migrateStorageLayoutOp,
   readStorageLayoutState as readStorageLayoutStateOp,
 } from "../../../../mcp/src/storageLayout.js";
-import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
 import { type FileOperation, IDLE_PROJECTION, type OperationResult } from "./operationTypes";
 import {
   deleteWebsiteRelease,
@@ -71,16 +57,7 @@ import {
   writeWebsiteRelease,
   writeWebsiteReleaseDesign,
 } from "../fileOps/websiteReleases";
-import type { ManagedInstalls, PluginInventory } from "./pluginValidators";
-import {
-  contextPluginsResult,
-  managedPluginRoot,
-  managedPluginSegment,
-  managedPointerGeneration,
-  pluginSettingsKey,
-  putImmutablePluginObject,
-  requireContextPlugin,
-} from "./plugins";
+import { requireContextPlugin } from "./plugins";
 import { toConvexError } from "./operationErrors";
 import { executeContextMoveOperation, isContextMoveOperation } from "./contextMoveOperations";
 import { executePluginOperation } from "./executePluginOperation";
@@ -288,7 +265,7 @@ export async function executeOperation(
           failureDetail: pass.failureDetail ?? null,
         };
       }
-      case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesMoveStart": case "nodesMoveBatch": case "nodesSmallData": case "readTrashed": case "hideOldCopies": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
+      case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesSmallData": case "readTrashed": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
         return IDLE_PROJECTION;
       case "maintainIndex": {
         // Scope-blind on purpose: an index describes the bucket, and building
@@ -431,26 +408,6 @@ export async function executeOperation(
         return { kind: "folderCreated", ...(await addBuiltInFolder(store, { role: operation.role, clearance, now })) };
       case "removeNewFolder":
         return { kind: "deleted", ...(await removeNewFolder(store, { path: operation.path, clearance })) };
-      case "move": {
-        const moved = await movePath(store, {
-          from: operation.from,
-          to: operation.to,
-          clearance,
-          now,
-          ...(operation.expectedEtag === undefined ? {} : { expectedEtag: operation.expectedEtag }),
-          // The heading's own read hands out the note's version, so the move does not read the note for it too.
-          ...(operation.followHeading === true ? { handOut: false } : {}),
-        });
-        // The heading follows the new name inside the rename (`followHeading.ts`), beside the activity
-        // line: two different notes, and neither may fail a rename that has landed.
-        const [headed] = await Promise.all([
-          operation.followHeading === true ? followHeading(store, moved, { clearance, now }) : Promise.resolve(undefined),
-          noteActivity("file.move", [moved.from, moved.to], { count: moved.queued ?? moved.paths.length }),
-        ]);
-        // Where the heading step did not hand a version out, the version a read of the new name gives, as any move answers.
-        const etag = headed ?? (operation.followHeading === true && moved.etag !== undefined ? await handedEtagAt(store, moved.to) : undefined);
-        return { kind: "moved", ...moved, ...(etag === undefined ? {} : { etag }) };
-      }
       case "sheetAppend": {
         const appended = await appendSheetRows(store, { path: operation.path, rows: operation.rows, clearance, now });
         await noteActivity("file.write", [appended.path], { rows_added: appended.appended });
@@ -480,55 +437,6 @@ export async function executeOperation(
       case "duplicate": {
         const copied = await duplicatePath(store, { path: operation.path, clearance, intoShared: operation.intoShared });
         return { kind: "moved", ...copied };
-      }
-      case "archive": {
-        const moved = await archivePath(store, {
-          path: operation.path,
-          clearance,
-          now,
-          ...(operation.expectedEtag === undefined ? {} : { expectedEtag: operation.expectedEtag }),
-        });
-        await noteActivity("file.archive", [moved.from, moved.to], {
-          count: moved.queued ?? moved.paths.length,
-        });
-        return { kind: "moved", ...moved };
-      }
-      case "archiveTidy": {
-        // The workspace's own housekeeping, at the owner's clearance only: it moves things a member may not see.
-        if (clearance.scope !== "private") throw new FileOpError("PATH_INVALID", "Only an owner can tidy the archive.");
-        const tidied = await tidyArchive(store, { clearance, now });
-        return {
-          kind: "moved",
-          from: tidied.archive ?? "",
-          to: tidied.archive ?? "",
-          paths: tidied.moved.map((move) => move.to),
-          ...(tidied.left ? { queued: tidied.moved.length } : {}),
-        };
-      }
-      case "trash": {
-        const moved = await trashPath(store, {
-          path: operation.path,
-          clearance,
-          now,
-          ...(operation.expectedEtag === undefined ? {} : { expectedEtag: operation.expectedEtag }),
-        });
-        return { kind: "moved", ...moved };
-      }
-      case "restoreTrash": {
-        const moved = await restoreTrashedPath(store, {
-          from: operation.from,
-          to: operation.to,
-          clearance,
-        });
-        return { kind: "moved", ...moved };
-      }
-      case "delete": {
-        const deleted = await deletePath(store, {
-          path: operation.path,
-          confirmation: operation.confirmation,
-          clearance,
-        });
-        return { kind: "deleted", ...deleted };
       }
       case "visibilityLine": {
         // Rows mode: the change went to the rows (`visibility.ts`), and this is the activity line the file path

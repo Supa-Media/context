@@ -1,7 +1,7 @@
 /**
- * `move_folder`: queued in the control plane (`queuedFolder.js`), or, for a
- * folder of up to `LOGICAL_FOLDER_MOVE_THRESHOLD` objects the queue declines,
- * moved here in one go. A larger folder the queue declines is refused: the
+ * `move_folder`: made in the workspace's object (`keyedFolder.js`), or, in a workspace not kept by id, for a
+ * folder of up to `LOGICAL_FOLDER_MOVE_THRESHOLD` objects,
+ * moved here in one go. A larger folder is refused: the
  * old-style move job under `.context/moves/` that used to carry it is gone
  * (2026-10-13), so nothing reads move jobs on the way to a note any more.
  */
@@ -39,7 +39,6 @@ import { toolMoveKeyedFolder } from "./keyedFolder.js";
 import { destinationRefusal } from "./destination.js";
 import { servedListingStore, TreeUnavailable } from "../../tree/served.js";
 import { LOGICAL_FOLDER_MOVE_THRESHOLD } from "../../moves/limits.js";
-import { startQueuedFolderMove } from "./queuedFolder.js";
 import { normalizePath } from "../../notes/paths.js";
 import { pruneEmptyFolders } from "../../store/index.js";
 import { recordChange } from "../../activity/record.js";
@@ -78,12 +77,6 @@ export async function toolMoveFolder(store, scope, rules, overrides, sourceArg, 
   if (locked) return toolError(locked);
   const twin = await nameTwinRefusal(store, scope, rules, overrides, destination, { kind: "folder", ignore: source });
   if (twin) return toolError(twin);
-
-  // Queued where the control plane takes it: one step, however big the folder.
-  if (!dryRun) {
-    const queued = await startQueuedFolderMove(store, scope, source, destination, { rules, overrides });
-    if (queued !== null) return queued;
-  }
 
   const sourcePrefix = `${source}/`;
   const destinationPrefix = `${destination}/`;

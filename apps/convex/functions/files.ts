@@ -72,12 +72,7 @@ import { v } from "convex/values";
 import { action, internalAction, internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc } from "../_generated/dataModel";
-import {
-  DELETE_CONFIRMATION,
-} from "./lib/fileOps";
-import {
-  type ActivityEntry,
-} from "./lib/activity";
+import { type ActivityEntry } from "./lib/activity";
 import {
   activityEntryValidator,
   folderCreatedValidator,
@@ -95,13 +90,9 @@ import {
 } from "./lib/filesFns/pluginValidators";
 import { workspaceGraphValidator } from "./lib/filesFns/searchValidators";
 import { operationResultValidator, operationValidator } from "./lib/filesFns/operationValidators";
-import {
-  type OperationResult,
-} from "./lib/filesFns/operationTypes";
+import { type OperationResult } from "./lib/filesFns/operationTypes";
 import { resolveFileAccess, resolveFileRole } from "./lib/filesFns/access";
-import {
-  type VaultImportJobStatus,
-} from "./lib/filesFns/vaultImportPlan";
+import { type VaultImportJobStatus } from "./lib/filesFns/vaultImportPlan";
 import {
   latestVaultImportJobHandler,
   pauseVaultImportHandler,
@@ -116,13 +107,9 @@ import {
   markWorkspaceActivityHandler,
 } from "./lib/filesFns/activityMarks";
 import {
-  archiveEntryHandler,
   copyEntryHandler,
   createDirectoryHandler,
   duplicateEntryHandler,
-  moveEntryHandler,
-  restoreTrashEntryHandler,
-  trashEntryHandler,
 } from "./lib/filesFns/entries";
 import {
   setDirectoryVisibilityHandler,
@@ -137,30 +124,19 @@ import {
   storeNoteImageHandler,
   workspaceIconPhotoHandler,
 } from "./lib/filesFns/images";
-import {
-  listActivityHandler,
-} from "./lib/filesFns/noteReads";
-import {
-  listManagedPluginsHandler,
-  listObsidianPluginsHandler,
-} from "./lib/filesFns/pluginReads";
-import {
-  removeNoteEncryptionHandler,
-  writeNoteHandler,
-} from "./lib/filesFns/noteWrites";
+import { listActivityHandler } from "./lib/filesFns/noteReads";
+import { listManagedPluginsHandler, listObsidianPluginsHandler } from "./lib/filesFns/pluginReads";
+import { removeNoteEncryptionHandler, writeNoteHandler } from "./lib/filesFns/noteWrites";
 import { clearVaultImportBatchHandler, importVaultJobBatchHandler } from "./lib/filesFns/vaultImportBatches";
 import {
   runStorageLayoutMigrationHandler,
   updateStorageLayoutHandler,
 } from "./lib/filesFns/storageLayout";
 import { workspaceGraphHandler } from "./lib/filesFns/search";
-import {
-  runFileOperationHandler,
-} from "./lib/filesFns/fileOperationBarrier";
+import { runFileOperationHandler } from "./lib/filesFns/fileOperationBarrier";
 export { scopeForRole, resolveFileAccess, resolveFileRole, callerId } from "./lib/filesFns/access";
 export { executeOperation } from "./lib/filesFns/executeOperation";
 
-export { DELETE_CONFIRMATION };
 
 /* -------------------------------------------------------------------------- */
 /*                               authorization                                */
@@ -529,29 +505,6 @@ export const createDirectory = action({
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "folderCreated" }>> => await createDirectoryHandler(ctx, args),
 });
 
-/** Move or rename a file or folder. Requires `editor`. */
-export const moveEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    from: v.string(),
-    to: v.string(),
-    /**
-     * The version of the note this move was asked about. The offline queue
-     * sends it, so a rename typed on a train is refused with `CONFLICT` if the
-     * note changed meanwhile rather than carrying somebody's newer text under
-     * a name chosen for something else. See `movePath`.
-     */
-    expectedEtag: v.optional(v.string()),
-    /**
-     * A single note's first heading becomes its new name as part of the move,
-     * against the version the move produced (`lib/fileOps/followHeading.ts`).
-     */
-    followHeading: v.optional(v.boolean()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await moveEntryHandler(ctx, args)),
-});
-
 /** Paste a copy at an explicit destination. Requires `editor`. */
 export const copyEntry = action({
   args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
@@ -564,37 +517,6 @@ export const duplicateEntry = action({
   args: { workspaceId: v.id("workspaces"), path: v.string() },
   returns: movedValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await duplicateEntryHandler(ctx, args)),
-});
-
-/** See `archiveEntryHandler` in `lib/filesFns/entries.ts`. */
-export const archiveEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The version this archive was asked about. See `moveEntry`. */
-    expectedEtag: v.optional(v.string()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await archiveEntryHandler(ctx, args)),
-});
-
-/** Move an entry into hidden, recoverable trash. Requires `editor`. */
-export const trashEntry = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The version this delete was asked about. See `moveEntry`. */
-    expectedEtag: v.optional(v.string()),
-  },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await trashEntryHandler(ctx, args)),
-});
-
-/** Restore the exact entry returned by `trashEntry`. Requires `editor`. */
-export const restoreTrashEntry = action({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
-  returns: movedValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "moved" }>> => await settledAfter(ctx, args.workspaceId, await restoreTrashEntryHandler(ctx, args)),
 });
 
 /** See `setNoteVisibilityHandler` in `lib/filesFns/visibility.ts`. */

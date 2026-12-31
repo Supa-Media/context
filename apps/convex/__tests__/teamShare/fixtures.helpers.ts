@@ -22,11 +22,6 @@
  */
 
 import { api } from "../../_generated/api";
-import {
-  GENERIC_ROOT_KEYS,
-  INDEX_KEY,
-  PRIVACY_KEY,
-} from "../../functions/lib/scaffold";
 import type { Id } from "../../_generated/dataModel";
 import {
   addMember,

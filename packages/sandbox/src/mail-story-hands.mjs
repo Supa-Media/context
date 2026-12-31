@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { gatewayLister, gatewayNoteReader } from "../../../scripts/gateway-read-note.mjs";
+import { gatewayLister, gatewayMover, gatewayNoteReader } from "../../../scripts/gateway-read-note.mjs";
 import { sessionOf } from "./mail-shape-seed.mjs";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -61,7 +61,7 @@ export async function persona(file, slug) {
     root: async () => gatewayLister(gateway).folder(client, { workspaceId: workspace.workspaceId, path: "" }),
     read: (path) => readNote(client, { workspaceId: workspace.workspaceId, path }),
     write: (path, text, expectedEtag) => files("writeNote", { path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
-    move: (from, to) => files("moveEntry", { from, to }),
+    move: (from, to) => gatewayMover(gateway).move(client, { workspaceId: workspace.workspaceId, from, to }),
     /** Holds a note back from the team and lets one person read it. */
     readOnlyFor: (path, userId) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [{ userId, role: "view" }] }),
     hide: (path) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [] }),
