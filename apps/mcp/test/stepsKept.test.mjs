@@ -2,7 +2,8 @@
  * Open steps worked out from a sheet's rows, held against the tables that answer (`packages/projects/object/stepsKept.js`,
  * SUPA-542), through the real object. Fake values only.
  *
- * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests out of `same`; answer for a
+ * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests out of `same`; take a
+ * time past the save as a step's start, one bot's opening as the step's, or a cut character as written; answer for a
  * sheet the index left a row out of; read `done when` by its old name; read an assignee's sheet as an owner's; look again
  * at once.
  */
@@ -94,6 +95,19 @@ test("a list that differs alone is enough", async (t) => {
   await w.save(A, OWNERS, "a1");
   w.change("DELETE FROM ws_step_requests WHERE person = '@ben'");
   assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", requests: { missing: 0, extra: 1, columns: [] } }]);
+});
+
+test("a step's start stays what the save made of it, whoever is added and whatever the clock says", async (t) => {
+  let at = Date.parse("2026-12-08T15:00:00Z");
+  t.mock.method(Date, "now", () => at);
+  const w = await world(t);
+  // Done "today", with no hour: later than the save, so the start is the save's.
+  const sheet = OWNERS.replace("2026-12-06T15:00:00Z", "2026-12-08").replace("Keeper; Nobody Here", "");
+  await w.save(A, sheet, "a1");
+  at += 26 * 3_600_000;
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), []);
+  assert.deepEqual(await w.said("lifecycle_steps_check", () => w.save(A, OWNERS.replace("2026-12-06T15:00:00Z", "").replace("Check, twice", `${"x".repeat(119)}😀`), "a2")), [{ same: true, asks: 2, on: "save" }]);
+  assert.deepEqual(await w.said("lifecycle_steps_check", () => w.save(A, OWNERS.replace("2026-12-06T15:00:00Z", "").replace("Nora Quill,Keeper; Nobody Here", "Keeper,"), "a3")), [{ same: false, asks: 1, since: 1, on: "save" }], "known: whoever is left was asked later");
 });
 
 test("the look over every sheet sees an inbox that moved since a save, counts them all, and rests after", async (t) => {

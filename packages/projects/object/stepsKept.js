@@ -11,6 +11,7 @@
 
 import { stepsOfRows } from "../rules/lifecycleSteps.js";
 import { stepInteraction } from "./ownSteps.js";
+import { PROJECT_META } from "./lifecycleAskSchema.js";
 import { askOf } from "./stepRouting.js";
 
 const LOOKED_AT = 10;
@@ -18,7 +19,10 @@ const AGAIN_MS = 6 * 60 * 60_000;
 /** A step first seen and its ask opened are written in one save, a moment apart. */
 const SINCE_MS = 60_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const key = (...parts) => parts.join("\u0000");
+const key = (...parts) => parts.map(told).join("\u0000");
+
+/** A value as a table gives it back: a character cut in half by a length limit is stored as U+FFFD. */
+const told = (value) => (typeof value === "string" ? value.toWellFormed() : value ?? null);
 
 /** What keyed lists hold alone, and the columns that differ in what both hold. */
 function compared(kept, found, columns) {
@@ -27,7 +31,7 @@ function compared(kept, found, columns) {
   for (const [id, row] of kept) {
     const other = found.get(id);
     if (other === undefined) missing += 1;
-    else for (const name of columns) if ((row[name] ?? null) !== (other[name] ?? null)) differ.add(name);
+    else for (const name of columns) if (told(row[name]) !== told(other[name])) differ.add(name);
   }
   return { missing, extra: [...found.keys()].filter((id) => !kept.has(id)).length, columns: [...differ].sort() };
 }
@@ -51,8 +55,13 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
     const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
     const { wanted, unknown, own } = routing.routed(path, steps);
     const log = db.askLog();
-    const opened = (id, bot) => log.openedAt(db.askId("lifecycle", noteId, id, bot));
-    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: routing.sinceOf(steps, each.step, opened(each.step.id, each.bot)) })) };
+    // A step is asked of several at once, and one asked later waits as long as the step has.
+    const seen = new Map();
+    for (const { step, bot } of wanted.values()) {
+      const at = log.openedAt(db.askId("lifecycle", noteId, step.id, bot));
+      if (at !== null) seen.set(step.id, Math.min(at, seen.get(step.id) ?? at));
+    }
+    return { unknown, own, asks: [...wanted.values()].map((each) => ({ ...askOf(each), since: routing.sinceOf(steps, each.step, seen.get(each.step.id) ?? null) })) };
   }
 
   /** What differs for one sheet: `{same, unsure}` or each list's counts. */
@@ -84,10 +93,21 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
 
   const say = (noteId, found, more) => console.log(JSON.stringify({ event: "lifecycle_steps_check", noteId, ...found, ...more }));
 
-  // The look over every sheet: where it stands, what it has counted, and when the next may start.
-  let after = "";
-  let notBefore = 0;
-  let count = { sheets: 0, same: 0, unsure: 0 };
+  // The look over every sheet: where it stands, what it has counted, and when the next may start. Kept in the table, as an
+  // object that restarts often would never get past the first few.
+  const LOOK = "steps_look";
+  const NEW = { after: "", notBefore: 0, sheets: 0, same: 0, unsure: 0 };
+  let look = null;
+  function lookNow() {
+    if (look !== null) return look;
+    db.exec(PROJECT_META);
+    const held = all(db.exec("SELECT v FROM ws_project_meta WHERE k = ?", LOOK))[0]?.v;
+    return (look = held === undefined ? { ...NEW } : { ...NEW, ...JSON.parse(held) });
+  }
+  function keep(next) {
+    look = next;
+    db.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", LOOK, JSON.stringify(next));
+  }
 
   return {
     /** The sheet `noteId` was just written to the tables, `rests` as it was judged there. Never fails its save. */
@@ -100,13 +120,16 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
       }
     },
     some() {
-      if (sheets === null || !enabled() || now() < notBefore) return;
+      if (sheets === null || !enabled()) return;
       try {
+        const { notBefore, after, ...count } = lookNow();
+        if (now() < notBefore) return;
+        let last = after;
         const files = all(db.exec("SELECT note_id, path, etag FROM ws_lifecycle_files WHERE note_id > ? ORDER BY note_id LIMIT ?", after, LOOKED_AT));
         // Once for them all: finding the projects folder lists every folder.
         const rests = files.length === 0 ? null : resting();
         for (const { note_id: noteId, path, etag } of files) {
-          after = noteId;
+          last = noteId;
           const row = rows.byNoteId?.(noteId);
           // Moved, gone or saved since: the next hand-over reads it, and there is nothing to hold it against until then.
           if (row?.path !== path || row.etag !== etag) continue;
@@ -116,14 +139,13 @@ export function stepsKept({ db, rows, sheets, routing, resting, enabled, now }) 
           else if (found.unsure) count.unsure += 1;
           if (!found.same) say(noteId, found, { on: "look" });
         }
-        if (files.length === LOOKED_AT) return;
+        if (files.length === LOOKED_AT) return keep({ ...count, after: last, notBefore: 0 });
+        keep({ ...NEW, notBefore: now() + AGAIN_MS });
         console.log(JSON.stringify({ event: "lifecycle_steps_looked", ...count }));
       } catch (error) {
+        look = { ...NEW, notBefore: now() + AGAIN_MS };
         console.log(JSON.stringify({ event: "lifecycle_steps_check_failed", error: String(error?.name ?? "Error") }));
       }
-      after = "";
-      count = { sheets: 0, same: 0, unsure: 0 };
-      notBefore = now() + AGAIN_MS;
     },
   };
 }

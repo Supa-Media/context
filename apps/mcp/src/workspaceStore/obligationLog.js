@@ -163,13 +163,13 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       store.opened({ id: toId, kind: held.obligation_kind, bot: toBot, position: toPosition === undefined ? held.position : toPosition, noteId: held.note_id, path: held.source_path, at, by });
       return true;
     },
-    /** Whether `id` is open in the log. */
     /** When the open obligation `id` was first owed, or null when it isn't open. */
     openedAt(id) {
       prepare();
       const held = openRow(id);
       return held === null ? null : Number(held.opened_at);
     },
+    /** Whether `id` is open in the log. */
     isOpen(id) {
       prepare();
       return openRow(id) !== null;

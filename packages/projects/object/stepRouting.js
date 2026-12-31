@@ -16,7 +16,7 @@ const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
 const { holderOfArea } = mailRoles;
 
-export function stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn, waitingOnOn, now }) {
+export function stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn, waitingOnOn }) {
   /** The mail name of the bot a name reaches, or null for a person, Tex or nobody. */
   function botOf(name) {
     const directory = bots();
@@ -76,11 +76,11 @@ export function stepRouting({ props: propsAt, people, bots, areasRoot, holderOf,
     return other(areaHolderOf(sheetPath)) ?? other(botOf("hermes")) ?? other(botOf("workhorse")) ?? null;
   }
 
-  /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
+  /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open (`seen`), as a time past that is one not come yet. */
   function sinceOf(steps, step, seen) {
     const before = steps.slice(0, steps.indexOf(step)).filter(closed).pop();
     const at = before ? parseDue(before.at) : null;
-    return Number.isFinite(at) && at <= now() ? at : seen;
+    return Number.isFinite(at) && at <= seen ? at : seen;
   }
 
   /**

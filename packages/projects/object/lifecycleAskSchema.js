@@ -23,5 +23,7 @@ export function addNoteColumns(db) {
 
 /** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
 export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
+/** Small facts of this app's own upkeep: when a look last ran, when the next is due (`projectStalls.js`, `stepsKept.js`). */
+export const PROJECT_META = "CREATE TABLE IF NOT EXISTS ws_project_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
 /** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
 export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";

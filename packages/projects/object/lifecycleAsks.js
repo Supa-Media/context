@@ -86,7 +86,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   addNoteColumns(db);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : db.relay({ thread: RELAY_THREAD, seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
-  const routing = stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn: () => pinnedOn(), waitingOnOn: () => waitingOnOn(), now });
+  const routing = stepRouting({ props: propsAt, people, bots, areasRoot, holderOf, pinnedOn: () => pinnedOn(), waitingOnOn: () => waitingOnOn() });
   const { inboxOf, senderOf, sinceOf } = routing;
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
