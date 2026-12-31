@@ -118,6 +118,11 @@ export const SCREENS: readonly Screen[] = [
       { name: "recording, on its own page", device: device([running()]), says: ["Crew meeting · Open"], lacks: ["Pause", "End"] },
       { name: "paused, on its own page", device: device([paused()]), says: ["Crew meeting · Paused"], lacks: ["Resume", "End"] },
       { name: "saving the end", device: device([running()], { ending: ID }), says: ["Saving…"] },
+      { name: "recording into its note", device: device([part(), filed()]), says: ["Crew meeting", "18:00", "Pause"] },
+      { name: "the call's sound missing", device: device([running()], { capture: ASKS_TO_SHARE, callAudioWarning: "Only your voice is being recorded." }), says: ["Only your voice is being recorded.", "Share call audio"] },
+      { name: "the call's sound not asked for", device: device([running()], { callAudioNote: { kind: "skipped", message: "Recording your voice only." } }), says: ["Recording your voice only.", "Try again"] },
+      { name: "recording the room", device: device([running()], { callAudioNote: { kind: "room", message: "Recording the room." } }), says: ["Recording the room.", "Add call audio"] },
+      { name: "a browser that can't hear calls", device: device([running()], { capture: VOICE_ONLY }), says: ["can't hear the call, only your voice."] },
     ],
   },
   {

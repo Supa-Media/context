@@ -86,7 +86,7 @@ function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMe
   const coming = onJoin === null ? [] : stillToCome(today.meetings, now);
   // The clock is only asked whether a note's meeting has started, so time passing makes no new list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const past = useMemo(() => meetingRows(meetings.filter((each) => !RUNNING.has(each.phase)), notes ?? [], now), [meetings, notes]);
+  const past = useMemo(() => meetingRows(over(meetings), notes ?? [], now), [meetings, notes]);
   const troubles = [
     today.reconnect.length === 0 ? null : { id: "reconnect", words: `Reconnect ${today.reconnect.join(", ")} in Settings › Connected apps.` },
     today.unanswered.length === 0 ? null : { id: "unanswered", words: `Google didn't answer for ${today.unanswered.join(", ")} just now. Trying again.` },
@@ -118,6 +118,12 @@ function Lists({ app, notes, today, running, resume, onJoin, onAll, onNote, onMe
       )}
     </ScrollView>
   );
+}
+
+/** Those that are over. One picked back up is not, and neither are its earlier parts. */
+function over(meetings: readonly MeetingView[]): MeetingView[] {
+  const running = new Set(meetings.filter((each) => RUNNING.has(each.phase)).map((each) => each.meetingId));
+  return meetings.filter((each) => !running.has(each.meetingId));
 }
 
 function Today({ coming, now, running, onJoin }: { coming: readonly CalendarEvent[]; now: number; running: boolean; onJoin: ((meeting: CalendarEvent) => void) | null }) {

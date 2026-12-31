@@ -9,6 +9,8 @@
  * SABOTAGE, each applied, run and reverted: a row that ignores what is left of its meeting when asked if it changed fails
  * "drawn again"; a part not joined to the note it goes into, or a workspace kept with its `@`, fails those two rows'
  * states; a filed row opening its recording and not its note fails where it leads; one word's capital fails thirteen.
+ * On the tab: a meeting picked back up and still listed as past, a meter that moves for a call nobody records, and one that
+ * moves while paused each fail their own.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
