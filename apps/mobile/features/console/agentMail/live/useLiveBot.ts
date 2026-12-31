@@ -16,6 +16,8 @@ import { useNotesIn } from "../../files/folderPage/bots/useNotesIn";
 import { useBotRun } from "../../files/folderPage/bots/useBotRun";
 import { useBotRunIO } from "../../files/folderPage/bots/useBotRunIO";
 import type { PropertyChanges } from "../../files/folderPage/useFolderPage";
+import { AREAS } from "../../files/folderPage/areasHere";
+import { useAreasOn } from "../../plugins/areasOn";
 import { areasFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
@@ -30,8 +32,9 @@ const NO_LINES: Record<string, unknown> = {};
 
 export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit, onOpen }: { party: MailParty | null; workspaceId: string; workspace: string | undefined; me: string | undefined; source: FolderListSource | undefined; canEdit: boolean; onOpen: (path: string) => void }): BotView | null | undefined {
   const root = areasFolderNow();
+  const app = useAreasOn() === false ? null : AREAS;
   const cards = useNotesIn(party === null ? undefined : source, [botsFolder(root), legacyBotsFolder(root), POSITIONS]);
-  const bots = useMemo(() => (cards === null ? [] : botsOf(root, cards, me)), [cards, root, me]);
+  const bots = useMemo(() => (cards === null ? [] : botsOf(root, cards, me, app)), [cards, root, me, app]);
   const bot = party === null ? null : botOf(party, bots);
   // A folder page reads two levels, so a bot's own folder is asked for by name to find its memory.
   const own = useNotesIn(bot === null ? undefined : source, bot === null ? [] : [bot.card.path.slice(0, bot.card.path.lastIndexOf("/"))]);

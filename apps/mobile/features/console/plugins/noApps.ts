@@ -7,6 +7,7 @@ import type { FolderAppReads } from "@context/sdk/folder";
 import type { AppPresentation } from "@context/sdk/ui";
 
 export const folderPresentation: AppPresentation | null = null;
+export const areasPresentation: AppPresentation | null = null;
 export const recordingPresentation: AppPresentation | null = null;
 
 /** No app keeps an index of the workspace, so the server isn't asked. Empty, and not `null`: that says it could not be read. */

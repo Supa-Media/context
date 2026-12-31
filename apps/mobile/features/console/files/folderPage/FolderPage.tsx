@@ -26,6 +26,7 @@
 
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { installedView, projectAppId, projectList } from "../../plugins/appViews";
+import { useAreasOn } from "../../plugins/areasOn";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
@@ -215,6 +216,7 @@ function ActiveFolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const areasOn = useAreasOn();
   const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
   const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
   const loaded = useFolderNotes(host, folder, directory?.notes);
@@ -440,7 +442,7 @@ function ActiveFolderPage({
   // A project's own page offers the areas it can serve.
   // The Projects List's rows show the areas too, so the page reads them as a project's page does. The org chart knows
   // where the Areas folder is before anybody has opened the folder holding it.
-  const areaChoices = useAreaChoices(host, appPage.areasRoot ?? areasFolderNow(), projectPage || drawsRedesign);
+  const areaChoices = useAreaChoices(host, appPage.areasRoot ?? areasFolderNow(), areasOn === true && (projectPage || drawsRedesign));
   // The folder's projects with the Backlog folder left out: the Board, Lanes and panel write these.
   const projectItems = useMemo(() => items.filter((item) => item.path !== parkedIn?.path), [items, parkedIn]);
   const isDone = useCallback((status: string) => groupOfStatus(status, list) === "done", [list]);
@@ -448,7 +450,7 @@ function ActiveFolderPage({
   const holders = usePeopleCapability();
   const places = folderApp.page.usePlaces({
     page: appPage,
-    view: picked === "areas" ? "areas" : "leads",
+    view: picked === "areas" && areasOn !== false ? "areas" : "leads",
     items: projectItems,
     held: derived.held,
     areaTitled: areaChoices?.titled,
@@ -490,9 +492,9 @@ function ActiveFolderPage({
   // listing rather than a blank page.
   // A personal workspace has one owner for every area, so its Areas folder is the plain listing.
   const botsHere = botsShelf !== null;
-  const areasHere = AREAS !== null && !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
-  const seats = (areasHere && notes !== null) || (botsHere && botsNotes !== null);
-  const seatsWaiting = ((areasHere && notes === null) || (botsHere && botsNotes === null)) && gaveUp !== folder;
+  const areasHere = AREAS !== null && areasOn !== false && !tracks && host.personal !== true && inAreasNow(folder) && !botsHere;
+  const seats = (areasHere && areasOn === true && notes !== null) || (botsHere && botsNotes !== null);
+  const seatsWaiting = ((areasHere && !(areasOn === true && notes !== null)) || (botsHere && botsNotes === null)) && gaveUp !== folder;
   // A phone draws a pressed area's panel full width in place of the list, the area's own screen; its X goes back.
   const phoneAreas = seats && compact && !botsHere;
   const phonePanel = phoneAreas && areaPanel !== null ? areaPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
@@ -500,7 +502,7 @@ function ActiveFolderPage({
   // Lanes is drawn as the Board until its own drawing lands; with the redesign off it is not a view.
   const lanesOff = picked === "lanes" && !drawsRedesign;
   const projectView: FolderPageView = focusHere
-    ? picked === "board" || picked === "areas" ? picked : "list"
+    ? picked === "board" || (picked === "areas" && areasOn !== false) ? picked : "list"
     : picked === "chart" || picked === "bots" || picked === "areas" || lanesOff ? "list" : (picked ?? "list");
   const view: FolderPageView = tracks ? projectView : seats || seatsWaiting ? seatView : "list";
   // The Board, and Lanes while it draws as the Board.
@@ -757,7 +759,7 @@ function ActiveFolderPage({
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
           tracks ? (
-            <ViewSwitch view={view} onChange={choose} compact={compact} {...(focusHere ? { views: FOCUS_VIEWS } : drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
+            <ViewSwitch view={view} onChange={choose} compact={compact} {...(focusHere ? { views: areasOn === false ? FOCUS_VIEWS.filter((each) => each.view !== "areas") : FOCUS_VIEWS } : drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
           ) : (seats || seatsWaiting) && !botsHere ? (
             <ViewSwitch view={view} onChange={choose} compact={compact} views={AREA_VIEWS} />
           ) : null

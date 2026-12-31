@@ -8,11 +8,13 @@
  *  2. Somebody who can't change anything reads On or Off and gets no control.
  *  3. One change at a time, and one that wasn't saved is said.
  *  4. What an app that is off still has on this device is named under it, and deleting it asks first.
+ *  5. An app that stops routines says how many before it can be turned off.
  */
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppsPanel, AppsWaitingOverride } from "../features/console/settings/panels/AppsPanel";
+import { AskStopsWith, stopsIn, stopsWords } from "../features/console/plugins/routineStops";
 import type { WaitingOnDevice } from "../features/console/settings/panels/AppWaiting";
 import type { AppsWaiting } from "../features/console/plugins/appsWaiting";
 import { settingsPreview } from "../features/console/settings/previews";
@@ -242,5 +244,72 @@ describe("something an app that is off still has on this device", () => {
     press("app-waiting-copy-kept");
     await settle();
     expect(at("app-waiting-copy-kept")?.textContent).toBe("Copied");
+  });
+});
+
+describe("an app whose routines stop with it", () => {
+  const AREAS = row("context-app-areas", "Areas");
+  function asking(ask: () => Promise<number | null>) {
+    const { sent, view } = recorded();
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    roots.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    const asked: string[] = [];
+    const useAsk = () => (app: string) => (asked.push(app), ask());
+    act(() => root.render(createElement(AskStopsWith.Provider, { value: useAsk }, createElement(AppsPanel, { view: view({ plugins: [AREAS, LEDGER] }), workspace: "fixture", forHere: () => true }))));
+    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const press = (id: string) => act(async () => at(id)!.click());
+    return { sent, asked, at, press };
+  }
+  const YES = "app-turn-off-yes-context-app-areas";
+
+  test("says how many before it can be turned off", async () => {
+    let answer: (count: number) => void = () => {};
+    const { sent, asked, at, press } = asking(() => new Promise((done) => (answer = done)));
+    expect(asked).toEqual([]);
+    await press("app-switch-context-app-areas");
+    expect(asked).toEqual(["areas"]);
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("Counting its routines…");
+    await press(YES);
+    expect(sent).toEqual([]);
+    await act(async () => answer(3));
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("3 routines stop.");
+    await press(YES);
+    expect(sent).toEqual([["context-app-areas", false]]);
+  });
+
+  test("a count that can't be had is said, and doesn't keep the app on", async () => {
+    const { sent, at, press } = asking(() => Promise.reject(new Error("offline")));
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe(stopsWords(null));
+    await press(YES);
+    expect(sent).toEqual([["context-app-areas", false]]);
+  });
+
+  test("asked again, it is counted again", async () => {
+    let count = 1;
+    const { asked, at, press } = asking(async () => count);
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("1 routine stops.");
+    await press("app-turn-off-no-context-app-areas");
+    count = 2;
+    await press("app-switch-context-app-areas");
+    expect(at("app-stops-context-app-areas")!.textContent).toBe("2 routines stop.");
+    expect(asked).toHaveLength(2);
+  });
+
+  test("an app with none is not asked about", async () => {
+    const { asked, at, press } = asking(async () => 9);
+    await press("app-switch-context-app-ledger");
+    expect(asked).toEqual([]);
+    expect(at("app-turn-off-yes-context-app-ledger")!.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  test("only a whole number in the gateway's answer counts", () => {
+    expect(stopsIn({ served: true, stops: { areas: 2 } }, "areas")).toBe(2);
+    for (const body of [null, { served: false }, { stops: null }, { stops: {} }, { stops: { areas: "2" } }, { stops: { areas: -1 } }, { stops: { areas: 1.5 } }]) expect(stopsIn(body, "areas")).toBeNull();
   });
 });

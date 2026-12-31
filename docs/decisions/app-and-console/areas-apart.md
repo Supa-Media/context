@@ -119,5 +119,30 @@ Organization is to follow. Their screens and the bots' shared one folder,
   (`packages/shared/src/areaLines.cjs`), because the Data page and the org
   chart read it with no Areas app here.
 
+## A workspace turns Areas off
+
+*Dev2, 2026-12-31: turning Areas off stops its bots' routines, and the Apps
+page says how many first.*
+
+- **The switch is `packages/areas`' own**, on Settings > Apps, on for a
+  workspace that never chose. Off, no note changes.
+- **The routines of its areas stop, and nothing is owed.** The clock keeps their
+  rows with no next time. On again, each waits for its next time, and what fell
+  due in between is never sent (`workspaceStore/routineClock.js`). A position's
+  own routines are Organization's and carry on. Run now sends nothing either.
+- **The question says how many before it can be answered.** The page asks
+  `POST /files/area-routines` with `stops: true`, and Turn off waits for the
+  number for eight seconds at most. A number that can't be had is said, and
+  never keeps the app on (`plugins/routineStops.ts`).
+- **Off is the build without Areas, for one workspace.** The folder is ordinary
+  files, a bot holds no area and the org chart draws positions alone
+  (`plugins/areasOn.ts`); `orient` says nobody holds one, and `manage area`
+  refuses an area's lines and still sets up bots (`apps/parts.js`).
+- **Nothing is drawn until the switch is read**, so a page never shows areas and
+  takes them away. A switch that can't be read counts as on.
+
+Held by `apps/mcp/test/areasApp.test.mjs`, `areaRoutines.test.mjs`,
+`apps/areas/areasOff.test.ts` and `appsPanel.test.ts`.
+
 Reversing it puts three owners back in one folder, and taking one out breaks
 the other two.

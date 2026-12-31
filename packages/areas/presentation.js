@@ -7,8 +7,8 @@ export const areasPresentation = {
   actions: [],
   // No `startsOff` yet: every workspace keeps Areas until the ones that use it have that recorded.
   ui: {
-    description: "Who holds what, with goals, metrics and routines",
-    offMeans: "Areas show as ordinary files, and the org chart shows positions alone. Bots get no routines from an area; a position's own routines carry on. Your notes stay. Turning it on again restarts the routines, and sends nothing that fell due while it was off.",
+    description: "Owners, goals, metrics and routines",
+    offMeans: "Areas show as ordinary files, and the org chart shows positions alone. Bots stop getting an area's routines; a position's own carry on. Your notes stay. Turning it on again restarts the routines, and skips what fell due while it was off.",
     // Its folder is still drawn by the console's own page (`folderPage/AreasPage.tsx`).
     surfaces: [{ id: "folder", role: "areas", view: "folder" }],
   },

@@ -29,7 +29,7 @@ export const REMOVALS = {
   areas: {
     package: "@context/areas",
     folders: ["packages/areas", "apps/mcp/src/areas", `${FOLDER_PAGE}/areas`, `${FIXTURES}/areas`, "apps/mobile/__tests__/apps/areas"],
-    registers: {},
+    registers: { [`${PLUGINS}/bundledApps.ts`]: "./noApps" },
     handedOver: {
       [`${FOLDER_PAGE}/areasHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChartHere.ts`]: "./noAreas", [`${FOLDER_PAGE}/areaChoicesHere.ts`]: "./noAreas",
       [`${FOLDER_PAGE}/areaPreloadHere.ts`]: "./noAreas",

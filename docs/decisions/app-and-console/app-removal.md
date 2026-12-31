@@ -88,8 +88,8 @@ date the gateway, the console and the SDK itself all failed to build without
   `sdkAppRemoval.test.mjs`, and `withoutApps.test.ts`, which draws both folders
   on the plain files.
 - **Areas is taken out the same way** (2026-12-31, `without-app.mjs areas`),
-  though it is not an app a workspace can turn off yet. Its screens are not in
-  its package, so its folders in the console go too, and the files that hand
+  and its registration in the console goes as any app's does. Its screens are not all in
+  its package yet, so its folders in the console go too, and the files that hand
   them over become plain ones (`handedOver`).
 - **The gateway is built with it really gone too** (2026-12-31). The app's folder
   there, `apps/mcp/src/projects/`, is its adapter: it wires the package to the
