@@ -67,6 +67,8 @@ import { BackButton } from "../../../../design/components/BackButton";
 import { useBotHelperNotes } from "./useBotHelperNotes";
 import { useNotesUnder } from "./useNotesUnder";
 import { useThreads } from "./useThreads";
+import { AREAS } from "../areasHere";
+import { useAreasOn } from "../../../plugins/areasOn";
 
 /** How many rows ask for their bot's status at once. */
 const ROWS_AT_ONCE = 4;
@@ -142,13 +144,14 @@ export function BotsPage(props: BotsPageProps) {
   const hooked = useMemo(() => (hooks === undefined ? undefined : new Set(hooks.map((row) => row.bot))), [hooks]);
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
   const cards = directory?.cards;
+  const areas = useAreasOn() === true ? AREAS : null;
   const bots = useMemo(() => {
-    const all = withHooks(botsOf(root, notes, me), hooked);
+    const all = withHooks(botsOf(root, notes, me, areas), hooked);
     if (!cards) return all;
     const paths = new Set(cards.map(card => card.path));
     return all.filter(bot => paths.has(bot.card.path));
-  }, [root, notes, me, hooked, cards]);
-  const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
+  }, [root, notes, me, areas, hooked, cards]);
+  const conversations = useMemo(() => conversationsOf(root, notes, bots, me, areas), [root, notes, bots, me, areas]);
   const [selected, setSelectedBot] = useState<string | null>(null);
   // A bot's chat (SUPA-267), where the reader can write. In the side panel a row opens the bot's profile, whose Chat
   // button opens this and whose Back returns there (Dev, 2026-12-24: "why are we not showing the bot profile on the
@@ -190,7 +193,7 @@ export function BotsPage(props: BotsPageProps) {
   const linked = useLinkedEnvironment();
   const openRouter = useLinkedOpenRouter();
   const linkedOwner = linked && directory?.home ? ownerFolder(me) : null;
-  const cloudPool = linkedOwner ? botsOf(root, directory?.linkedCards ?? [], me) : bots;
+  const cloudPool = linkedOwner ? botsOf(root, directory?.linkedCards ?? [], me, areas) : bots;
   const accountBot = cloudPool.find(each => each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer"));
   const mineCloud = cloudPool.filter(each => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = directory ? (linkedOwner ?? directory.folder) + "/environments" : (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;

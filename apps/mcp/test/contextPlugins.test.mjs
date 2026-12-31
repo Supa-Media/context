@@ -157,7 +157,8 @@ export async function runContextPluginChecks(check) {
       if (!app) return plugin.context.tools.length > 0;
       const off = withDecision(noDecisions(), plugin.id, false);
       const tools = contextPluginById("context-" + app.id);
-      return tools?.context.tools.length > 0 && !pluginEnabled(tools, off);
+      // An app with no tool of its own is governed at its app reads, refused while it is off (`areasApp.test.mjs`).
+      return (tools?.context.tools.length > 0 || app.actions.length > 0) && !pluginEnabled(tools, off);
     })
   );
   check(

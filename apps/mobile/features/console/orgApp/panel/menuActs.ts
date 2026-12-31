@@ -31,8 +31,9 @@ export function moved(model: OrgModel, subject: OrgSubject, by: -1 | 1): string[
   return subject.kind === "area" ? shifted(beside(model, areaIn(model, subject.id)?.seat ?? null), subject.id, by) : null;
 }
 
-export function menuActs(model: OrgModel, subject: OrgSubject): MenuAct[] {
-  if (subject.kind === "add") return [{ id: "newSeat", label: "Add a position" }, { id: "newArea", label: "Add an area" }];
+/** `areas`: whether a new area is offered, which it is not while Areas is off. */
+export function menuActs(model: OrgModel, subject: OrgSubject, areas = true): MenuAct[] {
+  if (subject.kind === "add") return [{ id: "newSeat", label: "Add a position" }, ...(areas ? [{ id: "newArea", label: "Add an area" } as const] : [])];
   const step = (by: -1 | 1, name: (id: string) => string): MenuAct[] => {
     const next = moved(model, subject, by);
     if (next === null) return [];
@@ -48,7 +49,7 @@ export function menuActs(model: OrgModel, subject: OrgSubject): MenuAct[] {
     return [
       ...(can ? [{ id: "rename", label: "Rename" } as const] : []),
       { id: "add", label: "Add a position under it" },
-      { id: "area", label: "Give it a new area" },
+      ...(areas ? [{ id: "area", label: "Give it a new area" } as const] : []),
       ...(can ? [{ id: "holder", label: "Change who holds it" } as const] : []),
       ...(can && seat.parent !== null ? [{ id: "parent", label: "Change who it reports to" } as const] : []),
       ...step(-1, title),

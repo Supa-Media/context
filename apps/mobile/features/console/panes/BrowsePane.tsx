@@ -53,6 +53,7 @@ import {
 } from "../files/folderPage/pageCache";
 import { PRELOAD_AREAS } from "../files/folderPage/areaPreloadHere";
 import { projectList } from "../plugins/appViews";
+import { areasOnIn } from "../plugins/areasOn";
 import { appInstalled } from "../plugins/contextPlugins";
 import { areasFolderNow, inProjectsNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
@@ -283,17 +284,17 @@ export function BrowsePane({
     The Areas folder's page waits on its notes and each area's metrics.csv,
     where the Projects List is drawn from the listing at hand: so they are read
     as soon as the workspace is listed (`areas/preloadAreas.ts`). A personal workspace's
-    Areas folder is the plain listing and reads none of it.
+    Areas folder is the plain listing and reads none of it, nor does one with Areas off.
   */
   const rootListing = files.listings[""];
   const areasRoot = rootListing?.entries.some((each) => each.kind === "folder" && each.path === areasFolderNow()) ? areasFolderNow() : null;
-  const sharedWorkspace = current !== null && current.kind !== "personal";
+  const readsAreas = current !== null && current.kind !== "personal" && areasOnIn(data.contextPlugins) === true;
   useEffect(() => {
-    if (!sharedWorkspace || areasRoot === null || PRELOAD_AREAS === null) return;
+    if (!readsAreas || areasRoot === null || PRELOAD_AREAS === null) return;
     const controller = new AbortController();
     PRELOAD_AREAS(folderLists, areasRoot, { priority: "readAhead", signal: controller.signal });
     return () => controller.abort();
-  }, [sharedWorkspace, areasRoot, folderLists]);
+  }, [readsAreas, areasRoot, folderLists]);
   // Reading the workspace root is not an instruction to enumerate Projects.
   // The navigation preload above shares a single read with the selected page.
   // Whatever the listing on screen names, its folders' front notes are read ahead (`preloadFronts`).

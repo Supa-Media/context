@@ -1,4 +1,7 @@
 {
+  "areas": [
+    { "version": "0.1.0", "schemaVersion": 1, "indexes": {}, "bindings": { "folder": "folder" } }
+  ],
   "meetings": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": { "notes": 1 }, "bindings": { "all": "all", "tab": "tab", "meeting": "meeting", "note": "note", "over": "over", "settings": "settings" } }
   ],

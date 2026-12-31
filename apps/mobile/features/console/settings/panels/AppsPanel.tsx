@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useRef, useState, type Ref } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type Ref } from "react";
 import { StyleSheet, View } from "react-native";
 import { FormError } from "../../../design/components/Input";
 import { Loading } from "../../../design/components/Loading";
@@ -6,6 +6,7 @@ import { Switch } from "../../../design/components/Switch";
 import { atName } from "../../format";
 import { appsWaiting, type AppsWaiting, type ForWorkspace } from "../../plugins/appsWaiting";
 import { appsAndTools, contextCountLabel, settingsErrorNote, type AppSwitches, type ContextPlugin, type ContextPluginsView } from "../../plugins/contextPlugins";
+import { hasRoutines, stopsWords, useRoutineStops } from "../../plugins/routineStops";
 import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { settingsIconFor, type SettingsIconName } from "../rows/settingsDrawings";
 import { settingsSectionLabel } from "../sections";
@@ -82,7 +83,12 @@ function StillWaiting({ forHere, useWaiting, onGone }: { forHere: ForWorkspace; 
 
 function AppRow({ entry: { app, assistants }, view, here, forHere, useWaiting }: { entry: AppSwitches; view: Ready; here: string; forHere: ForWorkspace; useWaiting: UseWaiting | undefined }) {
   const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAskingNow] = useState(false);
+  const [counted, setCounted] = useState(false);
+  const setAsking = (open: boolean) => {
+    setCounted(false);
+    setAskingNow(open);
+  };
   const appSwitch = useRef<View>(null);
   // Where the keyboard goes for a member, who has no switch.
   const row = useRef<View>(null);
@@ -110,13 +116,15 @@ function AppRow({ entry: { app, assistants }, view, here, forHere, useWaiting }:
       {asking && app.enabled ? (
         <RowDetail testID={`app-turn-off-${app.id}`}>
           <RowNote strong>{`Turn off ${app.name} for everyone in ${here}?`}</RowNote>
+          {hasRoutines(app.id) ? <Stopping id={app.id} onCounted={() => setCounted(true)} /> : null}
           <RowNote>{app.offMeans}</RowNote>
           <RowButtons>
             <RowButton
               label="Turn off"
               accessibilityLabel={`Turn off ${app.name}`}
               kind="primary"
-              disabled={set === undefined}
+              // Nobody turns it off before the page has said how many stop.
+              disabled={set === undefined || (hasRoutines(app.id) && !counted)}
               onPress={() => {
                 answered();
                 setOpen(false);
@@ -136,6 +144,17 @@ function AppRow({ entry: { app, assistants }, view, here, forHere, useWaiting }:
       {app.enabled || useWaiting === undefined ? null : <StillWaiting forHere={forHere} useWaiting={useWaiting} onGone={() => (appSwitch.current ?? row.current)?.focus()} />}
     </View>
   );
+}
+
+/** How many routines stop with the app, counted as its question opens. `onCounted` also when it couldn't be. */
+function Stopping({ id, onCounted }: { id: string; onCounted: () => void }) {
+  const stops = useRoutineStops(id);
+  const said = useRef(onCounted);
+  said.current = onCounted;
+  useEffect(() => {
+    if (stops !== "counting") said.current();
+  }, [stops]);
+  return <RowNote testID={`app-stops-${id}`}>{stopsWords(stops)}</RowNote>;
 }
 
 // Focused only by code, so it draws no mark.

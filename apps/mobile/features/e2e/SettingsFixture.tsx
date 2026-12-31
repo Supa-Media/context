@@ -11,6 +11,7 @@ import { TexSourceOverride } from "../console/settings/panels/TexHabits";
 import { WebsiteViewOverride } from "../console/settings/panels/WebsiteCard";
 import { HostingAnswersOverride } from "../console/storage/hosting/HostingSection";
 import { AppsWaitingOverride } from "../console/settings/panels/AppsPanel";
+import { AskStopsWith } from "../console/plugins/routineStops";
 import { hostingFixture } from "./hostingFixture";
 import { meetingsOffFixture } from "./meetingsOffFixture";
 import { SettingsOverlay } from "../console/settings/SettingsOverlay";
@@ -24,13 +25,25 @@ import type { ConsoleData, StorageActions } from "../console/types";
 import { lightColors } from "../design/tokens/colors";
 import { useDemoConsoleData } from "../console/useDemoConsoleData";
 
+function withoutAreas(data: ConsoleData): ConsoleData {
+  const view = data.contextPlugins;
+  return view.state !== "ready" ? data : { ...data, contextPlugins: { ...view, plugins: view.plugins.map((plugin) => (plugin.id === "context-app-areas" ? { ...plugin, enabled: false } : plugin)) } };
+}
+
+/** How many routines the made-up workspace would stop, as its Apps page asks: three, still being counted, or not counted. */
+const threeStop = () => async () => 3;
+const STOPS: Readonly<Record<string, () => () => Promise<number | null>>> = {
+  "stops-counting": () => () => new Promise(() => {}),
+  "stops-uncounted": () => async () => null,
+};
+
 /**
  * `/e2e-fixture?screen=settings&at=<section>`: any page of Settings as a
  * signed-in owner sees it, so the whole of it can be checked against its
  * design in a browser. `state=shared` opens a shared workspace; `state=removals`
  * shows apps and Macs whose removal is on its way or failing, where every new
  * press fails; `state=hosting-…` has a workspace's hosting in one state (`hostingFixture.ts`);
- * `state=meetings-off…` has Meetings off, with something still on the device or not (`meetingsOffFixture.ts`). Everything is invented, nothing is sent, and a change goes nowhere.
+ * `state=areas-off` has Areas off; `state=stops-…` can't count an app's routines yet, or at all; `state=meetings-off…` has Meetings off, with something still on the device or not (`meetingsOffFixture.ts`). Everything is invented, nothing is sent, and a change goes nowhere.
  */
 export function SettingsFixture({ at, state }: { at?: string; state?: string }) {
   const demo = useDemoConsoleData();
@@ -40,11 +53,12 @@ export function SettingsFixture({ at, state }: { at?: string; state?: string }) 
   const { data, answers, waiting } = useMemo(() => {
     const owned = withRemovals(asOwner(demo, shared), state === "removals");
     const off = meetingsOffFixture(state, owned);
-    return { ...(hostingFixture(state, owned) ?? { data: off?.data ?? owned, answers: null }), waiting: off?.waiting ?? null };
+    return { ...(hostingFixture(state, owned) ?? { data: off?.data ?? (state === "areas-off" ? withoutAreas(owned) : owned), answers: null }), waiting: off?.waiting ?? null };
   }, [demo, shared, state]);
   return (
     <Signed client={state === "removals" ? REMOVALS_CLIENT : CLIENT}>
       <AppsWaitingOverride.Provider value={waiting}>
+      <AskStopsWith.Provider value={STOPS[state ?? ""] ?? threeStop}>
       <HostingAnswersOverride.Provider value={answers}>
       <TexSourceOverride.Provider value={TEX}>
         <CustomEmojiContext.Provider value={EMOJI}>
@@ -69,6 +83,7 @@ export function SettingsFixture({ at, state }: { at?: string; state?: string }) 
         </CustomEmojiContext.Provider>
       </TexSourceOverride.Provider>
       </HostingAnswersOverride.Provider>
+      </AskStopsWith.Provider>
       </AppsWaitingOverride.Provider>
     </Signed>
   );

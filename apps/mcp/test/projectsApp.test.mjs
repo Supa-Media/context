@@ -126,6 +126,8 @@ test("each shipped action resolves to a unique MCP schema and the same server bi
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   for (const app of bundledApps) {
     assert.throws(() => registerApps([app, app]), /Duplicate app/);
+    // Areas has no tool of its own: `manage area` is Context's.
+    if (!app.manifest.actions.some(action => action.mcp)) continue;
     assert.throws(() => registerApps([{ ...app, bindings: {} }]), /Unbound/);
     assert.throws(() => registerApps([app, { ...app, manifest: { ...app.manifest, id: "another" } }]), /Duplicate app tool/);
     for (const action of app.manifest.actions.filter(a => a.mcp)) {
