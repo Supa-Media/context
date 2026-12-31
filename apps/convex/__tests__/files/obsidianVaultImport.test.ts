@@ -5,7 +5,8 @@ import {
   captureError,
   errorCode,
 } from "../fixtures.helpers";
-import { fixture } from "./fixtures.helpers";
+import { pasteImageLeafOf } from "@context/shared/src/pasteImage";
+import { fixture, share } from "./fixtures.helpers";
 import { bodyAtPath, bytesAtPath, noteBodies } from "./keyedNotes.helpers";
 
 describe("Obsidian vault import", { timeout: 60_000 }, () => {
@@ -224,6 +225,38 @@ describe("Obsidian vault import", { timeout: 60_000 }, () => {
       totalFiles: 2,
       completedBatches: [0, 1],
     });
+  });
+
+  test("a note's picture opens through the note, and only for who can see the note", async () => {
+    const f = await fixture();
+    await share(f);
+    const owner = asUser(f.t, f.owner);
+    const args = { workspaceId: f.workspaceId, strategy: "folder" as const, sourceFingerprint: "vault-pictures", totalFiles: 2, totalBytes: 12, totalBatches: 1 };
+    const { jobId } = await owner.mutation(api.functions.files.startVaultImport, args);
+    const picture = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", picture));
+    const leaf = pasteImageLeafOf(Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""), "image/png")!;
+    const send = (contentType: string, sourceFingerprint = args.sourceFingerprint) => owner.action(api.functions.files.importVaultJobBatch, {
+      workspaceId: f.workspaceId,
+      jobId,
+      sourceFingerprint,
+      batchIndex: 0,
+      files: [
+        { path: "Imports/Export/attachments/plan.png", bytes: picture.buffer, contentType, picture: true },
+        { path: "Imports/Export/notes/a.md", bytes: new TextEncoder().encode(`![](${leaf})\n`).buffer, contentType: "text/markdown; charset=utf-8" },
+      ],
+    });
+    // A script container is refused, whatever the caller calls it.
+    expect(errorCode(await captureError(() => send("image/svg+xml")))).toBe("PATH_INVALID");
+
+    expect(await send("image/png")).toMatchObject({ status: "complete", createdFiles: 2 });
+    expect(await bodyAtPath(f, "Imports/Export/attachments/plan.png")).toBeNull();
+    const ask = { workspaceId: f.workspaceId, notePath: "Imports/Export/notes/a.md", leaf };
+    const read = await owner.action(api.functions.files.readNoteImage, ask);
+    expect(new Uint8Array(read.bytes)).toEqual(picture);
+    // Imported notes start private, so a member can name the picture and still not have it.
+    const refused = await captureError(() => asUser(f.t, f.reader).action(api.functions.files.readNoteImage, ask));
+    expect(errorCode(refused)).toBe("FILE_NOT_FOUND");
   });
 
   test("keeps another user from seeing or advancing a vault import job", async () => {

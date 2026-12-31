@@ -143,7 +143,7 @@ export type FileOperation =
   | { kind: "write"; path: string; text: string; expectedEtag?: string; pressedAt?: number; sentPath?: string; onlyCurrent?: true; expectedNoteId?: string }
   | {
       kind: "importVault";
-      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string }>;
+      files: Array<{ path: string; bytes: ArrayBuffer; contentType: string; picture?: true }>;
     }
   | { kind: "clearVault"; countOnly: boolean }
   /**

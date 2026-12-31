@@ -610,7 +610,7 @@ export const importVaultJobBatch = action({
     jobId: v.id("vaultImportJobs"),
     sourceFingerprint: v.string(),
     batchIndex: v.number(),
-    files: v.array(v.object({ path: v.string(), bytes: v.bytes(), contentType: v.string() })),
+    files: v.array(v.object({ path: v.string(), bytes: v.bytes(), contentType: v.string(), picture: v.optional(v.literal(true)) })),
   },
   returns: vaultImportJobStatusValidator,
   handler: async (ctx, args): Promise<VaultImportJobStatus> => await importVaultJobBatchHandler(ctx, args),
