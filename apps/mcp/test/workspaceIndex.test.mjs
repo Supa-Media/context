@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleIndex, INDEX_PATH } from "../src/apps/indexes.js";
 import { defineApp, noteViewQuery } from "../../../packages/sdk/app.js";
-import { projectDirectoryIndex } from "../../../packages/projects/workspace.js";
-import { projectsApp } from "../../../packages/projects/manifest.js";
+import { projectDirectoryIndex, projectsApp } from "../src/projects/rules.js";
 import { workspaceIndex } from "../../../packages/sdk/workspaceIndex.js";
 
 const key = { app: "projects", index: "workspace", version: 1 };

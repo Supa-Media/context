@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readController } from "../packages/projects/controller.js";
-import { createReadBudget } from "../packages/sdk/readNoteRows.js";
+import { readController } from "../controller.js";
+import { createReadBudget } from "../../sdk/readNoteRows.js";
 
 const item = (id, path) => ({ noteId: String(id), path, properties: { id: "APP-" + id } });
 const direct = item(1, "projects/one.md");
