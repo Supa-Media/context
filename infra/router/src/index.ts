@@ -318,7 +318,7 @@ async function respond(
       case "clean-site": {
         const origin = readOrigin(env.CONVEX_ORIGIN);
         const ask = { handle: decision.handle, routePath: decision.routePath, legacySlug: shortLinkSlugIn(decision.routePath) };
-        const { page, revision, designed, stands } = await checkPublishedCleanSite(ask.handle, ask.routePath, origin, await wantsCheck(ask));
+        const { page, revision, designed, stands } = await checkPublishedCleanSite(ask.handle, ask.routePath, origin, (await wantsCheck(ask)) ? "finished" : null);
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
         // So does a path that may be a short link's name: `/@seyi/intake` is

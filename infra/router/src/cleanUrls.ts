@@ -36,6 +36,13 @@ const SPELLING_DICTIONARY_FILE = /^\/spelling\/[a-z]{2}-[A-Z]{2}\.(?:aff|dic|lic
 const MESSAGE_ANCHOR_SUFFIX = /#(msg-[0-9a-f]{16})$/i;
 /** One database read, usually about 0.25 s; a visitor sees nothing until it answers. */
 const SITE_CHECK_TIMEOUT_MS = 1_000;
+/** With the live note asked too: past Convex's own limit for the note (`STANDS_LIMIT_MS`, 1.2 s) and the read before it. */
+const SITE_NOTE_CHECK_TIMEOUT_MS = 2_500;
+/**
+ * Whether the live note is asked as well, for a page kept here that nobody has checked lately (`wantsCheck`). A document
+ * asks it as `finished`: only when the router can draw the page itself, so one the app draws waits for nothing.
+ */
+export type LiveCheck = "page" | "finished" | null;
 
 function safeDecodeSegment(raw: string): string | null {
   if (/%(?:2f|5c)/i.test(raw)) return null;
@@ -299,15 +306,14 @@ export async function askPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string,
-  /** Also ask the live note, for a page kept here that nobody has checked lately (`wantsCheck`). */
-  check = false,
+  check: LiveCheck = null,
 ): Promise<CleanSiteStanding> {
   try {
     const response = await fetch(`${convexOrigin}/site/revision`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ handle, routePath, ...(check ? { check } : {}) }),
-      signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
+      body: JSON.stringify({ handle, routePath, ...(check === null ? {} : { check: check === "page" ? true : check }) }),
+      signal: AbortSignal.timeout(check === null ? SITE_CHECK_TIMEOUT_MS : SITE_NOTE_CHECK_TIMEOUT_MS),
     });
     if (!response.ok) return UNKNOWN;
     const said = (await response.json()) as { page?: unknown; revision?: unknown; designed?: unknown; stands?: unknown } | null;
@@ -341,7 +347,7 @@ export async function checkPublishedCleanSite(
   handle: string,
   routePath: string,
   convexOrigin: string | null,
-  check = false,
+  check: LiveCheck = null,
 ): Promise<CleanSiteStanding> {
   if (convexOrigin === null) return { page: "missing", revision: null, designed: false, stands: false };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin, check);

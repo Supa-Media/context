@@ -160,6 +160,15 @@ describe("a site over notes that live in the workspace's object", () => {
     expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
     w.onCall(async () => undefined);
     expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(true);
+    // Convex still says the notes are elsewhere, whatever the object answers.
+    const homed = async (home: "dual" | "object") =>
+      await w.t.run(async (ctx) => {
+        const row = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
+        await ctx.db.patch(row!._id, { home });
+      });
+    await homed("dual");
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+    await homed("object");
     // The site moved, and an ordinary folder took its old name: a note there is not the page.
     w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
     await w.make("website/briefings.md", NEW);

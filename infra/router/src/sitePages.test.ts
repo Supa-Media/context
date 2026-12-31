@@ -6,6 +6,8 @@
  * customer's domain can only ever ask for its own handle; every failure is a
  * 503 the app answers by asking Convex itself.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import { pageKey, parseSitePage, sitePageAsk } from "./sitePages";
@@ -153,6 +155,19 @@ describe("a copy not checked for five minutes", () => {
     asked = [];
     await visit(ABOUT);
     expect(asked).toEqual([{ path: "/site/revision", body: { handle: "acme" } }]);
+  });
+
+  it("waits for that word longer than Convex takes to give up on the note", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    await visit(ABOUT);
+    ageOutChecks();
+    limits.mockClear();
+    standing = { page: "published", stands: true };
+    await visit(ABOUT);
+    const convex = readFileSync(join(__dirname, "..", "..", "..", "apps/convex/functions/lib/publicRoutes/sitePage.ts"), "utf8");
+    const noteLimit = Number(/STANDS_LIMIT_MS = ([\d_]+)/.exec(convex)![1]!.replaceAll("_", ""));
+    expect(limits.mock.calls[0]![0]).toBeGreaterThanOrEqual(noteLimit + 1_000);
+    limits.mockRestore();
   });
 
   it("is not served on that word for another revision, or for an answer that is not a page", async () => {

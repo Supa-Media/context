@@ -94,7 +94,7 @@ export async function noteStillPublishes(ctx: ActionCtx, workspaceId: Id<"worksp
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), limitMs);
   });
-  const row = await Promise.race([publishedNoteNow(ctx, workspaceId, path), late]);
+  const row = await Promise.race([publishedNoteNow(ctx, workspaceId, path, limitMs), late]);
   clearTimeout(timer);
   const facts = row === null || row.sealed ? null : factsOf(row.props);
   return facts !== null && !facts.site.draft && !facts.site.restricts;

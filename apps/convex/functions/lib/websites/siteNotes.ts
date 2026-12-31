@@ -127,9 +127,9 @@ export async function publishedNotes(
  * where that folder is; its answer counts only once the object said that is the folder and its rules let the
  * publication clearance see the note. `null` for anything else, which says nothing about the note: ask the long way.
  */
-export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string): Promise<PublishedRow | null> {
+export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, timeoutMs: number): Promise<PublishedRow | null> {
   try {
-    const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website" });
+    const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website", timeoutMs });
     if (client === null || !namesWebsite(path)) return null;
     const [inObject, root, authority, answer] = await Promise.all([
       onObject(ctx, workspaceId),

@@ -20,6 +20,7 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   five minutes. The router now asks for it with the revision, and `/site/revision` says `stands` when the note's tree row,
   rules and front matter flags, all from the workspace's object, still publish the page. It is only ever a yes: anything
   else, a slow answer included, is asked again through `/site/page`, which also records a restriction nobody reported.
+  A document asks it only for a page the router can draw, so one the app draws waits for nothing.
 - **An open page takes itself down.** One small script, allowed by its hash, asks for the site's revision every 30
   seconds while the page is looked at, when its tab is shown and when Back restores it, and loads the page again when it
   moved. No other script runs.

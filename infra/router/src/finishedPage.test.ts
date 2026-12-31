@@ -50,10 +50,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (input: Request | string, init?: RequestInit) => {
     const request = typeof input === "string" ? new Request(input, init) : input;
     const { pathname } = new URL(request.url);
-    const body = request.method === "POST" ? ((await request.json()) as { check?: boolean }) : {};
+    const body = request.method === "POST" ? ((await request.json()) as { check?: boolean | string }) : {};
     asked.push(body.check === true && pathname === "/site/page" ? `${pathname} check` : pathname);
     if (pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: null });
-    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(standing === "published" && designed ? { designed } : {}), ...(body.check === true && stands ? { stands } : {}) });
+    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(standing === "published" && designed ? { designed } : {}), ...(body.check === "finished" && stands ? { stands } : {}) });
     if (pathname === "/site/page" && body.check === true) return checked === null ? new Response("", { status: 500 }) : Response.json(checked);
     if (pathname === "/site/page") return Response.json({ revision, ...answer });
     return new Response(APP, { headers: { "Content-Type": "text/html" } });

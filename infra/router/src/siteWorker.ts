@@ -192,7 +192,7 @@ function pageAsk(decision: RouteDecision, url: URL, binding: SiteBinding | null)
 async function finishedSitePage(request: Request, ask: SitePageAsk, convexOrigin: string | null, ctx: ExecutionContext): Promise<Response | null> {
   if (convexOrigin === null) return null;
   // An address the app draws is known from the site's rows, so nothing waits for its page before the app is sent.
-  const { page, revision, designed, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, await wantsCheck(ask));
+  const { page, revision, designed, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, (await wantsCheck(ask)) ? "finished" : null);
   if (page !== "published" || !designed) return null;
   return await finishedPageResponse(request, ask, convexOrigin, ctx, { revision, stands }, "own");
 }
