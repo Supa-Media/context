@@ -5,7 +5,7 @@ import { useThemedStyles } from "../../design/theme";
 import { space } from "../../design/tokens";
 import { DocumentPage } from "../panes/browsePane/DocumentPage";
 import { PhoneBack } from "../home/PhoneBack";
-import { VaultList } from "./VaultList";
+import { VaultList } from "./VaultListEntry";
 import { setVaultDeep, useVaultDeep, useVaultRoute } from "./route";
 import { useVaultActions } from "./useVaultActions";
 

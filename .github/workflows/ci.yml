@@ -183,7 +183,6 @@ jobs:
         run: |
           node --test scripts/web-frame-policy.test.mjs
           node --test scripts/egress-base-image.test.mjs
-          node --test scripts/tex-folder-edit-grants.test.mjs
           node --test scripts/github-rate-limit.test.mjs
           node --test scripts/convex-tests.test.mjs
           node --test scripts/deploy-plan.test.mjs

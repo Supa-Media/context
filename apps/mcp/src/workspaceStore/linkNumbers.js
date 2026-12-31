@@ -11,11 +11,13 @@
  * a thousand links reads the lines that changed (`recordAfterEdit`) and writes the link that did. A link left alone stays so until its text leaves the note.
  */
 
-import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf } from "../moves/linkReplay.js";
+import { UNSURE, OLD_COPIES, judgeOwnMoves, linkCounts, linkState, meaningOf, moveReplay, readerReaches, readFrom, recordOf, settleNote, under } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
-import { indexableText } from "../encryption/format.js";
-import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
-import { aboveIn, editBetween, editOfBytes } from "./noteEdit.js";
+import { isEncryptedNote } from "../encryption/format.js";
+import { bumpState, flagNote, rowsPast, ruleVisAt, stateOf } from "./moveLog.js";
+import { aboveIn, editBetween, editOfBytes, HEAD_BYTES } from "./noteEdit.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const NOTE = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
@@ -157,8 +159,83 @@ export function recordAfterSave({ held, before, after, tip, coming, elsewhere })
   return kept ? record : recordOf(new Map([...now.keys()].map((key) => [key, linkState(record, key)])), 0, tip);
 }
 
+/**
+ * What a note's record becomes when its text is decrypted after it moved while sealed: every link it holds is left alone
+ * (`linkState`), or only its relative ones where the record still carried that flag. Leave-alone marks and pins kept
+ * before it was sealed stay on the links they named.
+ */
+function recordAfterUnseal(text, tip, held, moved) {
+  const flag = !moved && held.flag === 1 ? 1 : 0;
+  const note = { saved: tip, flag, links: new Map() };
+  const outcomes = new Map();
+  for (const key of linkCounts(text).keys()) {
+    const own = held.links.get(key);
+    if (moved || held.flag === 2 || own?.mark === true) outcomes.set(key, { mark: true });
+    else if (typeof own?.pin === "string") outcomes.set(key, own);
+    else outcomes.set(key, linkState(note, key));
+  }
+  return recordOf(outcomes, flag, tip);
+}
+
+const decode = (bytes) => new TextDecoder().decode(bytes);
+/**
+ * Whether the note beginning with `head` is sealed. `isEncryptedNote` needs the front matter's closing fence, so when
+ * `head` starts one that does not close within it, `whole` is read instead.
+ */
+function sealedHead(head, whole) {
+  const text = decode(head);
+  const start = text.startsWith("\ufeff") ? 1 : 0;
+  if (text.slice(start).startsWith("---") && text.indexOf("\n---", start + 3) < 0) return isEncryptedNote(decode(whole()));
+  return isEncryptedNote(text);
+}
+/** The first `HEAD_BYTES` of a stored object, read a piece at a time: enough for front matter, never the whole note. */
+function oldHead(old) {
+  if (old.pieces === 0) return new Uint8Array(0);
+  const parts = [];
+  let size = 0;
+  for (let n = 0; n < old.pieces && size < HEAD_BYTES; n += 1) {
+    const piece = old.piece(n);
+    const take = piece.subarray(0, HEAD_BYTES - size);
+    parts.push(take);
+    size += take.byteLength;
+  }
+  if (parts.length === 1) return parts[0];
+  const head = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    head.set(part, at);
+    at += part.byteLength;
+  }
+  return head;
+}
+
+/**
+ * Whether the note at `key` moved after its links were numbered, according to the log: a row since then carried the
+ * place it stands at now, at that place or a folder above it (its own move, or one away and back or through the
+ * trash). Asked for the place's folders alone, through the indexes, so a long log costs a lookup and not a read of
+ * every row since.
+ */
+export function movedSince(sql, key, since) {
+  const place = placeOf(sql, key);
+  if (place === null) return true;
+  const folders = [];
+  for (let at = place; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) folders.push(at);
+  // One JSON parameter, not one per folder: a deep path can have more folders than a statement's bound-parameter cap.
+  const marks = JSON.stringify(folders);
+  const rows = all(
+    sql.exec(
+      `SELECT 1 AS hit FROM ws_move_log WHERE seq > ? AND (src IN (SELECT value FROM json_each(?)) OR (dst IS NOT NULL AND dst IN (SELECT value FROM json_each(?))))
+       UNION ALL
+       SELECT 1 AS hit FROM ws_move_lost WHERE seq > ? AND (src IN (SELECT value FROM json_each(?)) OR (dst IS NOT NULL AND dst IN (SELECT value FROM json_each(?))))
+       LIMIT 1`,
+      since, marks, marks, since, marks, marks,
+    ),
+  );
+  return rows.length > 0;
+}
+
 /** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
-export function linkNumbers(sql, { coming = () => false } = {}) {
+export function linkNumbers(sql, { coming = () => false, store = null } = {}) {
   let replayed = null;
   /** The whole log read once, until it changes. */
   const replayNow = () => {
@@ -166,12 +243,50 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
     if (replayed?.at !== at) replayed = { at, replay: moveReplay(rowsPast(sql, stateOf(sql, "base"))) };
     return replayed.replay;
   };
+  /**
+   * A note just decrypted, its links settled against its record: a pinned target carried through the log is followed
+   * now when the note stands elsewhere and the object's rules let every reader of the note follow it; a link that
+   * cannot be judged (rules unreadable) or followed is left alone. Returns the record and the rewritten bytes, if any.
+   */
+  const settleDecrypted = (key, text, record, tip) => {
+    const place = placeOf(sql, key);
+    if (place === null) return { record, bytes: null };
+    const workspace = typeof store === "function" ? store() : store;
+    const held = workspace?.rows?.rules?.("member") ?? null;
+    let reach = () => false;
+    if (held !== null) {
+      const { rules, overrides } = parsedRules(held);
+      const reader = effectiveVisibility(place, rules, overrides);
+      reach = (path, seen) => {
+        if (!canSee(path, "private", rules, overrides, null)) return false;
+        return readerReaches(reader, effectiveVisibility(path, rules, overrides), seen);
+      };
+    }
+    const live = (path) => all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", path)).length > 0;
+    const settled = settleNote({ place, note: record, text, replay: replayNow(), tip, live, reaches: reach, rulesVersion: held?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) });
+    return { record: settled.record, bytes: settled.text === null ? null : new TextEncoder().encode(settled.text) };
+  };
+  /** Rules, reachability and rule history for one note's current place, or `null` when no rules are held. */
+  const rulesNow = (place) => {
+    const workspace = typeof store === "function" ? store() : store;
+    const held = workspace?.rows?.rules?.("member") ?? null;
+    if (held === null) return null;
+    const { rules, overrides } = parsedRules(held);
+    const reader = effectiveVisibility(place, rules, overrides);
+    return {
+      rulesVersion: held.accessVersion ?? null,
+      ruleAt: (target, rv) => ruleVisAt(sql, target, rv),
+      reaches: (path, seen) => {
+        if (!canSee(path, "private", rules, overrides, null)) return false;
+        return readerReaches(reader, effectiveVisibility(path, rules, overrides), seen);
+      },
+    };
+  };
   const step = (key, bytes, old) => {
     const tip = stateOf(sql, "seq");
     const held = readRecord(sql, key);
     const gap = coming();
-    if (tip === stateOf(sql, "base") && held.rev === 0 && !gap) return;
-    const text = (body) => indexableText(new TextDecoder().decode(body));
+    if (tip === stateOf(sql, "base") && held.rev === 0 && !gap) return null;
     const save = {
       held, tip, coming: gap,
       elsewhere: (link, state) => {
@@ -179,11 +294,102 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
         return place === null || meaningOf(replayNow(), place, link, state) !== readFrom(link, place);
       },
     };
-    const edit = old === null ? null : editOfBytes(old, bytes);
-    const record = (edit === null ? null : recordAfterEdit({ ...save, edit })) ?? recordAfterSave({ ...save, before: old === null ? null : text(old.whole()), after: text(bytes) });
+    // A read that fails here is caught by `beforePut`: the note's links are left alone and the save still lands.
+    const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES), () => bytes);
+    const sealedOld = old !== null && sealedHead(oldHead(old), () => old.whole());
+    let decodedNew = null;
+    const after = () => (sealedNew ? "" : (decodedNew ??= decode(bytes)));
+    // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
+    // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone. A note
+    // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
+    // A move after the seal is either still in the log or was marked on the record by the sweep (`sealedRecord`),
+    // so a repair or an emptied log in between does not lose it. Only a note already sealed before this save counts
+    // moves as moves while sealed: encrypting a plaintext note never leaves its links alone for a move it made while
+    // its text could still be read.
+    const moved = old !== null && sealedOld && movedSince(sql, key, held.saved);
+    const marked = [...held.links.values()].some((state) => state.mark === true || typeof state.pin === "string");
+    const unsealed = sealedOld && !sealedNew && (moved || held.flag > 0 || marked);
+    // Encrypting a plaintext note while moves it still waits on are in the log (its own, or its links' targets): remember
+    // where each path link pointed from the place and number it was written at, as a pin at that target, so decryption
+    // still follows the move after the sealed save advances `saved` past it. Rule 8 at the note's own moves is judged
+    // now, before those moves pass behind the seal; a link it hides or that cannot be judged is left alone for good.
+    const plainSeal = old !== null && !sealedOld && sealedNew;
+    const earliest = Math.min(
+      held.saved,
+      ...[...held.links.values()].filter((state) => state.mark !== true && typeof state.pin !== "string" && typeof state.since === "number").map((state) => state.since),
+    );
+    const pendingSeal = plainSeal && stateOf(sql, "seq") > earliest;
+    let record;
+    let replacement = null;
+    if (sealedNew) {
+      // Links stay inside the ciphertext while it is sealed: a move made since they were numbered cannot be followed
+      // there, so keep the note's links left alone for a later decryption even as this save advances `saved` past it.
+      // Leave-alone marks and pins already kept stay too.
+      const keep = new Map([...held.links].filter(([, state]) => state.mark === true || typeof state.pin === "string"));
+      let links = moved ? new Map() : keep;
+      let flag = moved ? 2 : held.flag;
+      if (pendingSeal) {
+        const place = placeOf(sql, key);
+        if (place === null) {
+          // Where the note stood when its links were numbered cannot be told: fail closed like a sealed move.
+          links = new Map();
+          flag = 2;
+        } else {
+          const replay = replayNow();
+          const ctx = rulesNow(place);
+          links = new Map(keep);
+          const ownBySince = new Map();
+          for (const linkKey of linkCounts(decode(old.whole())).keys()) {
+            if (links.has(linkKey)) continue;
+            const state = linkState(held, linkKey);
+            if (state.mark === true) { links.set(linkKey, { mark: true }); continue; }
+            if (typeof state.pin === "string") { links.set(linkKey, state); continue; }
+            const since = state.since;
+            const then = replay.back(place, since);
+            if (then === UNSURE || then === null) { links.set(linkKey, { mark: true }); continue; }
+            const target = readFrom(linkKey, then);
+            if (typeof target !== "string") continue;
+            const walked = replay.forwardVisited(target, since, Infinity, true);
+            let ownMoves = ownBySince.get(since);
+            if (ownMoves === undefined) {
+              ownMoves = typeof replay.moves === "function" ? replay.moves(place, since) : [];
+              ownBySince.set(since, ownMoves);
+            }
+            const affected = ownMoves.length > 0 || walked.at !== target || walked.poison === true || walked.rv !== null || walked.vis !== null;
+            if (!affected) continue;
+            if (walked.at === UNSURE || walked.at === null || (typeof walked.at === "string" && under(walked.at, OLD_COPIES))) {
+              links.set(linkKey, { mark: true });
+              continue;
+            }
+            if (ctx === null) { links.set(linkKey, { mark: true }); continue; }
+            const own = judgeOwnMoves({
+              replay, place, key: linkKey, state, carried: { vis: walked.vis ?? null, rv: walked.rv ?? null }, vis: walked.vis ?? null,
+              ruleAt: ctx.ruleAt, rulesVersion: ctx.rulesVersion, reaches: ctx.reaches,
+            });
+            if (own.mark) { links.set(linkKey, { mark: true }); continue; }
+            links.set(linkKey, { since, pin: target });
+          }
+        }
+      }
+      record = { saved: tip, flag, links };
+    } else if (unsealed) {
+      const text = after();
+      const base = recordAfterUnseal(text, tip, held, moved);
+      const settled = settleDecrypted(key, text, base, tip);
+      record = settled.record;
+      replacement = settled.bytes;
+    } else {
+      const edit = old === null ? null : editOfBytes(old, bytes);
+      record = edit === null ? null : recordAfterEdit({ ...save, edit });
+      if (record === null) {
+        const before = old === null ? null : sealedOld || sealedNew ? "" : decode(old.whole());
+        record = recordAfterSave({ ...save, before, after: after() });
+      }
+    }
     const same = record.saved === held.saved && record.flag === held.flag && record.links.size === held.links.size && [...record.links].every(([link, state]) => held.links.get(link) === state);
-    if (same) return;
+    if (same) return replacement;
     writeRecord(sql, key, record, held);
+    return replacement;
   };
   return {
     replayNow,
@@ -192,9 +398,9 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
      * save: that note's links are left alone instead, since when each was written is no longer known.
      */
     beforePut(key, bytes, old) {
-      if (!NOTE.test(key)) return;
+      if (!NOTE.test(key)) return undefined;
       try {
-        step(key, bytes, old);
+        return step(key, bytes, old) ?? undefined;
       } catch (error) {
         console.log(JSON.stringify({ event: "link_numbers_failed", reason: String(error?.name ?? "Error") }));
         try {
@@ -202,6 +408,7 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
         } catch {
           console.log(JSON.stringify({ event: "link_numbers_unmarked", reason: "sql" }));
         }
+        return undefined;
       }
     },
   };

@@ -127,14 +127,12 @@ import * as feedback from "./functions/lib/gatewayRoutes/feedback";
 import * as flagConnections from "./functions/lib/gatewayRoutes/flagConnections";
 import * as texReview from "./functions/lib/gatewayRoutes/texReview";
 import * as agentTexts from "./functions/lib/gatewayRoutes/agentTexts";
-import * as agentTextMoves from "./functions/lib/gatewayRoutes/agentTextMoves";
 import * as agentTextGroups from "./functions/lib/gatewayRoutes/agentTextGroups";
 import * as textDecideMeter from "./functions/lib/gatewayRoutes/textDecideMeter";
 import * as textEngagement from "./functions/lib/gatewayRoutes/textEngagement";
 import * as texStyleRoutes from "./functions/lib/gatewayRoutes/texStyle";
 import * as texReviewSharing from "./functions/lib/gatewayRoutes/texReviewSharing";
 import { LAB_WHO_ROUTES, STAGING_LAB_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
-import { retiredLinesExportHandler } from "./functions/lib/gatewayRoutes/retiredLines";
 import * as noteCard from "./functions/lib/gatewayRoutes/noteCard";
 import * as builtinModel from "./functions/lib/gatewayRoutes/builtinModel";
 import * as meetingSummary from "./functions/lib/gatewayRoutes/meetingSummary";
@@ -957,23 +955,17 @@ http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWo
 /* A group chat's own short sign-in, its home alone, for the judge in Tex's Worker (`lib/textGroupHomeSession.ts`). */
 http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler, null, { simulatedGroupHome: true }) });
 http.route({ path: "/agent-texts/group/engagement", method: "POST", handler: agentWorkerRoute(textEngagement.agentTextsGroupEngagementHandler) });
-http.route({ path: "/agent-texts/style", method: "POST", handler: agentWorkerRoute(texStyleRoutes.agentTextsStyleHandler, "phone") });
 for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a group's style, and its name for its home (`textGroupNames.ts`)
 /* Facts for a texted yes to sharing with the devs, which Tex keeps (`functions/texReviews.ts` `textsSharingFacts`). */
 http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler, "phone") });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
 for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler, STAGING_LAB_ROUTES.has(path) ? "accessToken" : null) });
-http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
 export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler); // never staging Tex's: it set fictional numbers up on production (Dev, 2026-12-07; docs/decisions/app-and-console/test-users.md)
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
 http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler, "phone") });
 http.route({ path: "/agent-texts/gmail", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsGmailHandler, "phone") });
 for (const [path, handler] of vault.AGENT_CARRY_ON_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a login saved, a browser handed back
 http.route({ path: "/agent-texts/phones", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsPhonesHandler) });
-http.route({ path: "/agent-texts/old-line", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsOldLineHandler) });
-// Staff moving chats to the new number one at a time (`functions/texChatMoves.ts`).
-http.route({ path: "/agent-texts/moves", method: "POST", handler: agentWorkerRoute(agentTextMoves.agentTextsMovesHandler) });
-http.route({ path: "/agent-texts/move-report", method: "POST", handler: agentWorkerRoute(agentTextMoves.agentTextsMoveReportHandler) });
 // The picture Tex texts beside a note's link (Tex's `worker/noteCards.ts`).
 http.route({ path: "/agent-texts/note-card", method: "POST", handler: agentWorkerRoute(noteCard.agentTextsNoteCardHandler) });
 

@@ -29,6 +29,7 @@ import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { narrowForMoves } from "./accessMove.js";
 import { auditOf, judgeOf, refused, treeChange } from "./treeWrites.js";
 import { OLD_COPIES_ROOT, treeOps } from "./treeOps.js";
+import { updateMoveVis } from "./moveLog.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { folderVisibleAtScope } from "./listing.js";
@@ -260,6 +261,7 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   // read as team). A trash keeps its rules at its old name for Restore.
   const rerendered = !trash && judgingSet(ctx) !== null;
   if (rerendered) keepRules(ctx, ctx.access.set().version);
+  if (!trash && result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   const { moved, folders, removed, count, etag, files } = result;
   const audit = auditOf(body, "move", count);
   const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);

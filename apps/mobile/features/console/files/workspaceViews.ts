@@ -34,3 +34,5 @@ export { liveSender } from "../agentMail/live/mailSender";
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
 export { MailPage } from "../mailPage/MailPage";
+// A workspace's keys, on the vault's page and in the panel's Vault tab (`../vault/VaultListEntry.tsx`).
+export { VaultList } from "../vault/VaultList";

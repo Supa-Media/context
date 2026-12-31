@@ -1,4 +1,6 @@
 test/moveLog.test.mjs
+test/moveLogSealed.test.mjs
+test/moveLogSealedPending.test.mjs
 test/moveLinksOrders1.test.mjs
 test/moveLinksOrders2.test.mjs
 test/moveLinksOrders3.test.mjs
@@ -481,6 +483,7 @@ test/noteQuery.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
+test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs

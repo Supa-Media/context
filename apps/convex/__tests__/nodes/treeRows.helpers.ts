@@ -11,8 +11,13 @@ import { afterEach, beforeEach, vi } from "vitest";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { nodePaths } from "../../functions/lib/nodes/paths";
-import { folderOf } from "../../functions/lib/nodes/parentCheck";
 import { nameOf } from "../../functions/lib/nodes/table";
+
+/** The folder a path sits in, or `null` at the top level. A folder marker `a/` sits in `a`. */
+function folderOf(path: string): string | null {
+  const slash = path.lastIndexOf("/");
+  return slash <= 0 ? null : path.slice(0, slash);
+}
 
 export async function parentRows(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
   const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId)).collect();

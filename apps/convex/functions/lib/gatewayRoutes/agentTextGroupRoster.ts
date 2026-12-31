@@ -55,8 +55,8 @@ export async function agentTextsRosterHandler(ctx: ActionCtx, body: Record<strin
     return json({ status: "workspaces", ids: await ctx.runQuery(internal.functions.textGroupsMarked.turnWorkspaces, { groupKey: form.workspacesOf }) });
   }
   if (form.chats === true) {
-    const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, { keys: true });
-    return json({ status: "chats", keys: answer.keys ?? [] });
+    const answer = await ctx.runQuery(internal.functions.texChatHomeCensus.census, {});
+    return json({ status: "chats", keys: answer.keys });
   }
   const line = stringField(body, "line");
   const groupId = stringField(body, "groupId");

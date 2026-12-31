@@ -4,7 +4,7 @@
  *
  * The control plane has already moved the rows. A note's collaboration history
  * is filed by its note id (`packages/collaboration/src/address.js`), and since
- * the backfill filed every older head (`functions/collaborationFiling.ts`)
+ * the backfill filed every older head
  * nothing is carried: a move leaves the history where it is, and the note's
  * new name finds it.
  *

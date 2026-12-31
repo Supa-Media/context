@@ -19,6 +19,18 @@ const projectWire = {
       return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
     },
   },
+  check: {
+    summary:
+      "Have a fresh subagent check a project step of type 'subagent approval' as the seat its lifecycle.csv names: args { op: start, project, step, version } answers a brief for the subagent, " +
+      "which calls { op: open, ticket } and { op: verdict, ticket, result (pass or fail), reasons }; the verdict sets the row and is mailed to whoever ran it.",
+    take: (call) => {
+      const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
+      const folder = typeof args.project === "string" ? args.project.trim().replace(/\/(about\.md|lifecycle\.csv)?$/, "") : "";
+      // write_note's path is required; the handler reads the project's own sheet from `project`.
+      const known = /^[A-Za-z0-9][\w ./-]*$/.test(folder) && !folder.includes("..");
+      return { path: `${known ? (folder.includes("/") ? folder : `projects/${folder}`) : "projects/project"}/lifecycle.csv`, seat_check: args };
+    },
+  },
   number: { summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts without writing. Use path alone to give one note its id, making it a project (owner only).", take: call => ({ ...(call.args || {}) }) },
 };
 

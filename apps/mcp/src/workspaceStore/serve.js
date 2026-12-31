@@ -67,7 +67,7 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { isRunFolderOp, serveRunFolder } from "./runFolders.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { rememberedSees } from "./rememberedSees.js";
-import { loggedPush, loggedRows, loggedSnapshot, watchPush } from "./moveLog.js";
+import { loggedPush, loggedRows, loggedSnapshot, moveLogKept, stateOf, updateMoveVis, watchPush } from "./moveLog.js";
 import { isLinkCall, serveMoveLinks } from "./moveLogCalls.js";
 
 export { parsedRules };
@@ -505,7 +505,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.digest":
         return Response.json(await rows.digest());
       case "ws.rows.put": {
-        const rows = loggedRows(store);
+        const rows = loggedRows(store, fields.rulesVersion);
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
         const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
@@ -514,7 +514,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       }
       case "ws.rows.remove": {
         const paths = Array.isArray(fields.ids) ? pathsTouched(rows, fields.ids) : [];
-        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at));
+        const answer = loggedPush(store, { removed: fields.ids }, () => rows.remove(fields.ids, fields.at), fields.rulesVersion);
         changed(store, { paths, rules: false });
         return Response.json(answer);
       }
@@ -533,6 +533,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           // Inside this call's own transaction, so the log lands with the rows (`moveLog.js`).
+          const beforeSeq = moveLogKept(store.sql) ? stateOf(store.sql, "seq") : 0;
           const { kept, removed, before } = watchPush(store.sql, fields, () => keepPushRows(store, fields));
           const rules = {};
           // Rules at or below a version this object minted were rendered before its own access write reached the control
@@ -542,6 +543,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
             rules[audience] = minted !== null && Number(held?.accessVersion) <= minted ? { kept: false, accessVersion: minted } : rows.putRules(held, audience);
           }
           const access = accessOfPush(store, fields, rules, before);
+          updateMoveVis(store.sql, beforeSeq + 1);
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
@@ -704,7 +706,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(rows.list(fields));
       case "ws.rules.put": {
         const answer = rows.putRules(fields.rules, fields.audience ?? "member");
-        if (answer.kept) changed(store, { paths: null, rules: true });
+        if (answer.kept) {
+          changed(store, { paths: null, rules: true });
+        }
         return Response.json(answer);
       }
       case "ws.rules.get":
