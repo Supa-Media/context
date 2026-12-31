@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import { test } from "node:test";
 
 import { toolOpenProject, readOpenProject, projectAboutNote, frontMatterValue } from "../src/projects/actions/create.js";
@@ -20,7 +21,7 @@ const FOLDERS = [{ prefix: "projects", visibility: "team" }];
 const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility }));
 
 function memoryStore() {
-  const objects = new Map();
+  const objects = new Map([[ENABLEMENT_KEY, { etag: "on", text: projectsOnFile() }]]);
   let etag = 0;
   let last = 0;
   const base = {

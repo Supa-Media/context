@@ -27,6 +27,7 @@ import { PROJECT_LIST_PATH, handleProjectList } from "../src/live/projectListRou
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 let DatabaseSync = null;
@@ -428,7 +429,7 @@ test("the projects' facts are asked together, not one hundred after another", as
 
 test("the declared workspace index and legacy project list serve the same authorized rows", { skip }, async t => {
   // The fixture stores note data in SQLite and workspace settings in its bucket.
-  const settings = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const settings = t.mock.method(globalThis, "fetch", async () => new Response(projectsOnFile(), { status: 200, headers: { etag: '"on"' } }));
   const w = await world();
   const body = { app: "projects", index: "workspace", version: 1 };
   for (const role of ["owner", "member"]) {

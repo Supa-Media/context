@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { projectsApp } from "../../../packages/projects/manifest.js";
 import { contextPluginById } from "../src/plugins/catalog.js";
 import { ENABLEMENT_KEY, setPluginEnabled } from "../src/plugins/enablement.js";
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
 import { toolsForSession } from "../src/tools/advertised.js";
 import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -12,8 +13,9 @@ import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
 const owner = { scope: "private", workspaceId: "w", role: "owner", actorUserId: "a", grantId: "g",
   scopes: ["context:read", "context:write", "context:private"] };
 const actionTools = projectsApp.actions.flatMap(a => a.mcp ? [a.mcp.tool] : []);
+/** A workspace that chose Projects on. */
 function workspace() {
-  let settings;
+  let settings = projectsOnFile();
   const store = {
     env: {},
     async get(key) {

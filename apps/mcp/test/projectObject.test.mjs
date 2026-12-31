@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { cardText, objectOf } from "./texBotsWorld.mjs";
 
 const ABOUT = "projects/a/about.md";
@@ -20,6 +21,7 @@ async function world(t) {
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
   const w = await objectOf("ws_fake", { lines: { system: null }, env: { CONTEXT_LIFECYCLE_PINNED: "on" } });
+  projectsOnHere(w.store.sql);
   w.store.rows.put(["bots/nora/helper", "projects", "projects/a", "projects/b"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
   w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   await w.put(10, "bots/nora/helper/about.md", cardText({ holder: "Helper", mail_name: "helper", bot: "helper", system: null }));

@@ -314,20 +314,6 @@ export async function setPluginEnabled(store, id, enabled) {
   return await save(store, state, next);
 }
 
-/**
- * Take back an "on" for this plugin, so nobody has decided and it takes its default again. An app's saved versions go
- * with it, as they came with it. An "off" stands. `state` is the `readEnablement` it was judged by: a choice made since
- * is an `EnablementConflict`, where the store can tell.
- */
-export async function undecide(store, id, state) {
-  if (state.error) throw new Error("this context's plugin settings could not be read");
-  if (!state.decisions.enabled.includes(id)) return state.decisions;
-  const { apps, ...lists } = state.decisions;
-  const kept = Object.entries(apps ?? {}).filter(([app]) => app !== installationFor(id)?.id);
-  const next = { ...lists, enabled: lists.enabled.filter((each) => each !== id), ...(kept.length ? { apps: Object.fromEntries(kept) } : {}) };
-  return await save(store, state, next);
-}
-
 /** Write `next` over the file `state` was read from, conditional on its etag where the store can. */
 async function save(store, state, next) {
   const body = renderEnablement(next);

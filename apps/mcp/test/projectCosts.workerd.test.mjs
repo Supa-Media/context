@@ -74,6 +74,7 @@ const WORKER = `
 import worker from "./src/index.js";
 import { WorkspaceStore as Real } from "./src/workspaceStore.js";
 import { commentPings } from "./src/workspaceStore/commentPings.js";
+import { appsOff } from "./src/workspaceStore/appsOff.js";
 import { BenchStore } from "./src/searchBench/store.js";
 import { worldEnvOf } from "./src/benchWorld/controlPlane.js";
 import { checkPlan, worldWorkspaceId } from "./src/benchWorld/world.js";
@@ -149,6 +150,7 @@ export class WorkspaceStore extends BenchStore {
     this.ready().sql.exec("CREATE TABLE IF NOT EXISTS ws_project_ids (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
     this.ready().sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('last', ?), ('label:CLUB', 1)", PROJECTS);
     this.ready().sql.exec("WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < ? - 1) INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, uploaded, at) SELECT 'b' || x, 'b' || x, 'notes/n' || x || '.md', 'file', 'notes/b' || x || '.md', 'e', 1, 1, 1 FROM n", NOTES);
+    appsOff(this.ready().sql).told([], ["projects"]);
     return {};
   }
 }
@@ -188,6 +190,8 @@ async function calls(real) {
   if (world === null) {
     const { workspaces, people } = plan();
     for (const w of workspaces) await setUpWorldWorkspace(env, w, Date.now());
+    // Projects is in use here: chosen on, and the object told.
+    await env[WORLD_BUCKETS](TEAM).put(".context/plugins/enabled.json", JSON.stringify({ version: 1, enabled: ["context-app-projects"], disabled: [] }));
     const grants = await setUpWorldPerson(env, people[0], { at: Date.now(), expiresAt: Date.now() + 90 * 86_400_000 });
     world = { token: (clientId) => grants.find((g) => g.clientId === clientId).token };
     await inside("/test/fill");

@@ -56,7 +56,6 @@ import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
-import { projectUse } from "./projectUse.js";
 import { underHiddenRoot } from "../../workspaceStore/treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
@@ -385,9 +384,6 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
         .map(({ path }) => path);
       return { served: true, paths };
     },
-
-    /** What of Projects is in use here (`appUsed`, `apps/objectFacts.js`). */
-    used: () => projectUse(db, rootsOf([root()])),
 
     // Object keys are private to the synchronous projection below.
     projectList: (fields, sees) => numberedRows(fields, sees),

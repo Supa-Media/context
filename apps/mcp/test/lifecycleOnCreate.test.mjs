@@ -14,6 +14,7 @@
  * "a private template never reaches a team project".
  */
 
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -51,7 +52,7 @@ const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility
 
 /** A memory store that keeps `onlyIf: {absent}` and can hold a put open, with the project-id facts a write asks. */
 function memoryStore({ slow = new Set() } = {}) {
-  const objects = new Map();
+  const objects = new Map([[ENABLEMENT_KEY, { etag: "on", text: projectsOnFile() }]]);
   const pinned = [];
   let etag = 0;
   let last = 0;

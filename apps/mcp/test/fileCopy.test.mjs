@@ -27,6 +27,7 @@ import assert from "node:assert/strict";
 import { copyNote, duplicateNote, duplicateNames, DUPLICATE_TRIES } from "../src/live/fileCopy.js";
 import { handleFileOp } from "../src/live/fileOpsRoute.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../src/privacy/engine.js";
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import { SCOPE_READ, SCOPE_WRITE } from "../src/session.js";
 
 // The workspace's rules as the access rows render them: a team folder, a private folder, and a group-held folder.
@@ -331,6 +332,7 @@ function store_text(store, key) {
 /** `store` with a workspace object that hands out numbers after 40, and what it was asked. */
 function counted(store, answer = ({ count }) => ({ served: true, n: 41, ns: Array.from({ length: count }, (_, i) => 41 + i) })) {
   const asks = [];
+  if (!store.objects.has(ENABLEMENT_KEY)) store.objects.set(ENABLEMENT_KEY, projectsOnFile());
   return Object.assign(store, { actor: { workspaceId: "ws_one", workspaceSlug: "supa" }, asks, objectFacts: async (ask) => (asks.push(ask), answer(ask)) });
 }
 const MENU = "---\nstatus: active\nid: SUPA-12\n---\n# Menu\n";

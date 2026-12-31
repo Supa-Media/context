@@ -370,7 +370,7 @@ of up to 128 keys per request. Until complete, it withholds the entire
 answer. Retry later. A warm request fetches the selected notes’ cached metadata
 in batches of up to 32 after checking candidate visibility.
 
-Projects is bundled and on by default. Removing it hides the folder views,
+Projects is bundled and off until an owner turns it on. Turning it off hides the folder views,
 workspace index and declared MCP tools. It preserves files, settings, prior
 tool opt-outs and save-time integrity checks. Reinstall checks the saved
 schema and index versions. An incompatible version requires a migration
