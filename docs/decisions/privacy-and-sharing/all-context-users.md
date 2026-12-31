@@ -168,8 +168,7 @@ summary (`privacy/widening.js`) say "every signed-in Context account" for
 `@context-lc` instead of "team".
 
 **How the positions are written.** Members is a tier write
-(`setNoteVisibility` / `setDirectoryVisibility` with `members: true`, rows
-mode only), and it is the one that touches the list: base `private`, the
+(`POST /files/visibility` with `members: true`), and it is the one that touches the list: base `private`, the
 members grant added, everybody else kept. Every other tier write clears that
 grant (`lib/nodes/membersPosition.ts`), so Restricted means owners and the
 people named, with nothing hidden. Every list write sends the grant back

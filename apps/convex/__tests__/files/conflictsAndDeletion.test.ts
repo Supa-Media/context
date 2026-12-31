@@ -12,6 +12,7 @@ import { SECRET_BODY_MARKER, Fixture, fixture, share } from "./fixtures.helpers"
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                  conflicts                                 */
@@ -180,7 +181,7 @@ describe("note content never lands in the control plane", () => {
       text: `${body}more\n`,
       expectedEtag: read.etag,
     });
-    await as.action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
       visibility: "team",

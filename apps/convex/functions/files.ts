@@ -67,7 +67,6 @@
  * the build report.
  */
 
-import { settledAfter } from "./workspaceObjectPush";
 import { v } from "convex/values";
 import { action, internalAction, internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
@@ -77,9 +76,6 @@ import {
   activityEntryValidator,
   folderCreatedValidator, storageMigrationResultValidator,
   vaultImportJobStatusValidator,
-  visibilityResultValidator,
-  visibilityValidator,
-  builtInGrantArgs,
   writtenValidator
 } from "./lib/filesFns/validators";
 import {
@@ -98,7 +94,6 @@ import {
   recordVaultImportBatchHandler,
   startVaultImportHandler,
 } from "./lib/filesFns/vaultImportJobs";
-import { namedAudienceHandler } from "./lib/filesFns/namedAudience";
 import {
   activityLastSeenHandler,
   markActivitySeenHandler,
@@ -107,12 +102,6 @@ import {
 import {
   createDirectoryHandler,
 } from "./lib/filesFns/entries";
-import {
-  setDirectoryVisibilityHandler,
-  setFolderGroupHandler,
-  setNoteGroupHandler,
-  setNoteVisibilityHandler,
-} from "./lib/filesFns/visibility";
 import {
   readNoteImageHandler,
   readRemoteImageHandler,
@@ -493,61 +482,6 @@ export const createDirectory = action({
   args: { workspaceId: v.id("workspaces"), path: v.string() },
   returns: folderCreatedValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "folderCreated" }>> => await createDirectoryHandler(ctx, args),
-});
-
-/** See `setNoteVisibilityHandler` in `lib/filesFns/visibility.ts`. */
-export const setNoteVisibility = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    visibility: visibilityValidator,
-    ...builtInGrantArgs,
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await settledAfter(ctx, args.workspaceId, await setNoteVisibilityHandler(ctx, args)),
-});
-
-/** See `setNoteGroupHandler` in `lib/filesFns/visibility.ts`. */
-export const setNoteGroup = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The group's full name, with or without its leading `@`. */
-    group: v.string(),
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await settledAfter(ctx, args.workspaceId, await setNoteGroupHandler(ctx, args)),
-});
-
-/** See `namedAudienceHandler` in `lib/filesFns/namedAudience.ts`. */
-export const namedAudience = internalQuery({
-  args: { workspaceId: v.id("workspaces"), name: v.string() },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, args) => await namedAudienceHandler(ctx, args),
-});
-
-/** See `setFolderGroupHandler` in `lib/filesFns/visibility.ts`. */
-export const setFolderGroup = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    /** The full name, with or without its leading `@`. */
-    group: v.string(),
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await setFolderGroupHandler(ctx, args),
-});
-
-/** See `setDirectoryVisibilityHandler` in `lib/filesFns/visibility.ts`. */
-export const setDirectoryVisibility = action({
-  args: {
-    workspaceId: v.id("workspaces"),
-    path: v.string(),
-    visibility: visibilityValidator,
-    ...builtInGrantArgs,
-  },
-  returns: visibilityResultValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "visibility" }>> => await setDirectoryVisibilityHandler(ctx, args),
 });
 
 /** See `updateStorageLayoutHandler` in `lib/filesFns/storageLayout.ts`. */

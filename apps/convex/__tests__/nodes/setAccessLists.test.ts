@@ -154,26 +154,6 @@ describe("a tier change keeps the owner's list", () => {
     expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toEqual(before);
   });
 
-  test("the console's tier change keeps the owner's list", async () => {
-    const w = await world();
-    const leads = { kind: "group" as const, groupId: w.leads, role: "view" as const };
-    await w.t.run(async (ctx) =>
-      setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path: "1-projects/plan.md", base: "private", grantees: [leads], actor: owner(w) }),
-    );
-    const answer = await w.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: w.ws,
-      actorUserId: w.owner,
-      path: "1-projects/plan.md",
-      kind: "note",
-      tier: "team",
-    });
-    expect(answer).toMatchObject({ ok: true, visibility: "team" });
-    expect((await rowAt(w.t, w.ws, "1-projects/plan.md"))?.access).toEqual({ base: "team" });
-    expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toMatchObject([
-      { granteeKind: "group", granteeGroupId: w.leads, role: "view", source: "owner" },
-    ]);
-  });
-
   test("the gateway's tier change (no grantees in the body) keeps the owner's list", async () => {
     const tenants = await twoConnectedTenants();
     const { t, aliceWs } = tenants;
@@ -256,42 +236,6 @@ describe("a reset to inherit clears the owner's list, and team to private keeps 
       setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path, base: "private", grantees: [leads], actor: owner(w) }),
     );
   }
-
-  // Was "a console reset ... clears the owner's list with it". The share dialog (boards 1 to 4, 2026-10-16) puts
-  // the tier beside the list as "everyone else in the workspace": changing it keeps the people named on the note,
-  // so a tier on a listed note is written as the note's own base instead of resetting it to inherit. A note with
-  // no list still resets (`shareList.test.ts` covers the team case).
-  test("a console tier on a listed note keeps the owner's list, as the note's own base", async () => {
-    const w = await world();
-    await ownerGroupOn(w, "1-projects/plan.md");
-    expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toHaveLength(1);
-    // The folder above is private by default, so "private" on the note is what it inherits.
-    const answer = await w.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: w.ws,
-      actorUserId: w.owner,
-      path: "1-projects/plan.md",
-      kind: "note",
-      tier: "private",
-    });
-    expect(answer).toMatchObject({ ok: true, exception: false });
-    expect((await rowAt(w.t, w.ws, "1-projects/plan.md"))?.access).toEqual({ base: "private" });
-    expect(await grantsOn(w.t, w.ws, "1-projects/plan.md")).toHaveLength(1);
-  });
-
-  test("a console tier on a note with no list still resets it to inherit", async () => {
-    const w = await world();
-    await w.t.run(async (ctx) =>
-      setAccessRow(ctx as MutationCtx, { workspaceId: w.ws, path: "1-projects/plan.md", base: "team", actor: owner(w) }),
-    );
-    await w.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: w.ws,
-      actorUserId: w.owner,
-      path: "1-projects/plan.md",
-      kind: "note",
-      tier: "private",
-    });
-    expect((await rowAt(w.t, w.ws, "1-projects/plan.md"))?.access ?? undefined).toBeUndefined();
-  });
 
   test("a gateway reset to inherit clears the owner's list with it", async () => {
     const { t, aliceWs } = await twoConnectedTenants();

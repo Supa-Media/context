@@ -1,35 +1,24 @@
 /**
- * The owner's list on one row, named by the people and groups they choose (`nodesAccess.setGrantees`).
- *
- * Each entry names exactly one of: a handle (`@name`, a group of this workspace or any person's own name), a
- * group's id, an email (anyone, inside the workspace or not, with an account or not), or `members` (every real
- * member of this workspace, never a pin reader: the dialog's Members position), or `accounts` (every signed-in
- * Context account, the dialog's All Context users, held only in the pinned workspace).
- * The list replaces the row's list (`setAccessRow`); the row's base is kept as it is.
+ * Who an entry on a row's list names (`addGrantees.ts`): exactly one of a handle (`@name`, a group of this workspace
+ * or any person's own name), a group's id, an email (anyone, inside the workspace or not, with an account or not),
+ * `members` (every real member of this workspace, never a pin reader), or `accounts` (every signed-in Context
+ * account, held only in the pinned workspace).
  *
  * ## One refusal for every way a grantee can fail to resolve
  *
  * A handle that names nobody, a handle or id of a group of another workspace, a malformed email, a deleted
  * account: all answer `GRANTEE_NOT_FOUND`, with nothing else in the answer, and nothing is written. Otherwise the
- * answer says why, and an id or an address would become an oracle. The row itself is checked first, and
- * a path with no row is `NOT_FOUND` whatever the list says.
- *
- * ## Who may ask
- *
- * Only the workspace's owner. A non-member gets `NOT_FOUND`, the same answer as a path that does not exist, so a
- * stranger cannot learn that a workspace or a path is there. A member who is not an owner gets `FORBIDDEN`.
+ * answer says why, and an id or an address would become an oracle.
  */
 
-import { ConvexError, v } from "convex/values";
-import { requireAuthId } from "../signedIn";
+import { v } from "convex/values";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { parseInvitee } from "../invitees";
 import type { Visibility } from "../privacy";
 import { resolveHandle, type Grant } from "./accessBackfill";
-import { setAccessRow, MAX_GRANTEES, type GranteeInput, type Role } from "./setAccess";
-import { getMembership, requireWorkspaceRole } from "../workspaceAuth";
-import { nodeAt } from "./paths";
+import { type GranteeInput, type Role } from "./setAccess";
+import { getMembership } from "../workspaceAuth";
 
 /** One entry the owner names. Exactly one of `handle`, `userId`, `groupId`, `email`, `members` or `accounts`. */
 export interface GranteeRequest {
@@ -73,10 +62,7 @@ export const granteeRequestValidator = v.object({
   role: v.union(v.literal("view"), v.literal("edit")),
 });
 
-/** Refused: the one answer every unresolvable grantee gets. */
-const UNRESOLVED: SetGranteesAnswer = { ok: false, code: "GRANTEE_NOT_FOUND" };
-
-/** One entry as a grantee the rules take, or `null` for one that resolves to nobody (`UNRESOLVED`). */
+/** One entry as a grantee the rules take, or `null` for one that resolves to nobody (`GRANTEE_NOT_FOUND`). */
 export async function resolveEntry(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
@@ -131,68 +117,4 @@ async function userHeldHere(ctx: MutationCtx, workspaceId: Id<"workspaces">, use
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("granteeUserId", userId))
     .take(5);
   return grants.some((grant) => grant.source !== "share");
-}
-
-export async function setGranteesHandler(
-  ctx: MutationCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    path: string;
-    grantees: GranteeRequest[];
-    /** The row's base, set in the same write. Omitted keeps it; `inherit` takes the folder's and needs an empty list. */
-    base?: "private" | "team" | "inherit";
-    /** The access version the caller read (`shareList`); another is `CONFLICT`, and nothing is written. */
-    expectedVersion?: number;
-    /** The fingerprint of the row the caller read (`shareList`'s `row`); when given, judged instead of the version. */
-    expectedRow?: string;
-  },
-): Promise<SetGranteesAnswer> {
-  const userId = (await requireAuthId(ctx)) as Id<"users">;
-  try {
-    await requireWorkspaceRole(ctx, args.workspaceId, userId, "owner");
-  } catch (error) {
-    // The helper's two refusals: a member without the role is FORBIDDEN; anything else (no membership, or no
-    // workspace) is the answer a path that does not exist gets, so a stranger learns nothing about the workspace.
-    const code = error instanceof ConvexError ? (error.data as { code?: string } | null)?.code : undefined;
-    if (code === "INSUFFICIENT_ROLE") return { ok: false, code: "FORBIDDEN" };
-    return { ok: false, code: "NOT_FOUND" };
-  }
-
-  const row = await nodeAt(ctx.db, args.workspaceId, args.path);
-  if (row === null) return { ok: false, code: "NOT_FOUND" };
-
-  if (args.grantees.length > MAX_GRANTEES) return { ok: false, code: "INVALID" };
-  // Taking the folder's setting takes its list too: a list left on an inheriting row would be a hidden grant.
-  if (args.base === "inherit" && args.grantees.length > 0) return { ok: false, code: "INVALID" };
-  for (const entry of args.grantees) {
-    // Exactly one way of naming a grantee. A shape error is a request error, and says nothing about who exists.
-    const named = [entry.handle, entry.userId, entry.groupId, entry.email, entry.members, entry.accounts].filter((field) => field !== undefined).length;
-    if (named !== 1) return { ok: false, code: "INVALID" };
-  }
-
-  // Every entry resolves before anything is written: one that does not resolve refuses the whole list.
-  const cache = new Map<string, Grant | null>();
-  const grantees: GranteeInput[] = [];
-  for (const entry of args.grantees) {
-    const resolved = await resolveEntry(ctx, args.workspaceId, entry, cache);
-    if (resolved === null) return UNRESOLVED;
-    grantees.push(resolved);
-  }
-
-  // The row's base is kept unless one is given: a list and its base change together, in one write.
-  const answer = await setAccessRow(ctx, {
-    workspaceId: args.workspaceId,
-    path: args.path,
-    base: args.base ?? row.access?.base ?? "inherit",
-    expectedVersion: args.expectedVersion,
-    ...(args.expectedRow === undefined ? {} : { expectedRow: args.expectedRow }),
-    grantees,
-    actor: { userId, role: "owner" },
-  });
-  if (answer.ok) return answer;
-  if (answer.code === "INVALID") return { ok: false, code: "INVALID" };
-  if (answer.code === "CONFLICT") return { ok: false, code: "CONFLICT" };
-  // The row is there, so a NOT_FOUND from the rules is a grantee they do not accept.
-  if (answer.code === "NOT_FOUND") return UNRESOLVED;
-  throw new Error(`setAccessRow answered ${answer.code} for an owner on an existing row`);
 }

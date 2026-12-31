@@ -39,30 +39,6 @@ describe("folder jobs on rows", () => {
     expect((await jobs(f)).jobs.projects).toBe("Work");
   });
 
-  test("a note's visibility set under a default name lands on the note in the renamed folder", async () => {
-    // The staging seed wrote `1-projects/weekly-plan.md` into a workspace whose Projects folder had been renamed: the
-    // write and the read found the note, and the console's visibility change answered "That file does not exist".
-    const f = await keyedFixture();
-    await start(f, "1-projects", "Work");
-    const answer = await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "1-projects/keep.md",
-      kind: "note",
-      tier: "team",
-    });
-    expect(answer).toMatchObject({ ok: true, path: "Work/keep.md", visibility: "team" });
-    // A path no job reaches still does not exist.
-    const missing = await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-      workspaceId: f.ws,
-      actorUserId: f.ownerId,
-      path: "1-projects/nothing-here.md",
-      kind: "note",
-      tier: "team",
-    });
-    expect(missing).toEqual({ ok: false, code: "NOT_FOUND" });
-  });
-
   test("a default name written after a rename lands in the renamed folder, not a new one", async () => {
     const f = await keyedFixture();
     await start(f, "1-projects", "Work");

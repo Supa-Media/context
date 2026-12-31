@@ -3,29 +3,26 @@
  * `docs/decisions/privacy-and-sharing/all-context-users.md`). It is the one exception to "`team` never means public",
  * so it is honoured in the pinned workspace and nowhere else:
  *
- *  - outside it, every write that names it is refused (`setGrantees`, the console's `accounts` tier, `setAccessRow`),
+ *  - outside it, every write that names it is refused (a named list, `setAccessRow`),
  *    and a grant that got into the table anyway grants nothing on read (`withAccountsHonoured`);
- *  - inside it, it is view only, and the console's tiers write the dialog's four positions.
+ *  - inside it, it is view only.
  *
  * Sabotage (run by hand, each must fail a test here):
  *  - let `wantedOf` resolve `accounts` in any workspace (`setAccess.ts`): "refused outside the pinned workspace"
- *    fails three ways;
+ *    fails twice;
  *  - make `withAccountsHonoured` return the rows as they are: "a grant written straight into the table" fails;
- *  - drop the role check in `wantedOf`: "view only" fails;
- *  - make `positionOf` write plain `team` for Members before the switch (`nodesAccess.ts`): "Members before the
- *    migration" fails, the note then readable by every account through the pin.
+ *  - drop the role check in `wantedOf`: "view only" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { accessRowsOf } from "../../functions/lib/nodes/accessRows";
 import { refreshSnapshot } from "../../functions/lib/nodes/accessBackfill";
 import { setAccessRow } from "../../functions/lib/nodes/setAccess";
 import {
-  asUser,
   createUser,
   createWorkspace,
   setupTest,
@@ -33,6 +30,7 @@ import {
 } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
+import { setList } from "../rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,22 +65,11 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 
 function save(w: World, workspaceId: Id<"workspaces">, grantees: Array<Record<string, unknown>>) {
-  return asUser(w.t, w.staff).mutation(api.functions.nodesAccess.setGrantees, {
+  return setList(w.t, {
     workspaceId,
     path: NOTE,
     grantees: grantees as never,
     base: "team",
-  });
-}
-
-function tier(w: World, workspaceId: Id<"workspaces">, to: "private" | "team", extra: { accounts?: boolean; members?: boolean } = {}) {
-  return w.t.mutation(internal.functions.nodesAccess.consoleAccess, {
-    workspaceId,
-    actorUserId: w.staff,
-    path: NOTE,
-    kind: "note",
-    tier: to,
-    ...extra,
   });
 }
 
@@ -110,15 +97,9 @@ async function flipSwitch(t: TestConvex) {
 }
 
 describe("refused outside the pinned workspace", () => {
-  test("setGrantees", async () => {
+  test("a named list", async () => {
     const w = await world();
-    expect(await save(w, w.acme, [{ accounts: true, role: "view" }])).toEqual({ ok: false, code: "GRANTEE_NOT_FOUND" });
-    expect((await stateOf(w.t, w.acme)).grants).toEqual([]);
-  });
-
-  test("the console's All Context users tier", async () => {
-    const w = await world();
-    expect(await tier(w, w.acme, "team", { accounts: true })).toEqual({ ok: false, code: "NOT_FOUND" });
+    expect(await save(w, w.acme, [{ accounts: true, role: "view" }])).toEqual({ ok: false, code: "NOT_FOUND" });
     expect((await stateOf(w.t, w.acme)).grants).toEqual([]);
   });
 
@@ -158,77 +139,31 @@ describe("granting nothing outside the pinned workspace", () => {
 describe("in the pinned workspace", () => {
   test("view only", async () => {
     const w = await world();
-    expect(await save(w, w.pinned, [{ accounts: true, role: "edit" }])).toEqual({ ok: false, code: "GRANTEE_NOT_FOUND" });
+    expect(await save(w, w.pinned, [{ accounts: true, role: "edit" }])).toEqual({ ok: false, code: "NOT_FOUND" });
     expect(await save(w, w.pinned, [{ accounts: true, role: "view" }])).toMatchObject({ ok: true });
     expect(await stateOf(w.t, w.pinned)).toEqual({ access: { base: "team" }, grants: ["accounts:view"] });
   });
-
-  test("All Context users is base team plus the accounts grant", async () => {
-    const w = await world();
-    expect(await tier(w, w.pinned, "team", { accounts: true })).toMatchObject({ ok: true });
-    expect(await stateOf(w.t, w.pinned)).toEqual({ access: { base: "team" }, grants: ["accounts:view"] });
-  });
-
-  test("Members before the migration is the old position, so the pin readers still reading team do not read it", async () => {
-    const w = await world();
-    expect(await tier(w, w.pinned, "team")).toMatchObject({ ok: true });
-    expect(await stateOf(w.t, w.pinned)).toEqual({ access: { base: "private" }, grants: ["members:view"] });
-  });
-
-  test("Members after the migration is plain team, from the new spelling and the old", async () => {
-    const w = await world();
-    await flipSwitch(w.t);
-    await tier(w, w.pinned, "team", { accounts: true });
-    expect(await tier(w, w.pinned, "team")).toMatchObject({ ok: true });
-    expect((await stateOf(w.t, w.pinned)).grants).toEqual([]);
-    expect((await stateOf(w.t, w.pinned)).access?.base ?? "team").toBe("team");
-    await tier(w, w.pinned, "private", { members: true });
-    expect((await stateOf(w.t, w.pinned)).grants).toEqual([]);
-    expect((await stateOf(w.t, w.pinned)).access?.base ?? "team").toBe("team");
-  });
-
-  test("Restricted clears the accounts grant", async () => {
-    const w = await world();
-    await tier(w, w.pinned, "team", { accounts: true });
-    expect(await tier(w, w.pinned, "private")).toMatchObject({ ok: true });
-    // Private is what the note inherits from the root, so it goes back to inheriting it.
-    expect(await stateOf(w.t, w.pinned)).toEqual({ grants: [] });
-  });
-
-  test("an ordinary workspace's Members position is unchanged", async () => {
-    const w = await world();
-    await flipSwitch(w.t);
-    await tier(w, w.acme, "private", { members: true });
-    expect(await stateOf(w.t, w.acme)).toEqual({ access: { base: "private" }, grants: ["members:view"] });
-  });
 });
 
-describe("one rule for a tier in the pinned workspace, from the gateway and the console", () => {
+describe("one rule for a tier in the pinned workspace, from the gateway", () => {
   for (const folder of ["team", "private"] as const) {
     for (const migrated of [false, true]) {
       test(`in a ${folder} folder, ${migrated ? "after" : "before"} the migration`, async () => {
         for (const to of ["team", "private"] as const) {
-          const states = [];
-          for (const from of ["console", "gateway"]) {
-            const w = await world();
-            await w.t.run(async (ctx) => {
-              const row = await treeNodeAt(ctx.db, w.pinned, "guides");
-              await ctx.db.patch(row!._id, { access: { base: folder } });
-              await refreshSnapshot(ctx as unknown as MutationCtx, w.pinned);
-            });
-            if (migrated) await flipSwitch(w.t);
-            expect(await save(w, w.pinned, [{ accounts: true, role: "view" }, { email: "pat@example.invalid", role: "view" }])).toMatchObject({ ok: true });
-            const actor = { userId: w.staff, role: "owner" as const };
-            const answer =
-              from === "console"
-                ? await tier(w, w.pinned, to)
-                : await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
-            expect(answer).toMatchObject({ ok: true });
-            states.push(await stateOf(w.t, w.pinned));
-          }
-          expect(states[1]).toEqual(states[0]);
-          expect(states[1].grants).not.toContain("accounts:view");
-          expect(states[1].grants).toContain("email:view");
+          const w = await world();
+          await w.t.run(async (ctx) => {
+            const row = await treeNodeAt(ctx.db, w.pinned, "guides");
+            await ctx.db.patch(row!._id, { access: { base: folder } });
+            await refreshSnapshot(ctx as unknown as MutationCtx, w.pinned);
+          });
+          if (migrated) await flipSwitch(w.t);
+          expect(await save(w, w.pinned, [{ accounts: true, role: "view" }, { email: "pat@example.invalid", role: "view" }])).toMatchObject({ ok: true });
+          const actor = { userId: w.staff, role: "owner" as const };
+          const answer = await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId: w.pinned, path: NOTE, base: to === folder ? "inherit" : to, tier: to, actor });
+          expect(answer).toMatchObject({ ok: true });
+          const state = await stateOf(w.t, w.pinned);
+          expect(state.grants).not.toContain("accounts:view");
+          expect(state.grants).toContain("email:view");
         }
       });
     }

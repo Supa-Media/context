@@ -1,17 +1,15 @@
 /**
- * Who a row is shared with, as its owner sees it in the share dialog (`nodesAccess.shareList`).
+ * Who a row is shared with, as its owner sees it in the share dialog (`nodesAccessObjects.shareListNow`).
  *
  * The list that governs a row is the nearest one that carries a setting: the row's own, when it has a base or a
  * list, or else the nearest folder above that has one, which is what `rowAccess.ts` renders (a folder rule reaches
  * every row under it that sets nothing). The answer says which (`from`), so the dialog can say "Shared like its
  * folder" and offer the note a list of its own.
  *
- * Owner only, like every list write. Anyone else, and any mode but rows, gets `null`: the dialog then draws what
- * it drew before rows existed. A grant made by a share (`source: "share"`) is not part of the owner's list and is
+ * Owner only, like every list write. A grant made by a share (`source: "share"`) is not part of the owner's list and is
  * not shown here; `setAccessRow` never touches one either.
  */
 
-import { getAuthUserId } from "../signedIn";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
@@ -21,9 +19,6 @@ import { personalWorkspaceOf } from "../faces/people";
 import { getMembership } from "../workspaceAuth";
 import { accessVersionOf } from "./accessRows";
 import { MAX_DOMAINS_PER_WORKSPACE } from "../../workspaceDomains";
-import { nodeAt } from "./paths";
-import { copyStale } from "./treeCopyStop";
-import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
 
@@ -81,30 +76,6 @@ export const shareListValidator = v.union(
 
 export type ShareEntry = Infer<typeof shareEntryValidator>;
 export type ShareList = Infer<typeof shareListValidator>;
-
-async function rowAt(
-  ctx: QueryCtx,
-  workspaceId: Id<"workspaces">,
-  path: string,
-): Promise<Doc<"nodes"> | null> {
-  return await nodeAt(ctx.db, workspaceId, path);
-}
-
-async function listOf(ctx: QueryCtx, row: Doc<"nodes">): Promise<Doc<"nodeAccess">[]> {
-  const grants = await ctx.db
-    .query("nodeAccess")
-    .withIndex("by_node", (q) => q.eq("nodeId", row._id))
-    .collect();
-  return grants.filter((grant) => grant.source !== "share");
-}
-
-/** The folders above a path, nearest first. */
-function ancestorsOf(path: string): string[] {
-  const parts = path.split("/");
-  const out: string[] = [];
-  for (let end = parts.length - 1; end > 0; end--) out.push(parts.slice(0, end).join("/"));
-  return out;
-}
 
 /** How many real members the workspace has: the people a `members` grant reaches. Pin readers are not counted. */
 async function memberCountOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<number> {
@@ -248,47 +219,6 @@ export function shareListOf(
     domains: frame.domains,
     ...(row === undefined ? {} : { row }),
   };
-}
-
-export async function shareListHandler(
-  ctx: QueryCtx,
-  args: { workspaceId: Id<"workspaces">; path: string },
-): Promise<ShareList> {
-  const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
-  if (userId === null) return null;
-  const frame = await shareFrameOf(ctx, args.workspaceId, userId);
-  // A timeout or a flag rollback cannot make a stopped copy current. A revoked
-  // entry from that list must never be offered to an owner for a later save.
-  if (frame === null || await copyStale(ctx, args.workspaceId)) return null;
-  const row = await rowAt(ctx, args.workspaceId, args.path);
-  if (row === null) return null;
-
-  const own = await listOf(ctx, row);
-  // The row's own setting, as `setAccessRow` fingerprints it before a write (`rowFingerprint`).
-  const fingerprint = accessRowFingerprint(row.access?.base ?? null, granteesOf(own));
-  if (row.access?.base !== undefined || own.length > 0) {
-    // A list on a row with no base of its own is rendered as the list alone (`rowAccess.ts`), which is private.
-    const base = row.access?.base ?? null;
-    return shareListOf(frame, row.kind, {
-      base,
-      tier: tierOf(base),
-      from: null,
-      grantees: await entriesOf(ctx, frame.workspace, granteesOf(own)),
-    }, fingerprint);
-  }
-  for (const path of ancestorsOf(args.path)) {
-    const folder = await rowAt(ctx, args.workspaceId, path);
-    if (folder === null) continue;
-    const list = await listOf(ctx, folder);
-    if (folder.access?.base === undefined && list.length === 0) continue;
-    return shareListOf(frame, row.kind, {
-      base: null,
-      tier: tierOf(folder.access?.base),
-      from: path,
-      grantees: await entriesOf(ctx, frame.workspace, granteesOf(list)),
-    }, fingerprint);
-  }
-  return shareListOf(frame, row.kind, { base: null, tier: "private", from: null, grantees: [] }, fingerprint);
 }
 
 /** A row's setting as the workspace object sends it (`shares.list`): its base and its grantees. */

@@ -262,9 +262,9 @@ export async function runActivityWiredChecks(check) {
   );
 
   /*
-    (3) POINTED AT A GROUP. No gateway tool mints a group rule — `setNoteGroup`
-    is the console's — so the rules record is seeded directly, in exactly the
-    form that action produces (`@name`, undecorated in the rule value). What it
+    (3) POINTED AT A GROUP. No gateway tool mints a group rule; the share
+    dialog does. So the rules record is seeded directly, in exactly the
+    form a list produces (`@name`, undecorated in the rule value). What it
     proves is about the reader, not the writer: `read_activity` calls `canSee`
     with four arguments, so `grantedGroups` is `undefined` and a group-pointed
     note is invisible to every team-tier caller. A line already written about

@@ -7,9 +7,10 @@ import { CONTEXT_LC_IMAGE_LEAF } from './fixtures/staging-context-lc.mjs';
 import { stagingNotes } from './fixtures/staging-notes.mjs';
 import { stagingSignInCode } from './staging-sign-in-code.mjs';
 import { ruleAChecks } from './staging-rule-a.mjs';
-import { gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayNoteReader, gatewaySharer } from "./gateway-read-note.mjs";
 
 const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
+const share = gatewaySharer("https://mcp-staging.context.lc");
 
 const deployment = process.env.STAGING_CONVEX_DEPLOYMENT;
 assert.equal(process.env.APP_ENV, 'staging');
@@ -51,7 +52,7 @@ function describeMiss(slug, workspaceId, path) {
   };
   const home = run('functions/workspaceObjectsRows:notesOf', { workspaceId });
   const rows = run('functions/noteIdsKeyed:notesFor', { workspaceId, paths: [path] });
-  console.log(`${slug}/${path}: setNoteVisibility missed; home ${home?.home ?? '?'}, keyed ${rows?.keyed ?? '?'}, control-plane row ${rows ? rows.notes.some((note) => note.path === path) : '?'}`);
+  console.log(`${slug}/${path}: sharing missed; home ${home?.home ?? '?'}, keyed ${rows?.keyed ?? '?'}, control-plane row ${rows ? rows.notes.some((note) => note.path === path) : '?'}`);
 }
 for (const { slug, workspaceId, owner } of workspaces) {
   const client = clients[owner];
@@ -98,7 +99,7 @@ for (const { slug, workspaceId, owner } of workspaces) {
     // (`team` plus every account); Tex's setup under `ai/` stays staff-only `team`, read only through the setup read.
     const forEveryAccount = slug === 'context-lc' && !path.startsWith('ai/');
     const access = ['alpha','delta'].includes(slug) || path.includes('/leadership/') ? { visibility: 'private' } : { visibility: 'team', ...(forEveryAccount ? { accounts: true } : {}) };
-    try { await client.action(ref('functions/files:setNoteVisibility'), { workspaceId, path, ...access }); }
+    try { await share.tier(client, { workspaceId, path, kind: 'file', ...access }); }
     catch (error) { if (error?.data?.code === 'FILE_NOT_FOUND') describeMiss(slug, workspaceId, path); throw error; }
     const read = await readGatewayNote(client, { workspaceId, path });
     if (reset) assert.equal(read.text, text, `${slug}/${path}: readback differs`);

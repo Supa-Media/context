@@ -74,7 +74,7 @@ export const shareEntries = internalQuery({
 
 const unserved: ShareListAnswer = { served: false, list: null };
 
-/** The row's list from the object, composed as `shareListHandler` composes it; `served: false` where it could not answer. */
+/** The row's list from the object, as the share dialog draws it; `served: false` where it could not answer. */
 export const shareListNow = action({
   args: { workspaceId: v.id("workspaces"), path: v.string(), opening: v.optional(openingArgs) },
   returns: v.object({ served: v.boolean(), list: shareListValidator, opening: v.optional(openingValidator) }),

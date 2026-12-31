@@ -142,8 +142,8 @@ export interface FolderControl {
  * Two things say no, and neither implies the other:
  *
  *  - **`canSetVisibility`.** Owner-and-can-edit, derived in
- *    `features/console/capabilities.ts` and enforced again by the server with
- *    `minimum: "owner"` on `setDirectoryVisibility`. It is also the difference
+ *    `features/console/capabilities.ts` and enforced again by the server, where
+ *    only an owner changes a folder's setting. It is also the difference
  *    between a control and a lie on a read-only console: `run` in
  *    `useFileBrowser` returns without doing anything when `canEdit` is false,
  *    so a drawn button there would look like it worked and change nothing.

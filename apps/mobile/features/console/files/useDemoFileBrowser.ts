@@ -261,7 +261,6 @@ export function useStaticFileBrowser(tree: DemoContextTree, contextId: string | 
       destroyMany: noop,
       setVisibility: noop,
       // The demo presses nothing: sharing with a group writes a real rule.
-      shareWithGroup: () => {},
       setScope: noop,
       openLinkPaths: new Set<string>(),
       // The demo tree is built synchronously and whole — every note in it is

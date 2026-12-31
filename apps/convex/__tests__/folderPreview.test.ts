@@ -53,6 +53,7 @@ import {
   titleFromPath,
 } from "../functions/lib/shareTitle";
 import { renderPrivacyManifest, setFolderVisibility, setVisibility } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** Characters a filename can carry that a card must never. */
 const ESC = String.fromCharCode(27);
@@ -352,11 +353,7 @@ describe("end to end, from the bucket to the unauthenticated preview", () => {
 
   /** Share `projects`, so a `team` reader has anything to see at all. */
   async function shareProjects(t: TestConvex, owner: Id<"users">, workspaceId: Id<"workspaces">) {
-    await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
-      workspaceId,
-      path: "projects",
-      visibility: "team",
-    });
+    await setTier(t, { workspaceId, path: "projects", visibility: "team" });
   }
 
   test("a linked folder unfurls with its name and what is inside it", async () => {
@@ -384,11 +381,7 @@ describe("end to end, from the bucket to the unauthenticated preview", () => {
   test("a private note in a shared folder never reaches the card", async () => {
     const { t, owner, workspaceId } = await fixture();
     await shareProjects(t, owner, workspaceId);
-    await asUser(t, owner).action(api.functions.files.setNoteVisibility, {
-      workspaceId,
-      path: `${FOLDER}/salaries.md`,
-      visibility: "private",
-    });
+    await setTier(t, { workspaceId, path: `${FOLDER}/salaries.md`, visibility: "private" });
     await linkAndRender(t, owner, workspaceId, FOLDER);
 
     const answer = await t.query(api.functions.shares.previewForNote, {

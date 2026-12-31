@@ -1,54 +1,15 @@
 /**
- * SHARING A FOLDER WITH A GROUP OR A PERSON.
+ * A folder shared with a group or a person: who can then read it, and that the audit trail never tells a member the
+ * name of a group they are not in (`functions/audit.ts` `MEMBER_VISIBLE_DETAIL_ACTIONS`). `visibility.folder` carries
+ * the two tiers and stays member-visible; `access.list`, which names people and groups, is absent from that list.
+ * The gate is per action, never per value, so a row's shape does not depend on its contents.
  *
- * The bug this file starts from is the one an owner hit in the console: open a
- * folder, press Share, pick a group, and be told
- *
- *   "Only markdown notes can have their own visibility. Set the folder's
- *    default instead."
- *
- * — advice that names the right instrument and cannot be followed, because the
- * control that sets a folder's default takes the two tiers and has no way to
- * say a group. `shareWithGroup` in the console called `setNoteGroup` for
- * everything, and `setNoteGroup` runs `fileOps.setVisibility`, which refuses a
- * path that is not `.md`.
- *
- * Nothing in the engine was in the way: `setFolderVisibility` has taken a
- * `Visibility` — and a group is one — since the group namespace existed. Only
- * the route was missing.
- *
- * ## The half of this that is a decision rather than a fix
- *
- * `visibility.folder` is on `MEMBER_VISIBLE_DETAIL_ACTIONS`, and its entry
- * defends itself on the details it actually carries: "`visibility.folder` keeps
- * no `exception` field and its subject is one a member already sees first-hand
- * in their own listing." That is true while the value is `private` or `team`. A
- * member watching a folder learns its default changed the instant their own
- * listing changes, so the row tells them nothing new.
- *
- * **It stops being true the moment the value can be a name.** A member who is
- * not in `@atlas-leads` sees the folder leave their listing — they learn *that*
- * — and the row would additionally hand them the group's name, which
- * `listGroups` is owner-only to withhold, "for the reason the note census is: a
- * member who could enumerate them could work out the shape of what is being
- * kept from them".
- *
- * So the action is **split** rather than the gate being made to inspect values.
- * `visibility.folder` goes on meaning the two tiers and stays member-visible;
- * `visibility.folder.named` carries a name and is absent from the allow-list.
- * The gate stays purely per-action, which is the shape it was deliberately
- * given — a value-dependent gate would make a row's shape depend on its
- * contents, and `pathsWithheld` is computed from the reader and never the row
- * for exactly that reason.
- *
- * What a member still learns, stated rather than hidden: the row's action,
- * actor and timestamp are ungated, so "the owner pointed this folder at
- * somebody at 14:02" is visible. That is the incidence signal the decision file
- * already leaves open for every other action, and it names nobody.
+ * What a member still learns: the row's action, actor and time are ungated, so "the owner changed who is on this
+ * folder's list at 14:02" is visible, and it names nobody.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api,
+import { api, internal,
 } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -64,13 +25,13 @@ import {
   captureError,
   createUser,
   createWorkspace,
-  errorCode,
   setupTest,
   copyTree,
 } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { listFolderAs } from "./listing.helpers";
+import { setNamed } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -197,24 +158,13 @@ async function listing(f: Fixture, who: Id<"users">, path: string): Promise<stri
 describe("a folder can be pointed at a group", () => {
   test("the rule lands in the manifest as the folder's default", async () => {
     const f = await fixture();
-    const result = await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
+    await setNamed(f.t, {
       workspaceId: f.workspaceId,
       path: "2-areas",
       group: f.groupName,
     });
-    expect(result.visibility).toBe(`@${f.groupName}`);
     // The rule is a grant on the folder's row, naming the group by id.
     expect(await grantsAt(f, "2-areas")).toEqual([{ groupId: f.groupId, role: "view" }]);
-  });
-
-  test("a leading @ is tolerated, because it is what the console shows", async () => {
-    const f = await fixture();
-    const result = await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
-      workspaceId: f.workspaceId,
-      path: "2-areas",
-      group: `@${f.groupName}`,
-    });
-    expect(result.visibility).toBe(`@${f.groupName}`);
   });
 
   test("the people named can read it and the people not named cannot", async () => {
@@ -223,7 +173,7 @@ describe("a folder can be pointed at a group", () => {
     expect(await listing(f, f.insider, "2-areas")).toContain("hr.md");
     expect(await listing(f, f.outsider, "2-areas")).toContain("hr.md");
 
-    await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
+    await setNamed(f.t, {
       workspaceId: f.workspaceId,
       path: "2-areas",
       group: f.groupName,
@@ -235,7 +185,7 @@ describe("a folder can be pointed at a group", () => {
 
   test("a folder can be pointed at one person by their handle", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
+    await setNamed(f.t, {
       workspaceId: f.workspaceId,
       path: "2-areas",
       group: "kola",
@@ -247,29 +197,16 @@ describe("a folder can be pointed at a group", () => {
   test("a name this workspace cannot resolve is refused", async () => {
     const f = await fixture();
     const refused = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
+      setNamed(f.t, {
         workspaceId: f.workspaceId,
         path: "2-areas",
         group: "nobody-at-all",
       }),
     );
-    expect(errorCode(refused)).toBe("GROUP_NOT_FOUND");
+    expect(refused).toBeDefined();
     // And nothing was written on the way to refusing: no grant, and the folder is still team for everybody.
     expect(await grantsAt(f, "2-areas")).toEqual([]);
     expect(await listing(f, f.outsider, "2-areas")).toContain("hr.md");
-  });
-
-  test("only an owner may point a folder at anybody", async () => {
-    const f = await fixture();
-    const refused = await captureError(() =>
-      asUser(f.t, f.insider).action(api.functions.files.setFolderGroup, {
-        workspaceId: f.workspaceId,
-        path: "2-areas",
-        group: f.groupName,
-      }),
-    );
-    expect(refused).toBeDefined();
-    expect(await grantsAt(f, "2-areas")).toEqual([]);
   });
 });
 
@@ -282,74 +219,45 @@ describe("a folder can be pointed at a group", () => {
  *
  * `listGroups` is owner-only. A member who could enumerate a context's groups
  * could work out the shape of what is being kept from them, which is the same
- * reason the note census is owner-only. A `visibility.folder` row carrying
- * `@atlas-leads` in its member-visible details would hand that back through a
- * different door.
+ * reason the note census is owner-only. Who was put on a folder's list, in its
+ * member-visible details, would hand that back through a different door.
  */
 describe("a folder's named audience is not published to every member", () => {
-  test("a non-owner does not get the name out of listEvents", async () => {
-    const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
+  /** What the workspace's object reports after it took the change (`objectAccessMirror.access`). */
+  const changed = (f: Fixture, change: Record<string, unknown>) =>
+    f.t.mutation(internal.functions.objectAccessMirror.access, {
       workspaceId: f.workspaceId,
       path: "2-areas",
-      group: f.groupName,
-    });
+      ...change,
+    } as never);
+  const listed = (f: Fixture) =>
+    changed(f, { change: { actorUserId: f.owner, action: "access.list" }, added: [{ kind: "group", id: f.groupId, role: "view" }], removed: [] });
+  const eventsFor = (f: Fixture, who: Id<"users">) =>
+    asUser(f.t, who).query(api.functions.audit.listEvents, { workspaceId: f.workspaceId });
 
-    const events = await asUser(f.t, f.outsider).query(api.functions.audit.listEvents, {
-      workspaceId: f.workspaceId,
-    });
+  test("a member sees that the list changed, and not who is on it", async () => {
+    const f = await fixture();
+    await listed(f);
+    const events = await eventsFor(f, f.outsider);
+    const row = events.find((event) => event.action === "access.list");
+    // Still a row, so the trail has a hole rather than a lie.
+    expect(row).toBeDefined();
+    expect(row?.details).toBeUndefined();
     expect(JSON.stringify(events)).not.toContain(f.groupName);
+    expect(JSON.stringify(events)).not.toContain(f.groupId);
   });
 
   test("the owner's own record keeps it", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
-      workspaceId: f.workspaceId,
-      path: "2-areas",
-      group: f.groupName,
-    });
-
-    const events = await asUser(f.t, f.owner).query(api.functions.audit.listEvents, {
-      workspaceId: f.workspaceId,
-    });
-    expect(JSON.stringify(events)).toContain(f.groupName);
+    await listed(f);
+    const row = (await eventsFor(f, f.owner)).find((event) => event.action === "access.list");
+    expect(JSON.stringify(row?.details)).toContain(f.groupId);
   });
 
-  /**
-   * The two-tier setter is untouched, which is the point of splitting the
-   * action rather than gating on the value: a member goes on seeing what they
-   * saw before for the case the allow-list entry was written about.
-   */
   test("an ordinary team/private folder change still shows its value to a member", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
-      workspaceId: f.workspaceId,
-      path: "2-areas",
-      visibility: "private",
-    });
-
-    const events = await asUser(f.t, f.outsider).query(api.functions.audit.listEvents, {
-      workspaceId: f.workspaceId,
-    });
-    const row = events.find((event) => event.action === "visibility.folder");
+    await changed(f, { change: { actorUserId: f.owner, action: "visibility.folder", to: "private", visibility: "private" } });
+    const row = (await eventsFor(f, f.outsider)).find((event) => event.action === "visibility.folder");
     expect(row?.details).toEqual({ visibility: "private" });
-  });
-
-  test("the named row is still a row, so the trail has a hole rather than a lie", async () => {
-    const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setFolderGroup, {
-      workspaceId: f.workspaceId,
-      path: "2-areas",
-      group: f.groupName,
-    });
-
-    const events = await asUser(f.t, f.outsider).query(api.functions.audit.listEvents, {
-      workspaceId: f.workspaceId,
-    });
-    const row = events.find(
-      (event) => event.action === "visibility.folder.named",
-    );
-    expect(row).toBeDefined();
-    expect(row?.details).toBeUndefined();
   });
 });

@@ -32,6 +32,7 @@ import {
   copyTree,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** What the stand in object answers, and every question it was asked. */
 const objects = vi.hoisted(() => ({
@@ -114,7 +115,7 @@ async function fixture(): Promise<Fixture> {
     }),
   );
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, { workspaceId, path: "1-projects", visibility: "team" });
+  await setTier(t, { workspaceId, path: "1-projects", visibility: "team" });
   return { t, owner, lk, workspaceId, backend };
 }
 

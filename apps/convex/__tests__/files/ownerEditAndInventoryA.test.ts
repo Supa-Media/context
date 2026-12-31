@@ -6,6 +6,7 @@ import { Fixture, fixture, share, errorShape, danglingWorkspaceId } from "./fixt
 import { bodyAtPath } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 describe("an owner can edit their context", { timeout: 60_000 }, () => {
   test("migrates only reserved system objects and leaves notes untouched", async () => {
@@ -206,15 +207,12 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     expect(
       await readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
     ).toMatchObject({ path: "1-projects/shared.md" });
-    const result = await asUser(f.t, f.owner).action(
-      api.functions.files.setNoteVisibility,
-      {
+    await setTier(f.t, {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
         visibility: "private",
       },
     );
-    expect(result.exception).toBe(true);
     // The rule is read where a member's access is decided: the member no longer reads the note.
     await expect(
       readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),

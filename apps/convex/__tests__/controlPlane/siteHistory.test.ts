@@ -15,10 +15,11 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../../_generated/api";
-import { addMember, asUser, createUser, gatewayPost, readIntoTree } from "../fixtures.helpers";
+import { internal } from "../../_generated/api";
+import { addMember, createUser, gatewayPost, readIntoTree } from "../fixtures.helpers";
 import { fixture, publish, trashNote, writeNote } from "../website.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -146,7 +147,7 @@ describe("/gateway/site history", () => {
     const f = await historyFixture();
     const first = (await site(f, EDITOR, { action: "history" }))!.versions[0]!.revision;
     // The owner makes the folder private: a product write, which narrows the answer.
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website",
       visibility: "private",

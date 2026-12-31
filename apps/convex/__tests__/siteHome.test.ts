@@ -18,6 +18,7 @@ import { api, internal } from "../_generated/api";
 import { pageTitle, routePathFor } from "../functions/lib/websites/snapshot";
 import { asUser } from "./fixtures.helpers";
 import { fixture, publish, type Fixture, writeNote } from "./website.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -43,7 +44,7 @@ async function site(): Promise<Fixture> {
   f.backend.seed("website/untitled-2026-09-26.md", "");
   f.backend.seed("notes/elsewhere.md", "---\ntitle: Elsewhere\nnav: 0\n---\n\nNot the site.\n");
   await publish(f);
-  await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path: "website/secret.md",
     visibility: "private",
@@ -157,7 +158,7 @@ describe("the copy the router keeps until the next Publish", () => {
 
   test("a published page made private leaves the answer without a Publish", async () => {
     const f = await site();
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "website/writing.md",
       visibility: "private",
