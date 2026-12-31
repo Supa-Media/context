@@ -117,13 +117,13 @@ function sources(dir: string): string[] {
 
 /** Everything a file imports from this app, as a path from the app's folder. */
 function imports(file: string): string[] {
-  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()"(\.[^"]+)"/g)];
-  return found.map((match) => relative(APP, resolve(dirname(file), match[1]!)));
+  const found = [...readFileSync(file, "utf8").matchAll(/(?:from\s+|import\(|import\s+|require\()"([^"]+)"/g)];
+  return found.map((match) => (match[1]!.startsWith(".") ? relative(APP, resolve(dirname(file), match[1]!)) : match[1]!));
 }
 
 describe("what may import what", () => {
   test("recording takes nothing from Meetings", () => {
-    const reaches = sources(RECORDINGS).flatMap((file) => imports(file).filter((path) => path.startsWith("features/meetings")));
+    const reaches = sources(RECORDINGS).flatMap((file) => imports(file).filter((path) => /^(features\/meetings|@context\/meetings)/.test(path)));
     expect(reaches).toEqual([]);
   });
 
@@ -150,9 +150,12 @@ describe("what may import what", () => {
 
 describe("nothing outside recording can hold the audio", () => {
   /** The spool reads kept audio back, and a transcriber is handed every chunk's bytes. A test reaches them by path. */
-  test("the front door offers counts, words and a way to forget, never the bytes", () => {
-    /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-    const door = Object.keys(require("../features/recordings") as object);
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  test.each([
+    ["recording's", () => require("../features/recordings") as object],
+    ["Meetings'", () => require("../features/meetings/capture") as object],
+  ])("%s front door offers counts, words and a way to forget, never the bytes", (_, load) => {
+    const door = Object.keys(load());
     expect(door).toEqual(expect.arrayContaining([
       "setTranscriptionClient", "spooledAudioCounts", "drainSpooledAudio", "forgetSpooledAudio", "forgetMeetingAudio",
     ]));
@@ -160,6 +163,8 @@ describe("nothing outside recording can hold the audio", () => {
       expect(door).not.toContain(name);
     }
   });
+
+  /* eslint-enable @typescript-eslint/no-require-imports */
 
   /** Only Meetings' own recorders go round the door, and only until they move here too. */
   test("no other file goes round the front door", () => {

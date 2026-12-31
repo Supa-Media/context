@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { IDBFactory } from "fake-indexeddb";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
+import { wavFile } from "@context/recordings/wav";
 import type { TranscriptSegment } from "../features/meetings/protocol";
 import { mockDirectory, mockDisk, mockFile, mockFolders, resetPhone } from "./recordingsLive/phoneFakes";
 
@@ -11,6 +12,9 @@ import { mockDirectory, mockDisk, mockFile, mockFolders, resetPhone } from "./re
  * If a change makes one of these fail, change the code, not the name. After an update each clip is sent, its words
  * land in the meeting once, and its audio goes, wherever the app is stopped on the way. (The Mac app keeps its audio
  * itself, and a page update does not touch it.)
+ *
+ * "Stopped" is a throw at that moment, then everything opened afresh over the same disk. The meeting is a stand-in
+ * here; `recordingsLive` runs the real recorder.
  */
 
 jest.mock("react-native", () => ({ AppState: { currentState: "active" }, Platform: { OS: "android" } }));
@@ -172,5 +176,40 @@ describe.each(["phone", "web"] as const)("unsent audio from an older version (%s
     setCurrentAccount("alice");
     await run(place);
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe("a recording the old version was stopped in the middle of", () => {
+  const rows = () => [...note.values()].map(({ startMs, endMs }) => [startMs, endMs]);
+  beforeEach(() => {
+    resetPhone("ios");
+    stopAt = { index: 0, moment: null };
+    mockFolders.add("file:///documents/meeting-audio").add(FOLDER);
+    mockDisk.set(`${FOLDER}/alice.account`, new Uint8Array());
+  });
+
+  test("on an iPhone, the rest of the open file is cut up and sent once", async () => {
+    // Five seconds at 16 kHz, of which the first three were already cut into clip 0.
+    const pcm = new Uint8Array(160_000);
+    mockDisk.set(`${FOLDER}/1_3000_${44 + 96_000}_cloud.active`, wavFile(pcm, { dataOffset: 44, sampleRate: 16_000, channels: 1, bitDepth: 16 }));
+    mockDisk.set(`${FOLDER}/0_0_3000.wav`, wavFile(pcm.slice(0, 96_000), { dataOffset: 44, sampleRate: 16_000, channels: 1, bitDepth: 16 }));
+    const place = { open: () => setAudioSpool(phone.createDeviceSpool()) };
+    await run(place);
+    await run(place);
+    expect(rows()).toEqual([[0, 3000], [3000, 5000]]);
+    expect(sent).toHaveLength(2);
+    expect([...mockDisk.keys()]).toEqual([]);
+  });
+
+  test("on Android, a finished file that was never moved in is sent once", async () => {
+    const id = "0123abcd-0123-0123-0123-0123456789ab";
+    mockDisk.set(`file:///cache/Audio/recording-${id}.m4a`, Uint8Array.of(1));
+    mockDisk.set(`${FOLDER}/2_8000_${Date.now() - 4000}_${id}.pending`, new Uint8Array());
+    const place = { open: () => setAudioSpool(phone.createDeviceSpool()) };
+    await run(place);
+    await run(place);
+    expect(sent).toEqual(["AQ=="]);
+    expect(rows()[0]![0]).toBe(8000);
+    expect([...mockDisk.keys()]).toEqual([]);
   });
 });

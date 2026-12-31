@@ -479,7 +479,7 @@ export class FinalizeRecoveryMixin {
    * Two receivers and one call, on purpose: the snapshot is what the screens
    * read to say "offline — this is being kept on the phone", and the capture
    * module is what the recorder reads to decide whether to send a chunk now or
-   * keep it. `useMeetingsSetup` calls this and `setCaptureOffline` together.
+   * keep it. `useMeetingsSetup` calls this just after `useRecordingsHost` calls `setCaptureOffline`.
    */
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
     this.offlineNow = offline;
