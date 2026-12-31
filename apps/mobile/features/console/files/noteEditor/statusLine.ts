@@ -115,6 +115,8 @@ export function noteFoot({
     durability !== "" &&
     (state.status === "error" ||
       state.status === "queued" ||
+      // The server refused these words (a delegate seat): said at every width, as the mark in the bar has no room for why.
+      ((state.refusal ?? presence?.collaboration?.refusal) !== undefined && state.status !== "conflict") ||
       // Sync is turning this note's words away: said at every width, as the mark in the bar has no room for why.
       (presence?.collaboration?.unsynced !== undefined && state.status !== "conflict") ||
       (compact && state.status !== "conflict" && (local || typeof presence?.collaboration?.message === "string")));

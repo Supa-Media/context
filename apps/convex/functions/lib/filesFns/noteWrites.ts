@@ -105,7 +105,7 @@ export async function removeNoteEncryptionHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
@@ -115,6 +115,7 @@ export async function removeNoteEncryptionHandler(
     workspaceId: args.workspaceId,
     scope,
     grantedNames,
+    actorName,
     operation: {
       kind: "removeEncryption",
       path: args.path,
