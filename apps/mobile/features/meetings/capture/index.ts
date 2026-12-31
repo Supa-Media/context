@@ -271,7 +271,7 @@ export { notesOnlyRecorder } from "./notesOnly";
 export { fakeRecorder, fakeSegment, type FakeRecorder } from "./fake";
 export { SEGMENT_MS } from "@context/recordings/chunks";
 export { useMeetingPreview } from "./preview";
-export { publishRecorderSplit, useAudioLevel, useSplitAudioLevel, type SplitLevel } from "./level";
+export { onRecorderLevel, onRecorderSplit, publishRecorderSplit, useAudioLevel, useSplitAudioLevel, type SplitLevel } from "./level";
 export {
   STOP_ASKING_AFTER,
   askForCallAudioAgain,

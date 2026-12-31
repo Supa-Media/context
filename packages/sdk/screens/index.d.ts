@@ -50,7 +50,7 @@ export function useHoverTitle(ref: RefObject<View | null>, title: string | null)
 
 export type TextVariant =
   | "body" | "meta" | "rowSub" | "mono" | "tree" | "treeTouch" | "treeMeta" | "rowTitle" | "railHead" | "eyebrow"
-  | "paneTitle" | "paneSub" | "pageTitle" | "statValue" | "pill" | "error";
+  | "paneTitle" | "paneSub" | "foot" | "pageTitle" | "statValue" | "pill" | "error";
 export function Text(props: TextProps & { variant?: TextVariant }): ReactElement;
 export function PageTitle(props: {
   children: ReactNode;
@@ -79,7 +79,7 @@ export function StatusWords(props: {
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =
   | "arrowUp" | "bell" | "check" | "chevronDown" | "chevronLeft" | "chevronRight" | "chevronUp" | "close"
-  | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "person" | "plus" | "search" | "touch";
+  | "file" | "folder" | "laptop" | "mail" | "mic" | "minus" | "more" | "pause" | "person" | "play" | "plus" | "search" | "touch";
 export function Icon(props: { name: IconName; size?: number; color?: string; bold?: boolean; style?: ViewStyle }): ReactElement;
 export function ProgressRing(props: { fraction: number; seed: string; label: string; detail: string; testID?: string }): ReactElement;
 export function FocusRing(props: { visible: boolean; radius: number; inside?: boolean }): ReactElement | null;

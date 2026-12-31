@@ -4,13 +4,14 @@
  * scroller, its heading and its way out.
  */
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
-  Button, fonts, Icon, layout, ListGroup, ListRow, Loading, pointerType, space, TableHead, TableRow, Text, TextField, useColors, useHoverTitle,
+  Button, fonts, Icon, layout, ListGroup, ListRow, Loading, pointerType, space, TableHead, TableRow, Text, TextField, useColors,
   useThemedStyles, ViewSwitch, type Colors, type Column,
 } from "@context/sdk/screens";
 import type { MeetingsApp } from "../src/contract";
 import type { PastMeeting } from "../src/directory.js";
+import { CutWords } from "./CutWords";
 import { meetingRows, metMost, rowsKept, type MeetingRow, type NotePlace } from "./logic/meetingRows";
 import { whenWords } from "./logic/words";
 import { useMeetings, useNow } from "./useMeetingsApp";
@@ -167,13 +168,6 @@ const PhoneRow = memo(function PhoneRow(props: RowProps) {
     />
   );
 }, sameRow);
-
-/** One line its column may cut short: a pointer resting on it says all of it. */
-function CutWords({ children, style }: { children: string; style: StyleProp<TextStyle> }) {
-  const node = useRef<View | null>(null);
-  useHoverTitle(node, children === "" ? null : children);
-  return <Text style={style} {...({ ref: node } as object)} numberOfLines={1}>{children}</Text>;
-}
 
 const fixed = StyleSheet.create({ searchWide: { width: 240 } });
 const makeStyles = (colors: Colors) =>

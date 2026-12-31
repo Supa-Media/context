@@ -8,7 +8,7 @@ import { startWords } from "./logic/words";
 import { useNow } from "./useMeetingsApp";
 
 /** Of today's, before "N more today": the next one and what follows it. */
-const SHOWN = 3;
+export const TODAY_SHOWN = 3;
 
 export interface ComingUpProps {
   /** What the calendars hold today, in any order. */
@@ -21,7 +21,7 @@ export interface ComingUpProps {
 }
 
 /** Those still to come, soonest first. */
-const stillToCome = (today: readonly CalendarEvent[], now: number): CalendarEvent[] =>
+export const stillToCome = (today: readonly CalendarEvent[], now: number): CalendarEvent[] =>
   today.filter((each) => Date.parse(each.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
 export function ComingUp({ today, onJoin, touch, then }: ComingUpProps) {
@@ -35,18 +35,18 @@ export function ComingUp({ today, onJoin, touch, then }: ComingUpProps) {
     <>
       <View style={styles.section}>
         <ListGroup title="Coming up">
-          {coming.slice(0, all ? undefined : SHOWN).map((meeting) => (
+          {coming.slice(0, all ? undefined : TODAY_SHOWN).map((meeting) => (
             <Scheduled key={meeting.id} meeting={meeting} when={startWords(meeting, now)} next={meeting.id === next?.id} onJoin={onJoin} touch={touch} />
           ))}
         </ListGroup>
-        {all || coming.length <= SHOWN ? null : <TextLink label={`${coming.length - SHOWN} more today`} onPress={() => setAll(true)} testID="meetings-today-more" />}
+        {all || coming.length <= TODAY_SHOWN ? null : <TextLink label={`${coming.length - TODAY_SHOWN} more today`} onPress={() => setAll(true)} testID="meetings-today-more" />}
       </View>
       {then === undefined ? null : <GroupHeading>{then}</GroupHeading>}
     </>
   );
 }
 
-function Scheduled({ meeting, when, next, onJoin, touch }: { meeting: CalendarEvent; when: string; next: boolean; onJoin: (meeting: CalendarEvent) => void; touch: boolean }) {
+export function Scheduled({ meeting, when, next, onJoin, touch }: { meeting: CalendarEvent; when: string; /** The one with a button of its own. */ next: boolean; onJoin: (meeting: CalendarEvent) => void; touch: boolean }) {
   const call = meeting.conferenceUrl;
   const facts = [when, call === undefined ? "" : callNameOf(call), meeting.attendees.length > 1 ? `${meeting.attendees.length} people` : ""].filter(Boolean).join(" · ");
   const label = call === undefined ? "Take notes" : "Join and take notes";

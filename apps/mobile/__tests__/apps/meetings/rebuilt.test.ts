@@ -9,6 +9,8 @@
  * SABOTAGE, each applied, run and reverted: a row that ignores what is left of its meeting when asked if it changed fails
  * "drawn again"; a part not joined to the note it goes into, or a workspace kept with its `@`, fails those two rows'
  * states; a filed row opening its recording and not its note fails where it leads; one word's capital fails thirteen.
+ * On the tab: a meeting picked back up and still listed as past, a meter that moves for a call nobody records, and one that
+ * moves while paused each fail their own.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
@@ -25,14 +27,21 @@ jest.mock("expo-router", () => ({
 }));
 
 import { act, createElement as h, type ReactElement } from "react";
-import { AllMeetings, PhoneMeetings } from "@context/meetings/screens";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
+import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
+import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
+import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
+import { publishRecorderSplit } from "../../../features/meetings/capture";
+import { publishRecorderLevel } from "../../../features/meetings/capture/level";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { meetingHref } from "../../../features/meetings/route";
 import { meetings } from "../../../features/meetings/controller";
+import { computerBrowser, hearSound, openMacApp } from "../../../features/meetings/screensHost";
+import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
-import { CLOUD, device, filed, FROM, listed, NOW, over, planned, record } from "./madeUp";
+import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record, VOICE_ONLY } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
 const nothing = () => {};
@@ -66,6 +75,21 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => [...box.querySelector('[data-testid="meetings-back"]')!.parentElement!.parentElement!.children].slice(1),
     drawn: (box) => [...box.children],
   },
+  {
+    screen: named("the Meetings tab"),
+    old: (_wide, { name }) =>
+      h(MeetingRouteProvider, { value: { openMeeting: go.onMeeting, openAll: nothing } as never },
+        name.endsWith("on its own page") ? h(ShowsMeeting) : null,
+        h(MeetingsTab, { onOpenNote: (href) => void mockWent.push(href), onJoin: nothing, pastFrom: FROM, onNewMeeting: nothing, resume: name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: nothing } : null })),
+    rebuilt: (_wide, { name, calendar }) =>
+      h(RebuiltTab, {
+        app: meetingsApp, notes: server.notes ?? null, today: { meetings: [], reconnect: [], unanswered: [], unavailable: false, ...calendar }, beside: name.endsWith("on its own page"),
+        resume: name === "one to carry on" ? { note: { workspace: "harbor", path: NOTE }, onResume: nothing } : null,
+        hear: hearSound, browser: computerBrowser(), onMacApp: openMacApp, onNew: nothing, onJoin: nothing, onAll: nothing, ...go,
+      }),
+    inside: (box) => [...box.firstElementChild!.children],
+    drawn: (box) => [...box.children],
+  },
 ];
 
 beforeEach(() => {
@@ -77,13 +101,20 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
-const lines = (parts: readonly Element[]) => parts.map((each) => each.outerHTML).join("\n").replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
+/**
+ * Said another way on purpose: a length read aloud in the words it is written in, a
+ * height set in the style and not on the element, and the meter's bars rounded by the shared token, which looks the same at their width.
+ */
+const inOldWords = (html: string) => html.replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m").replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"').replaceAll("r-borderRadius-cpet4d r-width-utjkjw", "r-borderRadius-1jkafct r-width-utjkjw");
 
+/** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
+const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
+
+const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"]';
 /** Where each row leads. */
 function opened(parts: readonly Element[]): string[] {
   mockWent.length = 0;
-  for (const row of parts.flatMap((part) => [...part.querySelectorAll<HTMLElement>('[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"]')])) act(() => row.click());
+  for (const row of parts.flatMap((part) => [...part.querySelectorAll<HTMLElement>(ROWS)])) act(() => row.click());
   return [...mockWent];
 }
 
@@ -144,4 +175,98 @@ test("Show more draws the next fifty", async () => {
   act(() => more()!.click());
   act(() => more()!.click());
   expect([rows(), more()]).toEqual([120, null]);
+});
+
+/** The old tab gave the length of the last part alone; the page of all meetings, and now the tab, give the whole meeting's. */
+test("the tab gives a meeting picked back up its whole length", async () => {
+  const whole = over("finalizing", {}, { continues: { path: NOTE, meetingId: "mtg_2222222222222222222", offsetMs: 1_080_000, previousEndedAt: null, part: 2 } as never });
+  expect((await pressed({}, device([whole]), [])).box.textContent).toContain("36 min");
+});
+
+test("in the Mac app the meter moves with what the app hears", async () => {
+  const shell = fakeDesktopBridge({ capabilities: { mic: true } });
+  const scope = window as unknown as { desktop?: unknown };
+  scope.desktop = shell.bridge;
+  try {
+    const { box } = await pressed({}, device([record({ state: "recording" })]), []);
+    const level = (systemAudio: number) => {
+      act(() => shell.emitLevel({ mic: 0, systemAudio }));
+      return Math.max(...[...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => Number.parseInt((bar as HTMLElement).style.height, 10)));
+    };
+    const quiet = level(0);
+    expect(level(1)).toBeGreaterThan(quiet);
+  } finally {
+    close();
+    delete scope.desktop;
+  }
+});
+
+test("a browser that can't hear calls leads to the Mac app", async () => {
+  const asked: string[] = [];
+  await pressed({ browser: { name: null, mac: false }, onMacApp: () => void asked.push("mac app") }, device([record({ state: "recording" })], { capture: VOICE_ONLY }), ["aside-call-audio-warning-mac-app"]);
+  expect(asked).toEqual(["mac app"]);
+});
+
+/** What the tab does when it is pressed, and what it is told by. */
+const tab = (more: object = {}) => () =>
+  h(RebuiltTab, {
+    app: meetingsApp, notes: [], today: { meetings: [], reconnect: [], unanswered: [], unavailable: false }, beside: false, resume: null,
+    hear: hearSound, browser: null, onMacApp: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, ...go, ...more,
+  });
+const pressed = (more: object, on: ReturnType<typeof device>, press: string[]) => draw({ ...PAIRS[2]!.screen, draw: tab(more) }, { name: "", device: on, says: [], press }, "computer");
+
+test("the tab's own buttons do what they say", async () => {
+  const did: string[] = [];
+  const does = (name: string) => () => void did.push(name);
+  const today = { meetings: ["a", "b", "c", "d"].map((id, at) => planned(id, id, 10 + at)), reconnect: [], unanswered: [], unavailable: false };
+  const past = { notes: [listed("Yard call", 1)], resume: { note: { workspace: "@harbor", path: "meetings/Yard call.md" }, onResume: does("resume") } };
+  await pressed({ ...past, today, onNew: does("new"), onAll: does("all"), onJoin: ({ id }: { id: string }) => void did.push(id) }, device(), ["meetings-new", "scheduled-join-a", "aside-today-more", "scheduled-d", "aside-past-all", "meetings-resume"]);
+  expect(did).toEqual(["new", "a", "d", "all", "resume"]);
+});
+
+test("Pause, Resume, End and Share reach the recorder, and a meeting's name opens it", async () => {
+  const did: string[] = [];
+  const says = (name: string) => async () => (did.push(name), { ok: true as const });
+  const app = { state: meetingsApp.state, actions: { ...meetingsApp.actions, pause: says("pause"), resume: says("resume"), end: says("end"), shareCallAudio: says("share") } };
+  mockWent.length = 0;
+  const asks = { capture: ASKS_TO_SHARE, callAudioWarning: "Only your voice is being recorded." };
+  await pressed({ app }, device([record({ state: "recording" })], asks), ["aside-meeting-pause", "aside-meeting-stop", "aside-call-audio-warning-share", "aside-live-open"]);
+  await pressed({ app }, device([record({ state: "paused" })]), ["aside-meeting-pause"]);
+  expect(did).toEqual(["pause", "end", "share", "resume"]);
+  expect(mockWent).toEqual([meetingHref(ID)]);
+});
+
+test("the meter moves with the louder of the voice and the call, and only while it records", async () => {
+  const heights = (box: HTMLElement) => [...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => (bar as HTMLElement).style.height);
+  const hears = async (on: ReturnType<typeof device>, level: { you: number; call: number }) => {
+    const { box } = await pressed({}, on, []);
+    act(() => publishRecorderSplit(level));
+    return heights(box);
+  };
+  const recording = device([record({ state: "recording" })]);
+  const loud = await hears(recording, { you: 0, call: 1 });
+  expect(loud).toEqual(await hears(recording, { you: 1, call: 0 }));
+  expect(loud).not.toEqual(await hears(recording, { you: 0, call: 0 }));
+  // A call that is not being recorded says nothing about this recording.
+  const voiceOnly = device([record({ state: "recording" })], { callAudioWarning: "Only your voice is being recorded." });
+  expect(await hears(voiceOnly, { you: 0, call: 1 })).toEqual(await hears(recording, { you: 0, call: 0 }));
+  // A phone has one number, the microphone's.
+  const phone = await pressed({}, recording, []);
+  act(() => publishRecorderLevel(1));
+  expect(heights(phone.box)).toEqual(loud);
+  expect(new Set(await hears(device([record({ state: "paused" })]), { you: 1, call: 1 }))).toEqual(new Set(["2px"]));
+});
+
+test("one ended while it was paused goes on saying so while it is saved", async () => {
+  const { screen, old, rebuilt, inside, drawn } = PAIRS[2]!;
+  const held = [record({ state: "paused" })];
+  const state: State = { name: "", device: device(held), says: [] };
+  const pages: string[][] = [];
+  for (const [page, parts] of [[old, (box: HTMLElement) => inside(box, true)], [rebuilt, drawn]] as const) {
+    const { box } = await draw({ ...screen, draw: page }, state, "computer");
+    act(() => void meetings.set(device(held, { ending: ID })));
+    pages.push(lines(parts(box)));
+  }
+  expect(pages[1]).toEqual(pages[0]);
+  expect(pages[0]!.join()).toMatch(/Saving….*Resume recording/s);
 });
