@@ -8,7 +8,7 @@ import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
 import { DEFAULT_PROJECT_ROOTS, PROJECT_ID_KEY, isProjectId, projectPlace } from "./projectPaths.js";
-import { seatStepProblem } from "./seatSteps.js";
+import { seatStepProblem } from "../../../../packages/projects/rules/seatSteps.js";
 
 const inbox = inboxRules({
   roots: DEFAULT_PROJECT_ROOTS, idKey: PROJECT_ID_KEY, isProjectId, projectPlace, assigneeOf, isFinished, projectOfLifecycle,

@@ -9,8 +9,8 @@
  * This keeps a step from being marked passed by hand or by habit. It is not a security boundary: a subagent writes with
  * its bot's own login, so a bot set on forging a verdict could. Who may see or do what never rests on it.
  */
-import { cellText as raw } from "../sheets/cells.js";
-import { parseSheet } from "../sheets/csv.js";
+import { cellText as raw } from "../../shared/src/plainWords.cjs";
+import { parseSheet } from "../../shared/src/sheetCsv.cjs";
 
 export const SEAT_STEP = "subagent approval";
 /** The cell Context keeps about a step's checks: the open one's hashed ticket, the mail name it answers to, and how many have failed. */
@@ -19,7 +19,7 @@ export { RUN_COLUMN };
 export const FAILS_BEFORE_LEAD = 3;
 
 // Only active checks need the verifier digest. Never include it in a public projection.
-import { isLifecyclePath, marker, reviewEvidence, RUN_COLUMN } from "../../../../packages/shared/src/lifecycleGraph.cjs";
+import { isLifecyclePath, marker, reviewEvidence, RUN_COLUMN } from "../../shared/src/lifecycleGraph.cjs";
 export { reviewEvidence };
 export const graphReview = row => raw(row, "type").toLowerCase() === "review" && /^subagent:.+/i.test(raw(row, "assignee"));
 export function cellOf(row, name) {

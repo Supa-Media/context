@@ -31,7 +31,7 @@
 
 import { assigneeAnswer } from "./assigneeRoutes.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
-import { shortWords } from "../../workspaceStore/shortWords.js";
+import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
 
 export const LIMIT_MS = 2 * 60 * 60 * 1000;

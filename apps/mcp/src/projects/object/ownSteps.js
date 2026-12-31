@@ -2,7 +2,7 @@
 import { interactionOf } from "../../../../../packages/sdk/interactions.js";
 import { obligationId } from "../../workspaceStore/obligations.js";
 import { parseDue } from "../../workspaceStore/dueWords.js";
-import { runsSeatCheck } from "../seatSteps.js";
+import { runsSeatCheck } from "../../../../../packages/projects/rules/seatSteps.js";
 
 const THREAD = "lifecycle:";
 const all = (cursor) => cursor.toArray();

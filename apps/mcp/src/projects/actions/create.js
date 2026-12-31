@@ -19,7 +19,7 @@ import { isResting } from "../object/projectSteps.js";
 import { takenInTree } from "../../tree/names.js";
 import { canSee } from "../../privacy/engine.js";
 import { hasNoInbox } from "../assigneeInbox.js";
-import { FRONT_NOTES } from "../../lists/grammar.js";
+import { FRONT_NOTES } from "../../../../../packages/shared/src/frontNotes.cjs";
 import {
   readOpenProject as readFields, projectAboutNote as aboutNote, projectPaths,
 } from "../../../../../packages/projects/create.js";
