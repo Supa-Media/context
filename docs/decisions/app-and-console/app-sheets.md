@@ -75,7 +75,8 @@ List would get from the rows is today's to the letter, and `sized: false` names 
 
 **The switch** (`CONTEXT_LIFECYCLE_ROWS`, off unless `on`). On, a sheet's steps are written out from its rows
 (`projectSheets.js` `drawnRows`); off, they come from Projects' own copy, `ws_project_sheets`. Both are kept at every save, so
-turning it on or off changes only which is read. A sheet with a row left out, a blank or locked one, and one past 48,000
+turning it on or off changes only which is read. They say the same but for sheets Projects' copy can't read: a blank first
+line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps. A sheet with a row left out, a blank or locked one, and one past 48,000
 bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out.
 
 | Reads lifecycle steps | Under the switch |
@@ -85,7 +86,7 @@ bytes are answered from Projects' copy either way, so nobody loses sight of a st
 | Steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
 
 So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
-A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
+A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
 in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
 A save is checked only in a projects folder (`apps/mcp/src/projects/sheetFolders.js`). The index keeps every file of the

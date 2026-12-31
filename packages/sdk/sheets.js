@@ -45,8 +45,8 @@ function parsedSheet(text) {
 const plain = (name) => String(name ?? "").trim().toLowerCase();
 const cell = (value) => String(value ?? "").trim();
 const short = (value) => value.slice(0, 40);
-/** A file's column in the app's words: `estimate min` and `Estimate_Min` are one name. */
-const same = (name) => plain(name).replace(/[\s-]+/g, "_");
+/** A file's column in the app's words: `estimate min` and `Estimate_Min` are one name, and a type we have no such word for is no part of it. */
+const same = (name) => plain(name).replace(/:[a-z]+$/, "").replace(/[\s-]+/g, "_");
 
 /** `gone` of `gone (slugs)`. By hand: a pattern for it takes minutes over a cell made to be slow. */
 function withoutReason(value) {

@@ -49,8 +49,8 @@ export function compareRows(text, rows, columnNames) {
 }
 
 /**
- * Whether the text the List would get from the rows is today's, to the letter. Not asked of a file with a row left out or
- * without rows, which today's own copy goes on answering for.
+ * Whether the text the List would get from the rows is today's, to the letter. Not asked of a file with a row left out,
+ * which today's own copy goes on answering for, or without any, which has no steps either way.
  */
 const drawnAlike = (text, rows, whole) => (whole && rows.length > 0 ? { drawn: drawnRows(rows) === drawnSheet(text) } : {});
 

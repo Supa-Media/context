@@ -23,8 +23,9 @@
  * mark.
  *
  * **From the rows** (SUPA-542): with `CONTEXT_LIFECYCLE_ROWS = "on"` a sheet's text is written out from its rows in the
- * row index (`drawnRows`), to the letter what `drawnSheet` keeps. A sheet with a row left out there, a blank or sealed one,
- * or one past `KEPT_CHARS` is still answered from here, which is kept as before, so either way of it can be turned on.
+ * row index (`drawnRows`): what `drawnSheet` keeps, and also of a sheet whose first line is blank or whose header has a
+ * column's width or a space in it, which `drawnSheet` misses. A sheet with a row left out there, a blank or sealed one, or
+ * one of over `KEPT_CHARS` bytes is still answered from here, which is kept as before, so the switch can go either way.
  *
  * **Which sheet governs.** As the app finds it (`apps/mobile/.../projects/lifecycle.ts` `lifecycleCandidates`,
  * `useNearestLifecycle.ts`): the project's own copy, then the `lifecycle.csv` of each folder above it, the first that
@@ -102,9 +103,9 @@ export function drawnSheet(text) {
   return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;
 }
 
-/** `drawnSheet` of a sheet, from its rows: each has every column of the app's that the file has. */
+/** `drawnSheet` of a sheet, from its rows: each has every column of the app's that the file has. One without rows has no steps, only the two columns every sheet has. */
 export function drawnRows(rows) {
-  const has = rows[0]?.values ?? {};
+  const has = rows[0]?.values ?? { id: "", step: "" };
   const columns = DRAWN.filter((name) => Object.hasOwn(has, name));
   const failures = Object.hasOwn(has, "check_run");
   const lines = rows.map(({ values }) => [...columns.map((name) => cellOf(values[name])), ...(failures ? [values.check_run || "0"] : [])].join(","));
@@ -145,9 +146,7 @@ export function projectSheets({ db, now = Date.now }) {
     const whole = rowIndex(small.map((row) => row.note_id), withText);
     for (const { path, note_id: noteId, etag } of small) {
       const kept = whole.get(noteId);
-      if (kept?.etag !== etag || kept.rows?.length === 0) continue;
-      const text = withText ? drawnRows(kept.rows) : "";
-      if (text.length <= KEPT_CHARS) out.set(path, { etag, ...(withText ? { text } : {}) });
+      if (kept?.etag === etag) out.set(path, { etag, ...(withText ? { text: drawnRows(kept.rows) } : {}) });
     }
     return out;
   }
@@ -193,9 +192,9 @@ export function projectSheets({ db, now = Date.now }) {
   /**
    * The lifecycle of the project whose id note is `notePath`, for a reader who `sees`: `{path, own, etag, text}` (`text` the
    * sheet as the List draws it, null when sealed; `etag` and `text` null with no sheet anywhere), or `null` when it cannot be told for certain (a sheet behind, or one
-   * the reader may not see).
+   * the reader may not see). `read` holds what one answer has read already, by path: many projects share a sheet above them.
    */
-  function lifecycleOf(notePath, sees) {
+  function lifecycleOf(notePath, sees, read = new Map()) {
     const found = lifecycleCandidatesOf(notePath);
     if (found === null) return null;
     schema();
@@ -203,7 +202,8 @@ export function projectSheets({ db, now = Date.now }) {
       const row = rowAt(path);
       if (row === null) continue;
       if (!sees(path)) return null;
-      const answered = indexed([{ ...row, path }], true).get(path);
+      if (!read.has(path)) read.set(path, indexed([{ ...row, path }], true).get(path));
+      const answered = read.get(path);
       if (answered !== undefined) return { path, own: at === 0, ...answered };
       const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
       if (kept === undefined || kept.etag !== row.etag) return null;

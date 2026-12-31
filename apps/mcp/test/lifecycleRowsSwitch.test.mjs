@@ -9,7 +9,8 @@ import { test } from "node:test";
 
 import { readDeclared } from "../../../packages/sdk/sheets.js";
 import { sheetCatalog } from "../src/apps/sheetCatalog.js";
-import { drawnRows, drawnSheet } from "../src/projects/object/projectSheets.js";
+import { drawnRows, drawnSheet, projectSheets } from "../src/projects/object/projectSheets.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { objectOf } from "./texBotsWorld.mjs";
 
 const LIFECYCLE = sheetCatalog.of("projects/a/lifecycle.csv").sheet;
@@ -53,14 +54,16 @@ test("the List is told the same of every sheet from either copy, and turning the
   const [on, off] = [await world(t, true), await world(t, false)];
   const answer = await on.list();
   assert.equal(answer.size, NAMES.length);
-  assert.deepEqual(answer, await off.list());
+  // A sheet without a row has no steps, whichever columns it names.
+  const plain = (list) => new Map([...list].map(([name, told]) => [name, name === "only a header" ? { ...told, text: "id,step\n" } : told]));
+  assert.deepEqual(plain(answer), plain(await off.list()));
   assert.equal(answer.get("assignee and depends_on").text, "id,step,type,state,estimate_min,depends_on,assignee,evidence,check_failures\nbrief,Write,manual,done,30,,Ledger,Commit 1,2\nqa,Check,test,pending,,brief,Helper,,0\n");
   assert.match(answer.get("one ID twice").text, /First[^]*Second/, "a step the index leaves out is still told");
 });
 
 test("each side of the switch reads its own copy, and the rows leave the rest to the other", async (t) => {
   const on = await world(t, true);
-  const whole = ["owner and approvers", "assignee and depends_on"];
+  const whole = ["owner and approvers", "assignee and depends_on", "only a header"];
   on.forget("ws_project_sheets");
   const told = (answer) => NAMES.filter((name) => answer.get(name) !== undefined);
   assert.deepEqual(told(await on.list()), whole);
@@ -74,6 +77,39 @@ test("each side of the switch reads its own copy, and the rows leave the rest to
   assert.deepEqual(await off.list(), before);
   off.forget("ws_project_sheets");
   assert.deepEqual(told(await off.list()), []);
+});
+
+test("one sheet, a page of sheets and their versions are read from the rows too, and never told where no text is", async (t) => {
+  const w = await world(t, true);
+  const paths = NAMES.map((_, n) => `projects/p${n}/lifecycle.csv`);
+  const [today, rows] = [projectSheets({ db: appDb(w.store.sql) }), projectSheets({ db: appDb(w.store.sql) })];
+  rows.readRows((noteIds, withRows) => w.store.sheets.whole("projects", "lifecycle", noteIds, withRows));
+  const said = (sheets) => paths.map((path) => [sheets.versions(paths).get(path).told, sheets.own(path).text, sheets.ownPage(paths).get(path)?.text ?? null]);
+  const before = said(today);
+  before[NAMES.indexOf("only a header")] = [true, "id,step\n", "id,step\n"];
+  assert.deepEqual(said(rows), before);
+  w.forget("ws_project_sheets");
+  assert.deepEqual(said(rows), before.map((each, n) => (["owner and approvers", "assignee and depends_on", "only a header"].includes(NAMES[n]) ? each : [false, null, null])));
+  assert.deepEqual(said(today), before.map(() => [false, null, null]));
+});
+
+test("a sheet above many projects is read once an answer", async (t) => {
+  const w = await world(t, true);
+  const sheets = projectSheets({ db: appDb(w.store.sql) });
+  let reads = 0;
+  sheets.readRows((...asked) => ((reads += 1), w.store.sheets.whole("projects", "lifecycle", ...asked)));
+  w.store.rows.put([{ id: "s-top", noteId: id(300), path: "projects/lifecycle.csv", kind: "file", storageKey: `files/${id(300)}.csv`, etag: "top", size: 40, at: 2 }]);
+  await w.call("ws.form.saved", { path: "projects/lifecycle.csv", text: "id,step\nbrief,Write\n", etag: "top" });
+  const read = new Map();
+  for (const slug of ["x", "y", "z"]) assert.equal(sheets.lifecycleOf(`projects/${slug}/about.md`, () => true, read).text, "id,step\nbrief,Write\n");
+  assert.equal(reads, 1);
+  assert.equal(sheets.lifecycleOf("projects/x/about.md", () => false, read), null);
+});
+
+test("a header today's copy can't read shows its steps, and one it can loses none of them", () => {
+  const rowsOf = (head) => drawnRows(readDeclared(LIFECYCLE, `${head}\na,Write,Wren\n`).rows);
+  for (const head of ["id,step,owner:foo", "id:text,step:text,owner:select", "id,step,owner"]) assert.equal(rowsOf(head), drawnSheet(`${head}\na,Write,Wren\n`), head);
+  for (const head of ["\nid,step,owner", "id,step:text:w320,owner:text:nowrap", "id: text,step,owner"]) assert.equal(rowsOf(head), "id,step,owner\na,Write,Wren\n", head);
 });
 
 test("a newer save is never told from older rows, nor any with Projects off", async (t) => {
