@@ -73,10 +73,10 @@ export function macPeople(sql, store) {
     return found;
   }
 
-  /** The person now: by the members held here, and only where none are, by the gateway's own session. */
+  /** The person now, with the names this object's own rows give them: by the members held here, and only where none are, by the gateway's own session. */
   function personOf({ actor, role, private: whole, names }) {
     if (store.members.home() !== ACCESS_HOMES.OBJECT) return { id: actor, role, whole: whole === true && role === "owner", tokens: new Set(names) };
-    const read = judgedReader(store.members, { userId: actor, scope: whole === true ? "private" : TEAM, groups: names });
+    const read = judgedReader(store.members, { userId: actor, scope: whole === true ? "private" : TEAM, groups: names, asPerson: true });
     return read === null ? null : { id: actor, role: store.members.member(actor).role, whole: read.scope === "private", tokens: read.tokens };
   }
 

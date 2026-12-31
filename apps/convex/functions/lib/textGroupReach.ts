@@ -40,11 +40,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
-import { grantedNamesFor, roomGrants } from "./grantedNames";
-import { guestViewOf } from "./grants/outsider";
-import { accessRowsOf } from "./nodes/accessRows";
-import { copyStale } from "./nodes/treeCopyStop";
-import { editNameFor, viewNameFor, type AccessRow } from "./nodes/rowAccess";
+import { grantedNamesFor } from "./grantedNames";
 import { getMembership, type WorkspaceRole } from "./workspaceAuth";
 import { flagOnFor } from "./featureFlags";
 
@@ -140,39 +136,6 @@ async function displayNameOf(ctx: QueryCtx, userId: Id<"users">): Promise<string
   return "someone";
 }
 
-/** Whether `path` is a sealed folder or under one (`sealedCovers`): its tokens open to their holders alone, owners too. */
-function underSealed(path: string, sealed: readonly string[]): boolean {
-  return sealed.some((folder) => path === folder || path.startsWith(`${folder}/`));
-}
-
-/**
- * The names an owner is judged by in a room: their own, plus the row tokens the room's `team`-tier people hold outside
- * any sealed folder. An owner already opens every such note at `private` (`canSee`), so holding its token gives them
- * nothing; it lets the gateway's one-set reading (`apps/mcp/src/session.js` `roomReading`, which holds every row token
- * to every person, because a sealed note opens to tokens alone) open a note shared by name with everyone else. A sealed
- * folder's tokens are never added: there an owner opens only what they hold.
- */
-export function ownerRoomNames(own: readonly string[], rows: readonly AccessRow[], others: readonly (readonly string[])[]): string[] {
-  const sealed = rows.filter((row) => row.sealed === true).map((row) => row.path);
-  const open = new Set<string>();
-  for (const row of rows) {
-    if (underSealed(row.path, sealed)) continue;
-    open.add(viewNameFor(row.noteId).slice(1));
-    open.add(editNameFor(row.noteId).slice(1));
-  }
-  const names = new Set(own);
-  for (const held of others) for (const name of held) if (open.has(name)) names.add(name);
-  return [...names];
-}
-
-/** `people` with each owner's names widened by `ownerRoomNames`; unchanged when everyone is an owner or nobody is. */
-async function withOwnerNames(people: RoomPerson[], readRows: () => ReturnType<typeof accessRowsOf>): Promise<RoomPerson[]> {
-  const others = people.filter((person) => person.tier === "team").map((person) => person.grantedNames);
-  if (others.length === 0 || others.length === people.length) return people;
-  const rows = await readRows();
-  return people.map((person) => (person.tier === "private" ? { ...person, grantedNames: ownerRoomNames(person.grantedNames, rows, others) } : person));
-}
-
 /** Each of `who` as they stand in shared `workspace` now (rule A), or null when any of them is not a live member. */
 async function roomOf(
   ctx: QueryCtx,
@@ -181,22 +144,21 @@ async function roomOf(
   held: ReadonlyMap<Id<"users">, Doc<"workspaceMembers">>,
   names: boolean,
 ): Promise<RoomPerson[] | null> {
-  const grants = roomGrants(ctx, workspace._id);
   const people: RoomPerson[] = [];
   for (const userId of who) {
     const membership = held.get(userId) ?? await getMembership(ctx, workspace._id, userId);
     if (membership === null) return null;
     const role = membership.role as WorkspaceRole;
-    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: names ? await grants.namesFor(userId, membership) : [] });
+    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, userId, membership) : [] });
   }
-  return names ? await withOwnerNames(people, grants.rows) : people;
+  return people;
 }
 
 /**
  * The asker's own personal workspace as a room reads it (rule A, `group-rule-a.md`, "Personal workspaces"): the asker,
- * its owner, and everyone else in the chat as an outsider holding only what a row names them on (`guestViewOf`). The
- * gateway opens a note there only when it is shared by name with every one of them, never a `team` note (it adds the
- * guest marker) and never at `private`, and never writes there. Null when nobody else in the room has an account.
+ * its owner, and everyone else in the chat as an outsider with no name there. The gateway opens a note there only when
+ * it is shared by name with every one of them, never a `team` note (it adds the guest marker) and never at `private`,
+ * and never writes there. Null when nobody else in the room has an account.
  */
 async function personalRoomOf(
   ctx: QueryCtx,
@@ -207,14 +169,10 @@ async function personalRoomOf(
 ): Promise<RoomPerson[] | null> {
   const others = room.filter((userId) => userId !== asker);
   if (others.length === 0) return null;
-  // A stopped (or marked stale) copy names no guests: Convex's rows are the stale side (SUPA-93).
-  const stale = names ? await copyStale(ctx, workspace._id) : false;
-  const people: RoomPerson[] = [{ userId: asker, role: "owner", tier: "private", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, asker) : [] }];
-  for (const userId of others) {
-    const view = names && !stale ? await guestViewOf(ctx, userId, workspace._id) : null;
-    people.push({ userId, role: "member", tier: "team", grantedNames: (view?.names ?? []).map((name) => (name.startsWith("@") ? name.slice(1) : name)) });
-  }
-  return names ? await withOwnerNames(people, () => accessRowsOf(ctx, workspace._id)) : people;
+  return [
+    { userId: asker, role: "owner", tier: "private", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, asker) : [] },
+    ...others.map((userId): RoomPerson => ({ userId, role: "member", tier: "team", grantedNames: [] })),
+  ];
 }
 
 /** `roomRoles` and `askerRole` for a shared row's people (display names only). */

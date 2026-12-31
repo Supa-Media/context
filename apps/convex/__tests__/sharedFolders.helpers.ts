@@ -14,6 +14,7 @@ import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
 import { addMember, asUser, copyTree, createUser, drainScheduled, seedStorageBinding, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { memoryS3 } from "./storeStub.helpers";
 import { atHome, drain, noteIdAt, setHome, world } from "./workspaceObjectWorld.helpers";
+import { rowNamesHeld } from "./rowNames.helpers";
 import { setList } from "./rowAccess.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
@@ -103,8 +104,11 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
     await drainScheduled(w.t);
   };
 
-  const clearance = async (who: Exclude<Person, "guest">) =>
-    await w.t.query(internal.functions.files.authorizeFileAccess, { actorUserId: people[who], workspaceId: w.workspaceId, minimum: "member" });
+  const clearance = async (who: Exclude<Person, "guest">) => {
+    const access = await w.t.query(internal.functions.files.authorizeFileAccess, { actorUserId: people[who], workspaceId: w.workspaceId, minimum: "member" });
+    const held = await w.t.run((ctx) => rowNamesHeld(ctx, w.workspaceId, people[who]));
+    return { ...access, grantedNames: [...access.grantedNames, ...held] };
+  };
 
   const askObject = async (op: string, body: Record<string, unknown>) => {
     const held = w.stores.get(`workspace:${w.workspaceId}`);

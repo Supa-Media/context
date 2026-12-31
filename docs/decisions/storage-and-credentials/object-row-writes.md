@@ -533,7 +533,8 @@ off closes the note without a reconnect.
 - **An address that belongs to a member is saved as the member**, so the grant is known without another lookup. The control
   plane says so to an owner only, and only for members, so it never tells whether a stranger has an account.
 - **Being named decides who edits.** On a note held to named people, the app's saves and live typing ask for the `!edit`
-  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`).
+  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`). A save
+  through Convex asks the same (`lib/fileOps/mayChange.ts`).
   Putting it in the trash asks the same, in the object. The app itself still offers an editor only to owners and editors.
 - **The object's answer replaces the copied names.** A member's session drops any row name it brought once the object can
   say which it holds, so a change from edit to view, or being taken off, counts at once. An owner's are only added to.
@@ -547,6 +548,10 @@ off closes the note without a reconnect.
   is the workspace's own answer (`ws.members.names`, `live/relayAuthorization.js`), so a person named since Dec 26 gets
   them and one taken off since doesn't. While the workspace can't say, they keep what they joined with, as every read does. Tex's run in a note
   reads another workspace by the same names as its person.
+- **Convex works no name out** (2026-12-31). `grantedNamesFor` answers groups and handles alone. An action that reads or
+  writes as a person asks the object (`lib/filesFns/fileAccess.ts`, `ws.members.names`), and one that can't be reached
+  gives none, so the person is refused rather than let in. The one reader of the old rows left is a member's save
+  through `files.writeNote` (`memberMayWrite`), which goes when the gateway takes those saves.
 - **Known limit:** An address named before its person joined opens for them as a member once the list is saved again.
 
 Tests: `apps/mcp/test/heldNames.test.mjs`, `namedNoteEdits.test.mjs`.

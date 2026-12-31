@@ -12,6 +12,7 @@ import { callerId } from "./access";
 import { parseFormBlocks } from "../../../../mcp/src/forms.js";
 import type { OperationResult } from "./operationTypes";
 import { requireBotsTotalOwner } from "./botsTotalGuard";
+import { fileAccessOf } from "./fileAccess";
 
 /**
  * Save a note. Requires `editor`.
@@ -33,7 +34,7 @@ export async function writeNoteHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
@@ -105,7 +106,7 @@ export async function removeNoteEncryptionHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",

@@ -5,6 +5,7 @@ import test from "node:test";
 import { moving } from "./hostingMove.helpers.mjs";
 import { workspaceId } from "./moveLinks.helpers.mjs";
 import { localWorld } from "./localWorld.mjs";
+import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 
 const said = async (response) => {
   const { status } = await response;
@@ -33,9 +34,10 @@ function helped(w) {
 }
 
 /** One that moved: a real object whose rules say who read what, and the Mac that has its notes. */
-async function moved() {
+async function moved(before = async () => {}) {
   const m = await moving({ "projects/a.md": "# A\n", "projects/plans/b.md": "# B\n", "hr/pay.md": "secret\n" });
   await m.w.client.members.put(["partner", "member"].map((userId) => ({ userId, personalWorkspaceId: `ws_${userId}`, role: userId === "member" ? "member" : "owner", groups: [], at: 1 })), { workspace: { slug: "team", kind: "shared" } });
+  await before(m);
   const items = await m.toMac();
   const w = localWorld({ store: m.w.raw, sql: m.w.raw.sql, workspaceId });
   w.mac.hold(items.map((item) => ({ ...item, text: `words of ${item.path}` })));
@@ -173,6 +175,17 @@ test("after a move everybody keeps exactly what the cloud let them see", async (
   await w.m.w.client.members.remove(["member"], Date.now(), { workspace: { slug: "team", kind: "shared" } });
   assert.deepEqual(await said(w.app({ op: "list" }, "member")), { status: 403, error: "forbidden" });
   assert.equal((await w.share(w.id["hr/pay.md"], "team", [], "member")).status, 403);
+});
+
+test("a member named on a note before the move keeps it, though their session brings no name", async () => {
+  const w = await moved(async ({ w: { raw } }) => {
+    const shared = await serveWrites(raw, "ws.write.sharing", { workspaceId, workspaceKind: "shared", path: "hr/pay.md", kind: "file", base: "private", grantees: [{ userId: "member", role: "view" }], resolved: [{ handle: "member", grantee: { kind: "user", id: "member" } }], actor: { role: "owner", userId: "owner", clientId: "context_console" } }, Date.now());
+    assert.equal((await shared.json()).ok, true);
+  });
+  assert.deepEqual(w.people.member.at(-1).grantedNames ?? [], []);
+  assert.deepEqual(await w.sees("member"), ["hr/pay.md", "projects/a.md", "projects/plans/b.md"]);
+  assert.equal((await w.app({ op: "save", id: w.id["hr/pay.md"], expected: 1, markdown: "x" }, "member")).status, 403);
+  assert.deepEqual(await w.sees("editor"), ["projects/a.md", "projects/plans/b.md"]);
 });
 
 test("removed while the computer is answering, and a computer that isn't the one it moved to", async () => {

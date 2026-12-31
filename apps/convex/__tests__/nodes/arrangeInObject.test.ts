@@ -79,8 +79,8 @@ describe("a workspace on its object", { timeout: 60_000 }, () => {
     await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "", sort: "edited-desc", inside: true });
     expect(await w.me.query(api.functions.folderSort.workspaceSort, { workspaceId: w.workspaceId })).toBe("edited-desc");
     expect(w.held("in").sort).toBeNull();
-    // With nothing beneath to clear, the object is not asked.
-    const calls = w.calls();
+    // With nothing beneath to clear, the object is asked only who is named (`fileAccess.ts`).
+    const calls = w.calls() + 1;
     await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "", sort: "custom" });
     expect(w.calls()).toBe(calls);
   });

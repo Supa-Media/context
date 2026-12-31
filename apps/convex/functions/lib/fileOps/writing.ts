@@ -10,7 +10,7 @@ import { propertyEdit } from "../../../../../packages/sdk/index.js";
 import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { isFiledRecording } from "../../../../../packages/meetings/src/note.js";
-import { PRIVACY_KEY, effectiveVisibility, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
+import { PRIVACY_KEY, effectiveVisibility, foldPath, isPlumbing, visibilityOf } from "../privacy";
 import { type Clearance } from "../clearance";
 import {
   eligible as collaborationEligible,
@@ -23,6 +23,7 @@ import {
 import { MAX_NOTE_BYTES, type FileStore } from "./store";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { inlineMockRefusal } from "@context/shared/src/htmlMocks.cjs";
+import { assertMayChange } from "./mayChange";
 import { assertNoNameTwin } from "./nameTwins";
 import { FileOpError, notFound } from "./errors";
 import { requirePath } from "./paths";
@@ -176,7 +177,7 @@ export async function writeFile(
   // Creating a note somewhere a team caller cannot see means creating a note
   // they immediately could not read. Refuse with the same not-found as a note
   // that is not theirs, so the folder's default is not an oracle either.
-  if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+  assertMayChange(path, options.clearance, state);
 
   if (options.expectedNoteId !== undefined && !options.onlyCurrent) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
   if (options.onlyCurrent && store.capabilities?.conditionalWrite === true) {
@@ -525,7 +526,7 @@ export async function removeNoteEncryption(
   }
 
   const state = await loadPrivacyState(store);
-  if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+  assertMayChange(path, options.clearance, state);
 
   const existing = await store.get(path);
   if (existing === null) throw notFound();

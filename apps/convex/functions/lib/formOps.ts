@@ -64,6 +64,7 @@ import { type Clearance } from "./clearance";
 import type { Scope } from "./privacy";
 import { isEncryptedNote } from "./noteEncryption";
 import { seedResponsesFile } from "./formSheetSeed";
+import { namedToViewOnly } from "./fileOps/mayChange";
 
 /** One refusal shape, so no branch below phrases its own. */
 function refuse(code: FileErrorCode, message: string): FileOpError {
@@ -90,6 +91,8 @@ export interface FormActor {
    */
   name: string;
   role: WorkspaceRole;
+  /** The answers are held to named people, and they were named only to view them: an editor acts on their own alone. */
+  viewOnly?: boolean;
 }
 
 /**
@@ -291,12 +294,8 @@ export async function runFormAction(
   store: FileStore,
   options: { clearance: Clearance; path: string; formId?: string; actor: FormActor; action: FormAction },
 ): Promise<FormResult> {
-  const { config, responsesPath } = await resolveForm(
-    store,
-    options.clearance,
-    options.path,
-    options.formId,
-  );
+  const { config, responsesPath } = await resolveForm(store, options.clearance, options.path, options.formId);
+  const viewOnly = namedToViewOnly(responsesPath, options.clearance, await loadPrivacyState(store));
 
   if (store.capabilities && store.capabilities.conditionalWrite === false) {
     throw refuse(
@@ -328,7 +327,7 @@ export async function runFormAction(
       throw refuse("FORM_INVALID", parsed.error ?? "That response file cannot be read.");
     }
 
-    const applied = applyAction(config, parsed.responses, options.actor, options.action);
+    const applied = applyAction(config, parsed.responses, { ...options.actor, viewOnly }, options.action);
     const rendered = renderResponsesFile(config, applied.responses, parsed) as string;
     const put = await store.put(responsesPath, rendered, {
       onlyIf: { etagMatches: object.etag },
@@ -610,10 +609,9 @@ function indexOfResponse(responses: StoredResponse[], responseId: string): numbe
 /**
  * The ownership test the editing actions share.
  *
- * An editor of the context may act on anybody's response — they can already
- * rewrite the whole file through `writeNote`, so refusing here would be a lock
- * on a door standing open. A submitter may act on their own, and only where the
- * form's author allowed it.
+ * An editor of the context may act on anybody's response: they can already
+ * rewrite the whole file through `writeNote`, unless they were named only to
+ * view it. A submitter may act on their own, where the form's author allowed it.
  */
 function assertMayChange(
   response: StoredResponse,
@@ -621,7 +619,7 @@ function assertMayChange(
   actor: FormActor,
   verb: "edit" | "delete",
 ): void {
-  if (roleAtLeast(actor.role, "editor")) return;
+  if (roleAtLeast(actor.role, "editor") && actor.viewOnly !== true) return;
   /*
     A LINK'S STAMP AUTHORISES NOTHING, INCLUDING FOR THE LINK.
 
@@ -660,7 +658,6 @@ function assertMayChange(
     throw refuse("FORM_FORBIDDEN", `This form does not let people ${verb} their own response.`);
   }
 }
-
 
 /* -------------------------------------------------------------------------- */
 /*                      seeding a form's response file                        */

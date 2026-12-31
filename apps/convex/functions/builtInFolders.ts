@@ -35,6 +35,7 @@ import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { objectHomeNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { nodeAt } from "./lib/nodes/paths";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Add the folder for `role` ("clients", "teams", "products", or a main role) under its fixed name. */
 export const add = action({
@@ -42,7 +43,7 @@ export const add = action({
   returns: v.object({ path: v.string(), readme: v.string() }),
   handler: async (ctx, args): Promise<{ path: string; readme: string }> => {
     const actorUserId = await callerId(ctx);
-    const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    const { scope, grantedNames } = await fileAccessOf(ctx, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "editor",
@@ -140,7 +141,7 @@ export const jobs = action({
   handler: async (ctx, args): Promise<JobsView> => {
     try {
       const actorUserId = await callerId(ctx);
-      const access: Access = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      const access: Access = await fileAccessOf(ctx, {
         actorUserId,
         workspaceId: args.workspaceId,
         minimum: "member",
@@ -187,7 +188,7 @@ export const setJob = action({
     try {
       const path = jobFolderPath(args.path);
       const actorUserId = await callerId(ctx);
-      const access: Access = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      const access: Access = await fileAccessOf(ctx, {
         actorUserId,
         workspaceId: args.workspaceId,
         minimum: "owner",

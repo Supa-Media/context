@@ -10,7 +10,7 @@
  */
 import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewFor, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
-import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse } from "./sitePages"; // any site's page, kept per Publish
+import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, wantsCheck } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost } from "./site";
 import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
@@ -317,7 +317,8 @@ async function respond(
 
       case "clean-site": {
         const origin = readOrigin(env.CONVEX_ORIGIN);
-        const { page, revision, designed } = await checkPublishedCleanSite(decision.handle, decision.routePath, origin);
+        const ask = { handle: decision.handle, routePath: decision.routePath, legacySlug: shortLinkSlugIn(decision.routePath) };
+        const { page, revision, designed, stands } = await checkPublishedCleanSite(ask.handle, ask.routePath, origin, (await wantsCheck(ask)) ? "finished" : null);
         // Only a definite "no" is a 404; a check that could not be answered
         // serves the app, which decides for itself (`checkPublishedCleanSite`).
         // So does a path that may be a short link's name: `/@seyi/intake` is
@@ -326,8 +327,7 @@ async function respond(
         if (page === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return notFoundResponse();
         }
-        const ask = { handle: decision.handle, routePath: decision.routePath, legacySlug: shortLinkSlugIn(decision.routePath) };
-        const finished = page === "published" && designed ? await finishedPageResponse(request, ask, origin, ctx, revision, "platform") : null;
+        const finished = page === "published" && designed ? await finishedPageResponse(request, ask, origin, ctx, { revision, stands }, "platform") : null;
         if (finished !== null) return finished;
         const shell = await respond({ kind: "proxy", upstream: "expo", path: decision.path }, request, env, ctx);
         return withPageAhead(shell, ask);

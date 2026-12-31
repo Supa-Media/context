@@ -29,6 +29,7 @@ import { located, nodeAt } from "./lib/nodes/paths";
 import { getAuthUserId } from "./lib/signedIn";
 import { getMembership } from "./lib/workspaceAuth";
 import { isListingSort, LISTING_SORTS } from "@context/shared/src/listingSort.cjs";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Folders beneath one folder whose own setting "Apply to folders inside" clears in one call. */
 export const FOLDER_SORT_INSIDE_MAX = 2_000;
@@ -113,7 +114,7 @@ export const set = action({
       const folder = requireFolderPath(args.folder);
       if (args.sort !== null && !isListingSort(args.sort)) throw new FileOpError("PATH_INVALID", "That is not a way to sort.");
       const actorUserId = await callerId(ctx);
-      const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+      const { scope, grantedNames } = await fileAccessOf(ctx, {
         actorUserId,
         workspaceId: args.workspaceId,
         minimum: "editor",

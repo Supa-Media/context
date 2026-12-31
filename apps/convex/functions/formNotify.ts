@@ -82,13 +82,13 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import { grantedNamesFor } from "./lib/grantedNames";
+import { rowNamesFromObject } from "./lib/workspaceObjects/rowNames";
 import { resolveAddressedUser } from "./lib/identities";
 import { parseInvitee } from "./lib/invitees";
 import { validAppOrigin } from "./lib/invitationEmail";
 import { renderFormDigest, renderFormNotification } from "./lib/formNotifyEmail";
 import type { RenderedEmail } from "./lib/invitationEmail";
-import { tryConsumeRateLimit, windowEndsAt } from "./lib/rateLimit";
-import type { RateLimitPolicy } from "./lib/rateLimit";
+import { tryConsumeRateLimit, windowEndsAt, type RateLimitPolicy } from "./lib/rateLimit";
 
 /** Resend's send endpoint. Reached by plain `fetch`; there is no SDK here. */
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
@@ -339,7 +339,7 @@ export const deliver = internalAction({
     const read = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: args.workspaceId,
       scope: recipient.scope,
-      grantedNames: recipient.grantedNames,
+      grantedNames: [...recipient.grantedNames, ...(await rowNamesFromObject(ctx, args.workspaceId, recipient.recipientUserId))],
       operation: {
         kind: "formNotifyRead" as const,
         notePath: args.notePath,
@@ -539,7 +539,7 @@ export const sendDigest = internalAction({
     const seen = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: taken.workspaceId,
       scope: recipient.scope,
-      grantedNames: recipient.grantedNames,
+      grantedNames: [...recipient.grantedNames, ...(await rowNamesFromObject(ctx, taken.workspaceId, taken.recipientUserId))],
       /*
         The last held-back response, read as this recipient — and its content
         thrown away. A digest carries no answers, so what is wanted here is the

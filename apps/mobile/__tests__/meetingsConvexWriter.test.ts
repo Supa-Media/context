@@ -695,9 +695,9 @@ describe("the premise this file rests on", () => {
     /*
       Asserted rather than assumed, because the tier rule is the thing a second
       writer is most likely to lose and this file cannot see the server. What is
-      pinned is the *premise*: `writeNote` runs `authorizeFileAccess` at
+      pinned is the *premise*: `writeNote` runs `fileAccessOf` at
       `editor` and then `runFileOperation` with a `write`, which is
-      `fileOps.writeFile` — the function whose `canSee` check refuses any path
+      `fileOps.writeFile` — the function whose `assertMayChange` refuses any path
       the caller's own scope cannot see, over the context's own `privacy.md`. A
       meeting note is a note and the folder's rule decides it, with no meetings
       visibility model and no bypass.
@@ -726,13 +726,13 @@ describe("the premise this file rests on", () => {
     if (declared === -1) throw new Error(`${handed[1]} is not declared in lib/filesFns/noteWrites.ts`);
     const body = handlerSource.slice(declared, handlerSource.indexOf("\n}\n", declared));
 
-    expect(body).toContain("authorizeFileAccess");
+    expect(body).toContain("fileAccessOf");
     expect(body).toContain('minimum: "editor"');
     expect(body).toContain("runFileOperation");
     expect(body).toContain('kind: "write"');
 
     // And the operation really is the shared one, with the visibility check in
-    // it. If `writeFile` stops asking `canSee`, this fails here as well as in
+    // it. If `writeFile` stops asking `assertMayChange`, this fails here as well as in
     // the control plane's own tests.
     const ops = readFileSync(
       join(__dirname, "..", "..", "convex", "functions", "lib", "fileOps", "writing.ts"),
@@ -744,9 +744,7 @@ describe("the premise this file rests on", () => {
     // that a site which was not updated does not compile. Matching the tier
     // half alone would keep passing if the names were dropped, which is the
     // direction this assertion exists to catch.
-    expect(writeFile.slice(0, 2000)).toContain(
-      "canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)",
-    );
+    expect(writeFile.slice(0, 2000)).toContain("assertMayChange(path, options.clearance, state)");
   });
 });
 

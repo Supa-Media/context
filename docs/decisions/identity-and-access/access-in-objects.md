@@ -170,7 +170,12 @@ also records whether the workspace holds a data key (`encryption`: `none` |
 `keyed`; `keyed` sticks, and it is written before the first key is made), so a
 reader knows when it must ask the control plane for the key.
 
-## The names a grant on a row gives travel with reach (2026-11-02)
+## The names a grant on a row gives travel with reach (2026-11-02, ended 2026-12-31)
+
+**No longer so.** The rows are the workspace object's, so it says who is named on them as it is opened
+([object-row-writes](../storage-and-credentials/object-row-writes.md#a-members-names-come-from-the-rows-themselves-2026-12-31)).
+The control plane works none out, sends none on reach and sends nobody's reach for a grant. What follows is why the
+names were once copied; the sockets' rule still holds.
 
 A grant on a row (a note or folder shared to a person by name, a group, every
 member, or a Tex chat's sealed home naming its people) gives each holder a
@@ -190,10 +195,7 @@ chats. A row token begins the same way, so they now refuse only those readers'
 markers (`live/readerNames.js`), and carry a member's row names to the object.
 A reader carries at most 1,200 names.
 
-Tests: `apps/convex/__tests__/textGroupHome.test.ts` ("a member of the pin
-named on a home holds its names"), `apps/mcp/test/personObject.test.mjs` ("the
-app's own client holds the names its grants on rows give it"),
-`apps/convex/__tests__/accessHandOff.test.ts`. Each was sabotage-checked.
+Test: `apps/convex/__tests__/accessHandOff.test.ts` (a grant sends nobody's reach).
 
 ## A bot's login goes with its connection (2026-12-23)
 
@@ -231,8 +233,7 @@ check each fail it.
   pins each audience.
 - Trusting the token's id, or the person object's `reach`, without the
   workspace object's own membership check, makes a stale or forged locator a
-  way in. Leaving `rowNames` off reach closes every sealed chat home and every
-  note shared by name to the app. `apps/mcp/test/accessContract.test.mjs` pins the token format and
+  way in. `apps/mcp/test/accessContract.test.mjs` pins the token format and
   the write order; the person object's tests pin the tampered-token refusal,
   cross-tenant isolation and revocation on the next request.
 

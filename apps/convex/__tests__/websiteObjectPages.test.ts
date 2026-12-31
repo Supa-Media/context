@@ -12,6 +12,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ActionCtx } from "../_generated/server";
 import { scanWebsiteRoutes } from "../functions/lib/websites/routes";
 import { formSiteStartFor, publishedNotes, visibleSiteNotes } from "../functions/lib/websites/siteNotes";
+import { noteStillPublishes } from "../functions/lib/websites/treeFacts";
 import { PUBLICATION_CLEARANCE } from "../functions/lib/websites/publication";
 import { objectHomeWorkspace, holdsAll } from "./objectHomeWorkspace.helpers";
 
@@ -115,6 +116,63 @@ describe("a site over notes that live in the workspace's object", () => {
     expect(await publishedNotes(w.ctx, w.workspaceId, ["website/briefings.md"])).toBeNull();
     expect(await visibleSiteNotes(w.ctx, w.workspaceId, ["website/briefings.md"], { scope: "team", names: new Set() })).toBeNull();
     await expect(scanWebsiteRoutes(w.ctx, w.workspaceId, PUBLICATION_CLEARANCE)).rejects.toThrow();
+  });
+
+  // The quick answer the router serves a kept page on: a yes must be true, anything else is asked the long way.
+  test("a page still publishes only while its live note does", async () => {
+    const w = await site();
+    const stands = (path = "website/briefings.md") => noteStillPublishes(w.ctx, w.workspaceId, path, 10_000);
+    await w.make("website/briefings.md", NEW);
+    expect(await stands()).toBe(true);
+    expect(await stands("website/none.md")).toBe(false);
+    expect(await stands("1-projects/plan.md")).toBe(false);
+
+    w.rules([{ path: "website/briefings.md", visibility: "private" }]);
+    expect(await stands()).toBe(false);
+    w.rules([{ path: "website/briefings.md", visibility: "group:leads" }]);
+    expect(await stands()).toBe(false);
+    w.rules();
+    expect(await stands()).toBe(true);
+
+    for (const [at, line] of ["draft: true", "audience: members", "audience:"].entries()) {
+      await w.make(`website/held-${at}.md`, NEW.replace("nav: 2", line));
+      expect(await stands(`website/held-${at}.md`)).toBe(false);
+    }
+  });
+
+  test("a page's new words are judged, not the ones its facts were first read from", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(true);
+    const key = "notes/01905000-0000-7000-8000-000000000001.md";
+    await w.held.objects.put(key, NEW.replace("nav: 2", "draft: true"));
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+  });
+
+  test("a moved site, a slow object and one that does not answer are no yes", async () => {
+    const w = await site();
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 0)).toBe(false);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    w.onCall(async (op) => {
+      if (op === "ws.facts.rows") throw new Error("the object is away");
+    });
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+    w.onCall(async () => undefined);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(true);
+    // Convex still says the notes are elsewhere, whatever the object answers.
+    const homed = async (home: "dual" | "object") =>
+      await w.t.run(async (ctx) => {
+        const row = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", w.workspaceId)).unique();
+        await ctx.db.patch(row!._id, { home });
+      });
+    await homed("dual");
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
+    await homed("object");
+    // The site moved, and an ordinary folder took its old name: a note there is not the page.
+    w.held.rows.put([{ id: "site-folder", path: "Work/site", kind: "folder", at: Date.now() + 1, role: "website" }] as never);
+    await w.make("website/briefings.md", NEW);
+    expect(await noteStillPublishes(w.ctx, w.workspaceId, "website/briefings.md", 10_000)).toBe(false);
   });
 
   test("turning a site on for a form counts the notes beside it by the object", async () => {

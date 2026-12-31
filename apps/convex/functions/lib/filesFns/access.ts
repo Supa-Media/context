@@ -162,6 +162,14 @@ export async function namesFor(
   );
 }
 
+/** Who the caller is in a workspace, what they reach there, and who to name for a change (`null` on a read). */
+export interface FileAccess {
+  role: WorkspaceRole;
+  scope: Scope;
+  grantedNames: string[];
+  actorName: string | null;
+}
+
 /** What `resolveFileAccess` and `resolveFileRole` are asked. */
 export interface FileAccessArgs {
   actorUserId: Id<"users">;
@@ -184,12 +192,7 @@ export interface FileAccessArgs {
 export async function resolveFileAccess(
   ctx: QueryCtx,
   args: FileAccessArgs,
-): Promise<{
-  role: WorkspaceRole;
-  scope: Scope;
-  grantedNames: string[];
-  actorName: string | null;
-}> {
+): Promise<FileAccess> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
   return {
     role,

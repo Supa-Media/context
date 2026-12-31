@@ -121,6 +121,33 @@ export async function publishedNotes(
   }
 }
 
+/**
+ * One note as `publishedNotes` answers it, with every question asked at once: the router waits on this before it shows
+ * a page nobody opened for a few minutes. The note is asked for under the site's usual folder before anybody has said
+ * where that folder is; its answer counts only once the object said that is the folder and its rules let the
+ * publication clearance see the note. `null` for anything else, which says nothing about the note: ask the long way.
+ */
+export async function publishedNoteNow(ctx: ActionCtx, workspaceId: Id<"workspaces">, path: string, timeoutMs: number): Promise<PublishedRow | null> {
+  try {
+    const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "website", timeoutMs });
+    if (client === null || !namesWebsite(path)) return null;
+    const [inObject, root, authority, answer] = await Promise.all([
+      onObject(ctx, workspaceId),
+      objectCarry(ctx, workspaceId, [DEFAULT_WEBSITE_ROOT], client),
+      storePrivacyAuthority(ctx, workspaceId),
+      client.factRows({ ask: "props", paths: [path] }) as Promise<PropsAnswer | undefined>,
+    ]);
+    if (!inObject || root[0] !== DEFAULT_WEBSITE_ROOT || answer?.served !== true) return null;
+    const { rules, overrides } = await mirrorRules(mirrorOfHeld(authority.rules));
+    if (!canSee(path, "team", rules, overrides, new Set())) return null;
+    const fact = answer.props?.find((row) => row.path === path);
+    if (fact === undefined) return null;
+    return { path, at: path, etag: fact.version, uploaded: null, current: true, sealed: fact.sealed, props: fact.props };
+  } catch {
+    return null;
+  }
+}
+
 /** `nodeFacts.visibleNotes` for a workspace wherever its notes live; `null` where nobody can say. */
 export async function visibleSiteNotes(
   ctx: ActionCtx,
