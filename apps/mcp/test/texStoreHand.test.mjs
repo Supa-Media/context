@@ -67,6 +67,14 @@ test("while a store is handed over it answers reads and holds a write back; a ca
   assert.deepEqual(w.passed, []);
 });
 
+test("many small rows go in few pages, so a long chat's writes are not held for the count of its rows", async () => {
+  const w = await filled();
+  for (let i = 0; i < 30; i += 1) await w.notes().ledger.append(CHAT, Array.from({ length: 50 }, (_, n) => say(`s${i}-${n}`)));
+  await w.hand("hand_out");
+  const page = await (await w.hand("hand_ledger", { after: null })).json();
+  assert.deepEqual([page.rows.length, page.more], [1502, false]);
+});
+
 test("a long ledger is listed and read out in pieces, never held whole", async () => {
   const w = await filled();
   for (let i = 0; i < 80; i += 1) await w.notes().ledger.append(CHAT, [{ ...say(`l${i}`), text: `${i} `.padEnd(100_000, "x") }]);
