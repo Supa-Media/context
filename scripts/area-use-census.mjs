@@ -23,16 +23,31 @@ export function idsOf(rows) {
 }
 
 /** The refusals a call can end in that say why, and nothing of a workspace. */
-const CODES = ["STORAGE_NOT_CONNECTED", "STORAGE_FAILED", "STORAGE_UNSAFE", "CONFLICT", "WORKSPACE_NOT_FOUND"];
+const CODES = ["STORAGE_NOT_CONNECTED", "STORAGE_UNUSABLE", "STORAGE_FAILED", "STORAGE_UNSAFE", "CONFLICT", "WORKSPACE_NOT_FOUND"];
+
+/**
+ * Why a workspace gave neither a count nor its switch, so that none is taken to be empty: `onAComputer` keeps its notes
+ * on somebody's own computer, `STORAGE_NOT_CONNECTED` has no storage Context can reach (never connected, or since
+ * disconnected), so nothing of it runs or can be recorded.
+ */
+function unreachedWhy(workspaceId, call, onComputers) {
+  if (onComputers.has(workspaceId)) return "onAComputer";
+  try {
+    call("functions/files:runFileOperation", { workspaceId, scope: "private", operation: { kind: "contextAppKeep", appId: "areas", dryRun: true } });
+    return "answered";
+  } catch (error) {
+    return CODES.find((code) => String(error?.stderr ?? "").includes(code)) ?? "other";
+  }
+}
 
 /**
  * Workspaces with at least one of each. `unanswered` is one nothing is known about, by its reason in `why`, `partly` one
  * with an `about.md` that couldn't be read. `quietRoutine` has routines, no other use and no choice
  * made, so they would stop. `toKeep` is used or not known, and `missed` those of them whose switch couldn't be reached or,
- * once recorded, whose object wasn't told.
+ * once recorded, whose object wasn't told. `unreached` gave neither a count nor a switch, by its reason.
  */
-export function census(ids, call, keep = "look") {
-  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0, quietRoutine: 0, missed: 0, why: {}, switch: {}, toKeep: 0, recorded: 0, told: 0 };
+export function census(ids, call, keep = "look", onComputers = new Set()) {
+  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0, quietRoutine: 0, missed: 0, why: {}, switch: {}, unreached: {}, toKeep: 0, recorded: 0, told: 0 };
   const tally = (of, key) => { of[key] = (of[key] ?? 0) + 1; };
   for (const workspaceId of ids) {
     let use = null;
@@ -44,6 +59,7 @@ export function census(ids, call, keep = "look") {
       found = answer.keep;
       if (!use) tally(totals.why, answer.why);
       tally(totals.switch, answer.keep.was);
+      if (!use && found.was === "failed") tally(totals.unreached, unreachedWhy(workspaceId, call, onComputers));
       if (answer.keep.used !== "no") {
         totals.toKeep += 1;
         if (answer.keep.was === "failed" || (keep === "record" && !answer.keep.told)) totals.missed += 1;
@@ -85,13 +101,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const flags = process.argv.slice(2);
     const expected = /^--record=(\d{1,4})$/.exec(flags[0] ?? "")?.[1];
     if (flags.length > (expected === undefined ? 0 : 1)) throw new Error("usage: area-use-census.mjs [--record=<workspaces expected>]");
-    const ids = idsOf(tableRows("workspaces", npx));
-    const totals = census(ids, convex);
+    const rows = tableRows("workspaces", npx);
+    const ids = idsOf(rows);
+    const onComputers = new Set(rows.filter((row) => row.localServerHash !== undefined).map((row) => row._id));
+    const totals = census(ids, convex, "look", onComputers);
     console.log(`area-use-census: ${JSON.stringify(totals)}`);
     if (expected !== undefined) {
       const why = refusal(totals, Number(expected));
       if (why !== null) throw new Error(`nothing recorded: ${why}`);
-      const after = census(ids, convex, "record");
+      const after = census(ids, convex, "record", onComputers);
       console.log(`area-use-census, recorded: ${JSON.stringify(after)}`);
       // Each of these would lose Areas once it starts off. Run it again, or look at why.
       if (after.missed + after.unanswered > 0) process.exitCode = 1;
