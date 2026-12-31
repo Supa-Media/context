@@ -26,6 +26,8 @@ export interface MeetingRow {
   readonly recordingId: string | null;
   /** What is left of it, where that is news: a recording, a summary or saving still to come, or to-dos. */
   readonly left: string;
+  /** How that reads: moving, waited for, or needing somebody. */
+  readonly tone: "track" | "waiting" | "blocked" | "quiet";
   /** To-dos still open, where nothing else is news. */
   readonly open: number;
 }
@@ -36,11 +38,12 @@ const bare = (workspace: string) => workspace.replace(/^@/, "");
 const keyOf = (workspace: string, path: string) => `${bare(workspace)}\n${path}`;
 export const RUNNING: ReadonlySet<string> = new Set(["starting", "recording", "paused", "ending"]);
 
-function leftOf(meeting: MeetingView): string {
-  if (RUNNING.has(meeting.phase)) return "Recording";
+function leftOf(meeting: MeetingView): Pick<MeetingRow, "left" | "tone"> {
+  if (RUNNING.has(meeting.phase)) return { left: "Recording", tone: "track" };
   // One whose removal has not finished is still here, so it says as much.
-  if (meeting.outcome?.retry === true || meeting.phase === "discarding") return "Not saved yet";
-  return meeting.phase === "saving" || meeting.phase === "transcribing" ? "Writing the summary…" : "";
+  if (meeting.phase === "discarding") return { left: "Not discarded yet", tone: "blocked" };
+  if (meeting.outcome?.retry === true) return { left: "Not saved yet", tone: "blocked" };
+  return meeting.phase === "saving" || meeting.phase === "transcribing" ? { left: "Writing the summary…", tone: "waiting" } : { left: "", tone: "quiet" };
 }
 
 /**
@@ -74,7 +77,7 @@ export function meetingRows(meetings: readonly MeetingView[], notes: readonly Pa
       path,
       note: workspace === null || meeting.notePath === null ? null : { workspace: bare(workspace), path: meeting.notePath },
       recordingId: meeting.id,
-      left: leftOf(meeting),
+      ...leftOf(meeting),
     });
   }
   for (const note of listed.values()) {
@@ -88,6 +91,7 @@ export function meetingRows(meetings: readonly MeetingView[], notes: readonly Pa
       note: { workspace: bare(note.slug), path: note.path },
       recordingId: null,
       left: "",
+      tone: "quiet",
     });
   }
   return rows.sort((a, b) => b.when.localeCompare(a.when));

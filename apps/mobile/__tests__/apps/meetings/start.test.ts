@@ -89,6 +89,18 @@ test.each([
   expect(did.filter((each) => each === "consent")).toHaveLength(2);
 });
 
+test("a start that was refused is tried again in one press, with the meeting it was for", async () => {
+  answer = async () => ({ ok: false, why: "failed" });
+  await open();
+  await act(async () => keys.current!.join(planned("a", "Leadership weekly", 5, null)));
+  const first = did.find((each) => Array.isArray(each) && each[0] === "start");
+  did.length = 0;
+  answer = async () => ({ ok: true, id: ID });
+  await press("meeting-refusal-again");
+  expect(did).toEqual([first, ["show", ID]]);
+  expect(says()).toBe("");
+});
+
 test("one discarded as it opened says nothing, and one that turns out to be running is shown", async () => {
   await open();
   answer = async () => ({ ok: false, why: "not-now" });

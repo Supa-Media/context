@@ -1,5 +1,6 @@
 import { useRef, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
 
 import { useFrame } from "../../app/AppFrame";
 import type { MeetingsTab as Today } from "../../console/aside/MeetingsTab";
@@ -18,6 +19,7 @@ import { usePastNotes } from "./usePastNotes";
 export function MeetingsTab({ onOpenNote, onJoin = null, pastFrom = null, onNewMeeting = null, resume = null }: ComponentProps<typeof Today>) {
   const [notes, readsNotes] = usePastNotes(pastFrom);
   const { MeetingsTab: Tab } = meetingScreens();
+  const router = useRouter();
   const route = useMeetingRoute();
   const beside = useMeetingShown();
   const today = useScheduledMeetings();
@@ -52,6 +54,8 @@ export function MeetingsTab({ onOpenNote, onJoin = null, pastFrom = null, onNewM
         hear={hearSound}
         browser={computerBrowser()}
         onMacApp={openMacApp}
+        // Over the page that is open, which keeps its place. The demo has no calendars to sign in to.
+        onReconnect={pastFrom === null ? null : opens(() => router.setParams({ settings: "integrations" }))}
         onNew={opens(onNewMeeting)}
         onJoin={uncovers(onJoin)}
         onAll={route === undefined || pastFrom === null ? null : opens(route.openAll)}
