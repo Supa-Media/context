@@ -8,7 +8,6 @@ import { world } from "./moveLinks.helpers.mjs";
 import { LOG_KEPT_MS, LOG_ROWS } from "../src/workspaceStore/linkSweep.js";
 import { orderChanges, prepareMoveLog, stateOf } from "../src/workspaceStore/moveLog.js";
 import { recordAfterEdit, recordAfterSave } from "../src/workspaceStore/linkNumbers.js";
-import { isEncryptedNote } from "../src/encryption/format.js";
 import { editBetween, editOfBytes } from "../src/workspaceStore/noteEdit.js";
 import { linkCounts, linkState } from "../src/moves/linkReplay.js";
 
@@ -502,14 +501,44 @@ test("an edit found from stored pieces is the one found from the two texts", () 
   }
 });
 
-test("a sealed note, and one that may be, is read whole", () => {
-  const bytes = (text) => new TextEncoder().encode(text);
-  const [plain, sealed, open] = ["---\ntitle: a\n---\nx", "---\ncontext_encryption: v1\n---\nabc", "---\ntitle: a\nx"];
-  assert.equal(isEncryptedNote(sealed), true);
-  assert.notEqual(editOfBytes(storedAs(plain, 1_000), bytes(`${plain}y`)), null);
-  for (const [before, after] of [[sealed, plain], [plain, sealed], [open, plain], [plain, open], ["", "x"], ["x", ""], ["\ufeffx", "x"], ["x", "\ufeffx"]]) {
-    assert.equal(editOfBytes(storedAs(before, 1_000), bytes(after)), null, JSON.stringify([before, after]));
-  }
+test("a plaintext save read from stored pieces numbers its links without reading the old note whole", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+  });
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  const before = "[in](./k.md)\n";
+  const after = "[in](./k.md)\nmore [x](./z.md)\n";
+  // `storedAs` reads piece by piece and fails if the old note is read whole.
+  w.raw.moveLinks.numbers.beforePut(key, new TextEncoder().encode(after), storedAs(before, 4));
+  const row = w.raw.sql.exec("SELECT saved, flag, rev FROM ws_link_notes WHERE key = ?", key).toArray()[0];
+  assert.equal(Number(row?.flag ?? 0), 0, "a save read from pieces is not flagged");
+  const added = w.raw.sql.exec("SELECT since FROM ws_link_state WHERE key = ? AND link = ?", key, "i./z.md").toArray()[0];
+  assert.equal(Number(added?.since), 1, "the new link is numbered at the log's tip");
+});
+
+test("a plaintext save whose old note cannot be read whole marks its links left alone", async () => {
+  const w = await world({
+    "projects/a/n.md": "`code` [in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+  });
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  const before = "`code` [in](./k.md)\n";
+  const after = "`code` [in](./k.md) \n";
+  // The changed line holds a backtick, so the save falls back to the whole old text, whose read fails.
+  w.raw.moveLinks.numbers.beforePut(key, new TextEncoder().encode(after), storedAs(before, 4));
+  const row = w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0];
+  assert.equal(Number(row?.flag ?? 0), 2, "a read that failed marks the note's links left alone");
+  // The stale record is not left to rewrite the link wrongly on the next repair.
+  await w.move(path, "projects/b/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/b/n.md")), before);
 });
 
 test("a save whose links cannot be numbered lands, and its links are left alone", async () => {

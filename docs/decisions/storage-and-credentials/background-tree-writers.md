@@ -94,8 +94,7 @@ pending record mixes the two kinds of key, so treat its keys as candidates. A na
 
 Letting a retired job run on an object-home workspace puts Convex's bucket-era view back over the object's newer
 rows: a parent check renames or moves a note, a fact fill brings back a copy the control plane is not to keep, an id
-check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/treeParents.test.ts`,
-`__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
-`__tests__/nodes/folderNumbers.test.ts`, `__tests__/nodes/folderNumbersNudge.test.ts`, each with an object-home workspace left as it was beside a bucket one that
+check marks a note as missing from a bucket nobody reads. Tests: `__tests__/nodes/factsDrop.test.ts`, `__tests__/noteIds/objectHomeChecks.test.ts`,
+`__tests__/nodes/folderNumbers.test.ts`, each with an object-home workspace left as it was beside a bucket one that
 is still repaired. `__tests__/workspaceObjectBackgroundMarks.test.ts` keeps the fact fill's case (it now writes
 nothing there) and adds the facts drop, which clears an encrypted note's `sealed` without counting as a narrowing.

@@ -233,7 +233,7 @@ export class WorkspaceStore {
       guard: hosting.guard,
       project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
-      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
+      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old) ?? undefined,
       // The note index reads a changed or deleted key again, marked in this same write (`workspaceStore/noteIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);

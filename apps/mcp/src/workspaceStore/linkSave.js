@@ -12,9 +12,9 @@
 import { eligible, readDocument, replaceText } from "@context/collaboration";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
-import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
 import { placeOf, writeRecord } from "./linkNumbers.js";
-import { moveReplay } from "../moves/linkReplay.js";
+import { moveReplay, readerReaches } from "../moves/linkReplay.js";
 import { rowsPast } from "./moveLog.js";
 import { parsedRules } from "./parsedRules.js";
 import { recordVersion, serveInObject } from "./collabReplace.js";
@@ -35,7 +35,7 @@ function hidden(store, place, targets, tip) {
   const reader = effectiveVisibility(place, rules, overrides);
   return targets.filter((path) => {
     const here = replay.forward(path, tip);
-    return typeof here !== "string" || narrowerVisibility(reader, effectiveVisibility(here, rules, overrides)) !== reader;
+    return typeof here !== "string" || !canSee(here, "private", rules, overrides, null) || !readerReaches(reader, effectiveVisibility(here, rules, overrides), null);
   });
 }
 

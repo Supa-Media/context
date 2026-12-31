@@ -87,7 +87,7 @@ fn local_notes_answer_only_the_signed_in_accounts_hosted_workspace() {
     );
     // On its way here, the cloud having switched perhaps: not yet, which is not the same as somewhere else.
     {
-        let mut held = device.lock().unwrap();
+        let held = device.lock().unwrap();
         held.reserve("ws_b").unwrap();
         drop(held.moving("ws_b").unwrap());
         held.ask_arriving("ws_b", true).unwrap();

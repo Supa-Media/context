@@ -110,10 +110,7 @@ that fit, only what's happening; text size) and Restore defaults.
   back inside the ranges in `look.ts`. `DEFAULT_LOOK` was Dev2's prototype
   settings; since 2026-11-04 it is the look @shyoh set on their account,
   which Dev2 made everyone's (pencil fully messy, colour by topic, all names
-  that fit at 14, lines near the cursor, bloom opening, Archive shown). An
-  owner reads a person's look by username with the `Map look of a person`
-  workflow (`lookOfUsername`, internal: the name claim is the person's
-  personal workspace, whose one owner is the person).
+  that fit at 14, lines near the cursor, bloom opening, Archive shown).
 - **Spread is applied in the layout**, not in the drawing, so taps and the
   camera agree with what is drawn.
 - **No cursor wiggle**: notes never move under the pointer, so they stay easy

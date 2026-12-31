@@ -538,8 +538,8 @@ the first bill they see" is the scoping note's own sentence.
 - **One exception, run once by us: the frozen-day repair.** Before the day
   notes were fixed, an opened day note kept only what it held when first opened, so days older than
   the two rebuilds stayed short. The owner chose "Repair now" on
-  2026-10-19: `gmailDayRepair:rearmRecentImports`, run by the manual `Gmail day
-  repair` workflow, sets every live connection's import back to `pending`
+  2026-10-19: `gmailDayRepair:rearmRecentImports`, run by a manual
+  workflow (both removed 2026-12-31), set every live connection's import back to `pending`
   unless it finished after `GMAIL_DAY_REPAIR_CUTOFF`, so a second run changes
   nothing. It is still the fifty, still whole days, and still nobody's button.
   The same run ends any Gmail rate-limit wait longer than fifteen minutes that
@@ -547,8 +547,7 @@ the first bill they see" is the scoping note's own sentence.
   would have held a row past its own repair.
 - **The window repair, also run once by us.** Fifty messages reached only two
   days back on a busy mailbox, so the owner asked the same day for every day
-  since a date. `gmailDayRepair:queueDayRepair` (the same workflow, with
-  `since`) gives each live Gmail row a `repairDays` list, never further back
+  since a date. `gmailDayRepair:queueDayRepair` (the same workflow; removed too) gave each live Gmail row a `repairDays` list, never further back
   than `REPAIR_MAX_DAYS`; each forward pass adds `REPAIR_DAYS_PER_PASS` of
   them to the days it reconciles, a finished pass clears the ones it rebuilt,
   and the row stays due until none are owed. It reads what Gmail holds now for

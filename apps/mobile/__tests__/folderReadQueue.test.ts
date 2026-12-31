@@ -645,7 +645,7 @@ describe("folder open fixtures (SUPA-528)", () => {
       openMirror: async () => null,
       needed: async () => () => new Set<string>(),
       io: {
-        folderNotes: async (folder) => {
+        folderNotes: async (folder, _subfolders, _cursor) => {
           recorder.active += 1;
           recorder.peak = Math.max(recorder.peak, recorder.active);
           recorder.active -= 1;
