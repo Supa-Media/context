@@ -3,7 +3,9 @@
 //! The copy that arrives is built in `moving`, beside where the live notes go, and nothing lists or opens it until
 //! `publish` renames it into place. The copy that leaves is renamed to `backup-…` and is never deleted. Who may move
 //! what, and when, is decided by the caller (`context-device-link`) and the gateway, not here.
-use crate::{body, device::Device, files, index, insert_revision, tree, Engine, Error, Result};
+use crate::{
+    body, device::Device, files, index, insert_revision, looks, tree, Engine, Error, Result,
+};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -154,6 +156,7 @@ impl Engine {
                 missing.push(item.id.clone());
             }
         }
+        looks::undated(&tx)?;
         tx.commit()?;
         Ok(missing)
     }
@@ -174,6 +177,7 @@ impl Engine {
             index::import(&tx, id, text)?;
             insert_revision(&tx, &node, text)?;
         }
+        looks::undated(&tx)?;
         tx.commit()?;
         Ok(())
     }

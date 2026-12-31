@@ -428,6 +428,10 @@ impl Device {
             | Command::Create { .. }
             | Command::Save { .. }
             | Command::Move { .. }
+            | Command::Arrange { .. }
+            | Command::Sort { .. }
+            | Command::Icon { .. }
+            | Command::Looks
             | Command::History { .. }
             | Command::TogetherRead { .. }
             | Command::TogetherSave { .. }

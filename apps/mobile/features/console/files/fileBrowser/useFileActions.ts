@@ -275,9 +275,10 @@ export function useFileActions(deps: FileActionsDeps): FileActionsValues {
   const cloud = useCloudFileActions(deps);
   const { device, isOwner } = deps.options;
   const { moved, workspaceId } = cloud;
+  const { looked } = deps.folderIcons;
   const local = useMemo(
-    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true)),
-    [device, isOwner, moved, workspaceId],
+    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true, (looks) => looked(workspaceId, looks))),
+    [device, isOwner, looked, moved, workspaceId],
   );
   // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.
   useEffect(() => {

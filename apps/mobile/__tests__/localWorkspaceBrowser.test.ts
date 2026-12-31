@@ -27,6 +27,7 @@ jest.mock("convex/react", () => ({
   useMutation: (ref: any) => called(ref),
   useAction: (ref: any) => called(ref),
 }));
+import { workspaceSortNow } from "../features/console/files/listingOrder";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { relayedNotes } from "../features/console/files/device/relayedNotes";
 import { getOutbox, putDraft, putOutbox } from "../features/offline/cache";
@@ -122,6 +123,33 @@ test("a folder and a note are made, and Delete puts the note in trash", async ()
   const [area] = (await onMac("list")).filter((row: any) => row.name === "area");
   expect((await onMac("list", { parent: area.id })).map((row: any) => row.name)).toEqual(["idea.md"]);
   expect(cloud).toEqual([]);
+});
+
+test("a folder dropped between two others, a sort and an icon are kept on the computer, and nothing goes to the cloud", async () => {
+  for (const name of ["a", "b", "c"]) await mac.localNotes("w1", { op: "create", kind: "folder", name, private: true });
+  await openWith(mac.localNotes);
+  await run(() => files.placeFolder("c", "", ["c", "a", "b", "plan.md"]));
+  const order = (await onMac("list")).sort((x: any, y: any) => x.order - y.order).map((row: any) => row.name);
+  expect(order).toEqual(["c", "a", "b", "plan.md"]);
+  expect((await onMac("looks")).sort).toBe("custom");
+  await run(() => files.moveFolder("c", "down"));
+  expect((await onMac("list")).find((row: any) => row.name === "a").order).toBe(0);
+  await run(() => files.setFolderSort("a", "name-desc"));
+  expect((await onMac("find", { path: "a" })).sorted_by).toBe("name-desc");
+  await run(() => files.setIcon("a", "🍳"));
+  expect(files.iconOf("a")).toBe("🍳");
+  expect((await onMac("looks")).icons).toEqual([{ path: "a", icon: "🍳" }]);
+  expect(cloud).toEqual([]);
+  // Opened again, it is as it was left.
+  await openWith(mac.localNotes);
+  expect(files.iconOf("a")).toBe("🍳");
+  expect(workspaceSortNow()).toBe("custom");
+  // Changed from somewhere else, it is seen with the next look at the list.
+  await mac.localNotes("w1", { op: "icon", id: (await onMac("find", { path: "a" })).id, icon: "🥘" } as any);
+  await mac.localNotes("w1", { op: "sort", sort: "name-asc" } as any);
+  await tick(61_000);
+  expect(files.iconOf("a")).toBe("🥘");
+  expect(workspaceSortNow()).toBe("name-asc");
 });
 
 test("Share is offered and goes by id; no link is made and no path is told to the cloud", async () => {

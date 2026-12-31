@@ -10,7 +10,7 @@
 use crate::{
     body,
     files::{self, Into as Place},
-    index, record,
+    index, looks, record,
     together::{self, Change},
     tree, Command, Engine, Error, Node, Result, Role,
 };
@@ -83,6 +83,21 @@ enum Asked {
         id: String,
         expected: i64,
     },
+    Arrange {
+        parent: Option<String>,
+        ids: Vec<String>,
+    },
+    Sort {
+        id: Option<String>,
+        sort: Option<String>,
+        #[serde(default)]
+        inside: bool,
+    },
+    Icon {
+        id: String,
+        icon: Option<String>,
+    },
+    Looks,
     TogetherRead {
         id: Option<String>,
         path: Option<String>,
@@ -223,6 +238,15 @@ impl<'a> Seen<'a> {
         Ok(held)
     }
 
+    /// A folder whose rows they may put in order. The top of a workspace is its owners'.
+    fn arranges(&self, folder: Option<&String>) -> Result<()> {
+        match (folder, &self.rules.root) {
+            (Some(id), _) => self.editable(id).map(|_| ()),
+            (None, Some(Reach(level, _))) if *level >= EDIT => Ok(()),
+            (None, _) => Err(Error::Forbidden),
+        }
+    }
+
     /// Whose it is, what they put in this folder: the audience that lets them edit there.
     fn makes_in(&self, folder: &str) -> Result<&str> {
         if !self.shown(folder) {
@@ -337,6 +361,7 @@ impl Engine {
                 | Asked::Read { .. }
                 | Asked::Query { .. }
                 | Asked::TogetherRead { .. }
+                | Asked::Looks
         );
         if self.still && !reads {
             return Err(Error::Conflict("this workspace is moving".into()));
@@ -465,16 +490,22 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             if let Some(id) = &parent {
                 folder(&seen, id)?;
             }
-            sorted(
+            let mut listed = sorted(
                 seen.rows
                     .iter()
                     .filter(|(id, row)| row.parent == parent && seen.shown(id))
                     .map(|(id, _)| id)
                     .collect(),
-            )
+            )?;
+            looks::onto(db, parent.as_deref(), &mut listed, |id| {
+                seen.reach(id).is_some()
+            })?;
+            Ok(listed)
         }
         Asked::Find { path } => match tree::find(db, &path, Role::Owner)? {
-            Some(node) if seen.shown(&node.id) => seen.node(&node.id),
+            Some(node) if seen.shown(&node.id) => {
+                crate::found(db, seen.node(&node.id)?, |id| seen.reach(id).is_some())
+            }
             _ => Ok(Value::Null),
         },
         Asked::Read { id } => {
@@ -591,6 +622,29 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
             place(db, &id, own)?;
             Seen::new(db, rules)?.node(&id)
         }
+        Asked::Arrange { parent, ids } => {
+            seen.arranges(parent.as_ref())?;
+            looks::arrange(db, parent.as_deref(), &ids, |id| seen.shown(id))
+        }
+        Asked::Sort { id, sort, inside } => {
+            seen.arranges(id.as_ref())?;
+            let mut within = vec![];
+            if inside {
+                within = looks::sorted_inside(db, id.as_deref())?;
+                within.retain(|id| seen.editable(id).is_ok());
+            }
+            looks::sort(db, id.as_deref(), sort.as_deref(), &within)
+        }
+        Asked::Icon { id, icon } => {
+            seen.editable(&id)?;
+            looks::icon(db, &id, icon.as_deref())
+        }
+        Asked::Looks => looks::all(db, |id| {
+            if seen.reach(id).is_none() {
+                return Ok(None);
+            }
+            Ok(seen.node(id)?["path"].as_str().map(str::to_owned))
+        }),
         Asked::Trash { id, expected } => {
             seen.editable(&id)?;
             seen.whole(&id)?;

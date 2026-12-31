@@ -111,6 +111,7 @@ impl Engine {
                 "UPDATE nodes SET id=?,version=? WHERE id=?",
                 params![n.id, n.version, created.id],
             )?;
+            tx.execute("DELETE FROM looks WHERE id=?", [created.id])?;
             let mut prev = 0;
             for v in revisions {
                 if v <= prev || v > n.version {
@@ -152,6 +153,7 @@ impl Engine {
             let (hash, size) = self.blobs.add(&fs::read(file)?)?;
             files::attach(&tx, &name, &hash, size)?;
         }
+        looks::undated(&tx)?;
         tx.commit()?;
         Ok(json!({"imported":count}))
     }

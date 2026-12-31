@@ -16,7 +16,7 @@ const TAG = "mac-live";
 const MAX_SOCKETS = 64;
 
 /** What a command that landed changed: a note's words, the list of files, or nothing anybody else sees yet. */
-export const macChange = (op) => (op === "save" ? "note" : ["create", "move", "trash", "file_keep"].includes(op) ? "tree" : null);
+export const macChange = (op) => (op === "save" ? "note" : ["create", "move", "trash", "file_keep", "arrange", "sort", "icon"].includes(op) ? "tree" : null);
 
 export function macLive(state, store, deps = {}) {
   const now = deps.now ?? (() => Date.now());

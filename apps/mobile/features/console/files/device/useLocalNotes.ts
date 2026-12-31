@@ -34,7 +34,7 @@ export function useLocalNotes(context: Pick<ConsoleContext, "id" | "hosting" | "
 }
 
 /** What a command that landed changed, as the gateway's own `macChange` says it. */
-const TOUCHES: Readonly<Record<string, "note" | "tree">> = { save: "note", create: "tree", move: "tree", trash: "tree", file_keep: "tree" };
+const TOUCHES: Readonly<Record<string, "note" | "tree">> = { save: "note", create: "tree", move: "tree", trash: "tree", file_keep: "tree", arrange: "tree", sort: "tree", icon: "tree" };
 
 /** This Mac's own door, until it says it holds no such workspace: the same command then goes to the Mac that does. */
 function ownDoor(own: LocalNotes, relayed: RelayedNotes): NotesDoor {

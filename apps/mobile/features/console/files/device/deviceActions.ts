@@ -13,7 +13,7 @@ import { dataUrlFor } from "../imageBytes";
 import { saveFile } from "../saveFile";
 import { baseName } from "../paths";
 import { deviceFileType, leafOf, pastedName } from "./deviceBytes";
-import { deviceFiles } from "./deviceFiles";
+import { deviceFiles, type DrawnWith } from "./deviceFiles";
 import { NOT_ON_THIS_MAC } from "./deviceWords";
 import type { NotesDoor } from "./notesDoor";
 import { macSharing, sharingWords } from "./macSharing";
@@ -34,8 +34,9 @@ export function deviceActions(
   localNotes: NotesDoor,
   moved: (from: string, to: string) => void,
   owner = true,
+  looked?: (looks: DrawnWith) => void,
 ): DeviceActions {
-  const { readFile, readAttached, keepAttached, ...files } = deviceFiles(workspace, localNotes, owner);
+  const { readFile, readAttached, keepAttached, arrangeRows: _order, sortFolder: _sort, setIcon: _icon, ...files } = deviceFiles(workspace, localNotes, owner, looked);
   /** A picture or a file a note names, or `null` when it is not here. */
   const attached = async (target: string, signal?: AbortSignal) => {
     const leaf = leafOf(target);

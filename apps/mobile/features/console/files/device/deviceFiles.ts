@@ -40,7 +40,22 @@ interface DeviceNode {
   team?: boolean;
   /** Said to everybody but the owner, who may change anything there. */
   editable?: boolean;
+  /** How it is drawn (`engine/src/looks.rs`), where somebody set it; and when it was made and last written there. */
+  order?: number;
+  sort?: string;
+  made?: number;
+  saved?: number;
+  /** On a folder that was looked for: what its rows are sorted by, its own setting or one passed down to it. */
+  sorted_by?: string;
 }
+
+/** A row's place, its Sort setting and its times, in the console's names. */
+const drawnBy = ({ order, sort, made, saved }: DeviceNode) => ({
+  ...(order === undefined ? {} : { order }),
+  ...(sort === undefined ? {} : { sort }),
+  ...(made === undefined ? {} : { createdAt: made }),
+  ...(saved === undefined ? {} : { updatedAt: saved }),
+});
 
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
@@ -90,8 +105,18 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
   }
 }
 
-/** `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac. */
-export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = true) {
+/** How the whole workspace is drawn: its own Sort setting, and every icon by path. */
+export interface DrawnWith { sort: string | null; icons: { path: string; icon: string }[] }
+
+/** What the cloud orders in one press (`folderOrder.ts`), and the engine. */
+const MOST_ROWS = 500;
+
+/**
+ * `owner`: the person here owns the workspace. Everybody else is held to what is shared with them, by that Mac.
+ * `looked` hears how the whole workspace is drawn before each list of its top is answered, so a computer that was
+ * asleep, or a change made elsewhere, needs no reading of its own.
+ */
+export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = true, looked?: (looks: DrawnWith) => void) {
   async function ask<T>(command: Record<string, unknown>): Promise<T> {
     let failure = failureOf(503);
     try {
@@ -137,6 +162,13 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
     return node;
   }
 
+  async function folderAt(path: string): Promise<DeviceNode | undefined> {
+    if (path === "") return undefined;
+    const held = await find(path);
+    if (held?.kind !== "folder") throw refusal(failureOf(404));
+    return held;
+  }
+
   /** A folder's id, `undefined` for the root. `make` creates what is missing on the way down. */
   async function folderId(path: string, make = false): Promise<string | undefined> {
     if (path === "") return undefined;
@@ -176,10 +208,13 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
   }
 
   async function list(path: string): Promise<FolderListing> {
-    const entries = (await children(await folderId(path))).map((node): FileEntry => ({
-      ...rightsOf(node), kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
+    const folder = await folderAt(path);
+    const [rows, drawn] = await Promise.all([children(folder?.id), path === "" && looked !== undefined ? looks() : null]);
+    if (drawn !== null) looked!(drawn);
+    const entries = rows.map((node): FileEntry => ({
+      ...rightsOf(node), ...drawnBy(node), kind: node.kind === "folder" ? "folder" : "file", name: node.name, path: joinPath(path, node.name),
     }));
-    return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true };
+    return { path, folderDefault: "private", entries, truncated: false, manifestUsable: true, ...(folder?.sorted_by === undefined ? {} : { sort: folder.sorted_by }) };
   }
 
   /** The note, and whether that computer keeps shared documents and has none for these words yet. */
@@ -328,6 +363,22 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
     return made;
   }
 
+  /** What a Context app from before this could be kept doesn't know is a command. */
+  async function drawing(command: Record<string, unknown>): Promise<void> {
+    try {
+      await ask(command);
+    } catch (error) {
+      if (codeOf(error) !== "PATH_INVALID") throw error;
+      throw refusal({ code: "NOT_AVAILABLE", message: `Update the Context app on ${owner ? "the computer this workspace is on" : "the owner's computer"} to do this.` });
+    }
+  }
+
+  /** None of either from an app that keeps none. */
+  const looks = async () => await ask<DrawnWith>({ op: "looks" }).catch((error: unknown): DrawnWith => {
+    if (codeOf(error) !== "PATH_INVALID") throw error;
+    return { sort: null, icons: [] };
+  });
+
   const everyNote = (text?: string, folder?: string) =>
     ask<DeviceNode[]>({ op: "query", ...(text === undefined ? {} : { text }), ...(folder === undefined ? {} : { folder }) });
 
@@ -338,6 +389,19 @@ export function deviceFiles(workspace: string, localNotes: NotesDoor, owner = tr
       if (at.kind !== "file") throw refusal(failureOf(404));
       return await whole(bytes.read({ id: at.id }));
     },
+    /** Draws a folder's rows in this order, for everybody there. */
+    arrangeRows: async (parent: string, paths: readonly string[]) => {
+      if (paths.length > MOST_ROWS) throw refusal({ code: "TOO_MANY", message: "That is too many rows to order at once." });
+      const folder = (await folderAt(parent))?.id;
+      const ids = new Map((await children(folder)).map((node) => [joinPath(parent, node.name), node.id]));
+      await drawing({ op: "arrange", ...(folder === undefined ? {} : { parent: folder }), ids: paths.flatMap((path) => ids.get(path) ?? []) });
+    },
+    /** A folder's Sort setting, or the workspace's (`""`). `inside` clears those of the folders beneath. */
+    sortFolder: async (path: string, sort: string | null, inside = false) => {
+      const folder = (await folderAt(path))?.id;
+      await drawing({ op: "sort", ...(folder === undefined ? {} : { id: folder }), sort, inside });
+    },
+    setIcon: async (path: string, icon: string | null) => await drawing({ op: "icon", id: (await resolve(path)).id, icon }),
     /** A picture or a file inside a note, by its own name. */
     readAttached: async (attachment: string, signal?: AbortSignal) => await whole(bytes.read({ attachment }, signal)),
     keepAttached: async (attachment: string, file: ArrayBuffer) => void (await keepFile<unknown>(file, { attachment })),
@@ -410,3 +474,5 @@ function codeOf(error: unknown): string | undefined {
 }
 
 export type DeviceFiles = ReturnType<typeof deviceFiles>;
+/** How the workspace is drawn: the part of it the tree's own hooks write. */
+export type DeviceLooks = Pick<DeviceFiles, "arrangeRows" | "sortFolder" | "setIcon">;

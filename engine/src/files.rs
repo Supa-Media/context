@@ -519,6 +519,7 @@ impl Engine {
             }
         }
         in_cloud(&tx, id, hash, etag)?;
+        crate::looks::undated(&tx)?;
         tx.commit()?;
         Ok(())
     }

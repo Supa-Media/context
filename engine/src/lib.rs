@@ -3,6 +3,7 @@ pub mod device;
 pub mod files;
 mod index;
 pub mod keepsake;
+mod looks;
 pub mod moves;
 pub mod people;
 pub mod together;
@@ -135,6 +136,25 @@ pub enum Command {
         record: String,
         markdown: Option<String>,
     },
+    /// How rows are drawn (`looks.rs`): one folder's rows in this order.
+    Arrange {
+        parent: Option<String>,
+        ids: Vec<String>,
+    },
+    /// A folder's Sort setting, or with no id the workspace's. No `sort` clears it, `inside` clears those beneath.
+    Sort {
+        id: Option<String>,
+        sort: Option<String>,
+        #[serde(default)]
+        inside: bool,
+    },
+    /// The icon of a folder or a note. None takes it away.
+    Icon {
+        id: String,
+        icon: Option<String>,
+    },
+    /// Every icon by path, and the workspace's own Sort setting.
+    Looks,
     /// One piece of a file in the tree, or of an attachment a note names, from `at` on.
     FileRead {
         id: Option<String>,
@@ -213,6 +233,7 @@ impl Engine {
             files::init(&tx)?;
             tx.execute_batch("PRAGMA user_version=2;")?;
         }
+        looks::init(&tx)?;
         tx.commit()?;
         Ok(Self {
             db,
@@ -231,6 +252,7 @@ impl Engine {
                 | Query { .. }
                 | FileRead { .. }
                 | TogetherRead { .. }
+                | Looks
         );
         if role == Role::Guest && !read {
             return Err(Error::Forbidden);
@@ -301,8 +323,27 @@ impl Engine {
                 }
                 json!(n)
             }
-            List { parent } => json!(tree::list(db, parent.as_deref(), role)?),
-            Find { path } => json!(tree::find(db, &path, role)?),
+            List { parent } => {
+                let mut listed = json!(tree::list(db, parent.as_deref(), role)?);
+                looks::onto(db, parent.as_deref(), &mut listed, |_| true)?;
+                listed
+            }
+            Find { path } => found(db, json!(tree::find(db, &path, role)?), |_| true)?,
+            Arrange { parent, ids } => looks::arrange(db, parent.as_deref(), &ids, |_| true)?,
+            Sort { id, sort, inside } => {
+                let inside = if inside {
+                    looks::sorted_inside(db, id.as_deref())?
+                } else {
+                    vec![]
+                };
+                looks::sort(db, id.as_deref(), sort.as_deref(), &inside)?
+            }
+            Icon { id, icon } => looks::icon(db, &id, icon.as_deref())?,
+            Looks => looks::all(db, |id| match tree::get(db, id, role) {
+                Ok(node) => Ok(Some(node.path)),
+                Err(Error::NotFound) => Ok(None),
+                Err(error) => Err(error),
+            })?,
             Read { id } => {
                 let n = tree::get(db, &id, role)?;
                 if n.kind == "note" {
@@ -432,6 +473,15 @@ impl Engine {
     }
 }
 
+/// A folder that was found, with what its rows are sorted by.
+fn found(db: &Connection, mut node: Value, told: impl Fn(&str) -> bool) -> Result<Value> {
+    if node["kind"] == "folder" {
+        if let Some(sort) = looks::sorted_by(db, node["id"].as_str().unwrap_or_default(), told)? {
+            node["sorted_by"] = json!(sort);
+        }
+    }
+    Ok(node)
+}
 fn note(db: &Connection, id: &str) -> Result<Node> {
     let n = tree::get(db, id, Role::Owner)?;
     if n.kind != "note" {
