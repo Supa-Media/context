@@ -17,7 +17,7 @@
  * run. On `merge_group` there is no pull request to compare, so it does nothing.
  *
  *   node scripts/check-pr-unchanged.mjs --note <file>     # before the guards
- *   node scripts/check-pr-unchanged.mjs --compare <file>  # the job's last step
+ *   node scripts/check-pr-unchanged.mjs --compare <file>  # the last job's last step
  *   node scripts/check-pr-unchanged.mjs --self-test
  */
 import { execFileSync } from "node:child_process";
@@ -128,7 +128,7 @@ function selfTest() {
     ["a merge group passes", step("--compare", "f", { EVENT_NAME: "merge_group" }).startsWith("A merge group")],
     ["an empty note fails", throws(() => step("--compare", "f", env, { run: () => JSON.stringify(pull), read: () => "{}" }))],
     ["no number fails", throws(() => step("--note", "f", { ...env, PR_NUMBER: "" }, { run: () => JSON.stringify(pull), write: () => {} }))],
-    ["merge-check.yml notes before any guard reads", at("--note") !== -1 && at("--note") < at("run: node scripts/check-hold-label.mjs") && at("--note") < at("run: pnpm check")],
+    ["merge-check.yml notes before any guard reads", at("--note") !== -1 && at("--note") < at("run: node scripts/check-hold-label.mjs") && at("--note") < at("--only words")],
     ["merge-check.yml compares in its last step, always there", at("--compare") === steps.length - 1 && !/\n {8}if:|continue-on-error/.test(steps.at(-1))],
   ];
   for (const [name, good] of cases) console.log(`${good ? "ok" : "not ok"} - ${name}`);

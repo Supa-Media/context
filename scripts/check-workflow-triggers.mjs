@@ -6,15 +6,16 @@
  *
  * ── ONE CHECK BEFORE A MERGE (2026-12-24) ─────────────────────────────────
  *
- * A pull request waits for one job: `Merge check` in merge-check.yml. Every
+ * A pull request waits for one check: `Merge check` in merge-check.yml. Every
  * other suite runs on main in full-checks.yml, and production deploys only a
  * commit that passed (docs/decisions/testing/ci-pipelines.md). Four rules keep
  * that true, all under the letter F or P:
  *
  *   P  only the workflows in ON_PULL_REQUEST may have a `pull_request` trigger,
- *      or the one check quietly becomes many again; and the merge check's job
- *      has no `if:` and no `needs:`, since GitHub counts a skipped required
- *      check as a pass.
+ *      or the one check quietly becomes many again; and in the merge check only
+ *      the last job, the required one, has an `if:` or a `needs:`: exactly
+ *      `always()` and every other job, since GitHub counts a skipped required
+ *      check as a pass (`mergeCheckProblem`).
  *   F  a workflow that only runs when called (`workflow_call`) and deploys
  *      nothing is called by full-checks.yml, or named in CALLED_BY_DEPLOYS. A
  *      suite nobody calls runs nowhere, and nothing says so.
@@ -158,6 +159,7 @@
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { mergeCheckProblem } from "./lib/merge-check-jobs.mjs";
 import { cases as selfTestCases } from "./check-workflow-triggers.cases.mjs";
 import { fullCheckSuites } from "./lib/workflow-jobs.mjs";
 
@@ -697,9 +699,8 @@ export function analyse(files) {
     if (pr && !isDeploy && !ON_PULL_REQUEST.has(name)) {
       fail("P", name, `has a \`pull_request\` trigger. A pull request runs one check, ${MERGE_CHECK_FILE}; put the suite in ${FULL_CHECKS_FILE}, or the guard in fast-guards.yml, which \`pnpm check\` runs.`);
     }
-    if (name === MERGE_CHECK_FILE && /^    (?:if|needs):/m.test(text.slice(text.search(/^jobs:/m)))) {
-      fail("P", name, "has a job-level `if:` or `needs:`. A job they skip reports as passed, so the one required check could pass having run nothing.");
-    }
+    const skippable = name === MERGE_CHECK_FILE ? mergeCheckProblem(text) : undefined;
+    if (skippable) fail("P", name, skippable);
 
     // F — a suite that only runs when called must be called by the full checks.
     if (!isDeploy && triggers.has("workflow_call") && !CALLED_BY_DEPLOYS.has(name) && fullChecks && !suites.includes(name)) {

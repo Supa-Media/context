@@ -85,7 +85,7 @@ test("an unused import, a comment and a local namesake cannot register a client"
 });
 
 test("a concurrent success cannot hide a failed SDK guard in the local check", async () => {
-  const { runGuards } = await import("./quick-check.mjs");
+  const { runGuards } = await import("./precheck-parts.mjs");
   const status = await runGuards(["setup", "sdk", "other"], {}, async (_, task) => task === "sdk" ? 1 : 0);
   assert.equal(status, 1);
 });
