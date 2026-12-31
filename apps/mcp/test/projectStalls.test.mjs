@@ -1,4 +1,4 @@
-// The project stall alert (`src/projects/object/projectSteps.js`, `projectStalls.js`; agent mail v2, change 10): a
+// The project stall alert (`packages/projects/rules/projectTimeline.js`, `projectStalls.js`; agent mail v2, change 10): a
 // project with no update before its next dated step alerts its owner, then that owner's principal's dead-letter owner,
 // never a person and never across principals. Fake values only.
 //
@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appDb } from "../src/apps/objectDb.js";
-import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/object/projectSteps.js";
+import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
 import { projectsOnHere } from "./helpers/projectsOn.mjs";

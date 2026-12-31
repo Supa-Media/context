@@ -19,8 +19,9 @@
  * Who may read a project is never here: every reader is judged live, so a row cannot show one to the wrong person.
  */
 
-import { currentSteps, isFailedVerification, lifecycleSteps, plainName, waitsOn } from "./lifecycleAsks.js";
-import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
+import { currentSteps, isFailedVerification, lifecycleSteps, waitsOn } from "./lifecycleSteps.js";
+import { plainName } from "../../shared/src/plainWords.cjs";
+import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectTimeline.js";
 
 /** Raised when what a column holds changes, so every row filled before is read again. */
 export const PROJECT_SHAPE = 1;

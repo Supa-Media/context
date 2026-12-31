@@ -1,5 +1,6 @@
-import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "./object/lifecycleAsks.js";
+import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";
+import { currentSteps, isFailedVerification, lifecycleSteps } from "./lifecycleSteps.js";
+import { plainName } from "../../shared/src/plainWords.cjs";
 
 const DECISION_ID = /^d-[0-9a-f]{64}$/;
 

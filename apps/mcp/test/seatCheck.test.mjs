@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
-import { readRun, seatStepProblem, writeRun } from "../src/projects/actions/seatCheck.js";
+import { readRun, seatStepProblem, writeRun } from "../src/projects/rules.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { lifecycleCopy } from "../src/projects/lifecycleOnCreate.js";
 import { callTool } from "../src/tools/dispatch.js";

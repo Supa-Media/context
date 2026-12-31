@@ -33,13 +33,8 @@ import { assigneeAnswer } from "./assigneeRoutes.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
 import { shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
+import { AWAY_MS, BOUNCE_MS, BOUNCES, LIMIT_MS, raisedAsk } from "../../../../../packages/projects/rules/standingStill.js";
 
-export const LIMIT_MS = 2 * 60 * 60 * 1000;
-/** How long nothing may be saved in a project whose holder never checks in here. */
-export const AWAY_MS = 24 * 60 * 60 * 1000;
-/** Passes between the same two bots within `BOUNCE_MS`: three times there and back. */
-export const BOUNCES = 6;
-export const BOUNCE_MS = 24 * 60 * 60 * 1000;
 /** How often the held projects are looked over. */
 export const LOOK_MS = 15 * 60 * 1000;
 
@@ -52,20 +47,6 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS ws_project_passes_at ON ws_project_passes (at)",
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-
-/** What the manager is asked, in place of the project's own `ask:`. */
-export function raisedAsk({ holder, why }, reason = null) {
-  if (why === "cant") return `${holder} can't do this${reason === null ? "" : `: "${reason}"`}. Set assignee to the bot that will carry it to the end and ask to its first step, or drop the project, and take the cant line out.`;
-  if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself, or to the bot that will carry it to the end, and ask to the next step.`;
-  const what = {
-    offline: `${holder} holds this and has not checked in for over 2 hours.`,
-    left: `${holder} holds this, was started for it twice and left it as it was.`,
-    away: `${holder} holds this, does not check in here, and nothing in its folder was saved for a day.`,
-    bounced: `This went back and forth ${BOUNCES / 2} times today, last to ${holder}.`,
-  }[why];
-  if (why === "away") return `${what} Find out if they are still on it. If so, save its about.md, which gives it back. If not, set assignee to the bot that will carry it to the end and ask to what it does first.`;
-  return `${what} Get it moving: set assignee to the bot that will carry it to the end, or yourself, and ask to what it does first.`;
-}
 
 /**
  * `{saved, left, raisedNow, wake, run}` over the object's SQL.

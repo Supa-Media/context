@@ -1,11 +1,11 @@
-import { noteProperties } from "../lists/properties.js";
+import { noteProperties } from "../../../../packages/sdk/properties.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { callToolForSession } from "../tools/session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { readMarkdownForGateway } from "../notes/markdownRead.js";
 import { currentSteps, isFailedVerification, lifecycleSteps, plainName } from "./object/lifecycleAsks.js";
-import { decisionPatch, decisionRow } from "./decisionPatch.js";
+import { decisionPatch, decisionRow } from "../../../../packages/projects/rules/decisionPatch.js";
 import { projectRootsOf } from "./projectIds.js";
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;

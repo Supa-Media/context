@@ -12,3 +12,5 @@ export function sameName(a: unknown, b: unknown): boolean;
 export function columnNamed(names: string[], name: string): string | undefined;
 /** The trimmed text of `row`'s `name` cell, or an empty string. */
 export function cellText(row: Record<string, unknown> | null | undefined, name: string): string;
+/** An `area:` line as compared: no `@`, no slashes at either end, any case. */
+export function areaKey(value: unknown): string;

@@ -1,8 +1,8 @@
 import { decisionRoute } from "../approvals/decisionRoute.js";
 import { lifecycleSteps } from "./object/lifecycleAsks.js";
-import { decisionPatch } from "./decisionPatch.js";
+import { decisionPatch } from "../../../../packages/projects/rules/decisionPatch.js";
 import { replayStep } from "../approvals/dependencyReplay.js";
-import { routingSnapshot } from "./routingSnapshot.js";
+import { routingSnapshot } from "../../../../packages/projects/rules/routingSnapshot.js";
 
 /**
  * Rehearse an immutable lifecycle snapshot. A revision identifies the entire

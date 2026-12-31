@@ -17,9 +17,9 @@ import { durableSqlite } from "./durableSqlite.mjs";
 import { appDb } from "../src/apps/objectDb.js";
 import { aboutRowsChanged, aboutSaved } from "../src/projects/object/projectSaved.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
-import { holderOf, isPutOff, ownedProjects } from "../src/projects/object/ownedProjects.js";
+import { AWAY_MS, BOUNCES, BOUNCE_MS, holderOf, isPutOff, LIMIT_MS, ownedProjects, raisedAsk } from "../src/projects/rules.js";
 import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits, raisedAsk } from "../src/projects/object/projectLimits.js";
+import { projectLimits } from "../src/projects/object/projectLimits.js";
 import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-25T18:00:00Z");

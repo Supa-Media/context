@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decisionRow } from "../src/projects/decisionPatch.js";
+import { decisionRow } from "../src/projects/rules.js";
 import { decisionWriteback, readDecisionStep } from "../src/projects/decisionWriteback.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 

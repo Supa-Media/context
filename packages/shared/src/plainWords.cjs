@@ -35,4 +35,7 @@ const columnNamed = (names, name) => names.find((each) => each.trim().toLowerCas
 /** The trimmed text of `row`'s `name` cell, or an empty string where there is none. */
 const cellText = (row, name) => String(row?.[columnNamed(Object.keys(row ?? {}), name)] ?? "").trim();
 
-module.exports = { SHORT_WORDS, shortWords, namesIn, plainName, sameName, columnNamed, cellText };
+/** An `area:` line as compared: no `@`, no slashes at either end, any case (the app's `areaKey`). */
+const areaKey = (value) => String(value ?? "").trim().replace(/^@+/, "").replace(/^\/+|\/+$/g, "").toLowerCase();
+
+module.exports = { areaKey, SHORT_WORDS, shortWords, namesIn, plainName, sameName, columnNamed, cellText };
