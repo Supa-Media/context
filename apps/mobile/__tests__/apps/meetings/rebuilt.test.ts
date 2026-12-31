@@ -142,7 +142,7 @@ const PAIRS: readonly Pair[] = [
 function Pressed({ name }: { name: string }): ReactElement {
   const keys = useRef<StartMeetingKeys>(null);
   useEffect(() => keys.current!.start(), []);
-  const computer = { ready: name === "a computer that is ready", connecting: false, words: null, check: async () => "not-connected" as const, connect: nothing };
+  const computer = { ready: name === "a computer that is ready", connecting: false, words: null, check: async () => "not-connected" as const, connect: nothing, leave: nothing };
   return h(StartMeeting, {
     ref: keys, app: meetingsApp, hasPlace: name !== "nowhere to keep it", onClaimName: nothing, computer: name.startsWith("a computer") ? computer : null,
     consent: (run) => run(), asksToShare: () => name === "how to share a call's sound", browser: null, onMacApp: nothing, onCall: nothing, onShow: nothing,

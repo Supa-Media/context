@@ -23,7 +23,7 @@ const keys = createRef<StartMeetingKeys>();
 let answer: () => Promise<unknown>;
 const does = (name: string) => () => void did.push(name);
 const app = { state: meetingsApp.state, actions: { ...meetingsApp.actions, start: (input: object) => (did.push(["start", input]), answer()) } } as typeof meetingsApp;
-const computer = (more: Partial<RecordingComputer> = {}): RecordingComputer => ({ ready: false, connecting: false, words: null, check: async () => "not-connected", connect: does("connect"), ...more });
+const computer = (more: Partial<RecordingComputer> = {}): RecordingComputer => ({ ready: false, connecting: false, words: null, check: async () => "not-connected", connect: does("connect"), leave: () => {}, ...more });
 
 const open = (more: object = {}, on = device()) =>
   draw({ screen: "", widths: [], states: [], draw: () =>

@@ -21,7 +21,8 @@ export function MeetingJoinSettings({ connections }: { connections: readonly Goo
   return useConvex() === undefined ? null : <MeetingJoinSettingsLive connections={connections} />;
 }
 
-function MeetingJoinSettingsLive({ connections }: { connections: readonly GoogleConnection[] }) {
+/** What is kept on the account, and how it is changed: at once here and on this Mac, and saved behind it. */
+export function useMeetingJoinChoices() {
   const saved = useQuery(api.functions.meetingPreferences.myMeetingPreferences, {});
   const save = useMutation(api.functions.meetingPreferences.setMyMeetingPreferences);
   const [off, setOff] = useState<readonly string[]>([]);
@@ -44,9 +45,18 @@ function MeetingJoinSettingsLive({ connections }: { connections: readonly Google
       .catch(() => setProblem(true));
   }
 
+  return { off, ask, problem, store };
+}
+
+/** The connected accounts that share a calendar, by address. */
+export const calendarsOf = (connections: readonly GoogleConnection[]) =>
+  connections.filter((connection) => connection.syncServices.calendar).map((connection) => connection.email);
+
+function MeetingJoinSettingsLive({ connections }: { connections: readonly GoogleConnection[] }) {
+  const { off, ask, problem, store } = useMeetingJoinChoices();
   return (
     <MeetingJoinSettingsView
-      calendars={connections.filter((connection) => connection.syncServices.calendar).map((connection) => connection.email)}
+      calendars={calendarsOf(connections)}
       off={off}
       ask={ask}
       problem={problem}

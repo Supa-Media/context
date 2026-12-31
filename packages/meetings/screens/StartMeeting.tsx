@@ -3,7 +3,7 @@
  * What can still stand between the press and the microphone is asked or said here, over whatever page is up; the host
  * asks for consent to the cloud, which is its own, and shows the meeting once there is one.
  */
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Button, Dialog, DialogActions, ListGroup, ListRow, Text, TextLink, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp } from "../src/contract";
@@ -18,6 +18,8 @@ export interface RecordingComputer {
   /** Asked at the press. `left` once somebody signed out or changed workspace meanwhile. */
   readonly check: () => Promise<"ready" | "not-connected" | "no-answer" | "left">;
   readonly connect: () => void;
+  /** The question about it is gone, so nothing asked of it from there goes on. */
+  readonly leave: () => void;
 }
 
 export interface StartMeetingKeys {
@@ -151,7 +153,10 @@ function HowToShare({ browser, onMacApp, onContinue, onRoom, onClose }: { browse
 /** This computer has no sign-in to send with. Connecting it never opens a microphone: Record is its own press. */
 function Connect({ computer, onRecord, onType, onClose }: { computer: RecordingComputer; onRecord: () => void; onType: () => void; onClose: () => void }) {
   const [tried, setTried] = useState(false);
-  const { ready, connecting, words } = computer;
+  const { ready, connecting, words, leave } = computer;
+  const left = useRef(leave);
+  left.current = leave;
+  useEffect(() => () => left.current(), []);
   const says = ready ? "Press Record to start your meeting." : words ?? (tried ? "Connecting this computer…" : "Connect this computer to record audio. You can still take typed notes.");
   const connect = () => {
     setTried(true);

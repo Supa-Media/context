@@ -28,5 +28,5 @@ export const meetingsApp = defineApp({
   ],
   // What another app may show of a meeting, whichever folder it is in: a project's meetings, by the project's ID.
   offers: [{ index: "notes", columns: { title: "text", started: "text", duration: "text", attendees: "list", project: "text" }, filter: ["project"] }],
-  views: [{ id: "all" }, { id: "tab" }, { id: "meeting" }, { id: "note" }, { id: "over" }],
+  views: [{ id: "all" }, { id: "tab" }, { id: "meeting" }, { id: "note" }, { id: "over" }, { id: "settings" }],
 });

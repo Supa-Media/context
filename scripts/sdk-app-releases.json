@@ -1,6 +1,6 @@
 {
   "meetings": [
-    { "version": "0.1.0", "schemaVersion": 1, "indexes": { "notes": 1 }, "bindings": { "all": "all", "tab": "tab", "meeting": "meeting", "note": "note", "over": "over" } }
+    { "version": "0.1.0", "schemaVersion": 1, "indexes": { "notes": 1 }, "bindings": { "all": "all", "tab": "tab", "meeting": "meeting", "note": "note", "over": "over", "settings": "settings" } }
   ],
   "projects": [
     { "version": "0.1.0", "schemaVersion": 1, "indexes": { "workspace": 1, "controller": 1, "list": 1 } },

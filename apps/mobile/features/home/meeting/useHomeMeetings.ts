@@ -7,7 +7,8 @@ import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { recordings } from "../../meetings/recordings";
 import { setTranscriptionClient, setTranscriptionConsent } from "../../recordings";
 import { meetings } from "../../meetings/controller";
-import { HOME_MEETINGS_WORKSPACE, homeMeetingsGateway, newVisitorId } from "./homeMeetings";
+import { HOME_CONTEXT } from "../useVisitorConsoleData";
+import { homeMeetingDestination, HOME_MEETINGS_WORKSPACE, homeMeetingsGateway, newVisitorId } from "./homeMeetings";
 
 /** Minted once per tab: every demo meeting in it spends the same allowance. */
 let visitorId: string | null = null;
@@ -69,6 +70,7 @@ export function useHomeMeetings(put: (path: string, text: string) => boolean): v
         gateway,
         recorder,
         device: { platform: "web", appVersion: undefined },
+        defaultDestination: () => homeMeetingDestination(HOME_CONTEXT.slug),
       });
     })();
     return () => {
