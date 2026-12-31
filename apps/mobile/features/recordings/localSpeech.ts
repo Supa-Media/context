@@ -1,4 +1,4 @@
-import { browserSpeechSupported } from "./audioWeb/browserSpeech";
+import { browserSpeechSupported } from "./browserSpeech";
 import { speechHost } from "./appleSpeech";
 import { segmentIdFor } from "@context/recordings/chunks";
 import type { ChunkTranscriber } from "./transcriber";

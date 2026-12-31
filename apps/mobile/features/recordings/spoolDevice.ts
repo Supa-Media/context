@@ -1,6 +1,6 @@
-import { currentAccount, homeOf } from "../../offline/account";
-import { currentTypingEpoch } from "../../offline/epoch";
-import { isMeetingId } from "../protocol";
+import { currentAccount, homeOf } from "../offline/account";
+import { currentTypingEpoch } from "../offline/epoch";
+import { isMeetingId } from "@context/meetings/protocol";
 import { linkWav } from "./appleSpeech";
 import { createExpoSpool } from "@context/recordings/expo/spool";
 import type { AudioSpool } from "@context/recordings/spoolShared";

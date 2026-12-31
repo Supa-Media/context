@@ -1,6 +1,6 @@
-import { currentAccount, homeOf, OtherAccountError } from "../../offline/account";
-import { currentTypingEpoch } from "../../offline/epoch";
-import { isMeetingId } from "../protocol";
+import { currentAccount, homeOf, OtherAccountError } from "../offline/account";
+import { currentTypingEpoch } from "../offline/epoch";
+import { isMeetingId } from "@context/meetings/protocol";
 import { createBrowserSpool } from "@context/recordings/browserSpool";
 
 export function createDeviceSpool(factory?: IDBFactory | null) {

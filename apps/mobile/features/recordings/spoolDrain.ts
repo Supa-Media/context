@@ -1,8 +1,8 @@
 import { deliverChunk } from "@context/recordings";
 import { ConvexError } from "convex/values";
 import { TRANSCRIPTION_CONSENT_REQUIRED } from "@context/shared";
-import { currentAccount } from "../../offline/account";
-import type { TranscriptSegment } from "../protocol";
+import { currentAccount } from "../offline/account";
+import type { TranscriptSegment } from "@context/meetings/protocol";
 import { captureOffline } from "./connectivity";
 import { audioSpool, claimChunk, isClaimed, releaseChunk, type AudioSpool, type SpooledChunk } from "./spool";
 import { browserTranscriber, recoveryTranscriber } from "./transcriber";

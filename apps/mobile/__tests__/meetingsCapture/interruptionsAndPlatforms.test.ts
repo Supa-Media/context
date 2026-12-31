@@ -2,7 +2,7 @@ import * as capture from "../../features/meetings/capture";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { SEGMENT_MS } from "@context/recordings/chunks";
-import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
+import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/recordings/transcriber";
 import type { RecorderError } from "../../features/meetings/capture";
 import {
   TEST_MEETING_ID,

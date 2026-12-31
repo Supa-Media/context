@@ -27,20 +27,20 @@ jest.mock("expo-file-system", () => ({
 jest.mock("@context/recordings/expo/apple", () => ({
   linkWav: (from: string, to: string) => mockLinkWav(from, to), speechHost: () => mockSpeechHost(),
 }));
-jest.mock("../../features/meetings/capture/appleSpeech", () => ({
+jest.mock("../../features/recordings/appleSpeech", () => ({
   linkWav: (from: string, to: string) => mockLinkWav(from, to), speechHost: () => mockSpeechHost(),
 }));
 // Node does not apply Metro's `.native.ts` resolution.
 jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/sdk/recordingPlatform.native"));
-jest.mock("../../features/meetings/capture/spoolDevice", () => jest.requireActual("../../features/meetings/capture/spoolDevice.ts"));
+jest.mock("../../features/recordings/spoolDevice", () => jest.requireActual("../../features/recordings/spoolDevice.ts"));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createRecorderFor } = require("../../features/meetings/capture") as typeof import("../../features/meetings/capture");
 const { fakeTranscriber, setTranscriber, setTranscriptionConsent } =
-  require("../../features/meetings/capture/transcriber") as typeof import("../../features/meetings/capture/transcriber");
-const { audioSpool, setAudioSpool } = require("../../features/meetings/capture/spool") as typeof import("../../features/meetings/capture/spool");
-const { createDeviceSpool } = require("../../features/meetings/capture/spoolDevice.ts") as typeof import("../../features/meetings/capture/spoolDevice");
-const { setCaptureOffline } = require("../../features/meetings/capture/connectivity") as typeof import("../../features/meetings/capture/connectivity");
+  require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
+const { audioSpool, setAudioSpool } = require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
+const { createDeviceSpool } = require("../../features/recordings/spoolDevice.ts") as typeof import("../../features/recordings/spoolDevice");
+const { setCaptureOffline } = require("../../features/recordings/connectivity") as typeof import("../../features/recordings/connectivity");
 const { setCurrentAccount } = require("../../features/offline/account") as typeof import("../../features/offline/account");
 const { endSession } = require("../../features/offline/epoch") as typeof import("../../features/offline/epoch");
 /* eslint-enable @typescript-eslint/no-require-imports */

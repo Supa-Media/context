@@ -1,5 +1,5 @@
 import { createChunkClaims } from "@context/recordings";
-import { currentAccount, homeOf } from "../../offline/account";
+import { currentAccount, homeOf } from "../offline/account";
 import { deviceSpool } from "./spoolDevice";
 import {
   byMeetingThenIndex,

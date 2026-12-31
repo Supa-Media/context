@@ -39,9 +39,9 @@ import { MeetingsController } from "../features/meetings/controller";
 import { loadMeetings, saveMeeting } from "../features/meetings/local";
 import { fakeGateway } from "../features/meetings/fakeGateway";
 import { fakeRecorder } from "../features/meetings/capture/fake";
-import { memorySpool, setAudioSpool } from "../features/meetings/capture/spool";
-import { drainSpooledAudio, spooledAudioCounts } from "../features/meetings/capture/spoolDrain";
-import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../features/meetings/capture/transcriber";
+import { memorySpool, setAudioSpool } from "../features/recordings/spool";
+import { drainSpooledAudio, spooledAudioCounts } from "../features/recordings/spoolDrain";
+import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../features/recordings/transcriber";
 
 const TEAM = "wShared";
 const ANAS = "wAna";

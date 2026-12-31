@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { installPhoneSpool } from "./fixtures";
-import { memorySpool } from "../../features/meetings/capture/spool";
-import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
+import { memorySpool } from "../../features/recordings/spool";
+import { setCaptureOffline } from "../../features/recordings/connectivity";
 import { setCurrentAccount } from "../../features/offline/account";
 import {
   OTHER_MEETING_ID,

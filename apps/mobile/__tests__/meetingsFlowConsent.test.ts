@@ -78,7 +78,7 @@ const { cloudTranscriptionAllowed, setTranscriptionConsent } =
 const { memoryStore } =
   require("../features/offline/memory") as typeof import("../features/offline/memory");
 const { CONSENT_NOT_SAVED } =
-  require("../features/meetings/useTranscriptionConsent") as typeof import("../features/meetings/useTranscriptionConsent");
+  require("../features/recordings/useTranscriptionConsent") as typeof import("../features/recordings/useTranscriptionConsent");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type Recorder = ReturnType<typeof fakeRecorder>;

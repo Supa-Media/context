@@ -1,15 +1,14 @@
 import { localFirst } from "@context/recordings";
-import { recognizeBrowserChunk } from "./audioWeb/browserSpeech";
+import { recognizeBrowserChunk } from "./browserSpeech";
 import { captureOffline } from "./connectivity";
-import { currentTypingEpoch } from "../../offline/epoch";
-import { currentAccount } from "../../offline/account";
+import { currentTypingEpoch } from "../offline/epoch";
+import { currentAccount } from "../offline/account";
 import { speechHost } from "./appleSpeech";
 import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
-import { TRANSCRIPT_CHANNELS } from "../protocol";
-import type { TranscriptSegment } from "../protocol";
-import type { TranscribesAt } from "./index";
+import { TRANSCRIPT_CHANNELS } from "@context/meetings/protocol";
+import type { TranscriptSegment } from "@context/meetings/protocol";
 
 /**
  * The other half of cloud capture: audio in, `TranscriptSegment`s out.
@@ -85,6 +84,9 @@ export interface ChunkTranscription {
   /** Zero from a control plane or worker too old to say. Never a claim of silence. */
   refusedSegments: number;
 }
+
+/** Where a chunk becomes words, or that nothing will. */
+export type TranscribesAt = "device" | "cloud" | "nowhere";
 
 export interface ChunkTranscriber {
   readonly transcribesAt: TranscribesAt;

@@ -119,7 +119,7 @@ const cache = require("../features/offline/cache") as typeof import("../features
 const { emptyOutbox, enqueue } =
   require("../features/offline/outbox") as typeof import("../features/offline/outbox");
 const { memorySpool, setAudioSpool } =
-  require("../features/meetings/capture/spool") as typeof import("../features/meetings/capture/spool");
+  require("../features/recordings/spool") as typeof import("../features/recordings/spool");
 
 type OutboxCounts = import("../features/offline/outbox").OutboxCounts;
 type OpenNote = import("../features/console/files/types").OpenNote;
