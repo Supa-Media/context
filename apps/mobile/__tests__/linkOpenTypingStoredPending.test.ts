@@ -160,7 +160,8 @@ describe("SUPA-392: early typing over a stored snapshot with pending updates", (
     const store = memoryStore();
     const stored = await storedWithPending(bucket, store);
 
-    const reopened = await reopenWithEarlyTyping(bucket, store, stored, stored.etag);
+    // The seed etag differs from the stored record: the accepted replacement must anchor on the gateway read answer.
+    const reopened = await reopenWithEarlyTyping(bucket, store, stored, "c2.doc-1.r9");
     const final = (await readDocument(bucket, PATH)).text;
     expect(final).toBe(`${INITIAL} offline early`);
     expect(final.split("offline")).toHaveLength(2);
@@ -180,6 +181,44 @@ describe("SUPA-392: early typing over a stored snapshot with pending updates", (
 
     // What the app used to seed: the kept snapshot text paired with the note's newer version.
     await reopenWithEarlyTyping(bucket, store, stored, moved.etag);
+    const final = (await readDocument(bucket, PATH)).text;
+    expect(final).toContain("server words");
+    expect(final.split("offline")).toHaveLength(2);
+    expect(final.split("early")).toHaveLength(2);
+    const record = JSON.parse((await store.get(KEY))!) as Persisted;
+    expect(record.pending).toEqual([]);
+    expect(record.recovery).toBeUndefined();
+  });
+
+  test("pending update already applied on the server (lost ack): pending words appear once", async () => {
+    const bucket = new Bucket();
+    await bucket.put(PATH, INITIAL);
+    const store = memoryStore();
+    const stored = await storedWithPending(bucket, store);
+    await commitUpdate(bucket, PATH, { documentId: stored.documentId!, update: stored.pending[0]!.update });
+    expect((await readDocument(bucket, PATH)).text).toBe(`${INITIAL} offline`);
+    const current = await readDocument(bucket, PATH);
+
+    await reopenWithEarlyTyping(bucket, store, stored, current.etag);
+    const final = (await readDocument(bucket, PATH)).text;
+    expect(final).toBe(`${INITIAL} offline early`);
+    expect(final.split("offline")).toHaveLength(2);
+    expect(final.split("early")).toHaveLength(2);
+    const record = JSON.parse((await store.get(KEY))!) as Persisted;
+    expect(record.pending).toEqual([]);
+    expect(record.recovery).toBeUndefined();
+  });
+
+  test("pending update applied and the note moved on: server words kept and pending word once", async () => {
+    const bucket = new Bucket();
+    await bucket.put(PATH, INITIAL);
+    const store = memoryStore();
+    const stored = await storedWithPending(bucket, store);
+    await commitUpdate(bucket, PATH, { documentId: stored.documentId!, update: stored.pending[0]!.update });
+    const current = await readDocument(bucket, PATH);
+    await replaceText(bucket, PATH, { expectedEtag: current.etag, text: `${INITIAL} offline server words` });
+
+    await reopenWithEarlyTyping(bucket, store, stored, stored.etag);
     const final = (await readDocument(bucket, PATH)).text;
     expect(final).toContain("server words");
     expect(final.split("offline")).toHaveLength(2);

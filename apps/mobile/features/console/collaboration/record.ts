@@ -49,28 +49,14 @@ export function emptyRecord(): Persisted {
   return { version: 1, documentId: null, etag: null, snapshot: "", pending: [] };
 }
 
-/** Whether a stored record on the device already holds a draft, or the read failed or found none. */
-export function storedRecordHasDraft(raw: string | null): boolean {
-  if (raw === null) return false;
+/** The draft text stored on the device, or `null` when the record holds no draft or could not be read. */
+export function storedDraftText(raw: string | null): string | null {
+  if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && (parsed as { recovery?: unknown }).recovery !== undefined;
-  } catch {
-    return false;
-  }
-}
-
-/** The whole text a stored shared snapshot holds, or `null` when it holds no document. */
-export function snapshotTextOf(snapshot: string): string | null {
-  if (!holdsDocument(snapshot)) return null;
-  const doc = new Y.Doc();
-  try {
-    Y.applyUpdate(doc, fromBase64(snapshot));
-    return doc.getText("note").toString();
+    return validRecord(parsed) && parsed.recovery !== undefined ? parsed.recovery.desired : null;
   } catch {
     return null;
-  } finally {
-    doc.destroy();
   }
 }
 
@@ -100,20 +86,10 @@ export function layHeldOverStored(raw: string | null, held: Persisted): {
     const typed = typedOver(held.recovery);
     if (typed !== null && kept !== undefined) record = { ...record, recovery: goOnFrom(kept, typed) };
     else if (typed !== null && held.recovery.early === true) {
-      // Over a stored snapshot whose text the draft started from, the stored etag names the revision to replace against,
-      // and any pending updates are already in that snapshot text (folded in and cleared when the replacement lands).
-      const storedText = snapshotTextOf(record.snapshot);
-      const matches = storedText !== null && storedText === held.recovery.baseline && record.etag !== null;
-      if (matches) record = { ...record, recovery: { ...held.recovery, baseEtag: record.etag } };
-      else if (holdsDocument(record.snapshot) || record.pending.length > 0) late = typed;
-      else record = { ...record, recovery: held.recovery };
+      // Kept as early typing against the editor's opened base; the read-first response anchors the replacement.
+      record = { ...record, recovery: held.recovery };
     } else late = typed;
     if (kept !== undefined && kept.early !== true) clearEarly = true; // stored draft wins or merges: keep its refusal rule
-  }
-  const current = record.recovery;
-  if (current?.early === true && record.etag !== null && current.baseEtag !== record.etag &&
-      snapshotTextOf(record.snapshot) === current.baseline) {
-    record = { ...record, recovery: { ...current, baseEtag: record.etag } };
   }
   return { record, kept, late, clearEarly };
 }

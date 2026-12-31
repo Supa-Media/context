@@ -446,6 +446,81 @@ describe("SUPA-392: repair after a failed device read", () => {
     controller.stop();
   });
 
+  test("early typing over a stale cached snapshot is discarded on 403 and never sent once access returns", async () => {
+    const inner = memoryStore();
+    const cached = `${OPENED}old cached`;
+    const newer = `${OPENED}newer server words`;
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: sharedWith(cached).snapshot(), pending: [] };
+    await inner.set(KEY, JSON.stringify(stored));
+    let release: (() => void) | null = null;
+    const store: KeyValueStore = {
+      ...inner,
+      getOrThrow: async (key) => {
+        await new Promise<void>((resolve) => { release = resolve; });
+        return inner.get(key);
+      },
+    };
+    const bodies: Record<string, unknown>[] = [];
+    const base = { text: newer, etag: "c2.doc-1.r2" };
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: newer,
+      base: () => base,
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: { mint: async () => "grant", request: async (_token, body) => { bodies.push(body as Record<string, unknown>); throw new Error("403"); } },
+      store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    for (let i = 0; i < 50 && release === null; i += 1) await Promise.resolve();
+    expect(release).not.toBeNull();
+    controller.changeForHook(`${newer} early`);
+    release!();
+    await started;
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.replacement).toBeUndefined();
+    expect(bodies[0]!.update).toBeUndefined();
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.unsynced).toBe("discarded");
+    expect(controller.state.text).toBe(newer);
+    expect(controller.state.pending).toBe(0);
+    expect(controller.state.recovery).toBeUndefined();
+    const kept = JSON.parse((await inner.get(KEY))!) as { pending: unknown[]; recovery?: unknown };
+    expect(kept.pending).toEqual([]);
+    expect(kept.recovery).toBeUndefined();
+    expect(JSON.stringify(kept)).not.toContain("early");
+    controller.stop();
+
+    const laterBodies: Record<string, unknown>[] = [];
+    const server = sharedWith(newer);
+    const later = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: newer,
+      base: () => base,
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async (_token, body) => {
+          laterBodies.push(body as Record<string, unknown>);
+          return { documentId: "doc-1", update: server.snapshot(), text: newer, etag: "c2.doc-1.r2" };
+        },
+      },
+      store: inner,
+      onText: () => {},
+      onState: () => {},
+    });
+    await later.start();
+    expect(laterBodies.some((body) => body.replacement !== undefined || body.update !== undefined)).toBe(false);
+    later.stop();
+  });
+
   test("noteAnswered settles for a failed-read controller without overwriting the unread record", async () => {
     const inner = memoryStore();
     const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [], recovery: OFFLINE };

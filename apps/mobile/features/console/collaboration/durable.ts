@@ -8,11 +8,11 @@ import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, layHeldOverStored, readStoredRecord, recordAfter, storedRecordHasDraft, supersededKey, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, layHeldOverStored, readStoredRecord, recordAfter, storedDraftText, supersededKey, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable, refusalOf } from "./refusals";
 import { UnseenWords } from "./unseenWords";
 import { applyLiveUpdate, applyNativeUpdate, applyVersionedSnapshot } from "./snapshotEdits";
-import { draftingFor, foldedStoredPending, mayDraftFor, newId, pendingCountFor, putLateIn, recoveryAfterTurnedDown, shownTextFor, unsyncedFor, writeLegacyMarker } from "./durableState";
+import { draftingFor, mayDraftFor, newId, pendingCountFor, putLateIn, recoveryAfterTurnedDown, recoveryRequest, shownTextFor, unsyncedFor, writeLegacyMarker, type EarlyRead } from "./durableState";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -56,9 +56,11 @@ export class DurableCollaborationController {
   private target: string;
   private flushing = false;
   private persistFailed = false;
-  /** Whether the stored record holds a draft, and a refused early draft that could not be cleared was never stored. */
-  private storedDraft = false;
+  /** The draft text the stored record holds, and a refused early draft whose current words were never stored. */
+  private storedDraft: string | null = null;
   private earlyUnstored = false;
+  /** The read-first gateway answer that anchors an early replacement; see `earlyReplacement`. */
+  private earlyRead: EarlyRead | null = null;
   private reading: Promise<void> | null = null;
   private readAgain = false;
   private loading: Promise<void> | null = null;
@@ -331,7 +333,7 @@ export class DurableCollaborationController {
       return;
     }
     this.persistFailed = false; // the device read succeeded, so a storage failure from the earlier failed read is over
-    this.storedDraft = storedRecordHasDraft(read.raw);
+    this.storedDraft = storedDraftText(read.raw);
     if (this.isRevokedState() || this.statusState === "unavailable") { this.markLoaded(); return; }
     const laid = layHeldOverStored(read.raw, held);
     this.record = laid.record;
@@ -355,7 +357,7 @@ export class DurableCollaborationController {
         await this.persist();
       }
       if (this.stopped) return;
-      if (laid.kept === undefined && holdsDocument(this.record.snapshot) && this.record.recovery.early === true) {
+      if (this.record.recovery.early === true && (holdsDocument(this.record.snapshot) || this.record.pending.length > 0)) {
         // Early typing over a cached shared snapshot: authorize the read first, then send the draft.
         this.readBeforeRecovery = true;
         if (this.options.online?.() === false) this.emit("offline");
@@ -432,7 +434,7 @@ export class DurableCollaborationController {
     // Clear on the device before memory: if the write fails the stored draft stays, so report it as kept, not discarded.
     const cleared: Persisted = { ...this.record, recovery: undefined };
     if (this.loaded && !(await this.persist(cleared, false))) {
-      if (!this.storedDraft) this.earlyUnstored = true;
+      if (this.storedDraft !== recovery.desired) this.earlyUnstored = true;
       return;
     }
     if (this.stopped) return;
@@ -441,6 +443,7 @@ export class DurableCollaborationController {
     this.draftedEarly = false;
     this.discarded = true;
     this.earlyUnstored = false;
+    this.earlyRead = null;
     this.refusedBase = base;
     this.unseen.shows(base);
     this.options.onText(base);
@@ -566,7 +569,8 @@ export class DurableCollaborationController {
       try {
         await this.store.set(this.key, value);
         this.persistFailed = false;
-        this.storedDraft = record.recovery !== undefined;
+        this.storedDraft = record.recovery?.desired ?? null;
+        if (this.storedDraft !== null) this.earlyUnstored = false;
         return true;
       } catch {
         // The in-memory queue remains authoritative. The UI stays local/error
@@ -595,7 +599,9 @@ export class DurableCollaborationController {
       this.emit("offline");
       return;
     }
-    if (documentId === null || recovery.baseEtag === undefined || recovery.baseEtag === null) {
+    const request = recoveryRequest(recovery, this.record.pending, recovery.early === true ? this.earlyRead : null);
+    const { baseEtag: expectedBaseEtag, text, folded } = request;
+    if (documentId === null || expectedBaseEtag === undefined || expectedBaseEtag === null) {
       // There is no retained server base to compare against. Keep the desired
       // text visible and durable for a later explicit migration decision.
       this.emit("error");
@@ -608,14 +614,11 @@ export class DurableCollaborationController {
       this.emit("error");
       return;
     }
-    const expectedBaseEtag = recovery.baseEtag;
-    const text = recovery.sent ?? recovery.desired;
-    const folded = foldedStoredPending(recovery, this.record);
     try {
       if (recovery.sent === undefined) {
         // On the device before it goes when storage can write: a reload must send the same text again. A failed local
         // write does not hold back an authorized replacement; the reply path persists once storage recovers.
-        this.record.recovery = { ...recovery, sent: text };
+        this.record.recovery = request.prepared !== undefined ? { ...recovery, ...request.prepared, sent: text } : { ...recovery, sent: text };
         await this.persist();
         if (this.stopped || this.isRevokedState()) return;
       }
@@ -660,6 +663,7 @@ export class DurableCollaborationController {
         return;
       }
       this.record.recovery = undefined;
+      this.earlyRead = null;
       if (folded) this.record.pending = [];
       this.draftedEarly = false;
       this.readyState = true;
@@ -786,8 +790,8 @@ export class DurableCollaborationController {
         return;
       }
       if (this.record.recovery !== undefined) {
-        // Typing began while this read was out (`draft`): it goes next, as a
-        // replacement against the version it was typed on.
+        // Typing began while this read was out (`draft`): it goes next, anchored on this authorized read.
+        if (this.record.recovery.early === true) this.earlyRead = { text: response.text, update: response.update ?? "", etag: response.etag };
         this.readAgain = true;
         return;
       }

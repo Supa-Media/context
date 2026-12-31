@@ -429,6 +429,45 @@ describe("SUPA-392: a failed device read during pre-load typing", () => {
     expect(texts.at(-1)).toBe(`${OPENED}hello`);
   });
 
+  test("a refused early draft over an older stored early draft reports unstored when the new words were not stored", async () => {
+    const inner = memoryStore();
+    const old = { baseline: OPENED, desired: `${OPENED}old`, baseEtag: "c2.doc-1.r1", offline: true as const, early: true as const };
+    const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [], recovery: old };
+    await inner.set(KEY, JSON.stringify(stored));
+    const failing = failingWriteStore(inner);
+    failing.fail();
+    const delayed = delayedReadStore(failing.store);
+    let requests = 0;
+    const controller = new DurableCollaborationController({
+      workspaceId: "workspace",
+      path: PATH,
+      scope: "private",
+      initialText: `${OPENED}old`,
+      base: () => ({ text: `${OPENED}old`, etag: "c2.doc-1.r1" }),
+      draftWaitMs: 0,
+      dropEarlyDraftOnRevoked: true,
+      transport: {
+        mint: async () => "grant",
+        request: async () => { requests += 1; throw new Error("403"); },
+      },
+      store: delayed.store,
+      onText: () => {},
+      onState: () => {},
+    });
+    const started = controller.start();
+    await delayed.asked;
+    controller.changeForHook(`${OPENED}old new words`);
+    delayed.release();
+    await started;
+    expect(requests).toBe(1);
+    expect(controller.state.status).toBe("revoked");
+    expect(controller.state.unsynced).toBe("unstored");
+    expect(controller.state.text).toBe(`${OPENED}old new words`);
+    const kept = JSON.parse((await inner.get(KEY))!) as { recovery?: { desired: string } };
+    expect(kept.recovery?.desired).toBe(`${OPENED}old`);
+    controller.stop();
+  });
+
   test("a refused early draft that was never stored reports unstored, not revoked", async () => {
     const inner = memoryStore();
     const stored = { version: 1, documentId: "doc-1", etag: "c2.doc-1.r1", snapshot: "", pending: [] };

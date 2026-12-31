@@ -1,8 +1,9 @@
-import type { SharedDoc } from "../presence/sharedDoc";
+import * as Y from "yjs";
+import { fromBase64, type SharedDoc } from "../presence/sharedDoc";
 import type { DurableControllerOptions, DurableStatus, Unsynced } from "./durableContract";
 import type { KeyValueStore } from "../../offline/memory";
 import { documentIdOf, type Recovery } from "./offlineDraft";
-import { snapshotTextOf, type Persisted } from "./record";
+import type { Persisted } from "./record";
 import { applyTextEdits } from "./textEdits";
 import { mergeTyping } from "./unseenWords";
 
@@ -33,13 +34,69 @@ export function recoveryAfterTurnedDown(current: Recovery, text: string, refusal
     : { ...current, sent: undefined, refused: undefined };
 }
 
-/** Whether an early recovery replacing a stored snapshot carries that snapshot's pending updates in its text. */
-export function foldedStoredPending(
-  recovery: { early?: true; baseEtag?: string | null; baseline: string },
-  record: Persisted,
-): boolean {
-  return recovery.early === true && record.pending.length > 0 && recovery.baseEtag === record.etag &&
-    snapshotTextOf(record.snapshot) === recovery.baseline;
+/** The replacement a recovery sends, anchored on the read-first server answer when early typing has one. */
+export function recoveryRequest(
+  recovery: Recovery,
+  pending: readonly { update: string }[],
+  early: EarlyRead | null,
+): {
+  baseEtag: string | null | undefined;
+  text: string;
+  folded: boolean;
+  prepared?: { baseline: string; desired: string; baseEtag: string };
+} {
+  const earlyPrepared = recovery.early === true && early !== null ? earlyReplacement(recovery, pending, early) : null;
+  if (recovery.sent !== undefined) {
+    return { baseEtag: recovery.baseEtag, text: recovery.sent, folded: earlyPrepared?.foldsPending ?? false };
+  }
+  if (earlyPrepared !== null && early !== null) {
+    return {
+      baseEtag: early.etag,
+      text: earlyPrepared.text,
+      folded: earlyPrepared.foldsPending,
+      prepared: { baseline: early.text, desired: earlyPrepared.text, baseEtag: early.etag },
+    };
+  }
+  return { baseEtag: recovery.baseEtag, text: recovery.desired, folded: false };
+}
+
+/** The gateway's current note, as the read-first answer for early typing reported it. */
+export interface EarlyRead { text: string; update: string; etag: string }
+
+/**
+ * The replacement text for early typing over a stored record, built on the server's current document plus any stored
+ * pending updates (idempotent when the server already applied them) and the early typing's own edits. `foldsPending`
+ * says the accepted replacement carries those pending words, so the queue can be cleared without sending them twice.
+ */
+export function earlyReplacement(
+  recovery: { baseline: string; desired: string },
+  pending: readonly { update: string }[],
+  read: EarlyRead,
+): { text: string; foldsPending: boolean } {
+  const server = (): Y.Doc => {
+    const doc = new Y.Doc();
+    if (read.update !== "") Y.applyUpdate(doc, fromBase64(read.update));
+    else doc.getText("note").insert(0, read.text);
+    return doc;
+  };
+  let doc = server();
+  let foldsPending = pending.length === 0;
+  if (pending.length > 0) {
+    try {
+      for (const one of pending) Y.applyUpdate(doc, fromBase64(one.update));
+      foldsPending = true;
+    } catch {
+      doc.destroy();
+      doc = server();
+      foldsPending = false;
+    }
+  }
+  try {
+    const text = mergeTyping(recovery.baseline, recovery.desired, doc.getText("note").toString(), false).text;
+    return { text, foldsPending };
+  } finally {
+    doc.destroy();
+  }
 }
 
 /** Updates waiting for the bucket, an offline draft counted as one. */
