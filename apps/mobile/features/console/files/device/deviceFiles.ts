@@ -23,6 +23,7 @@ import { retitled } from "../linkedTitle";
 import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
 import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
 import type { LocalNotes } from "@context/desktop-bridge";
+import { MAC_ASLEEP, macAsleepWords } from "./macAsleep";
 
 interface DeviceNode {
   id: string;
@@ -40,8 +41,16 @@ const RIGHTS = { visibility: "private", inherited: "private", exception: false, 
 type Failure = { code: string; message: string; currentEtag?: string };
 const refusal = (failure: Failure) => new ConvexError({ ...failure });
 
-/** What the Mac said no with (`local_notes` in the Mac app), in the console's words. */
-function failureOf(status: number): Failure {
+/** What the Mac said no with (`local_notes` in the Mac app), or the way to it, in the console's words. */
+function failureOf(status: number, said: { error?: string; mac?: string | null; seen?: boolean } = {}): Failure {
+  switch (said.error) {
+    case "mac_asleep":
+      return { code: MAC_ASLEEP, message: macAsleepWords({ mac: said.mac ?? null, seen: said.seen !== false }) };
+    case "mac_uncertain":
+      return { code: "STORAGE_FAILED", message: "Your Mac stopped answering before it confirmed this. It may have been done: check before you try again." };
+    case "unreachable":
+      return { code: "STORAGE_FAILED", message: "Couldn't reach your Mac from here. Check your connection and try again." };
+  }
   switch (status) {
     case 409:
       return { code: "CONFLICT", message: "This note changed somewhere else since you opened it." };
@@ -50,7 +59,7 @@ function failureOf(status: number): Failure {
     case 400:
       return { code: "PATH_INVALID", message: "Your Mac couldn't save that. Check the name, and the properties at the top of the note." };
     case 413:
-      return { code: "CONTENT_TOO_LARGE", message: "This note is too large to save on this Mac." };
+      return { code: "CONTENT_TOO_LARGE", message: "This note is too large to save on your Mac." };
     case 401:
     case 403:
       // A failure and never a refusal, so what was typed is kept and tried again.
@@ -62,15 +71,15 @@ function failureOf(status: number): Failure {
 
 export function deviceFiles(workspace: string, localNotes: LocalNotes) {
   async function ask<T>(command: Record<string, unknown>): Promise<T> {
-    let status = 503;
+    let failure = failureOf(503);
     try {
       const reply = await localNotes(workspace, command);
       if (reply.ok === true) return reply.value as T;
-      if (typeof reply.status === "number") status = reply.status;
+      failure = failureOf(reply.status, reply);
     } catch {
       // The bridge itself refused: said as a Mac that did not answer.
     }
-    throw refusal(failureOf(status));
+    throw refusal(failure);
   }
 
   /** `run`, with a taken name said as the cloud says it. */

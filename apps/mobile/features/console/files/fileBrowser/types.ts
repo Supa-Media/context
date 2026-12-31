@@ -13,7 +13,7 @@ export type Listings = Record<string, FolderListing | undefined>;
 export interface FileBrowserOptions {
   workspaceId: string | null;
   /**
-   * The Mac app's door to this workspace's notes, for one hosted on this Mac. With it the browser asks nothing of the
+   * The door to a workspace kept on its owner's Mac: the Mac app's own there, the relay's on another device. With it the browser asks nothing of the
    * cloud about the workspace: its file actions are `deviceFiles`, and every part that would call the control plane
    * or the gateway sees no workspace (`cloudWorkspace`).
    */
@@ -68,7 +68,7 @@ export interface FileBrowserOptions {
   destinations?: readonly MoveDestination[];
 }
 
-/** The workspace to name to the cloud: none for one hosted on this Mac, whose names and words stay here. */
+/** The workspace to name to the cloud: none for one kept on a Mac, whose names and words stay there. */
 export function cloudWorkspace(options: Pick<FileBrowserOptions, "device" | "workspaceId">): string | null {
   return options.device === undefined ? options.workspaceId : null;
 }

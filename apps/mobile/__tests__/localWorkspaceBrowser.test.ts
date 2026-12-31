@@ -27,8 +27,9 @@ jest.mock("convex/react", () => ({
   useAction: (ref: any) => called(ref),
 }));
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
+import { relayedNotes } from "../features/console/files/device/relayedNotes";
 
-let mac: FakeMac, files: any, unmount: () => void;
+let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
 const run = async (work: () => unknown) => { await act(async () => { void work(); }); await tick(3000); };
 const onMac = async (op: string, rest: object = {}) => (await mac.localNotes("w1", { op, ...rest }) as any).value;
@@ -38,12 +39,17 @@ beforeEach(async () => {
   (globalThis as any).fetch = async (url: unknown, init: any) => { cloud.push({ name: `fetch ${String(url)}`, args: init?.body }); return { ok: false, status: 500, json: async () => ({}) }; };
   mac = fakeMac();
   await mac.localNotes("w1", { op: "create", kind: "note", name: "plan.md", private: true, markdown: "# Plan\n\nold words" });
+  await openWith(mac.localNotes);
+});
+async function openWith(door: unknown) {
+  unmount?.();
+  device = door;
   const root = createRoot(document.createElement("div"));
-  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, device: mac.localNotes } as any); return null; }
+  function Probe() { files = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, device } as any); return null; }
   act(() => root.render(createElement(Probe)));
   unmount = () => act(() => root.unmount());
   await tick(1000);
-});
+}
 afterEach(() => { unmount(); jest.useRealTimers(); });
 
 test("a note opens and what is typed is saved on the Mac, and nothing goes to the cloud", async () => {
@@ -78,5 +84,31 @@ test("a folder and a note are made, and Delete puts the note in trash", async ()
   expect(root).toEqual(["area", "trash"]);
   const [area] = (await onMac("list")).filter((row: any) => row.name === "area");
   expect((await onMac("list", { parent: area.id })).map((row: any) => row.name)).toEqual(["idea.md"]);
+  expect(cloud).toEqual([]);
+});
+
+test("on a phone the same browser reads and saves through the Mac, and says when it falls asleep", async () => {
+  let awake = true;
+  const answer = (status: number, body: object) => ({ ok: status === 200, status, json: async () => body }) as Response;
+  await openWith(relayedNotes("https://gateway.test/mcp", async () => "token", (async (_url: unknown, init: any) => {
+    if (!awake) return answer(503, { error: "mac_asleep", mac: "Test Mac", seen: true });
+    const { workspaceId, command } = JSON.parse(init.body);
+    const reply: any = await mac.localNotes(workspaceId, command);
+    return reply.ok ? answer(200, { result: reply.value }) : answer(reply.status, { error: "conflict" });
+  }) as typeof fetch));
+  await run(() => files.select("plan.md"));
+  expect(files.editor).toMatchObject({ draft: "# Plan\n\nold words" });
+  expect(files.macAsleep).toBeUndefined();
+  awake = false;
+  await run(() => files.setDraft("# Plan\n\nfrom the phone"));
+  await tick(20_000);
+  expect(files.macAsleep).toEqual({ mac: "Test Mac", seen: true });
+  // The note stays open with what was typed, and lands once the Mac is back.
+  expect(files.editor.draft).toBe("# Plan\n\nfrom the phone");
+  awake = true;
+  await run(() => files.save());
+  const [row] = await onMac("list");
+  expect((await onMac("read", { id: row.id })).markdown).toBe("# Plan\n\nfrom the phone");
+  expect(files.macAsleep).toBeUndefined();
   expect(cloud).toEqual([]);
 });

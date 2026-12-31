@@ -47,6 +47,7 @@ import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
 import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
+import type { MacAsleep } from "../device/macAsleep";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -62,8 +63,10 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   canEdit: boolean;
   /** Why not. Shown once, plainly, rather than on every disabled control. */
   readOnlyReason?: string;
-  /** The notes are on this Mac and this browser reads them there (a workspace hosted on it, opened by its owner). */
+  /** The notes are on the owner's Mac and this browser reads them there: on that Mac, or from another device. */
   onThisMac?: boolean;
+  /** Set while the notes are read from another device and their Mac is asleep or offline. `refresh` asks it again. */
+  macAsleep?: MacAsleep;
 
   /**
    * The context every other field here is *about*, or `null` before any.

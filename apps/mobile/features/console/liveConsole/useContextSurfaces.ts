@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
-import { localNotesFor } from "../files/device/localNotesDoor";
+import { useLocalNotes } from "../files/device/useLocalNotes";
 import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
@@ -193,9 +193,9 @@ export function useContextSurfaces({
 
   /*
     A workspace on this Mac opens in this same window, through the Mac app (Dev2, 2026-12-30: "everything should work
-    the same local or cloud"). Its bridge object is one for the page's life, so this keeps one identity.
+    the same local or cloud"), and from the owner's other devices through that Mac while it is on.
   */
-  const device = localNotesFor(selected);
+  const device = useLocalNotes(selected);
   const files = useFileBrowser({
     device,
     destinations: moveDestinations,
@@ -212,7 +212,7 @@ export function useContextSurfaces({
     // map that decides which notes they can see at all. Same rule as
     // `storageActions`, and the same reason — the control is absent rather than
     // present and refused.
-    // Sharing, visibility and moves to another workspace are the cloud's: none is offered for notes kept on this Mac.
+    // Sharing, visibility and moves to another workspace are the cloud's: none is offered for notes kept on a Mac.
     isOwner: isOwner && device === undefined,
     /*
       Two read-only sentences, because there are two reasons and the advice

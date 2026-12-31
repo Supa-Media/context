@@ -499,7 +499,13 @@ export interface MeetingWriteAck {
 }
 
 /** A status is an HTTP-like number: 401 or 403 no access, 404 missing, 409 changed or taken, 400 invalid, 413 too large. */
-export type LocalNotesReply = { ok: true; value: unknown } | { ok: false; status: number };
+export type LocalNotesReply =
+  | { ok: true; value: unknown }
+  /**
+   * `error` is said only by a door that reaches the Mac from another device, for what a status can't tell apart: the
+   * Mac is asleep or offline (`mac`, its name when known), or it went quiet during a change that may have landed.
+   */
+  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable"; mac?: string | null; seen?: boolean };
 export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
 
 /**
