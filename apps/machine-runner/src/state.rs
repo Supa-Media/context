@@ -142,8 +142,20 @@ impl State {
         self.write_json("rules.json", r)
     }
 
+    /// The owner's narrowing. Absent narrows nothing. A file that is there but cannot be read or parsed narrows
+    /// everything away: a damaged file must never widen what runs here.
     pub fn local(&self) -> LocalLimits {
-        self.read_json("local.json").unwrap_or_default()
+        match fs::read(self.dir.join("local.json")) {
+            Ok(raw) => serde_json::from_slice(&raw).unwrap_or_else(|e| {
+                eprintln!("local.json cannot be read ({e}); no work runs here until it is fixed");
+                LocalLimits::closed()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => LocalLimits::default(),
+            Err(e) => {
+                eprintln!("local.json cannot be read ({e}); no work runs here until it is fixed");
+                LocalLimits::closed()
+            }
+        }
     }
 
     pub fn ledger(&self) -> Ledger {
@@ -266,6 +278,7 @@ pub fn check_private(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::{Rules, When};
 
     #[test]
     fn secrets_are_written_0600_and_checked() {
@@ -313,6 +326,36 @@ mod tests {
         write_private(&s.run_dir("job").join("state.json"), b"{}").unwrap();
         assert_eq!(s.sweep_secrets(), 2);
         assert!(s.run_dir("job").join("state.json").exists());
+    }
+
+    // Threat: a damaged local.json reads as "no narrowing", and the owner's folder, tool and command limits vanish.
+    #[test]
+    fn a_damaged_local_json_narrows_everything_away() {
+        let d = tempfile::tempdir().unwrap();
+        let s = State::open(Some(d.path().to_path_buf())).unwrap();
+        assert_eq!(s.local(), LocalLimits::default());
+        let rules = Rules {
+            folders: vec!["/home/owner/code".into()],
+            tools: vec![crate::protocol::Tool::Claude],
+            ..Default::default()
+        };
+        for damaged in [
+            &b"{ \"folders\": ["[..],
+            b"{\"maxSlots\": \"two\"}",
+            b"\xff\xfe",
+        ] {
+            write_private(&s.dir.join("local.json"), damaged).unwrap();
+            let local = s.local();
+            assert_eq!(local, LocalLimits::closed());
+            let effective = crate::rules::effective(&rules, &local, 4);
+            assert!(effective.folders.is_empty());
+            assert!(effective.tools.is_empty());
+            assert_eq!(effective.when, Some(When::Never));
+            assert!(crate::rules::allowed_commands(&local).is_empty());
+        }
+        // A well-formed file narrows as written, and nothing more.
+        write_private(&s.dir.join("local.json"), br#"{"maxSlots": 1}"#).unwrap();
+        assert_eq!(s.local().max_slots, Some(1));
     }
 
     #[test]

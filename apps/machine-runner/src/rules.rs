@@ -48,6 +48,22 @@ pub struct LocalLimits {
     pub health_reports: bool,
 }
 
+impl LocalLimits {
+    /// What a `local.json` that is there but unreadable narrows to: no folder, no tool, no program, no others' work,
+    /// and no day's time. Nothing runs until the owner mends the file.
+    pub fn closed() -> Self {
+        LocalLimits {
+            folders: Some(vec![]),
+            tools: Some(vec![]),
+            max_slots: Some(1),
+            day_ms: Some(0),
+            owner_only: true,
+            allowed_commands: Some(vec![]),
+            when: Some(When::Never),
+        }
+    }
+}
+
 /// Programs an `edits` run may start without asking, when `local.json` names
 /// none: version control and the usual build and test tools.
 pub const DEFAULT_COMMANDS: &[&str] = &[
