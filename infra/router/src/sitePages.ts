@@ -28,6 +28,7 @@
  * from the request, exactly as for every other path there (`site.ts`).
  */
 
+import { askPublishedCleanSite } from "./cleanUrls";
 import type { SiteBinding } from "./site";
 import { linkPictures } from "./sitePictures";
 
@@ -115,9 +116,9 @@ async function postJson(url: string, body: unknown, limitMs: number): Promise<un
 const PAGE_FORMAT = "v5";
 
 /** Our own key, built from checked parts; the request's URL never reaches it. */
-export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" = "copy"): Request {
+export function pageKey(ask: SitePageAsk, revision: string, kind: "copy" | "checked" | "visit" = "copy"): Request {
   const legacy = ask.legacySlug === null ? "" : `?legacy=${ask.legacySlug}`;
-  const format = kind === "copy" ? PAGE_FORMAT : `${PAGE_FORMAT}-checked`;
+  const format = kind === "copy" ? PAGE_FORMAT : `${PAGE_FORMAT}-${kind}`;
   return new Request(
     `https://site-page.invalid/${format}/${ask.handle}/${encodeURIComponent(revision)}/${encodeURIComponent(ask.routePath)}${legacy}`,
   );
@@ -176,6 +177,13 @@ export async function siteRevision(convexOrigin: string, handle: string): Promis
   return typeof revision === "string" && revision.length <= 200 ? revision : null;
 }
 
+/** The site's revision and, for a page kept here a while, whether its live note still publishes it. */
+async function standing(ask: SitePageAsk, convexOrigin: string): Promise<{ revision: string | null; stands: boolean }> {
+  if (!(await wantsCheck(ask))) return { revision: await siteRevision(convexOrigin, ask.handle), stands: false };
+  const { page, revision, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, "page");
+  return page === "published" || revision !== null ? { revision, stands } : { revision: await siteRevision(convexOrigin, ask.handle), stands: false };
+}
+
 /** A page's answer. `read` is its JSON text, read only by who needs it. */
 export interface SitePageAnswer {
   kind: string;
@@ -208,9 +216,31 @@ function held(response: Response, keptUnder: string | null): SitePageAnswer {
   };
 }
 
-function markChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<void> {
-  const mark = new Response("1", { headers: { "Cache-Control": `public, max-age=${CHECKED_SECONDS}` } });
-  return cache.put(pageKey(ask, revision, "checked"), mark).catch(() => undefined);
+const mark = (seconds: number) => new Response("1", { headers: { "Cache-Control": `public, max-age=${seconds}` } });
+
+async function markChecked(cache: Cache, ask: SitePageAsk, revision: string): Promise<void> {
+  await Promise.all([
+    cache.put(pageKey(ask, revision, "checked"), mark(CHECKED_SECONDS)),
+    cache.put(visitKey(ask, "lately"), mark(CHECKED_SECONDS)),
+    cache.put(visitKey(ask, "kept"), mark(KEPT_SECONDS)),
+  ]).catch(() => undefined);
+}
+
+/** Under no revision: read before the site's revision is known, and only ever to decide what to ask for. */
+function visitKey(ask: SitePageAsk, kind: "lately" | "kept"): Request {
+  return pageKey(ask, kind, "visit");
+}
+
+/**
+ * Whether to have the live note asked along with the site's revision: this address was kept here, and not checked in
+ * the last `CHECKED_SECONDS`. A wrong guess costs one question; what is served is decided by `readSitePage`.
+ */
+export async function wantsCheck(ask: SitePageAsk): Promise<boolean> {
+  const cache = cacheOrNull();
+  if (cache === null) return false;
+  const held = async (kind: "lately" | "kept") => (await cache.match(visitKey(ask, kind)).catch(() => undefined)) !== undefined;
+  const [lately, kept] = await Promise.all([held("lately"), held("kept")]);
+  return kept && !lately;
 }
 
 /**
@@ -280,6 +310,8 @@ export async function readSitePage(
   convexOrigin: string,
   ctx: ExecutionContext,
   revision: string | null,
+  /** The live note was asked beside `revision` and still publishes a page to anyone. */
+  stands = false,
 ): Promise<SitePageAnswer | null> {
   const cache = cacheOrNull();
   if (cache !== null && revision !== null) {
@@ -287,7 +319,7 @@ export async function readSitePage(
     if (hit) {
       const answer = held(hit, revision);
       if (await recentlyChecked(cache, ask, revision)) return answer;
-      if (await stillStands(ask, convexOrigin, revision, answer.kind)) {
+      if ((stands && answer.kind === "page") || (await stillStands(ask, convexOrigin, revision, answer.kind))) {
         await markChecked(cache, ask, revision);
         // What the page names besides itself (a list, a linked share, its look) is judged again behind this visit.
         // If that fails, this copy is not served again: the next visit waits for the whole answer. (A look that could
@@ -334,8 +366,8 @@ export async function sitePageResponse(
   if (ask === null) return answer(400, "{}");
   if (convexOrigin === null) return answer(503, "{}");
   try {
-    const revision = await siteRevision(convexOrigin, ask.handle);
-    const page = await readSitePage(ask, convexOrigin, ctx, revision);
+    const { revision, stands } = await standing(ask, convexOrigin);
+    const page = await readSitePage(ask, convexOrigin, ctx, revision, stands);
     if (page === null) return answer(503, "{}");
     const linked = url.searchParams.get("pictures") === "linked" && page.keptUnder !== null;
     return answer(200, linked ? await linkPictures(ask, await page.read()) : await page.read(), revision);
