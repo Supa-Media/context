@@ -13,9 +13,15 @@ const U3 = { kind: "user", id: "u3", role: "view" };
 const differs = (rules) => ({ ...rules, notes: [...rules.notes, { path: "areas/other.md", visibility: "private" }] });
 const twice = (access) => ({ ...access, rows: [...access.rows, access.rows[0]] });
 
-/** Everything queued is answered `reason`. */
-const refuse = (o, reason = "stopped") =>
-  flushMirror(o.store, async (_workspace, changes) => ({ applied: [], skipped: changes.map((change) => ({ seq: change.seq, reason })) }), () => {});
+/** Everything queued is answered `stopped`: by the object itself, or by the control plane for what it keeps a record of. */
+const refuse = (o) =>
+  flushMirror(o.store, async (_workspace, changes) => ({ applied: [], skipped: changes.map((change) => ({ seq: change.seq, reason: "stopped" })) }), () => {});
+/** Everything queued is answered by `say(change)`: `null` for applied, else the reason it was skipped. No flush: a change the control plane keeps no record for is never sent. */
+const answer = (o, say) => {
+  const items = o.store.mirror.pending();
+  const said = items.map((item) => ({ seq: item.seq, reason: say(item.change) }));
+  o.store.mirror.answered(items, said.filter((entry) => entry.reason === null).map((entry) => entry.seq), said.filter((entry) => entry.reason !== null));
+};
 const setAccess = (o, path, fields, now = Date.now()) => o.write("ws.write.access", { path, actor: NORA, ...fields }, now);
 const listOf = (o, token = NOTE) => o.store.access.set().rows.find((row) => row.token === token)?.grantees.map((grantee) => grantee.id) ?? [];
 const kept = (o) => o.store.sql.exec("SELECT place, part FROM ws_refused_access").toArray().length;
@@ -79,7 +85,7 @@ test("a base taken after one kept takes its place", async () => {
   await setAccess(o, PLAN, { base: "private" }, now);
   await refuse(o);
   await setAccess(o, PLAN, { base: "team" }, now + 1);
-  await o.taken();
+  answer(o, () => null);
   assert.equal(kept(o), 0);
   await o.push(now + DAY, { at: now + DAY });
   assert.equal(o.seen(PLAN), "team");
@@ -230,7 +236,7 @@ test("other answers keep nothing", async () => {
   const o = await object(TEAM);
   const now = Date.now();
   await setAccess(o, PLAN, { base: "private" }, now);
-  await refuse(o, "changed");
+  answer(o, () => "changed");
   assert.equal(kept(o), 0);
 });
 
@@ -244,7 +250,7 @@ test("a person added, kept, then taken off again is told of as taken off", async
   await setAccess(o, PLAN, { grantees: [] }, now + DAY + 1);
   const [queued] = o.store.mirror.pending();
   assert.deepEqual(queued.change.record.removed.map((grantee) => grantee.id), ["u2"]);
-  await o.taken();
+  answer(o, () => null);
   assert.equal(kept(o), 0);
   assert.equal(o.store.mirror.lastPut("user", "u2"), false);
 });
@@ -324,7 +330,7 @@ test("an add taken before a later kept drop is not put back on the row", async (
   const now = Date.now();
   await setAccess(o, PLAN, { grantees: [U2] }, now);
   await o.write("ws.write.dropGrantee", { kind: "user", id: "u2", actor: NORA }, now + 1);
-  await flushMirror(o.store, async (_workspace, [add, drop]) => ({ applied: [add.seq], skipped: [{ seq: drop.seq, reason: "stopped" }] }), () => {});
+  answer(o, (change) => (change.op === "dropGrantee" ? "stopped" : null));
   assert.deepEqual(listOf(o), [], "the drop stands on the object");
   const stale = [{ ...TEAM, grantees: [U2] }];
   for (const later of [DAY, 2 * DAY]) {
@@ -356,12 +362,10 @@ test("a kept word does not hold the move log's link repair behind", async () => 
 
 test("a locally held restriction survives the taken window exactly once", async () => {
   const o = await object(TEAM);
-  o.store.skipStoppedMirror = true;
   const now = Date.now();
   const mirror = o.store.mirror;
   await setAccess(o, PLAN, { base: "private" }, now);
   const [item] = mirror.pending();
-  mirror.noteCopyStopped(item.workspaceId, now + 60_000);
   // Visibility changes with an audit record still go to Convex. Model an unaudited restriction.
   mirror.drop([item.seq]);
   const { audit, ...record } = item.change.record;

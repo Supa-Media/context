@@ -9,7 +9,6 @@ import { effectiveVisibility, PrivacyOverrides } from "../src/privacy/engine.js"
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
-import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
@@ -75,8 +74,11 @@ export async function object(note = HELD, { planId = "row-plan" } = {}) {
     for (const entry of held.notes) overrides.set(entry.path, entry.visibility);
     return effectiveVisibility(path, held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
   };
-  /** The control plane takes everything queued. */
-  const taken = () => flushMirror(store, async (_workspace, changes) => ({ applied: changes.map((change) => change.seq), skipped: [] }), () => {});
+  /** The control plane has taken everything queued: said here, since the flush leaves most changes to the object (`mirrorFlush.js`). */
+  const taken = async () => {
+    const items = store.mirror.pending(1_000);
+    store.mirror.answered(items, items.map((item) => item.seq), []);
+  };
   await push(100);
   return { store, push, write, rename, seen, taken };
 }

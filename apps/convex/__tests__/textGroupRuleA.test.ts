@@ -3,7 +3,7 @@ import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.he
 import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
 import * as workspaceAuth from "../functions/lib/workspaceAuth";
 import { turnOnFlagFor } from "./featureFlags.helpers";
-import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
+import { putOnObject } from "./treeCopyStop.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import type { Id } from "../_generated/dataModel";
 
@@ -196,7 +196,6 @@ describe("tex.group-rule-a", () => {
     expect(await guestNames()).toContain("#ana-note-made-up-01");
 
     await putOnObject(w.t, personal);
-    await stopTreeCopy(w.t);
     expect(await guestNames()).toEqual([]);
   });
 

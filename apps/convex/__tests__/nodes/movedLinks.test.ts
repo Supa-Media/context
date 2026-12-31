@@ -468,6 +468,13 @@ describe("bare names and area lines, beside the log", () => {
     expect(w.opens("projects/x.md")).toEqual([foo]);
   });
 
+  test("a folder's own name is no note's: a bare link to a note called the same stays", async () => {
+    const w = await movedWorld({ "projects/ops/x.md": "X\n", "areas/ops.md": "Ops\n", "areas/z.md": "[[ops]]\n" });
+    await w.move("projects/ops", "projects/running");
+    await settle(w);
+    expect(w.textOf("areas/z.md")).toBe("[[ops]]\n");
+  });
+
   test("a real unique-name rename is not rewritten for a target that moved while private and opened before the repair", async () => {
     const w = await movedWorld(
       { "projects/x.md": "[[foo]]\nkeep\n", "projects/foo.md": "F\n", "projects/about.md": "P\n", "secret/keep.md": "S\n" },

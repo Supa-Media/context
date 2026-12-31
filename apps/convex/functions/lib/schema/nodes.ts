@@ -48,7 +48,7 @@ export const nodeTables = {
     goneAt: v.optional(v.number()),
     /**
      * The workspace object's clock (`at`) of the last change the object itself made to this row and that Convex
-     * has taken behind it (`functions/objectRowsMirror.ts`). Not part of the object's digest: it orders the object's
+     * took behind it while it kept a copy (nothing sets it now). Not part of the object's digest: it orders the object's
      * own writes against a push Convex still sends (`functions/lib/workspaceObjects/rows.ts`).
      */
     objectAt: v.optional(v.number()),
@@ -149,14 +149,12 @@ export const nodeTables = {
     pageCover: v.optional(v.string()),
     /**
      * The id the workspace object gave this row, for a row the object made (`o_` and 32 hex characters,
-     * `apps/mcp/src/workspaceStore/treeOps.js` `objectRowId`) and Convex took behind it. The object knows the row by
-     * this id, so every push names it by it (`lib/workspaceObjects/rows.ts` `objectRowOf`) and every mirrored change
-     * finds it by it (`lib/nodes/objectIds.ts`). Rows Convex made keep their `_id` as the object's id and have none.
+     * `apps/mcp/src/workspaceStore/treeOps.js` `objectRowId`) and Convex took behind it while it kept a copy. The
+     * object knows the row by this id, so every push names it by it (`lib/workspaceObjects/rows.ts` `objectRowOf`). Rows Convex made keep their `_id` as the object's id and have none.
      */
     objectId: v.optional(v.string()),
   })
     .index("by_workspace_path", ["workspaceId", "path"])
-    .index("by_workspace_objectId", ["workspaceId", "objectId"])
     .index("by_workspace_role", ["workspaceId", "role"])
     .index("by_workspace_noteId", ["workspaceId", "noteId"])
     /** A key a row keys its bytes at: the old-copy cleanup's re-check and count look a key up here (`lib/cleanup/`). */

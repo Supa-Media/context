@@ -325,9 +325,8 @@ describe("a seat run and a note shared outside the workspace", () => {
 
   test("a workspace whose tree copy has stopped starts no seat run", async () => {
     const { t, mira, jon, team, asks } = await world();
-    const { putOnObject, stopTreeCopy } = await import("../treeCopyStop.helpers");
+    const { putOnObject } = await import("../treeCopyStop.helpers");
     await putOnObject(t, team);
-    await stopTreeCopy(t);
     expect((await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() })).body.owner).toBeNull();
     void jon;
   });

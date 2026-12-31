@@ -28,7 +28,7 @@ import { api } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { noteIdOf, PLAN, PLAN_MARKER, readByNoteId, refusalOf, SALARIES, setListFor, world, type World } from "./outsider.helpers";
-import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { putOnObject } from "../treeCopyStop.helpers";
 import { nodeAt as treeNodeAt } from "../../functions/lib/nodes/paths";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -129,7 +129,6 @@ describe("a stopped copy resolves no grant to report or block", () => {
     await setListFor(w, PLAN, [{ kind: "user", userId: w.kola, role: "view" }]);
     const noteId = await noteIdOf(w, PLAN);
     await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
 
     await reportGrant(w, w.kola, w.ws, noteId, true);
 

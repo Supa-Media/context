@@ -1,22 +1,19 @@
 /**
  * Rows the workspace object made are named by the object's own id (`nodes.objectId`), not by their Convex `_id`:
- * how a push names them, how a mirrored change finds them (`lib/nodes/objectIds.ts`), and what an outright delete
- * leaves for the push to remove (`lib/rowWatch/`).
+ * how a push names them, and what an outright delete leaves for the push to remove (`lib/rowWatch/`).
  *
  * Sabotage, each expected to fail a case here: drop the `objectId` branch from `objectRowOf` (the push names the
- * Convex `_id`), index by `_id` in `nodeByObjectId` (a mirrored change finds nothing), skip `goneObjectIds` in
- * `record` (a deleted object-made row is never removed from the object).
+ * Convex `_id`), skip `goneObjectIds` in `record` (a deleted object-made row is never removed from the object).
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { nodeByObjectId } from "../functions/lib/nodes/objectIds";
 import { flushRowChanges } from "../functions/lib/rowWatch/mutations";
 import { watchDb } from "../functions/lib/rowWatch/watch";
 import { objectRowOf } from "../functions/lib/workspaceObjects/rows";
-import { createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { type setupTest } from "./fixtures.helpers";
 import { outbox, setHome, world } from "./workspaceObjectWorld.helpers";
 
 afterEach(() => {
@@ -25,7 +22,6 @@ afterEach(() => {
 });
 
 const OBJECT_ID = `o_${"a".repeat(32)}`;
-const OTHER_OBJECT_ID = `o_${"b".repeat(32)}`;
 
 /** Insert a live top-level file row in `workspaceId` through the watched database, flushing its outbox entry. */
 async function insertWatched(
@@ -47,20 +43,6 @@ async function insertWatched(
     await flushRowChanges(ctx as MutationCtx, watch.changes);
     return id;
   });
-}
-
-/** Insert a row with no watch (for the lookups, which need only the rows). */
-async function insertRaw(t: ReturnType<typeof setupTest>, workspaceId: Id<"workspaces">, path: string, objectId?: string): Promise<Id<"nodes">> {
-  return await t.run((ctx) =>
-    ctx.db.insert("nodes", {
-      workspaceId,
-      path,
-      name: path,
-      kind: "file",
-      observedAt: Date.now(),
-      ...(objectId === undefined ? {} : { objectId }),
-    }),
-  );
 }
 
 /** Drop the outbox entries the insert left, so a case reads only the change it makes. */
@@ -89,56 +71,6 @@ describe("objectRowOf names a row by the object's id", () => {
 
   test("a gone row answers null whichever id it has", () => {
     expect(objectRowOf({ _id: "k_convex_4", objectId: OBJECT_ID, path: "a.md", kind: "file", goneAt: 1 }, 5)).toBeNull();
-  });
-});
-
-describe("nodeByObjectId finds a row of one workspace by the id the object knows it by", () => {
-  test("finds a row by its objectId, and a Convex-made row by String(_id)", async () => {
-    const t = setupTest();
-    const owner = await createUser(t, "object-row-ids@example.com");
-    const workspaceId = await createWorkspace(t, owner, "object-row-ids", { kind: "shared" });
-    const madeByObject = await insertRaw(t, workspaceId, "made/a.md", OBJECT_ID);
-    const madeByConvex = await insertRaw(t, workspaceId, "made/b.md");
-
-    const found = await t.run(async (ctx) => ({
-      byObjectId: await nodeByObjectId(ctx.db, workspaceId, OBJECT_ID),
-      byConvexId: await nodeByObjectId(ctx.db, workspaceId, String(madeByConvex)),
-      objectRowByConvexId: await nodeByObjectId(ctx.db, workspaceId, String(madeByObject)),
-    }));
-    expect(found.byObjectId?._id).toBe(madeByObject);
-    expect(found.byConvexId?._id).toBe(madeByConvex);
-    // An object-made row is known by its objectId; its Convex _id is still a valid id of the same row.
-    expect(found.objectRowByConvexId?._id).toBe(madeByObject);
-  });
-
-  test("returns null for an objectId of another workspace's row, and for a Convex _id of another workspace's row", async () => {
-    const t = setupTest();
-    const owner = await createUser(t, "object-row-ids-other@example.com");
-    const here = await createWorkspace(t, owner, "object-row-ids-here", { kind: "shared" });
-    const there = await createWorkspace(t, owner, "object-row-ids-there", { kind: "shared" });
-    const elsewhereByObject = await insertRaw(t, there, "there/a.md", OTHER_OBJECT_ID);
-    const elsewhereByConvex = await insertRaw(t, there, "there/b.md");
-
-    const answers = await t.run(async (ctx) => ({
-      objectId: await nodeByObjectId(ctx.db, here, OTHER_OBJECT_ID),
-      convexId: await nodeByObjectId(ctx.db, here, String(elsewhereByConvex)),
-    }));
-    expect(answers.objectId).toBeNull();
-    expect(answers.convexId).toBeNull();
-    // The same ids do resolve in their own workspace, so the nulls are the boundary, not a missing row.
-    const own = await t.run((ctx) => nodeByObjectId(ctx.db, there, OTHER_OBJECT_ID));
-    expect(own?._id).toBe(elsewhereByObject);
-  });
-
-  test("returns null for garbage ids", async () => {
-    const t = setupTest();
-    const owner = await createUser(t, "object-row-ids-garbage@example.com");
-    const workspaceId = await createWorkspace(t, owner, "object-row-ids-garbage", { kind: "shared" });
-    await insertRaw(t, workspaceId, "a.md", OBJECT_ID);
-
-    for (const garbage of ["", "not-an-id", "o_", `o_${"A".repeat(32)}`, `o_${"a".repeat(31)}`, `o_${"g".repeat(32)}`, "o_" + "a".repeat(33), " " + OBJECT_ID]) {
-      expect(await t.run((ctx) => nodeByObjectId(ctx.db, workspaceId, garbage))).toBeNull();
-    }
   });
 });
 

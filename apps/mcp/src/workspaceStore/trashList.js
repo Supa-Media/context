@@ -69,9 +69,8 @@ function stampFoldersOf(sql) {
 
 /**
  * The oldest stamp folder past its 30 days (`TRASH_KEEP_MS`) at `now`, or null when none is due (`ws.trash.due`): what the daily
- * emptying erases next, read from the object's own rows (Convex's `trashObject.dueFolder` reads its copy instead). Once
- * that copy has stopped (`files.tree-copy-stopped`, SUPA-93) it may still hold a folder restored here, or miss one trashed
- * since, so the control plane asks this. It names a folder and nothing in it, as `ws.write.erase` takes one: no
+ * emptying erases next, read from the object's own rows (Convex keeps
+ * no copy of them, SUPA-93). It names a folder and nothing in it, as `ws.write.erase` takes one: no
  * privacy is judged, and the caller is the control plane's door.
  */
 export function dueStampFolder(sql, now) {
