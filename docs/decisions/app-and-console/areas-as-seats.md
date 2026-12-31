@@ -18,7 +18,7 @@ who to ask and what is not covered. No new concept: an area is the seat.
   (one line each, `Name, target <what good looks like>`) and `approvals`
   (one rule a line). Every line is a plain property a person, Tex or any agent
   edits as text; nothing new is stored anywhere else
-  (`apps/mobile/features/console/files/folderPage/areas/seat.ts`).
+  (`packages/areas/rules/seat.js`).
 - **Which folders are areas.** Every folder directly in the Areas folder (by
   job, `inAreasNow`) unless its `about.md` says `area: false`, and any deeper
   folder whose `about.md` has a seat line or `area: true`. Everything else is a

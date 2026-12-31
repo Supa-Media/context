@@ -16,7 +16,7 @@ import { factJobs, factProps } from "../tree/facts.js";
 import { canSee } from "../privacy/engine.js";
 import { areaAnswer } from "./area.js";
 import { AREA_ORG } from "./areaOrg.js";
-import { botOfSeat } from "./areaWork.js";
+import { botOfSeat } from "../areas/rules.js";
 
 const { areaRoutineOf, areaRoutineWhen, mailOnlyText } = areaRoutines;
 const { knownModes } = areaBots;

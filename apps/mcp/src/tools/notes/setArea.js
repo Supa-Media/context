@@ -2,7 +2,7 @@
  * `manage area` (`set_area`): an area's settings (its owner and delegate among them), its metric and its bots, changed in one call
  * (Dev2, 2026-11-25: "someone should be able to make updates to the areas, the area settings, assign metrics, update
  * bot configs easily through tex or through the mcp"). Everything here is front matter the app's area panel writes
- * too (`apps/mobile/features/console/files/folderPage/areas/seat.ts`), so the two never disagree:
+ * too (`packages/areas/rules/seat.js`), so the two never disagree:
  *
  *   - the area's `about.md`: owner, delegate, modes, approvals and its one metric (`metrics: [<name> · target <x>]`,
  *     with any older `metric:` and `target:` lines taken away, since they would win over it);

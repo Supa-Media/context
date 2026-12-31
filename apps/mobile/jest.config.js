@@ -34,6 +34,7 @@ module.exports = {
   // through files in these folders. `scripts/precheck-tests.test.mjs` fails when one is missing.
   roots: [
     "<rootDir>",
+    "<rootDir>/../../packages/areas",
     "<rootDir>/../../packages/meetings",
     "<rootDir>/../../packages/projects",
     "<rootDir>/../../packages/sdk",

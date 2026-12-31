@@ -18,7 +18,7 @@ import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
 import { toolOrient } from "../src/orient/tool.js";
-import { metricOfLine } from "../src/orient/areaMetrics.js";
+import areaLines from "../../../packages/shared/src/areaLines.cjs";
 import { toolSetArea } from "../src/tools/notes/setArea.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -205,9 +205,9 @@ test("one routine runs at several times a day, in order, and says each; a time i
 });
 
 test("a proposed target keeps the metric's name, so its note is still found, and says it is proposed", () => {
-  assert.deepEqual(metricOfLine("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
-  assert.deepEqual(metricOfLine("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
-  assert.deepEqual(metricOfLine("Payroll run on time"), { name: "Payroll run on time", target: null });
+  assert.deepEqual(areaLines.metricOfLine("Weekly engagements · proposed target 200"), { name: "Weekly engagements", target: "200", proposed: true });
+  assert.deepEqual(areaLines.metricOfLine("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
+  assert.deepEqual(areaLines.metricOfLine("Payroll run on time"), { name: "Payroll run on time", target: null });
 });
 
 test("a metric note's on: places rows by that date column, as the app reads it", async () => {
