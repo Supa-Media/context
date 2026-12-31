@@ -94,7 +94,7 @@ function sources(dir: string): string[] {
 
 describe("every TextInput in the app", () => {
   const root = join(__dirname, "..");
-  const withFields = [...sources(join(root, "features")), ...sources(join(root, "app"))]
+  const withFields = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))]
     // The element, not a type such as `NativeSyntheticEvent<TextInputKeyPressEventData>` or `useRef<TextInput>`.
     .filter((path) => /<TextInput\b(?!>)/.test(readFileSync(path, "utf8")))
     .map((path) => relative(root, path));

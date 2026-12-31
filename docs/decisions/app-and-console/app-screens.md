@@ -54,5 +54,9 @@ the rules in `screens/logic` and never a file in `screens/old`. "Next action" an
 
 `appBoundary.test.ts` fails when a console file outside those two imports the
 package, a Projects screen imports the console, a new page or a rule imports an
-old page, or a file is added to `screens/old`. Reversing it
+old page, or a file is added to `screens/old`. A check that reads the console's
+source for a rule (type sizes, colours, typed marks, ghost buttons, window
+listeners) reads `packages/projects/screens` too, and `sdk-guard.mjs` refuses a
+raw request anywhere in an app's package but its tests: moving code into the app
+must not move it out of a rule. Reversing it
 puts the forty names back, and no page can be replaced on its own.

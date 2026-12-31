@@ -5,7 +5,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { errorWords } from "../features/console/files/browser/errorWords";
 
@@ -53,6 +53,7 @@ test("no screen outside the staff pages prints a thrown error's own message", ()
     }
   };
   walk(root);
+  walk(join(__dirname, "../../../packages/projects/screens"));
   // The staff pages; logs; and the two sandboxes, whose text goes to the plugin runtime and the editor's host.
   const allowed = /features\/(admin|e2e)\/|browser\/errorWords\.ts$|webview\/entry\.ts$|plugins\/useRuntime\.ts$/;
   const found = files.filter((path) => {
@@ -61,5 +62,5 @@ test("no screen outside the staff pages prints a thrown error's own message", ()
       .split("\n")
       .some((line) => /instanceof Error[^?]*\?\s*\w+\.message/.test(line) && !line.includes("reason=${"));
   });
-  expect(found.map((path) => path.slice(root.length + 1))).toEqual([]);
+  expect(found.map((path) => relative(root, path))).toEqual([]);
 });

@@ -1,6 +1,6 @@
 /** Compare real gateway inventories with SDK definitions, never with a hand-entered SDK count. */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { APP_ROUTES } from "../apps/mcp/src/http/appRoutes.js";
@@ -229,6 +229,12 @@ export function additions(before, after) {
   });
 }
 
+/** The console, and every file of an app (a package with a `manifest.js`) but its tests: a call can't hide in its rules. */
+export const asksThroughSdk = (path, isApp = name => existsSync("packages/" + name + "/manifest.js")) => {
+  const [, name, rest] = /^packages\/([^/]+)\/(.*)$/.exec(path) ?? [];
+  return name === undefined || name.startsWith("app-") || (isApp(name) && !rest.startsWith("tests/"));
+};
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 function checkClients(base) {
   const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
@@ -236,7 +242,7 @@ function checkClients(base) {
   const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
   for (const path of changed.split("\0")) {
     if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
-    if (path.startsWith("packages/") && !path.startsWith("packages/app-")) continue;
+    if (!asksThroughSdk(path)) continue;
     const before = existing.has(path) ? git("show", base + ":" + path) : "";
     const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
     if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");
