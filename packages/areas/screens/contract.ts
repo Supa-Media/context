@@ -3,7 +3,9 @@ import type { GestureResponderEvent } from "react-native";
 import type { ComponentType, ReactNode } from "react";
 import type { Face } from "@context/sdk/folder";
 import type { StatusTone } from "@context/sdk/screens";
+import type { FileKind } from "../rules/files.js";
 import type { AreaNode } from "../rules/seat.js";
+import type { Choice } from "./Pick";
 
 export type { AreaNode };
 export type Seat = AreaNode["seat"];
@@ -60,4 +62,94 @@ export interface AreasPageProps {
   onAdd: ((parent: Seat) => void) | null;
   /** Puts an owner on an area with none; null for somebody who may not. */
   onAssign: ((seat: Seat) => void) | null;
+}
+
+// ---- One area, in the side panel ----
+
+/** A goal: more is better or less is, and how much. */
+export interface AreaGoal {
+  /** The shape's words, `At least`; null for a goal written in words with no number, which has none. */
+  readonly shape: string | null;
+  readonly shapes: readonly Choice[];
+  /** The rest as written: `100`, `$500`, `100 by Dec 31`; "" when none is set. */
+  readonly bar: string;
+  /** Null for somebody who may not change it. */
+  readonly save: ((shape: string | null, bar: string) => void) | null;
+}
+
+export interface PanelMetric extends AreaMetric {
+  readonly goalLine: AreaGoal;
+  /** Its readings over time, drawn to the panel's width; null with too few to draw. */
+  readonly trend: ReactNode;
+  /** Whether it will get there in time; "" when nothing can be said. */
+  readonly pace: string;
+  /** The time it covers, its latest day and where the readings come from. */
+  readonly about: string;
+  /** The target is waiting for somebody to agree it. `agree` is null for somebody who may not. */
+  readonly proposed: { readonly agree: (() => void) | null } | null;
+}
+
+export interface PanelProject {
+  readonly folder: string;
+  readonly name: string;
+  readonly status: { readonly tone: StatusTone; readonly words: string };
+  /** The sub-area it serves, or the area a choice serves now; "" for none. */
+  readonly where: string;
+  readonly owner: string | null;
+}
+
+export interface PanelProjects {
+  readonly now: readonly PanelProject[];
+  readonly rest: readonly PanelProject[];
+  /** "3 not started · 1 done". */
+  readonly restWords: string;
+  /** Those that could be attached here. */
+  readonly choices: readonly PanelProject[];
+  readonly open: (folder: string) => void;
+  /** Attaches a project, or takes one off; null for somebody who may not. */
+  readonly attach: ((folder: string, on: boolean) => void) | null;
+}
+
+export interface PanelNote {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: FileKind;
+}
+
+export interface AreaPanelProps {
+  node: AreaNode;
+  title: string;
+  /** The top of the page, which is open already. */
+  top: boolean;
+  /** A phone. */
+  compact: boolean;
+  /** Why the last change was not saved. */
+  problem: string | null;
+  /** The panel's own line: where the area is, Expand and Close. */
+  head: ReactNode;
+  metric: PanelMetric | null;
+  /** Picks the area's metric; null for somebody who may not. */
+  onPick: (() => void) | null;
+  /** How the area helps the objective: the word said, the words there are, and what the one said means. Null where it isn't shown. */
+  helps: {
+    readonly said: string | null;
+    readonly detail: string;
+    readonly words: readonly Choice[];
+    readonly save: ((word: string | null) => void) | null;
+  } | null;
+  projects: PanelProjects | null;
+  notes: readonly PanelNote[];
+  faceOf: (owner: string | null) => Face;
+  label: (owner: string) => string;
+  nameOf: (seat: Seat) => string;
+  metricOf: (seat: Seat) => AreaMetric | null;
+  /** Drawn by whoever has them, each null where there is nothing to show. */
+  owner: ReactNode;
+  routines: ReactNode;
+  mail: ReactNode;
+  rules: ReactNode;
+  /** Shows a sub-area here. */
+  onPeek: (folder: string) => void;
+  /** Opens an area's own page, or a note. */
+  onOpen: (path: string) => void;
 }
