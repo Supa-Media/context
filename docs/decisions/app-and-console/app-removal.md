@@ -65,6 +65,15 @@ date the gateway, the console and the SDK itself all failed to build without
   would load every app's screens then. Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
+- **The console needs Projects nowhere else** (2026-12-30). Its screens moved
+  whole into `packages/projects/screens`, so no console file is on the shrinking
+  list. That says where the code is, and not that the old pages are gone: they
+  are in `screens/old`, and `appBoundary.test.ts` holds a list of them that only
+  shrinks. The rules old and new pages share are in `screens/logic`.
+- **An app's screens are tested in its package**, `packages/projects/tests`, by
+  the phone and web app's jest, which has the renderer. Tests that open Projects
+  inside the console's real pages are in `apps/mobile/__tests__/apps/projects/`
+  and go when the app goes, so that folder may name it.
 - **Every app is on the list from the start, before it moves.** Meetings is
   listed although it has no manifest yet, so nothing new ties itself to it while
   Projects goes first. Its list shows that the SDK still needs it by one
@@ -76,7 +85,7 @@ are kept apart by `apps/mcp/test/appFolders.test.mjs`
 ([gateway-app-folders](./gateway-app-folders.md)).
 
 What it does not cover: Projects code that sits in shared folders without
-importing the package (screens, tables, the gateway's `projects` folder), and
+importing the package (tables, the gateway's `projects` folder), and
 the web and phone bundles, which only the import list stands for. Nor
 does it stop an import that reaches past an app's entry file into its private
 ones. An empty list is needed for independence and is not proof of it.

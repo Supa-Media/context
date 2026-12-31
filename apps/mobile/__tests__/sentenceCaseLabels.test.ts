@@ -30,7 +30,7 @@ const UPPER = /textTransform:\s*["']uppercase["']|text-transform:\s*uppercase/;
 
 describe("section labels are sentence case", () => {
   test("no app code turns words into capitals", () => {
-    const offenders = [...sources(join(root, "features")), ...sources(join(root, "app"))]
+    const offenders = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))]
       .map((path) => relative(root, path))
       // Agent Mail is being rebuilt to the mock in its own pull request, which drops this exemption.
       .filter((path) => !path.startsWith("features/console/mailPage/"))

@@ -109,7 +109,7 @@ function sources(dir: string): string[] {
 
 describe("the rule, held across the app", () => {
   const root = join(__dirname, "..");
-  const files = [...sources(join(root, "features")), ...sources(join(root, "app"))];
+  const files = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))];
 
   test("no action is a bare ghost label", () => {
     // A `Button` with the ghost variant — not the `Text` style of that name.
