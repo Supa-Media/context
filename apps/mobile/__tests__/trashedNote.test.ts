@@ -102,7 +102,9 @@ function mount() {
     const [note, setNote] = useState<string | null>(null);
     useNoteAddress(browser, { contextId: "w1", note }, "w1", (next) => {
       written.push(next);
-      setTimeout(() => act(() => setNote(next)), addressTakes);
+      const land = () => act(() => setNote(next));
+      if (held) held.push(land);
+      else setTimeout(land, 0);
     });
     tabs = useTabs(browser, "w1", phone);
     return null;
@@ -114,8 +116,8 @@ function mount() {
   };
 }
 
-/** How long the address bar takes to say what it was told. */
-let addressTakes = 0;
+/** What the address bar was told and hasn't said yet, while a test holds it; null when it says it at once. */
+let held: (() => void)[] | null = null;
 
 async function settle() {
   await act(async () => {
@@ -134,7 +136,7 @@ const named = (name: string) => calls.filter((call) => call.name === fn(name)).m
 beforeEach(() => {
   calls.length = 0;
   written = [];
-  addressTakes = 0;
+  held = null;
   phone = false;
   topGone = false;
   texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n", [TOP]: "Ideas.\n" };
@@ -336,13 +338,16 @@ describe("deleting the open note", () => {
     actions[fn("trashEntry")] = async () => {
       throw new Error("nope");
     };
-    addressTakes = 40;
+    held = [];
     written = [];
     act(() => browser.destroy(NOTE));
     await until(() => browser.editor.path === NOTE);
     expect(written).toEqual([null]);
-    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    held.shift()!();
+    await until(() => written.length > 1);
+    held.shift()!();
+    await settle();
+    await settle();
     expect(browser.editor.path).toBe(NOTE);
     expect(written).toEqual([null, NOTE]);
   });
