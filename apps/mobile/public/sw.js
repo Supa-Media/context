@@ -269,12 +269,17 @@ async function store(cache, key, response) {
  * everything the shell is for — the body, the status and the headers. The
  * clone is what is read, so the response handed back to the page is untouched
  * and still streams normally.
+ *
+ * `Link` goes too: on a website's document it asks early for that page
+ * (`infra/router/src/pageAhead.ts`), so it names the address opened.
  */
 async function anonymous(response) {
+  const headers = new Headers(response.headers);
+  headers.delete("Link");
   return new Response(await response.clone().blob(), {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    headers,
   });
 }
 

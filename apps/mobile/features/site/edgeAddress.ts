@@ -46,7 +46,9 @@ export async function fetchEdgeAddress(
   if (origin === null || fetchImpl === undefined) return null;
   try {
     const response = await fetchImpl(edgeAddressUrl(origin, request), {
-      credentials: "omit",
+      // The mode of the router's early request for this address (`pageAhead.ts`): with another, the browser
+      // would not use its answer and would ask twice. The router reads only the address, never a cookie.
+      credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return null;

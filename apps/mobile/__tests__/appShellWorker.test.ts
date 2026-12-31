@@ -654,4 +654,19 @@ describe("a browser that refuses storage", () => {
     expect(stored.status).toBe(200);
     expect(stored.headers.get("Content-Type")).toBe("text/html");
   });
+
+  // A website's document asks early for its page (`infra/router/src/pageAhead.ts`), naming the address opened.
+  test("nor in the early request its document made", async () => {
+    const worker = load();
+    worker.setFetch(async () =>
+      new Response("<!doctype html>the shell", {
+        headers: { "Content-Type": "text/html", Link: "</_site/page?handle=nora&path=%2Fpay-review>; rel=preload; as=fetch" },
+      }),
+    );
+    const seen = await navigate(worker, `${ORIGIN}/nora/pay-review`);
+    expect(seen!.headers.get("Link")).toContain("pay-review");
+    const stored = worker.caches.stores.get("context-app-shell-v1")!.get("/")!;
+    expect(stored.headers.get("Link")).toBeNull();
+    expect(stored.headers.get("Content-Type")).toBe("text/html");
+  });
 });

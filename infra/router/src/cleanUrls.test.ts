@@ -389,8 +389,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     it("returns 404 for unpublished workspace /ada when CLEAN_URLS=on without falling through to editor", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
-          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        if (reqUrl === "https://convex.example/site/revision") {
+          return Response.json({ revision: null, page: "missing" });
         }
         return new Response("expo shell", { status: 200 });
       });
@@ -414,13 +414,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     it("proxies published workspace /kingdomcity-nyc to Expo when CLEAN_URLS=on", async () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
-          return Response.json({
-            title: "Kingdom City NYC",
-            description: "Welcome",
-            siteName: "Kingdom City NYC",
-            cardVersion: "abcd1234",
-          });
+        if (reqUrl === "https://convex.example/site/revision") {
+          return Response.json({ revision: "1:r:scanned", page: "published" });
         }
         return new Response("<html>site</html>", {
           status: 200,
@@ -445,13 +440,13 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       CLEAN_URLS: "on",
     };
     const publishedAnswer = () =>
-      Response.json({ title: "Kingdom City NYC", description: null, siteName: "Kingdom City NYC", cardVersion: null });
+      Response.json({ revision: "1:r:scanned", page: "published" });
 
     it("asks again when the published-site check fails once, and serves the published site", async () => {
       let asks = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
+        if (reqUrl === "https://convex.example/site/revision") {
           asks += 1;
           if (asks === 1) throw new DOMException("The operation timed out", "TimeoutError");
           return publishedAnswer();
@@ -470,7 +465,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       let asks = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
+        if (reqUrl === "https://convex.example/site/revision") {
           asks += 1;
           return new Response("upstream error", { status: 503 });
         }
@@ -486,9 +481,9 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       let asks = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
+        if (reqUrl === "https://convex.example/site/revision") {
           asks += 1;
-          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+          return Response.json({ revision: null, page: "missing" });
         }
         return new Response("expo shell", { status: 200 });
       });
@@ -502,8 +497,8 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     it("opens a short link: the redirect's target is served the app, not a 404", async () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (reqUrl === "https://convex.example/site/preview") {
-          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        if (reqUrl === "https://convex.example/site/revision") {
+          return Response.json({ revision: null, page: "missing" });
         }
         return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
       });

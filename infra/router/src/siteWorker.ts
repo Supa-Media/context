@@ -19,7 +19,8 @@
 
 import type { Env } from "./index";
 import type { RouteDecision } from "./route";
-import { SITE_MISSING_HTML, siteRoute, type SiteBinding } from "./site";
+import { SITE_MISSING_HTML, siteRoute, websitePath, type SiteBinding } from "./site";
+import { withPageAhead } from "./pageAhead";
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
 import { isSitePageRequest, sitePageResponse } from "./sitePages";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
@@ -223,7 +224,13 @@ export async function siteResponse(
     return plain(200, "User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", "public, max-age=3600");
   }
 
-  const response = await respond(decision, request, env, ctx);
+  const served = await respond(decision, request, env, ctx);
+  const routePath = decision.kind === "proxy" && binding !== null ? websitePath(url.pathname) : null;
+  // The one old short link on a domain is the owner's choice for `/`, as the app asks for it (`SiteRoot.tsx`).
+  const response =
+    routePath === null || binding === null
+      ? served
+      : withPageAhead(served, { handle: binding.handle, routePath, legacySlug: routePath === "/" ? binding.homeSlug : null });
   const headers = new Headers(response.headers);
   headers.set("X-Robots-Tag", NO_INDEX);
   // A site holds no session, and ctxlc.site is off the Public Suffix List: a cookie the

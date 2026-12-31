@@ -23,12 +23,12 @@ const answering = (response: () => Response) =>
   jest.fn(async (_url: string, _init?: RequestInit) => response());
 
 describe("the router's copy of a page", () => {
-  test("asks the page's own origin for the address, without credentials", async () => {
+  test("asks the page's own origin for the address, in the mode its early request used", async () => {
     const fetchImpl = answering(() => Response.json(PAGE));
     const got = await fetchEdgeAddress({ handle: "acme", routePath: "/about" }, "https://context.lc", fetchImpl as unknown as typeof fetch);
     expect(got).toEqual(PAGE);
     expect(fetchImpl.mock.calls[0]![0]).toBe("https://context.lc/_site/page?handle=acme&path=%2Fabout&pictures=linked");
-    expect(fetchImpl.mock.calls[0]![1]).toMatchObject({ credentials: "omit" });
+    expect(fetchImpl.mock.calls[0]![1]).toMatchObject({ credentials: "same-origin" });
   });
 
   test("names a legacy slug when there is one", () => {
