@@ -468,9 +468,18 @@ interface NarrowAction {
 }
 
 function relocateSimRows(rows: AccessRow[], from: string, to: string): void {
+  const moved = new Set<AccessRow>();
   for (const row of rows) {
     if (row.path === from) row.path = to;
     else if (row.path.startsWith(`${from}/`)) row.path = `${to}${row.path.slice(from.length)}`;
+    else continue;
+    moved.add(row);
+  }
+  // A moved live row supersedes a tombstoned row left at the destination path (the split aside's retired hidden
+  // folder): the scan's `onePerPath` keeps the live row, so the simulation must judge the same single row.
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index]!;
+    if (!moved.has(row) && rows.some((other) => moved.has(other) && other.kind === row.kind && other.path === row.path)) rows.splice(index, 1);
   }
 }
 

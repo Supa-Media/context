@@ -391,7 +391,12 @@ async function planWholeArchive(
     const there = await destKind(to);
     if (there === null) {
       if (!srcShown) {
-        if (twins.length > 0 || futureVisibleFolds.has(foldPath(to)) || reservedVisibleFolds.has(foldPath(to))) {
+        if (
+          twins.length > 0 ||
+          plannedHiddenAt(to).length > 0 ||
+          futureVisibleFolds.has(foldPath(to)) ||
+          reservedVisibleFolds.has(foldPath(to))
+        ) {
           const free = await hiddenAsideName(to);
           if (free === null) throw new Error("no free name in the archive");
           add(from, free, srcVisible, srcShown);

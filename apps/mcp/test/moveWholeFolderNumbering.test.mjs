@@ -373,3 +373,94 @@ test("a hidden case-folded note twin of the visible archive base name leaves the
   assert.equal(effectiveVisibility("archive/projects/a (2).md", rules.rules, rules.overrides), "team");
   assert.equal(effectiveVisibility("archive/projects/A (2) (2).md", rules.rules, rules.overrides), "private");
 });
+
+test("a nested hidden split destination folder with its own access record leaves the restored visible folder team-visible", async () => {
+  const { store } = objectStore([]);
+  const HIDDEN_DEST = "0190aaaa-0000-7000-8000-0000000005a1";
+  const HIDDEN_SUB = "0190aaaa-0000-7000-8000-0000000005a2";
+  const DEST_VISIBLE = "0190aaaa-0000-7000-8000-0000000005a3";
+  const HIDDEN_SRC = "0190aaaa-0000-7000-8000-0000000005a4";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-src-hidden", noteId: HIDDEN_SRC, path: "projects/pack/h.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-dest", noteId: HIDDEN_DEST, path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-sub", noteId: HIDDEN_SUB, path: "archive/projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-arch-visible", noteId: DEST_VISIBLE, path: "archive/projects/pack/sub/v.md", kind: "file", storageKey: "notes/v.md", etag: "e-v", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: HIDDEN_DEST, kind: "folder", path: "archive/projects/pack", base: "private", grantees: [] },
+    { token: HIDDEN_SUB, kind: "folder", path: "archive/projects/pack/sub", base: "private", grantees: [] },
+    { token: DEST_VISIBLE, kind: "file", path: "archive/projects/pack/sub/v.md", base: "team", grantees: [] },
+    { token: HIDDEN_SRC, kind: "file", path: "projects/pack/h.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-arch-dest"), "archive/projects/pack (3)");
+  assert.equal(pathOf(store, "row-arch-sub"), "archive/projects/pack (3)/sub");
+  assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/pack/sub/v.md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub/v.md", rules.rules, rules.overrides), "team");
+});
+
+test("a visible folder merges into a split destination with a nested hidden folder that has its own access record", async () => {
+  const { store } = objectStore([]);
+  const HIDDEN_DEST = "0190aaaa-0000-7000-8000-0000000005b1";
+  const HIDDEN_SUB = "0190aaaa-0000-7000-8000-0000000005b2";
+  const DEST_VISIBLE = "0190aaaa-0000-7000-8000-0000000005b3";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-src-sub", path: "projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-src-n", noteId: VISIBLE, path: "projects/pack/sub/n.md", kind: "file", storageKey: "notes/n.md", etag: "e-n", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-dest", noteId: HIDDEN_DEST, path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-sub", noteId: HIDDEN_SUB, path: "archive/projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-arch-visible", noteId: DEST_VISIBLE, path: "archive/projects/pack/sub/v.md", kind: "file", storageKey: "notes/v.md", etag: "e-v", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: VISIBLE, kind: "file", path: "projects/pack/sub/n.md", base: "team", grantees: [] },
+    { token: HIDDEN_DEST, kind: "folder", path: "archive/projects/pack", base: "private", grantees: [] },
+    { token: HIDDEN_SUB, kind: "folder", path: "archive/projects/pack/sub", base: "private", grantees: [] },
+    { token: DEST_VISIBLE, kind: "file", path: "archive/projects/pack/sub/v.md", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-src-n"), "archive/projects/pack/sub/n.md");
+  assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/pack/sub/v.md");
+  assert.equal(pathOf(store, "row-arch-sub"), "archive/projects/pack (2)/sub");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub/n.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub/v.md", rules.rules, rules.overrides), "team");
+});

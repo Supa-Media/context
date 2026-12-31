@@ -196,7 +196,7 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
     refresh();
     if (splits) {
       const env = { changes: displaced, refresh, rules: displacedRules, carriedMoves };
-      restoreVisibleLayout(ctx, body, layout, first, aside, ops, env);
+      restoreVisibleLayout(ctx, body, layout, first, aside, ops, env, keepPaths);
       displacedRules = env.rules;
       refresh();
     }
@@ -369,7 +369,7 @@ function layoutHasVisible(nodes) {
  * aside, while every visible child (and every visible descendant of a hidden folder inside it) returns to its own
  * path, silently and with its access record. No visible content moves on account of a hidden row.
  */
-function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, env) {
+function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, env, keepPaths) {
   for (const node of nodes) {
     if (!node.visible && !(node.kind === "folder" && layoutHasVisible(node.children))) continue;
     if (node.visible) {
@@ -382,7 +382,11 @@ function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, en
       env.rules = env.rules || restored.rules === true;
       env.refresh();
     } else {
-      restoreVisibleLayout(ctx, body, node.children, `${origFolder}/${node.name}`, `${asideFolder}/${node.name}`, ops, env);
+      // A hidden folder restored out of keeps its row live at its aside name, so its own access record never falls
+      // back to the restored path and hides the visible content there.
+      const nestedAside = `${asideFolder}/${node.name}`;
+      keepPaths.add(nestedAside);
+      restoreVisibleLayout(ctx, body, node.children, `${origFolder}/${node.name}`, nestedAside, ops, env, keepPaths);
     }
   }
 }
@@ -506,7 +510,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
         rules = rules || asideResult.rules === true;
         refresh();
         const env = { changes, refresh, rules, carriedMoves };
-        restoreVisibleLayout(ctx, body, layout, to, aside, ops, env);
+        restoreVisibleLayout(ctx, body, layout, to, aside, ops, env, keepPaths);
         rules = env.rules;
         refresh();
       } else {
