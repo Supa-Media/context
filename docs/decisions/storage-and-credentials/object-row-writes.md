@@ -543,7 +543,10 @@ off closes the note without a reconnect.
   folder they may edit (`MOVE_VIEW_ONLY`, `privacy/landing.js`). One with its own access keeps that wherever it goes.
 - **A queued leave is left out of every member row.** Convex keeps a person's group row until the object has taken the
   leave. A row sent meanwhile would be newer than the leave's and win (`expected.ts` `leavingGroups`).
-- **Known limits:** live typing reaches a person named since Dec 26 only as saved text, not letter by letter
-  (`live/relayAuthorization.js` still reads the control plane's names). An address named before its person joined opens for them as a member once the list is saved again.
+- **Live typing asks the workspace too** (2026-12-31). On something held to named people, who may receive each keystroke
+  is the workspace's own answer (`ws.members.names`, `live/relayAuthorization.js`), so a person named since Dec 26 gets
+  them and one taken off since doesn't. While the workspace can't say, they keep what they joined with, as every read does. Tex's run in a note
+  reads another workspace by the same names as its person.
+- **Known limit:** An address named before its person joined opens for them as a member once the list is saved again.
 
 Tests: `apps/mcp/test/heldNames.test.mjs`, `namedNoteEdits.test.mjs`.

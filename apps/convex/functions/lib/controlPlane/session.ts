@@ -18,6 +18,7 @@ import { loadGrantWorkspaces, type GrantRemember } from "./grantCache";
 import {
   addressable,
   contextsForGrant,
+  holdsGrantedNames,
   resolveLiveGrant,
   resolveRunGrant,
   texChatIdOf,
@@ -47,6 +48,7 @@ export const resolveLivePresenceGrantsReturns = v.array(
       role: v.string(),
       kind: v.union(v.literal("personal"), v.literal("shared")),
       grantedNames: v.optional(v.array(v.string())),
+      userId: v.optional(v.id("users")),
     }),
   ),
 );
@@ -85,6 +87,7 @@ export async function resolveLivePresenceGrantsHandler(
       role: string;
       kind: "personal" | "shared";
       grantedNames?: string[];
+      userId?: Id<"users">;
     } | null> => {
       const normalizedGrantId = ctx.db.normalizeId("oauthGrants", grantId);
       if (normalizedGrantId === null) return null;
@@ -107,6 +110,9 @@ export async function resolveLivePresenceGrantsHandler(
         ...(target.grantedNames === undefined
           ? {}
           : { grantedNames: target.grantedNames }),
+        // Whom the workspace's own rows are asked about (the gateway's `live/relayAuthorization.js`), for a client that
+        // reads as its person.
+        ...(holdsGrantedNames(live.grant.clientId) ? { userId: live.grant.userId } : {}),
       };
     }),
   );
