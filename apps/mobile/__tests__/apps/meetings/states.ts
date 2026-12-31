@@ -19,6 +19,7 @@ import { FloatingRecordingPill } from "../../../features/meetings/components/Rec
 import { StrandedBar } from "../../../features/meetings/components/StrandedBar";
 import { MeetingsListScreen } from "../../../features/meetings/MeetingsListScreen";
 import { renderMeetingNote } from "../../../features/meetings/note";
+import { NO_WORKSPACE_REFUSAL } from "../../../features/meetings/useMeetingFlow";
 import { MeetingNoteFrame } from "../../../features/meetings/page/MeetingNoteFrame";
 import { MeetingPage } from "../../../features/meetings/page/MeetingPage";
 import { NoteResume } from "../../../features/meetings/page/noteRecording";
@@ -229,11 +230,11 @@ export const SCREENS: readonly Screen[] = [
       name === "how to share a call's sound"
         ? h(CallAudioPrimer, { onContinue: nothing, onRoom: nothing, onClose: nothing })
         : name === "nowhere to keep it"
-          ? h(MeetingRefusal, { reason: "You do not have a workspace yet.", onClaimName: nothing, onClose: nothing })
+          ? h(MeetingRefusal, { reason: NO_WORKSPACE_REFUSAL, onClaimName: nothing, onClose: nothing })
           : h(ConnectRecorder, { bridge: { connection: { onChange: () => nothing, connect: nothing } } as never, initial: { state: name === "a computer that is ready" ? "connected" : "disconnected", gateway: null, encrypted: true, connecting: false, error: null }, onType: nothing, onRecord: nothing, onClose: nothing }),
     states: [
       { name: "how to share a call's sound", device: device(), says: ["Record both sides of the call", "Pick Entire screen", "Use microphone only", "Continue"] },
-      { name: "nowhere to keep it", device: device(), says: ["This meeting can't start", "You do not have a workspace yet.", "Claim your @name"] },
+      { name: "nowhere to keep it", device: device(), says: ["This meeting can't start", "A meeting is written into your own context, and you do not have one yet.", "Claim your @name"] },
       { name: "a computer not connected", device: device(), says: ["This meeting can't start", "Type notes", "Connect"] },
       { name: "a computer that is ready", device: device(), says: ["Ready to record", "Record"] },
     ],

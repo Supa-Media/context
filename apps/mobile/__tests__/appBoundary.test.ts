@@ -30,7 +30,7 @@ const files = filesOf(features).filter((file) => !file.startsWith("e2e/"));
 
 /** Each file `file` imports, by its path under `root`, and each package by name. */
 const imports = (root: string, file: string): string[] =>
-  [...readFileSync(join(root, file), "utf8").matchAll(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*"([^"]+)"/g)].map(([, name]) =>
+  [...readFileSync(join(root, file), "utf8").matchAll(/(?:\bfrom|\bimport|\bimport\(|\brequire\()\s*"([^"\n]+)"/g)].map(([, name]) =>
     name!.startsWith(".") ? relative(root, join(root, file, "..", name!)) : name!,
   );
 

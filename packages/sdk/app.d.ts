@@ -21,6 +21,11 @@ export type SheetColumn = Readonly<{
   values?: readonly string[];
   /** Each value may carry its reason: `skipped (not needed)`. */
   reasons?: true;
+  /**
+   * The part of a cell the row index keeps, for one that holds more than it should: the number after a word, of four
+   * digits at most, or the text before the last of some marks, where that opens the `[note]` that ends the cell. The file keeps all of it.
+   */
+  keeps?: Readonly<{ numberAfter: string }> | Readonly<{ before: readonly string[] }>;
   /** A file may lose it, as it moves between shapes the app reads. Never with `required`. */
   removable?: true;
   /** Found fast. At most four a sheet. */
@@ -40,7 +45,7 @@ export type AppMigration = Readonly<{ from: number; to: number }> & (
 /** An action connected assistants call as a tool. */
 export type AppTool = Readonly<{
   id: string;
-  mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+  mcp: Readonly<{ tool: string; family?: "fetch" | "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
   permission: AppPermission;
   /** Still offered while the app is switched off. Leave it out: only a step other work waits on needs it. */
   whenOff?: true;
