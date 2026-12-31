@@ -69,8 +69,8 @@ export function AllMeetings({ app, notes, wide, onMeeting, onNote }: AllMeetings
   if (all.length === 0) {
     // One it can't show is not "none yet": it could not be read, or another tab is recording it.
     const none = unreadable !== null ? null : device.recordingElsewhere
-      ? <Text variant="body" style={styles.none} testID="meetings-elsewhere">A meeting is recording in another tab. It is listed here once it ends.</Text>
-      : <EmptyState icon="mic" headline="No meetings yet" detail="Record one and it is kept here." testID="meetings-none" />;
+      ? <EmptyState icon="mic" headline="A meeting is recording in another tab" detail="It is listed here once it ends." testID="meetings-elsewhere" />
+      : <EmptyState icon="mic" headline="No meetings yet" {...(device.notDurable === null ? { detail: "Record one and it is kept here." } : {})} testID="meetings-none" />;
     return <View style={wide ? styles.wide : styles.phone}>{unreadable}{notes === null ? <Loading words="Loading your meetings" /> : none}</View>;
   }
   const everything = () => {
@@ -180,7 +180,7 @@ const PhoneRow = memo(function PhoneRow(props: RowProps) {
   );
 }, sameRow);
 
-const fixed = StyleSheet.create({ searchWide: { width: 240 } });
+const fixed = StyleSheet.create({ searchWide: { width: 240, marginLeft: "auto" } });
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wide: { gap: space.x5 },
@@ -189,6 +189,5 @@ const makeStyles = (colors: Colors) =>
     warning: { fontSize: layout.phoneRowSub, lineHeight: 20, color: colors.muted },
     fact: { fontSize: pointerType.ui, lineHeight: 18, color: colors.muted, fontVariant: ["tabular-nums"] },
     title: { fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 20, fontWeight: "600", color: colors.text },
-    none: { color: colors.muted, paddingVertical: space.x4 },
     more: { alignSelf: "flex-start" },
   });

@@ -1,7 +1,7 @@
 /** What was said, folded at the end of a meeting's page: words arriving beside somebody typing would be a second thing moving. */
 import { useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { fonts, Icon, layout, pointerType, space, Text, touchType, useColors, useThemedStyles, type Colors } from "@context/sdk/screens";
+import { fonts, Icon, layout, pointerType, space, Text, touchType, useThemedStyles, type Colors } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { isRunning } from "./logic/pageWords";
 import { clockWords } from "./logic/recordingWords";
@@ -17,7 +17,6 @@ export interface HearWords {
 
 export function Transcript({ app, meeting, hearWords, wide }: { app: MeetingsApp; meeting: MeetingView; hearWords: HearWords; wide: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const { text } = useColors();
   const [open, setOpen] = useState(false);
   const { id, offsetMs } = meeting;
   const live = isRunning(meeting);
@@ -35,7 +34,7 @@ export function Transcript({ app, meeting, hearWords, wide }: { app: MeetingsApp
   return (
     <View style={styles.wrap}>
       <Pressable onPress={() => setOpen(!open)} role="button" accessibilityLabel={`${open ? "Hide" : "Show"} the transcript${live ? `, ${progress}` : ""}`} aria-expanded={open} style={({ pressed }) => [styles.head, pressed && styles.pressed]} testID="meeting-transcript-toggle">
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={16} color={text} />
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
         <Text style={[styles.name, wide && styles.nameWide]}>Transcript</Text>
         <Text style={styles.quiet}>{live ? progress : lengthWords(meeting.recordedMs)}</Text>
       </Pressable>
