@@ -257,8 +257,11 @@ export interface RecorderError {
    * `call-audio-room`: the person chose to record the room, with no call.
    * Both are said quietly, with a link that asks for the call's audio after
    * all; neither is a fault.
+   *
+   * `capture-back`: the microphone returned after `message` said it was taken,
+   * so that sentence is over.
    */
-  kind?: "background-unavailable" | "call-audio-missing" | "call-audio-skipped" | "call-audio-room";
+  kind?: "capture-back" | "background-unavailable" | "call-audio-missing" | "call-audio-skipped" | "call-audio-room";
 }
 
 // One production entry point for every device. Raw audio and transcriber

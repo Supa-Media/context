@@ -147,7 +147,28 @@ export function createDevice(
     rec.chunkStartedAtMs = Date.now();
   }
 
-  return { openDevice, releaseDevice, openChunk };
+  /**
+   * Whether a fresh recorder really records right now, tried beside the one being kept.
+   *
+   * `record()` answers nothing when iOS refuses, as during a call, so the only proof is asking it afterwards.
+   */
+  async function freshStarts(): Promise<boolean> {
+    let probe: AudioRecorder | undefined;
+    try {
+      probe = new AudioModule.AudioRecorder(PCM_RECORDING_OPTIONS as never);
+      await probe.prepareToRecordAsync();
+      probe.record();
+      return probe.isRecording;
+    } catch {
+      return false;
+    } finally {
+      await probe?.stop().catch(() => {});
+      if (probe?.uri) discard(probe.uri);
+      probe?.release();
+    }
+  }
+
+  return { openDevice, releaseDevice, openChunk, freshStarts };
 }
 
 export type Device = ReturnType<typeof createDevice>;

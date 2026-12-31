@@ -18,6 +18,7 @@
     "./wav": "./wav.ts",
     "./chunks": "./chunks.js",
     "./recorder": "./recorder.js",
+    "./microphone": "./microphone.ts",
     "./expo/recordingFiles": "./expo/recordingFiles.ts",
     "./expo/audioSession": "./expo/audioSession.ts",
     "./expo/recordingFormat": "./expo/recordingFormat.ts",
