@@ -49,7 +49,7 @@ function objectWith(clock = { now: 1_000 }) {
     const response = await serveWorkspaceStore(store, new Request("https://ws/call", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify({ ...fields, workspaceId: "w1" }) }));
     return { status: response.status, body: await response.json() };
   };
-  return { store, call, clock };
+  return { store, call, clock, sql };
 }
 
 async function seeded() {
@@ -92,6 +92,17 @@ test("a lookup whose push never comes says behind, and the gateway says busy wit
   );
   await assert.rejects(hooks.lookup(["plans/shared.md"]), WorkspaceBusy);
   assert.deepEqual(asked, [], "never the control plane instead (the owner, 2026-11-06)");
+});
+
+// Sabotage: drop `fields.writing` from `ws.rows.names` in serve.js and the writer waits for its own mark.
+test("a writer asking which names are taken does not wait for the mark it opened; anybody else does", { skip }, async () => {
+  const object = await seeded();
+  object.store.rows.setHome("object");
+  object.store.sql = object.sql;
+  await object.call("ws.mark.open", { token: "mark-99999999" });
+  const names = { paths: ["plans/shared.md"], canWrite: true };
+  assert.deepEqual((await object.call("ws.rows.names", { ...names, writing: true })).body, { served: true, files: ["plans/shared.md"], folders: [] });
+  assert.equal((await object.call("ws.rows.names", names)).body.behind, true);
 });
 
 test("a push closes its marks in the same transaction as its rows", { skip }, async () => {

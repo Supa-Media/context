@@ -5,8 +5,8 @@
  * and judges them by the rules the object holds, through the gateway's real door into a real object on node:sqlite.
  *
  * Parity first: after a real push, the object's store answers exactly what Convex's rows answer, for an owner and for
- * a team member kept out of a private folder. Then: Convex's rows answer only while the object cannot be the whole
- * answer (not on its object, a push that may narrow or replace the tree, the object behind), and a walk that finds the
+ * a team member kept out of a private folder. Then: while the object cannot be the whole answer (a push that may narrow
+ * or replace the tree, the object behind) nothing answers, and a walk that finds the
  * object behind part way fails rather than mixing the two. A content edit still waiting is read from the object.
  *
  * Sabotage, each confirmed to fail a case here: drop the object branch from `servedNodesStore` (the object-only rows
@@ -22,6 +22,10 @@ import { canSee } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps";
 import { NO_BUCKET, servedKeys, servedNodesStore } from "../functions/lib/nodes/manifestStore";
 import { ObjectTreeBehind, objectFolderListing, objectTreeClient } from "../functions/lib/nodes/objectTreeStore";
+import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
+import { attachTreeListing } from "../functions/lib/nodes/treeNames";
+import { fileInTree, treeJobs } from "../functions/lib/fileOps/treeChecks";
+import { texFolderOf } from "../functions/lib/routines/texFolder";
 import type { TestConvex } from "./fixtures.helpers";
 import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
 import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
@@ -104,6 +108,25 @@ describe("the control plane's tree reads come from the workspace object", () => 
     });
     const keys = await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team");
     expect(keys).toContain("plans/c.md");
+  });
+
+  // Until 2026-12-31 these three asked Convex's rows, which stopped on Dec 26: a routine made later had no run log,
+  // and a name taken later read as free. Sabotage: answer either from `functions/testRows` and this fails.
+  test("a name taken and a folder's job are the object's word, not the rows Convex stopped keeping", async () => {
+    const { t, workspaceId, stores } = await pushedWorld();
+    const held = stores.get(`workspace:${workspaceId}`)!;
+    held.rows.put([
+      { id: "later-note", path: "plans/later.md", kind: "file", etag: "l", at: Date.now() + 1000 },
+      { id: "later-tex", path: "helper", kind: "folder", role: "tex", at: Date.now() + 1000 },
+    ]);
+    Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
+    const store = Object.create(NO_BUCKET) as typeof NO_BUCKET;
+    attachTreeListing(actionCtx(t), workspaceId, store);
+    expect(await fileInTree(store, "plans/later.md")).toBe(true);
+    expect(await fileInTree(store, "plans/never.md")).toBe(false);
+    expect((await treeJobs(store))?.jobs.tex).toBe("helper");
+    expect((await treeJobs(store))?.claimed).toContainEqual({ path: "helper", role: "tex" });
+    expect(await texFolderOf(actionCtx(t), workspaceId)).toBe("helper");
   });
 
   test("single levels skip descendants and unrelated pages, including across a folder cursor", async () => {
