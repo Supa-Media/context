@@ -9,9 +9,9 @@
  *   which every later call says. For `HAND_MS` at most. 409 `busy` while one of its routines runs: ask again later.
  *   409 `handed`, with that try's `hand`, when this very object already has the store: its copy is the chat's.
  * - `hand_page` `{after}` and `hand_ledger` `{after}`: its notes, and its ledger's rows, a page at a time.
- * - `hand_done`: the copy is proved whole and stored, and the object already holds or answers calls at
- *   `CHAT_STORE_PATH`, since the writes held back reach it before this call's own answer does. From here every call to the store is passed on to the object, at
- *   `CHAT_STORE_PATH` plus the call's own path. Refused with 409 once `HAND_MS` has passed: the copy is then thrown away.
+ * - `hand_done`: the copy is proved whole and stored. From here every call to the store is passed on to the object, at
+ *   `CHAT_STORE_PATH` plus the call's own path. The object must hold or answer those before it asks this, since the
+ *   writes held back can reach it before this call's own answer does. Refused with 409 once `HAND_MS` has passed: the copy is then thrown away.
  * - `hand_cancel`: the copy failed; the store takes writes again.
  */
 "use strict";
