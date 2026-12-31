@@ -14,8 +14,7 @@
  *   `setUpWorldWorkspace` seeds no access set                        -> "shares ... by handle" fails (NOT_READY)
  *   `worldEnvOf` sets no `WORLD_BUCKETS`                              -> "a held change is kept ..." fails (the bucket
  *                                                                     a world's binding names does not resolve)
- *   `SearchBench` `personOptions` holds no control-plane client      -> "... a check-in's and a routine's grant ..." fails
- *   strict person rows accept a world-held client                    -> "only a bench object's person rows ..." fails
+ *   `NEVER_PUT` empty, or with a scheduled turn's client             -> "a person object holds ..." fails
  *   `noteTexts` reads no Tex notes                                   -> "a note Tex writes in its own store ..." fails
  *   a world personal workspace has no `tex` folder                   -> the same fails (the note goes to the control
  *                                                                     plane's note-id lookup, which a world lacks)
@@ -35,8 +34,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 import { benchCall, benchToken, setUpPerson, setUpWorkspace } from "../src/searchBench/setup.js";
 import { noteIdOf } from "../src/searchBench/world.js";
 import { benchEnvOf } from "../src/searchBench/env.js";
-import { personRows } from "../src/workspaceStore/personRows.js";
-import { WorkspaceStore } from "../src/workspaceStore.js";
+import { personRows, sessionFor } from "../src/workspaceStore/personRows.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { matcherOf } from "../src/benchWorld/google.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -288,16 +286,24 @@ test("a world person holds a check-in's and a routine's grant, each answered as 
   assert.equal((await d.door(group)).status, 400);
 });
 
-test("only a bench object's person rows hold a control-plane client's grant; a real person object never does", () => {
-  const row = (clientId) => ({ grantId: `g_${clientId}`, clientId, clientName: clientId, workspaceId: "ws_p", scopes: ["context:read"], tokenHash: "a".repeat(64), refreshHash: "b".repeat(64), expiresAt: Date.now() + 60_000, status: "active", at: 1 });
-  assert.deepEqual(WorkspaceStore.prototype.personOptions(), {}, "a real workspace object checks strictly");
-  const strict = personRows(durableSqlite().sql);
-  for (const clientId of ["context_heartbeat", "context_routines", "context_dreams", "context_housekeeping", "context_texts", "context_texts_group"]) {
-    assert.throws(() => strict.put("connections", [row(clientId)]), /stays with the control plane/, clientId);
-  }
-  const world = personRows(durableSqlite().sql, { worldClients: true });
-  for (const clientId of ["context_heartbeat", "context_routines", "context_dreams", "context_housekeeping"]) assert.equal(world.put("connections", [row(clientId)]).kept, 1, clientId);
-  for (const clientId of ["context_texts", "context_texts_group"]) assert.throws(() => world.put("connections", [row(clientId)]), /stays with the control plane/, clientId);
+test("a person object holds the grant of one of Tex's scheduled turns, answers its session, and nobody puts a texting one there", () => {
+  const people = personRows(durableSqlite().sql);
+  people.pin("u_p");
+  people.setHome("object");
+  people.put("reach", [{ workspaceId: "ws_p", slug: "pat", kind: "personal", role: "owner", groups: [], rowNames: ["#0190aaaa-0000-7000-8000-00000000000a"], at: 1 }]);
+  const row = (clientId, hash) => ({ grantId: `g_${clientId}`, clientId, clientName: clientId, workspaceId: "ws_p", scopes: ["context:read"], tokenHash: hash.repeat(64), refreshHash: "f".repeat(64), expiresAt: Date.now() + 60_000, status: "active", at: 1 });
+  ["context_heartbeat", "context_routines", "context_dreams", "context_housekeeping"].forEach((clientId, at) => {
+    const hash = "abcd"[at];
+    assert.equal(people.put("connections", [row(clientId, hash)]).kept, 1, clientId);
+    const session = sessionFor(people, hash.repeat(64));
+    assert.deepEqual([session.clientId, session.actorUserId, session.defaultWorkspaceId], [clientId, "u_p", "ws_p"]);
+    // A background turn holds none of the names the person answers to, as the control plane's session gives it none.
+    assert.equal(session.workspaces[0].grantedNames, undefined);
+    // Its token is never refreshed, so one past its time has ended.
+    assert.deepEqual(people.ended([`g_${clientId}`], Date.now() + 120_000).ended, [`g_${clientId}`]);
+    assert.equal(sessionFor(people, hash.repeat(64), Date.now() + 120_000), null);
+  });
+  for (const clientId of ["context_texts", "context_texts_group"]) assert.throws(() => people.put("connections", [row(clientId, "e")]), /stays with the control plane/, clientId);
 });
 
 test("a note Tex writes in its own store (a reminder under tex/routines/) is in changes, beside the person's notes", async () => {

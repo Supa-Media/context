@@ -36,11 +36,9 @@ const SCHEMA = [
 ];
 
 /**
- * Clients whose sessions carry checks only the control plane runs today (a texting number's pause, a group chat's
- * members), and the grants Tex's own scheduled turns run under, minted by the control plane for one run each: no copy
- * of their connections is taken here. The one exception is a 1:1 text's session, which this object opens itself
- * (`personTexting.js`) and the control plane never writes. Convex's
- * `CONVEX_ONLY_CLIENTS` is the same set; a test holds them equal.
+ * Context's own background clients: Tex's texting, a group chat's, and the ones Tex's scheduled turns run under. None is
+ * a connection the person made, so no list shows one. Convex's `CONVEX_ONLY_CLIENTS` is the same set until it mints the
+ * scheduled turns' grants here; a test holds them equal.
  */
 export const CONTROL_PLANE_CLIENTS = new Set([
   "context_texts",
@@ -52,9 +50,9 @@ export const CONTROL_PLANE_CLIENTS = new Set([
 ]);
 /** The app's own client: its sessions carry the names the person answers to in every workspace. */
 export const CONSOLE_CLIENT_ID = "context_console";
-/** A managed bot run's own client, one a bot. Like the app's own, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
+/** A managed bot run's own client, one a bot. Like the app's own and a scheduled turn's, its access token is never refreshed (`apps/convex/functions/lib/botRunGrants.ts`). */
 const BOT_RUNNER_CLIENT_PREFIX = "context_bot_runner_";
-const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
+const neverRefreshed = (clientId) => clientId === CONSOLE_CLIENT_ID || CONTROL_PLANE_CLIENTS.has(clientId) || clientId.startsWith(BOT_RUNNER_CLIENT_PREFIX);
 /** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 
@@ -64,31 +62,26 @@ function checkReach(row) {
   return row && typeof row === "object" && row.chatId !== undefined ? checkChatReachRow(row) : checkReachRow(row);
 }
 /**
- * The control-plane clients a bench world's person object may hold itself (`benchWorld/world.js`): a world has no
- * control plane to mint a check-in's, a night's or a routine's grant. Only the bench objects' class asks for this
- * (`searchBench/store.js` `personOptions`); a real person object never does. A group chat's grant is not among them.
+ * The clients whose connection nobody may put here: a group chat's session carries checks only the control plane runs
+ * (its members), and a 1:1 text's is one this object opens itself (`personTexting.js`). A scheduled turn's (a routine, a
+ * check-in, a night) is one run's short grant, kept like any other.
  */
-export const WORLD_HELD_CLIENTS = new Set(["context_routines", "context_heartbeat", "context_dreams", "context_housekeeping"]);
+export const NEVER_PUT = new Set([TEXTS_CLIENT_ID, "context_texts_group"]);
 
-function connectionCheck({ worldClients = false } = {}) {
-  return (row) => {
-    const checked = checkConnectionRow(row);
-    if (CONTROL_PLANE_CLIENTS.has(checked.clientId) && !(worldClients === true && WORLD_HELD_CLIENTS.has(checked.clientId))) {
-      throw new AccessRowRefused("a control-plane client's connection stays with the control plane");
-    }
-    return checked;
-  };
+function checkConnection(row) {
+  const checked = checkConnectionRow(row);
+  if (NEVER_PUT.has(checked.clientId)) throw new AccessRowRefused("a control-plane client's connection stays with the control plane");
+  return checked;
 }
-const CHECKS = { reach: checkReach, shared: checkSharedRow, connections: connectionCheck() };
+const CHECKS = { reach: checkReach, shared: checkSharedRow, connections: checkConnection };
 export const PERSON_TABLES = Object.freeze(Object.keys(CHECKS));
 
-export function personRows(sql, options = {}) {
+export function personRows(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
-  const checks = options.worldClients === true ? { ...CHECKS, connections: connectionCheck({ worldClients: true }) } : CHECKS;
   const meta = (name) => all(sql.exec(`SELECT value FROM access_meta WHERE name = ?`, name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec(`INSERT INTO access_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value`, name, value);
   const tableOf = (tbl) => {
-    if (!Object.hasOwn(checks, tbl)) throw new AccessRowRefused("not a person table");
+    if (!Object.hasOwn(CHECKS, tbl)) throw new AccessRowRefused("not a person table");
     return tbl;
   };
 
@@ -122,7 +115,7 @@ export function personRows(sql, options = {}) {
   function put(tbl, rows) {
     tableOf(tbl);
     if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_CALL) throw new AccessRowRefused(`a put carries at most ${MAX_ROWS_PER_CALL} rows`);
-    const checked = rows.map((row) => checks[tbl](row));
+    const checked = rows.map((row) => CHECKS[tbl](row));
     let kept = 0;
     for (const row of checked) if (keep(tbl, row)) kept += 1;
     return { kept };
@@ -255,7 +248,7 @@ export function personRows(sql, options = {}) {
     if (!live("reach").some((held) => held.workspaceId === row.workspaceId && !held.pinned)) return { connection: null };
     const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
     if (scopes.length === 0) return { connection: null };
-    const rotated = checks.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
+    const rotated = CHECKS.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);
     keep("connections", rotated);
     return { connection: { ...withoutHashes(rotated), userId: meta("person.userId") } };
