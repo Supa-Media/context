@@ -140,14 +140,14 @@ describe("/site/revision", () => {
   });
 });
 
-test("/site/revision says a page is drawn by the site's own design, and not one with none", async () => {
+test("/site/revision says when a signed-in member may be shown more, and only then", async () => {
   const f = await site();
   const ask = async (routePath: string) => await (await post(f, "/site/revision", { handle: "atlas", routePath })).json();
-  expect(await ask("/")).not.toHaveProperty("designed");
-  await writeNote(f, "website/look.css.md", "---\ntitle: Look\n---\n\n```css\nh1 { color: red }\n```\n");
+  expect(await ask("/")).toMatchObject({ page: "published", memberParts: true });
+  expect(await ask("/team")).not.toHaveProperty("memberParts");
+  await writeNote(f, "website/team.md", "---\ntitle: Team\ndraft: true\n---\n\nTeam\n");
   await pressPublish(f);
-  expect(await ask("/")).toMatchObject({ page: "published", designed: true });
-  expect(await ask("/team")).not.toHaveProperty("designed");
+  expect(await ask("/")).not.toHaveProperty("memberParts");
 });
 
 describe("/site/revision with a page's address", () => {

@@ -6,8 +6,9 @@
  * page from the same answer without the app: same parser, same sizes, same
  * colours. The app's drawing stays for the phone apps, members-only pages and
  * "Nothing here", so a change to one is a change to both:
- * `apps/mobile/__tests__/defaultSitePage.test.ts` holds every size, colour and
- * face here to the app's own tokens.
+ * `apps/mobile/__tests__/defaultSitePage.test.ts` draws one page both ways and
+ * compares every run of text: words, faces, sizes, colours, padding, margins.
+ * It does not see gaps, heights or pictures, so look at both for those.
  *
  * Every word is escaped and every link was vetted by the parser. Nothing a
  * site writes becomes markup.
@@ -167,7 +168,7 @@ if(r)r.href=r.href.split("?")[0]+"?subject="+encodeURIComponent(("Report: "+loca
 
 /** A link of the page's own: one to this site stays in the tab, any other opens beside it, as in the app. */
 function anchor(href: string, body: string, name = ""): string {
-  const away = href.startsWith("/") ? "" : ' target="_blank" rel="noopener noreferrer"';
+  const away = /^(?:\/|tel:)/i.test(href) ? "" : ' target="_blank" rel="noopener noreferrer"';
   return `<a${name === "" ? "" : ` class="${name}"`} href="${escapeHtml(href)}"${away}>${body}</a>`;
 }
 
@@ -237,7 +238,8 @@ function block(item: Block, pictures: DesignPictures): string {
     case "quote":
       return `<blockquote><p>${runs(item.content, pictures)}</p></blockquote>`;
     case "code":
-      return `<pre>${escapeHtml(item.text)}</pre>`;
+      // A browser drops one line break after `<pre>`: this one, not the block's own first empty line.
+      return `<pre>\n${escapeHtml(item.text)}</pre>`;
     case "rule":
       return "<hr>";
     case "player":

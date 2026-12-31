@@ -291,6 +291,8 @@ export interface CleanSiteStanding {
   revision: string | null;
   /** The live note was asked just now and still publishes the page. False says nothing (`sitePages.ts`). */
   stands: boolean;
+  /** A signed-in member may be shown more, so on context.lc the app draws it (`sitePages.ts`). */
+  memberParts: boolean;
   visit: SiteVisit | null;
 }
 
@@ -300,7 +302,7 @@ function visitOf(value: unknown): SiteVisit | null {
   return typeof site === "string" && /^[0-9a-f]{32}$/.test(site) && typeof page === "string" && page.startsWith("/") ? { site, page } : null;
 }
 
-const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, stands: false, visit: null };
+const UNKNOWN: CleanSiteStanding = { page: "unknown", revision: null, stands: false, memberParts: false, visit: null };
 
 /** One ask of the control plane; `unknown` when it could not answer (timeout, error, non-200). */
 export async function askPublishedCleanSite(
@@ -317,9 +319,9 @@ export async function askPublishedCleanSite(
       signal: AbortSignal.timeout(check ? SITE_NOTE_CHECK_TIMEOUT_MS : SITE_CHECK_TIMEOUT_MS),
     });
     if (!response.ok) return UNKNOWN;
-    const said = (await response.json()) as { page?: unknown; revision?: unknown; stands?: unknown; visit?: unknown } | null;
+    const said = (await response.json()) as { page?: unknown; revision?: unknown; stands?: unknown; memberParts?: unknown; visit?: unknown } | null;
     const revision = typeof said?.revision === "string" && said.revision.length <= 200 ? said.revision : null;
-    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, stands: said.stands === true, visit: visitOf(said.visit) } : { ...UNKNOWN, revision };
+    return said?.page === "published" || said?.page === "missing" ? { page: said.page, revision, stands: said.stands === true, memberParts: said.memberParts === true, visit: visitOf(said.visit) } : { ...UNKNOWN, revision };
   } catch {
     return UNKNOWN;
   }
@@ -350,7 +352,7 @@ export async function checkPublishedCleanSite(
   convexOrigin: string | null,
   check = false,
 ): Promise<CleanSiteStanding> {
-  if (convexOrigin === null) return { page: "missing", revision: null, stands: false, visit: null };
+  if (convexOrigin === null) return { page: "missing", revision: null, stands: false, memberParts: false, visit: null };
   const first = await askPublishedCleanSite(handle, routePath, convexOrigin, check);
   if (first.page !== "unknown") return first;
   return await askPublishedCleanSite(handle, routePath, convexOrigin);

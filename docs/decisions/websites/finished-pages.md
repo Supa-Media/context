@@ -13,9 +13,9 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
 - **The default look is drawn twice, and a test holds the two together.** A site with no design of its own is drawn in
   the app by React Native components the router cannot run, so `packages/shared/src/siteDesign/defaultPage.ts` draws the
   same page as HTML. On the day it was made the two matched to the pixel at phone, tablet and desktop width, in Light and
-  Dark. `apps/mobile/__tests__/defaultSitePage.test.ts` draws one page both ways and compares every run of text: change
-  one drawing and it fails until the other is changed too, and `HTML_FORMAT` in `finishedPage.ts` is raised so kept pages
-  are drawn again. One thing differs: "Report" is always the email link, where the app opens its dialog for somebody
+  Dark. `apps/mobile/__tests__/defaultSitePage.test.ts` draws one page both ways and compares every run of text:
+  words, faces, sizes, colours, padding and margins. It does not see gaps, heights or how a picture is fitted, so look at
+  both for those. When the HTML changes, `HTML_FORMAT` in `finishedPage.ts` is raised so kept pages are drawn again. One thing differs: "Report" is always the email link, where the app opens its dialog for somebody
   signed in.
 - **A copy is kept a day and served only while recently checked.** A page is served from a copy that was made or checked
   in the last five minutes. After that the router first asks `/site/page` with `check: true`, which makes every decision

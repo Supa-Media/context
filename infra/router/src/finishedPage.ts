@@ -170,6 +170,7 @@ export function finishedHtml(view: Page, ask: SitePageAsk, revision: string, hos
     "@media (prefers-color-scheme:dark){html,body{background:#100F0E;color-scheme:dark}::selection{background:rgba(138,155,242,.32);color:#EDE8E0}}</style>",
     // `</` cannot stand in a stylesheet's text: the only thing it could do is end this element.
     `<style>${css.replace(/<\//g, "<\\/")}</style>`,
+    design === undefined ? '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100F0E"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFDF9">' : "",
     design === undefined && host === "platform" ? `<script data-cfasync="false">${APPEARANCE_SCRIPT}</script>` : "",
     // Where somebody who signs up later first came from, as every page of ours on this host notes it (`publicFirstTouch.ts`).
     host === "platform" ? `<script data-cfasync="false">${FIRST_TOUCH_SCRIPT}</script>` : "",

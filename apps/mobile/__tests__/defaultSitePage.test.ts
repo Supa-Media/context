@@ -6,9 +6,10 @@
  * HTML by the router (`packages/shared/src/siteDesign/defaultPage.ts`). A
  * visitor must not be able to tell which one drew a page, so one page with
  * every kind of block is drawn both ways, at the three widths, in Light and
- * Dark, and every run of text has to have the same words, place in the page,
- * face, size, colour and spacing around it. Change one drawing and this fails
- * until the other is changed too.
+ * Dark, and every run of text has to have the same words, face, size, colour,
+ * padding and margins. jsdom lays nothing out and drops `gap`, so this does not
+ * see gaps, heights, corners or how a picture is fitted: look at both when you change
+ * one of those.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";

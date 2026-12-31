@@ -33,6 +33,7 @@ const PAGE = {
 let revision: string;
 let standing: string;
 let stands: boolean;
+let memberParts: boolean;
 let answer: Record<string, unknown>;
 let checked: Record<string, unknown> | null;
 let asked: string[];
@@ -42,6 +43,7 @@ beforeEach(() => {
   revision = "4:rel_1:scanned";
   standing = "published";
   stands = false;
+  memberParts = false;
   answer = { cacheable: true, address: PAGE };
   checked = null;
   asked = [];
@@ -52,7 +54,7 @@ beforeEach(() => {
     const body = request.method === "POST" ? ((await request.json()) as { check?: boolean }) : {};
     asked.push(body.check === true && pathname === "/site/page" ? `${pathname} check` : pathname);
     if (pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: null });
-    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(body.check === true && stands ? { stands } : {}) });
+    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(memberParts ? { memberParts } : {}), ...(body.check === true && stands ? { stands } : {}) });
     if (pathname === "/site/page" && body.check === true) return checked === null ? new Response("", { status: 500 }) : Response.json(checked);
     if (pathname === "/site/page") return Response.json({ revision, ...answer });
     return new Response(APP, { headers: { "Content-Type": "text/html" } });
@@ -194,6 +196,18 @@ describe("a public page with the default look", () => {
     }
   });
 
+  it("draws a page that names a picture after something every object has", async () => {
+    answer = plain({ markdown: ":constructor: ![[constructor]] ![x](constructor)\n\n![[toString.png]]\n" });
+    expect(await body(ABOUT)).toContain(":constructor:");
+  });
+
+  it("keeps a code block's first empty line, and a phone number in its own tab", async () => {
+    answer = plain({ markdown: "```\n\nsecond\n```\n\n[Call](tel:+15550100)\n" });
+    const html = await body(ABOUT);
+    expect(html).toContain("<pre>\n\nsecond</pre>");
+    expect(html).toContain('<a href="tel:+15550100">Call</a>');
+  });
+
   it("is gone when it is taken back, as any other page is", async () => {
     await body(ABOUT);
     await body(OWN);
@@ -263,6 +277,13 @@ describe("what the app still draws", () => {
   it("any page of a site with a members-only part, where people are signed in", async () => {
     answer = { cacheable: true, memberParts: true, address: PAGE };
     await app(ABOUT);
+    expect(await body(OWN)).toContain("We make things.");
+    // And once the control plane says so with the revision, the app is sent without waiting for the page.
+    stored.clear();
+    memberParts = true;
+    asked = [];
+    await app(ABOUT);
+    expect(asked).not.toContain("/site/page");
     expect(await body(OWN)).toContain("We make things.");
   });
 
