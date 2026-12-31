@@ -55,6 +55,9 @@ describe("notes on this Mac", () => {
     expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "area/renamed.md", text: "words" });
     await put("plan.md", "another note");
     expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "plan.md", text: "another note" });
+    // A name freed from here, or given to a new note, never leads to the one that had it before.
+    await files.moveEntry({ from: "plan.md", to: "titled.md" });
+    expect(await codeOf(files.readNote({ path: "plan.md" }))).toBe("FILE_NOT_FOUND");
     await files.readNote({ path: "area/renamed.md" });
     await elsewhere.moveEntry({ from: "area/renamed.md", to: "trash/renamed.md" });
     expect(await codeOf(files.readNote({ path: "area/renamed.md" }))).toBe("FILE_NOT_FOUND");

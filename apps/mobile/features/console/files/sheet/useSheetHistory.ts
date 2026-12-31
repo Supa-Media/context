@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { timesReplaced } from "../openEdits";
 
 /** How many of this session's changes Cmd/Ctrl+Z can take back. */
 export const UNDO_DEPTH = 100;
@@ -21,6 +22,14 @@ export function useSheetHistory(
     history.current = { undo: [], redo: [] };
   }, [path]);
 
+  // Read again from outside: what came before is no longer this person's to put back.
+  const seen = useRef(timesReplaced());
+  const stillOurs = () => {
+    if (seen.current === timesReplaced()) return;
+    seen.current = timesReplaced();
+    history.current = { undo: [], redo: [] };
+  };
+
   const liveText = useRef(text);
   liveText.current = text;
   const sent = useRef<{ from: string; to: string } | null>(null);
@@ -30,6 +39,7 @@ export function useSheetHistory(
   };
 
   const send = (edit: (current: string) => string, record: "undo" | "redo" | "none"): void => {
+    stillOurs();
     const base = latest();
     const next = edit(base);
     if (next === base) return;
@@ -46,6 +56,7 @@ export function useSheetHistory(
 
   const commit = (edit: (current: string) => string): void => send(edit, "undo");
   const undo = (again: boolean) => {
+    stillOurs();
     const h = history.current;
     const from = again ? h.redo : h.undo;
     const back = from[from.length - 1];

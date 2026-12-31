@@ -18,6 +18,7 @@ jest.mock("../features/console/files/fileBrowser/objectTree", () => ({
 }));
 import { macHead } from "@context/shared/src/treeFrames.cjs";
 import { editorReducer, emptyEditor, type EditorState } from "../features/console/files/editor";
+import { holdOpenNote, timesReplaced } from "../features/console/files/openEdits";
 import { GATHER_MS, LOOK_BEHIND_MS, LOOK_MS, useMacLive } from "../features/console/files/fileBrowser/useMacLive";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has none; only the gateway makes a signal.
@@ -29,8 +30,11 @@ const note = (text: string, version: number) =>
   ({ path: "a.md", noteId: "n", text, etag: `n-${version}`, readOnly: false, visibility: "private", inherited: "private", exception: false }) as any;
 
 let root: Root | null = null;
-beforeEach(() => { jest.useFakeTimers(); mockSockets.length = 0; });
-afterEach(() => { act(() => root?.unmount()); root = null; jest.useRealTimers(); });
+let hidden = false;
+Object.defineProperty(document, "visibilityState", { get: () => (hidden ? "hidden" : "visible"), configurable: true });
+const show = (on: boolean) => act(() => { hidden = !on; document.dispatchEvent(new Event("visibilitychange")); });
+beforeEach(() => { hidden = false; jest.spyOn(Math, "random").mockReturnValue(0); jest.useFakeTimers(); mockSockets.length = 0; });
+afterEach(() => { act(() => root?.unmount()); root = null; jest.useRealTimers(); jest.restoreAllMocks(); });
 
 function open(options: { device?: unknown; isOwner?: boolean } = { device: () => {}, isOwner: true }) {
   const world = {
@@ -71,7 +75,7 @@ test("a signal brings the open note's new words, and a list only when the list c
   await signal("tree");
   await pass(GATHER_MS);
   expect(w.landed).toEqual([["", page(["b.md"])]]);
-  expect(w.gone).toEqual([["a.md"]]);
+  expect(w.gone).toEqual([]);
 });
 
 test("words being typed are never replaced, whether typed before the look or during it", async () => {
@@ -88,6 +92,63 @@ test("words being typed are never replaced, whether typed before the look or dur
   await signal("note");
   await pass(GATHER_MS);
   expect(w.readNote).toHaveBeenCalledTimes(1);
+});
+
+test("a cell being typed in, or a menu open on a row, holds the note until it is done", async () => {
+  const w = open();
+  await pass(GATHER_MS);
+  w.readNote.mockResolvedValue(note("two", 2));
+  const release = holdOpenNote();
+  await signal("tree");
+  await pass(GATHER_MS);
+  expect(w.editor.current.draft).toBe("one");
+  release();
+  release();
+  const before = timesReplaced();
+  await signal("note");
+  await pass(GATHER_MS);
+  expect(w.editor.current.draft).toBe("two");
+  expect(timesReplaced()).toBe(before + 1);
+});
+
+test("a note moved, or gone with its folder, is said to have left its name, once, typed in or not", async () => {
+  const w = open();
+  await pass(GATHER_MS);
+  w.readNote.mockResolvedValue({ ...note("two", 2), path: "area/a.md" });
+  w.editor.current = editorReducer(w.editor.current, { type: "edited", text: "one and more" });
+  await signal("tree");
+  await pass(GATHER_MS);
+  await signal("tree");
+  await pass(GATHER_MS);
+  expect(w.gone).toEqual([["a.md"]]);
+  expect(w.editor.current).toMatchObject({ path: "a.md", draft: "one and more" });
+  act(() => root!.unmount());
+  const other = open();
+  other.readNote.mockRejectedValue(new ConvexError({ code: "FILE_NOT_FOUND", message: "gone" }));
+  await pass(GATHER_MS);
+  expect(other.gone).toEqual([["a.md"]]);
+});
+
+test("a new note not saved yet is never asked for, nor said to be gone", async () => {
+  const w = open();
+  w.editor.current = editorReducer(emptyEditor, { type: "opened", note: note("", 0), unsent: true });
+  w.listFiles.mockResolvedValue(page([]));
+  await pass(LOOK_BEHIND_MS);
+  expect(w.readNote).not.toHaveBeenCalled();
+  expect(w.gone).toEqual([]);
+});
+
+test("out of sight nothing is asked, and coming back is a look", async () => {
+  const w = open();
+  await pass(GATHER_MS);
+  show(false);
+  w.listFiles.mockClear();
+  await signal("tree");
+  await pass(LOOK_BEHIND_MS * 2);
+  expect(w.listFiles).not.toHaveBeenCalled();
+  show(true);
+  await pass(GATHER_MS);
+  expect(w.listFiles).toHaveBeenCalledTimes(1);
 });
 
 test("an answer older than a save made meanwhile is dropped", async () => {

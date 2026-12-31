@@ -199,6 +199,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
   /** A save over the version it was typed on, or a new note. Never over anything else. */
   async function write(path: string, text: string, expectedEtag?: string): Promise<string> {
     try {
+      // A new note under a name another one had here is not that one.
+      if (expectedEtag === undefined) opened.delete(path);
       if (expectedEtag === undefined) return etagOf(await create(await folderId(parentPath(path), true), baseName(path), "note", text));
       const at = versionIn(expectedEtag);
       const { version } = await ask<{ version: number }>({ op: "save", ...at, markdown: text });
@@ -339,6 +341,8 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     undoNewFolder: async ({ path }: { path: string }) => void (await trash(path)),
     moveEntry: async ({ from, to, expectedEtag, followHeading }: { from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       let node = await relocate(from, to, expectedEtag);
+      // Moved from here, so this app knows, and the name is free for another.
+      opened.delete(from);
       if (followHeading === true && node.kind === "note") {
         const note = await read(to);
         const text = retitled(from, to, note.text);

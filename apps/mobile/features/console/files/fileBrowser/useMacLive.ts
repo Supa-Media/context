@@ -16,22 +16,25 @@ import { MCP_ENDPOINT } from "../../placeholderData";
 import { toFileError } from "../browser";
 import { inTurns } from "../device/inTurns";
 import type { EditorState } from "../editor";
+import { openNoteHeld, openNoteReplaced } from "../openEdits";
 import { opensAsDocument } from "../paths";
+import type { OpenNote } from "../types";
 import { openObjectTree } from "./objectTree";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
-import { liveFolders, vanishedFiles } from "./useLiveTree";
+import { liveFolders } from "./useLiveTree";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
-/** Several changes in a row are one look. */
+/** Several changes in a row are one look, and windows that heard the same signal don't all ask at once. */
 export const GATHER_MS = 300;
+export const SPREAD_MS = 400;
 /** How often to look with no signal to go by, and behind one, for what the Mac was changed by without the app. */
 export const LOOK_MS = 20_000;
 export const LOOK_BEHIND_MS = 60_000;
 /** Folders asked for at once: the gateway holds sixteen waiting commands for a Mac, whoever asked. */
-const AT_ONCE = 4;
+const AT_ONCE = 2;
 
 type MacLiveDeps =
   & { options: Pick<FileBrowserOptions, "device" | "isOwner"> }
@@ -40,10 +43,12 @@ type MacLiveDeps =
   & Pick<ListingsValues, "landPage" | "onVanished">
   & Pick<OfflineQueueValues, "listings" | "offlineRef">;
 
+const wait = () => GATHER_MS + Math.random() * SPREAD_MS;
+
 /** Nothing of this person's is waiting in it, so a newer version may take its place. */
 const settled = (editor: EditorState): boolean =>
   (editor.status === "clean" || editor.status === "saved") && editor.draft === editor.baseline &&
-  editor.etag !== null && editor.collaborationEtag === undefined;
+  !openNoteHeld();
 
 export function useMacLive(deps: MacLiveDeps): void {
   const latest = useRef(deps);
@@ -53,6 +58,8 @@ export function useMacLive(deps: MacLiveDeps): void {
   const signalled = options.isOwner === true;
   const online = deps.offlineRef.current.reachability !== "offline";
   const seen = useSeen();
+  const visible = useRef(seen);
+  visible.current = seen;
   const mint = useConsoleGrant();
   const gatewayOrigin = gatewayOriginFrom(MCP_ENDPOINT);
   const served = useRef(false);
@@ -85,8 +92,6 @@ export function useMacLive(deps: MacLiveDeps): void {
           const page = await latest.current.listFiles({ workspaceId: onMac, path: folder });
           if (!current() || JSON.stringify(page) === JSON.stringify(before)) return;
           latest.current.landPage(folder, page, started, true, false);
-          const gone = vanishedFiles(new Set(before.entries.filter((entry) => entry.kind === "file").map((entry) => entry.path)), page);
-          if (gone.length > 0) latest.current.onVanished(gone);
         } catch (error) {
           if (!current()) return;
           const { code } = toFileError(error);
@@ -97,17 +102,34 @@ export function useMacLive(deps: MacLiveDeps): void {
       });
     };
 
-    const readOpenNote = async () => {
+    // The version last said to have left its name, so a note that is gone is said to be once.
+    let left: string | null = null;
+    const readOpenNote = async (kind: "note" | "tree") => {
       const { editorRef, openRun, readNote } = latest.current;
       const before = editorRef.current;
       const run = openRun.current;
       const { path } = before;
-      if (path === null || !settled(before)) return;
-      const note = await readNote({ workspaceId: onMac, path }).catch(() => null);
+      // One never saved is nowhere else yet. One being typed in is looked for, in case it moved, and never replaced.
+      if (path === null || before.etag === null || before.collaborationEtag !== undefined) return;
+      if (kind === "note" && !settled(before)) return;
+      let note: OpenNote | null = null;
+      try {
+        note = await readNote({ workspaceId: onMac, path });
+      } catch (error) {
+        if (toFileError(error).code !== "FILE_NOT_FOUND") return;
+      }
       const now = editorRef.current;
       // Anything opened, typed or saved since makes this answer the older one.
-      if (note === null || !current() || openRun.current !== run || now.path !== path || now.etag !== before.etag || !settled(now)) return;
-      if (note.path !== path || (note.etag === now.etag && note.readOnly === now.readOnly)) return;
+      if (!current() || openRun.current !== run || now.path !== path || now.etag !== before.etag) return;
+      if (note === null || note.path !== path) {
+        // Moved or gone, by itself or with a folder above it: `useFollowMoves` finds out which.
+        if (left !== before.etag) latest.current.onVanished([path]);
+        left = before.etag;
+        return;
+      }
+      left = null;
+      if (!settled(now) || (note.etag === now.etag && note.readOnly === now.readOnly)) return;
+      openNoteReplaced();
       latest.current.dispatch({ type: "reloaded", note });
     };
 
@@ -118,16 +140,17 @@ export function useMacLive(deps: MacLiveDeps): void {
       running = true;
       try {
         if (kind === "tree") await readFolders();
-        if (current()) await readOpenNote();
+        if (kind !== null && current()) await readOpenNote(kind);
       } finally {
         running = false;
-        if (live && wanted !== null) timer ??= setTimeout(() => void run(), GATHER_MS);
+        if (live && wanted !== null) timer ??= setTimeout(() => void run(), wait());
       }
     };
     look.current = (kind) => {
-      if (!live) return;
+      // Out of sight nothing is asked: coming back is a look of its own.
+      if (!live || !visible.current) return;
       wanted = kind === "tree" || wanted === "tree" ? "tree" : "note";
-      if (!running) timer ??= setTimeout(() => void run(), GATHER_MS);
+      if (!running) timer ??= setTimeout(() => void run(), wait());
     };
     return () => {
       live = false;

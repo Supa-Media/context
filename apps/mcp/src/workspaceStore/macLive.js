@@ -36,11 +36,11 @@ export function macLive(state, store, deps = {}) {
     }
   };
   const open = () => state.getWebSockets(TAG).filter((ws) => ws.readyState === undefined || ws.readyState === 1);
+  const owns = (actor) => store.members.home() !== ACCESS_HOMES.OBJECT || store.members.member(actor)?.role === "owner";
   /** Still an owner here, on a sign-in checked lately; else closed, and the app asks the gateway again. */
   const current = (ws) => {
     const facts = held(ws);
-    const owner = store.members.home() !== ACCESS_HOMES.OBJECT || store.members.member(facts?.actor)?.role === "owner";
-    return (facts !== null && facts.deadline > now() && owner) || (close(ws, TREE_CLOSE_REAUTH, "reauthorize"), false);
+    return (facts !== null && facts.deadline > now() && owns(facts.actor)) || (close(ws, TREE_CLOSE_REAUTH, "reauthorize"), false);
   };
 
   /** The reader the gateway named as this Mac workspace's owner, or null: anybody else is the ordinary tree's. */
@@ -56,10 +56,11 @@ export function macLive(state, store, deps = {}) {
       const reader = ownerIn(request);
       const pair = deps.pair?.() ?? new WebSocketPair();
       const server = pair[1];
-      const full = open().length >= MAX_SOCKETS;
+      // An owner no longer, by this object's own list, before their sign-in says so: told to wait, not to dial again at once.
+      const refused = !owns(reader.userId) || open().filter(current).length >= MAX_SOCKETS;
       state.acceptWebSocket(server, [TAG]);
       server.serializeAttachment({ macLive: true, actor: reader.userId, deadline: Math.min(reader.deadline, now() + TREE_SOCKET_MAX_MS) });
-      if (full) {
+      if (refused) {
         server.send(notServedFrame());
         close(server, TREE_CLOSE_NOT_SERVED, "not served");
       }

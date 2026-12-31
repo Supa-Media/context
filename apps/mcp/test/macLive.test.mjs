@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeServerFrame, headAccess, macHead, macHeadKind, TREE_CLOSE_NOT_SERVED, TREE_CLOSE_REAUTH } from "../../../packages/shared/src/treeFrames.cjs";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { macLive } from "../src/workspaceStore/macLive.js";
 import { TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { localWorld } from "./localWorld.mjs";
@@ -120,4 +121,29 @@ test("the workspace object hands an owner's socket to this and answers it, and e
   assert.deepEqual(ws.sent.map((raw) => JSON.parse(raw).t), ["head", "pong"]);
   await object.webSocketClose(ws);
   assert.ok(!(await dial({})).tags?.includes("mac-live"));
+});
+
+test("no owner by the object's own list: told to wait rather than dial again at once, and one removed later is closed", async () => {
+  const roles = { owner: "owner", demoted: "member" };
+  const sockets = [];
+  const dialled = (live, userId) => {
+    live.accept(new Request("https://object/tree", { headers: { [TREE_READER_HEADER]: JSON.stringify({ scope: "private", groups: [], deadline: Date.now() + 60_000, userId, ownMac: true }) } }));
+    return sockets.at(-1);
+  };
+  const live = macLive({ acceptWebSocket: (ws) => sockets.push(ws), getWebSockets: () => sockets }, {
+    members: { home: () => "object", member: (id) => (roles[id] ? { role: roles[id] } : null) },
+  }, {
+    pair: () => {
+      const ws = { readyState: 1, sent: [], send: (raw) => ws.sent.push(raw), close: (code) => Object.assign(ws, { readyState: 3, code }), serializeAttachment: (value) => { ws.data = value; }, deserializeAttachment: () => ws.data };
+      return [{}, ws];
+    },
+    upgraded: () => new Response("opened"),
+  });
+  assert.equal(dialled(live, "demoted").code, TREE_CLOSE_NOT_SERVED);
+  const mine = dialled(live, "owner");
+  live.changed("note");
+  assert.equal(mine.sent.length, 1);
+  roles.owner = "member";
+  live.changed("note");
+  assert.deepEqual([mine.sent.length, mine.code], [1, TREE_CLOSE_REAUTH]);
 });
