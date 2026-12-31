@@ -5,7 +5,8 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { pointerType, radii, space } from "../../design/tokens";
 import { ChartMetric, metricWords } from "../files/folderPage/areas/ChartMetric";
 import { ObjectiveBar } from "../files/folderPage/areas/ObjectiveBar";
-import { areaTitle, type Seat } from "../files/folderPage/areas/seat";
+import { areaTitle } from "../files/folderPage/noteLines";
+import type { Seat } from "../files/folderPage/areas/seat";
 import { progressOf } from "../files/folderPage/areas/verdict";
 import type { OrgAreas } from "./useOrgAreas";
 

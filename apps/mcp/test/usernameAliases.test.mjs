@@ -114,6 +114,9 @@ test("a former username still opens its own workspace, under its current name", 
   assert.equal(byNew.workspaceId, "pAlice");
   const own = await resolveSession(alice.token, null, controlPlane);
   assert.deepEqual(own.workspaces[0].aliases, ["alice"]);
+  // Something shared with either name is hers, and with nobody else's.
+  const names = own.workspaces[0].grantedNames;
+  assert.ok(names.includes("alice") && names.includes("alice-new"));
   // `context: "@alice"` is the same workspace the call is already in.
   assert.equal(sessionForContext(own, "@alice").workspaceId, "pAlice");
 });

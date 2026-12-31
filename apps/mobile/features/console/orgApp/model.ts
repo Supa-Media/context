@@ -7,7 +7,8 @@
  * line in that note and, where one has its name, a metric note. Pure.
  */
 import type { MetricNote } from "../files/data/metrics";
-import { AREA_KEY, areaTitle, isArea, metricKey, metricLine, metricsOf, seatOf, type Metric } from "../files/folderPage/areas/seat";
+import { areaTitle } from "../files/folderPage/noteLines";
+import { AREA_KEY, isArea, metricKey, metricLine, metricsOf, seatOf, type Metric } from "../files/folderPage/areas/seat";
 import { workspaceMetricFor } from "../files/folderPage/areas/areaMetric";
 import type { ListNote, PropertyValue } from "../files/listBlock/model";
 import { ABOUT_NOTE, baseName } from "../files/paths";

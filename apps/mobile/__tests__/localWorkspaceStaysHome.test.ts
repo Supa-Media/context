@@ -15,7 +15,7 @@ jest.mock("../features/console/files/useWriteNote", () => ({ useWriteNote: () =>
 import { cloudContext } from "../features/console/cloudId";
 import { useMetricKeep } from "../features/console/files/data/useMetricKeep";
 import { useSourceSyncs } from "../features/console/files/data/useSourceSync";
-import { useAreaRoutineState } from "../features/console/files/folderPage/areas/useAreaRoutineState";
+import { useAreaRoutineState } from "../features/console/files/folderPage/useAreaRoutineState";
 import { useLeadChartRead } from "../features/console/files/folderPage/appHost/useLeadChartRead";
 
 const fetched = jest.fn(async (..._args: unknown[]) => ({ ok: true, status: 200, json: async () => ({ sources: [] }) }));

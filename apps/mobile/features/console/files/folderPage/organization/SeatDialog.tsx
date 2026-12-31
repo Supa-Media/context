@@ -18,7 +18,8 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
 import { SeatAgentPicker, SeatKindPicker, SeatPersonPicker, ownerKindOf, type OwnerKind } from "./SeatOwnerPicker";
-import { MODES, MODE_TIPS, NO_OTHER_BOT, actingLabel, assistantOf, type Card, type Mode, type Seat, type SeatEdit } from "../areas/seat";
+import { NO_OTHER_BOT, actingLabel, assistantOf, type Card } from "../cards";
+import { MODES, MODE_TIPS, type Mode, type Seat, type SeatEdit } from "../areas/seat";
 
 export interface SeatDialogProps {
   seat: Seat;

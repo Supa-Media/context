@@ -18,7 +18,7 @@ import { parseCharacterLine, type CharacterPick } from "@context/shared/src/botC
 import { useScheme } from "../../design/theme";
 import type { FolderListSource, ListNote } from "../files/listBlock/model";
 import { cachedFolder, readFolder } from "../files/folderPage/pageCache";
-import { botCardsIn, botsFolder, legacyBotsFolder, peopleFolder } from "../files/folderPage/areas/seat";
+import { botCardsIn, botsFolder, legacyBotsFolder, peopleFolder } from "../files/folderPage/cards";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { useReadNoteImage } from "../files/useReadNoteImage";
 import { readPicture } from "./botPictures";

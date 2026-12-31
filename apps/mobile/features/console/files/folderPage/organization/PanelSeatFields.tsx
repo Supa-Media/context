@@ -7,34 +7,34 @@
  * never one) as values that open a list under themselves, the modes as chips, and the holder's
  * card (phone and email; or an agent's access and vault item; or a bot's
  * person and its prompt) as fields typed where they are drawn. Then the approval rules,
- * one line each, and the area's notes.
+ * one line each.
  *
  * Every choice is written as it is made, through the same save the seat
  * pop-up uses; typed text is written when it loses focus. Nothing here opens
  * a pop-up.
  */
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, type TextStyle } from "react-native";
+import { useRef, useState, type ReactNode, type Ref } from "react";
+import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../../../app/frame";
-import { Icon, type IconName } from "../../../../design/components/Icon";
+import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
+import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { OwnerSearch } from "../../owners";
-import { displayName } from "../../paths";
 import { OwnerFace, type Face } from "../Glyphs";
-import type { ItemEntry } from "../model";
 import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "../bots/PanelBotFields";
 import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "../bots/botHealth";
 import { StatusWords } from "../../../../design/components/StatusWords";
-import { KEY_WIDTH, Row } from "../areas/panelFields";
+import { InlineField, makeInlineStyles } from "../InlineField";
+import { KEY_WIDTH, Row } from "../panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "../areas/seat";
+import { actingLabel, assistantOf, type Card } from "../cards";
+import { MODES, type Mode, type Seat, type SeatEdit } from "../areas/seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -289,60 +289,6 @@ function DropValue({ editable, label, expanded, onPress, pressRef, testID, child
   );
 }
 
-/** Text that is edited where it is drawn, written when it loses focus or on Enter. */
-export function InlineField({
-  value,
-  label,
-  placeholder,
-  editable,
-  onCommit,
-  style,
-  keyboard,
-  multiline = false,
-  testID,
-}: {
-  value: string;
-  label: string;
-  placeholder: string;
-  editable: boolean;
-  onCommit: (text: string) => void;
-  style: TextStyle;
-  keyboard?: "phone-pad" | "email-address";
-  multiline?: boolean;
-  testID: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const [text, setText] = useState(value);
-  const [focused, setFocused] = useState(false);
-  useEffect(() => setText(value), [value]);
-  const fieldFont = useFieldFont(style.fontSize);
-  const commit = () => {
-    if (text.trim() !== value.trim()) onCommit(text.trim());
-  };
-  return (
-    <TextInput
-      value={text}
-      onChangeText={setText}
-      onFocus={() => setFocused(true)}
-      onBlur={() => {
-        setFocused(false);
-        commit();
-      }}
-      onSubmitEditing={commit}
-      editable={editable}
-      multiline={multiline}
-      {...(multiline ? { blurOnSubmit: true } : {})}
-      {...(keyboard === undefined ? {} : { keyboardType: keyboard, autoCapitalize: "none" as const, autoCorrect: false })}
-      accessibilityLabel={label}
-      placeholder={placeholder}
-      placeholderTextColor={colors.muted}
-      style={[styles.input, editable && styles.inputEditable, focused && styles.inputFocused, style, fieldFont]}
-      testID={testID}
-    />
-  );
-}
-
 /** The rules agents read before they act, one line each, edited where they are drawn. */
 export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: boolean; write: PanelWrite }) {
   const styles = useThemedStyles(makeStyles);
@@ -384,6 +330,7 @@ export function PanelRules({ seat, canEdit, write }: { seat: Seat; canEdit: bool
 
 function NewRule({ onDone }: { onDone: (text: string) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const field = useThemedStyles(makeInlineStyles);
   const colors = useColors();
   const [text, setText] = useState("");
   const fieldFont = useFieldFont(pointerType.meta);
@@ -397,39 +344,9 @@ function NewRule({ onDone }: { onDone: (text: string) => void }) {
       accessibilityLabel="New approval rule"
       placeholder="e.g. Spending over $20 needs the owner's approval."
       placeholderTextColor={colors.muted}
-      style={[styles.input, styles.inputFocused, styles.rule, fieldFont]}
+      style={[field.input, field.inputFocused, styles.rule, fieldFont]}
       testID="area-panel-rule-new"
     />
-  );
-}
-
-const KIND_ICON: Record<ReturnType<typeof fileKind>, IconName> = { folder: "folder", note: "file", page: "file", sheet: "grid", file: "file" };
-const KIND_WORD: Record<ReturnType<typeof fileKind>, string> = { folder: "folder", page: "Page", sheet: "CSV", note: "", file: "" };
-
-/** The area's own notes, pages, sheets and folders; one press opens one. */
-export function PanelNotes({ files, onOpen }: { files: readonly ItemEntry[]; onOpen: (path: string) => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View>
-      {files.map((entry) => {
-        const kind = fileKind(entry);
-        const name = displayName(entry.name).replace(/\.page$/, "");
-        return (
-          <Pressable
-            key={entry.path}
-            onPress={() => onOpen(entry.path)}
-            role="link"
-            accessibilityLabel={name}
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.note, hovered && styles.hover]}
-            testID={`area-panel-note-${entry.path}`}
-          >
-            <Icon name={KIND_ICON[kind]} size={14} />
-            <Text variant="tree" style={styles.noteName} numberOfLines={1}>{name}</Text>
-            {KIND_WORD[kind] === "" ? null : <Text variant="treeMeta" style={styles.muted}>{KIND_WORD[kind]}</Text>}
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -453,25 +370,10 @@ const makeStyles = (colors: Colors) =>
     // One line at every width (Mock Verifier, #665): the loop pads each word, so no gap is needed between them.
     modes: { flexDirection: "row", flexWrap: "nowrap", gap: 0, marginLeft: -space.x1 },
     field: { fontSize: pointerType.ui },
-    input: {
-      fontFamily: fonts.body,
-      color: colors.text,
-      paddingVertical: 3,
-      paddingHorizontal: 6,
-      marginLeft: -6,
-      borderWidth: 1,
-      borderColor: "transparent",
-      borderRadius: radii.sm,
-      ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
-    },
-    inputEditable: {},
-    inputFocused: { borderColor: colors.accent, backgroundColor: colors.surface },
     rules: { gap: space.x1 },
     ruleRow: { flexDirection: "row", alignItems: "flex-start", gap: space.x1 },
     rule: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta },
     remove: { padding: space.x1, marginTop: 2, borderRadius: radii.sm },
     add: { alignSelf: "flex-start", paddingVertical: 2 },
     link: { color: colors.noteLink },
-    note: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 30, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
-    noteName: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   });

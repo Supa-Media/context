@@ -2,7 +2,7 @@
 import { handleOf } from "@context/shared/src/botFolders.cjs";
 import type { NoteRow } from "@context/sdk";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
-import { BOTS_FOLDER, botCardsIn } from "../areas/seat";
+import { BOTS_FOLDER, botCardsIn } from "../cards";
 import type { Bot } from "./bots";
 
 export type Query = NonNullable<FolderListSource["queryNotes"]>;

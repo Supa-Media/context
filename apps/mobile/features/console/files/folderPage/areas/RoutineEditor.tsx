@@ -18,7 +18,7 @@ import { pointerType, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { MAX_ROUTINE_TIMES } from "@context/shared/src/areaRoutines.cjs";
 import { draftWords, readTime, REPEATS, ROUTINE_ZONE_WORDS, withRepeats, type Draft, type Repeats } from "./areaRoutines";
-import { Field } from "./panelFields";
+import { Field } from "../panelFields";
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

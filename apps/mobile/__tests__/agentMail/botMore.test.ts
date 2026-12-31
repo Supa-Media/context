@@ -23,7 +23,7 @@ import { one, strip } from "../projectPage/fixtures";
 
 jest.mock("../../features/console/mailPage/useMailIO", () => ({ useMailIO: () => ({}) }));
 jest.mock("../../features/console/files/useWriteNote", () => ({ useWriteNote: () => async () => undefined }));
-jest.mock("../../features/console/files/folderPage/areas/useAreaRoutineState", () => ({ useAreaRoutineState: () => ({ state: null }) }));
+jest.mock("../../features/console/files/folderPage/useAreaRoutineState", () => ({ useAreaRoutineState: () => ({ state: null }) }));
 
 const CARD: ListNote = { path: "bots/nora/wren/about.md", properties: { kind: "agent", holder: "Wren", bot: "claude", belongs_to: "@nora", reach: "mail" } };
 const AREA: ListNote = { path: "areas/garden/about.md", properties: { owner: "Wren" } };

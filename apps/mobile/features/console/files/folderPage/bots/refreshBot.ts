@@ -9,7 +9,7 @@
  */
 
 import { withMail } from "../../../mailPage/MailThread";
-import { firstMailNote } from "../areas/areaMail";
+import { firstMailNote } from "../areaMail";
 import { botMailNote, refreshAskFor, type Bot } from "./bots";
 
 export interface RefreshIO {

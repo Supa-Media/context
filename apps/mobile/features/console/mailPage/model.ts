@@ -17,7 +17,7 @@
 
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { BOARD_KEPT_DAYS, isBoardPath } from "@context/shared/src/mailBoard.cjs";
-import { botsFolder, botsFolderOfBot, cardSlug } from "../files/folderPage/areas/seat";
+import { botsFolder, botsFolderOfBot, cardSlug } from "../files/folderPage/cards";
 import { helperWords } from "../faces/helperName";
 import { positionWords } from "./positionNames";
 

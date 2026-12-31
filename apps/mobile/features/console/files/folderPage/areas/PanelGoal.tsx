@@ -17,7 +17,7 @@ import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { GOAL_SHAPES, goalParts, goalTarget, type GoalWord } from "./goalDirection";
-import { InlineField } from "../organization/PanelSeatFields";
+import { InlineField } from "../InlineField";
 import { leadingNumber } from "./readings";
 
 type Anchor = Rect | null;

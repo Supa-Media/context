@@ -31,7 +31,7 @@ const runs: string[] = [];
 let release: (() => void) | null = null;
 const DAILY = "areas/finance/routines/daily/manager-loop.md";
 const MONTHLY = "areas/finance/routines/monthly/month-end-close.md";
-jest.mock("../features/console/files/folderPage/areas/useAreaRoutineState", () => {
+jest.mock("../features/console/files/folderPage/useAreaRoutineState", () => {
   const { useState } = jest.requireActual<typeof import("react")>("react");
   return {
     useAreaRoutineState: () => {
