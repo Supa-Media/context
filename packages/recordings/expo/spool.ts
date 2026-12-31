@@ -9,6 +9,7 @@ import {
 } from "../spoolShared";
 import { chunkIdFor } from "../chunks.js";
 import { protect, recover, isCloudWav } from "./activeWav";
+import { sweepLeftovers } from "./recordingFiles";
 import { pendingIndex, recoverAndroid, removePending, stage } from "./androidFile";
 import { WAV_MIME } from "../wav";
 
@@ -19,8 +20,8 @@ import { WAV_MIME } from "../wav";
  * where and how, and each choice has a failure it avoids:
  *
  * - **Documents, not caches.** iOS and Android both reserve the right to empty a
- *   cache directory when the device is short of space, and `audio.ts` sweeps
- *   `<caches>/ExpoAudio` on every launch. Audio that has not been transcribed is
+ *   cache directory when the device is short of space, and `sweepLeftovers`
+ *   empties `<caches>/ExpoAudio` after recovery. Audio that has not been transcribed is
  *   the only copy of those minutes of somebody's meeting; it lives where only
  *   this app deletes things. The cost, stated: an iOS document directory is
  *   included in the person's own device backup unless excluded, and this
@@ -143,6 +144,27 @@ export function createExpoSpool({
   }
 
   const live = new Set<string>();
+  function recoverAll(elsewhere?: ReadonlySet<string>) {
+    const account = currentAccount();
+    if (!account || !root().exists) return;
+    for (const dir of root().list()) {
+      if (!(dir instanceof Directory) || !isMeetingId(dir.name) || elsewhere?.has(dir.name)) continue;
+      const items = dir.list();
+      if (ownerIn(items) !== account) continue;
+      for (const item of items) {
+        if (!(item instanceof File) || live.has(item.uri)) continue;
+        try {
+          if (item.name.endsWith(".pending")) recoverAndroid(dir, item, account, spool, currentTypingEpoch());
+          else recover(dir, item, account, spool, currentTypingEpoch());
+        } catch {
+          // Keep this marker visible for retry. A damaged recording must
+          // never hold up a different meeting's healthy audio.
+        }
+      }
+      tidy(dir.name);
+    }
+  }
+
   const spool = {
     interruptedWavs() {
       const account = currentAccount();
@@ -185,24 +207,9 @@ export function createExpoSpool({
     },
 
     async restore(elsewhere?: ReadonlySet<string>) {
-      const account = currentAccount();
-      if (!account || !root().exists) return;
-      for (const dir of root().list()) {
-        if (!(dir instanceof Directory) || !isMeetingId(dir.name) || elsewhere?.has(dir.name)) continue;
-        const items = dir.list();
-        if (ownerIn(items) !== account) continue;
-        for (const item of items) {
-          if (!(item instanceof File) || live.has(item.uri)) continue;
-          try {
-            if (item.name.endsWith(".pending")) recoverAndroid(dir, item, account, spool, currentTypingEpoch());
-            else recover(dir, item, account, spool, currentTypingEpoch());
-          } catch {
-            // Keep this marker visible for retry. A damaged recording must
-            // never hold up a different meeting's healthy audio.
-          }
-        }
-        tidy(dir.name);
-      }
+      try { recoverAll(elsewhere); }
+      // Last: what is recovered is read from its protected copy, and what could not be stays there for the next try.
+      finally { sweepLeftovers(); }
     },
 
     keep(placement, source: SpoolSource, epoch) {
@@ -272,6 +279,8 @@ export function createExpoSpool({
       if (!isMeetingId(meetingId)) return;
       const directory = meetingDirectory(meetingId);
       if (directory.exists) clear(directory);
+      // Tried again at the next launch: a file here may be another meeting's, so it never holds up this discard.
+      sweepLeftovers();
       if (directory.exists) throw Error("Removal pending");
       spoolChanged();
     },
@@ -289,9 +298,10 @@ export function createExpoSpool({
     },
 
     forgetAll(account, cloudOnly = false) {
-      if (account === null) return { left: 0 };
+      const elsewhere = sweepLeftovers(!cloudOnly);
+      if (account === null) return { left: elsewhere };
       if (cloudOnly) {
-        let left = 0;
+        let left = elsewhere;
         try {
           if (root().exists) for (const dir of root().list()) {
             if (!(dir instanceof Directory) || ownerIn(dir.list()) !== account) continue;
@@ -325,7 +335,7 @@ export function createExpoSpool({
         live inside the directory that was just deleted, so a clear that worked
         took them too.
       */
-      let left = list().filter((chunk) => chunk.account === account).length;
+      let left = elsewhere + list().filter((chunk) => chunk.account === account).length;
       try {
         if (root().exists) for (const dir of root().list()) {
           if (!(dir instanceof Directory) || ownerIn(dir.list()) !== account) continue;

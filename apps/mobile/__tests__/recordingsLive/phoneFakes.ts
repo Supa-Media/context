@@ -37,6 +37,11 @@ function join(parts: unknown[]): string {
   return parts.map((part) => (typeof part === "string" ? part : (part as { uri: string }).uri)).join("/");
 }
 
+/** iOS answers a listing of the cache with the folder's other address, `/private/…`. Both open the same file. */
+const PRIVATE = "file:///private/cache/";
+const onDisk = (uri: string) => uri.replace(PRIVATE, "file:///cache/");
+const asListed = (uri: string) => (mockPhone.os === "ios" ? uri.replace("file:///cache/", PRIVATE) : uri);
+
 function header(): Uint8Array {
   const bytes = new Uint8Array(HEADER);
   const view = new DataView(bytes.buffer);
@@ -128,8 +133,8 @@ export const mockFile = class MockFile {
   uri: string;
   constructor(...parts: unknown[]) { this.uri = join(parts); }
   private seen() {
-    mockPhone.devices.find((device) => device.uri === this.uri)?.flush();
-    return mockDisk.get(this.uri);
+    mockPhone.devices.find((device) => device.uri === onDisk(this.uri))?.flush();
+    return mockDisk.get(onDisk(this.uri));
   }
   private must() {
     const body = this.seen();
@@ -137,7 +142,7 @@ export const mockFile = class MockFile {
     return body;
   }
   get name() { return this.uri.slice(this.uri.lastIndexOf("/") + 1); }
-  get exists() { return mockDisk.has(this.uri); }
+  get exists() { return mockDisk.has(onDisk(this.uri)); }
   get size() { return this.seen()?.length ?? 0; }
   create() { mockDisk.set(this.uri, new Uint8Array()); }
   textSync() { return Buffer.from(this.must()).toString(); }
@@ -148,7 +153,7 @@ export const mockFile = class MockFile {
     mockDisk.set(to.uri, body);
     this.uri = to.uri;
   }
-  delete() { if (!mockDisk.delete(this.uri)) throw Error("No such file."); }
+  delete() { if (!mockDisk.delete(onDisk(this.uri))) throw Error("No such file."); }
   async base64() { return Buffer.from(this.must()).toString("base64"); }
   open() {
     const body = this.must();
@@ -171,7 +176,7 @@ export const mockDirectory = class MockDirectory {
   list() {
     const inside = (uri: string) => uri.startsWith(`${this.uri}/`) && !uri.slice(this.uri.length + 1).includes("/");
     return [...[...mockFolders].filter(inside).map((uri) => new mockDirectory(uri)),
-      ...[...mockDisk.keys()].filter(inside).map((uri) => new mockFile(uri))];
+      ...[...mockDisk.keys()].filter(inside).map((uri) => new mockFile(asListed(uri)))];
   }
   delete() {
     for (const folder of [...mockFolders]) if (`${folder}/`.startsWith(`${this.uri}/`)) mockFolders.delete(folder);

@@ -7,6 +7,7 @@ import { AudioModule, getRecordingPermissionsAsync, requestRecordingPermissionsA
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
+import { openInputs } from "./expo/recordingFiles";
 import type { PhoneRecorder } from "./phoneDictation";
 
 /** What a recording is, in the flat shape the native module reads (`meetings/capture/phoneAudio/recordingFormat.ts`). */
@@ -44,16 +45,22 @@ export function phoneRecorder(meetingOn: () => boolean = () => false): PhoneReco
     const durationMs = Date.now() - was.from;
     await was.device.stop().catch(() => {});
     const { uri } = was.device;
+    const left = { uri, durationMs };
+    // Still in use until `remove`: a sweep must not take words that are about to be sent.
+    if (uri !== null) openInputs.add(left);
+    openInputs.delete(was.device);
     was.device.release();
     if (!meetingOn()) await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-    return { uri, durationMs };
+    return left;
   }
-  const remove = (uri: string) => {
+  const remove = (left: { uri: string | null } | null) => {
+    if (left === null || left.uri === null) return;
     try {
-      new File(uri).delete();
+      new File(left.uri).delete();
     } catch {
       // Never written, or already gone.
     }
+    openInputs.delete(left);
   };
 
   return inTurn({
@@ -68,13 +75,13 @@ export function phoneRecorder(meetingOn: () => boolean = () => false): PhoneReco
         if (status.hasError) onLost();
       });
       open = { device, heard, from: Date.now() };
+      openInputs.add(device);
       try {
         await device.prepareToRecordAsync();
         device.record();
         open.from = Date.now();
       } catch (error) {
-        const left = await end();
-        if (left?.uri != null) remove(left.uri);
+        remove(await end());
         throw error;
       }
       return null;
@@ -85,12 +92,11 @@ export function phoneRecorder(meetingOn: () => boolean = () => false): PhoneReco
       try {
         return { base64: await new File(left.uri).base64(), mimeType: MIME, durationMs: left.durationMs };
       } finally {
-        remove(left.uri);
+        remove(left);
       }
     },
     async drop() {
-      const left = await end();
-      if (left?.uri != null) remove(left.uri);
+      remove(await end());
     },
   });
 }

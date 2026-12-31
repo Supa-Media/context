@@ -269,9 +269,12 @@ export async function connectNativeDriver(scope: RecordingScope) {
             state.chunkIndex++;
             state.chunkStartOffsetMs += Math.max(1, Date.now() - state.chunkStartedAtMs);
           }
+          // The protected name is what recovery reads, so an iPhone's own is not kept beside it. Nor is anything kept
+          // for somebody who has signed out.
+          const spare = ios && (!!state.activeWav || !store.isCurrent());
           state.activeWav?.interrupted?.();
           state.activeWav = undefined;
-          if (input.uri) state.inFlightUris.add(input.uri);
+          if (input.uri && !spare) state.inFlightUris.add(input.uri);
           store.interrupted(recording.id);
           sink.warning("storage");
           throw error;

@@ -1,34 +1,38 @@
 import { Directory, File, Paths } from "expo-file-system";
 
-/** Where `expo-audio` writes: `<caches>/ExpoAudio/recording-<uuid>.m4a`. */
+/** Where an iPhone's `expo-audio` writes: `<caches>/ExpoAudio/recording-<uuid>`. */
 const RECORDING_DIR = "ExpoAudio";
 
+/** The recorders this app holds right now, a meeting's and a spoken message's. Their files are not leftovers. */
+export const openInputs = new Set<{ readonly uri: string | null }>();
+
+const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+
 /**
- * Drop anything a previous run of this app left in the recording directory.
+ * Delete the sound an earlier run left where an iPhone records, and answer how much would not go.
  *
- * Called once, when this module is evaluated. That placement is the whole of
- * why it is safe: a module body runs before any recorder in this runtime
- * exists, so there is no open chunk for it to delete out from under a meeting.
- * Doing it at `createRecorder` time would not be safe — every screen in the
- * feature builds one, including on a remount that happens mid-recording.
+ * An iPhone meeting's file has two names: this one, and a protected one beside the meeting's clips
+ * (`expo/activeWav.ts`), made before the first word. A crash leaves both. Recovery reads only the protected one, and
+ * erasing a meeting deletes only that one, so without this the whole meeting stays here until iOS wants the space.
+ * Taking this name away does not touch the other.
  *
- * Everything is guarded: a cache directory this build cannot read is not a
- * reason to refuse somebody a meeting.
+ * A file in use is told by its name, never its whole address: iOS lists `/private/var/…` for what a recorder calls
+ * `/var/…`, and a mismatch would delete the meeting being recorded. `everything` takes the open ones too: signing out.
+ *
+ * Android writes elsewhere, and its files are named by their markers (`expo/androidFile.ts`).
  */
-export function sweepLeftovers(): void {
+export function sweepLeftovers(everything = false): number {
+  let left = 0;
   try {
     const directory = new Directory(Paths.cache, RECORDING_DIR);
-    if (!directory.exists) return;
+    if (!directory.exists) return 0;
+    const open = new Set(everything ? [] : [...openInputs].map((input) => input.uri && nameOf(input.uri)));
     for (const entry of directory.list()) {
-      try {
-        entry.delete();
-      } catch {
-        // One file that will not go is not a reason to leave the rest.
-      }
+      if (open.has(nameOf(entry.uri))) continue;
+      try { entry.delete(); } catch { if (entry.exists) left++; }
     }
-  } catch {
-    // No cache directory, or no permission to read it. Nothing to do.
-  }
+  } catch { left++; }
+  return left;
 }
 
 /**
