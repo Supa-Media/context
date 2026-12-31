@@ -13,7 +13,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { INDEX_PATH } from "../src/apps/indexes.js";
 import { bundledApps } from "../src/apps/catalog.js";
 import { installationRecord } from "../src/apps/installations.js";
-import { offApps } from "../src/apps/tellOff.js";
+import { appStates } from "../src/apps/tellOff.js";
 import { ENABLEMENT_KEY, readEnablement } from "../src/plugins/enablement.js";
 
 let inSwitched = null;
@@ -53,8 +53,8 @@ function hands(w) {
     /** The switch, and the workspace's object told of it as the console tells it. */
     async turn(on) {
       await w.turn(on);
-      const off = offApps([{ id: "context-app-projects", enabled: on }]);
-      assert.equal((await client.facts({ ask: "appsOff", off, scope: "private", groups: [], audience: "member" })).served, true);
+      const states = appStates([{ id: "context-app-projects", enabled: on }]);
+      assert.equal((await client.facts({ ask: "appsOff", ...states, scope: "private", groups: [], audience: "member" })).served, true);
     },
     list: () => post(INDEX_PATH, { app: "projects", index: "workspace", version: 1 }),
     async does(path, body) {

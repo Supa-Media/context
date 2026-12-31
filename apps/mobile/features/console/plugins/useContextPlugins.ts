@@ -5,6 +5,15 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { describeQueryFailure } from "../failure";
 import type { ContextPlugin, ContextPluginsView } from "./contextPlugins";
 
+/** The server's own words where there are any, else what to do next. */
+function whyNotSaved(error: unknown): string {
+  const failure = describeQueryFailure(error, "that app");
+  if (failure.detail !== undefined) return failure.detail;
+  // Its general answer is about a page that didn't load, and this is a change.
+  const general = failure.headline === describeQueryFailure(null, "that app").headline;
+  return general ? "Try again in a moment." : `${failure.headline}. ${failure.next}`;
+}
+
 /**
  * The built-in plugins of one context, bound to the control plane.
  *
@@ -82,7 +91,7 @@ export function useContextPlugins(options: {
         apply(result);
       } catch (error) {
         if (ticket !== requested.current) return;
-        const failure = describeQueryFailure(error, "the plugins in this context");
+        const failure = describeQueryFailure(error, "the apps in this workspace");
         setView({
           state: "failed",
           reason: [failure.headline, failure.detail].filter(Boolean).join(" — "),
@@ -96,6 +105,7 @@ export function useContextPlugins(options: {
       if (workspaceId === null) return;
       const ticket = requested.current;
       setPending(pluginId);
+      setView((last) => (last.state === "ready" ? { ...last, changeError: undefined } : last));
       void (async () => {
         try {
           const result = await set({ workspaceId, pluginId, enabled });
@@ -109,9 +119,9 @@ export function useContextPlugins(options: {
           apply(result);
         } catch (error) {
           if (ticket !== requested.current) return;
-          const failure = describeQueryFailure(error, "that plugin");
-          const changeError = [failure.headline, failure.detail].filter(Boolean).join(" — ");
-          setView((last) => ({ state: "failed", reason: changeError, previous: last.state === "ready" ? last.plugins : undefined }));
+          const changeError = { id: pluginId, words: whyNotSaved(error) };
+          // Nothing was saved, so the switches stay as the workspace has them and can be pressed again.
+          setView((last) => (last.state === "ready" ? { ...last, changeError } : last));
         } finally {
           if (ticket === requested.current) setPending(undefined);
         }

@@ -9,7 +9,7 @@
  * to its done-when, approvers, template and prompt. "Edit lifecycle" opens the file in the CSV editor:
  * there is no settings screen of its own (Seyi, 2026-12-07). An open step that waits on a name reaching no inbox says
  * so under the track, "Step waits on X, who has no inbox", with the waiting mark and no chip (Steve Jobs, SUPA-201,
- * 2026-12-09), from the gateway's list (`/files/lifecycle-unknown`).
+ * 2026-12-09), from the gateway's list (`unreached.js`).
  */
 
 import { errorWords, type FolderListSource, type NoInbox, type SheetHost } from "@context/sdk/folder";

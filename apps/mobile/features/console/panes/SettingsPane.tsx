@@ -13,6 +13,7 @@ import { BuiltInFoldersPanel } from "../settings/panels/BuiltInFoldersPanel";
 import { HostingSection } from "../storage/hosting/HostingSection";
 import { WorkspaceHosting } from "../storage/WorkspaceHosting";
 import { SettingsStorageChoice, SettingsVaultImport } from "../storage/SettingsStorageChoice";
+import { AppsPanel } from "../settings/panels/AppsPanel";
 import { ActivityPanel } from "../settings/panels/ActivityPanel";
 import { SharingSection } from "../settings/panels/SharingSection";
 import { EncryptionKeysRow } from "../settings/panels/StorageTools";
@@ -307,10 +308,11 @@ export function SettingsPane({
 
       {show("meetings") ? <MeetingsPanel data={data} /> : null}
 
+      {show("workspaceApps") ? <AppsPanel view={data.contextPlugins} workspace={selectedContext(data)?.slug ?? null} /> : null}
+
       {show("plugins") ? (
         <PluginsPanel
           view={data.plugins}
-          contextPlugins={data.contextPlugins}
           installs={data.pluginInstalls}
           grants={data.pluginGrants}
           browse={data.pluginBrowse}

@@ -6,8 +6,8 @@
 // the first test; `lifecycleAsks.js` without `INDEXED BY ws_rows_sheets` walks the live files and fails the second.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
-import { projectSheets } from "../src/workspaceStore/projectSheets.js";
+import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { projectSheets } from "../src/projects/object/projectSheets.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 
 let DatabaseSync = null;

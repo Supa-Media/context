@@ -7,7 +7,7 @@ worked them out again: 273 of the 365 queries of a bot's check-in.
 The project index (`ws_project_index`, SUPA-310) grew into that table. Dev2 approved sixteen columns: id, note, title,
 status, priority, due, look_again, progress, owner, assignee, builder, area, ask, next step, step due and waiting on.
 
-- **The notes and `lifecycle.csv` stay the source of truth.** A row is a copy (`apps/mcp/src/workspaceStore/projectColumns.js`).
+- **The notes and `lifecycle.csv` stay the source of truth.** A row is a copy (`apps/mcp/src/projects/object/projectColumns.js`).
   Dropping the table loses nothing. No field of a page changed, and there is nothing to run: each workspace adds the
   columns itself and fills them.
 - **A save marks its row in the same write, and a row that is behind is read again before it is used** (`projectRows.js`).

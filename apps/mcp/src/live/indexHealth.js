@@ -1,4 +1,4 @@
-import { drawnSheet } from "../workspaceStore/projectSheets.js";
+import { drawnSheet } from "../projects/object/projectSheets.js";
 import { isEncryptedNote } from "../encryption/format.js";
 
 /**

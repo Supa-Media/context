@@ -41,7 +41,7 @@ export async function requireContextPlugin(
   if (entry && !entry.enabled) {
     throw new FileOpError(
       "PLUGIN_OFF",
-      `${pluginName} is turned off in this context. An owner can turn it back on under Settings → Plugins.`,
+      `${pluginName} is turned off in this context. An owner can turn it back on under Settings → Apps.`,
     );
   }
 }

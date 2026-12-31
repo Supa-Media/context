@@ -49,10 +49,22 @@ date the gateway, the console and the SDK itself all failed to build without
   when a switch changes, and the gateway tells it again when it reads the file
   for a tool list or, at most every ten minutes, behind an `orient`, which corrects a failed call and covers a
   workspace switched off before this (`apps/mcp/src/workspaceStore/appsOff.js`).
-  Until told, an app counts as on. With Projects off, stall alerts and the index
+  It is told of apps that are on too, and keeps that. Until told, an app is at
+  its default. With Projects off, stall alerts and the index
   reads behind them stop; who holds a project is still answered. A step that
   fell due before Projects was turned back on never alerts; one already alerted still
   escalates.
+- **An app may start off** (2026-12-31). `startsOff: true` in its presentation
+  means off until a workspace's owner turns it on; its tools come on with it.
+  Settings that can't be read still mean on.
+- **Before an app that people use starts off, their choice is recorded.**
+  `scripts/keep-app-on.mjs` (the workflow "Keep Projects on where it is used")
+  asks each workspace's object whether it uses the app and gets a yes or no, no
+  paths and no text. For Projects that is a number ever handed out, or a project
+  in a projects folder. A yes, or no answer at all, is recorded as on. A choice
+  somebody made and a file that can't be read are left alone. It only counts
+  unless told to record. Run it just before the release that starts the app off,
+  and once after, for a workspace that began using the app in between.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
@@ -131,3 +143,26 @@ number has to be held once, and the list and the alerts have to match the notes.
 
 Reversing the check lets a shared file import an app again, and nobody finds out until
 somebody tries to ship without it.
+
+## The Apps page in Settings
+
+Dev2, 2026-12-30: "a page in settings where we can enable/disable these apps",
+"not supporting obsidian apps". The switches were on the Plugins page, which
+most workspaces never show, so nobody could find the one for Projects.
+
+- **On everybody's list, in every workspace.** Every member can read it. Only an
+  owner gets switches (the server refuses anybody else); a member reads On or
+  Off.
+- **Two groups, because they do different things.** An app's switch takes away
+  its screens and automatic work for everyone. "What assistants can use" only
+  decides what connected assistants can read or do. Meetings is in the second
+  group until it is an app that can be turned off whole.
+- **Turning an app off asks first**, with the app's own `offMeans`: what stops
+  and what stays. Turning one on, and every assistants switch, acts at once.
+- **The page names no app.** Rows come from each app's presentation, so a new
+  app appears with no change here.
+- **A change that wasn't saved is said, and the switches stay.** They show what
+  the workspace has, never what was pressed.
+
+Obsidian plugins stay on the Plugins page, hidden as before. Held by
+`apps/mobile/__tests__/appsPanel.test.ts`.

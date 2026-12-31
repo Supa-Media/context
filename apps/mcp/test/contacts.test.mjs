@@ -510,7 +510,7 @@ export async function runContactsChecks(check) {
     const refused = await callTool(env, OWNER_TOKEN, "list_contacts");
     check(
       "turning Contacts off refuses its tools by name, with the way back",
-      refused.includes("Contacts") && refused.includes("Plugins") && !refused.includes("unknown tool")
+      refused.includes("Contacts") && refused.includes("Settings → Apps") && !refused.includes("unknown tool")
     );
     check(
       "...and the pages are still ordinary notes the read tools serve",

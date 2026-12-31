@@ -65,7 +65,7 @@ export function correctiveHint(error) {
 }
 
 /**
- * Throws the gateway's refusal to block a held project on another bot or a person (`apps/mcp/src/workspaceStore/projectHandoff.js`,
+ * Throws the gateway's refusal to block a held project on another bot or a person (`apps/mcp/src/orient/heldWork.js`,
  * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told what to do instead. Any
  * other error is given back.
  */

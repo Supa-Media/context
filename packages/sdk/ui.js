@@ -1,14 +1,18 @@
 // Settings, the demo and the live gateway all use the same rows. A host
-// supplies its own trusted renderers. A workspace can only switch them off.
+// supplies its own trusted renderers. A workspace can only switch them on or
+// off. An app may start off; its tools then follow it, so they come on with it.
 export function settingsFor({ id, name, version, actions, ui }) {
   if (!ui) throw new TypeError("Missing app settings");
+  const tools = actions.flatMap(action => action.mcp ? [action.mcp.tool] : []);
   const settings = [{
     id: "app-" + id, name, version, description: ui.description, offMeans: ui.offMeans,
-    surfaces: actions.length ? ["Console", "Connected assistants"] : ["Console"], tools: [],
+    surfaces: tools.length ? ["Console", "Connected assistants"] : ["Console"], tools: [],
+    defaultEnabled: ui.startsOff !== true,
   }];
-  if (actions.length) settings.push({
+  if (tools.length) settings.push({
     id, name: name + " tools", version, description: ui.tools.description, offMeans: ui.tools.offMeans,
-    surfaces: ["Connected assistants"], tools: actions.map(action => action.mcp.tool),
+    surfaces: ["Connected assistants"], tools,
+    defaultEnabled: true,
   });
   return settings;
 }

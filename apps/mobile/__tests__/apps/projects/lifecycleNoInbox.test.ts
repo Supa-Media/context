@@ -5,10 +5,10 @@
 /**
  * A lifecycle step nobody receives (SUPA-201, Steve Jobs, 2026-12-09): when an open step waits on a name that reaches
  * no inbox, the project's Status section says so under its track, "Step waits on X, who has no inbox", with the
- * waiting mark and no chip, from the gateway's list (`/files/lifecycle-unknown`).
+ * waiting mark and no chip, from the Projects app's own read (`packages/projects/unreached.js`).
  *
  * Sabotage: drop the `currentSteps` filter in `noInboxLines` and "a step that moved on clears its warning" fails; drop
- * the path check in `readNoInbox` and "only the sheet asked for" fails; render the lines for a not-started section and
+ * the `known` check in `readUnreached` and "rows with a step and a name" fails; render the lines for a not-started section and
  * "nothing for a project that has not started" fails.
  */
 import { afterEach, describe, expect, test } from "@jest/globals";
@@ -16,7 +16,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { STEPS_VERSIONS } from "@context/projects/tests/stepsVersions";
 import { noInboxLines, parseLifecycle } from "@context/projects/screens/logic/lifecycle";
-import { askNoInbox, lifecycleUnknownUrl, readNoInbox } from "../../../features/console/files/folderPage/projects/lifecycleNoInbox";
+import { appReadOrigin, appReadSend } from "../../../features/console/files/folderPage/appHost/appReadSend";
+import { askUnreached, readUnreached } from "../../../features/console/files/folderPage/appHost/unreachedSteps";
 
 let roots: Root[] = [];
 afterEach(() => {
@@ -52,37 +53,32 @@ describe("the warning words", () => {
 });
 
 describe("the gateway's answer", () => {
-  test("only the sheet asked for, rows with a step and a name", () => {
-    const body = {
-      served: true,
-      unknown: [
-        { path: SHEET, step: "brief", stepName: "Write the brief", name: " Grace " },
-        { path: "projects/other/lifecycle.csv", step: "brief", name: "Lin" },
-        { path: SHEET, step: "", name: "Bo" },
-        { path: SHEET, step: "qa", name: 3 },
-        null,
-      ],
-    };
-    expect(readNoInbox(body, SHEET)).toEqual([{ step: "brief", name: "Grace" }]);
-    expect(readNoInbox({ served: false }, SHEET)).toBeNull();
-    expect(readNoInbox(null, SHEET)).toBeNull();
+  test("rows with a step and a name, and null where it couldn't be looked up", () => {
+    const steps = [{ step: "brief", name: " Grace " }, { step: "", name: "Bo" }, { step: "qa", name: 3 }, null];
+    expect(readUnreached({ known: true, steps })).toEqual([{ step: "brief", name: "Grace" }]);
+    expect(readUnreached({ known: true, steps: [] })).toEqual([]);
+    expect(readUnreached({ known: false, steps: [] })).toBeNull();
+    expect(readUnreached(null)).toBeNull();
   });
 
   test("the address is the open workspace's, on the gateway's own origin", () => {
-    expect(lifecycleUnknownUrl("https://mcp.example.com/mcp", "acme")).toBe("https://mcp.example.com/@acme/files/lifecycle-unknown");
-    expect(lifecycleUnknownUrl("https://mcp.example.com/mcp", "../x")).toBeNull();
-    expect(lifecycleUnknownUrl("not a url", "acme")).toBeNull();
+    expect(appReadOrigin("https://mcp.example.com/mcp", "acme")).toBe("https://mcp.example.com/@acme");
+    expect(appReadOrigin("https://mcp.example.com/mcp", "../x")).toBeNull();
+    expect(appReadOrigin("not a url", "acme")).toBeNull();
   });
 
-  test("asks with the workspace and the sheet, and reads the answer", async () => {
-    const sent: unknown[] = [];
-    const fetchImpl = (async (_url: string, init: RequestInit) => {
-      sent.push(JSON.parse(String(init.body)));
-      return { status: 200, json: async () => ({ served: true, unknown: [{ path: SHEET, step: "brief", name: "Grace" }] }) };
+  test("asks with the workspace, the read and the sheet; a refusal is no answer", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    let status = 200;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      sent.push({ url, body: JSON.parse(String(init.body)) });
+      return { status, json: async () => ({ known: true, steps: [{ step: "brief", name: "Grace" }] }) };
     }) as unknown as typeof fetch;
-    const found = await askNoInbox({ url: "https://mcp.example.com/@acme/files/lifecycle-unknown", workspaceId: "ws-a", path: SHEET, token: async () => "t", fetchImpl });
-    expect(found).toEqual([{ step: "brief", name: "Grace" }]);
-    expect(sent).toEqual([{ workspaceId: "ws-a", path: SHEET }]);
+    const send = appReadSend({ origin: "https://mcp.example.com/@acme", workspaceId: "ws-a", token: async () => "t", fetchImpl });
+    expect(await askUnreached(send, SHEET)).toEqual([{ step: "brief", name: "Grace" }]);
+    expect(sent).toEqual([{ url: "https://mcp.example.com/@acme/files/app-action", body: { workspaceId: "ws-a", app: "projects", action: "unreached", args: { path: SHEET } } }]);
+    status = 403;
+    expect(await askUnreached(send, SHEET)).toBeNull();
   });
 });
 

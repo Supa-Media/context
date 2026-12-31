@@ -115,6 +115,7 @@ const OPEN_ROWS: Record<SettingsSectionKey, { title: string; line: string; actio
   meetings: { title: "Meetings", line: "", action: "Change", icon: "mic" },
   folders: { title: "Built-in folders", line: "", action: "Change", icon: "folder" },
   emoji: { title: "Custom emoji", line: "", action: "Manage", icon: "smile" },
+  workspaceApps: { title: "Apps", line: "", action: "Manage", icon: "plugin" },
   plugins: { title: "Plugins", line: "", action: "Manage", icon: "plugin" },
 };
 
@@ -171,7 +172,7 @@ export function settingsHome({ data, sections, texLine = null, live, quietHours 
   /* The workspace picked at the head of this section; everything in it is that workspace's own. */
   if (current !== null) {
     const general = pick(["workspace"]).map((row) => ({ ...row, line: current.displayName || atName(current.slug) }));
-    const rows = [...general, ...pick(["sharing", "organization", "website", "premium", "storage", "plugins", "activity"])];
+    const rows = [...general, ...pick(["sharing", "organization", "workspaceApps", "website", "premium", "storage", "plugins", "activity"])];
     /* Leaving is never more than one press (non-negotiable #1), and it is this workspace's. */
     rows.push({
       id: "download",

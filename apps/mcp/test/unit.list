@@ -462,6 +462,7 @@ test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
 test/projectsTurnedOff.test.mjs
+test/keepAppOn.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -469,7 +470,7 @@ test/lifecycleOnCreate.test.mjs
 test/lifecycleAsks.test.mjs
 test/lifecycleAsksWaiting.test.mjs
 test/lifecycleRouting.test.mjs
-test/lifecycleUnknownRoute.test.mjs
+test/appActionRoute.test.mjs
 test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
 test/workspaceIndex.test.mjs

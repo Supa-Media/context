@@ -1,6 +1,6 @@
 import { groupClients } from "../clients/grouped";
 import { storageVerdict } from "./panels/storageHealth";
-import { contextCountLabel } from "../plugins/contextPlugins";
+import { appsAndTools } from "../plugins/contextPlugins";
 import type { ConsoleData } from "../types";
 import type { SettingsSectionKey } from "./sections";
 
@@ -130,16 +130,21 @@ export function settingsPreview(
       if (data.storage === null || data.storage === undefined) return null;
       return storageVerdict(data.storage, data.storage.status === "error").pill;
 
-    case "plugins":
-      // The same count the page opens on. `null` until it has been read.
-      return data.contextPlugins.state === "ready" ? contextCountLabel(data.contextPlugins.plugins) : null;
+    case "workspaceApps": {
+      // The apps that are on, by name. `null` until the switches have been read, or where they could not be.
+      if (data.contextPlugins.state !== "ready" || data.contextPlugins.settingsError !== null) return null;
+      const on = appsAndTools(data.contextPlugins.plugins).apps.filter(({ app }) => app.enabled);
+      if (on.length === 0) return "None on";
+      return on.length > 2 ? `${on.length} on` : on.map(({ app }) => app.name).join(", ");
+    }
 
     /*
       Silent, each for its own reason — see the header. Written out rather
       than swept into a `default`, so a section added to the catalogue and not
       to this switch is a compile error rather than a blank row nobody
       notices. Spelling and Tex are reached from Profile's rows and by
-      search, and their panels say their own state. Notifications: the iPhone
+      search, and their panels say their own state. Plugins checks a vault only
+      on a press. Notifications: the iPhone
       and the gateway say whether alerts are on, and only the page itself asks
       them.
     */
@@ -154,6 +159,7 @@ export function settingsPreview(
     case "notifications":
     case "spelling":
     case "tex":
+    case "plugins":
       return null;
   }
 }

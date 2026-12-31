@@ -8,15 +8,13 @@ to do with projects.
 
 | Folder in `apps/mcp/src` | Owner | Holds |
 |---|---|---|
-| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv` |
+| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv`. `projects/object/` is what runs inside the workspace object |
 | `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
 | `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
-| `areas/` | Areas | How an `area:` line is compared |
 | `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
 | `botRunner/` | Bots | Running a bot, and waking one when an approval clears its step |
 
-- **`organization/`, `approvals/`, `areas/` and `asks/` never import
-  `projects/`.** An approval reads and writes its step through
+- **`organization/`, `approvals/` and `asks/` never import `projects/`.** An approval reads and writes its step through
   `apps/bindings/decisions.js`, the one place that names Projects for it. With
   that binding empty, a decision about a project is refused by name, and the
   chart, the inbox and position reviews carry on.
@@ -28,6 +26,14 @@ to do with projects.
   and paths, never access: the tool still opens the note under its own checks.
   `tools/notes/seatCheck.js` still imports Projects, because checking a step is
   Projects' own tool and moves there with its other actions.
+- **A read only an app's screens need is declared, not routed.** The app's
+  manifest names it (`agent` in place of `mcp`) with the tool call that gives
+  an agent the same answer, and `POST /files/app-action` serves every such
+  read. It must be `notes.read`, runs under the limits of the app's tools, and
+  is refused while the app is off. Making it a tool would add words to every
+  assistant's tool list for an answer they already have; a route of its own
+  would leave the app's code in the gateway. Projects' `unreached` is the
+  first (`appActionRoute.test.mjs`).
 - **Context's own save rules are not an app's.** Position numbers and the
   `ask_lead` sheet's check run in `apps/hostStages.js`, after the apps' stages
   and on the text they leave. They hold with every app turned off or taken out.
@@ -41,12 +47,12 @@ second app then breaks the first.
 
 ## The workspace object's files, by owner
 
-`apps/mcp/src/workspaceStore` is one folder and stays one for now. These labels
-say who owns the files that name an app, so the database work sorts them once.
+`apps/mcp/src/workspaceStore` holds nothing of Projects': its 27 files there moved
+to `projects/object/`, and the object reaches them only through the lists in
+`apps/bindings/`. The labels say who owns the files of other apps still in it.
 
 | Owner | Files |
 |---|---|
-| Projects | `project*`, `ownedProjects`, `assigneeRoutes`, `lifecycle*`, `ownSteps`, `shareWork` |
 | Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Areas | `areaRoutines` |
@@ -54,10 +60,11 @@ say who owns the files that name an app, so the database work sorts them once.
 | Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |
 
 What mail, bots and asks also use is in a file of its own, not in a Projects
-one: due times (`dueWords`), short lines (`shortWords`), names in a line
+one: how an `area:` line is compared (`lists/areaKey`), due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
-says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file outside
-Projects' reads one of its files here.
+says finished (`lists/finishedStatus`). `appFolders.test.mjs` fails when a file of the
+object's reads one of Projects', or one of them comes back here. Three routes in
+`live/` that serve the Projects List still read `projects/object/` themselves.
 
 ## How an app does work inside the workspace object
 
@@ -65,7 +72,7 @@ The object names no app. It runs what `apps/bindings/object.js` lists: an app
 there gives its timed jobs and a `start` that returns what it does when a note
 is stored, once its text has changed, and when the tree changes
 (`apps/objectApps.js` has the contract). Projects registers
-`workspaceStore/projectObject.js`.
+`projects/object/projectObject.js`.
 
 - An app's hook that throws is logged as `object_app_failed` with the app and
   the hook. It never fails the save or stops another app's.
