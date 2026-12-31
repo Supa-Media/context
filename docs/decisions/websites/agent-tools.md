@@ -111,6 +111,12 @@ inside our account, and an arbitrary address is a request forgery against
 whatever it can reach. `siteShots.test.ts` and `infra/site-shots/src/shoot.test.ts`
 fail if anything but the site's own published public page reaches it.
 
+The widths load together in one browser and are photographed one at a time, each
+with its own tab in front, and a page still loading after 10 seconds is
+photographed as it stands and says so (2026-12-31). Loaded one after another,
+three widths took 19 to 39 seconds; Tex gives a call 20, so most of its
+screenshots failed and it asked again, minutes at a time.
+
 ## Rolling back is writing an old version back as the draft
 
 _Decided by the owner, 2026-10-03: "Keep last 5"._ Every Publish already copied

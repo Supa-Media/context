@@ -56,3 +56,24 @@ test("anything outside website/ says nothing", () => {
   assert.equal(websiteSaveLine([undefined, "website.md"], "# A\n"), null);
   assert.equal(websiteSaveLine(["website/logo.png"], ""), null);
 });
+
+const page = (body) => websiteSaveLine(["website/team.md"], `# Team\n\n${body}\n`);
+
+test("pictures on separate lines are told to share one line for a grid", () => {
+  for (const body of ["![](1.webp)\n![](2.webp)", "![](1.webp)\n\n![](2.webp)", "![[1.jpg]]\n![[2.jpg]] <!-- context: align=center -->"]) assert.match(page(body), /not live until you publish: .*\. 2 pictures follow each other on separate lines, .*all on ONE line .*display: grid.*say it isn't one yet/);
+});
+
+test("pictures on one line are told a stylesheet makes the grid", () => {
+  for (const body of ["![](1.jpg) ![](2.jpg)", "![[1.jpg]] ![[2.jpg]] <!-- context: align=center -->"]) {
+    assert.match(page(body), /2 pictures share one line, .*display: grid/);
+    assert.doesNotMatch(page(body), /ONE line/);
+  }
+});
+
+test("other pictures say nothing, and a hostile line costs nothing", () => {
+  for (const body of ["![](1.jpg)", "![](1.jpg)\n\nWords between.\n\n![](2.jpg)", "See ![](1.jpg) and ![](2.jpg) here", "[a](1.jpg)\n[b](2.jpg)", "- ![a](1.jpg)\n- ![b](2.jpg)", "```\n![](1.jpg)\n![](2.jpg)\n```"]) assert.doesNotMatch(page(body), /pictures (?:share|follow)/);
+  const started = Date.now();
+  page("![".repeat(100_000));
+  page("![](".repeat(50_000));
+  assert.ok(Date.now() - started < 1_000);
+});
