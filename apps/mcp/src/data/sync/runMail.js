@@ -178,7 +178,7 @@ export async function runMailSource(deps) {
     total += merged.rows;
     if (merged.text === sheet.text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "agent mail" } });
-    if (wrote !== null) return wrote.result;
+    if (wrote.result) return wrote.result;
   }
   if (threads.truncated === true) return { outcome: "ok", rows: total, path: folder, said: "There was more agent mail than one run reads; the oldest notes past the limit weren't counted." };
   return { outcome: "ok", rows: total, path: folder };

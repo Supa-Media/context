@@ -657,7 +657,7 @@ async function runUsageOnce(deps) {
     total += merged.rows;
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
-    if (wrote !== null) return wrote.result;
+    if (wrote.result) return wrote.result;
   }
   // Team-readable totals and aggregates (`usageCounts.js`); never from a usage sheet held back.
   const counted = await writeUsageCounts(

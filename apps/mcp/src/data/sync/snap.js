@@ -205,6 +205,6 @@ export async function runMetricSnap(deps) {
   if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
   if (merged.text === read.text) return { outcome: "ok", rows: merged.rows, added: 0, changed: 0, path: keptPath };
   const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: keptPath, key: kept.row.key, current: read.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, kept: "metric" } });
-  if (wrote !== null) return wrote.result;
+  if (wrote.result) return wrote.result;
   return { outcome: "ok", rows: merged.rows, added: merged.added, changed: merged.changed, path: keptPath };
 }

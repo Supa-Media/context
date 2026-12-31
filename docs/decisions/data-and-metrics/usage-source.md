@@ -179,6 +179,12 @@ count cells blank**, chosen by a fixed label rule that does not depend on the co
 - `signup-sources.csv` chooses its `unknown` channel row if it has one, else its first row.
 - `cohorts.csv` chooses its first row (`signed_up` blank; its day-1, week-2 and week-4 columns stay as computed).
 
+`cohorts.csv` and `signup-sources.csv` share a total for every product/channel: a channel's cohort weeks sum to its
+source row. So when both are published, each product/channel that has a hidden cohort group, or a blanked cohort row,
+also has its **whole `signup-sources.csv` row blanked**; and any channel whose source row is blanked without a hidden
+cohort row has one of its cohort rows blanked too (the first sorted id in that channel). Neither the channel total nor
+a blank cell can then be derived from the other sheet, and no channel's hidden week can be subtracted out.
+
 A blank cell is suppressed and carries **no bound**: its group's count could be anything, so no published sheet gives a
 total or an upper bound that another sheet can subtract its rows from to name a hidden group. When only one grouped
 sign-up sheet is published there is no sibling partition to difference it against and only its `<5` masking applies.
@@ -214,9 +220,12 @@ hidden group.
 
 **One transaction for the grouped sign-up sheets and `daily.csv`.** The grouped sign-up sheets and `daily.csv` are
 published together: `daily.csv` is written first, and a refusal or write failure in any of them rolls back the sheets
-already written in that run (if a rollback itself fails, `daily.csv` is left as written without numeric sign-up counts
-rather than restored to a stale one). When `daily.csv` is made but cannot be refreshed — activity or sign-ups was held
-back, or its destination was refused — the grouped sign-up sheets are not written either, and the run says so.
+already written in that run, each only over the version this run wrote (a newer edit is left as it is and reported,
+and if a rollback itself fails, `daily.csv` is left as written without numeric sign-up counts rather than restored to
+a stale one). When `daily.csv` is made but cannot be refreshed — activity or sign-ups was held back, or its
+destination was refused — the grouped sign-up sheets are not written either, and the run says so. A made grouped
+sign-up sheet that cannot be refreshed (its source was held back) blocks all grouped and daily writes the same way,
+so the published grouped set never mixes fresh and stale sheets.
 
 Staff are left out of every `*_non_staff` column and the cohort counts (`cohorts.csv` still counts a blank staff mark,
 as its section below says); a blank staff mark counts in the everyone totals (`daily.csv`, `signup-refs.csv`,

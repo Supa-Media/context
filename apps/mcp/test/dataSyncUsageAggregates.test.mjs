@@ -430,45 +430,196 @@ function domainsOf(observed, { min = 0 } = {}) {
   return [n];
 }
 
-/** For a partition column, every assignment of hidden counts that matches what is published, by its total. */
-function assignmentsBySum(rows) {
-  const bySum = new Map();
-  const values = new Array(rows.length);
-  const walk = (i, sum) => {
-    if (i === rows.length) {
-      let per = bySum.get(sum);
-      if (per === undefined) {
-        per = rows.map(() => new Set());
-        bySum.set(sum, per);
-      }
-      for (let j = 0; j < rows.length; j += 1) per[j].add(values[j]);
-      return;
-    }
-    for (const value of rows[i].domain) {
-      values[i] = value;
-      walk(i + 1, sum + value);
-    }
-  };
-  walk(0, 0);
-  return bySum;
+/** Every sum reachable by adding one value from each cell's domain. */
+function reachableSums(domains) {
+  let sums = new Set([0]);
+  for (const domain of domains) {
+    const next = new Set();
+    for (const sum of sums) for (const value of domain) next.add(sum + value);
+    sums = next;
+  }
+  return sums;
 }
 
-/** Every `<5` or blank cell must admit more than one value consistent with every published sheet's total. */
+/** Map each reachable total to, for every cell, the values it can take in an assignment with that total. */
+function cellsBySum(cells) {
+  const result = new Map();
+  if (cells.length === 0) {
+    result.set(0, []);
+    return result;
+  }
+  for (let i = 0; i < cells.length; i += 1) {
+    const others = reachableSums(cells.filter((_, j) => j !== i).map((cell) => cell.domain));
+    for (const value of cells[i].domain) {
+      for (const sum of others) {
+        const total = sum + value;
+        let sets = result.get(total);
+        if (sets === undefined) {
+          sets = cells.map(() => new Set());
+          result.set(total, sets);
+        }
+        sets[i].add(value);
+      }
+    }
+  }
+  return result;
+}
+
+const channelOf = (key, kind) => {
+  if (kind === "sources") return String(key);
+  if (kind === "cohorts") return String(key).split(":").slice(1).join(":");
+  return null;
+};
+
+/**
+ * Chapters of cells coupled by a shared total: `signup-sources.csv` and `cohorts.csv` share one sum per
+ * product/channel (the channel's cohort weeks sum to its source row), so a channel's source row and its cohort rows
+ * form one chapter; refs rows and unpaired rows are independent, their totals only tied by the grand total.
+ */
+function buildChapters(parts) {
+  const cellOf = (row, label) => ({ ...row, label, domain: domainsOf(row.observed, { min: row.min ?? 0 }) });
+  const sourcePart = parts.find((p) => p.kind === "sources");
+  const cohortPart = parts.find((p) => p.kind === "cohorts");
+  const chapters = [];
+  if (sourcePart && cohortPart) {
+    const sourceRows = sourcePart.rows.map((r) => ({ row: cellOf(r, sourcePart.label), channel: channelOf(r.key, "sources") }));
+    const cohortRows = cohortPart.rows.map((r) => ({ row: cellOf(r, cohortPart.label), channel: channelOf(r.key, "cohorts") }));
+    const cohortByChannel = new Map();
+    for (const entry of cohortRows) {
+      if (!cohortByChannel.has(entry.channel)) cohortByChannel.set(entry.channel, []);
+      cohortByChannel.get(entry.channel).push(entry.row);
+    }
+    const pairedChannels = new Set();
+    for (const entry of sourceRows) {
+      const cohortCells = cohortByChannel.get(entry.channel);
+      if (!cohortCells) continue;
+      pairedChannels.add(entry.channel);
+      const srcCell = entry.row;
+      const cohortMap = cellsBySum(cohortCells);
+      const map = new Map();
+      for (const [sum, cohortSets] of cohortMap) {
+        if (!srcCell.domain.includes(sum)) continue;
+        map.set(sum, [new Set([sum]), ...cohortSets]);
+      }
+      chapters.push({ kinds: ["sources", "cohorts"], cells: [srcCell, ...cohortCells], map });
+    }
+    for (const [channel, cohortCells] of cohortByChannel) {
+      if (pairedChannels.has(channel)) continue;
+      chapters.push({ kinds: ["cohorts"], cells: cohortCells, map: cellsBySum(cohortCells) });
+    }
+    for (const entry of sourceRows) {
+      if (pairedChannels.has(entry.channel)) continue;
+      chapters.push({ kinds: ["sources"], cells: [entry.row], map: cellsBySum([entry.row]) });
+    }
+  } else if (sourcePart) {
+    for (const r of sourcePart.rows) {
+      const cell = cellOf(r, sourcePart.label);
+      chapters.push({ kinds: ["sources"], cells: [cell], map: cellsBySum([cell]) });
+    }
+  } else if (cohortPart) {
+    for (const r of cohortPart.rows) {
+      const cell = cellOf(r, cohortPart.label);
+      chapters.push({ kinds: ["cohorts"], cells: [cell], map: cellsBySum([cell]) });
+    }
+  }
+  return chapters;
+}
+
+/** Every total vector the given chapters can add up to. */
+function reachableVectors(chapters, kinds) {
+  let vectors = new Map([["", kinds.map(() => 0)]]);
+  for (const chapter of chapters) {
+    const next = new Map();
+    for (const vector of vectors.values()) {
+      for (const sum of chapter.map.keys()) {
+        const added = kinds.map((kind, i) => vector[i] + (chapter.kinds.includes(kind) ? sum : 0));
+        next.set(added.join(","), added);
+      }
+    }
+    vectors = next;
+  }
+  return [...vectors.values()];
+}
+
+/**
+ * Every `<5` or blank cell must admit more than one value consistent with every published sheet: each partition's
+ * grand total agrees, and for every product/channel shared by `signup-sources.csv` and `cohorts.csv` the channel's
+ * cohort weeks sum to its source row (unless the fixtures exclude cohorts from this population).
+ */
 function assertNotPinned(parts) {
-  const sheets = parts.map((part) => ({
-    label: part.label,
-    rows: part.rows,
-    bySum: assignmentsBySum(part.rows.map((r) => ({ domain: domainsOf(r.observed, { min: r.min ?? 0 }) }))),
-  }));
-  const commonSums = [...sheets[0].bySum.keys()].filter((sum) => sheets.every((sheet) => sheet.bySum.has(sum)));
-  assert.ok(commonSums.length > 0, `no consistent assignment for ${parts.map((p) => p.label).join(" vs ")}`);
-  for (const sheet of sheets) {
-    sheet.rows.forEach((row, i) => {
-      if (row.observed !== "<5" && row.observed !== "") return;
-      const possible = new Set();
-      for (const sum of commonSums) for (const value of sheet.bySum.get(sum)[i]) possible.add(value);
-      assert.ok(possible.size > 1, `${sheet.label} ${row.key} is pinned to ${[...possible].join("/")}`);
-    });
+  const refsPart = parts.find((p) => p.kind === "refs");
+  const refCells = refsPart
+    ? refsPart.rows.map((r) => ({ ...r, label: refsPart.label, domain: domainsOf(r.observed, { min: r.min ?? 0 }) }))
+    : [];
+  const refMap = refsPart ? cellsBySum(refCells) : new Map();
+  const chapters = buildChapters(parts);
+  const kinds = [];
+  if (chapters.some((c) => c.kinds.includes("sources"))) kinds.push("sources");
+  if (chapters.some((c) => c.kinds.includes("cohorts"))) kinds.push("cohorts");
+  const presentKinds = [];
+  if (parts.some((p) => p.kind === "sources")) presentKinds.push("sources");
+  if (parts.some((p) => p.kind === "cohorts")) presentKinds.push("cohorts");
+
+  const offsets = [];
+  let cellCount = 0;
+  for (const chapter of chapters) {
+    offsets.push(cellCount);
+    cellCount += chapter.cells.length;
+  }
+  const possibleByVector = new Map();
+  if (chapters.length === 0) possibleByVector.set("", { vector: kinds.map(() => 0), sets: [] });
+  for (let j = 0; j < chapters.length; j += 1) {
+    const chapter = chapters[j];
+    const others = reachableVectors(chapters.filter((_, k) => k !== j), kinds);
+    for (const [sum, chapterSets] of chapter.map) {
+      const contribution = kinds.map((kind) => (chapter.kinds.includes(kind) ? sum : 0));
+      for (const other of others) {
+        const vector = kinds.map((_, i) => other[i] + contribution[i]);
+        const key = vector.join(",");
+        let entry = possibleByVector.get(key);
+        if (entry === undefined) {
+          entry = { vector, sets: Array.from({ length: cellCount }, () => new Set()) };
+          possibleByVector.set(key, entry);
+        }
+        for (let i = 0; i < chapterSets.length; i += 1) {
+          const target = entry.sets[offsets[j] + i];
+          for (const value of chapterSets[i]) target.add(value);
+        }
+      }
+    }
+  }
+
+  const feasible = [];
+  for (const entry of possibleByVector.values()) {
+    const totals = {};
+    for (let i = 0; i < kinds.length; i += 1) totals[kinds[i]] = entry.vector[i];
+    const matched = presentKinds.map((kind) => totals[kind] ?? 0);
+    if (matched.length === 0) matched.push(0);
+    const total = matched[0];
+    if (matched.some((value) => value !== total)) continue;
+    if (refsPart && !refMap.has(total)) continue;
+    feasible.push({ entry, total });
+  }
+  assert.ok(feasible.length > 0, `no consistent assignment for ${parts.map((p) => p.label).join(" vs ")}`);
+
+  const checkCell = (cell, possible) => {
+    if (cell.observed !== "<5" && cell.observed !== "") return;
+    assert.ok(possible.size > 1, `${cell.label} ${cell.key} is pinned to ${[...possible].join("/")}`);
+  };
+  if (refsPart) {
+    const possible = refCells.map(() => new Set());
+    for (const { total } of feasible) {
+      const sets = refMap.get(total);
+      for (let i = 0; i < refCells.length; i += 1) for (const value of sets[i]) possible[i].add(value);
+    }
+    refCells.forEach((cell, i) => checkCell(cell, possible[i]));
+  }
+  const possible = Array.from({ length: cellCount }, () => new Set());
+  for (const { entry } of feasible) {
+    for (let i = 0; i < cellCount; i += 1) for (const value of entry.sets[i]) possible[i].add(value);
+  }
+  for (let j = 0; j < chapters.length; j += 1) {
+    chapters[j].cells.forEach((cell, i) => checkCell(cell, possible[offsets[j] + i]));
   }
 }
 
@@ -485,15 +636,15 @@ function assertSheetsNotRecoverable(signups, { sheets, includeCohortsNonStaff = 
   const nonStaff = [];
   for (const [sheet, rows] of Object.entries(built)) {
     if (sheet === "refs") {
-      all.push({ label: "refs.all", rows: rows.map((r) => ({ key: r.ref, observed: r.sign_ups, min: NAMED_REFS.includes(r.ref) ? 0 : 1 })) });
-      nonStaff.push({ label: "refs.non_staff", rows: rows.map((r) => ({ key: r.ref, observed: r.sign_ups_non_staff, min: NAMED_REFS.includes(r.ref) ? 0 : 1 })) });
+      all.push({ label: "refs.all", kind: "refs", rows: rows.map((r) => ({ key: r.ref, observed: r.sign_ups, min: NAMED_REFS.includes(r.ref) ? 0 : 1 })) });
+      nonStaff.push({ label: "refs.non_staff", kind: "refs", rows: rows.map((r) => ({ key: r.ref, observed: r.sign_ups_non_staff, min: NAMED_REFS.includes(r.ref) ? 0 : 1 })) });
     } else if (sheet === "sources") {
-      all.push({ label: "sources.all", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups, min: 1 })) });
-      nonStaff.push({ label: "sources.non_staff", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups_non_staff, min: 1 })) });
+      all.push({ label: "sources.all", kind: "sources", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups, min: 1 })) });
+      nonStaff.push({ label: "sources.non_staff", kind: "sources", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups_non_staff, min: 1 })) });
     } else if (sheet === "cohorts") {
-      if (!hasStaff1) all.push({ label: "cohorts.signed_up", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
+      if (!hasStaff1) all.push({ label: "cohorts.signed_up", kind: "cohorts", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
       if (!hasStaff1 && !hasBlankStaff && includeCohortsNonStaff) {
-        nonStaff.push({ label: "cohorts.signed_up", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
+        nonStaff.push({ label: "cohorts.signed_up", kind: "cohorts", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
       }
     }
   }
@@ -506,7 +657,7 @@ test("complementary suppression blanks one label-chosen row per grouped sheet an
   const all = new Set(["refs", "sources", "cohorts"]);
   const sup = signupSuppression({ signups, now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: all });
   assert.deepEqual([...sup.blank.refs], ["best-ref"]);
-  assert.deepEqual([...sup.blank.sources], ["context:ai"]);
+  assert.deepEqual([...sup.blank.sources], ["context:ai", "context:search"]);
   assert.deepEqual([...sup.blank.cohorts], [`${new Date(MATURE).toISOString().slice(0, 10)}:context:ai`]);
   for (const sheets of [["refs", "sources"], ["refs", "cohorts"], ["sources", "cohorts"], ["refs", "sources", "cohorts"]]) {
     assertSheetsNotRecoverable(signups, { sheets, includeCohortsNonStaff: true });
@@ -538,6 +689,39 @@ test("complementary suppression blanks one label-chosen row per grouped sheet an
     madeSignup("b2", matureDay(0, 2), { ref: "reddit-community", channel: "social" }),
   ];
   assertSheetsNotRecoverable(tiny, { sheets: ["refs", "sources", "cohorts"], includeCohortsNonStaff: true });
+});
+
+test("channel source rows are blanked too so a hidden cohort week cannot be recovered by subtraction", () => {
+  const week0 = new Date(MATURE).toISOString().slice(0, 10);
+  const week1 = new Date(MATURE + 7 * DAY).toISOString().slice(0, 10);
+  const signups = [
+    ...Array.from({ length: 6 }, (_, i) => madeSignup(`pai${i}`, matureDay(0, i), { ref: "xpost", channel: "ai" })),
+    ...Array.from({ length: 5 }, (_, i) => madeSignup(`ps0${i}`, matureDay(0, i), { ref: "xpost", channel: "search" })),
+    ...Array.from({ length: 2 }, (_, i) => madeSignup(`ps1${i}`, matureDay(1, i), { ref: "xpost", channel: "search" })),
+  ];
+  const sup = signupSuppression({ signups, now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set(["sources", "cohorts"]) });
+  assert.deepEqual([...sup.blank.sources].sort(), ["context:ai", "context:search"]);
+  assert.deepEqual([...sup.blank.cohorts], [`${week0}:context:ai`]);
+  const sources = Object.fromEntries(signupSourceRows(signups, NOW, SIGNUP_CHANNELS, { blank: sup.blank.sources }).map((r) => [r.id, r]));
+  const cohorts = Object.fromEntries(cohortCountRows({ signups, activity: [], now: NOW, channels: SIGNUP_CHANNELS, blank: sup.blank.cohorts }).map((r) => [r.id, r]));
+  assert.deepEqual([sources["context:ai"].sign_ups, sources["context:search"].sign_ups], ["", ""]);
+  assert.deepEqual([cohorts[`${week0}:context:search`].signed_up, cohorts[`${week1}:context:search`].signed_up], ["5", "<5"]);
+  assertSheetsNotRecoverable(signups, { sheets: ["sources", "cohorts"] });
+  assertSheetsNotRecoverable(signups, { sheets: ["refs", "sources", "cohorts"], includeCohortsNonStaff: true });
+
+  // The model catches the earlier publication: source 7 shown, cohort week 5 shown and a hidden <5 week -> 7 - 5 = 2.
+  const leaky = [
+    { label: "sources.all", kind: "sources", rows: [
+      { key: "context:ai", observed: "", min: 1 },
+      { key: "context:search", observed: "7", min: 1 },
+    ] },
+    { label: "cohorts.signed_up", kind: "cohorts", rows: [
+      { key: `${week0}:context:ai`, observed: "", min: 1 },
+      { key: `${week0}:context:search`, observed: "5", min: 1 },
+      { key: `${week1}:context:search`, observed: "<5", min: 1 },
+    ] },
+  ];
+  assert.throws(() => assertNotPinned(leaky), /cohorts\.signed_up .*context:search is pinned to 2/);
 });
 
 test("with one grouped sign-up sheet only, <5 masking applies and no row is blanked", () => {
@@ -706,4 +890,66 @@ test("with only signup-sources.csv published, <5 stays visible and daily sign-up
   assert.equal(sources["context:ai"].sign_ups_non_staff, "6");
   const daily = await w.countSheet("daily");
   for (const r of daily.rows) assert.deepEqual([r.sign_ups, r.sign_ups_non_staff], ["", ""]);
+});
+
+test("a made cohorts.csv that cannot be refreshed when activity.csv is held back blocks grouped writes", { skip }, async () => {
+  const w = await aggregateWorld(staleExport(), { sheets: { cohorts: "cohorts.csv" } });
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  const cohortsText = await (await w.alice.bucket.get(w.countFiles.cohorts)).text();
+  assert.ok(cohortsText.length > 0);
+
+  const refsKey = await addCountSheet(w, "refs", "signup-refs.csv", 1);
+  const sourcesKey = await addCountSheet(w, "sources", "signup-sources.csv", 2);
+  const activityKey = `files/${w.usage.ids.activity}.csv`;
+  const activityText = await (await w.alice.bucket.get(activityKey)).text();
+  await w.alice.bucket.put(activityKey, "wrong\n1\n");
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const held = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
+  assert.equal(held.outcome, "failed");
+  assert.match(held.said, /cohorts\.csv was not refreshed because .*activity\.csv was held back, so the team sign-up sheets were not written/);
+  assert.match(held.said, /signup-refs\.csv was not written because .*cohorts\.csv was not refreshed/);
+  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
+  assert.equal(await (await w.alice.bucket.get(sourcesKey)).text(), "");
+  assert.equal(await (await w.alice.bucket.get(w.countFiles.cohorts)).text(), cohortsText);
+
+  // The next good run refreshes cohorts.csv and the new grouped sheets together.
+  await w.alice.bucket.put(activityKey, activityText);
+  w.clock.now = NOW + 2 * 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const fixed = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
+  assert.equal(fixed.outcome, "ok");
+  assert.ok((await (await w.alice.bucket.get(w.countFiles.cohorts)).text()).length > 0);
+  assert.notEqual(await (await w.alice.bucket.get(refsKey)).text(), "");
+  assert.notEqual(await (await w.alice.bucket.get(sourcesKey)).text(), "");
+});
+
+test("rollback only restores over the version this run wrote, leaving a newer edit to daily.csv", { skip }, async () => {
+  const w = await aggregateWorld(staleExport(), { sheets: { daily: "daily.csv" } });
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  const refsKey = await addCountSheet(w, "refs", "signup-refs.csv", 1);
+  const sourcesKey = await addCountSheet(w, "sources", "signup-sources.csv", 2);
+  const dailyKey = w.countFiles.daily;
+  const put = w.alice.bucket.put.bind(w.alice.bucket);
+  const concurrent = "day,read_at,sign_ups,sign_ups_non_staff,active,active_non_staff\n2099-01-01,2099-01-01T00:00:00Z,9,9,9,9\n";
+  let edited = false;
+  w.alice.bucket.put = async (key, value, options) => {
+    if (key === sourcesKey) throw new Error("bucket down");
+    const written = await put(key, value, options);
+    if (!edited && key === refsKey) {
+      edited = true;
+      // Someone saves daily.csv after this run wrote it and before the later grouped write fails.
+      await put(dailyKey, concurrent);
+    }
+    return written;
+  };
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const failedRun = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
+  assert.equal(failedRun.outcome, "failed");
+  assert.match(failedRun.said, /signup-sources\.csv/);
+  assert.match(failedRun.said, /Could not put back .*daily\.csv/);
+  assert.match(failedRun.said, /daily\.csv was left as it now stands/);
+  assert.equal(await (await w.alice.bucket.get(dailyKey)).text(), concurrent);
+  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
 });

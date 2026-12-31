@@ -103,7 +103,7 @@ export async function appendRoutedLine({ client, store, workspaceId, armedBy, re
     const next = withLine(text, line);
     if (next === null) return false;
     const wrote = await writeOver({ store, client, workspaceId, armedBy, path: line.path, key, current, next, now, details: { from: line.from === undefined ? "bug routing" : line.from } });
-    return wrote === null;
+    return wrote.result === undefined;
   } catch {
     return false;
   }
@@ -132,7 +132,7 @@ async function setAnswered({ store, client, workspaceId, armedBy, sheetPath, she
   if (set === 0) return 0;
   const next = serializeSheet({ columns: sheet.sheet.columns, rows: sheet.sheet.rows });
   const wrote = await writeOver({ store, client, workspaceId, armedBy, path: sheetPath, key: sheetKey, current: sheet.current, next, now, details: { answered: set, from: "bug routing" } });
-  return wrote === null ? set : 0;
+  return wrote.result === undefined ? set : 0;
 }
 
 /**

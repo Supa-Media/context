@@ -147,7 +147,7 @@ export async function runAppSource(deps) {
       now,
       details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: app.app },
     });
-    if (wrote !== null) return wrote.result;
+    if (wrote.result) return wrote.result;
   }
   const more = Object.values(incoming).some((one) => one?.more === true);
   return {

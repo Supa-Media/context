@@ -97,6 +97,6 @@ export async function runUrlSource(deps) {
     now,
     details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: new URL(settings.url).hostname },
   });
-  if (wrote !== null) return wrote.result;
+  if (wrote.result) return wrote.result;
   return { outcome: "ok", rows: merged.rows, added: merged.added, changed: merged.changed, path: sheetPath };
 }
