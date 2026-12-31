@@ -22,6 +22,7 @@
  *    would have, just sooner.
  */
 
+import { convexMeaningRebuild } from "../meaningFns/background";
 import { v } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
@@ -127,6 +128,7 @@ export async function restartMeaningIndex(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
 ): Promise<MeaningRestartOutcome> {
+  if (!convexMeaningRebuild()) return "busy";
   if ((await ctx.db.get(workspaceId)) === null) return "noWorkspace";
   const row = await meaningRowFor(ctx, workspaceId);
   if (row === null) {
@@ -165,6 +167,7 @@ export async function restartMeaningIndex(
 
 /** Every failed row, and every one still filling, started again. Bounded per call. */
 export async function restartStuckMeaningIndexes(ctx: MutationCtx): Promise<{ restarted: number }> {
+  if (!convexMeaningRebuild()) return { restarted: 0 };
   // Read every row first: a failed row becomes `provisioning` as it restarts,
   // and reading statuses one after another would restart it twice.
   const stuck: Id<"workspaces">[] = [];

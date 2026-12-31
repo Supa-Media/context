@@ -16,7 +16,7 @@
  *   `set` checking `editor` instead of `owner`              → "only the owner can switch it" fails
  */
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as archived from "../functions/lib/archivedWorkspaces";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,6 +31,10 @@ import {
 } from "./fixtures.helpers";
 
 const deployments: TestConvex[] = [];
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(async () => {
   for (const t of deployments.splice(0)) {

@@ -13,6 +13,7 @@
  * runs; the same test holds that.
  */
 
+import { convexMeaningRebuild } from "../meaningFns/background";
 import { consoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ConvexError, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
@@ -96,6 +97,7 @@ export async function runFileOperationHandler(
   /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
   meter?: EgressMeter,
 ): Promise<OperationResult> {
+  if (args.operation.kind === "projectMeaning" && !convexMeaningRebuild()) return IDLE_MEANING;
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).

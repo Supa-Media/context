@@ -7,6 +7,7 @@
  * only once Cloudflare confirms the index is gone.
  */
 
+import { convexMeaningRebuild } from "./background";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { internal } from "../../../_generated/api";
@@ -41,6 +42,7 @@ export async function enableMeaningHandler(
 ): Promise<{ scheduled: boolean }> {
   const now = Date.now();
   const row = await meaningRowFor(ctx, args.workspaceId);
+  if (args.auto && !convexMeaningRebuild()) return { scheduled: false };
   if (args.auto === true && row !== null) return { scheduled: false };
   if (row !== null && row.enabled && row.status !== "failed") return { scheduled: false };
   // Settled rows need no workspace or account reads on the 15-minute walk.
@@ -53,7 +55,7 @@ export async function enableMeaningHandler(
       enabled: true,
       ...(args.by ? { enabledBy: args.by } : {}),
       enabledAt: now,
-      status: "provisioning",
+      status: convexMeaningRebuild() ? "provisioning" : "ready",
       createdAt: now,
       updatedAt: now,
     });
@@ -63,13 +65,14 @@ export async function enableMeaningHandler(
       enabledBy: args.by,
       optedOut: undefined,
       enabledAt: now,
-      status: "provisioning",
+      status: convexMeaningRebuild() ? "provisioning" : "ready",
       errorCode: undefined,
       errorCause: undefined,
       error: undefined,
       updatedAt: now,
     });
   }
+  if (!convexMeaningRebuild()) return { scheduled: false };
   await ctx.scheduler.runAfter(0, internal.functions.meaningProvision.provisionMeaningIndex, {
     workspaceId: args.workspaceId,
   });
@@ -329,6 +332,7 @@ export async function sweepMeaningHandler(ctx: MutationCtx): Promise<{ started: 
  * for a quiet workspace. Never throws: a derivative never fails the change.
  */
 export async function freshenMeaningAfterActivity(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (!convexMeaningRebuild()) return false;
   try {
     const row = await meaningRowFor(ctx, workspaceId);
     if (row === null || !row.enabled || row.status !== "ready") return false;

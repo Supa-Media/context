@@ -329,3 +329,20 @@ listing checks that prefix once on conditional stores. It processes at most
 three repairs and clears them after comparison, including obsolete generations.
 Normal indexing adds
 one bounded storage request per listing. No note text goes into these files.
+
+### December 31, 2026 · Retire the Convex background indexer (SUPA-93)
+
+The owner accepts stale legacy results. The notes are the source for any
+future rebuild. Remove the quarter-hour meaning sweep and its automatic
+rollout. Activity, staff restarts, old queued passes and provisioning must
+stop before opening storage. Leave Cloudflare SearchStore, the owner's
+preference, index release and the notes alone. Existing search indexes
+are retained. A legacy rebuild requires explicitly enabling
+`CONVEX_VECTORIZE_REBUILD=on` and invoking a restart. The timer is gone
+even in that mode. No deployment sets this variable.
+
+Fresh bindings withhold the retired Vectorize target. Legacy vectors can
+remain until release, including after note deletes. Owner opt-outs and
+storage release still apply. Without a preference row, search by meaning
+stays off until enabled by the owner. Settings show the preference, not
+stale build counts. Keyword search is independent.
