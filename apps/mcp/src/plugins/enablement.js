@@ -196,9 +196,6 @@ export function pluginEnabled(manifest, decisions) {
   return manifest.context?.defaultEnabled !== false;
 }
 
-/** Whether somebody chose on or off for this plugin, rather than leaving it at its default. */
-export const isDecided = (decisions, id) => decisions.enabled.includes(id) || decisions.disabled.includes(id);
-
 /** Apply one decision, dropping the id from whichever list it was in. */
 export function withDecision(decisions, id, enabled) {
   const base = decisions || noDecisions();
@@ -303,20 +300,36 @@ export class EnablementConflict extends Error {}
  * gets an unconditional one and is not refused: the failure mode there is a
  * lost *preference*, not lost content, which is the line `forms.md` draws when
  * it refuses a submission on the same stores.
- *
- * With `undecidedOnly` a choice already in the file stands and nothing is written.
  */
-export async function setPluginEnabled(store, id, enabled, { undecidedOnly = false } = {}) {
+export async function setPluginEnabled(store, id, enabled) {
   if (!contextPluginById(id)) throw new Error(`unknown Context plugin ${id}`);
   const state = await readEnablement(store);
   if (state.unreachable) throw new Error("this context's plugin settings could not be read");
   if (state.malformed) throw new Error("Repair plugin settings before changing them.");
-  if (undecidedOnly && isDecided(state.decisions, id)) return state.decisions;
   const parent = parentOfTools(id);
   if (parent && enabled && !pluginEnabled(contextPluginById(parent), state.decisions)) {
     throw new Error("Enable the app before turning on its tools.");
   }
   const next = withDecision(state.decisions, id, enabled);
+  return await save(store, state, next);
+}
+
+/**
+ * Take back an "on" for this plugin, so nobody has decided and it takes its default again. An app's saved versions go
+ * with it, as they came with it. An "off" stands. `state` is the `readEnablement` it was judged by: a choice made since
+ * is an `EnablementConflict`, where the store can tell.
+ */
+export async function undecide(store, id, state) {
+  if (state.error) throw new Error("this context's plugin settings could not be read");
+  if (!state.decisions.enabled.includes(id)) return state.decisions;
+  const { apps, ...lists } = state.decisions;
+  const kept = Object.entries(apps ?? {}).filter(([app]) => app !== installationFor(id)?.id);
+  const next = { ...lists, enabled: lists.enabled.filter((each) => each !== id), ...(kept.length ? { apps: Object.fromEntries(kept) } : {}) };
+  return await save(store, state, next);
+}
+
+/** Write `next` over the file `state` was read from, conditional on its etag where the store can. */
+async function save(store, state, next) {
   const body = renderEnablement(next);
   if (body === renderEnablement(state.decisions)) return next;
   if (new TextEncoder().encode(body).length > MAX_ENABLEMENT_BYTES || parseEnablement(body).error) {

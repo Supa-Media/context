@@ -56,6 +56,7 @@ import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
+import { projectUse } from "./projectUse.js";
 import { underHiddenRoot } from "../../workspaceStore/treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
@@ -385,22 +386,8 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
       return { served: true, paths };
     },
 
-    /**
-     * Whether Projects is in use here (`appUsed`, `apps/objectFacts.js`): a number was ever handed out, or a project sits in
-     * a projects folder, an archived one included. A note whose properties can't be told is taken for one. An id typed by
-     * hand elsewhere, where no number was ever handed out, is not looked for.
-     */
-    used() {
-      if (last() > 0) return true;
-      const roots = rootsOf([root()]);
-      for (const [path, note] of liveNotes()) {
-        const place = projectPlace(path, roots);
-        if (place === null) continue;
-        const properties = place.kind === "folder" ? {} : propertiesOf(note, true);
-        if (properties === null || placeIsProject(place, properties)) return true;
-      }
-      return false;
-    },
+    /** What of Projects is in use here (`appUsed`, `apps/objectFacts.js`). */
+    used: () => projectUse(db, rootsOf([root()])),
 
     // Object keys are private to the synchronous projection below.
     projectList: (fields, sees) => numberedRows(fields, sees),

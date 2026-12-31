@@ -19,6 +19,9 @@ export function appsOff(sql, { now = Date.now, offAtFirst = startsOff } = {}) {
     isOn: (app) => { const kept = row(app); return kept ? Number(kept.is_off) !== 1 : !offAtFirst(app); },
     /** When `app` was last turned on, or 0: work that fell due before then is not caught up on. */
     onSince: (app) => { const kept = row(app); return kept && Number(kept.is_off) !== 1 ? Number(kept.at) : 0; },
+    /** Every app somebody turned back on, rather than one on all along. */
+    // full-scan-ok: one row for each app this was told about.
+    turnedOn: () => all(sql.exec("SELECT app FROM ws_app_switches WHERE is_off = 0 AND at > 0")).map(({ app }) => app),
     /**
      * `off` names every app that is off, and `on` every app that is on; a teller from before `on` leaves it out, and any
      * other app this knows is on. Whether anything changed, or null for lists that are none.
@@ -43,8 +46,12 @@ export function appsOff(sql, { now = Date.now, offAtFirst = startsOff } = {}) {
   };
 }
 
-/** `ws.facts` `{ask: "appsOff", off, on}`: the switches as whoever read the file found them, and timed work asked again when one changed. */
+/**
+ * `ws.facts` `{ask: "appsOff", off, on}`: the switches as whoever read the file found them, and timed work asked again when
+ * one changed. With neither list nothing is written, and the answer names the apps somebody turned back on.
+ */
 export function tellAppsOff(store, { off, on }) {
+  if (off === undefined && on === undefined) return { served: true, turnedOn: appsOff(store.sql).turnedOn() };
   const changed = appsOff(store.sql).told(off, on);
   if (changed) store.apps?.switched();
   return { served: changed !== null };

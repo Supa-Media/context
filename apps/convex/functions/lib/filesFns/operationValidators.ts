@@ -38,7 +38,7 @@ import {
   writtenValidator,
 } from "./validators";
 import {
-  contextAppKeptValidator,
+  contextAppClearedValidator,
   contextPluginsValidator,
   pluginBundleValidator,
   pluginInventoryValidator,
@@ -157,7 +157,7 @@ export const operationResultValidator = v.union(
   emojiRemovedValidator,
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
-  contextAppKeptValidator,
+  contextAppClearedValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -355,8 +355,8 @@ export const operationValidator = v.union(
     pluginId: v.string(),
     enabled: v.boolean(),
   }),
-  // Records "on" for an app a workspace already uses (`apps/mcp/src/apps/keepOn.js`). Sent by `scripts/keep-app-on.mjs` only.
-  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
+  // Counts an app's use here, or takes back the "on" a job recorded for it (`apps/mcp/src/apps/clearOn.js`, `scripts/clear-app-on.mjs`).
+  v.object({ kind: v.literal("contextAppClear"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("pluginManagedInstall"),
     pluginId: v.string(),

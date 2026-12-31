@@ -9,7 +9,7 @@
 import { FileOpError, type FileStore, movePath, readFile, trashKeyedRows } from "../fileOps";
 import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
 import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
-import { keepAppOn } from "../../../../mcp/src/apps/keepOn.js";
+import { clearAppOn } from "../../../../mcp/src/apps/clearOn.js";
 import type { Clearance } from "../clearance";
 import type { FileOperation, OperationResult } from "./operationTypes";
 import type { ManagedInstalls, PluginInventory } from "./pluginValidators";
@@ -80,8 +80,8 @@ export async function executePluginOperation(
         // draw a switch from.
         return contextPluginsResult(await resolveContextPlugins(store));
       }
-      case "contextAppKeep": {
-        return { kind: "contextAppKept", ...(await keepAppOn(store, operation.appId, { dryRun: operation.dryRun })) };
+      case "contextAppClear": {
+        return { kind: "contextAppCleared", ...(await clearAppOn(store, operation.appId, { dryRun: operation.dryRun })) };
       }
       case "pluginManagedInstall": {
         if (

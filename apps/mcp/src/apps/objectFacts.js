@@ -21,8 +21,8 @@
  *    (`workspaceStore/workspaceIndex.js`): `numbered({label, index, sheets}, sees, true)`, the notes holding an id of
  *    this workspace's, and `include: {<name>: (rows, sees) => {projects}}`, by the name a declaration includes.
  *
- *    And it may return `used()`: whether this workspace has anything of the app's, answered as `{ask: "appUsed", app}` with
- *    a yes or no and nothing else (`keepOn.js`). It reads and never writes. An app that has none is not served.
+ *    And it may return `used()`: names for what of the app this workspace uses, none when it doesn't, answered as
+ *    `{ask: "appUsed", app}` with those names and nothing else (`clearOn.js`). It reads and never writes. An app that has none is not served.
  */
 
 export function objectFacts(apps) {
@@ -77,7 +77,7 @@ export function objectFacts(apps) {
             if (adds?.numbered) lists.numbered = adds.numbered;
             Object.assign(lists.include, adds?.include);
           }
-          served.appUsed = ({ app }) => (uses.has(app) ? { served: true, used: uses.get(app)() === true } : { served: false });
+          served.appUsed = ({ app }) => (uses.has(app) ? { served: true, uses: uses.get(app)() } : { served: false });
           return { served, lists, answersOf: (id) => names.get(id) ?? [] };
         },
       };

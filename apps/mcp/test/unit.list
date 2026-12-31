@@ -459,7 +459,7 @@ test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
 test/projectsTurnedOff.test.mjs
-test/keepAppOn.test.mjs
+test/clearAppOn.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
