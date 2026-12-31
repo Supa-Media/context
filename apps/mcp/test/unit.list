@@ -481,6 +481,7 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/noteValues.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
@@ -771,7 +772,6 @@ test/groupRuleARefusals.test.mjs
 test/searchFetchActions.test.mjs
 test/urgentMail.test.mjs
 test/workList.test.mjs
-test/routingSnapshot.test.mjs
 test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs

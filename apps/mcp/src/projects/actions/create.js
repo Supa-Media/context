@@ -14,8 +14,8 @@
 
 import { toolError, toolText } from "../../tools/results.js";
 import { toolWriteNote } from "../../tools/notes/write.js";
-import { noteProperties } from "../../lists/properties.js";
-import { isResting } from "../object/projectSteps.js";
+import { noteProperties } from "../../../../../packages/sdk/properties.js";
+import { isResting } from "../../../../../packages/projects/rules/projectTimeline.js";
 import { takenInTree } from "../../tree/names.js";
 import { canSee } from "../../privacy/engine.js";
 import { hasNoInbox } from "../assigneeInbox.js";

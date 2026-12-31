@@ -6,7 +6,7 @@
  * better off than one held by nobody.
  */
 
-import botRunner from "../../../../../packages/shared/src/botRunner.cjs";
+import botRunner from "../../shared/src/botRunner.cjs";
 import { actingHolder, assigneeOf, isPutOff } from "./ownedProjects.js";
 
 const { runSettings } = botRunner;

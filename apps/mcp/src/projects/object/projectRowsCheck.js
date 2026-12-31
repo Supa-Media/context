@@ -5,9 +5,9 @@
  * notes, by id, never a word of one. The first checks are also what fills the table in a workspace, a few rows at a time.
  */
 
-import { WRITTEN, written } from "./projectColumns.js";
-import { isFinished } from "./ownedProjects.js";
-import { nextStepAfter, projectSteps } from "./projectSteps.js";
+import { WRITTEN, written } from "../../../../../packages/projects/rules/projectColumns.js";
+import { isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { nextStepAfter, projectSteps } from "../../../../../packages/projects/rules/projectTimeline.js";
 
 /** How often one workspace checks, and how soon it goes on while the table is not filled yet. */
 export const CHECK_EVERY_MS = 10 * 60_000;

@@ -8,7 +8,7 @@ import {
   askForCallAudioAgain,
   readCallAudioMemory,
 } from "../../features/meetings/capture/callAudioMemory";
-import { onRecorderSplit, type SplitLevel } from "../../features/meetings/capture/level";
+import { onRecorderSplit, type SplitLevel } from "../../features/recordings/level";
 import {
   advance,
   harness,

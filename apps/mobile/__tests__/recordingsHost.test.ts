@@ -23,6 +23,7 @@ jest.mock("../features/offline/reachability", () => ({ useReachability: () => mo
 const { useRecordingsHost } = require("../features/recordings/useRecordingsHost") as typeof import("../features/recordings/useRecordingsHost");
 const { cloudTranscriptionAllowed, resolveCloudTranscriber, setTranscriptionConsent } = require("../features/recordings/transcriber") as typeof import("../features/recordings/transcriber");
 const { captureOffline } = require("../features/recordings/connectivity") as typeof import("../features/recordings/connectivity");
+const { microphoneInUse, onMicrophoneInUse, setMicrophoneInUse } = require("../features/recordings/microphoneInUse") as typeof import("../features/recordings/microphoneInUse");
 const { setWithdrawalStore } = require("../features/recordings/transcriptionWithdrawal") as typeof import("../features/recordings/transcriptionWithdrawal");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -127,7 +128,7 @@ describe("what may import what", () => {
     expect(reaches).toEqual([]);
   });
 
-  /** What dictation and Settings still ask Meetings: whether it is using the microphone. Shorter, never longer. */
+  /** `destination` is a type, for where a note goes. The rest is sign-out clearing Meetings' own store. Shorter, never longer. */
   test("dictation, sign-out and the transcription settings take no recording from Meetings", () => {
     const files = [
       ...sources(join(APP, "features", "voice")),
@@ -143,8 +144,22 @@ describe("what may import what", () => {
       "features/meetings/keys",
       "features/meetings/local",
       "features/meetings/unsaved",
-      "features/meetings/useMeetings",
     ]);
+  });
+});
+
+describe("one microphone", () => {
+  test("it is free again only when everyone has given it back, and saying it twice is one say", () => {
+    const heard: boolean[] = [];
+    const off = onMicrophoneInUse(() => heard.push(microphoneInUse()));
+    setMicrophoneInUse("meetings", true);
+    setMicrophoneInUse("meetings", true);
+    setMicrophoneInUse("another app", true);
+    setMicrophoneInUse("meetings", false);
+    setMicrophoneInUse("another app", false);
+    off();
+    expect(heard).toEqual([true, true, true, false]);
+    expect(microphoneInUse()).toBe(false);
   });
 });
 

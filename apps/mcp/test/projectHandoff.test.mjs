@@ -16,7 +16,7 @@ import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { aboutSaved } from "../src/projects/object/projectSaved.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { MAX_OWNED, ownedProjects } from "../src/projects/object/ownedProjects.js";
+import { MAX_OWNED, ownedProjects } from "../src/projects/rules.js";
 import { handOverLine } from "../src/orient/heldWork.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { projectHandoffOn, refusedFor } from "../src/projects/object/projectHandoff.js";

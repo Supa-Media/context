@@ -23,7 +23,7 @@ import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { projectRowsCheck } from "../src/projects/object/projectRowsCheck.js";
 import { FILL_ROWS } from "../src/projects/object/projectRows.js";
-import { projectColumns } from "../src/projects/object/projectColumns.js";
+import { projectColumns } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 let durableSqlite = null;

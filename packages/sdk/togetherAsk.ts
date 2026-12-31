@@ -7,7 +7,7 @@
 import type { NotePage, NoteQueryInput } from "./data";
 import { queryNotes } from "./operations";
 
-/** One question's answer: its page, or the Data API's word for why there is none. `refused` is the reader having no access. */
+/** One question's answer: its page, or the Data API's word for why there is none. `refused` is the reader having no access, `offline` is nobody answering. */
 export type Answer = Readonly<{ page: NotePage } | { error: string }>;
 export type AskMany = (inputs: readonly NoteQueryInput[]) => Promise<readonly Answer[]>;
 

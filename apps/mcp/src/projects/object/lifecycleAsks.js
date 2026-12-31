@@ -51,18 +51,16 @@ import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { plainName, sameName, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
-import { closed, currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, responsibleOwner, unblockNote, waitsOn } from "../../../../../packages/projects/rules/lifecycleSteps.js";
+import { closed, currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, responsibleOwner, unblockNote, waitsOn } from "../../../../../packages/projects/rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../../../../../packages/projects/rules/projectPlace.js";
 import { positionHolderBot } from "../../workspaceStore/positionRoutines.js";
-import { isFinished, assigneeOf } from "./ownedProjects.js";
+import { isFinished, assigneeOf } from "../../../../../packages/projects/rules/ownedProjects.js";
 import { propsOf } from "../../workspaceStore/commentReach.js";
 import { personNamed } from "../../workspaceStore/personNamed.js";
 import { delegateOfPrincipal } from "../../workspaceStore/principals.js";
 import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
-import { parseDue } from "../../workspaceStore/dueWords.js";
-import { ASKS_BY_SHEET } from "./projectSteps.js";
+import { parseDue } from "../../../../../packages/shared/src/dueWords.cjs";
 import { obligationId } from "../../workspaceStore/obligations.js";
-import { relayLine, RELAY_THREAD } from "../../workspaceStore/darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -83,7 +81,7 @@ export function lifecycleProjectParked(facts, path) {
 
 /** Sheets one sweep hands over at most. */
 export const STALE_PER_SWEEP = 10;
-import { SCHEMA, addNoteColumns } from "./lifecycleAskSchema.js";
+import { ASKS_BY_SHEET, SCHEMA, addNoteColumns } from "./lifecycleAskSchema.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 /**
  * `{saved, stale, describe, unknown}` over the object's SQL.
@@ -96,7 +94,7 @@ export function lifecycleAsksWatch(db, { rows, facts, inbox, bots, areasRoot, pr
   for (const statement of [...SCHEMA, ASKS_BY_SHEET, STEP_REQUESTS]) db.exec(statement);
   addNoteColumns(db);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
-  const relay = dark === null ? null : db.relay({ seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
+  const relay = dark === null ? null : db.relay({ thread: RELAY_THREAD, seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
   // Backfill human step requests and typed runner tasks from open sheets.

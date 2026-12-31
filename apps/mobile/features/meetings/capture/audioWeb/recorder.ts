@@ -1,7 +1,7 @@
 import { createWebSender } from "./sender";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
-import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../level";
+import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../../../recordings/level";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "../callAudioMemory";
 import { browserName } from "../browser";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";

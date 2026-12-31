@@ -42,7 +42,7 @@ import { createRoot } from "react-dom/client";
 import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { fakeRecorder, publishRecorderSplit } from "../../../features/meetings/capture";
-import { publishRecorderLevel } from "../../../features/meetings/capture/level";
+import { publishRecorderLevel } from "../../../features/recordings/level";
 import { FloatingRecordingPill } from "../../../features/meetings/components/RecordingPill";
 import { meetings } from "../../../features/meetings/controller";
 import { fakeGateway } from "../../../features/meetings/fakeGateway";

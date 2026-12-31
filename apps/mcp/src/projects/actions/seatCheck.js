@@ -17,9 +17,6 @@ import { toolError, toolText } from "../../tools/results.js";
 import { addMissingActivity } from "../lifecycleActivity.js";
 import { checkIdentity } from "./seatExecution.js";
 
-// How a seat's row reads, for the gateway's own tests.
-export { readRun, seatStepProblem, writeRun } from "../../../../../packages/projects/rules/seatSteps.js";
-
 /** `context` is an app call's (`apps/run.js`). `now` is a test's clock. */
 export function seatCheckHost({ store, scope, rules, overrides, args, options = {}, recordAnswer, now = () => new Date().toISOString() }) {
   // Only this action decides a seat's step, and its saves say so (`projects/saveHooks.js`).

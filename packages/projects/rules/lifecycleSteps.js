@@ -184,3 +184,13 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
   }
   return null;
 }
+
+/** What the thread of a line about an ask nobody took starts with. */
+export const RELAY_THREAD = "lifecycle-relay:";
+
+/** The one sentence a manager reads: the dark bot, the step, and the original ask thread (`lifecycle:<step>`). */
+export function relayLine({ bot, step, stepName = "", project = "", thread, note }) {
+  const name = stepName !== "" ? `"${stepName}" (${step})` : step;
+  const of = project !== "" ? ` of ${project}` : "";
+  return `${bot} has not checked in for over 2 hours and its ask ${thread} on step ${name}${of} in ${note} is still waiting, so please see it is picked up.`;
+}

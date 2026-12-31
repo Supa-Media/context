@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement as h, useState, type ReactElement } from "react";
 import { MeetingPage } from "@context/meetings/screens";
-import { publishPreview } from "../../../features/meetings/capture/preview";
+import { publishPreview } from "../../../features/recordings/preview";
 import { meetings, type MeetingsSnapshot } from "../../../features/meetings/controller";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { hearSound, hearWords } from "../../../features/meetings/screensHost";

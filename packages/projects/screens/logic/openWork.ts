@@ -3,7 +3,7 @@
  * chart as well?"). The chart matches the names to whoever it knows (`orgApp/orgProjects.ts`). Pure.
  *
  * - A project is its `assignee:`'s. One being worked on with none is held by the first of its `builder:`, then its
- *   `owner:`, that the chart knows, as the gateway's check-in has it (`apps/mcp/src/projects/object/ownedProjects.js`).
+ *   `owner:`, that the chart knows, as the gateway's check-in has it (`packages/projects/rules/ownedProjects.js`).
  * - Finished ones, and ones put off (the backlog, parked, paused, the archive), are nobody's work now and are left out.
  * - Its state is the Projects page's own words (`cardStatus`), read from its lifecycle where the index carries it.
  */
@@ -13,7 +13,7 @@ import { currentSteps, deriveProjectStatus, parseLifecycle } from "./lifecycle";
 import { projectName } from "./projectFilters";
 import { isProjectId } from "./projectIds";
 
-/** Put off on purpose, or over: nobody's work now (the gateway's own words, `projectSteps.js`). */
+/** Put off on purpose, or over: nobody's work now (the gateway's own words, `projectTimeline.js`). */
 const RESTING = /^(done|complete|completed|shipped|live|archived|cancell?ed|paused|parked|deferred|on hold|backlog|idea)\b/i;
 const PUT_AWAY = /(^|\/)(\d-)?(backlog|archive)\//i;
 

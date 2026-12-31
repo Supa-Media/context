@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decisionPatch } from "../src/projects/decisionPatch.js";
+import { decisionPatch } from "../src/projects/rules.js";
 
 const header = '"id",step,state,waiting_on,approvers,approved,link,notes\r\n';
 const active = 'a,"Review",active,Finance,"Bea; Cal","Bea (9:00 ET, t_1)",previous,"line 1\r\nline ""2"""\r\n';

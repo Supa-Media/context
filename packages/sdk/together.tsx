@@ -23,7 +23,7 @@ export type TogetherFault = Readonly<{ part: "folder" | "rows" | "action"; name:
 
 /** One person's reading of one workspace. Hand over a new one for another person, workspace or grant, and what was read is forgotten. */
 export type TogetherData = Readonly<{
-  /** One answer for each question, in order, read as the reader. No access is `refused`, which is never logged. */
+  /** One answer for each question, in order, read as the reader. No access is `refused` and no answer is `offline`. Neither is logged. */
   ask: AskMany;
   /** Hears which notes changed, or null for "anything may have", and returns how to stop. */
   subscribe(listener: (paths: readonly string[] | null) => void): () => void;
@@ -110,9 +110,12 @@ function useAnswer(host: TogetherHost | null, folder: string | null, key: string
         again = false;
         const answer = await askerOf(data)(key);
         if (!live) return;
-        setHeld({ data, key, answer });
+        const why = "error" in answer ? answer.error : null;
+        // Nobody could say, so what is drawn stays. Any other error may mean the rows are no longer the reader's.
+        const unsaid = why === "offline" || why === "note_query_unavailable";
+        setHeld((held) => (unsaid && held?.data === data && held.key === key ? held : { data, key, answer }));
         // Nothing on the reader's device names what they may not see.
-        if ("error" in answer && answer.error !== "refused") onError(answer.error);
+        if (why !== null && why !== "refused" && why !== "offline") onError(why);
       } while (again);
       asking = false;
     };
@@ -142,6 +145,13 @@ type FolderJob<List extends Offered> = keyof List["folders"] & string;
 type ActionName<List extends Offered> = keyof List["actions"] & string;
 type Columns<List extends Offered, Job extends FolderJob<List>> = List["folders"][Job]["columns"];
 type Column<List extends Offered, Job extends FolderJob<List>> = keyof Columns<List, Job> & string;
+type Filter<List extends Offered, Job extends FolderJob<List>> = {
+  [Name in Column<List, Job>]: Columns<List, Job>[Name] extends { filter: boolean } ? Name : never;
+}[Column<List, Job>];
+/** What finds a list's rows: the exact value of a column its app offers as a filter, and any other condition beside it. */
+type Where<List extends Offered, Job extends FolderJob<List>> =
+  { readonly [Key in Column<List, Job>]?: PropertyCondition } &
+  { [Name in Filter<List, Job>]: { readonly [Key in Name]: string | undefined } }[Filter<List, Job>];
 type ValueOf<Type> = Type extends { list: boolean } ? readonly string[] : string;
 
 /** A row of another app's folder: only the columns asked for, each missing where the note has none. */
@@ -167,8 +177,11 @@ export function createParts<const List extends Offered>(offered: List) {
   /** The matching rows of that folder, drawn only when there are some. Needs no app on. */
   function IfRows<Job extends FolderJob<List>, const Name extends Column<List, Job>>({ folder: job, where, sort, select, limit, children, otherwise = null }: {
     folder: Job;
-    /** A value that is undefined, such as the ID of a note with none, matches nothing. */
-    where?: { readonly [Key in Column<List, Job>]?: PropertyCondition };
+    /**
+     * Never the whole folder: a list on every page must cost what it shows. A value that is undefined, such as the ID
+     * of a note with none, matches nothing.
+     */
+    where: Where<List, Job>;
     /** One column. */
     sort?: { readonly [Key in Column<List, Job>]?: "asc" | "desc" };
     select: readonly Name[];
@@ -180,7 +193,7 @@ export function createParts<const List extends Offered>(offered: List) {
     const host = useContext(Host);
     const folder = host?.folder(job) ?? null;
     const key = folder === null ? null
-      : questionKey({ folder, select, limit, ...(where ? { where } : {}), ...(sort ? { sort } : {}) } as NoteQueryInput);
+      : questionKey({ folder, select, limit, where, ...(sort ? { sort } : {}) } as NoteQueryInput);
     const answer = useAnswer(host, folder, key, (why) => host?.onFault({ part: "rows", name: job, why }));
     if (key && answer === null) return null;
     if (answer === null || !("page" in answer) || answer.page.rows.length === 0) return <>{otherwise}</>;

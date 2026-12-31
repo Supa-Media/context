@@ -7,7 +7,7 @@
  * Read on the workspace object's one alarm, as routines are (`areaRoutines.js`):
  *
  *   - **Which projects.** `<projects>/<name>/about.md`, one level down, whose `status:` is not resting (done, paused,
- *     backlog…; `projectSteps.js` `isResting`).
+ *     backlog…; `projectTimeline.js` `isResting`).
  *   - **Stalled.** Its next dated step (`## Timeline` csv, `due` in ET) after its last update has passed. An update is
  *     any save of the note: the newest of a save seen here, the row's own time and its `updated:` front matter.
  *   - **Alert.** Once per project and step: the owner's bot, or for a person owner their delegate bot, gets an inbox
@@ -24,9 +24,10 @@
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "../../workspaceStore/principals.js";
-import { PROJECT_SAVES, PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "./ownedProjects.js";
-import { roomNow } from "./projectRoom.js";
+import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
+import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../../../../../packages/projects/rules/projectTimeline.js";
+import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../../../../../packages/projects/rules/ownedProjects.js";
+import { roomNow } from "../../../../../packages/projects/rules/projectRoom.js";
 import { projectsOff } from "./projectsOff.js";
 import { projectRowsCheck } from "./projectRowsCheck.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
