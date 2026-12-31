@@ -141,8 +141,9 @@ saves without waiting out the cached read-only grant, and if still refused it is
 retries; a 400 is `PATH_INVALID` / `INVALID`; a 413 is `CONTENT_TOO_LARGE`; a 409 other than `not_object` (and the
 `conflict` and `LINKED_REPEAT` answers handled earlier) is `FORBIDDEN`; a 401 answered twice is `NOT_AUTHENTICATED`;
 404 and 405 are retried as transient failures. A grant that
-cannot be minted is a failed save too: the hour's grants spent or a timeout retries, a definitive refusal keeps its
-code. A slug read that fails rejects and caches nothing (`saveRouteReader`), instead of caching an empty list for a
+cannot be minted is a failed save too: the hour's grants spent is transient `RATE_LIMITED` and a timeout a transient
+network failure, both retried by the outbox; a definitive refusal keeps its code. A slug read that fails rejects and
+caches nothing (`saveRouteReader`), instead of caching an empty list for a
 minute and sending every save in it to the control plane. The offline outbox parks named refusals as `rejected` and
 retries transient failures, never saving through the control plane.
 

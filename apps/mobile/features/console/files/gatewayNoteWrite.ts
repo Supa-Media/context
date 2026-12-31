@@ -132,13 +132,17 @@ export async function writeNoteThroughGateway(options: {
     }
   };
 
-  // A grant that cannot be minted is a failed save, never the control plane's: the hour's grants spent is retried
-  // later, any other mint error keeps its own words. Nothing was sent, so nothing landed.
+  // A grant that cannot be minted is a failed save, never the control plane's: a timeout and the hour's grants
+  // spent are transient failures retried later (the limit keeps its own code), and any other mint error keeps its
+  // own words. Nothing was sent, so nothing landed.
   const mint = async (refresh: false | { rejected: string }) => {
     try {
       return await options.token(refresh);
     } catch (error) {
-      if (error instanceof GrantTimeoutError || grantRetryAfterMs(error) !== null) throw lost();
+      if (error instanceof GrantTimeoutError) throw lost();
+      if (grantRetryAfterMs(error) !== null) {
+        throw refusal("RATE_LIMITED", "Too many saves for now. Try again in a little while.");
+      }
       throw error;
     }
   };

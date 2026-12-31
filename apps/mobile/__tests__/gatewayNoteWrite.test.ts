@@ -116,7 +116,15 @@ describe("one save", () => {
       url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
       token: async () => { throw limited; },
     });
-    await expect(limitedSave).rejects.toBeInstanceOf(TypeError);
+    await expect(limitedSave).rejects.toMatchObject({ data: { code: "RATE_LIMITED" } });
+    const limitedSend = queuedWriteSender((async () => {
+      await writeNoteThroughGateway({
+        url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
+        token: async () => { throw limited; },
+      });
+    }) as never);
+    const limitedOutcome = await limitedSend("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite);
+    expect(limitedOutcome.kind).toBe("failed");
     const timedOut = writeNoteThroughGateway({
       url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
       token: async () => { throw new GrantTimeoutError(); },
