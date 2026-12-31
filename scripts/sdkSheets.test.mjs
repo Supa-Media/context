@@ -18,7 +18,7 @@ const PLANTS = {
 const sheetSaveProblem = (...save) => problemOf(...save, "Garden");
 /**
  * Processor time since the call, not time on the clock: a busy runner made a clock's second fail work of 0.15 s
- * (2026-12-31). Text these cases guard against costs minutes when it is read badly, so two seconds tells them apart.
+ * (2026-12-31). Read badly, each of these texts costs at least five seconds, so two tells them apart.
  */
 const QUICK_MS = 2_000;
 const cpu = () => {
@@ -163,7 +163,7 @@ test("a row that had no ID before is never given one: it was no row to the app",
   // A new row beside it still gets its own, wherever the old one stands now and however many commas end it.
   assert.equal(give(`${HEAD},Pea,,,,\na,Leek,sown,,,\nb,Kale,sown,,,\n,Spring beds\n`), `${HEAD}n1,Pea,,,,\na,Leek,sown,,,\nb,Kale,sown,,,\n,Spring beds\n`);
   assert.match(give(`${before},Spring beds,,,,\n`), /\n,Spring beds[^]*\nn1,Spring beds/);
-  const wide = `id,plant\n,${",".repeat(40_000)}x\n`;
+  const wide = `id,plant\n,${",".repeat(90_000)}x\n`;
   const spent = cpu();
   withRowIds(PLANTS, wide, wide);
   assert.ok(spent() < QUICK_MS, "a wide row costs no more than its width");
