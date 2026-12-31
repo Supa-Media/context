@@ -7,7 +7,7 @@
  * (`apps/mcp/src/workspaceStore/mirrorOutbox.js`). What is written here is the audit trail, which stays in the control
  * plane (a trash, restore, move or visibility change a person asked for, and a removed account's grants), and what a
  * move leaves naming the old path (`functions/objectRowsMirror.ts`, `functions/objectAccessMirror.ts`). A change whose shape is refused is skipped as "bad change" and not retried. A
- * transient failure stops the batch (`stopped: true`), and the caller sends the rest again. A body that is not a batch
+ * transient failure, or one that takes too long, stops the batch (`stopped: true`), and the caller sends the rest again. A body that is not a batch
  * is a 400.
  */
 
@@ -20,6 +20,9 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The most changes one batch may carry. */
 export const ROWS_MIRROR_MAX_CHANGES = 100;
+
+/** How long a batch may run before the rest is left for the next: the gateway waits 10 s, and a batch it gave up on is sent whole again. */
+const BATCH_MS = 6_000;
 
 /** The word for a change the workspace object alone keeps. */
 export const COPY_STOPPED = "stopped";
@@ -62,7 +65,9 @@ export async function gatewayRowsMirrorHandler(ctx: ActionCtx, body: Record<stri
   if (!Array.isArray(changes) || changes.length > ROWS_MIRROR_MAX_CHANGES) return badRequest();
 
   const skipped: Array<{ seq: unknown; reason: string }> = [];
+  const began = Date.now();
   for (const change of changes) {
+    if (Date.now() - began > BATCH_MS) return json({ applied: [], skipped, stopped: true });
     const entry = fieldsOf(change);
     const seq = entry.seq ?? null;
     if (!OPS.has(entry.op as string)) {

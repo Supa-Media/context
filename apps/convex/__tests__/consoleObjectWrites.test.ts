@@ -17,10 +17,10 @@ import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import { keyAtPath } from "./files/keyedNotes.helpers";
-import { asUser, copyTree, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
+import { asUser, copyTree, drainScheduled, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
-import { setHome, world } from "./workspaceObjectWorld.helpers";
+import { drain, moveOnto, world } from "./workspaceObjectWorld.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -64,7 +64,7 @@ async function objectHomeWorkspace() {
     const url = typeof input === "string" ? input : input instanceof URL ? String(input) : input.url;
     return url.startsWith(GATEWAY) ? door(url, init as RequestInit) : backend.fetchImpl(input as never, init);
   });
-  await setHome(w.t, w.workspaceId, "object");
+  await moveOnto(w);
   const bucket = { t: w.t, workspaceId: w.workspaceId as Id<"workspaces">, backend };
   /** The text the workspace's object holds at a key, or `null`. */
   const inObject = (key: string): string | null => {
@@ -147,6 +147,9 @@ describe("a copied project gets an ID of its own", { timeout: 60_000 }, () => {
     for (const [path, text] of Object.entries(notes)) {
       await asUser(f.t, f.owner).action(files.writeNote, { workspaceId: f.workspaceId, path, text });
     }
+    // The copy of a note just saved waits for the save to reach the object, as a person's does.
+    await drainScheduled(f.t);
+    await drain(f.t, f.workspaceId);
     return {
       ...f,
       copy: (from: string, to: string) => asUser(f.t, f.owner).action(files.copyEntry, { workspaceId: f.workspaceId, from, to }),

@@ -468,20 +468,6 @@ describe("bare names and area lines, beside the log", () => {
     expect(w.opens("projects/x.md")).toEqual([foo]);
   });
 
-  test("the owner's pins and recents follow a note and a folder", async () => {
-    const w = await movedWorld({ "projects/a/plan.md": "P\n", "projects/b/note.md": "N\n", "areas/z.md": "Z\n" });
-    await w.t.run(async (ctx) => {
-      const place = { userId: w.owner, workspaceId: w.workspaceId };
-      await ctx.db.insert("placePins", { ...place, kind: "note", path: "projects/a/plan.md", order: 1, pinnedAt: 1 } as never);
-      await ctx.db.insert("placeRecents", { ...place, path: "projects/b/note.md", at: 1 } as never);
-    });
-    await w.move("projects/a/plan.md", "areas/plan.md");
-    await w.move("projects/b", "areas/b");
-    await settle(w);
-    const paths = await w.t.run(async (ctx) => [...(await ctx.db.query("placePins").collect()), ...(await ctx.db.query("placeRecents").collect())].map((place) => place.path));
-    expect(paths).toEqual(["areas/plan.md", "areas/b/note.md"]);
-  });
-
   test("a folder's own name is no note's: a bare link to a note called the same stays", async () => {
     const w = await movedWorld({ "projects/ops/x.md": "X\n", "areas/ops.md": "Ops\n", "areas/z.md": "[[ops]]\n" });
     await w.move("projects/ops", "projects/running");

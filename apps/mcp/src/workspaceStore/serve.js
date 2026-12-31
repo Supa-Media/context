@@ -206,7 +206,10 @@ function lookUp(rows, fields, by, members = null, access = null) {
  * A reader's answer, once no change is coming (`marks.js`): it waits for an open mark's push, and says
  * `behind: true` when the push is still out, so the gateway asks the control plane instead.
  */
-async function settledAnswer(store, answer) {
+async function settledAnswer(store, answer, writing = false) {
+  // A writer's own look at the names around its change, with its own mark open: waiting for that mark is waiting for
+  // itself (`lib/nodes/objectTreeStore.ts` `writing`, in the control plane).
+  if (writing) return await answer();
   const behind = await waitForMarks(store.marks ?? null);
   const settled = await answer();
   return behind ? { ...settled, behind: true } : settled;
@@ -670,7 +673,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const paths = page.rows.map((row) => row.path).filter((path) => !path.includes("/", prefix.length));
           const changed = paths.length && restampRowVersions(store.sql, rows, Date.now(), { paths });
           return { served: true, ...(changed ? rows.level(prefix, after, limit) : page) };
-        }));
+        }, fields.writing === true));
       }
       case "ws.rows.indexKeys": {
         // Service-only, like ws.rows.files. The projection has no member identity.
@@ -694,7 +697,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         // The control plane's tree reads, through the door: unjudged rows and the audience's rules from one call,
         // settled like a lookup, so a reader there falls back to its own rows only while this object is behind.
         if (rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => treeListing(store, fields)));
+        return Response.json(await settledAnswer(store, () => treeListing(store, fields), fields.writing === true));
       case "ws.rows.listing":
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         // This view exposes names and sort metadata only. Version repair belongs to file reads.

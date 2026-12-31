@@ -90,10 +90,7 @@ describe("a move", () => {
     await post(w, [tree([move("a/x.md", "b/x.md"), move("areas/ops", "areas/run", "folder")])]);
     expect(await audits(w)).toEqual([]);
     expect(await repairs(w)).toEqual([{ from: "a/x.md", to: "b/x.md" }, { from: "areas/ops/about.md", to: "areas/run/about.md" }]);
-    expect(await jobs(w)).toContainEqual({
-      name: expect.stringContaining("repairWorkspace"),
-      args: { workspaceId: w.ws, moved: [{ from: "a/x.md", to: "b/x.md" }, { from: "areas/ops", to: "areas/run" }] },
-    });
+    expect(await w.t.run(async (ctx) => (await ctx.db.query("linkRepairs").collect()).map((entry) => entry.places))).toEqual([[{ from: "a/x.md", to: "b/x.md" }, { from: "areas/ops", to: "areas/run" }]]);
   });
 
   test("a folder a setting names is followed there", async () => {

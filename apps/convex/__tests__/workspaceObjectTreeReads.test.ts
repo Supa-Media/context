@@ -134,15 +134,14 @@ describe("the control plane's tree reads come from the workspace object", () => 
     expect(ops()).not.toContain("ws.rows.files");
   });
 
-  test("a share taken back and not yet pushed is answered from Convex, never from the object's older rules", async () => {
+  test("a share taken back and not yet pushed is not answered at all, never from the object's older rules or Convex's rows", async () => {
     const { t, owner, workspaceId, ops } = await pushedWorld();
     // The object stays reachable; only the push has not run yet (its scheduled drain waits below).
     expect(
       await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" }),
     ).toMatchObject({ ok: true });
     const before = ops().length;
-    const keys = await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team");
-    expect(keys).not.toContain("plans/a.md");
+    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
     expect(ops().slice(before)).not.toContain("ws.rows.files");
     await drainScheduled(t);
     await drain(t, workspaceId);
@@ -159,7 +158,7 @@ describe("the control plane's tree reads come from the workspace object", () => 
     const before = ops().length;
     expect(await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team")).toContain("plans/a.md");
     expect(ops().slice(before)).toContain("ws.rows.files");
-    // Past the cap the read cannot see whether a later entry narrows, so it uses Convex.
+    // Past the cap the read cannot see whether a later entry narrows, so nothing answers.
     await t.run(async (ctx) => {
       for (const row of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(row._id);
       for (let n = 0; n < 50; n += 1) {
@@ -167,19 +166,17 @@ describe("the control plane's tree reads come from the workspace object", () => 
       }
     });
     const mid = ops().length;
-    expect(await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team")).toContain("plans/a.md");
+    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
     expect(ops().slice(mid)).not.toContain("ws.rows.files");
   });
 
-  test("an object with a mark open is not read: Convex's rows answer", async () => {
+  test("an object with a mark open is not read, and Convex's rows don't answer for it", async () => {
     const { t, workspaceId, stores } = await pushedWorld();
     const held = stores.get(`workspace:${workspaceId}`)!;
     held.marks.open("a-narrowing-in-flight", 60_000);
     held.rows.put([{ id: "only-in-object", path: "plans/c.md", kind: "file", etag: "c", at: Date.now() + 1000 }]);
     // The object waits its two seconds for the mark, then says behind.
-    const keys = await shown(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET), "team");
-    expect(keys).not.toContain("plans/c.md");
-    expect(keys).toContain("plans/a.md");
+    expect(await servedNodesStore(actionCtx(t), workspaceId, NO_BUCKET)).toBeNull();
   });
 
   test("a walk that finds the object behind part way fails rather than mixing the object's rows with Convex's", async () => {
@@ -235,7 +232,11 @@ describe("one folder's listing comes from the workspace object", () => {
       for (const path of ["", "plans", "secret", "zeta", "zeta/deep", "nothing"]) {
         const fromObject = await objectFolderListing(actionCtx(t), workspaceId, { path, scope, grantedNames: [], audience: "member" });
         expect(fromObject).not.toBeNull();
+        // Convex answers only for a workspace that is not on its object, so it is taken off for the comparison.
+        expect(await listServed(t, workspaceId, path, scope)).toBeNull();
+        await setHome(t, workspaceId, "bucket");
         const { kind, ...convex } = (await listServed(t, workspaceId, path, scope)) as Record<string, unknown>;
+        await setHome(t, workspaceId, "object");
         expect(kind).toBe("listing");
         expect(fromObject).toEqual(convex);
       }

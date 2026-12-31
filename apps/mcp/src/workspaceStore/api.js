@@ -192,10 +192,10 @@ export function workspaceClient(env, workspaceId, slug = null) {
       list: async ({ after = null, limit = 1000 } = {}) => await ask("ws.rows.list", { after, limit }),
       listing: async (/** @type {{path: string, scope: string, groups?: string[], audience?: string}} */ options) =>
         await ask("ws.rows.listing", { path: options.path, scope: options.scope, groups: options.groups ?? [], audience: options.audience ?? "member" }),
-      level: async (/** @type {{prefix: string, after?: string | null, limit?: number}} */ options) =>
-        await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000 }),
-      files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean}} */ options = {}) =>
-        await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
+      level: async (/** @type {{prefix: string, after?: string | null, limit?: number, writing?: boolean}} */ options) =>
+        await ask("ws.rows.level", { prefix: options.prefix, after: options.after ?? null, limit: options.limit ?? 1000, ...(options.writing ? { writing: true } : {}) }),
+      files: async (/** @type {{after?: string | null, limit?: number, root?: string | null, audience?: string, rulesOnly?: boolean, compact?: boolean, writing?: boolean}} */ options = {}) =>
+        await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}), ...(options.writing ? { writing: true } : {}) }),
       manifest: async ({ folder = "", queryStamp = false, surface, app, cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(queryStamp ? { queryStamp, surface, app } : {}), ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       tree: async ({ folder = null, cursor = null, since = null, mark = false, setupRead = false, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>

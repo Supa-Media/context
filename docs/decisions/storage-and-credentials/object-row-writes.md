@@ -472,8 +472,8 @@ tests are `accessHandles.test.mjs`, `objectAddGrantees.test.mjs` and `apps/conve
 ## Convex keeps no copy (2026-12-31)
 
 Decided by the owner, 2026-12-30: take an axe to everything in Convex except sign-in, with no fallback to it kept. The
-copy of an object-home workspace's tree and access rows had been stopped for everyone since 2026-12-26 behind
-`files.tree-copy-stopped`; the flag, its way back, and the code that wrote the copy are gone, and so is
+copy of an object-home workspace's tree and access rows had been stopped since 2026-12-26 behind
+`files.tree-copy-stopped`, on for everyone but held back from a workspace of more than 25 members; the flag, its way back, and the code that wrote the copy are gone, and so is
 `files.privacy-from-object`, which chose where a reader's rules come from. For a workspace on its object:
 
 - **Nothing in Convex writes its rows from the object, and no reader answers from the ones left behind.** Every reader
@@ -483,16 +483,26 @@ copy of an object-home workspace's tree and access rows had been stopped for eve
   `keepsRecord`): a visibility change a person asked for and a removed account's grants, for their audit lines, and
   every move, for its audit line and what follows it. Every answer is `stopped`, because no row was written.
 - **What follows a move** (`objectRowsMirror.tree`): the website's route index is marked changed, the folders the
-  workspace's settings name follow (meetings, ingestion, Google), and the link queue is told, which also carries the
-  owner's and members' pins and recents (`linkRepairs.repairWorkspace` `moved`). A trash is followed by none of them, so
+  workspace's settings name follow (meetings, ingestion, Google), and the link queue is told, which also carries
+  members' pins, opens and recents (`linkRepairs.ts` `followPlaces`): in the order of the moves, to where the last one
+  ended, for whoever sees that name by the object's rules without a grant of their own. Convex's old grant rows name
+  nobody there, or a member taken off a private note would be handed its new name. A trash is followed by none of them, so
   Restore finds them where they were.
 
 What a simplification would cost: those follow-ups hung off the row writes, so stopping the copy on 2026-12-26 silently
 stopped them too, and for five days a move left links that are paths, pins and folder settings behind. Sending moves
 only when they carry an audit line brings that back. Path links from those days are followed at a workspace's next
 move, from the object's own log of moves, which keeps seven days. Tests:
-`apps/convex/__tests__/objectMirror.test.ts`, `apps/convex/__tests__/movedLinks.test.ts` ("pins and recents"),
+`apps/convex/__tests__/objectMirror.test.ts`, `apps/convex/__tests__/nodes/movedPlaces.test.ts`,
 `apps/mcp/test/mirrorFlush.test.mjs`, `apps/convex/__tests__/nodes/nodesListing.test.ts`.
+
+- **A reader left on Convex's rows is a bug, not a fallback.** The routine scan was one: it listed a workspace's routines
+  from the object and then asked Convex's rows what was in them, so one made, moved or renamed after the copy stopped
+  had no row and never ran. It asks the object for the files and their keys now (`lib/routines/sync.ts`,
+  `objectFacts.ts` `objectFileKeys`; `apps/convex/__tests__/routinesTexObject.test.ts`).
+- **A writer's own names are read with its mark open** (`objectTreeStore.ts` `writing`): a move that may narrow opens a
+  mark first, and refusing the object as behind while that mark stood refused every such move made through the control
+  plane. The writer judges each name by the rules its operation loaded. Tests: `sharedFoldersMove.test.ts`.
 
 **Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
 object since the copy stopped opens from its link and is not listed. The design that closes it is in

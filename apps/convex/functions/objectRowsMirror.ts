@@ -6,7 +6,6 @@
  */
 
 import { type Infer, v } from "convex/values";
-import { internal } from "../_generated/api";
 import { recordAudit, type AuditInput } from "./lib/audit";
 import { queueFileLinks } from "./lib/nodes/folderLinks";
 import { followFolderSettings } from "./lib/nodes/settingsFollow";
@@ -52,8 +51,7 @@ export const tree = internalMutation({
     for (const { from, to } of moves) await followFolderSettings(ctx, workspaceId, from, to);
     const seen = moves.filter(({ from, to }) => !isPlumbing(from) && !isPlumbing(to));
     // Only the links to what moved (`inbound`): more moves can land before the pass runs, and those mean the same then.
-    await queueFileLinks(ctx, workspaceId, seen.map(linkPair), at, true);
-    if (seen.length > 0) await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId, moved: seen.map(({ from, to }) => ({ from, to })) });
+    await queueFileLinks(ctx, workspaceId, seen.map(linkPair), at, true, seen.map(({ from, to }) => ({ from, to })));
     return null;
   },
 });

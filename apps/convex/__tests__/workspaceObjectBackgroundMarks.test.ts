@@ -84,7 +84,8 @@ describe("background writers tell the object first", () => {
 
   test("emptying the trash where the notes live in the object asks the object to erase, and opens no mark", async () => {
     const trashed = ".context/trash/2026-09-01T05-00-00-000Z/plans/old.md";
-    const { t, workspaceId, ops } = await inObject([trashed]);
+    const { t, workspaceId, ops, stores } = await inObject([trashed]);
+    stores.get(`workspace:${workspaceId}`)!.rows.setHome("object");
     const before = ops().length;
     await t.action(internal.functions.trashEmptying.eraseWorkspace, { workspaceId });
     // The object is the writer of its rows now (`lib/trash/objectErase.ts`): the control plane removes none itself
