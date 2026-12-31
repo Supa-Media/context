@@ -266,6 +266,13 @@ export async function runContextPluginChecks(check) {
     "a plugin nobody decided about takes its manifest default",
     CONTEXT_PLUGINS.every((plugin) => pluginEnabled(plugin, noDecisions()) === true)
   );
+  const quiet = { id: "context-quiet", context: { defaultEnabled: false } };
+  check(
+    "a plugin that starts off is off while undecided, on once chosen, and never turned off by a file nobody could read",
+    pluginEnabled(quiet, noDecisions()) === false &&
+      pluginEnabled(quiet, { enabled: ["context-quiet"], disabled: [] }) === true &&
+      pluginEnabled(quiet, { ...noDecisions(), unreadable: true }) === true
+  );
   check(
     "disabled wins over an explicit enable on the same id",
     // Cannot be produced by `parseEnablement`, which calls it malformed; this
@@ -352,8 +359,8 @@ export async function runContextPluginChecks(check) {
   malformed.bucket.seed(ENABLEMENT_KEY, "{ not json at all");
   const malformedState = await resolveContextPlugins(malformed.store);
   check(
-    "a malformed file leaves every plugin at its default and says why",
-    malformedState.plugins.every((entry) => entry.enabled) && malformedState.error === "not valid JSON"
+    "a malformed file leaves every plugin on, starts-off ones too, and says why",
+    malformedState.plugins.every((entry) => entry.enabled) && malformedState.decisions.unreadable === true && malformedState.error === "not valid JSON"
   );
   check("a malformed file switches nothing off", (await disabledToolNames(malformed.store)).size === 0);
 
@@ -363,7 +370,7 @@ export async function runContextPluginChecks(check) {
   const brokenState = await readEnablement(broken.store);
   check(
     "a backend that throws leaves every plugin at its default",
-    brokenState.decisions.disabled.length === 0 && brokenState.unreachable === true
+    brokenState.decisions.disabled.length === 0 && brokenState.decisions.unreadable === true && brokenState.unreachable === true
   );
   check(
     "the storage failure is reported in our words, never the backend's",

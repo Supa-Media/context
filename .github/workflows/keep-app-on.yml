@@ -1,0 +1,40 @@
+# Records "on" for Projects in every workspace that already uses it, before Projects starts off for the rest (SUPA-542).
+# Counts only unless `record` is ticked. A choice somebody made is never changed, and running it again changes nothing.
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: `scripts/keep-app-on.mjs` prints totals only. No Convex
+# function is added for it. Manual only, from main (the production environment's branch policy).
+name: Keep Projects on where it is used
+
+on:
+  workflow_dispatch:
+    inputs:
+      record:
+        description: "Record it. Left off, nothing is written and the workspaces are only counted."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-app-on
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Count, or record
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          RECORD: ${{ inputs.record && '--record' || '' }}
+        run: node ../../scripts/keep-app-on.mjs projects $RECORD

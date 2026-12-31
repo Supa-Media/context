@@ -40,7 +40,7 @@ export type ContextPluginsView =
   | {
       state: "ready";
       plugins: ContextPlugin[];
-      /** Set when the settings file could not be read, so every row is a default. */
+      /** Set when the settings file could not be read, so every row is on. */
       settingsError: string | null;
       canManage: boolean;
       /** Absent while a change is in flight, so nothing can be pressed twice. */
@@ -73,16 +73,18 @@ export function switchLabel(plugin: ContextPlugin): string {
 export function settingsErrorNote(error: string | null): string | null {
   return error === null
     ? null
-    : `The plugin settings in this bucket could not be read (${error}), so every plugin below is ` +
-        "showing its default. Nothing was changed, and fixing or deleting " +
+    : `The plugin settings in this bucket could not be read (${error}), so every plugin below stays ` +
+        "on for now. Nothing was changed, and fixing or deleting " +
         ".context/plugins/enabled.json restores your choices.";
 }
 
 
-/** Standalone hosts omit the catalog. Live hosts wait for workspace settings. This is a presentation
- * preference only. The host checks the target workspace again for each tool. */
+/** Standalone hosts omit the catalog. Live hosts wait for workspace settings. Settings that never loaded say nothing
+ * about the app, so it stays on screen. This is a presentation preference only. The host checks the target workspace
+ * again for each tool. */
 export function appInstalled(view: ContextPluginsView | undefined, id: string): boolean {
   if (!view) return true;
-  const plugins = view.state === "ready" ? view.plugins : view.state === "failed" ? view.previous : undefined;
-  return !!plugins && plugins.find(plugin => plugin.id === "context-app-" + id)?.enabled !== false;
+  if (view.state === "loading") return false;
+  const plugins = view.state === "ready" ? view.plugins : view.previous;
+  return !plugins || plugins.find(plugin => plugin.id === "context-app-" + id)?.enabled !== false;
 }
