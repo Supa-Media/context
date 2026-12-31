@@ -30,21 +30,6 @@ export const botHookTables = {
     lastCallStatus: v.optional(v.number()),
   }).index("by_workspace_bot", ["workspaceId", "bot"]),
   /**
-   * Retired (2026-11-26), never written, read only to carry a binding into its object once (`botLoginsCarry.ts`): a bot's binding is kept in its workspace's object
-   * (`apps/mcp/src/workspaceStore/mailBots.js`) and its health read from its check mail, since the control plane keeps
-   * sign-in and little else (Dev, 2026-11-26). Kept defined only until emptied: a push that drops a table still
-   * holding rows is refused.
-   */
-  botLogins: defineTable({
-    grantId: v.id("oauthGrants"),
-    workspaceId: v.id("workspaces"),
-    /** The bot's mail name (`mailJoinName`). */
-    bot: v.string(),
-    /** Its card's name, as shown. */
-    name: v.string(),
-    at: v.number(),
-  }).index("by_grant_workspace", ["grantId", "workspaceId"]),
-  /**
    * A one-time ticket a bot spends from its own shell to hand Context its
    * webhook's header (`functions/botHookTickets.ts`): minted by `manage area`
    * for one bot, address and header name, good for ten minutes, once. The

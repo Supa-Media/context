@@ -55,6 +55,20 @@ async function withStagingPersonaWord(session, env, post) {
   }
 }
 
+/**
+ * Who still signs in through the control plane, for the log: one of Context's own clients by name, `seat_run` or
+ * `helper` for a token bounded to one, `bot_runner`, `app` for anybody's AI client, `none` for a token it refused. Never a person or a token.
+ * It goes with `/gateway/session`, once nobody is left (SUPA-93).
+ */
+export function kindOfClient(session) {
+  if (session === null || typeof session !== "object") return "none";
+  if (session.seatRun) return "seat_run";
+  if (session.helper) return "helper";
+  const client = typeof session.clientId === "string" ? session.clientId : "";
+  if (client.startsWith("context_bot_runner")) return "bot_runner"; // its id names one runner
+  return /^context_[a-z_]{1,40}$/.test(client) ? client : "app";
+}
+
 export function createSessionMethods({ post, required, env = null, sessionObjects = null }) {
   return {
     /**
@@ -69,7 +83,9 @@ export function createSessionMethods({ post, required, env = null, sessionObject
       if (parsed?.kind === "refresh") return null;
       if (parsed?.format === "object") return await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post);
       const pathRoute = transport?.kind === "path" ? { transport: "path", route: transport.route } : {};
-      return required(await post("/gateway/session", { accessToken, ...pathRoute }), "session");
+      const session = required(await post("/gateway/session", { accessToken, ...pathRoute }), "session");
+      console.log(JSON.stringify({ event: "session_from_convex", client: kindOfClient(session) }));
+      return session;
     },
 
     /** Re-authorize the bounded set of grants currently seated in one room. */

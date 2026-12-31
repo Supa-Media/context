@@ -78,7 +78,7 @@ async function world({ bound = true, helper = null, ...actor } = {}) {
     workspaceId: "ws-test",
     userId: "u1",
   };
-  store.botHooks = async (request) => (request.action === "carried" ? { bot: null } : { error: "not asked" });
+  store.botHooks = async () => ({ error: "not asked" });
   const helperCalls = [];
   store.botHelpers = {
     async start(fields) {

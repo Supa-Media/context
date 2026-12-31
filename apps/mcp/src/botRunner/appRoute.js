@@ -270,11 +270,6 @@ async function ownerConnection(store, session, card) {
     const answer = await reader.client.mail.bound({ ...reader.judged, grantId });
     if (answer?.served !== true || !Array.isArray(answer.bots)) return "unread";
     if (answer.bots.length !== 0) return "bot";
-    // Bindings created before the workspace migration can still be carried on first use.
-    if (typeof store.botHooks === "function") {
-      const carried = await store.botHooks({ action: "carried" });
-      if (carried?.bot !== null) return "bot";
-    }
     return "owner";
   } catch {
     return "unread";
