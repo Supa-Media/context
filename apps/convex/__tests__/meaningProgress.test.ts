@@ -36,7 +36,7 @@ describe("one listing serves a run of passes", () => {
     const link = async () => await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
     const pass = await link();
     const again = async () => ({ embedded: (await link()).embedded, listings });
-    return { pass, listings, tiers, again, writes, store };
+    return { pass, listings, tiers, again, writes, store, link };
   }
 
   test("five passes share two durable progress writes and a repeat does no work", async () => {
@@ -98,12 +98,14 @@ describe("one listing serves a run of passes", () => {
   test("a concurrent replacement wins over this run's progress", async () => {
     let calls = 0;
     const store = memoryStore({ conditional: true });
-    const { pass } = await run(() => 0, async texts => {
+    const { pass, link } = await run(() => 0, async texts => {
       if (++calls === 6) store.seed(MEANING_STATE_KEY, "replacement");
       return plain(texts);
     }, undefined, store);
     expect(store.snapshot()[MEANING_STATE_KEY]).toBe("replacement");
     expect(pass).toMatchObject({ failure: "STORE_FAILED", ready: false });
+    expect((await link()).ready).toBe(true);
+    expect(Object.keys(store.snapshot()).some(key => key.startsWith(MEANING_STATE_KEY + ".retry/"))).toBe(false);
   });
 
   test("an adapter without conditional writes still checkpoints each pass", async () => {

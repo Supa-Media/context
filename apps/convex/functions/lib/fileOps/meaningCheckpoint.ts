@@ -68,7 +68,14 @@ async function invalidateConflicts(store: FileStore, pending: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await store.get(MEANING_STATE_KEY);
     if (!current?.etag) return true;
-    const latest = JSON.parse(await current.text());
+    const text = await current.text();
+    let latest;
+    try {
+      latest = JSON.parse(text);
+    } catch {
+      // The normal index pass rebuilds malformed progress from scratch.
+      return true;
+    }
     if (latest?.generation !== ours.generation || latest.v !== ours.v ||
         !latest.notes || typeof latest.notes !== "object" || Array.isArray(latest.notes)) return true;
     const notes = new Map(Object.entries(latest.notes));
