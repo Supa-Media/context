@@ -498,6 +498,26 @@ export interface MeetingWriteAck {
   audioWaiting?: number;
 }
 
+/** A status is an HTTP-like number: 401 or 403 no access, 404 missing, 409 changed or taken, 400 invalid, 413 too large. */
+export type LocalNotesReply =
+  | { ok: true; value: unknown }
+  /**
+   * `error` is said only by a door that reaches the Mac from another device, for what a status can't tell apart: the
+   * Mac is asleep or offline (`mac`, its name when known), it went quiet during a change that may have landed, its app
+   * is too old to answer anybody but its owner, or this person may not do that.
+   * `not_here` is the Mac app's own: this Mac holds no such workspace, so it lives on another.
+   */
+  | { ok: false; status: number; error?: "mac_asleep" | "mac_uncertain" | "unreachable" | "forbidden" | "mac_old" | "not_here"; mac?: string | null; seen?: boolean };
+export type LocalNotes = (workspaceId: string, command: Record<string, unknown>) => Promise<LocalNotesReply>;
+
+/** `message` is for the person as it stands; `items` are the paths of the notes that would not go. */
+export type MoveWorkspaceReply = { ok: true; value: unknown } | { ok: false; status: number; message?: string; items?: string[] };
+export type MoveWorkspaceRequest =
+  | { action: "plan"; to: "mac" | "cloud" }
+  | { action: "step"; to: "mac" | "cloud"; approval?: string }
+  | { action: "cancel" | "status" };
+export type MoveWorkspace = (workspaceId: string, request: MoveWorkspaceRequest) => Promise<MoveWorkspaceReply>;
+
 /**
  * THE BRIDGE.
  *
@@ -529,12 +549,21 @@ export interface MeetingWriteAck {
  * visibly.
  */
 export interface DesktopBridge {
-  /** Open or focus the Mac workspace window. All local data stays in that window. */
+  /**
+   * One command on the notes of a workspace hosted on this Mac for the signed-in account. The app answers for that
+   * workspace and no other: never a device-only workspace, a path, or a credential. Absent on older Mac apps.
+   */
+  localNotes?: LocalNotes;
+  /**
+   * Moves a workspace between Context Cloud and this Mac, one bounded step a call: nothing runs between two. The app
+   * copies and compares under its own credential; the page passes only the owner's approval of the switch. Absent on
+   * older Mac apps.
+   */
+  moveWorkspace?: MoveWorkspace;
+  /** Older Mac apps only, without `localNotes`: their separate window for these notes. No app since then has one. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */
   hostLocalWorkspace?(workspaceId: string, approval: string): Promise<void>;
-  /** Supports a locally approved reader. This flag never indicates an active share. */
-  deviceSharing?: boolean;
   /** Optional on native shells. No filenames or audio cross the bridge. */
   dictate?(id: string, action: "open" | "read" | "stop" | "cancel"): Promise<string>;
   recordingPreview?(id: string): Promise<{ mic: string; system: string }>;

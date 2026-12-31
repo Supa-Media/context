@@ -150,7 +150,7 @@ export const resolveGrantByAccessTokenReturns = v.union(
      * host a local workspace (`isDesktopShellClient`): the shell's software id
      * or name and only loopback redirect URIs, the same verdict the person
      * object's connection row keeps as `machine`. Present only when true; the
-     * gateway refuses `/device-workspace/audience` and `/device-workspace/socket`
+     * gateway refuses `/device-workspace/socket`
      * without it, so an older control plane fails closed.
      */
     clientDesktopShell: v.optional(v.literal(true)),

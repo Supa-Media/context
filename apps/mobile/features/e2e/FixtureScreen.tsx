@@ -57,6 +57,7 @@ import { TrashFixture } from "./TrashFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
+import { WorkspaceLocation } from "../workspace/WorkspaceLocationEntry";
 import { SettingsFixture } from "./SettingsFixture";
 import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
@@ -297,6 +298,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
+  if (first(params.screen) === "workspace-location") return <WorkspaceLocation value={first(params.at) === "mac" ? "mac" : "cloud"} onChange={() => {}} onContinue={() => {}} onLeave={() => {}} />;
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;

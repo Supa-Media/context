@@ -344,6 +344,7 @@ export async function runWalkHandler(
       });
       credential = await ctx.runAction(internal.functions.storage.getBindingForGateway, {
         workspaceId: args.workspaceId,
+        settingUp: true,
       });
     } catch (error) {
       return await fail(error);

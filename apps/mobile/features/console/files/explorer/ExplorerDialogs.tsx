@@ -339,6 +339,7 @@ export function ExplorerDialogs({
       return (
         <LiveShareDialog
           workspaceId={files.contextId}
+          mac={files.macSharing}
           path={dialog.path}
           footExtra={
             files.contextId !== null && isWebsiteFolder(dialog.path) ? (

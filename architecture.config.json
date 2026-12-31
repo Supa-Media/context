@@ -67,11 +67,6 @@
       "command": "node scripts/build-reserved-names.mjs"
     },
     {
-      "path": "engine/hosting/Cargo.lock",
-      "reason": "Cargo lockfile; machine-generated.",
-      "command": "cd engine/hosting && cargo generate-lockfile"
-    },
-    {
       "path": "apps/machine-runner/Cargo.lock",
       "reason": "Cargo lockfile; machine-generated.",
       "command": "cd apps/machine-runner && cargo generate-lockfile"

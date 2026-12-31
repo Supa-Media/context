@@ -1,7 +1,6 @@
 # Durable decisions
 
-Things argued through once and not to be silently reversed. Each names what a
-"simplification" of it would cost, and most name the test that fails if so.
+Things argued through once and not to be silently reversed. Each names what a "simplification" of it would cost, and most name the test that fails if so.
 
 These lived in `CLAUDE.md` until it passed 2,700 lines, and moved here verbatim. `CLAUDE.md` stays short enough to be read every session and links here. **Read the file covering the area you are touching before you change behaviour in it**, and add to it when a durable decision lands.
 
@@ -50,6 +49,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
+- [Moving a workspace between Context Cloud and a Mac](./storage-and-credentials/hosting-moves.md) (2026-12-31); [it opens in the main window](./app-and-console/one-window-on-the-mac.md)
 - [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
@@ -268,8 +268,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [What an AI client reads is kept, in the customer's bucket](./gateway-protocol/stored-reads.md)
 - [An agent reads part of a long note, and never saves that part as the whole note](./gateway-protocol/section-reads.md)
 - [A field left blank is not given](./gateway-protocol/blank-fields.md)
-- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md)
-- [A handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
+- [What a bot's check-in costs](./gateway-protocol/check-in-reads-once.md); [a handover notice is told only once an answer shows it](./gateway-protocol/handover-told-after.md)
+- [A workspace on a Mac is reached through that Mac, by its owner and by whoever it is shared with](./gateway-protocol/local-workspace-reach.md)
 
 ## [Markdown forms](./forms.md)
 - Responses live in a sister file, not on the form's own page

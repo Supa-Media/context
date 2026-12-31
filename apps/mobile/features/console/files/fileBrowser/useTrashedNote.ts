@@ -25,6 +25,7 @@ import type { TrashedNote } from "../browser/supportingTypes";
 import { parentPath } from "../paths";
 import { raceTimeout } from "../../storage/timeout";
 import type { BrowserStateValues } from "./useBrowserState";
+import type { FileBrowserOptions } from "./types";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
 import type { OpenNoteValues } from "./useOpenNote";
@@ -36,6 +37,7 @@ export const RESTORE_LISTING_WAIT_MS = 5_000;
 export const TRASHED_TEXT_UNAVAILABLE = "This note is in the trash. Restore it to read it here.";
 
 type TrashedNoteDeps =
+  & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "restoreTrashEntry" | "workspaceId" | "workspaceGenerationRef">
   & Pick<BrowserStateValues, "autosave" | "dispatch" | "editor" | "setNotice" | "unsayNotice">
   & Pick<ListingsValues, "refresh">
@@ -44,8 +46,9 @@ type TrashedNoteDeps =
 export function useTrashedNote(deps: TrashedNoteDeps) {
   const {
     autosave, dispatch, editor, openMissing, openNote, refresh, restoreTrashEntry, setNotice, unsayNotice, workspaceId,
-    workspaceGenerationRef,
+    workspaceGenerationRef, options,
   } = deps;
+  const onDevice = options.device !== undefined;
   const convex = useConvex();
   const readTrashedNote = useAction(api.functions.trashedNotes.readTrashedNote);
   const [trashed, setTrashed] = useState<TrashedNote | null>(null);
@@ -87,14 +90,15 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
    */
   const lookUpTrashed = useCallback(
     async (path: string): Promise<Omit<TrashedNote, "path"> | null> => {
-      if (workspaceId === null) return null;
+      // The trash of a workspace on this Mac is an ordinary folder, with nothing in the cloud to ask.
+      if (workspaceId === null || onDevice) return null;
       try {
         return await convex.query(api.functions.trashedNotes.trashedNote, { workspaceId, path });
       } catch {
         return null;
       }
     },
-    [convex, workspaceId],
+    [convex, onDevice, workspaceId],
   );
 
   const restoreTrashed = useCallback(() => {

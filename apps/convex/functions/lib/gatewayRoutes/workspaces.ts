@@ -162,10 +162,13 @@ export async function gatewayWorkspacesCreateHandler(ctx: ActionCtx, body: Recor
  */
 export async function gatewayWorkspacesLayoutHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   if (body.hosting !== undefined) {
-    const { hosting, approval, serverId } = body;
-    if ((hosting !== "approve" && hosting !== "local") || body.job !== undefined || body.role !== undefined ||
+    const { hosting, approval, serverId, move, notes, start } = body;
+    const spends = hosting === "local" || hosting === "cloud" || hosting === "room";
+    if ((hosting !== "approve" && hosting !== "check" && !spends) || body.job !== undefined || body.role !== undefined ||
+        (move !== undefined && move !== "mac" && move !== "cloud") ||
+        (notes !== undefined && (!Number.isSafeInteger(notes) || (notes as number) < 0)) || (start !== undefined && typeof start !== "boolean") ||
         body.template !== undefined || typeof approval !== "string" || !/^[a-f0-9]{64}$/.test(approval) ||
-        (hosting === "local" && (typeof serverId !== "string" ||
+        (spends && (typeof serverId !== "string" ||
           !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(serverId)))) {
       return json({ layout: null });
     }
@@ -177,9 +180,13 @@ export async function gatewayWorkspacesLayoutHandler(ctx: ActionCtx, body: Recor
         actorUserId: cleared.actorUserId,
         template: {
           hosting, tokenHash: cleared.tokenHash, approvalHash: await hashToken(approval),
-          ...(typeof serverId === "string" && hosting === "local" ? { serverHash: await hashToken(serverId) } : {}),
+          ...(move === undefined ? {} : { move }),
+          ...(notes === undefined ? {} : { notes: notes as number }),
+          ...(start === undefined ? {} : { start }),
+          ...(typeof serverId === "string" && spends ? { serverHash: await hashToken(serverId) } : {}),
         },
       });
+      if (result && "refused" in result) return json({ layout: { ok: false, message: result.refused } });
       return json({ layout: result && "workspaceId" in result ? { ok: true, ...result } : null });
     } catch (error) {
       return json({ layout: refusal(error) });

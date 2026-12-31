@@ -1,5 +1,5 @@
 import { linkedSending } from "./linkedCreate";
-import { getOutbox, putOutbox } from "./cache";
+import { getOutbox, putOutbox, recallContexts } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
@@ -8,6 +8,7 @@ import type { KeyValueStore } from "./memory";
 import { counts, isEmpty, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import { drainOutbox, type OpOutcome, type OpSent, type WriteOutcome } from "./sync";
 import { claimQueue, type QueuePass } from "./queuePasses";
+import { belongsOnThisMac } from "./thisMac";
 import { reconcile } from "./offlineNotes/reconcile";
 
 /**
@@ -160,9 +161,11 @@ export async function drainOtherContexts(
   deps: DrainAllDeps,
 ): Promise<BackgroundDrainReport[]> {
   const reports: BackgroundDrainReport[] = [];
+  // Typed before its workspace moved to a Mac: the words are that Mac's now, and opening it there takes them over (`otherSide.ts`).
+  const onAMac = new Set((await recallContexts(store, { now: deps.now() }).catch(() => [])).flatMap((row) => (row.hosting === "local" ? [row.workspaceId] : [])));
 
   for (const workspaceId of await workspacesWithQueues(store)) {
-    if (workspaceId === exceptWorkspaceId) continue;
+    if (workspaceId === exceptWorkspaceId || belongsOnThisMac(workspaceId) || onAMac.has(workspaceId)) continue;
     if (!deps.mine() || !maySend(store)) break;
 
     const release = deps.singleSend === true ? claimQueue(workspaceId) : undefined;

@@ -15,6 +15,7 @@ import { surveyLocally } from "./surveyOf.js";
 import { ORIENT_SIBLING_INDEX_CHAR_CAP, ORIENT_SIBLING_LIMIT, renderStructure } from "./render.js";
 import { hasWebsiteFolder } from "./websiteGuide.js";
 import { systemFoldersSection } from "./systemFolders.js";
+import { HostedOnMac, onMacWords } from "../http/ownMac.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { within } from "../chaos/report.js";
 import { servedListingStore, TREE_UNREACHABLE } from "../tree/served.js";
@@ -141,7 +142,11 @@ async function siblingOf(entry, openContext) {
     ]);
     const page = firstParagraphOf(text);
     return { section: `${head}\n${bodyOf({ page: page || null, survey })}` };
-  } catch {
+  } catch (error) {
+    // On a Mac: said without asking it, so a Mac that is asleep never slows an orient.
+    if (error instanceof HostedOnMac) {
+      return { section: `${head}\n${error.reachable ? `Kept on ${entry.role === "owner" ? "your" : "its owner's"} Mac. It answers while that Mac is on and online: orient with context: "${entry.name}" to open it.` : onMacWords(entry.name)}` };
+    }
     // Named, and honest about why it is thin. Dropping the row would make
     // a workspace that exists look like one that does not.
     return { section: `${head}\nCould not be opened just now; its storage may be disconnected.` };

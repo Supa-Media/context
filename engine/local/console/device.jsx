@@ -1,4 +1,3 @@
-import { Sharing } from "./sharing";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { SwitcherMenu as Account } from "@app/console/SwitcherMenu";
 import {
@@ -82,18 +81,16 @@ export function DevicePage({
   hide,
   error,
   desktop,
-  nativeDevice,
-  request,
 }) {
   const dialog = useRef(null);
   const colors = useColors();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async (importing) => {
+  const submit = async () => {
     if (busy || !name.trim()) return;
     setBusy(true);
     try {
-      await create(name, importing);
+      await create(name);
     } finally {
       setBusy(false);
     }
@@ -130,16 +127,9 @@ export function DevicePage({
             className="device-create"
             onSubmit={(e) => {
               e.preventDefault();
-              submit(false);
+              submit();
             }}
           >
-            {nativeDevice && (
-              <Text>
-                Work offline on this Mac. Keep a separate backup. If you share
-                notes, others have access only while this Mac is awake,
-                online, and running Context with this window open.
-              </Text>
-            )}
             <FieldBox
               label="Workspace name"
               accessibilityLabel="Workspace name"
@@ -150,17 +140,9 @@ export function DevicePage({
             />
             <Button
               label="Create on this device"
-              onPress={() => submit(false)}
+              onPress={() => submit()}
               disabled={busy || !name.trim()}
             />
-            {nativeDevice && (
-              <Button
-                label="Import a local copy…"
-                kind="quiet"
-                disabled={busy || !name.trim()}
-                onPress={() => submit(true)}
-              />
-            )}
             {busy && <Text>Preparing workspace…</Text>}
           </form>
         ) : (
@@ -178,9 +160,6 @@ export function DevicePage({
                 />
               )}
             </SettingsGroup>
-            {nativeDevice && request && (
-              <Sharing key={ws.id} ws={ws} request={request} />
-            )}
             {code && (
               <SettingsGroup title="Reader code">
                 <Text>

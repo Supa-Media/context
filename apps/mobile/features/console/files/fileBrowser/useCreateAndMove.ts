@@ -44,7 +44,7 @@ import {
   collision,
   folderLabel,
 } from "./copy";
-import type { FileBrowserOptions } from "./types";
+import { cloudWorkspace, type FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
@@ -422,7 +422,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
         return run(async () => {
           landed = await moveToFreeName(to, (at) => moveEntry({ workspaceId: workspaceId!, from: path, to: at }));
           // Drawn on the live map: a move made here reaches no tool call's record.
-          announceDid(workspaceId ?? null, { kind: "move", from: path, to: landed });
+          announceDid(cloudWorkspace(options), { kind: "move", from: path, to: landed });
           return {
             ...result,
             touched: [path, landed],

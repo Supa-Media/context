@@ -21,6 +21,7 @@ import { useContextSlug } from "../../../../../features/console/useContextSlug";
 import { useRememberPlace } from "../../../../../features/console/useLastPlace";
 import { BrowseScreen } from "../../../../../features/console/BrowseScreen";
 import { useNoteAddress } from "../../../../../features/console/useNoteAddress";
+import { noteFragment, noteInFragment } from "../../../../../features/console/localAddress";
 import { onlyNamesNote, useNoteUrl } from "../../../../../features/console/useNoteUrl";
 
 /**
@@ -80,8 +81,10 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
   const slug = useContextSlug(data);
   const pathname = usePathname();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
-  const requested = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(params.note);
+  const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[]; "#"?: string }>();
+  // After the `#` for a workspace on a Mac, whose note names are not for the web server (`localAddress.ts`).
+  const named = noteInFragment(params["#"]) ?? params.note;
+  const requested = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(named);
   /*
     Clean URLs (SUPA-233): the address names a clean path (`notes-2/a-b.md`)
     or, from an old link, the stored one (`Notes/A B.md`). Either is looked
@@ -126,7 +129,7 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     the open path resolves to, and it is inert everywhere else — an ordinary
     note never reads it.
   */
-  const anchor = anchorFromQuery(params.note);
+  const anchor = anchorFromQuery(named);
 
   useNoteAddress(
     data.files,
@@ -165,9 +168,17 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     `pushable`'s reason, and when the note has no clean path to give.
   */
   const onlyNoteParams = onlyNamesNote(params) && comment === null;
+  const local = data.contexts.some((context) => context.slug === slug && context.hosting === "local");
+  // An address from before the workspace moved to a Mac, or typed by hand, is put right before a reload can send it.
+  const nameToServer = local && params.note !== undefined && note !== null;
+  useEffect(() => {
+    if (!nameToServer || Platform.OS !== "web" || slug === null || !navigation.isFocused()) return;
+    if (fromPath) router.replace(noteHref(slug, note, anchor ?? undefined));
+    else navigation.setParams({ note: undefined, "#": noteFragment(anchor === null ? note : `${note}#${anchor}`) } as never);
+  }, [anchor, fromPath, nameToServer, navigation, note, router, slug]);
   const selectedPath = data.files.selectedPath;
   useEffect(() => {
-    if (!cleanUrls || Platform.OS !== "web" || slug === null || note === null) return;
+    if (!cleanUrls || local || Platform.OS !== "web" || slug === null || note === null) return;
     if (waitingForIndex || selectedPath !== note || !onlyNoteParams) return;
     // A pushed screen (e.g. New workspace) changes the global pathname but
     // leaves this note mounted. Only the focused screen owns router.replace.
@@ -176,7 +187,7 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     if (href.includes("?")) return;
     if (fromPath && pathname === href.split("#")[0]) return;
     router.replace(href);
-  }, [anchor, cleanIndex, cleanUrls, fromPath, navigation, note, onlyNoteParams, pathname, router, selectedPath, slug, waitingForIndex]);
+  }, [anchor, cleanIndex, cleanUrls, fromPath, local, navigation, note, onlyNoteParams, pathname, router, selectedPath, slug, waitingForIndex]);
   useRememberPlace(placeFor(data.contexts, slug, note));
 
   return <BrowseScreen data={data} slug={slug} note={note} anchor={anchor} />;

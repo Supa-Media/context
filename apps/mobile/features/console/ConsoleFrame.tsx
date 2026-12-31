@@ -438,6 +438,10 @@ export function ConsoleFrame({
       if (insideContext || current === null) router.setParams({ settings: SETTINGS_HOME });
       else router.push(settingsHref(current.slug));
     },
+    onOpenHosting: () => {
+      if (insideContext || current === null) router.setParams({ settings: "storage" });
+      else router.push(settingsHref(current.slug, "storage"));
+    },
     /*
       Leave, on the context you are standing in and only where the server would
       allow it: `leaveWorkspace` refuses an owner (`OWNER_CANNOT_LEAVE`), so a

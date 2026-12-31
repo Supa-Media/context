@@ -4,6 +4,7 @@ import { Reveal } from "../../../design/components/Reveal";
 import { Text } from "../../../design/components/Text";
 import { noteHeading, noteHeadingSource } from "../frontmatter";
 import { NameField } from "../NameField";
+import { CORNER_CLEAR } from "../../../app/cornerControl";
 import { noteGutterFor } from "../../../app/frame";
 import { pointerType, touchType } from "../../../design/tokens";
 import { EncryptedNotice, ManifestNotice } from "./notices";
@@ -257,7 +258,7 @@ export function noteFlow(view: NoteView) {
     {/* Not under a note in the trash: "Saved in your bucket" is not what it is. */}
     <Reveal open={trashed === undefined && Boolean(explains || canDiscard || manualSave)}>
     {trashed === undefined && (explains || canDiscard || manualSave) ? (
-      <View style={[styles.statusRow, compact ? styles.statusRowCompact : [styles.statusRowPointer, { paddingHorizontal: noteGutterFor(docWidth) }]]}>
+      <View style={[styles.statusRow, compact ? styles.statusRowCompact : [styles.statusRowPointer, { paddingLeft: noteGutterFor(docWidth), paddingRight: Math.max(noteGutterFor(docWidth), CORNER_CLEAR) }]]}>
         {/*
           Absent rather than empty. `statusLine` answers `""` for a state it
           has no true sentence for — an empty editor, a queued draft whose

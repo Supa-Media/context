@@ -14,7 +14,8 @@ import { normalizeGroupWords, resolveTexGroupPage, resolveTexPage, texHref } fro
 import { useTexComputer } from "../useTexComputer";
 import { TexComputerBody } from "../TexComputerScreen";
 import { LoadingGroup } from "../../design/components/LoadingGroup";
-import { TexPageBody, type Place } from "./TexPageBody";
+import type { Place } from "./TexPageBody";
+import { TexPageBody } from "./TexPageBodyEntry";
 import { gatewaySource, type TexPageSource } from "./texPageSource";
 import { withGatewayMachines } from "./texMachineSource";
 import { chatOfWords, placeHref, readPlace, signInHref } from "./texPlace";

@@ -12,7 +12,7 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
-import { selectedContext } from "../../types";
+import { cloudContext } from "../../cloudId";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { useWriteNote } from "../useWriteNote";
 import { callDataSync, dataSyncUrl, syncStateOf, type DataSyncBody, type SourceSync } from "./dataSync";
@@ -36,7 +36,7 @@ export interface MetricKeep {
 
 export function useMetricKeep(notePath: string, rightNow: boolean): MetricKeep {
   const data = useOptionalConsoleData();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const mint = useConsoleGrant();
   const writeNote = useWriteNote();
   const url = current === null || data?.demo === true ? null : dataSyncUrl(MCP_ENDPOINT, current.slug);

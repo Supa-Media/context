@@ -150,6 +150,8 @@ export interface BuildTreeOptions {
   workspaceSort?: ListingSort | null;
   /** The workspace's first folders are being written, so an empty root says nothing rather than "Empty". */
   settingUp?: boolean;
+  /** Nobody is reading the top level: the Mac that holds these notes is asleep or out of reach. Its page says so. */
+  unread?: boolean;
 }
 
 /**
@@ -253,6 +255,7 @@ export function buildTreeRows(options: BuildTreeOptions): TreeRow[] {
   function walk(folder: string, depth: number): void {
     const listing = options.listings[folder];
     if (listing === undefined) {
+      if (folder === "" && options.unread === true) return;
       rows.push({
         kind: "loading",
         key: `${folder}::loading`,
