@@ -22,6 +22,7 @@
  * already holds as trashed is its own delete, and is left alone.
  */
 import { useEffect } from "react";
+import { isUnsaved } from "../editor";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
@@ -55,6 +56,10 @@ export function useFollowMoves(deps: FollowDeps): void {
       if (path === null || !paths.includes(path)) return;
       // Its tab stays while this finds out where it went (`useTrashedNote`).
       holdOpen(path);
+      // A note that has never reached the server cannot have moved there.
+      // Another window may have created this name and then renamed its note;
+      // following that rename would put this draft on the other note.
+      if (isUnsaved(editorRef.current)) return;
       const epoch = workspaceGenerationRef.current.epoch;
       const run = openRun.current;
       const still = () =>

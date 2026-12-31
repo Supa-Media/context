@@ -92,7 +92,7 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   backend.seed("index.md", "# Context\n");
   for (const path of NOTES) if (path !== FORM) backend.seed(path, `# ${path}\n\n${WORD}\n`);
   vi.stubGlobal("fetch", backend.fetchImpl);
-  await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: BUCKET });
+  await seedStorageBinding(t, { workspaceId: pinned, boundBy: staff, bucket: BUCKET, capabilities: { conditionalWrite: true, conditionalCreate: true } });
   await copyTree(t, pinned);
   await t.run(async (ctx) => {
     const migration = await ctx.db.query("nodeMigration").first();

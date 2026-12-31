@@ -11,6 +11,7 @@
 // to persist beside that one workspace's own connection record.
 
 import { placeDayNote } from "./dayPlacement.js";
+import { canCreateAbsentOnly, noConditionalCreate } from "./absentOnly.js";
 import { isKeyedWorkspace } from "../store/idLayout.js";
 import {
   DEFAULT_HORIZON_DAYS,
@@ -285,7 +286,12 @@ export async function syncCalendarAccount({ connection, store, fetchImpl, now, m
       nonce: `${connection.account}:${date}`,
     });
     if (existing && existing.text === text) continue;
-    await store.put(path, text);
+    // SUPA-484: a day note made here is a create, absent-only. A note that landed since the read above is not written over.
+    // Where the store cannot guarantee an absent-only create there is no unconditional fallback: refuse visibly so the
+    // next pass can retry, and write nothing.
+    if (existing) await store.put(path, text);
+    else if (!canCreateAbsentOnly(store)) throw noConditionalCreate("calendar day note");
+    else if ((await store.put(path, text, { onlyIf: { absent: true } })) === null) continue;
     writes.push({ path, action: "write" });
   }
 

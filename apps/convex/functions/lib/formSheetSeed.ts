@@ -14,14 +14,15 @@ interface RowAccess {
 }
 
 /**
- * Write the empty response file at `path`. Its etag when written, `null` when something was already there, and
- * `"unnarrowed"` when it is an answers sheet that could not be made the owners' alone, so nothing was written.
+ * Write the empty response file at `path`. Its etag when written, `null` when something was already there,
+ * `"uncreatable"` when the store cannot create absent-only, and `"unnarrowed"` when it is an answers sheet that
+ * could not be made the owners' alone, so nothing was written.
  */
 export async function seedResponsesFile(
   store: FileStore,
   path: string,
   config: Parameters<typeof emptyResponsesFile>[0],
-): Promise<{ etag: string } | null | "unnarrowed"> {
+): Promise<{ etag: string } | null | "unnarrowed" | "uncreatable"> {
   /*
     A new answers sheet (`.csv`) is the owners' alone, whatever its folder says (Steve Jobs, 2026-12-04, option a:
     `docs/decisions/forms/answers-sheet.md`). Narrowed here, before its bytes land, as the gateway's
@@ -33,6 +34,9 @@ export async function seedResponsesFile(
     narrowed after was the leak (Pass 21 F-C2), because the retry found it already made and never narrowed it.
   */
   const ownersOnly = isCsvResponses(config);
+  // SUPA-484: the create is absent-only, and where the store cannot guarantee that there is no unconditional fallback.
+  // Refuse visibly and write nothing; the author can save again to retry.
+  if (store.capabilities?.conditionalCreate !== true) return "uncreatable";
   if (ownersOnly && !(await narrowNewSheet(store, path))) return "unnarrowed";
   // The new sheet's tier, so the workspace object may adopt its row as private (`store/objectLookup.js`).
   const tier = ownersOnly ? { tier: "private" as const } : {};
@@ -42,17 +46,13 @@ export async function seedResponsesFile(
     is the rule `importVaultFiles` states at length and this follows rather
     than restates: sending the precondition to a backend that ignores it is
     how a write that should have been skipped comes back reported as created,
-    with somebody's file gone under it. The `get` before this call (`ensureFormResponseFiles`) is the check where the
-    capability is unproven, and its one-round-trip race is the same window
-    that function documents.
+    with somebody's file gone under it.
 
     The gap matters here for its own reason: two editors saving one form at
     once, or a submission landing in between, would otherwise have the later
     empty file erase the earlier responses.
   */
-  return store.capabilities?.conditionalWrite === true
-    ? await store.put(path, emptyResponsesFile(config) as string, { onlyIf: { absent: true }, ...tier })
-    : await store.put(path, emptyResponsesFile(config) as string, tier);
+  return store.put(path, emptyResponsesFile(config) as string, { onlyIf: { absent: true }, ...tier });
 }
 
 /**

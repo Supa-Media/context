@@ -54,4 +54,13 @@ describe("gmailDayStore reads a day held in an object-home workspace", () => {
     expect(await got.text()).toBe(MARKDOWN);
     expect(await got.text()).toBe(MARKDOWN);
   });
+
+  test("the wrapped store keeps its capabilities field (SUPA-484)", () => {
+    const base = objectHomeStore();
+    const days = gmailDayStore(base, undefined);
+    expect(days.capabilities).toEqual(base.capabilities);
+    expect(days.capabilities?.conditionalCreate).toBe(true);
+    const withoutCreate = { ...objectHomeStore(), capabilities: { conditionalWrite: true, conditionalCreate: false } } as unknown as FileStore;
+    expect(gmailDayStore(withoutCreate, undefined).capabilities?.conditionalCreate).toBe(false);
+  });
 });

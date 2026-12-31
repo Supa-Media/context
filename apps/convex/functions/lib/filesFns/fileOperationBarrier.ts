@@ -415,7 +415,7 @@ export async function runFileOperationHandler(
   const opened = store;
   const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
   store = await underRules();
-  store = withActorSaver(store, args.actorUserId);
+  store = withActorSaver(store, args.actorUserId, args.actorName);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 

@@ -193,6 +193,14 @@ export class CalendarDayNoteConflictError extends Error {
   }
 }
 
+/** Calendar cannot create a new day note because the store cannot guarantee an absent-only create (SUPA-484). */
+export class CalendarCreateRefusedError extends Error {
+  constructor() {
+    super("Calendar cannot create a new day note because this workspace's storage cannot guarantee an absent-only create");
+    this.name = "CalendarCreateRefusedError";
+  }
+}
+
 export class CalendarTimezoneMismatchError extends Error {
   constructor() {
     super("Calendar accounts sharing a destination use different timezones");
@@ -231,6 +239,13 @@ export function classifyForwardSyncError(error: unknown): {
           : "Chat needs storage that stops two saves from overwriting each other, and this workspace's storage cannot. Move it to Context storage or an S3 bucket in Settings › Storage.",
     };
   }
+  if (error && typeof error === "object" && "code" in error && (error as { code?: unknown }).code === "no_conditional_create") {
+    return {
+      code: "STORAGE_ABSENT_ONLY_CREATES_REQUIRED",
+      message:
+        "This workspace's storage cannot create a file only when it is absent, so nothing was written. The next scheduled pass will try again. Move it to Context storage or an S3 bucket in Settings › Storage.",
+    };
+  }
   if (error instanceof CalendarCursorMissingError) {
     return {
       code: "CALENDAR_CURSOR_MISSING",
@@ -242,6 +257,13 @@ export function classifyForwardSyncError(error: unknown): {
       code: "CALENDAR_DAY_NOTE_CONFLICT",
       message:
         "A note in the Calendar folder was not written by Calendar, so Calendar left it alone. Move or rename it to let Calendar fill that day.",
+    };
+  }
+  if (error instanceof CalendarCreateRefusedError) {
+    return {
+      code: "STORAGE_ABSENT_ONLY_CREATES_REQUIRED",
+      message:
+        "Calendar needs storage that can create a file only when it is absent, and this workspace's storage cannot. Nothing was overwritten; the next scheduled pass will try again. Move it to Context storage or an S3 bucket in Settings › Storage.",
     };
   }
   if (error instanceof CalendarTimezoneMismatchError) {
@@ -406,6 +428,10 @@ export async function writeSharedCalendarDay(
       continue;
     }
     if (existingText === text) return { wrote: false, bytes: 0 };
+    if (existing === null && store.capabilities?.conditionalCreate !== true) {
+      // SUPA-484: no unconditional fallback for a create; refuse visibly so the next pass retries.
+      throw new CalendarCreateRefusedError();
+    }
     if (existing !== null && collaborationSupported(store) && collaborationEligible(path, existingText ?? undefined)) {
       try {
         const current = await readCollaborationDocument(store, path);

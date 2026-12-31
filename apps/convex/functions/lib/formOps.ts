@@ -64,6 +64,7 @@ import { type Clearance } from "./clearance";
 import type { Scope } from "./privacy";
 import { isEncryptedNote } from "./noteEncryption";
 import { seedResponsesFile } from "./formSheetSeed";
+import { writeResponsesFile } from "./formResponsesWrite";
 
 /** One refusal shape, so no branch below phrases its own. */
 function refuse(code: FileErrorCode, message: string): FileOpError {
@@ -330,13 +331,11 @@ export async function runFormAction(
 
     const applied = applyAction(config, parsed.responses, options.actor, options.action);
     const rendered = renderResponsesFile(config, applied.responses, parsed) as string;
-    const put = await store.put(responsesPath, rendered, {
-      onlyIf: { etagMatches: object.etag },
-    });
+    const wrote = await writeResponsesFile(store, responsesPath, stored, object.etag, rendered);
     // A refused conditional write means somebody else's response landed between
     // our read and our write. Nothing of theirs is lost: the next pass reads it
     // and re-applies ours on top.
-    if (put === null) continue;
+    if (wrote === null) continue;
 
     return {
       responseId: applied.responseId,
@@ -740,8 +739,8 @@ export async function ensureFormResponseFiles(
 
     // Narrowed first when it is a sheet, and written only where nothing is (`formSheetSeed.ts`).
     const put = await seedResponsesFile(store, responsesPath, config);
-    if (put === "unnarrowed") {
-      occupied.push(`${config.id} → ${responsesPath} (could not be made private; save again)`);
+    if (put === "unnarrowed" || put === "uncreatable") {
+      occupied.push(`${config.id} → ${responsesPath} (${put === "uncreatable" ? "the store cannot create a file absent-only; nothing was written, save again" : "could not be made private; save again"})`);
       continue;
     }
     if (put === null) continue;

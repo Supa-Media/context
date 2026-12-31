@@ -115,7 +115,7 @@ describe("the import, end to end", { timeout: 30_000 }, () => {
   beforeEach(() => enableMailSync());
 
   async function pendingConnection(historyId?: string) {
-    const setup = await endToEnd({ historyId });
+    const setup = await endToEnd({ historyId, capabilities: { conditionalWrite: true, conditionalCreate: true } });
     const row = await readConnection(setup.t, setup.connectionId);
     await patchConnection(setup.t, setup.connectionId, { gmail: { ...row.gmail!, recentImport: PENDING } });
     return setup;

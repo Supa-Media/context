@@ -30,7 +30,7 @@ export type ConsoleWorkspaceRouting = {
    */
   credential: <C extends object>(credential: C) => C & { workspaceId?: string; notesHome?: Home; notesBackfilledAt?: number };
   /** The factory's `workspaceStore` option, or absent for a bucket workspace. */
-  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; links?: Record<string, unknown>; collab?: { createLinked?: (fields: Record<string, unknown>) => Promise<unknown>; replace?: (fields: Record<string, unknown>) => Promise<unknown> } } | null };
+  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; links?: Record<string, unknown>; collab?: { create?: (fields: Record<string, unknown>) => Promise<unknown>; createLinked?: (fields: Record<string, unknown>) => Promise<unknown>; replace?: (fields: Record<string, unknown>) => Promise<unknown> } } | null };
 };
 
 /** Where this workspace's note texts live now, and the store options that follow it. */
@@ -54,6 +54,9 @@ export async function consoleWorkspaceRouting(
   // one operation that follows links from it (`lib/nodes/movedLinks.ts`).
   const call = callWithStub(stub);
   const collab = {
+    // A new note's bytes and row in one call, the same op the gateway's save reaches (`workspaceStore/createNote.js`):
+    // it checks the object's own rows, so a create cannot adopt a second row at a name the object already holds.
+    create: (fields: Record<string, unknown>) => call("ws.create", { ...fields, workspaceId }),
     createLinked: (fields: Record<string, unknown>) => call("ws.createLinked", { ...fields, workspaceId }),
     // A form still needs the console's response-file handling. Its cell edit
     // must use the same conditional replacement as the gateway.

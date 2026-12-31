@@ -17,10 +17,11 @@ import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { memoryS3, type MemoryS3 } from "./storeStub.helpers";
 import { keyAtPath } from "./files/keyedNotes.helpers";
-import { asUser, copyTree, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
+import { asUser, copyTree, createWorkspace, errorCode, FAKE_STORAGE, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
 import { setHome, world } from "./workspaceObjectWorld.helpers";
+import { mirrorOutbox } from "../../mcp/src/workspaceStore/mirrorOutbox.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -199,6 +200,119 @@ describe("the app's note writes in a workspace read from its object", { timeout:
     expect(key).toMatch(/^notes\/[0-9a-f-]+\.md$/);
     expect(f.inObject(key!)).toBe("# daniel-2\n\n");
     expect(f.backend.snapshot()[key!]).toBe("# daniel-2\n\n");
+  });
+
+
+  test("a create goes through the object's one-call create, so a name its row holds is refused even before Convex's mirror catches up", async () => {
+    const f = await objectHomeWorkspace();
+    await f.t.run(async (ctx) => {
+      const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId as Id<"workspaces">)).unique();
+      await ctx.db.patch(home!._id, { backfilledAt: Date.now() });
+    });
+    // Bring the object up and give it the notes home, its row rules, and a mirror outbox (its changes to Convex are
+    // not flushed here, so Convex stays behind it as it is while a create is answered).
+    const stub = f.env.WORKSPACE_STORE.get(`workspace:${f.workspaceId}`) as unknown as { fetch: (request: Request) => Promise<Response> };
+    const call = (op: string, fields: object) => stub.fetch(new Request("https://workspace-store.internal/op", {
+      method: "POST",
+      headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) },
+      body: JSON.stringify({ workspaceId: f.workspaceId, ...fields }),
+    }));
+    await call("ws.rows.put", { rows: [] });
+    const held = f.stores.get(`workspace:${f.workspaceId}`) as unknown as {
+      sql: { exec: (q: string, ...b: unknown[]) => { toArray: () => { n: number }[] } };
+      rows: { setHome: (home: string) => unknown; markBackfilled: (at: number) => unknown; putRules: (rules: unknown, audience: string) => unknown };
+      mirror?: unknown;
+      mirrorSoon?: unknown;
+    };
+    held.mirror = mirrorOutbox(held.sql);
+    held.mirrorSoon = async () => {};
+    held.rows.setHome("object");
+    held.rows.markBackfilled(1);
+    held.rows.putRules({ accessVersion: 1, folders: [], notes: [] }, "member");
+
+    const path = "untitled-2031-01-15-4.md";
+    const first = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      workspaceId: f.workspaceId,
+      path,
+      text: "# \n\nWindow one\n",
+    });
+    expect(first.kind).toBe("written");
+    expect(f.ops()).toContain("ws.create");
+    // The object holds the row; Convex has not heard of it yet (the object's mirror has not flushed).
+    const objectRows = () => held.sql
+      .exec("SELECT COUNT(*) AS n FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file'", path).toArray()[0]!.n;
+    expect(objectRows()).toBe(1);
+    const convexRows = () => f.t.run((ctx) => ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.workspaceId as Id<"workspaces">).eq("path", path)).collect());
+    expect((await convexRows()).filter((row) => row.goneAt === undefined)).toHaveLength(0);
+
+    // A second create of the same name from another window must be refused, with one row (not two) left behind.
+    let error: unknown;
+    try {
+      await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+        workspaceId: f.workspaceId,
+        path,
+        text: "# \n\nWindow two\n",
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(errorCode(error)).toBe("CONFLICT");
+    expect(objectRows()).toBe(1);
+    expect((await convexRows()).filter((row) => row.goneAt === undefined)).toHaveLength(0);
+  });
+
+  test("a console create carries the actor's handle to the object, so an owner's new memo is allowed", async () => {
+    const f = await objectHomeWorkspace();
+    // The owner's handle comes from their own personal workspace (`personalNameFor` in `lib/filesFns/access.ts`).
+    await createWorkspace(f.t, f.owner, "owner-personal");
+    // The area's about.md exists before the workspace's notes move to its object (bucket + Convex row).
+    await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      workspaceId: f.workspaceId,
+      path: "2-areas/product/about.md",
+      text: '---\nowner: "@owner-personal"\n---\n\n# Product\n',
+    });
+    const aboutKey = await keyAtPath(f.bucket, "2-areas/product/about.md");
+    expect(aboutKey).toMatch(/^notes\/[0-9a-f-]+\.md$/);
+    const aboutBody = f.backend.snapshot()[aboutKey!];
+    expect(aboutBody).toContain("@owner-personal");
+    await f.t.run(async (ctx) => {
+      const home = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", f.workspaceId as Id<"workspaces">)).unique();
+      await ctx.db.patch(home!._id, { backfilledAt: Date.now() });
+    });
+    const stub = f.env.WORKSPACE_STORE.get(`workspace:${f.workspaceId}`) as unknown as { fetch: (request: Request) => Promise<Response> };
+    const call = (op: string, fields: object) => stub.fetch(new Request("https://workspace-store.internal/op", {
+      method: "POST",
+      headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) },
+      body: JSON.stringify({ workspaceId: f.workspaceId, ...fields }),
+    }));
+    await call("ws.rows.put", {
+      rows: [
+        { id: "folder-1", path: "2-areas", kind: "folder", at: 1 },
+        { id: "folder-2", path: "2-areas/product", kind: "folder", at: 1 },
+        { id: "folder-3", path: "2-areas/product/mail", kind: "folder", at: 1 },
+      ],
+    });
+    const held = f.stores.get(`workspace:${f.workspaceId}`) as unknown as {
+      sql: { exec: (q: string, ...b: unknown[]) => { toArray: () => { n: number }[] } };
+      rows: { setHome: (home: string) => unknown; markBackfilled: (at: number) => unknown; putRules: (rules: unknown, audience: string) => unknown };
+      objects: { put: (key: string, value: string) => Promise<unknown> };
+      mirror?: unknown;
+      mirrorSoon?: unknown;
+    };
+    held.mirror = mirrorOutbox(held.sql);
+    held.mirrorSoon = async () => {};
+    held.rows.setHome("object");
+    held.rows.markBackfilled(1);
+    held.rows.putRules({ accessVersion: 1, folders: [], notes: [] }, "member");
+    await held.objects.put(aboutKey!, aboutBody!);
+
+    const created = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
+      workspaceId: f.workspaceId,
+      path: "2-areas/product/mail/new-memo.md",
+      text: '---\nread_only: true\n---\n\n# Memo\n\nA line.\n',
+    });
+    expect(created.kind).toBe("written");
+    expect(f.ops()).toContain("ws.create");
   });
 
   test("a save over a note reaches the object too", async () => {

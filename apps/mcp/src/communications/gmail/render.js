@@ -1,4 +1,5 @@
 import { placeDayParts } from "../dayPlacement.js";
+import { canCreateAbsentOnly, noConditionalCreate } from "../absentOnly.js";
 import {
   contactDraftsFromCommunication,
   planChannelDay,
@@ -89,26 +90,6 @@ export async function writeDayPart(store, part, maxAttempts = 3) {
   const encoder = new TextEncoder();
   const bytes = encoder.encode(part.text).length;
   const grownFrom = (previous) => Math.max(0, bytes - (previous === null ? 0 : encoder.encode(previous).length));
-  if (!store.capabilities?.conditionalWrite) {
-    /*
-      NO CONDITIONAL WRITE STILL MEANS NO POINTLESS WRITE.
-      This branch used to `put` unconditionally, which made "re-syncing an
-      unchanged day writes nothing" true on R2 and S3 and false on exactly the
-      backends CLAUDE.md already flags — B2 and Wasabi — where a scheduled loop
-      would then rewrite every touched day on every pass forever, and count the
-      bytes again each time against the connection's quota. The read-compare is
-      the same one the conditional branch does; what this backend cannot give
-      is the *atomicity* that turns a race into a retry, and that is the
-      degradation, not "write blindly".
-    */
-    const current = await store.get(part.path);
-    const currentText = current ? await current.text() : null;
-    if (currentText === part.text) {
-      return { path: part.path, bytes, wrote: false };
-    }
-    await store.put(part.path, part.text);
-    return { path: part.path, bytes: grownFrom(currentText), wrote: true };
-  }
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const existing = await store.get(part.path);
     const existingText = existing ? await existing.text() : null;
@@ -116,13 +97,39 @@ export async function writeDayPart(store, part, maxAttempts = 3) {
       // Already exactly this. Nothing to write, nothing to race.
       return { path: part.path, bytes, wrote: false };
     }
-    const result = existing
-      ? await store.put(part.path, part.text, { onlyIf: { etagMatches: existing.etag } })
-      : await store.put(part.path, part.text);
-    if (result) return { path: part.path, bytes: grownFrom(existingText), wrote: true };
-    // `null` means the precondition failed — someone else wrote first.
-    // Loop and re-read; the content is a pure function of Gmail's state, so
-    // converging on the current etag is always possible.
+    if (existing === null) {
+      /*
+        SUPA-484: a day note made here is a create, absent-only. Where the store cannot guarantee that, there is no
+        unconditional fallback: refuse visibly and write nothing, so the next pass can retry. `null` from the put means
+        the name landed meanwhile; the loop re-reads it.
+      */
+      if (!canCreateAbsentOnly(store)) throw noConditionalCreate("gmail day part");
+      const created = await store.put(part.path, part.text, { onlyIf: { absent: true } });
+      if (created) return { path: part.path, bytes, wrote: true };
+      continue;
+    }
+    if (store.capabilities?.conditionalWrite) {
+      const result = await store.put(part.path, part.text, { onlyIf: { etagMatches: existing.etag } });
+      if (result) return { path: part.path, bytes: grownFrom(existingText), wrote: true };
+      // `null` means the precondition failed — someone else wrote first.
+      // Loop and re-read; the content is a pure function of Gmail's state, so
+      // converging on the current etag is always possible.
+      continue;
+    }
+    /*
+      NO CONDITIONAL WRITE STILL MEANS NO POINTLESS WRITE, AND AN EXISTING DAY MAY BE UPDATED.
+      This branch used to `put` unconditionally for creates too, which made "re-syncing an
+      unchanged day writes nothing" true on R2 and S3 and false on exactly the
+      backends CLAUDE.md already flags — B2 and Wasabi — where a scheduled loop
+      would then rewrite every touched day on every pass forever, and count the
+      bytes again each time against the connection's quota. The read-compare is
+      the same one the conditional branch does; what this backend cannot give
+      is the *atomicity* that turns a race into a retry, and that is the
+      degradation for an existing note, not "write blindly" — and it never
+      creates a new one (above).
+    */
+    await store.put(part.path, part.text);
+    return { path: part.path, bytes: grownFrom(existingText), wrote: true };
   }
   throw new Error(`writeDayPart: gave up after ${maxAttempts} attempts on ${part.path}`);
 }

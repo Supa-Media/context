@@ -16,6 +16,7 @@ import {
   sweepDormantContacts,
   upsertContactDraft,
 } from "../../../../packages/communications/src/index.js";
+import { canCreateAbsentOnly, NO_CONDITIONAL_CREATE } from "./absentOnly.js";
 import { moveSafetyRefusal } from "../moves/objects.js";
 import { listAllKeys } from "../notes/storage.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -144,9 +145,18 @@ export async function writeContactDraft(store, draft, options = {}) {
       if (bytes > options.remainingQuotaBytes) return { ok: false, stop: "quota" };
       // A new page is created only if it is still absent where the store can
       // say so, so two syncs starting the same person converge on one page.
+      // SUPA-484: where the store cannot create absent-only there is no unconditional
+      // fallback — refuse visibly and write nothing, so the next pass can retry.
+      if (etag === null && !canCreateAbsentOnly(store)) {
+        return {
+          ok: false,
+          stop: "no_conditional_create",
+          message: `${NO_CONDITIONAL_CREATE}: the store cannot create a contact page absent-only, so nothing was written; try again on storage that can`,
+        };
+      }
       const onlyIf = etag !== null
         ? (conditional ? { etagMatches: etag } : null)
-        : (store.capabilities?.conditionalCreate ? { absent: true } : null);
+        : { absent: true };
       const put = onlyIf ? await store.put(path, text, { onlyIf }) : await store.put(path, text);
       if (onlyIf && !put) return { ok: false, conflict: true };
       return { ok: true, version: put?.etag };

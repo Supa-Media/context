@@ -402,6 +402,10 @@ export async function writeFile(
    */
   const conditionalCreate =
     existing === null && store.capabilities?.conditionalCreate === true;
+  // A create's tier lets the id layer make the bytes and row in one call to the workspace object (SUPA-484):
+  // the object checks its own rows, so two creates racing for one name cannot both adopt a row.
+  const createdVisibility = existing === null ? visibilityOf(path, state.rules) : null;
+  const createdTier = createdVisibility === "private" || createdVisibility === "team" ? { tier: createdVisibility } : {};
   let put;
   try {
     put = sealedResult
@@ -411,8 +415,8 @@ export async function writeFile(
       : conditional
         ? await store.put(path, options.text, { onlyIf: { etagMatches: existing!.etag } })
         : conditionalCreate
-          ? await store.put(path, options.text, { onlyIf: { absent: true } })
-          : await store.put(path, options.text);
+          ? await store.put(path, options.text, { onlyIf: { absent: true }, ...createdTier })
+          : await store.put(path, options.text, createdTier);
   } catch (error) {
     // A keyed create whose new id key was already taken (`idLayout.js`): the path has no row to
     // report, so the conflict carries the etag of what holds the key. Anything else is not ours to catch.

@@ -25,6 +25,11 @@ export interface KeptNewNotes {
   names: (folder: string) => string[] | null;
   /** The same, read now. Answers with what was last known when the read fails: a new note still opens. */
   readNames: (folder: string) => Promise<string[]>;
+  /**
+   * A name whose kept new-note draft was moved to another name by the boot reconcile, taken once:
+   * opening the old name follows the words instead of showing another note as Saved over them.
+   */
+  takeMoved: (path: string) => string | null;
   /** Read the rows again: words left this device with no note open for it to show in. */
   again: () => void;
 }
@@ -42,10 +47,12 @@ export function useKeptNewNotes(deps: {
   editorRef: MutableRefObject<EditorState>;
   unsentCreates: MutableRefObject<UnsentCreates>;
   listingsRef: MutableRefObject<Readonly<Record<string, FolderListing | undefined>>>;
+  /** The note the console is opening or showing; its kept draft stays there for the open to restore. */
+  selectedPathRef: MutableRefObject<string | null>;
   readNote: (args: { workspaceId: never; path: string }) => Promise<OpenNote>;
   workspaceId: string | null;
 }): KeptNewNotes {
-  const { offlineRef, ready, editor, editorRef, unsentCreates, listingsRef, readNote, workspaceId } = deps;
+  const { offlineRef, ready, editor, editorRef, unsentCreates, listingsRef, readNote, selectedPathRef, workspaceId } = deps;
   const [rows, setRows] = useState<KeptRows>(NONE);
   const rowsRef = useRef<KeptRows>(NONE);
   rowsRef.current = rows;
@@ -58,6 +65,9 @@ export function useKeptNewNotes(deps: {
   const occupied = useRef(new Set<string>());
   /** A copy moved to another name, so the rows are read again: this tab gets no storage event for its own write. */
   const moved = useRef(false);
+  /** Old name → the name a kept draft was moved to on boot, until the old name is opened once. Keyed by workspace, because the browser stays mounted across context switches. */
+  const movedTo = useRef(new Map<string, string>());
+  const movedKey = (path: string) => `${workspaceId ?? ""}\u0000${path}`;
 
   const readKept = useCallback(async () => {
     const read = ++reads.current;
@@ -111,6 +121,9 @@ export function useKeptNewNotes(deps: {
           return "settled";
         }
         if (text.startsWith(stored.text.trimEnd())) return "differs";
+        // The note on screen (or on its way there) keeps its words: a reload of a Conflict
+        // must show the conflict again, never another note marked Saved over them.
+        if (selectedPathRef.current === path || editorRef.current.path === path) return "differs";
         const folder = parentPath(path);
         const others = [...(await readNames(folder)), ...[...occupied.current].filter((at) => parentPath(at) === folder).map(baseName)];
         const next = joinPath(folder, untitledName(listingsRef.current, folder, "note", new Date(), others));
@@ -123,6 +136,7 @@ export function useKeptNewNotes(deps: {
           return "unsaved";
         }
         taken.current?.paths.add(next);
+        movedTo.current.set(movedKey(path), next);
         device.forgetDraft(path);
         // An answer about that name was about another copy, so it is asked again.
         asked.current.delete(`${workspaceId}/${next}`);
@@ -133,7 +147,7 @@ export function useKeptNewNotes(deps: {
       asked.current.set(key, answer);
       return answer;
     },
-    [readNames, readNote, workspaceId],
+    [readNames, readNote, selectedPathRef, workspaceId],
   );
 
   const reread = useCallback(async function again(): Promise<void> {
@@ -197,5 +211,12 @@ export function useKeptNewNotes(deps: {
     };
   }, [ready, readKept, reread]);
 
-  return useMemo(() => ({ rows, names, readNames, again }), [rows, names, readNames, again]);
+  const takeMoved = useCallback((path: string) => {
+    const key = `${workspaceId ?? ""}\u0000${path}`;
+    const to = movedTo.current.get(key) ?? null;
+    if (to !== null) movedTo.current.delete(key);
+    return to;
+  }, [workspaceId]);
+
+  return useMemo(() => ({ rows, names, readNames, again, takeMoved }), [rows, names, readNames, again, takeMoved]);
 }

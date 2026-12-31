@@ -79,6 +79,12 @@ export const workspaceTables = {
      * with no setting draws.
      */
     treeSort: v.optional(v.string()),
+    /**
+     * Incremented by every keyed row adoption (`noteIdsKeyed.ts` `adoptKeyedRow`). Two mutations adopting a name at
+     * the same time both read this document and patch it, so Convex's optimistic concurrency retries one of them,
+     * and the retry sees the row the other inserted instead of inserting a second row at the same path.
+     */
+    treeAdoptSeq: v.optional(v.number()),
     displayName: v.string(),
     createdBy: v.id("users"),
     /**

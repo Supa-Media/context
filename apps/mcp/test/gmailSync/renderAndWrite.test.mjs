@@ -13,7 +13,7 @@ import { createMemoryStore } from "./fixtures.mjs";
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 export async function runGmailRenderAndWriteChecks(check, { event }) {
   // -- rendering one day ---------------------------------------------------------
@@ -48,8 +48,23 @@ export async function runGmailRenderAndWriteChecks(check, { event }) {
   check("...and the store now holds the new bytes", (await writeStore.get(part.path)).text() !== undefined);
 
   const nonConditionalStore = servedMemoryStore({ conditionalWrite: false });
-  const nonConditionalResult = await writeDayPart(nonConditionalStore, part);
-  check("a store without conditionalWrite still writes, unconditionally", nonConditionalResult.wrote === true);
+  let nonConditionalRefusal = null;
+  try {
+    await writeDayPart(nonConditionalStore, { path: "inbox/email/x/2026/09/2026-09-08.md", text: "new" });
+  } catch (error) {
+    nonConditionalRefusal = error;
+  }
+  check(
+    "a store without conditionalCreate refuses a new day part visibly and writes nothing",
+    nonConditionalRefusal?.code === "no_conditional_create" && !nonConditionalStore._dump().has("inbox/email/x/2026/09/2026-09-08.md")
+  );
+  await nonConditionalStore.put(part.path, "old");
+  const updatedWithoutConditional = await writeDayPart(nonConditionalStore, part);
+  const identicalWithoutConditional = await writeDayPart(nonConditionalStore, part);
+  check(
+    "a store without conditionalWrite still updates an existing day part by read-compare, and an identical rewrite is a no-op",
+    updatedWithoutConditional.wrote === true && identicalWithoutConditional.wrote === false
+  );
 
   const alwaysConflictStore = {
     capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },

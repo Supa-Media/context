@@ -87,6 +87,25 @@ describe("objectRowsMirror.adopt", () => {
     expect(row?.objectId).toBeUndefined();
   });
 
+  test("a top-level name (no folder row) has one live row, and each adoption touches the workspace serial", async () => {
+    const t = tester();
+    const ws = await boundWorkspace(t, "adopt-root");
+    await keyedWorkspace(t, ws);
+    const ROOT = "untitled-2031-01-15-4.md";
+    expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId: ws, path: ROOT, noteId: A, key: idKeyFor(A, ROOT), etag: "a1", at: 100 })).toEqual({
+      adopted: true,
+    });
+    expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId: ws, path: ROOT, noteId: B, key: idKeyFor(B, ROOT), etag: "b1", at: 101 })).toMatchObject({
+      adopted: false,
+      taken: { noteId: A, path: ROOT },
+    });
+    const live = (await t.run((ctx) => ctx.db.query("nodes").collect())).filter((row) => row.workspaceId === ws && row.path === ROOT && row.goneAt === undefined);
+    expect(live).toHaveLength(1);
+    expect(live[0]!.noteId).toBe(A);
+    const workspace = await t.run((ctx) => ctx.db.get(ws));
+    expect(workspace?.treeAdoptSeq).toBeGreaterThanOrEqual(2);
+  });
+
   test("an id that is not the object's shape, or a key that is not the note's, is refused", async () => {
     const t = tester();
     const ws = await boundWorkspace(t, "adopt-refused");

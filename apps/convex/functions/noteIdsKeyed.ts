@@ -163,6 +163,11 @@ export async function adoptKeyedRow(
   if (key !== idKeyFor(noteId, path) && !(await isTexKeyFor(ctx, workspaceId, path, noteId, key))) return refused;
   if (await noteIdHeldElsewhere(ctx, workspaceId, noteId, path)) return refused;
 
+  // Two creates for one name can both see no row here (an empty index read takes no OCC write conflict). Touching
+  // the workspace row makes them conflict: Convex retries one, and the retry sees the row the other inserted.
+  const workspace = await ctx.db.get(workspaceId);
+  if (workspace !== null) await ctx.db.patch(workspaceId, { treeAdoptSeq: (workspace.treeAdoptSeq ?? 0) + 1 });
+
   await applyObservation(convexNodeTable(ctx, workspaceId), seamWrite(path, clampAt(at), { etag, size, noteId, storageKey: key }));
   const row = await nodeAt(ctx.db, workspaceId, path);
   if (row !== null && row.goneAt === undefined && row.storageKey !== undefined && row.noteId === noteId) {

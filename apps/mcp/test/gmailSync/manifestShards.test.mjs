@@ -38,7 +38,7 @@ async function textAt(store, key) {
 }
 
 export async function runGmailManifestShardChecks(check) {
-  const store = withServedTree(createMemoryStore());
+  const store = withServedTree(createMemoryStore({ conditionalCreate: true }));
   const oldBytes = new TextEncoder().encode("older");
   const oldHash = await sha256Hex(oldBytes);
   const oldPath = `inbox/email/${slug}/attachments/2026/12/05/${oldHash}-old.pdf`;

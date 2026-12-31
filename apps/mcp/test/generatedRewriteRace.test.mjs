@@ -102,3 +102,13 @@ test("a rewrite that lost the race builds again from what landed", async () => {
   assert.deepEqual(seen, ["- one\n", "- one\n- Codex added two\n"], "built once, then again from the version that landed");
   assert.equal((await readDocument(store, "notes/n.md")).text, "- one\n- Codex added two\n- Cursor added three\n");
 });
+
+test("a generated note on a store without absent-only creates is refused, and nothing is written", async () => {
+  const store = memoryStore();
+  store.capabilities = { conditionalWrite: true, conditionalDelete: true };
+  await assert.rejects(
+    rewriteGeneratedNote(store, "inbox/capture.md", async () => "# New\n"),
+    (error) => error?.code === "no_conditional_create" && error?.name === "NoConditionalCreate",
+  );
+  assert.equal(store.objects.size, 0, "nothing was written; no unconditional fallback");
+});

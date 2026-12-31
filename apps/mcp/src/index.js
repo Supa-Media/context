@@ -359,7 +359,7 @@ const gatewayWorker = {
       }
       // The workspace's object could not answer now: a 503 its callers retry (`store/objectLookup.js` `WorkspaceBusy`).
       if (error instanceof WorkspaceBusy) {
-        return new Response(JSON.stringify({ error: "workspace_busy", message: error.message }), { status: 503, headers: { "content-type": "application/json", "retry-after": "5" } });
+        return new Response(JSON.stringify({ error: "workspace_busy", message: error.message }), { status: 503, headers: { "content-type": "application/json", "retry-after": "5", "access-control-allow-origin": "*" } });
       }
       try {
         console.error(

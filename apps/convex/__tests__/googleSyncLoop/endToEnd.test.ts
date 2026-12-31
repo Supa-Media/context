@@ -211,8 +211,8 @@ describe("one pass, end to end, through the credential barrier", () => {
   // so it stays live in both places. Flip the movable case once the source is trashed.
   test.each([
     ["copies it to the archive on a bucket that can move a note safely", true, { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true }],
-    ["leaves it live on a bucket that cannot move a note safely", false, { conditionalWrite: true }],
-  ])("a Chat pass %s, and still syncs", async (_, movable, capabilities) => {
+    ["refuses visibly on a bucket without conditionalCreate, writing nothing", false, { conditionalWrite: true, conditionalCreate: false, conditionalDelete: false }],
+  ])("a Chat pass %s", async (_, movable, capabilities) => {
     const page = (slug: string, name: string, id: string, date: string) =>
       `---\nupdated: "2020-01-01T00:00:00.000Z"\ntype: "contact"\nslug: "${slug}"\n---\n\n# ${name}\n\n` +
       `## Identifiers\n\n- provider-user: ${id}\n\n## Activity\n\n### ${date.slice(0, 7)}\n\n` +
@@ -243,18 +243,20 @@ describe("one pass, end to end, through the credential barrier", () => {
 
     const result = await runPass(t, workspaceId, connectionId);
 
-    expect(result).toMatchObject({ status: "synced", cursorAdvanced: true });
-    // The source is still live in both cases (see the gap above).
-    expect(await noteBody(t, workspaceId, backend, "inbox/contacts/z/zoe.md")).toContain("# Zoe");
     if (movable) {
+      expect(result).toMatchObject({ status: "synced", cursorAdvanced: true });
+      // The source is still live in both cases (see the gap above).
+      expect(await noteBody(t, workspaceId, backend, "inbox/contacts/z/zoe.md")).toContain("# Zoe");
       expect(await noteBody(t, workspaceId, backend, "archive/inbox/contacts/z/zoe.md")).toContain("# Zoe");
+      expect(await noteBody(t, workspaceId, backend, "inbox/contacts/a/adam-okonkwo.md")).toContain(
+        "2026-09-12 · google-chat",
+      );
+      expect(await noteBody(t, workspaceId, backend, "archive/inbox/contacts/a/adam-okonkwo.md")).toBeNull();
     } else {
+      // SUPA-484: a store without conditionalCreate writes no new day or contact page and says so.
+      expect(result).toMatchObject({ status: "failed", errorCode: "STORAGE_ABSENT_ONLY_CREATES_REQUIRED" });
       expect(await noteBody(t, workspaceId, backend, "archive/inbox/contacts/z/zoe.md")).toBeNull();
     }
-    expect(await noteBody(t, workspaceId, backend, "inbox/contacts/a/adam-okonkwo.md")).toContain(
-      "2026-09-12 · google-chat",
-    );
-    expect(await noteBody(t, workspaceId, backend, "archive/inbox/contacts/a/adam-okonkwo.md")).toBeNull();
   });
 
   test("a Calendar cursor advances only after its shared day is written", async () => {

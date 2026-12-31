@@ -357,7 +357,7 @@ export async function endToEnd(options: {
         encryptedSecretAccessKey: await encryptSecret(FAKE_STORAGE.secretAccessKey, keyset, {
           workspaceId,
         }),
-        capabilities: options.capabilities ?? { conditionalWrite: true },
+        capabilities: options.capabilities ?? { conditionalWrite: true, conditionalCreate: true },
         status: "connected" as const,
         lastVerifiedAt: Date.now(),
         boundBy: owner,

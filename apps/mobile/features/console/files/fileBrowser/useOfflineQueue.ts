@@ -52,6 +52,7 @@ type OfflineQueueDeps =
     | "editor"
     | "editorRef"
     | "setSelectedPath"
+    | "selectedPathRef"
     | "drawLocally"
     | "noteRenamed"
     | "openRun"
@@ -63,7 +64,7 @@ type OfflineQueueDeps =
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
     options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, drawLocally, editor,
-    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, unsentCreates, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
+    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, selectedPathRef, unsentCreates, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
 
   // A note's first write, queued or not, is read back for its shared version.
@@ -286,7 +287,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   const shapedOutbox = overlayShape.current.outbox;
   const keptListings = useRef<Readonly<Record<string, FolderListing | undefined>>>({});
   const kept = useKeptNewNotes({
-    offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, workspaceId,
+    offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, selectedPathRef, workspaceId,
   });
   const listings = useMemo(
     () => [...kept.rows.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),

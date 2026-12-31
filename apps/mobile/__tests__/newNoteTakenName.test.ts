@@ -141,6 +141,7 @@ async function type(text: string) {
 describe("a new note whose untitled name was taken", () => {
   let unmount: () => void;
   const files = new Map<string, string>();
+  let failuresBeforeWrite = 0;
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 10, 4, 22, 0, 0));
@@ -150,6 +151,7 @@ describe("a new note whose untitled name was taken", () => {
     server = { doc: new Y.Doc(), revision: 1, path: FROM, shared: false, delayMs: 0 };
     server.doc.getText("note").insert(0, "# untitled-2026-11-04\n\nolder\n");
     files.clear();
+    failuresBeforeWrite = 0;
     files.set(FROM, "# untitled-2026-11-04\n\nolder\n");
     (globalThis as { WebSocket?: unknown }).WebSocket = QuietSocket;
     let minted = 0;
@@ -175,6 +177,10 @@ describe("a new note whose untitled name was taken", () => {
     };
     actions[fn("writeNote")] = async (args: never) => {
       const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag?: string };
+      if (failuresBeforeWrite > 0) {
+        failuresBeforeWrite -= 1;
+        throw new TypeError("Network request failed");
+      }
       if (expectedEtag === undefined && files.has(path)) {
         const { ConvexError } = require("convex/values");
         throw new ConvexError({ code: "CONFLICT", message: "taken" });
@@ -215,6 +221,19 @@ describe("a new note whose untitled name was taken", () => {
     expect(browser.editor.path).toBe(`${FOLDER}/Shopping.md`);
     expect(files.get(`${FOLDER}/Shopping.md`)).toBe("# Shopping\n\n");
     expect(files.get(FROM)).toBe("# untitled-2026-11-04\n\nolder\n");
+  });
+
+  test("a failed first save is sent again without another keystroke", async () => {
+    await settle(10);
+    await act(async () => browser.toggleFolder(FOLDER));
+    await act(async () => browser.createUntitled(FOLDER, "note"));
+    await settle(10);
+    files.delete(FROM);
+    failuresBeforeWrite = 1;
+    await act(async () => browser.setTitleCaret!(true));
+    await type("# Kept after retry\n\n");
+    await settle(5_000);
+    expect(files.get(FROM)).toBe("# Kept after retry\n\n");
   });
 
   /*

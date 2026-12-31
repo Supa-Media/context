@@ -18,11 +18,11 @@
 /* A tiny in-memory ContextStore, per the contract in src/store/index.js      */
 /* -------------------------------------------------------------------------- */
 
-export function createMemoryStore({ conditionalWrite = true } = {}) {
+export function createMemoryStore({ conditionalWrite = true, conditionalCreate = false } = {}) {
   const objects = new Map();
   let nextEtag = 1;
   return {
-    capabilities: { conditionalWrite },
+    capabilities: { conditionalWrite, conditionalCreate },
     async get(key) {
       const object = objects.get(key);
       if (!object) return null;
@@ -30,6 +30,7 @@ export function createMemoryStore({ conditionalWrite = true } = {}) {
     },
     async put(key, value, options) {
       const existing = objects.get(key);
+      if (conditionalCreate && options?.onlyIf?.absent === true && existing) return null;
       if (conditionalWrite && options?.onlyIf?.etagMatches !== undefined) {
         const expected = options.onlyIf.etagMatches;
         if (!existing || existing.etag !== expected) return null;

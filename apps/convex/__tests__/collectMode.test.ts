@@ -195,7 +195,7 @@ async function fixture(options: { managed?: boolean } = {}): Promise<Fixture> {
       bucket,
       accessKeyId: FAKE_STORAGE.accessKeyId,
       encryptedSecretAccessKey,
-      capabilities: { conditionalWrite: true },
+      capabilities: { conditionalWrite: true, conditionalCreate: true },
       status: "connected" as const,
       lastVerifiedAt: Date.now(),
       boundBy: owner,

@@ -97,6 +97,8 @@ export async function serveCreateNote(store, fields) {
     size: written.size,
     adopted,
     ...(adopted ? {} : { reason: typeof outcome.answer?.reason === "string" ? outcome.answer.reason : "deferred" }),
+    // SUPA-484: a `taken` answer names the holder's row, so an unconditional write can land on it (`idLayout.js`).
+    ...(!adopted && outcome.answer?.holder ? { holder: outcome.answer.holder } : {}),
     writes,
     ...(commit === null ? {} : { commit }),
   });

@@ -21,6 +21,7 @@ function store({ keyed }) {
   return {
     files,
     deletes,
+    capabilities: { conditionalWrite: true, conditionalCreate: true },
     keyedWorkspace: async () => keyed,
     async get(path) {
       return files.has(path) ? { text: files.get(path) } : null;

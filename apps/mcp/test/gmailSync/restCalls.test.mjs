@@ -10,7 +10,7 @@ import { createFixtureGmail, createMemoryStore, fixtureMessage } from "./fixture
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 export async function runGmailRestCallsChecks(check) {
   // -- Gmail REST calls, against the fixture server ------------------------------
@@ -88,12 +88,23 @@ export async function runGmailRestCallsChecks(check) {
     path: "inbox/email/person-at-example-invalid/2026/09/2026-09-07.md",
     text: "# a day\n",
   };
+  await plainStore.put(plainPart.path, "# an older day\n");
   const firstPlainWrite = await writeDayPart(plainStore, plainPart);
   const secondPlainWrite = await writeDayPart(plainStore, plainPart);
-  check("a first write lands on a store with no conditional write", firstPlainWrite.wrote === true);
+  check("an existing day on a store with no conditional write is updated by read-compare", firstPlainWrite.wrote === true);
   check(
     "...and re-writing the identical day there writes nothing, same as on R2",
     secondPlainWrite.wrote === false,
+  );
+  let plainCreateRefusal = null;
+  try {
+    await writeDayPart(plainStore, { path: "inbox/email/person-at-example-invalid/2026/09/2026-09-08.md", text: "# a new day\n" });
+  } catch (error) {
+    plainCreateRefusal = error;
+  }
+  check(
+    "a new day on a store with no conditionalCreate is refused visibly, never written unconditionally",
+    plainCreateRefusal?.code === "no_conditional_create" && !plainStore._dump().has("inbox/email/person-at-example-invalid/2026/09/2026-09-08.md")
   );
 
   const truncatedGmail = createFixtureGmail({
