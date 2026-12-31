@@ -28,7 +28,7 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
-import { folderPathOf, folderVisibleAtScope } from "../workspaceStore/listing.js";
+import { folderPathOf, folderVisibleAtScope, withheldListing } from "../workspaceStore/listing.js";
 import { MARKER } from "../workspaceStore/treeChanges.js";
 
 export const TREE_MANIFEST_PATH = "/files/tree";
@@ -191,7 +191,10 @@ async function oneFolder(folder, store, session) {
   const { rules, overrides } = privacy;
   const clearance = { scope: session.scope, names: session.grantedGroups };
   const visible = path => folderVisibleAtScope(path, clearance, rules, overrides);
-  if (folder && !visible(folder)) return denied();
+  // Revealing which guessed paths exist would itself disclose a private folder.
+  if (folder && !visible(folder)) {
+    return json({ kind: "listing", ...withheldListing(folder, clearance, rules, overrides) });
+  }
   const prefix = folder ? folder + "/" : "";
   for (const row of listing.entries) {
     if (!row || typeof row.name !== "string" || !row.name || row.name.includes("/") || row.path !== prefix + row.name) return busy();

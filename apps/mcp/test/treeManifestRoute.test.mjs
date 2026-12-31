@@ -258,3 +258,16 @@ test("one folder rejects stale answers and distinguishes a removed member from a
     assert.equal((await handleTreeManifest(request({ folder: "" }), store, TEAM)).status, status);
   }
 });
+
+test("a hidden folder looks exactly like an absent sibling under a visible parent", async () => {
+  const rules = [{ prefix: "areas", vis: "team" }, { prefix: "areas/hidden", vis: "private" }];
+  for (const name of ["hidden", "absent"]) {
+    const folder = "areas/" + name;
+    const expected = { path: folder, entries: [], manifestUsable: true, truncated: false, folderDefault: "team" };
+    const listing = name === "hidden" ? { ...expected, truncated: true, folderDefault: "private", role: "archive" } : expected;
+    const { store } = handlerStore({ served: true, listing }, { rules });
+    const response = await handleTreeManifest(request({ folder }), store, TEAM);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { kind: "listing", ...expected });
+  }
+});
