@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/bots/bots";
-import { actingLabel } from "../features/console/files/folderPage/areas/seat";
+import { actingLabel } from "../features/console/files/folderPage/cards";
 import { threadPathsFor } from "../features/console/files/folderPage/bots/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { botLabel } from "@context/shared/src/areaBots.cjs";

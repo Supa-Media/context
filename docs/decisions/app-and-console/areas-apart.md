@@ -18,6 +18,10 @@ Organization is to follow. Their screens and the bots' shared one folder,
   fails on a new one and on a line whose import is gone. What Areas and
   Organization take from Bots may stay; the rest has to reach zero before
   either is a package.
+- **A holder's card is Context's, not an app's.** `folderPage/cards.ts` holds
+  how to reach a person or a bot. It is beside the three folders, not in one,
+  because all of them and Agent Mail read it. `noteLines.ts` beside it reads a
+  front note's lines.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
 

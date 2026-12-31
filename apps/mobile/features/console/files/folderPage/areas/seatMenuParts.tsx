@@ -17,7 +17,8 @@ import { radii, space, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menu";
 import { OwnerFace, type Face } from "../Glyphs";
-import { actingLabel, type Card, type Seat } from "./seat";
+import { actingLabel, type Card } from "../cards";
+import type { Seat } from "./seat";
 
 export type SeatMenuId = "open" | "up" | "edit" | "add" | "owner" | "reach" | "metric" | "about";
 

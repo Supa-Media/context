@@ -19,7 +19,7 @@ import { OwnerFace, StatusDot, type Face } from "../Glyphs";
 import { groupLabel } from "../../listBlock/words";
 import type { StatusTone } from "../StatusPill";
 import { restLine, servesWhere, type AreaProject, type AreaProjects } from "./areaProjects";
-import { areaTitle } from "./seat";
+import { areaTitle } from "../noteLines";
 
 export interface PanelProjectsTools {
   readonly projects: AreaProjects;

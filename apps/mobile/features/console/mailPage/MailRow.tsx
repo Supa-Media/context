@@ -8,7 +8,7 @@ import { useThemedStyles } from "../../design/theme";
 import { agoLabel } from "../files/mail/model";
 import { isMe, sideName, waitedFor, type Conversation } from "./model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
-import { cardSlug } from "../files/folderPage/areas/seat";
+import { cardSlug } from "../files/folderPage/cards";
 import type { FaceOf } from "./useBotFaces";
 import { ROW_FACE, makeStyles } from "./mailPageStyles";
 

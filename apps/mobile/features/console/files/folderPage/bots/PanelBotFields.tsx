@@ -6,7 +6,7 @@
  * holds, or whose seats it holds for them.
  *
  * A bot is an agent of the workspace's `agents:` list whose card says `bot:`
- * (`seat.ts`). Nothing here stores a login: the card names whose bot it is and
+ * (`../cards.ts`). Nothing here stores a login: the card names whose bot it is and
  * how it is reached; a webhook's secret is kept sealed on the server.
  */
 
@@ -28,7 +28,7 @@ import type { MenuItem } from "../../menuItem";
 import type { OwnerSearch } from "../../owners";
 import { agentName } from "../agents";
 import { pickSquarePhoto } from "../../../settings/panels/pickSquarePhotoEntry";
-import type { Card } from "../areas/seat";
+import type { Card } from "../cards";
 
 /** The words a bot is shown with in a menu: "@seyi's Grok bot". */
 export function botDetail(card: Card, label: (owner: string) => string): string {

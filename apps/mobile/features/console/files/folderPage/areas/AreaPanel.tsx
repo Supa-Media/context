@@ -37,7 +37,9 @@ import { StatusWords } from "../../../../design/components/StatusWords";
 import { PanelTrend } from "./PanelTrend";
 import type { Reading } from "./readings";
 import { readingSource, type AreaReading } from "./areaMetric";
-import { areaTitle, type AreaNode, type Card, type Seat, type SeatEdit } from "./seat";
+import type { Card } from "../cards";
+import { areaTitle } from "../noteLines";
+import type { AreaNode, Seat, SeatEdit } from "./seat";
 
 export interface AreaPanelProps {
   node: AreaNode;

@@ -34,7 +34,8 @@ import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPres
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "../areas/panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "../areas/seat";
+import { actingLabel, assistantOf, type Card } from "../cards";
+import { MODES, fileKind, type Mode, type Seat, type SeatEdit } from "../areas/seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {

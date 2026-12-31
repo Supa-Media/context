@@ -40,7 +40,7 @@ import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "../areas/areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import type { ObligationWindows } from "./botObligations";
-import { cardSlug } from "../areas/seat";
+import { cardSlug } from "../cards";
 import type { HookRow } from "./PanelBotHook";
 
 export type HealthState = "not set up" | "webhook failing" | "not answering" | "not tried" | "reachable" | "answering" | "not checking" | "stopped checking" | "checking" | "paused";

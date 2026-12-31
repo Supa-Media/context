@@ -23,7 +23,7 @@ import { titleOf } from "@context/shared/src/texShared/mailThreads.cjs";
 import { ThreadState } from "../../../mailPage/ThreadState";
 import { stateWords } from "../../../mailPage/threads";
 import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "./areaMail";
-import { cardSlug } from "./seat";
+import { cardSlug } from "../cards";
 import { positionWords } from "../../../mailPage/positionNames";
 
 /** Threads the panel lists before "Show more" (a 300-point panel; the area's full list is in Agent Mail). */

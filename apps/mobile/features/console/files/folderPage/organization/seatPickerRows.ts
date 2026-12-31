@@ -7,7 +7,7 @@
 import { botLabel, type OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { folderLabel } from "../../paths";
 import type { Face } from "../Glyphs";
-import { NO_OTHER_BOT, assistantOf, type Card } from "../areas/seat";
+import { NO_OTHER_BOT, assistantOf, type Card } from "../cards";
 
 export const NOBODY = "__nobody__";
 

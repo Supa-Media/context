@@ -8,7 +8,7 @@ import { botsOf } from "../../files/folderPage/bots/bots";
 import { environmentFolderOf, environmentsIn } from "../../files/folderPage/bots/environments";
 import { othersEnvironments } from "../../files/folderPage/bots/othersEnvironments";
 import { runOfCard } from "../../files/folderPage/bots/runSetup";
-import { botsFolder, legacyBotsFolder } from "../../files/folderPage/areas/seat";
+import { botsFolder, legacyBotsFolder } from "../../files/folderPage/cards";
 import { helpersOf } from "../../files/folderPage/bots/botHelpers";
 import { useBotHelperNotes } from "../../files/folderPage/bots/useBotHelperNotes";
 import { useNotesUnder } from "../../files/folderPage/bots/useNotesUnder";
