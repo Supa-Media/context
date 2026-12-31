@@ -109,6 +109,12 @@ export interface MeetingsGateway {
     keep?: (checkpoint: MeetingCheckpoint | null) => Promise<void>,
   ): Promise<MeetingCheckpoint | null>;
   /**
+   * Move the note a discarded meeting was saved into to the trash. `gone`: there is no note of this meeting at the
+   * path. `stays`: this person may not move it. Throws when asking again could work. Absent on a writer that saves no
+   * note while recording.
+   */
+  trashSaved?(to: MeetingAddress, sessionId: string, path: string): Promise<"moved" | "gone" | "stays">;
+  /**
    * Check a finished meeting against its note once, adding whatever the note
    * lacks. Absent on a writer that cannot read a note back.
    */

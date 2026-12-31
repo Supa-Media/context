@@ -50,9 +50,13 @@ export function useWaitingOver(controller: MeetingsController, app: MeetingsApp,
       });
     }
     if (removing.length > 0) {
+      const one = removing.length === 1;
+      const noteOnly = records.every(({ session, removal }) => !removing.includes(session.id) || removal !== undefined);
       lines.push({
         id: "meetings-removing",
-        words: removing.length === 1 ? "1 deleted meeting is still on this device." : `${removing.length} deleted meetings are still on this device.`,
+        words: noteOnly
+          ? one ? "1 deleted meeting's saved note is not in the trash yet." : `The saved notes of ${removing.length} deleted meetings are not in the trash yet.`
+          : one ? "1 deleted meeting is still on this device." : `${removing.length} deleted meetings are still on this device.`,
         // Already agreed to, so it is not asked again.
         send: { label: "Delete now", busy: "Deleting…", failed: "It couldn't be deleted. Try again.", run: () => deleteWaiting(app, removing) },
         copy: null,

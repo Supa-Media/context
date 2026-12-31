@@ -6,9 +6,10 @@ import { defaultContext } from "../console/nav";
 import { useReachability } from "../offline/reachability";
 import { openStore } from "../offline/store";
 import { recordings } from "./recordings";
+import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useReadNote } from "../console/files/useReadNote";
-import { createConvexGateway, writeNoteWith } from "./convexGateway";
+import { createConvexGateway, trashNoteWith, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
 import { automaticDestination, meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
@@ -239,6 +240,7 @@ export function useMeetingsSetup(
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
   const readNote = useReadNote();
+  const { trashEntry } = useEntryMoves();
 
   /*
     The list, where the gateway can read it at call time. A ref rather than a
@@ -285,10 +287,11 @@ export function useMeetingsSetup(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
           readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
+          trashNote: trashNoteWith(trashEntry as never),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, readNote, writeNote, resolveWorkspaceId],
+    [options.gateway, readNote, writeNote, trashEntry, resolveWorkspaceId],
   );
 
   // Bind the SDK to this workspace. An async capability probe can finish

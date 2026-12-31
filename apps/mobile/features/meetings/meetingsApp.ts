@@ -1,7 +1,7 @@
 import { meetingElapsedMs, meetings, type MeetingsController, type MeetingsSnapshot } from "./controller";
 import { RECORDING_ELSEWHERE } from "./controller/types";
 import { joinStartInput } from "./join";
-import { meetingLanding, unacknowledgedStranded } from "./landing";
+import { meetingLanding, removalLanding, unacknowledgedStranded } from "./landing";
 import { LEFT_OVER, savedLoose } from "./page/savedLoose";
 import type {
   DeviceView, Done, LiveNotices, MeetingPhase, MeetingsActions, MeetingsApp, MeetingsState, MeetingView, OpenNote, Refusal, StartMeeting,
@@ -39,7 +39,7 @@ export function phaseOf(record: MeetingRecord, snapshot: MeetingsSnapshot): Meet
 function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: ReadonlySet<string>): MeetingView {
   const { session } = record;
   const running = isLive(session.state) && record.rejection === undefined;
-  const landing = record.discarding || running ? null : meetingLanding(record);
+  const landing = record.discarding ? removalLanding(record) : running ? null : meetingLanding(record);
   return {
     id: session.id,
     meetingId: meetingIdOf(record),

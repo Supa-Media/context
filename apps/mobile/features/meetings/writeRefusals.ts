@@ -53,6 +53,8 @@ export { MEETING_WRITE_SENTENCES };
  *    a coincidence.
  *  - **`STORAGE_FAILED`, `PRIVACY_MANIFEST_BUSY`** — a bucket that was briefly
  *    unreachable, and somebody else mid-CAS on `privacy.md`.
+ *  - **`STORAGE_UNSAFE`** — how the gateway answers a read or a save it can't finish just now
+ *    (`gatewayNoteRead.ts`), an overloaded workspace included. Nothing was refused.
  *  - **`STORAGE_NOT_CONNECTED`, `STORAGE_UNUSABLE`** — retried, then parked by
  *    `MAX_SYNC_ATTEMPTS` with a sentence, which is the right shape for
  *    something a person fixes elsewhere in the app and comes back from.
@@ -76,7 +78,7 @@ export function asGatewayError(error: unknown): MeetingGatewayError {
   if (code === "NOT_AUTHENTICATED") {
     return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.signedOut);
   }
-  if (code === "STORAGE_FAILED" || code === "PRIVACY_MANIFEST_BUSY") {
+  if (code === "STORAGE_FAILED" || code === "STORAGE_UNSAFE" || code === "PRIVACY_MANIFEST_BUSY") {
     return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unreachable);
   }
   if (code === "STORAGE_NOT_CONNECTED" || code === "STORAGE_UNUSABLE") {

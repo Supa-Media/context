@@ -111,8 +111,8 @@ function Page(page: MeetingPageProps) {
         <View style={[...column, styles.stack]}>
           {/* Its own title went with what was removed first. */}
           <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">Discarding this meeting</Text>
-          {failure === null && !stuck ? null : <Banner status="blocked" compact={!wide} title="Not discarded yet" action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
-            {failure ?? "Some of it is still on this device."}
+          {failure === null && meeting.outcome === null && !stuck ? null : <Banner status="blocked" compact={!wide} title={meeting.outcome?.title ?? "Not discarded yet"} action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
+            {meeting.outcome?.detail ?? failure ?? "Some of it is still on this device."}
           </Banner>}
         </View>
       ) : (

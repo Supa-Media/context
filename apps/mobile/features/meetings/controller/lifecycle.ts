@@ -1,7 +1,7 @@
 /** Start, restore and stop a recording. See controller/shape.ts for the shared instance. */
 import { errorWords } from "../../console/files/browser/errorWords";
 import type { MeetingsControllerShape } from "./shape";
-import { removalMarker } from "./discard";
+import { discardRecording, removalMarker } from "./discard";
 import { bindRecorder } from "./bindRecorder";
 import { gatewayFor } from "./account";
 import { withDeadline } from "./deadline";
@@ -196,7 +196,7 @@ export class LifecycleMixin {
     void this.healFinishedNotes();
     this.requestAudioDrain();
     for (const record of ready) {
-      if (record.discarding) await this.discard(record.session.id);
+      if (record.discarding) await discardRecording(this, record.session.id, "again");
       if (held !== this.held) return;
     }
   }
@@ -219,6 +219,9 @@ export class LifecycleMixin {
     this.audioOff = null;
     if (this.audioRetryTimer !== null) clearTimeout(this.audioRetryTimer);
     this.audioRetryTimer = null;
+    if (this.removalTimer !== null) clearTimeout(this.removalTimer);
+    this.removalTimer = null;
+    this.removalTries = 0;
     this.audioAgain = false;
     for (const timer of this.persistTimers.values()) clearTimeout(timer);
     this.persistTimers.clear();

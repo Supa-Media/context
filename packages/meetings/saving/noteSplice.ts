@@ -41,6 +41,8 @@ type ReadNote = (args: { workspaceId: string; path: string }) => Promise<{
 export function createNoteSplicer(options: {
   readNote?: ReadNote;
   writeNote: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<{ path: string }>;
+  /** Move a note to the trash, over the version read. */
+  trashNote?: (args: { workspaceId: string; path: string; expectedEtag: string }) => Promise<unknown>;
   workspaceFor: (to: MeetingAddress) => string | null;
   now: () => string;
   pathFor: (session: MeetingSession, to: MeetingAddress) => string;
@@ -467,7 +469,42 @@ export function createNoteSplicer(options: {
     throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
   }
 
-  return { continueInto, completeInto, checkpointNote, settle, addLeftOver };
+  /**
+   * Move the note a discarded meeting was saved into while it recorded to the trash.
+   *
+   * Only ever that meeting's own note: whatever else is at the path now is left alone. The version read goes with it,
+   * so a note edited in between is read again and goes with the edit.
+   */
+  async function trashSaved(to: MeetingAddress, sessionId: string, path: string): Promise<"moved" | "gone" | "stays"> {
+    const { readNote, trashNote } = options;
+    if (readNote === undefined || trashNote === undefined) return "stays";
+    const workspaceId = options.workspaceFor(to);
+    // The list of workspaces may not be here yet, as `finalize` says.
+    if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unknownContext);
+    for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
+      try {
+        const { text, etag, encrypted, readOnly } = await readNote({ workspaceId, path });
+        if (encrypted === true) return "stays";
+        const { type, "meeting-id": id } = parseMeetingNote(text).frontmatter;
+        if (type !== "meeting" || id !== sessionId) return "gone";
+        if (readOnly === true) return "stays";
+        await trashNote({ workspaceId, path, expectedEtag: etag });
+        return "moved";
+      } catch (error) {
+        const code = codeOf(error);
+        if (code === "FILE_NOT_FOUND") return "gone";
+        // The workspace has made the move, and is still telling the rest of the app.
+        if (code === "SYNCING") return "moved";
+        if (code === "CONFLICT") continue;
+        const refusal = asGatewayError(error);
+        if (refusal.code !== ERRORS.unavailable) return "stays";
+        throw refusal;
+      }
+    }
+    throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+  }
+
+  return { continueInto, completeInto, checkpointNote, settle, addLeftOver, trashSaved };
 }
 
 /**
