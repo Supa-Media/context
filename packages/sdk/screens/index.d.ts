@@ -52,6 +52,8 @@ export function useColors(): Colors;
 export function useThemedStyles<T>(factory: (colors: Colors) => T): T;
 /** What lies over the page, and nothing else, casts one. */
 export function useShadows(): Readonly<Record<"floating", string>>;
+/** What a `TextInput` of an app's own adds last to its style, given its size: a phone's browser zooms the page for a field under 16. */
+export function useFieldFont(size?: number): { fontSize: number } | undefined;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
 export function useHoverTitle(ref: RefObject<View | null>, title: string | null): void;
 

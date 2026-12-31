@@ -1,7 +1,7 @@
 /** The meeting's name, typed where the note's title will stand. Seeded once and memoised, for the reason `NotesPad` is. */
 import { memo, useEffect, useRef } from "react";
 import { Platform, StyleSheet, TextInput } from "react-native";
-import { fonts, pointerType, touchType, useColors, useThemedStyles, type Colors } from "@context/sdk/screens";
+import { fonts, pointerType, touchType, useColors, useFieldFont, useThemedStyles, type Colors } from "@context/sdk/screens";
 import { fitWords, webNode } from "./NotesPad";
 
 export interface TitleFieldProps {
@@ -17,6 +17,7 @@ export interface TitleFieldProps {
 export const TitleField = memo(function TitleField({ initialValue, onChange, onDone, wide }: TitleFieldProps) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
+  const fieldFont = useFieldFont(touchType.noteTitle);
   const seed = useRef(initialValue).current;
   const box = useRef<TextInput | null>(null);
 
@@ -64,7 +65,7 @@ export const TitleField = memo(function TitleField({ initialValue, onChange, onD
       autoCapitalize="sentences"
       spellCheck={false}
       accessibilityLabel="The name of this meeting"
-      style={[styles.title, wide && styles.wide]}
+      style={[styles.title, wide && styles.wide, fieldFont]}
     />
   );
 });

@@ -5,7 +5,7 @@
  */
 import { memo, useImperativeHandle, useRef, type Ref } from "react";
 import { Platform, StyleSheet, TextInput } from "react-native";
-import { fonts, pointerType, touchType, useColors, useThemedStyles, type Colors } from "@context/sdk/screens";
+import { fonts, pointerType, touchType, useColors, useFieldFont, useThemedStyles, type Colors } from "@context/sdk/screens";
 import { asDrawn, asMarkdown, continuedLine, drawnMark, toggledLine, type Edit, type LineMark } from "./logic/lineMarks";
 
 const WEB = Platform.OS === "web";
@@ -30,6 +30,7 @@ export interface NotesPadProps {
 export const NotesPad = memo(function NotesPad({ initialValue, onChange, autoFocus, placeholder, wide, keys, testID }: NotesPadProps) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
+  const fieldFont = useFieldFont(touchType.body);
   const seed = useRef(asDrawn(initialValue)).current;
   const box = useRef<TextInput | null>(null);
   const text = useRef(seed);
@@ -96,7 +97,7 @@ export const NotesPad = memo(function NotesPad({ initialValue, onChange, autoFoc
       autoCapitalize="sentences"
       spellCheck={false}
       accessibilityLabel="Your notes for this meeting"
-      style={[styles.pad, WEB && styles.grows, wide && styles.wide]}
+      style={[styles.pad, WEB && styles.grows, wide && styles.wide, fieldFont]}
     />
   );
 });

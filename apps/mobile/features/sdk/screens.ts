@@ -33,6 +33,7 @@ import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
 import { useColors, useTheme, useThemedStyles } from "../design/theme";
 import { noteColumnWidth } from "../app/columns";
 import { areasType, fonts, layout as tokens, pointerType, radii, space, touchType } from "../design/tokens";
+import { useFieldFont } from "../design/fieldFont";
 import { useHoverTitle } from "../design/useHoverTitle";
 
 export {
@@ -76,6 +77,7 @@ export {
   TextLink,
   touchType,
   useColors,
+  useFieldFont,
   useHoverTitle,
   useThemedStyles,
   ViewSwitch,
