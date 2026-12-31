@@ -2,6 +2,7 @@
 import type * as Real from "../../functions/lib/nodes/objectFacts";
 // @ts-expect-error `?real` names the same module, past the stand-in.
 import * as past from "../../functions/lib/nodes/objectFacts.ts?real";
+import { internal } from "../../_generated/api";
 import { homeIsObject } from "./home.helpers";
 
 // @ts-expect-error as above
@@ -15,3 +16,6 @@ export const objectFactRows: typeof Real.objectFactRows = async (ctx, workspaceI
 
 export const objectFileKeys: typeof Real.objectFileKeys = async (ctx, workspaceId, roots) =>
   (await homeIsObject(ctx, workspaceId)) ? await real.objectFileKeys(ctx, workspaceId, roots) : await (await standIn()).standInFileKeys(ctx, workspaceId, roots);
+
+export const objectNamesTaken: typeof Real.objectNamesTaken = async (ctx, workspaceId, paths) =>
+  (await homeIsObject(ctx, workspaceId)) ? await real.objectNamesTaken(ctx, workspaceId, paths) : await ctx.runQuery(internal.functions.testRows.taken, { workspaceId, paths: [...paths] });

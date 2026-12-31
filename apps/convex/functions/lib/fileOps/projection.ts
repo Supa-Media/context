@@ -328,7 +328,7 @@ export async function goneFromBucket(
   return gone;
 }
 
-/** Names in one `taken` ask: `TAKEN_PATHS` (`lib/nodes/treeTaken.ts`), which refuses more. */
+/** Names in one `taken` ask: the most the workspace object takes (`NAMES_PER_ASK`). */
 const TAKEN_PATHS = 100;
 
 /** Names asked of the tree per pass: ten of its queries. */

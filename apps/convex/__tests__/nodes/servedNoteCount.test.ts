@@ -59,8 +59,9 @@ function ctxServing(rows: NodeRow[] | null) {
   return {
     runQuery: vi.fn(async (ref: unknown, args: { after?: string; limit?: number }) => {
       const name = getFunctionName(ref as never);
-      if (name === "functions/nodes:served") return rows === null ? null : { mirror: null };
-      if (name === "functions/nodes:listLive") {
+      if (name === "functions/workspaceObjectsRows:homeOf") return null;
+      if (name === "functions/testRows:served") return rows === null ? null : { mirror: null };
+      if (name === "functions/testRows:listLive") {
         const after = rows!.filter((row) => args.after === undefined || row.path > args.after);
         const page = after.slice(0, args.limit ?? 1000);
         return { rows: page, cursor: after.length > page.length ? page[page.length - 1]!.path : null };

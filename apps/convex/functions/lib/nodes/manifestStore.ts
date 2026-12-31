@@ -1,21 +1,11 @@
 /**
- * The whole-tree walk (`syncManifest`), answered from the Convex tree once it
- * serves the workspace (phase 2 of
- * `docs/decisions/app-and-console/convex-tree.md`).
+ * The whole-tree walk (`syncManifest`), answered from the workspace object's rows, a page at a time.
  *
- * A browser tab draws Home, pins, recents and its quick switcher from that
- * walk, and the desktop and phone apps feed their device copy from it. Before
- * this, it listed the per-workspace tree table or the bucket. Now it pages the
- * same rows the sidebar's live listings read, so every screen in a tab draws
- * from one tree.
- *
- * As with the live listing, nothing about privacy is decided here: the store
- * answers `list` from the rows and `privacy.md` from the tree's rules, and the
- * unchanged `syncManifest` decides what the caller sees with `canSee`.
+ * Nothing about privacy is decided here: the store answers `list` from the rows and `privacy.md` from the tree's
+ * rules, and the unchanged `syncManifest` decides what the caller sees with `canSee`.
  */
 
 import type { Audience } from "./rowAccess";
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { FileStore } from "../fileOps/store";
@@ -191,9 +181,8 @@ function oneLevel(rows: readonly NodeRow[], prefix: string, after: string | unde
 }
 
 /**
- * The store a walk of this workspace reads when the tree serves it, or `null`
- * when it does not (not yet proved, failing, or staff paused the migration),
- * and the walk reads what it read before.
+ * The store a walk of this workspace reads: its workspace object's, or `null` where the object cannot answer now
+ * (`objectTreeStore.ts`), and then the walk is refused. Convex holds no copy to read instead.
  */
 export async function servedNodesStore(
   ctx: ActionCtx,
@@ -203,58 +192,7 @@ export async function servedNodesStore(
   caller?: string,
   writing = false,
 ): Promise<FileStore | null> {
-  // A workspace on its object is read there, and nowhere else.
-  const fromObject = await objectServedStore(ctx, workspaceId, base, audience, { writing, ...(caller === undefined ? {} : { caller }) });
-  if (fromObject !== null) return fromObject;
-  const served = await ctx.runQuery(internal.functions.nodes.served, { workspaceId, audience });
-  if (served === null) return null;
-  const listed: NodePage = async (after, limit, root) => {
-    const result = await ctx.runQuery(internal.functions.nodes.listLive, {
-      workspaceId,
-      limit,
-      ...(after === undefined ? {} : { after }),
-      ...(root === undefined ? {} : { root }),
-    });
-    return {
-      rows: result.rows.map((row) => ({
-        path: row.path,
-        ...(row.etag === undefined ? {} : { etag: row.etag }),
-        ...(row.size === undefined ? {} : { size: row.size }),
-        ...(row.uploaded === undefined ? {} : { uploaded: row.uploaded }),
-        ...(row.noteId === undefined ? {} : { noteId: row.noteId }),
-      })),
-      cursor: result.cursor,
-    };
-  };
-  return nodesPagedStore(base, listed, served.mirror);
-}
-
-/**
- * Like `servedNodesStore`, over only the live notes written after `since`: a check-in's "what changed",
- * read from the change index (`nodes.listChangedSince`) and judged by the same rules. `null` where the
- * tree does not serve or too much changed to list that way: the caller walks the whole tree, as before.
- */
-export async function changedNodesStore(
-  ctx: ActionCtx,
-  workspaceId: Id<"workspaces">,
-  since: number,
-  audience: Audience = "member",
-): Promise<FileStore | null> {
-  const served = await ctx.runQuery(internal.functions.nodes.served, { workspaceId, audience });
-  if (served === null) return null;
-  const changed = await ctx.runQuery(internal.functions.nodes.listChangedSince, { workspaceId, since });
-  if (!changed.complete) return null;
-  return nodesPagedStore(NO_BUCKET, pagesOf(changed.rows), served.mirror);
-}
-
-/** `rows`, already in key order, as pages. */
-function pagesOf(rows: readonly NodeRow[]): NodePage {
-  return async (after, limit) => {
-    const from = after === undefined ? 0 : rows.findIndex((row) => row.path > after);
-    const start = from === -1 ? rows.length : from;
-    const page = rows.slice(start, start + limit);
-    return { rows: page, cursor: start + limit < rows.length ? page[page.length - 1]!.path : null };
-  };
+  return await objectServedStore(ctx, workspaceId, base, audience, { writing, ...(caller === undefined ? {} : { caller }) });
 }
 
 /** Rows one read of the whole tree takes per page. */

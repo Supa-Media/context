@@ -19,13 +19,19 @@ the gateway cannot be reached from the deployment. A walk whose later page finds
 
 The barrier's `list` (one folder: shared folder links, share cards, routines, plugins) asks the
 object for that folder (`ws.rows.listing`), drawn as the live tree socket draws it at the clearance the control plane
-resolved, under the same fallbacks (2026-11-03).
+resolved (2026-11-03).
+
+**Convex's rows are no reader's fallback (2026-12-31, SUPA-93).** The queries that listed them
+(`nodesListing.listServed`, `nodes.served`, `nodes.listLive`, `nodes.listChangedSince`, `nodesGateway.taken` and
+`nodesGateway.folderJobs`) are deleted. A workspace is on its object from the transaction that gives it storage, so
+where the object cannot answer, the read is refused. The Convex tests whose worlds have no object read the rows
+through a stand-in (`apps/convex/__tests__/standIn/`).
 
 The gateway's facts ask `jobs` (which folder does each built-in job, and the root folders a reader may see) is
 answered by the object itself (`workspaceStore/jobsAnswer.js`), judged with the listing's `folderVisibleAtScope`.
 
-A check-in's changed-since read (`changedNodesStore`) and the device change feed's catch-up (`nodesFeed.changes`)
-stay on Convex for now. The feed's cue no longer does: since 2026-11-06 the object pushes a head of its own over the
+A check-in's changed-since read is not served since the rows stopped, and it lists the whole tree. The device feed's
+cue comes from the object: since 2026-11-06 the object pushes a head of its own over the
 tree socket ([no-convex-for-notes](./no-convex-for-notes.md), "The object pushes the change signal").
 
 **A read's own lookups (2026-11-03).** The id layer asks a read's question (`get`, `head`, `exists`, one read's

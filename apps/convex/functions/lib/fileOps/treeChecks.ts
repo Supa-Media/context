@@ -5,8 +5,8 @@
  * should be reading from storage directly should be actually opening and
  * editing a note"). A new folder, a landing from another workspace and a
  * routine's run log used to learn whether a name was taken by GETting it. They
- * ask the tree now (`lib/nodes/treeNames.ts`, `lib/nodes/treeTaken.ts`),
- * through pending moves.
+ * ask the tree now (`lib/nodes/treeNames.ts`), which is
+ * the workspace object.
  *
  * Every store the console and the move worker hand an operation has one
  * (`fileOperationBarrier.ts`, `moveBarrier.ts`); a store without one is refused
@@ -20,7 +20,7 @@ import type { FileStore } from "./store";
 export interface TreeNames extends Pick<FileStore, "list"> {
   /** Which of `paths` a live file is drawn at, and which have something drawn under them. Unfiltered. */
   taken(paths: readonly string[]): Promise<{ files: string[]; folders: string[] }>;
-  /** Which folder does each built-in job, and the rows whose job is written on them (`folderJobs.ts`). Unfiltered. */
+  /** Which folder does each built-in job, and the rows whose job is written on them (`objectFacts.ts` `objectJobs`). Unfiltered. */
   jobs?(): Promise<TreeJobs>;
   /**
    * The notes whose links name one of `sources` by path or one of `names` bare, and the notes changed since
@@ -45,14 +45,14 @@ export interface MoveLinks {
   areas: string[];
 }
 
-/** `nodesGateway.folderJobs`'s answer. */
+/** `objectJobs`'s answer (`lib/nodes/objectFacts.ts`). */
 export interface TreeJobs {
   jobs: Record<string, string | null>;
   roots: string[];
   claimed: { path: string; role: string }[];
 }
 
-/** The tree's folder jobs, or null when the tree gives none (`nodesGateway.folderJobs`). */
+/** The tree's folder jobs, or null when the tree gives none. */
 export async function treeJobs(store: FileStore): Promise<TreeJobs | null> {
   const tree = attachedTree<TreeNames>(store);
   return typeof tree.jobs === "function" ? await tree.jobs() : null;
@@ -74,5 +74,5 @@ export async function fileInTree(store: FileStore, path: string): Promise<boolea
   return (await filesInTree(store, [path])).has(path);
 }
 
-/** Names one `taken` ask carries (`TAKEN_PATHS` in `lib/nodes/treeTaken.ts`). */
+/** Names one `taken` ask carries (`NAMES_PER_ASK` in the workspace object). */
 const TAKEN_BATCH = 100;

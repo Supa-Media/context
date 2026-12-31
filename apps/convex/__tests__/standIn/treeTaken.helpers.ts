@@ -1,25 +1,8 @@
-/**
- * "Is that name taken?", answered from the Convex tree (step 3 of the
- * convex-only plan, `docs/decisions/app-and-console/convex-tree.md`).
- *
- * Every write that has to know whether a name is free (a move's or a copy's
- * destination, an archive's or a duplicate's free name, a new folder, a
- * restore) used to ask the bucket: one GET per name, or a listing. The owner
- * decided on 2026-10-13 that nothing but opening and editing a note reads the
- * bucket, so these ask the tree's rows.
- *
- * Names only, and **unfiltered**: a name taken by a note this caller may not
- * see is taken. What a caller is told about it is decided by the caller with
- * `canSee`, as it was decided about the bucket's answer. The rows can lag the
- * bucket by the seconds a gateway touch takes, or until the next sweep for a
- * file written past us; the atomic truth on storage that has it is the write
- * itself (`onlyIf: { absent: true }`), and on storage that has not it is this
- * answer alone (`fileOps/treeChecks.ts`).
- */
+/** "Is that name taken?" from Convex's rows, for the test worlds with no workspace object. Unfiltered, as the object's answer is. */
 
-import type { Id } from "../../../_generated/dataModel";
-import type { DatabaseReader } from "../../../_generated/server";
-import { nodeAt, nodePaths } from "./paths";
+import type { Id } from "../../_generated/dataModel";
+import type { DatabaseReader } from "../../_generated/server";
+import { nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 
 /** Names one ask may carry. */
 export const TAKEN_PATHS = 100;

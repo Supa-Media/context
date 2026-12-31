@@ -21,7 +21,7 @@ import type { ActionCtx } from "../_generated/server";
 import { canSee } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps";
 import { NO_BUCKET, servedKeys, servedNodesStore } from "../functions/lib/nodes/manifestStore";
-import { ObjectTreeBehind, objectFolderListing } from "../functions/lib/nodes/objectTreeStore";
+import { ObjectTreeBehind, objectFolderListing, objectTreeClient } from "../functions/lib/nodes/objectTreeStore";
 import type { TestConvex } from "./fixtures.helpers";
 import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
 import { drain, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
@@ -225,7 +225,7 @@ describe("the object's file pages", () => {
 
 describe("one folder's listing comes from the workspace object", () => {
   const listServed = (t: TestConvex, workspaceId: Id<"workspaces">, path: string, scope: "private" | "team") =>
-    t.query(internal.functions.nodesListing.listServed, { workspaceId, path, scope });
+    t.query(internal.functions.testRows.listServed, { workspaceId, path, scope });
 
   test("parity: the object's listing equals Convex's for every folder, owner and team", async () => {
     const { t, workspaceId } = await pushedWorld();
@@ -259,11 +259,10 @@ describe("one folder's listing comes from the workspace object", () => {
     expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
   });
 
-  test("a bucket workspace's listing never asks its object", async () => {
-    const { t, owner, workspaceId, ops } = await world();
+  test("a workspace not on its object has no tree client", async () => {
+    const { t, workspaceId, ops } = await world();
     await seedTreeRows(t, workspaceId, PATHS);
-    await setFolder(t, workspaceId, owner, "secret", "private");
-    expect(await objectFolderListing(actionCtx(t), workspaceId, { path: "", scope: "team", grantedNames: [], audience: "member" })).toBeNull();
+    expect(await objectTreeClient(actionCtx(t), workspaceId)).toBeNull();
     expect(ops()).not.toContain("ws.rows.listing");
   });
 });

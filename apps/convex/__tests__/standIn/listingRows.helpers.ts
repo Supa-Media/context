@@ -1,34 +1,26 @@
 /**
- * One folder's listing, answered from the Convex tree instead of the bucket
- * (phase 2 of `docs/decisions/app-and-console/convex-tree.md`).
- *
- * **The privacy decision is not reimplemented here.** The rows are handed to
- * the unchanged `listFolder` as a store that answers a delimited listing of one
- * folder, and `privacy.md` as the tree's mirror renders it. So who sees which
- * name is still `canSee` and `folderVisibleAtScope` over the same rules, and a
- * withheld folder still answers exactly as an absent one does. What this file
- * owns is only which rows make up a folder, and when the tree is there to
- * answer at all (`treeServes`).
+ * One folder's listing from Convex's rows, for the test worlds whose notes have no workspace object (`objectTreeStore.helpers.ts`).
+ * Production lists from the object; this was its reader before (`functions/lib/nodes/listing.ts` until 2026-12-31).
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
-import type { Clearance } from "../clearance";
-import { folderVisibleAtScope, listFolder, type FolderListing } from "../fileOps/listing";
-import { requireFolderPath } from "../fileOps/paths";
-import type { FileStore } from "../fileOps/store";
-import { mirrorFile } from "./privacyMirror";
-import { readerView } from "./readerRules";
-import { audienceOfNames } from "../pinnedReaders";
-import { NODE_PRIVACY_KEY, type PrivacyMirror } from "./table";
-import { folderJobsOf } from "./folderJobs";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import type { Clearance } from "../../functions/lib/clearance";
+import { folderVisibleAtScope, listFolder, type FolderListing } from "../../functions/lib/fileOps/listing";
+import { requireFolderPath } from "../../functions/lib/fileOps/paths";
+import type { FileStore } from "../../functions/lib/fileOps/store";
+import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
+import { readerView } from "../../functions/lib/nodes/readerRules";
+import { audienceOfNames } from "../../functions/lib/pinnedReaders";
+import { NODE_PRIVACY_KEY, type PrivacyMirror } from "../../functions/lib/nodes/table";
+import { folderJobsOf } from "../../functions/lib/nodes/folderJobs";
 import {
   compareListingEntries,
   isRowRole,
   jobAt,
   type RowRole,
 } from "@context/shared/src/folderRoles.cjs";
-import { nodeAt, nodePaths, treeRowOf } from "./paths";
+import { nodeAt, nodePaths, treeRowOf } from "../../functions/lib/nodes/paths";
 import { effectiveSort, isListingSort, type ListingSort } from "@context/shared/src/listingSort.cjs";
 
 /**
@@ -130,19 +122,6 @@ export function folderRowsStore(
 /** Whether the tree serves this workspace now (`treeServes`). */
 export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
   return treeServes(await treeRowOf(db, workspaceId));
-}
-
-/**
- * Whether the workspace's notes and rows are read from its workspace object (`workspaceObjectHomes.home` is
- * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is no longer written
- * (SUPA-93): a reader left on it would list a stale folder.
- */
-export async function objectHomeNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
-  const record = await db
-    .query("workspaceObjectHomes")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  return record?.home === "object";
 }
 
 /** One folder's listing at `clearance`, from the tree's rows and its privacy mirror. */

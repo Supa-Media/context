@@ -519,7 +519,7 @@ listing code, and since 2026-10-13 with no bucket fallback (above):
 
 - **A one-folder `list`** (the console's fallback, a shared folder link, a
   share card, the routines scan, an Obsidian plugin's vault listing) is the
-  live listing's own answer (`nodesListing.listServed`), given at the
+  workspace object's own answer (`objectFolderListing`), given at the
   clearance the barrier already decided, before a bucket credential is
   opened (`lib/nodes/treeReads.ts`).
 - **Link completion and quick open** (`notePaths`), **the folder picker**

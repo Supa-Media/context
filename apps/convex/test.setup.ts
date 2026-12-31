@@ -7,7 +7,7 @@
  * what the Convex CLI itself skips (`_generated/*.js` is included because the
  * generated `api` object is a real runtime module).
  */
-export const modules = import.meta.glob([
+const functions = import.meta.glob([
   "./**/*.ts",
   "./_generated/**/*.js",
   "!./__tests__/**",
@@ -15,3 +15,6 @@ export const modules = import.meta.glob([
   "!./*.config.ts",
   "!./*.setup.ts",
 ]);
+
+/** `functions/testRows`: Convex's rows as the test worlds without a workspace object read them (`__tests__/standIn/`). */
+export const modules: Record<string, () => Promise<any>> = { ...functions, "./functions/testRows.ts": () => import("./__tests__/standIn/rows.helpers") };

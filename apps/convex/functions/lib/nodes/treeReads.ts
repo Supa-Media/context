@@ -29,7 +29,6 @@
  */
 
 import { audienceOfNames } from "../pinnedReaders";
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { clearanceOf, type Clearance } from "../clearance";
@@ -84,7 +83,7 @@ function run(store: FileStore, clearance: Clearance, operation: ReadArgs["operat
   return executeOperation(store, clearance, operation as FileOperation, Date.now(), null, null, () => {}, () => {}, workspaceId);
 }
 
-/** One folder from its own rows (`nodesListing.listServed`), at the barrier's clearance. */
+/** One folder from the workspace object (`objectTreeStore.ts`), at the barrier's clearance. */
 async function oneFolder(ctx: ActionCtx, args: ReadArgs): Promise<OperationResult> {
   const path = args.operation.path;
   try {
@@ -94,7 +93,6 @@ async function oneFolder(ctx: ActionCtx, args: ReadArgs): Promise<OperationResul
   } catch (error) {
     throw toConvexError(error);
   }
-  // A workspace on its object lists there (`objectTreeStore.ts`); Convex's rows only while the object cannot answer.
   const fromObject = await objectFolderListing(ctx, args.workspaceId, {
     path,
     scope: args.scope,
@@ -102,13 +100,6 @@ async function oneFolder(ctx: ActionCtx, args: ReadArgs): Promise<OperationResul
     audience: audienceOfNames(args.grantedNames),
   });
   if (fromObject !== null) return { kind: "listing", ...fromObject } as OperationResult;
-  const listing = await ctx.runQuery(internal.functions.nodesListing.listServed, {
-    workspaceId: args.workspaceId,
-    path,
-    scope: args.scope,
-    ...(args.grantedNames === undefined ? {} : { grantedNames: args.grantedNames }),
-  });
-  if (listing !== null) return listing as OperationResult;
   throw await notServed(ctx, args.workspaceId);
 }
 

@@ -4,7 +4,7 @@
  * `docs/decisions/app-and-console/convex-tree.md`).
  *
  * - `paths` (at most `TAKEN_PATHS`): which of them the tree draws a file at,
- *   and which a folder, through pending moves (`treeTaken.ts`). A move's,
+ *   and which a folder, as the workspace object holds them (`objectFacts.ts` `objectNamesTaken`). A move's,
  *   an archive's or a folder move's destination check asks this rather than
  *   GET the name; the write itself stays `onlyIf: { absent: true }`, which is
  *   the truth for a name the tree has not heard of yet.
@@ -28,10 +28,12 @@ import { hashToken } from "../crypto";
 import { stringField } from "../gatewayAuth";
 import { GATEWAY_PATH_LENGTH } from "./gatewayManifest";
 import { servedNoteCount } from "./servedCount";
-import { TAKEN_PATHS } from "./treeTaken";
+import { objectNamesTaken } from "./objectFacts";
 
 const NOT_SERVED = { served: false } as const;
 const SCOPE_WRITE = "context:write";
+/** Names one ask may carry. */
+const TAKEN_PATHS = 100;
 
 export type GatewayNamesAnswer =
   | { served: true; files: string[]; folders: string[]; notes?: number }
@@ -55,7 +57,7 @@ export async function namesFor(ctx: ActionCtx, body: Record<string, unknown>): P
   try {
     const workspaceId = await writableWorkspace(ctx, accessToken, expected);
     if (workspaceId === null) return NOT_SERVED;
-    const taken = await ctx.runQuery(internal.functions.nodesGateway.taken, { workspaceId, paths });
+    const taken = await objectNamesTaken(ctx, workspaceId, paths);
     if (taken === null) return NOT_SERVED;
     if (!count) return { served: true, ...taken };
     const counted = await servedNoteCount(ctx, workspaceId);

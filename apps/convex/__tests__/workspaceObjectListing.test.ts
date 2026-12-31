@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 import { listFolder } from "../functions/lib/fileOps/listing";
-import { folderRowsStore } from "../functions/lib/nodes/listing";
+import { folderRowsStore } from "./standIn/listingRows.helpers";
 import { clearanceOf } from "../functions/lib/clearance";
 import type { PrivacyMirror } from "../functions/lib/nodes/table";
 import { listFolderFromRows } from "../../mcp/src/workspaceStore/listing.js";

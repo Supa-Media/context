@@ -26,7 +26,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
-import { folderRowsStore, NODE_LISTING_ROWS } from "../../functions/lib/nodes/listing";
+import { folderRowsStore, NODE_LISTING_ROWS } from "../standIn/listingRows.helpers";
 import { listFolder } from "../../functions/lib/fileOps/listing";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { translateMirror } from "../seededRules.helpers";
@@ -119,10 +119,10 @@ describe("when the tree answers", () => {
 
   test("a walk is handed the tree's rules, the same on every read", async () => {
     const { t, ws } = await fixture();
-    const first = await t.query(internal.functions.nodes.served, { workspaceId: ws });
+    const first = await t.query(internal.functions.testRows.served, { workspaceId: ws });
     const etag = first?.mirror.etag;
     expect(etag).toEqual(expect.any(String));
-    expect(await t.query(internal.functions.nodes.served, { workspaceId: ws })).toMatchObject({ mirror: { etag } });
+    expect(await t.query(internal.functions.testRows.served, { workspaceId: ws })).toMatchObject({ mirror: { etag } });
   });
 
   test("a tree with no parity yet is served", async () => {
@@ -153,15 +153,15 @@ describe("when the tree answers", () => {
       if (row) await ctx.db.delete(row._id);
     });
     await expect(ask()).rejects.toThrow("STORAGE_NOT_CONNECTED");
-    expect(await t.query(internal.functions.nodes.served, { workspaceId: ws })).toBeNull();
+    expect(await t.query(internal.functions.testRows.served, { workspaceId: ws })).toBeNull();
   });
 
   // Off Convex (SUPA-93): the barrier's fallbacks (`listServed`, `nodes.served`) answer not served for a workspace on
   // its object, whose rows Convex no longer holds. `dual` answers.
   test("the barrier's fallbacks refuse a workspace on its object, and only then", async () => {
     const { t, ws } = await fixture();
-    const listServed = () => t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path: "", scope: "private" });
-    const served = () => t.query(internal.functions.nodes.served, { workspaceId: ws });
+    const listServed = () => t.query(internal.functions.testRows.listServed, { workspaceId: ws, path: "", scope: "private" });
+    const served = () => t.query(internal.functions.testRows.served, { workspaceId: ws });
     const setHome = (home: "dual" | "object") =>
       t.run(async (ctx) => {
         const held = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).unique();
@@ -258,16 +258,16 @@ describe("the barrier's one-folder listing (`listServed`)", () => {
   test("answers what the live listing answers, at the clearance the barrier names", async () => {
     const { t, ws, owner, member } = await fixture();
     for (const path of ["", "1-projects", "2-areas", "1-projects/secret"]) {
-      const asOwner = await t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path, scope: "private" });
+      const asOwner = await t.query(internal.functions.testRows.listServed, { workspaceId: ws, path, scope: "private" });
       expect(asOwner).toEqual(await listFolderAs(owner, { workspaceId: ws, path }));
-      const asTeam = await t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path, scope: "team" });
+      const asTeam = await t.query(internal.functions.testRows.listServed, { workspaceId: ws, path, scope: "team" });
       expect(asTeam).toEqual(await listFolderAs(member, { workspaceId: ws, path }));
     }
   });
 
   test("null only while the first copy has not finished; Pause changes nothing", async () => {
     const { t, ws } = await fixture();
-    const ask = () => t.query(internal.functions.nodesListing.listServed, { workspaceId: ws, path: "", scope: "team" });
+    const ask = () => t.query(internal.functions.testRows.listServed, { workspaceId: ws, path: "", scope: "team" });
     expect(await ask()).not.toBeNull();
     expect(await ask()).not.toBeNull();
     await t.run(async (ctx) => {

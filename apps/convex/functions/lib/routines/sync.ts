@@ -10,7 +10,7 @@
  */
 
 import { internal } from "../../../_generated/api";
-import { objectFactRows, objectFileKeys, objectPropsAt } from "../nodes/objectFacts";
+import { objectFactRows, objectFileKeys, objectJobs, objectPropsAt } from "../nodes/objectFacts";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader } from "../../../_generated/server";
 import type { ActionCtx, MutationCtx } from "../../../_generated/server";
@@ -196,10 +196,8 @@ export async function scanRoutines(
   const files: string[] = [];
   // `tex/routines` is listed where Tex's folder is now (owner, 2026-10-18).
   // Where the notes live in their object, it alone knows the folders, the routines in them and where their text is:
-  // Convex's rows are what they were when it stopped copying them (`object-row-writes.md`, "Convex keeps no copy").
   const objectRows = await objectFactRows(ctx, workspaceId);
-  const jobs = objectRows === null ? await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId }) : ((await objectRows({ ask: "jobs" })) as { jobs?: { tex?: string } });
-  const tex = jobs.jobs?.tex ?? null;
+  const tex = (await objectJobs(objectRows)).jobs.tex ?? null;
   const there = (path: string) => (tex !== null && (path === TEX_FOLDER || path.startsWith(`${TEX_FOLDER}/`)) ? `${tex}${path.slice(TEX_FOLDER.length)}` : path);
   scan: for (const rootPath of ROUTINE_SCAN_ROOTS) {
     const root = await list(there(rootPath));

@@ -51,7 +51,7 @@ export function factCtx(t: Tester, options: { served?: boolean } = {}) {
   const scheduled: unknown[] = [];
   const ctx = {
     runQuery: async (ref: unknown, args: unknown) => {
-      if (getFunctionName(ref as never) === "functions/nodes:served") return options.served === false ? null : { mirror: null };
+      if (getFunctionName(ref as never) === "functions/testRows:served") return options.served === false ? null : { mirror: null };
       return await (t.query as (ref: unknown, args: unknown) => Promise<unknown>)(ref, args);
     },
     runMutation: (ref: unknown, args: unknown) => (t.mutation as (ref: unknown, args: unknown) => Promise<unknown>)(ref, args),
