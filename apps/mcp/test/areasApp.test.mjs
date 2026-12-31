@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { areasApp } from "../../../packages/areas/manifest.js";
+import { bundledApps } from "../src/apps/catalog.js";
 import { runAppRead } from "../src/apps/run.js";
 import { appRead } from "../src/apps/tools.js";
 import { APP_ACTION_PATH } from "../src/http/appActionRoute.js";
@@ -74,7 +74,7 @@ test("the Apps page and orient's health say how many routines stop, until Areas 
       const response = await w.post(APP_ACTION_PATH, ASK, w.token);
       return [response.status, await response.json()];
     };
-    const { tool, args } = areasApp.actions.find(({ id }) => id === "stopping").agent;
+    const { tool, args } = bundledApps.find(({ manifest }) => manifest.id === "areas").manifest.actions.find(({ id }) => id === "stopping").agent;
     const health = async () => (await w.tool(tool, args)).text;
     w.store.areaRoutines.run();
     assert.deepEqual(await screen(), [200, { known: true, routines: 1 }]);

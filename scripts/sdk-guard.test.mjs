@@ -35,7 +35,7 @@ test("unregistered routes, operations and loss of a binding break the gate", () 
 
 test("a read only an app's screens ask for needs a real agent call and a screen that asks for that read", () => {
   assert.ok(inspectSdk().sdk.includes("app:projects.unreached"));
-  assert.throws(() => inspectSdk({ reads: {} }), /unregistered SDK entry: (app:projects\.unreached|route:\/files\/app-action)/);
+  assert.throws(() => inspectSdk({ reads: {} }), /unregistered SDK entry: (app:(projects\.unreached|areas\.stopping)|route:\/files\/app-action)/);
   assert.throws(() => inspectSdk({ entries: [...inventory(), "app:projects.other"] }), /unregistered SDK entry: app:projects\.other/);
   assert.throws(() => inspectSdk({ reads: { ...appReads, "app:projects.gone": appReads["app:projects.unreached"] } }), /missing app read/);
   assert.throws(() => inspectSdk({ reads: { "app:projects.unreached": "apps/mobile/features/console/files/listBlock/writeProperty.ts" } }), /missing SDK client/);
@@ -113,7 +113,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "hosting.server", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached", "app:areas.stopping"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
