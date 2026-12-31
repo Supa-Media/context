@@ -75,6 +75,7 @@ export const SCREENS: readonly Screen[] = [
       { name: "one picked back up, on its note's row", device: device([part(), filed()]), notes: [listed("Crew meeting, renamed", 0, { path: NOTE, people: ["Ife"] }), ...HARBOR], says: ["Crew meeting, renamed", "Recording", "Ife", "Yard call"] },
       { name: "one filed here and listed by the server", device: device([filed({}, { destination: { kind: "personalInbox", contextSlug: "@harbor", folder: "meetings" } })]), notes: [listed("Crew meeting", 0, { path: NOTE, people: [], tasks: null })], says: ["Crew meeting", "18 min", "Mara, Jonah"] },
       { name: "one filed nowhere this device can name", device: device([filed({ attendees: [{ name: "Ada", self: true }, { name: "Mara" }] }, { destination: null })]), says: ["Crew meeting", "Mara"], lacks: ["Ada"] },
+      { name: "one still being discarded", device: device([over("failed", { title: "Removal pending", attendees: [], failureReason: "Removal pending. Try Discard again." }, { discarding: true })]), says: ["Removal pending", "Not saved yet"] },
       { name: "one being written", device: device([over("finalizing")]), says: ["Writing the summary…"] },
       { name: "one not saved", device: device([over("failed", { failureReason: "it timed out." })]), says: ["Not saved yet"] },
       { name: "more than fit", device: device(), notes: Array.from({ length: 51 }, (_, n) => listed(`Meeting ${n}`, n + 1)), says: ["Meeting 49", "Show more"], lacks: ["Meeting 50"] },

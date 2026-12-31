@@ -38,7 +38,8 @@ const RUNNING = new Set(["starting", "recording", "paused", "ending"]);
 
 function leftOf(meeting: MeetingView): string {
   if (RUNNING.has(meeting.phase)) return "Recording";
-  if (meeting.outcome?.retry === true) return "Not saved yet";
+  // One whose removal has not finished is still here, so it says as much.
+  if (meeting.outcome?.retry === true || meeting.phase === "discarding") return "Not saved yet";
   return meeting.phase === "saving" || meeting.phase === "transcribing" ? "Writing the summary…" : "";
 }
 
