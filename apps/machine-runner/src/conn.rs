@@ -59,6 +59,36 @@ pub fn gone(err: &anyhow::Error) -> bool {
     })
 }
 
+/// How many dials in a row the gateway must answer with 401 or 404 before this device is treated as removed. At the
+/// longest backoff that is about 25 minutes. One such answer does not wipe the grant, the boxes or the Codex sessions:
+/// a gateway fault or a briefly wrong grant must not cost the machine its state.
+pub const GONE_LIMIT: u32 = 30;
+
+/// Counts the dials in a row the gateway answered "gone" (`gone`). Any other outcome starts the count again.
+#[derive(Default)]
+pub struct GoneStreak(u32);
+
+impl GoneStreak {
+    /// Notes a failed dial. True once `GONE_LIMIT` have come in a row: the device is revoked.
+    pub fn note_failed(&mut self, err: &anyhow::Error) -> bool {
+        if !gone(err) {
+            self.0 = 0;
+            return false;
+        }
+        self.0 += 1;
+        eprintln!(
+            "connection: {err:#}; the gateway says this device is gone ({} of {GONE_LIMIT})",
+            self.0
+        );
+        self.0 >= GONE_LIMIT
+    }
+
+    /// A connection that got through, or a session that ended, starts the count again.
+    pub fn reset(&mut self) {
+        self.0 = 0;
+    }
+}
+
 /// Where and as whom to dial.
 #[derive(Clone)]
 pub struct Dial {
@@ -84,14 +114,26 @@ pub async fn run_forever(
     on_state: impl Fn(&str),
 ) -> GoodbyeReason {
     let mut attempt = 0u32;
+    let mut streak = GoneStreak::default();
     loop {
         match connect_once(&machine, &dial, &mut out_rx, &on_state).await {
             Ok(Stop::Goodbye(reason)) => {
                 on_state("offline");
                 return reason;
             }
-            Ok(Stop::No) => attempt = 0,
-            Err(e) => eprintln!("connection: {e:#}"),
+            Ok(Stop::No) => {
+                attempt = 0;
+                streak.reset();
+            }
+            Err(e) => {
+                if streak.note_failed(&e) {
+                    on_state("offline");
+                    return GoodbyeReason::Revoked;
+                }
+                if !gone(&e) {
+                    eprintln!("connection: {e:#}");
+                }
+            }
         }
         on_state("offline");
         let wait = backoff(attempt);
@@ -106,9 +148,7 @@ async fn connect_once(
     out_rx: &mut mpsc::Receiver<RunnerMsg>,
     on_state: &impl Fn(&str),
 ) -> Result<Stop> {
-    let Some(mut socket) = dial_gateway(dial).await? else {
-        return Ok(Stop::Goodbye(GoodbyeReason::Revoked));
-    };
+    let mut socket = dial_gateway(dial).await?;
     session(machine, &mut socket, &dial.machine_id, out_rx, on_state).await
 }
 
@@ -116,8 +156,9 @@ async fn connect_once(
 pub type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// Dials with the machine's grant. None when the gateway no longer knows this machine (`gone`).
-pub async fn dial_gateway(dial: &Dial) -> Result<Option<Socket>> {
+/// Dials with the machine's grant. A 401 or 404 comes back as an error `gone` recognises; the caller decides when
+/// that is a revocation (`GoneStreak`).
+pub async fn dial_gateway(dial: &Dial) -> Result<Socket> {
     let mut req = dial.socket_url.as_str().into_client_request()?;
     req.headers_mut().insert(
         "authorization",
@@ -136,15 +177,8 @@ pub async fn dial_gateway(dial: &Dial) -> Result<Option<Socket>> {
     .await
     .context("connect timed out")?;
     match dialled {
-        Ok((ws, _)) => Ok(Some(ws)),
-        Err(e) => {
-            let e = anyhow::Error::from(e);
-            if gone(&e) {
-                eprintln!("connection: {e:#}; this device is gone from Context");
-                return Ok(None);
-            }
-            Err(e)
-        }
+        Ok((ws, _)) => Ok(ws),
+        Err(e) => Err(anyhow::Error::from(e)),
     }
 }
 
@@ -372,6 +406,28 @@ mod tests {
         let url = answering(status).await;
         let err = tokio_tungstenite::connect_async(url).await.unwrap_err();
         anyhow::Error::from(err)
+    }
+
+    #[tokio::test]
+    async fn one_gone_answer_is_not_a_revocation_a_streak_of_them_is() {
+        let gone_err = dial_error("404 Not Found").await;
+        let mut streak = GoneStreak::default();
+        for _ in 1..GONE_LIMIT {
+            assert!(!streak.note_failed(&gone_err));
+        }
+        assert!(streak.note_failed(&gone_err));
+
+        // Any other answer, or a connection that got through, starts the count again.
+        let mut streak = GoneStreak::default();
+        for _ in 1..GONE_LIMIT {
+            assert!(!streak.note_failed(&gone_err));
+        }
+        assert!(!streak.note_failed(&dial_error("503 Service Unavailable").await));
+        for _ in 1..GONE_LIMIT {
+            assert!(!streak.note_failed(&gone_err));
+        }
+        streak.reset();
+        assert!(!streak.note_failed(&gone_err));
     }
 
     #[tokio::test]

@@ -257,11 +257,22 @@ pub async fn keep(
     mut runs: Runs,
 ) -> Result<GoodbyeReason> {
     let mut attempt = 0u32;
+    let mut streak = conn::GoneStreak::default();
     loop {
         match connection(state, &dial, &mut worker, &mut runs).await {
             Ok(Stop::Goodbye(reason)) => return Ok(reason),
-            Ok(Stop::No) => attempt = 0,
-            Err(e) => eprintln!("connection: {e:#}"),
+            Ok(Stop::No) => {
+                attempt = 0;
+                streak.reset();
+            }
+            Err(e) => {
+                if streak.note_failed(&e) {
+                    return Ok(GoodbyeReason::Revoked);
+                }
+                if !conn::gone(&e) {
+                    eprintln!("connection: {e:#}");
+                }
+            }
         }
         worker.local(&Local::Offline).await?;
         let wait = tokio::time::sleep(conn::backoff(attempt));
@@ -286,9 +297,7 @@ async fn connection(
     worker: &mut Pair,
     runs: &mut Runs,
 ) -> Result<Stop> {
-    let Some(mut socket) = meanwhile(conn::dial_gateway(dial), worker, runs).await?? else {
-        return Ok(Stop::Goodbye(GoodbyeReason::Revoked));
-    };
+    let mut socket = meanwhile(conn::dial_gateway(dial), worker, runs).await??;
     let asked = conn::challenge(&mut socket, conn::CHALLENGED_WITHIN);
     let c = match meanwhile(asked, worker, runs).await?? {
         Asked::Challenge(c) => c,
