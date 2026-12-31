@@ -16,7 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -596,4 +596,13 @@ test("no second TypeScript at the root, where it takes over the tsc that the pro
   const { dependencies, devDependencies } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
   const compilers = Object.entries({ ...dependencies, ...devDependencies }).filter(([name, spec]) => name === "typescript" || /^npm:typescript@/.test(spec));
   assert.deepEqual(compilers.map(([name]) => name), ["typescript"]);
+});
+
+test("the app's jest runs an app package's own screen tests", () => {
+  const config = readFileSync(join(REPO, "apps/mobile/jest.config.js"), "utf8");
+  const folders = readdirSync(join(REPO, "packages")).filter((name) => existsSync(join(REPO, "packages", name, "tests"))
+    && readdirSync(join(REPO, "packages", name, "tests"), { recursive: true }).some((file) => String(file).endsWith(".test.ts")));
+  assert.ok(folders.includes("projects"));
+  for (const name of folders) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `jest would never run packages/${name}/tests`);
+  assert.ok(config.includes('"<rootDir>/../../packages/sdk"'), "a change to the SDK would reach no test");
 });

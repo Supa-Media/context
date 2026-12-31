@@ -22,7 +22,7 @@ gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
 `isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
-`apps/mobile/features/console/files/folderPage/projects/projectIds.ts`.
+`packages/projects/screens/logic/projectIds.ts`.
 
 **Only the workspace's own labels count** (Bug Basher's review of context#474,
 2026-12-08). An id is the workspace's own when its label is the workspace's
@@ -113,7 +113,7 @@ project's panel lists every row of the GitHub source's
 and marked from the row ("live" once deployed, "merged" once merged) where
 GitHub will not answer. The hand-kept `prs:` line stays only as the fallback for
 pull requests from before the labels: its entries the sheet does not name are
-drawn after. Code: `folderPage/projects/sheetPrs.ts`. The sheet is read as a
+drawn after. Code: `packages/projects/screens/logic/sheetPrs.ts`. The sheet is read as a
 peek through the gateway's `/files/read`, in the workspace's object, which
 serves a sheet to a peek alone (an open of one is still the control plane's),
 and is kept per workspace's reader; a read that found nothing is asked again
@@ -138,7 +138,7 @@ an id that names no project is caught from that column, not at merge.
 
 What a "simplification" would cost: deciding membership by the shape again
 loses every project kept outside a projects folder (`objectProjectIds.test.mjs`,
-"the id is what makes a project", and `apps/mobile/__tests__/projectIdsList.test.ts`);
+"the id is what makes a project", and `apps/mobile/__tests__/apps/projects/projectIdsList.test.ts`);
 a save that keeps a typed id lets copied front matter duplicate one
 (`projectIds.test.mjs`, "an id: line left blank asks for one…"). A counter outside the object gives two
 creates one number (`objectProjectIds.test.mjs`, "concurrent asks never share

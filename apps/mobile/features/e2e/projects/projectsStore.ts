@@ -15,7 +15,7 @@ import { entriesIn } from "../../console/files/folderPage/model";
 import type { FileEntry, FolderListing } from "../../console/files/types";
 import { baseName } from "../../console/files/paths";
 import { projectsFolderNow } from "../../console/files/jobIcons/jobFoldersNow";
-import { isProjectId } from "../../console/files/folderPage/projects/projectIds";
+import { appItems } from "../../console/files/folderPage/appHost/appItems";
 import { FRONT_NOTES } from "../../../../mcp/src/lists/grammar.js";
 
 /** The Projects folder the app looks for (`projectsFolderNow`): `1-projects` no longer is it, so the page lost its List and Board. */
@@ -280,7 +280,7 @@ export function projectsStore(options: {
   const source: FolderListSource = {
     load: async (folder) => ({ notes: notes().filter((each) => folder === "" || each.path.startsWith(`${folder}/`)), complete: true }),
     // The projects kept outside the Projects folder, as the gateway's `/files/projects` names them.
-    loadProjects: async () => notes().filter((each) => !each.path.startsWith(`${PROJECTS}/`) && isProjectId(each.properties.id)),
+    loadProjects: async () => notes().filter((each) => !each.path.startsWith(`${PROJECTS}/`) && appItems.isItem(each.properties)),
     subscribe,
     readBody: async (path) => {
       if ((options.slowBodies ?? 0) > 0) await new Promise((resolve) => setTimeout(resolve, options.slowBodies));

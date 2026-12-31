@@ -27,16 +27,17 @@ without it. `sdkScreens.test.ts` holds the contract to what the host supplies.
 
 The folder page, the org chart and a bot's panel used to import about forty
 names from the Projects screens. They now call one contract in three parts,
-`packages/sdk/folder/app.d.ts`, and the only console files that name Projects'
-screens are `appReads.ts`, `appItems.ts` and `appViews.ts` in
-`folderPage/appHost/`. One file there still borrows a request from the old
-Projects folder (`lifecycleNoInbox.ts`), which has to become an SDK action
-before that folder goes.
+`packages/sdk/folder/app.d.ts`, wired in `appReads.ts`, `appItems.ts` and
+`appViews.ts` in `folderPage/appHost/`. The only console files that name the
+Projects package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. One
+request of Projects' is still the console's own file
+(`folderPage/projects/lifecycleNoInbox.ts`), until it is an SDK action.
 
-New Projects screens live in `packages/projects/screens` and reach the console
-through `plugins/bundledScreens.ts`, one page at a time: each page is rebuilt or
-moved there and its old file deleted. "Next action" and "Project controller"
-(`Checks.tsx`) were the first.
+Projects' screens live in `packages/projects/screens`. They were moved there as
+they were, into `screens/old`, and are rebuilt on `@context/sdk/screens` one page
+at a time: a page is finished when its old files are deleted. A new page may use
+the rules in `screens/logic` and never a file in `screens/old`. "Next action" and
+"Project controller" (`Checks.tsx`) were the first.
 
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
@@ -51,6 +52,7 @@ moved there and its old file deleted. "Next action" and "Project controller"
   health and pull request lines. Reading notes, statuses, owners, faces and
   rows are what the Areas pages use too, and are in the SDK's contract.
 
-`appBoundary.test.ts` fails when a console file imports a Projects screen
-outside those three, or a Projects screen imports the console. Reversing it
+`appBoundary.test.ts` fails when a console file outside those two imports the
+package, a Projects screen imports the console, a new page or a rule imports an
+old page, or a file is added to `screens/old`. Reversing it
 puts the forty names back, and no page can be replaced on its own.

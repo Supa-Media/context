@@ -179,7 +179,7 @@ export interface FolderListSource {
   loadAbouts?(folder: string): Promise<ListSource | null>;
   /**
    * Every note the reader may see whose front matter holds a project id, wherever it sits, with its properties: the
-   * Projects List's rows from outside its folder (`folderPage/projects/projectIds.ts`). `null` where the server will
+   * Projects List's rows from outside its folder (`packages/projects/screens/logic/projectIds.ts`). `null` where the server will
    * not say; absent where there is no server, and the List draws its own folder alone.
    */
   loadProjects?(): Promise<readonly ListNote[] | null>;

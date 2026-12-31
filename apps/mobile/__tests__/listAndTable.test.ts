@@ -8,16 +8,13 @@ import { createRoot } from "react-dom/client";
 import { nextSort, TableHead, type Column } from "../features/design/components/Table";
 import { Button } from "../features/design/components/Button";
 import { ListGroup, ListRow } from "../features/design/components/ListRow";
-import { sortedItems } from "../features/console/files/folderPage/projects/RankedList";
 import { rowWhen } from "../features/console/shared/sharedInbox";
-import type { FolderItem } from "../features/console/files/folderPage/model";
 
 /**
  * The one list row and the one table (the approved mock, Dev, 2026-12-24).
  *
  * SABOTAGE: dropping `aria-current` from a picked row fails the first test; making
- * a column with no `sortKey` a button, or losing `aria-sort`, fails the second;
- * sorting a project with no owner to the top fails the third.
+ * a column with no `sortKey` a button, or losing `aria-sort`, fails the second.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,15 +103,6 @@ describe("Table", () => {
     expect(onSort).toHaveBeenCalledWith("name");
     expect(nextSort({ key: "name", dir: "asc" }, "name")).toEqual({ key: "name", dir: "desc" });
     expect(nextSort({ key: "name", dir: "desc" }, "owner")).toEqual({ key: "owner", dir: "asc" });
-  });
-
-  test("projects sort by a column, with one that has nothing there last either way", () => {
-    const item = (name: string, owner: string | null) => ({ path: `projects/${name}.md`, name, title: name, status: "", updatedAt: null, properties: owner === null ? {} : { owner } }) as unknown as FolderItem;
-    const items = [item("one", "@lin"), item("two", null), item("three", "@ada")];
-    const order = (dir: "asc" | "desc") => sortedItems(items, { key: "owner", dir }, 0).map((each) => each.path.slice(9, -3));
-    expect(order("asc")).toEqual(["three", "one", "two"]);
-    expect(order("desc")).toEqual(["one", "three", "two"]);
-    expect(sortedItems(items, null, 0)).toBe(items);
   });
 });
 
