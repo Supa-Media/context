@@ -82,8 +82,9 @@ export async function sheetRowAt(client, reader, path, remedy) {
     return { result: failed(`Context couldn't reach this workspace just now; ${LATER}.`) };
   }
   if (!row || row.found !== true || row.kind !== "file" || typeof row.key !== "string" || !FILE_KEY.test(row.key)) {
-    // `missing` lets a caller skip a sheet that may not exist yet; `result` is what every other caller returns.
-    return { missing: true, result: failed(`Nothing was written: the sheet ${path} is missing. ${remedy}`) };
+    // `missing` lets a caller skip a sheet that may not exist yet; `malformed` says a row is there but is not a valid
+    // keyed file row (so it is not simply absent); `result` is what every other caller returns.
+    return { missing: true, malformed: Boolean(row && row.found === true), result: failed(`Nothing was written: the sheet ${path} is missing. ${remedy}`) };
   }
   return { row };
 }
@@ -190,7 +191,8 @@ export async function readSheet(store, key, path) {
 
 /**
  * Writes `next` over the version read, or nothing: a person's edit in between wins, and the next run merges over
- * it. Then records the new version and the audit entry (`details`). Answers `null` when written, else `{result}`.
+ * it. Then records the new version and the audit entry (`details`). Answers `{etag}` (the version written) when
+ * written, else `{result}`.
  */
 export async function writeOver({ store, client, workspaceId, armedBy, path, key, current, next, now, details }) {
   let written;
@@ -202,17 +204,18 @@ export async function writeOver({ store, client, workspaceId, armedBy, path, key
     return { result: failed(`Context couldn't write the sheet just now; ${LATER}.`) };
   }
   if (!written) return { result: failed(`Nothing was written: ${path} changed while the sync ran; ${LATER}.`) };
+  const wroteEtag = String(written.etag ?? "");
   const size = new TextEncoder().encode(next).byteLength;
   try {
-    await client.write.wrote({ path, key, etag: String(written.etag ?? ""), size, at: now, keyed: true });
+    await client.write.wrote({ path, key, etag: wroteEtag, size, at: now, keyed: true });
   } catch {
     // The sheet has its new rows; its row's version catches up on the next save or the copy check.
   }
   store.actor = { workspaceId, userId: armedBy, clientId: DATA_SYNC_CLIENT_ID, client: "Data sync", name: null, grantId: null };
   try {
-    await recordChange(store, DATA_SYNC_ACTION, "team", [path], { etag: String(written.etag ?? ""), ...details });
+    await recordChange(store, DATA_SYNC_ACTION, "team", [path], { etag: wroteEtag, ...details });
   } catch {
     // The rows landed; a missing audit entry is said by `recordChange`'s own log, never a failed run.
   }
-  return null;
+  return { etag: wroteEtag };
 }

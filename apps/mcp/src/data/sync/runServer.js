@@ -90,7 +90,7 @@ export async function runServerSource(deps) {
   if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
   if (merged.text !== sheet.text) {
     const wrote = await writeOver({ store: opened.store, client, workspaceId, armedBy: source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
-    if (wrote !== null) return wrote.result;
+    if (wrote.result) return wrote.result;
   }
   const context = { deps, client, reader, folder, store: opened.store, now };
   const projects = await writeProjects(context);
@@ -160,7 +160,7 @@ async function writeProjects({ deps, client, reader, folder, store, now }) {
   if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
   if (merged.text === sheet.text) return null;
   const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
-  return wrote === null ? null : wrote.result;
+  return wrote.result ?? null;
 }
 
 /** Only publish finished hours. Replaying a sync replaces the same UTC row even after a missed run. */
@@ -182,5 +182,5 @@ async function writeCache({ deps, client, reader, folder, store, now }) {
   if (!merged.ok) return failed(merged.refused);
   if (merged.text === sheet.text) return null;
   const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
-  return wrote === null ? null : wrote.result;
+  return wrote.result ?? null;
 }

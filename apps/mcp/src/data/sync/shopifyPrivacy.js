@@ -140,7 +140,7 @@ export async function redactShopifySource({ deps, client, workspaceId, source, m
     now: deps.now(),
     details: { rows: next.length, redacted: rows, from: "shopify" },
   });
-  return wrote === null ? { ok: true, rows } : { ok: false, why: "write" };
+  return wrote.result === undefined ? { ok: true, rows } : { ok: false, why: "write" };
 }
 
 /** Which rows a redact strips: one customer's (by code or a listed order), or, with `all`, every row. */

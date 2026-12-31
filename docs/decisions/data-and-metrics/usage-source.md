@@ -163,9 +163,97 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 - **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
 - **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
   change, and no bot gains private reading.
-- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+- **Anything beyond the sheets below goes back for a privacy review**: another column, a finer split or a shorter
+  window.
 
 Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
+
+## Team-readable usage aggregates
+
+*Approved by the owner on 2026-12-30 (relayed to the CTO by Product & Growth, @supa SUPA-498): publish team-safe
+aggregate totals in `data/usage-counts/`, including read times and `<5` for small groups, while `data/usage/` stays
+owners only.*
+
+The hourly usage sync also writes these optional sheets in `data/usage-counts/`, beside `active.csv`. Each sheet is
+off until somebody makes it and removing it turns it off. Every destination is checked team-only by both the member
+and guest renderings before a write, and a wider sheet is refused. No person id and no raw sheet is copied here. Each
+row carries `read_at`, the run's read time; a row whose values did not change keeps its `read_at` and writes nothing.
+
+**Keeping `<5` groups hidden across sheets.** `signup-refs.csv`, `signup-sources.csv` and the `signed_up` column of
+`cohorts.csv` all count the same sign-up rows (the cohort sheet leaves out `staff` 1; with no `staff` 1 all three sum
+to the same people), so masking each cell alone cannot stop the sheets being differenced against each other. When two
+or more of those grouped sheets are published and any of them hides a group under 5 (or a cohort week whose
+`signed_up` is still empty because the week is not over), each published grouped sheet also leaves **one whole row's
+count cells blank**, chosen by a fixed label rule that does not depend on the counts:
+
+- `signup-refs.csv` chooses its first row that is not `reddit` or `reddit-community` (so the named Reddit rows stay
+  whenever any other ref row exists), else its first named row.
+- `signup-sources.csv` chooses its `unknown` channel row if it has one, else its first row.
+- `cohorts.csv` chooses its first row and blanks its whole count/percent block: `signed_up`, `day1_active`,
+  `week2_active`, `week2_percent`, `week4_active` and `week4_percent`. A shown active count or percentage beside a blank
+  `signed_up` would bound or recover it (`percent = round(active / signed_up * 100)`), defeating the suppression.
+
+`cohorts.csv` and `signup-sources.csv` share a total for every product/channel: a channel's cohort weeks sum to its
+source row. So when both are published, each product/channel that has a hidden cohort group, or a blanked cohort row,
+also has its **whole `signup-sources.csv` row blanked**; and any channel whose source row is blanked without a hidden
+cohort row has one of its cohort rows blanked too (the first sorted id in that channel). Neither the channel total nor
+a blank cell can then be derived from the other sheet, and no channel's hidden week can be subtracted out.
+
+A blank cell is suppressed and carries **no bound**: its group's count could be anything, and a suppressed row
+publishes no derived active or percentage cell that would bound or recover it, so no published sheet gives a total or
+an upper bound that another sheet can subtract its rows from to name a hidden group. When only one grouped
+sign-up sheet is published there is no sibling partition to difference it against and only its `<5` masking applies.
+This complementary suppression changes what a draft head published: the approved aggregates and columns are unchanged,
+but rows of a published grouped sheet can read blank instead of their count or `<5` while another grouped sheet has a
+hidden group.
+
+- **`daily.csv`** (`day`, `read_at`, `sign_ups`, `sign_ups_non_staff`, `active`, `active_non_staff`): one row per UTC
+  day for the last 30 days, worked out whole each run (older rows drop). When any grouped sign-up sheet (`signup-refs.csv`,
+  `signup-sources.csv`, `cohorts.csv`) is published, both sign-up columns are left **blank on every row** of the
+  30-day window, not only on days a hidden group signed up: the pattern of blank days itself dates a hidden group and
+  bounds its count. Only when no grouped sign-up sheet is published do the sign-up columns show counts, under 5 as
+  `<5`. The active columns are exact same-day distinct active counts (texted or wrote that UTC day), everyone and
+  non-staff; they are **not** the rolling 7-day totals of `active.csv`, and a consumer must not join the two on `day`.
+- **`signup-refs.csv`** (`ref`, `read_at`, `sign_ups`, `sign_ups_non_staff`): sign-ups by their first-touch `ref`
+  token, including `reddit` and `reddit-community` (always named, even under 5) and every other valid token; a blank or
+  invalid token is `(none)`. Counts are over every sign-up row the sheet keeps (up to 400 days). No total row; counts
+  under 5 read `<5`, and each suppressed row reads blank as described above.
+- **`signup-sources.csv`** (`id`, `product`, `channel`, `read_at`, `sign_ups`, `sign_ups_non_staff`): sign-ups by
+  product (`tex` for the `tex` channel, else `context`) and channel (`unknown` when blank or not a known channel), over
+  the same rows. No total row; counts under 5 read `<5`, and each suppressed row reads blank as described above.
+- **`cohorts.csv`** (`id`, `week`, `product`, `channel`, `read_at`, `signed_up`, `day1_active`, `week2_active`,
+  `week2_percent`, `week4_active`, `week4_percent`): the weekly sign-up cohorts from `usageCohorts.js` with `read_at`,
+  rewritten whole each run; counts under 5 read `<5` and a percentage is shown only when both its counts are at least
+  5. No total row; each suppressed row blanks its whole count/percent block (`signed_up`, `day1_active`,
+  `week2_active`, `week2_percent`, `week4_active`, `week4_percent`) as described above.
+- **`returning.csv`** (`day`, `read_at`, `returning`, `returning_non_staff`): people with a `returning` 1 row on that
+  UTC day or any of the 6 before, everyone and non-staff, rolling like `active.csv`; counts under 5 read `<5`.
+- **`guest-conversions.csv`** (`start`, `read_at`, `own_chat`): group-chat guests who texted Tex 1:1 within 7 days of
+  their first day in each three-week stretch, the same three-week total as `guest-chats-3-weeks.csv`; counts under 5
+  read `<5`. It is built from every row the owners-only `guest-chats-3-weeks.csv` holds after the run (including a due
+  row just written), so a team sheet made after an owners-only row exists is backfilled, and a failed team write is
+  retried from the owners-only row on the next run. No weekly `guests` or `own_chat` is published beside it, because a
+  total beside small weekly counts would let them be recovered. It is not written from a run in which `guest-chats.csv`
+  or `guest-chats-3-weeks.csv` was held back, consistent with the other sheets that depend on a usage sheet.
+
+**One transaction for the grouped sign-up sheets and `daily.csv`.** The grouped sign-up sheets and `daily.csv` are
+published together: `daily.csv` is written first, and a refusal or write failure in any of them rolls back the sheets
+already written in that run, each only over the version this run wrote (a newer edit is left as it is and reported,
+and if a rollback itself fails, `daily.csv` is left as written without numeric sign-up counts rather than restored to
+a stale one). A failed grouped write is re-read before rollback: if it landed despite the error it is rolled back too,
+and if that cannot be confirmed `daily.csv` is left blank rather than restored to numeric sign-up counts. When `daily.csv` is made but cannot be refreshed — activity or sign-ups was held back, or its
+destination was refused — the grouped sign-up sheets are not written either, and the run says so. A made grouped
+sign-up sheet that cannot be refreshed (its source was held back) blocks all grouped and daily writes the same way,
+so the published grouped set never mixes fresh and stale sheets. This rolls back a failure within a run; it is not
+crash-atomic, so a crash between puts can leave a mixed grouped set that a later run holds until the source recovers.
+
+Staff are left out of every `*_non_staff` column and the cohort counts (`cohorts.csv` still counts a blank staff mark,
+as its section below says); a blank staff mark counts in the everyone totals (`daily.csv`, `signup-refs.csv`,
+`signup-sources.csv`, cohort `signed_up`) and never in a `*_non_staff` column. The panels and counts are for the team,
+never a public page, website publish or share link. A further column, split or finer time step needs a new privacy
+review. Tests: `apps/mcp/test/dataSyncUsageCounts.test.mjs`,
+`apps/mcp/test/dataSyncUsageAggregates.test.mjs`,
+`apps/mcp/test/dataSyncUsageAggregatesRollback.test.mjs`.
 
 ## Group-chat guests who start their own chat, in the same source
 

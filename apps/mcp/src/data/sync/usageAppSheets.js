@@ -126,7 +126,7 @@ export async function writeOptionalReport({ store, client, reader, workspaceId, 
       const latest = await sheetRowAt(client, reader, path, "Report sheet missing.");
       if (latest.row?.key !== key || !(await ownersOnly(client, [path])).ok) return unavailable;
       const wrote = await writeOver({ store, client, workspaceId, armedBy, path, key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
-      if (wrote !== null) return unavailable;
+      if (wrote.result) return unavailable;
     }
     if (daily && !incoming.some((row) => row.day === yesterday)) return unavailable;
     return { rows: merged.rows };
