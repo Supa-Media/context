@@ -244,18 +244,33 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     if (answer?.code === "INSUFFICIENT_ROLE") return memberRefused(typeof answer.message === "string" && answer.message !== "" ? answer.message : undefined);
     return memberUnavailable(typeof answer?.message === "string" && answer.message !== "" ? answer.message : undefined);
   };
-  /** One fresh object answer on the grant right before a put the object cannot hold (`ws.access.edit`). */
-  const checkMemberDoor = async (member) => {
+  /**
+   * One member save on a key the object cannot write (a bucket-held sheet, `files/<id>.csv` in production). The object
+   * re-checks the grant and marks and opens a hold in the same call (`ws.file.memberHold`, `memberHold.js`); every
+   * call that could narrow the grant waits while the hold is live, so the bucket put inside `write` cannot be
+   * separated from its check by a revocation or narrowing mark. The hold is released in `finally`.
+   */
+  const withMemberHold = async (member, key, write) => {
     if (typeof member.path !== "string" || member.path === "") throw memberUnavailable();
-    if (typeof client.grants?.memberEdit !== "function") throw memberUnavailable();
-    let verdict;
+    if (typeof client.memberFileHold !== "function" || typeof client.memberFileRelease !== "function") throw memberUnavailable();
+    let answer;
     try {
-      verdict = await client.grants.memberEdit({ userId: member.userId, path: member.path });
-    } catch {
+      answer = await client.memberFileHold({ path: member.path, key, memberEdit: { userId: member.userId } });
+    } catch (error) {
+      if (error?.code === "MEMBER_EDIT_UNAVAILABLE" || error?.code === "INSUFFICIENT_ROLE") throw error;
       throw memberUnavailable();
     }
-    if (verdict?.unavailable === true) throw memberUnavailable();
-    if (verdict?.edit !== true) throw memberRefused();
+    if (answer?.served !== true) throw memberAnswerError(answer);
+    if (typeof answer.token !== "string" || answer.token === "") throw memberUnavailable();
+    try {
+      return await write();
+    } finally {
+      try {
+        await client.memberFileRelease({ token: answer.token });
+      } catch {
+        // The hold expires by itself at `MEMBER_HOLD_TTL_MS`.
+      }
+    }
   };
 
   for (const method of ["get", "head"]) {
@@ -289,12 +304,11 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       // A malformed member save never falls back to an ordinary put: fail closed, retryable.
       if (options?.memberEdit !== undefined && options?.memberEdit !== null && member === null) throw memberUnavailable();
       if (routed === null) {
-        // A key the bucket holds (a sheet's `files/<id>.csv` in production): the object cannot write it, so ask the
-        // object again for the grant right before the put; a revoked or narrowed grant writes nothing.
+        // A key the bucket holds (a sheet's `files/<id>.csv` in production): the object cannot write it, so it
+        // judges the grant and holds every narrowing change while this gateway writes the bucket.
         if (member === null) return await store.put(key, value, options);
-        await checkMemberDoor(member);
         const { memberEdit: _memberEdit, ...clean } = options;
-        return await store.put(key, value, clean);
+        return await withMemberHold(member, key, async () => await store.put(key, value, clean));
       }
       const bytes = value instanceof Uint8Array || typeof value === "string" ? value : new Uint8Array(await new Response(value).arrayBuffer());
       const who = writer();
@@ -326,10 +340,9 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         if (answer?.served !== true) throw memberAnswerError(answer);
         written = answer.written ?? null;
       } else if (member !== null) {
-        // Any other primary (dual home): ask the object just before the put, and never pass memberEdit down.
-        await checkMemberDoor(member);
+        // Any other primary (dual home): the object holds the grant for the bucket put as it does for a bucket key.
         const { memberEdit: _memberEdit, ...clean } = putOptions;
-        written = await routed.primary.put(key, bytes, clean);
+        written = await withMemberHold(member, key, async () => await routed.primary.put(key, bytes, clean));
       } else {
         written = await routed.primary.put(key, bytes, putOptions);
       }

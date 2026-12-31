@@ -264,7 +264,7 @@ export async function handleNoteWrite(request, store, session) {
         { conflict, notServed: unserved, written, refusedSheet },
       );
     } catch (error) {
-      if (error?.code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("engine_refused");
+      if (error?.code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("member_edit_refused");
       const mapped = memberWriteAnswer(error, memberDoor);
       if (mapped !== null) return mapped;
       throw error;
@@ -317,7 +317,7 @@ export async function handleNoteWrite(request, store, session) {
     // "Cannot tell yet" at the object's flush (a narrowing mark still open, access unsettled): retryable, not a
     // terminal refusal the app would park as rejected.
     if (code === "MEMBER_EDIT_UNAVAILABLE") return json({ error: "unavailable" }, 503);
-    if (code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("engine_refused");
+    if (code === "INSUFFICIENT_ROLE" && memberDoor) return unserved("member_edit_refused");
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
     // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before;
     // for an object-home member the object's answer is final, so it is refused here instead.

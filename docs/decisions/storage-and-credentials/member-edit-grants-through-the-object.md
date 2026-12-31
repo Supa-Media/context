@@ -36,10 +36,20 @@ refuse a current one. The object holds the rows that still move, so it answers t
 - **Race with a narrowing:** `ws.access.edit` waits for open marks (`marks.js`, as `grantView.js` does) and answers
   `{edit: false, unavailable: true}` if one is still open, or if no access set is held or the rules held were not
   rendered from it (parity unsettled). A member's `ws.collab.replace` carries `memberEdit: {userId}` and re-checks the
-  grant synchronously just before its flush (`collabReplace.js`); a member's sheet put carries
-  `memberEdit: {userId, path}` and the object re-checks the grant and marks in the same call as its conditional write
-  (`ws.file.memberPut`, `memberFilePut.js`). A revocation, narrowing or mark that lands while the save runs therefore
-  refuses the save and writes nothing, for notes (whole-note and `onlyCurrent`) and sheets alike.
+  grant synchronously just before its flush (`collabReplace.js`). An object-held sheet (a `files/<id>.csv` key the
+  workspace object itself holds) carries `memberEdit: {userId, path}` into `ws.file.memberPut` (`memberFilePut.js`),
+  which re-checks the grant and marks in the same call as its conditional put. A production sheet's bytes are
+  bucket-held (`files/<id>.csv` in the files bucket, not the workspace object), so the object cannot write that key:
+  a member's save first calls `ws.file.memberHold` (`memberHold.js`), which re-checks the grant and marks and opens a
+  short hold in one call, and the gateway then makes the conditional bucket put and releases the hold in a `finally`.
+  Every call that could change the grant, the rows, the rules, the members or open a mark (`ws.apply`,
+  `ws.mark.open`, `ws.rows.*` writes, `ws.rules.put`, `ws.grantFacts.put`, `ws.members.*`, `ws.write.*` and the
+  like) waits while a hold is live, answers `503 busy` if it outlasts the wait, and a new hold is refused while one
+  is waiting, so no narrowing can open a mark or push new access between the hold's check and the bucket put. A
+  revocation or narrowing mark that arrives before the hold is refused to the member; one that arrives while the
+  save runs waits for the put, so it takes effect only after it. A hold left by a gateway that died expires after
+  15 seconds. Notes (whole-note and `onlyCurrent`), object-held sheets and production bucket sheets therefore never
+  land a write after a revocation or narrowing mark has taken effect.
 - **Refusal:** `403 { code: "INSUFFICIENT_ROLE" }` with the control plane's sentence, so a member learns the same
   answer whether the note is view-only, missing, or they hold no grant. When the object cannot tell yet (an open
   narrowing mark still open after the wait, no access set, unsettled parity, an unreachable object, or an object that

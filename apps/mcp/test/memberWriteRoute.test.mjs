@@ -22,9 +22,21 @@ const TEAM_KEY = `notes/${TEAM_NOTE_ID}.md`;
 const ACTIVITY_ID = "0199a000-0000-7000-8000-0000000000a3";
 const ACTIVITY_KEY = `notes/${ACTIVITY_ID}.md`;
 const SHEET_ID = "0199a000-0000-7000-8000-0000000000a4";
-const SHEET_KEY = `notes/${SHEET_ID}.md`;
+const SHEET_KEY = `files/${SHEET_ID}.csv`;
 const LOCKED_SHEET_ID = "0199a000-0000-7000-8000-0000000000a5";
-const LOCKED_SHEET_KEY = `notes/${LOCKED_SHEET_ID}.md`;
+const LOCKED_SHEET_KEY = `files/${LOCKED_SHEET_ID}.csv`;
+
+/** A production sheet's bytes live in the bucket at its `files/<id>.csv` key. */
+const bucketPath = (key) => `/bucket-${PWID}/${key}`;
+const seedSheet = (kept, versions, key, text) => {
+  const at = bucketPath(key);
+  kept.set(at, new TextEncoder().encode(text));
+  versions.set(at, `"seed-${key}"`);
+};
+const bucketSheet = (kept, key) => {
+  const bytes = kept.get(bucketPath(key));
+  return bytes === undefined ? null : new TextDecoder().decode(bytes);
+};
 
 const TEAM_ROWS = [
   { id: "d-teams", noteId: TEAM_FOLDER_ID, path: "teams", kind: "folder", at: 5 },
@@ -135,47 +147,53 @@ test("a revoked edit grant is refused at once even while the session still carri
   assert.equal(await stored(w, TODO_KEY), "# Todo\n\nFirst save.\n");
 }));
 
-test("a member sheet save with an edit grant lands; a sheet the route would hand back is refused, not handed on", { skip }, withBucket(async () => {
+test("a member sheet save with an edit grant lands; a sheet the route would hand back is refused, not handed on", { skip }, withBucket(async (kept, versions) => {
   const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
   const w = await memberWorld({
     rows: [
       { id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" },
       { id: "f-locked", noteId: LOCKED_SHEET_ID, path: "teams/locked.csv", kind: "file", at: 8, storageKey: LOCKED_SHEET_KEY, etag: "e-locked" },
     ],
-    notes: { [SHEET_KEY]: "id,step\na,One\n", [LOCKED_SHEET_KEY]: locked },
   });
-  const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  seedSheet(kept, versions, SHEET_KEY, "id,step\na,One\n");
+  seedSheet(kept, versions, LOCKED_SHEET_KEY, locked);
+  const first = await open(w, "teams/plan.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const sheetEtag = first.body.etag;
   w.ns.ops.length = 0;
   const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.kind, "written");
-  assert.equal(await stored(w, SHEET_KEY), "id,step\na,Two\n");
+  assert.equal(bucketSheet(kept, SHEET_KEY), "id,step\na,Two\n");
   const judged = w.ns.ops.indexOf("ws.access.edit");
-  const putOp = w.ns.ops.indexOf("ws.file.memberPut");
-  assert.ok(judged >= 0 && putOp > judged, `the object judged the grant before the sheet put: ${w.ns.ops.join(", ")}`);
+  const held = w.ns.ops.indexOf("ws.file.memberHold");
+  const released = w.ns.ops.indexOf("ws.file.memberRelease");
+  assert.ok(judged >= 0 && held > judged && released > held, `the object judged the grant and held the bucket put: ${w.ns.ops.join(", ")}`);
   const stale = await save(w, { path: "teams/plan.csv", text: "id,step\na,Three\n", expectedEtag: sheetEtag });
   assert.equal(stale.status, 409, JSON.stringify(stale.body));
   assert.equal(stale.body.code, "CONFLICT");
-  assert.equal(await stored(w, SHEET_KEY), "id,step\na,Two\n");
+  assert.equal(bucketSheet(kept, SHEET_KEY), "id,step\na,Two\n");
 
   const refused = await save(w, { path: "teams/locked.csv", text: "id\n", expectedEtag: "e-locked" });
   assert.equal(refused.status, 403, JSON.stringify(refused.body));
   assert.equal(refused.body.code, "INSUFFICIENT_ROLE");
-  assert.equal(await stored(w, LOCKED_SHEET_KEY), locked);
+  assert.equal(bucketSheet(kept, LOCKED_SHEET_KEY), locked);
 }));
 
-test("a sheet save whose edit grant is revoked after the door answered is refused at the object put and writes nothing", { skip }, withBucket(async () => {
+test("a sheet save whose edit grant is revoked after the door answered is refused at the object and writes nothing", { skip }, withBucket(async (kept, versions) => {
   const w = await memberWorld({
     rows: [{ id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" }],
-    notes: { [SHEET_KEY]: "id,step\na,One\n" },
   });
-  const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  seedSheet(kept, versions, SHEET_KEY, "id,step\na,One\n");
+  const first = await open(w, "teams/plan.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const sheetEtag = first.body.etag;
   const realFetch = w.object.fetch;
   let revoked = false;
   let carried = null;
   w.object.fetch = async (request) => {
     const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
-    if (call.op === "ws.file.memberPut") carried = JSON.parse(await request.clone().text());
+    if (call.op === "ws.file.memberHold") carried = JSON.parse(await request.clone().text());
     const answer = await realFetch(request);
     if (!revoked && call.op === "ws.access.edit") {
       revoked = true;
@@ -183,29 +201,37 @@ test("a sheet save whose edit grant is revoked after the door answered is refuse
     }
     return answer;
   };
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(" ")); };
   try {
     const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
     assert.equal(saved.status, 403, JSON.stringify(saved.body));
     assert.equal(saved.body.code, "INSUFFICIENT_ROLE");
-    assert.equal(await stored(w, SHEET_KEY), "id,step\na,One\n");
+    assert.equal(bucketSheet(kept, SHEET_KEY), "id,step\na,One\n");
     assert.ok(carried !== null, "the sheet put carried the member check to the object");
     assert.deepEqual([carried.memberEdit, carried.path], [{ userId: USER }, "teams/plan.csv"]);
+    const logged = lines.map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((entry) => entry?.event === "app_save_member_refused");
+    assert.equal(logged?.reason, "member_edit_refused");
   } finally {
+    console.log = realLog;
     w.object.fetch = realFetch;
   }
 }));
 
-test("a sheet save with a narrowing mark opened after the door answered is retryable 503 and writes nothing", { skip }, withBucket(async () => {
+test("a sheet save with a narrowing mark opened after the door answered is retryable 503 and writes nothing", { skip }, withBucket(async (kept, versions) => {
   const w = await memberWorld({
     rows: [{ id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" }],
-    notes: { [SHEET_KEY]: "id,step\na,One\n" },
   });
-  const sheetEtag = w.object.store.objects.head(SHEET_KEY).etag;
+  seedSheet(kept, versions, SHEET_KEY, "id,step\na,One\n");
+  const first = await open(w, "teams/plan.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const sheetEtag = first.body.etag;
   const realFetch = w.object.fetch;
   let opened = false;
   w.object.fetch = async (request) => {
     const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
-    if (!opened && call.op === "ws.file.memberPut") {
+    if (!opened && call.op === "ws.file.memberHold") {
       opened = true;
       w.object.store.marks.open("narrowing-mark-1");
     }
@@ -215,10 +241,76 @@ test("a sheet save with a narrowing mark opened after the door answered is retry
     const saved = await save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: sheetEtag });
     assert.equal(saved.status, 503, JSON.stringify(saved.body));
     assert.deepEqual(saved.body, { error: "unavailable" });
-    assert.equal(await stored(w, SHEET_KEY), "id,step\na,One\n");
+    assert.equal(bucketSheet(kept, SHEET_KEY), "id,step\na,One\n");
   } finally {
     w.object.fetch = realFetch;
     w.object.store.marks.close(["narrowing-mark-1"]);
+  }
+}));
+
+test("a narrowing mark cannot open while a member sheet's bucket put is under its object hold", { skip }, withBucket(async (kept, versions) => {
+  const w = await memberWorld({
+    rows: [{ id: "f-sheet", noteId: SHEET_ID, path: "teams/plan.csv", kind: "file", at: 7, storageKey: SHEET_KEY, etag: "e-sheet" }],
+  });
+  seedSheet(kept, versions, SHEET_KEY, "id,step\na,One\n");
+  const first = await open(w, "teams/plan.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const bucketFetch = globalThis.fetch;
+  let releasePut;
+  const gate = new Promise((resolve) => { releasePut = resolve; });
+  let putStarted;
+  const started = new Promise((resolve) => { putStarted = resolve; });
+  let intercepted = false;
+  globalThis.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (!intercepted && request.method === "PUT" && new URL(request.url).pathname === bucketPath(SHEET_KEY)) {
+      intercepted = true;
+      putStarted();
+      await gate;
+    }
+    return await bucketFetch(input, init);
+  };
+  let saving;
+  let opening;
+  let pushing;
+  try {
+    saving = save(w, { path: "teams/plan.csv", text: "id,step\na,Two\n", expectedEtag: first.body.etag });
+    await started;
+    opening = w.object
+      .fetch(new Request("https://object.test/mark", {
+        method: "POST",
+        headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.mark.open" })) },
+        body: JSON.stringify({ workspaceId: PWID, token: "narrowing-mark-race", ttlMs: 60_000 }),
+      }))
+      .then(async (response) => ({ status: response.status, body: await response.json() }));
+    const row = w.object.store.rows.byPath("teams/plan.csv");
+    pushing = w.object
+      .fetch(new Request("https://object.test/apply", {
+        method: "POST",
+        headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.apply" })) },
+        body: JSON.stringify({ workspaceId: PWID, rows: [], removed: [row.id], at: Date.now() + 60_000 }),
+      }))
+      .then(async (response) => ({ status: response.status, body: await response.json() }));
+    // Both narrowing calls reach the object and wait on the live hold (not on a timer this test picked).
+    const deadline = Date.now() + 1_000;
+    while ((w.object.store.memberHolds?.waiters ?? 0) < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.ok((w.object.store.memberHolds?.waiters ?? 0) >= 2, "the narrowing mark and push waited on the live member hold");
+    assert.equal(w.object.store.marks.behind(), false);
+    assert.ok(w.object.store.rows.byPath("teams/plan.csv") !== null, "the narrowing push did not land while the hold was live");
+    releasePut();
+    const saved = await saving;
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const [mark, applied] = await Promise.all([opening, pushing]);
+    assert.equal(mark.status, 200);
+    assert.equal(applied.status, 200);
+    assert.equal(w.object.store.marks.behind(), true);
+    assert.equal(applied.body.removed, 1);
+    assert.equal(bucketSheet(kept, SHEET_KEY), "id,step\na,Two\n");
+  } finally {
+    releasePut();
+    globalThis.fetch = bucketFetch;
+    await Promise.allSettled([saving, opening, pushing]);
+    w.object.store.marks.close(["narrowing-mark-race"]);
   }
 }));
 
@@ -246,12 +338,75 @@ test("a note save with a narrowing mark opened after the door answered is retrya
   }
 }));
 
-test("a member's sheet refusal logs its reason string, not the request store", { skip }, withBucket(async () => {
+test("an object-held sheet row takes the object's same-call conditional put, and a row moved before it is retryable 503", { skip }, withBucket(async () => {
+  const OBJECT_SHEET_ID = "0199a000-0000-7000-8000-0000000000a6";
+  const OBJECT_SHEET_KEY = `notes/${OBJECT_SHEET_ID}.md`;
+  const w = await memberWorld({
+    rows: [{ id: "f-object-sheet", noteId: OBJECT_SHEET_ID, path: "teams/object.csv", kind: "file", at: 7, storageKey: OBJECT_SHEET_KEY, etag: "e-object-sheet" }],
+    notes: { [OBJECT_SHEET_KEY]: "id,step\na,One\n" },
+  });
+  const first = await open(w, "teams/object.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  w.ns.ops.length = 0;
+  const saved = await save(w, { path: "teams/object.csv", text: "id,step\na,Two\n", expectedEtag: first.body.etag });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(await stored(w, OBJECT_SHEET_KEY), "id,step\na,Two\n");
+  assert.ok(w.ns.ops.includes("ws.file.memberPut"), w.ns.ops.join(", "));
+  const realFetch = w.object.fetch;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    if (call.op === "ws.file.memberPut") {
+      const row = w.object.store.rows.byPath("teams/object.csv");
+      w.object.store.rows.remove([row.id], row.at + 1);
+    }
+    return await realFetch(request);
+  };
+  try {
+    const moved = await save(w, { path: "teams/object.csv", text: "id,step\na,Three\n", expectedEtag: saved.body.etag });
+    assert.equal(moved.status, 503, JSON.stringify(moved.body));
+    assert.deepEqual(moved.body, { error: "unavailable" });
+    assert.equal(await stored(w, OBJECT_SHEET_KEY), "id,step\na,Two\n");
+  } finally {
+    w.object.fetch = realFetch;
+  }
+}));
+
+test("an object-held sheet save whose grant is revoked after the door answered is refused at ws.file.memberPut", { skip }, withBucket(async () => {
+  const OBJECT_SHEET_ID = "0199a000-0000-7000-8000-0000000000a7";
+  const OBJECT_SHEET_KEY = `notes/${OBJECT_SHEET_ID}.md`;
+  const w = await memberWorld({
+    rows: [{ id: "f-object-race", noteId: OBJECT_SHEET_ID, path: "teams/object-race.csv", kind: "file", at: 7, storageKey: OBJECT_SHEET_KEY, etag: "e-object-race" }],
+    notes: { [OBJECT_SHEET_KEY]: "id,step\na,One\n" },
+  });
+  const first = await open(w, "teams/object-race.csv");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const realFetch = w.object.fetch;
+  let revoked = false;
+  w.object.fetch = async (request) => {
+    const call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+    const answer = await realFetch(request);
+    if (!revoked && call.op === "ws.access.edit") {
+      revoked = true;
+      setAccess(w.object.store, 3, "edit", [], "view");
+    }
+    return answer;
+  };
+  try {
+    const saved = await save(w, { path: "teams/object-race.csv", text: "id,step\na,Two\n", expectedEtag: first.body.etag });
+    assert.equal(saved.status, 403, JSON.stringify(saved.body));
+    assert.equal(saved.body.code, "INSUFFICIENT_ROLE");
+    assert.equal(await stored(w, OBJECT_SHEET_KEY), "id,step\na,One\n");
+  } finally {
+    w.object.fetch = realFetch;
+  }
+}));
+
+test("a member's sheet refusal logs its reason string, not the request store", { skip }, withBucket(async (kept, versions) => {
   const locked = renderEncryptedNote({ v: 1, kdf: { name: "x" }, iv: "i", ciphertext: "c" });
   const w = await memberWorld({
     rows: [{ id: "f-locked", noteId: LOCKED_SHEET_ID, path: "teams/locked.csv", kind: "file", at: 8, storageKey: LOCKED_SHEET_KEY, etag: "e-locked" }],
-    notes: { [LOCKED_SHEET_KEY]: locked },
   });
+  seedSheet(kept, versions, LOCKED_SHEET_KEY, locked);
   const lines = [];
   const realLog = console.log;
   console.log = (...args) => { lines.push(args.map(String).join(" ")); };

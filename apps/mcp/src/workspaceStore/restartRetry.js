@@ -88,6 +88,8 @@ export const READ_OPS = Object.freeze(
     "ws.botspend.check",
     "ws.shares.digest",
     "ws.grants.view",
+    // Whether a member holds an edit grant now (`serveAccess.js`): a read, asked again on a restart.
+    "ws.access.edit",
     "ws.invites.find",
     "ws.opens.of",
     "ws.mac.state",

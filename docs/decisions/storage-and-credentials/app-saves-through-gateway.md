@@ -158,9 +158,11 @@ INSUFFICIENT_ROLE` is parked by the app as terminal (never a control-plane fallb
 object cannot tell yet (open narrowing mark, no access set, unsettled parity) or could not serve a member save is
 retried by the outbox (transient, for both whole-note and `onlyCurrent` saves, never `CONFLICT` or `STORAGE_UNSAFE`),
 and for a member on an object home every save the route cannot serve is refused `INSUFFICIENT_ROLE`, never handed back
-as `409 not_object`. A member's sheet put carries its grant and marks to the object (`ws.file.memberPut`), re-checked
-synchronously with the conditional write. A non-object home keeps the `409 not_object` hand-back, where the control
-plane's own rows still move.
+as `409 not_object`. A member's sheet save asks the object to re-check its grant and marks and open a short hold
+(`ws.file.memberHold`) before the conditional write: an object-held sheet is written by `ws.file.memberPut` in the
+same call, while a production bucket-held `files/<id>.csv` sheet is put by the gateway under that hold, with every
+access, row, rule, member or mark change waiting for the hold to end (`memberHold.js`, `member-edit-grants-through-the-object.md`).
+A non-object home keeps the `409 not_object` hand-back, where the control plane's own rows still move.
 
 What a "simplification" would cost: putting the fallback back re-opens the stale-row authorization for member edit
 grants and sends refusals through a second save door; caching an empty slug list on a read error sends a whole minute

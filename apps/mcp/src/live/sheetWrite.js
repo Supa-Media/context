@@ -10,8 +10,9 @@
  *
  * What the control plane still settles is handed back with `notServed(reason)`: a locked sheet, one over its size
  * limit, a folder whose access is a group, a name twinned by case, and text that reads as a mail memo's. A member's
- * save (`memberEdit: {userId, path}`) carries that grant into its put, so the workspace object re-checks it with its
- * narrowing marks in the same call as the conditional write (`memberFilePut.js`).
+ * save (`memberEdit: {userId, path}`) carries that grant into its put: an object-held sheet is re-checked synchronously
+ * with the conditional write (`memberFilePut.js`), and a production bucket-held sheet (`files/<id>.csv`) is put under
+ * a short hold the object re-checked and opened (`memberHold.js`), with narrowing changes waiting for that hold.
  *
  * Not put in the search copies a note's save goes to (`search/writeProjection.js`): nothing follows a sheet there when
  * it is moved, trashed or made private, and the control plane's save never put one in.
@@ -69,7 +70,7 @@ export async function writeSheet(store, session, rules, overrides, { path, text,
     if (error?.name === "NoteCreateRaced") return conflict("exists", typeof error.currentEtag === "string" ? error.currentEtag : undefined);
     // The free plan's cap refuses before anything is put: the control plane's save says so in its own words.
     if (error?.name === "NoteCapReached") return notServed("note_cap");
-    // A member's grant refused or not judging yet at the object (`memberFilePut.js`): the route answers it.
+    // A member's grant refused or not judging yet at the object (`memberFilePut.js`, `memberHold.js`): the route answers it.
     throw error;
   }
   if (!put) {

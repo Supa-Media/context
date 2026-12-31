@@ -280,8 +280,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Whether a live workspace member holds an edit grant on the row governing a path (`rowNames.js` `editVerdict`).
       memberEdit: async ({ userId, path }) => await ask("ws.access.edit", { userId, path }),
     },
-    // A member's sheet save: the grant and marks are re-checked in the object in the same call as the conditional put.
+    // A member's sheet save on an object-held key: the grant and marks are re-checked in the same call as the put.
     memberFilePut: async (fields) => await ask("ws.file.memberPut", fields),
+    // A member's bucket-held sheet save: re-checks the grant and marks and opens a short hold over the bucket put
+    // (`workspaceStore/memberHold.js`); release it once the put has finished or failed.
+    memberFileHold: async (fields) => await ask("ws.file.memberHold", fields),
+    memberFileRelease: async (fields) => await ask("ws.file.memberRelease", fields),
     // The control plane's forwarding ledger, whole, at its version (`workspaceStore/forwardingRows.js`).
     forwardingPut: async ({ version, entries }) => await ask("ws.forwarding.put", { version, entries }),
     rules: {
