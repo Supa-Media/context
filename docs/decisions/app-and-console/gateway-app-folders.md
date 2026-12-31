@@ -26,6 +26,14 @@ to do with projects.
   and paths, never access: the tool still opens the note under its own checks.
   `tools/notes/seatCheck.js` still imports Projects, because checking a step is
   Projects' own tool and moves there with its other actions.
+- **A read only an app's screens need is declared, not routed.** The app's
+  manifest names it (`agent` in place of `mcp`) with the tool call that gives
+  an agent the same answer, and `POST /files/app-action` serves every such
+  read. It must be `notes.read`, runs under the limits of the app's tools, and
+  is refused while the app is off. Making it a tool would add words to every
+  assistant's tool list for an answer they already have; a route of its own
+  would leave the app's code in the gateway. Projects' `unreached` is the
+  first (`appActionRoute.test.mjs`).
 - **Context's own save rules are not an app's.** Position numbers and the
   `ask_lead` sheet's check run in `apps/hostStages.js`, after the apps' stages
   and on the text they leave. They hold with every app turned off or taken out.

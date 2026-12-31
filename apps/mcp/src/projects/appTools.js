@@ -1,6 +1,7 @@
 import { projectIdsToolDefinitions } from "./actions/schema.js";
 import { projectsApp } from "../../../../packages/projects/manifest.js";
 import { createSchema } from "../../../../packages/projects/create.js";
+import { unreachedSchema } from "../../../../packages/projects/unreached.js";
 
 // The original transport names, private-tier restrictions and save path
 // remain intact. The server imports handlers separately from the schema graph.
@@ -12,6 +13,9 @@ export const projectTools = {
     },
     number: {
       schema: () => projectIdsToolDefinitions()[0],
+    },
+    unreached: {
+      schema: unreachedSchema,
     },
   },
 };

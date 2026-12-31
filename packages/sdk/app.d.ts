@@ -20,6 +20,21 @@ export type AppMigration = Readonly<{ from: number; to: number }> & (
   | Readonly<{ bind?: never; indexes: readonly IndexChange[] }>
 );
 
+/** An action connected assistants call as a tool. */
+export type AppTool = Readonly<{
+  id: string;
+  mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+  permission: AppPermission;
+  agent?: never;
+}>;
+/** A read only the app's screens ask for, through `readApp`. `agent` is the tool call that gives an agent the same answer. */
+export type AppRead = Readonly<{
+  id: string;
+  agent: Readonly<{ tool: string; args: Readonly<Record<string, string>> }>;
+  permission: "notes.read";
+  mcp?: never;
+}>;
+
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
   name: string;
@@ -37,11 +52,7 @@ export type AppManifest<View extends string = string> = Readonly<{
   permissions: readonly AppPermission[];
   indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
   hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved" | "noteCopied")[];
-  actions: readonly Readonly<{
-    id: string;
-    mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
-    permission: AppPermission;
-  }>[];
+  actions: readonly (AppTool | AppRead)[];
   views: readonly Readonly<{ id: View; index?: string }>[];
 }>;
 

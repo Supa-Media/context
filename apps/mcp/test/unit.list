@@ -468,7 +468,7 @@ test/lifecycleOnCreate.test.mjs
 test/lifecycleAsks.test.mjs
 test/lifecycleAsksWaiting.test.mjs
 test/lifecycleRouting.test.mjs
-test/lifecycleUnknownRoute.test.mjs
+test/appActionRoute.test.mjs
 test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
 test/workspaceIndex.test.mjs
