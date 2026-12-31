@@ -124,6 +124,19 @@ test("a discard that finishes after another meeting was opened leaves that one a
   expect(did).toEqual([]);
 });
 
+test("a saved meeting whose words are not all in its note leads to the note, and tries again where that can help", async () => {
+  const retry = does("retry");
+  const outcome = { kind: "refused" as const, title: "Some words are only on this device", detail: "Retry adds them.", retry: true };
+  const missing = { ...meetingsApp.state, meeting: () => shown };
+  act(() => void meetings.set(device([filed({}, { folderRejected: true })])));
+  const shown = { ...meetingsApp.state.meeting(ID)!, outcome };
+  await open(device([filed({}, { folderRejected: true })]), ["meeting-retry-sync", "meeting-edit-note"], { app: { state: missing, actions: { ...actions, retry } } });
+  expect(did.splice(0)).toEqual(["retry", `harbor/${NOTE}`]);
+  const kept = { rejection: { code: "EDITED_COPY", message: "The note was changed elsewhere.", noticedAt: 0 } } as never;
+  await open(device([filed({}, kept)]), ["meeting-edit-note"]);
+  expect(did).toEqual([`harbor/${NOTE}`]);
+});
+
 test("one nothing was heard in yet keeps its pad while its sound is still becoming words", async () => {
   const refused = over("finalizing", { notes: "", transcript: [] }, { rejection: { code: "NOTHING_CAPTURED", message: "Nothing was captured.", noticedAt: 0 } } as never);
   const waits = await open(device([refused], { audio: { [ID]: { waiting: 3, kept: 3 } } as never }));
