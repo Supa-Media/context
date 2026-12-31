@@ -331,8 +331,12 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, work, 
       const first = Math.max(counters.current("last"), least) + 1;
       const labels = [...ownLabels(label)];
       const ahead = Array.from({ length: HELD_AHEAD }, (_, i) => first + i);
-      const held = index === null ? new Set() : index.heldIds(ahead.flatMap((n) => labels.map((name) => `${name}-${n}`)));
-      const free = ahead.find((n) => !labels.some((name) => held.has(`${name}-${n}`)));
+      const freeOf = (numbers) => {
+        const held = index === null ? new Set() : index.heldIds(numbers.flatMap((n) => labels.map((name) => `${name}-${n}`)));
+        return numbers.find((n) => !labels.some((name) => held.has(`${name}-${n}`)));
+      };
+      // The next number is nearly always free, so the rest are looked up only when it isn't.
+      const free = freeOf(ahead.slice(0, 1)) ?? freeOf(ahead.slice(1));
       const n = counters.next("last", (free ?? ahead.at(-1)) - 1);
       return { served: true, n: free === undefined ? null : n };
     },
