@@ -24,10 +24,10 @@ export function LocalWorkspaceStep({ workspace, onOpen }: {
     return () => { active = false; };
   }, [failed, host, onOpen, workspace.workspaceId]);
 
-  if (!failed) return <Loading words="Starting Local Server" />;
+  if (!failed) return <Loading words="Setting up this Mac" />;
   return (
     <>
-      <FormError headline="Couldn’t start Local Server" next={`@${workspace.slug} is saved. Try again on this Mac.`} />
+      <FormError headline="Couldn’t set up this Mac" next={`@${workspace.slug} is saved. Try again on this Mac.`} />
       <FlowFoot>
         <FlowButton kind="primary" label="Try again" testID="workspace-local-retry" onPress={() => {
           attempt.current = null;

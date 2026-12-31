@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
@@ -155,7 +155,7 @@ export function AddFolderSheet({
           Every built-in folder is already here.
         </Text>
       ) : (
-        <View style={styles.list}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.list} testID="add-folder-list">
           {choices.map((choice) => (
             <Pressable
               key={choice.role}
@@ -173,7 +173,7 @@ export function AddFolderSheet({
               </Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       )}
       <Pressable
         role="button"
@@ -202,6 +202,8 @@ export function AddFolderSheet({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    // Shrinks with the sheet, so on a short window the folders scroll and the ways out stay on screen.
+    scroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
     list: { gap: space.x2 },
     choice: {
       paddingVertical: space.x2,

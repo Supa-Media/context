@@ -10,6 +10,7 @@ import { ConnectedAppsCard } from "../settings/AccountSections";
 import { DomainSection } from "../settings/panels/DomainPanel";
 import { EmojiPanel } from "../settings/panels/EmojiPanel";
 import { BuiltInFoldersPanel } from "../settings/panels/BuiltInFoldersPanel";
+import { HostingSection } from "../storage/hosting/HostingSection";
 import { WorkspaceHosting } from "../storage/WorkspaceHosting";
 import { SettingsStorageChoice, SettingsVaultImport } from "../storage/SettingsStorageChoice";
 import { ActivityPanel } from "../settings/panels/ActivityPanel";
@@ -66,6 +67,7 @@ export function SettingsPane({
   section,
   returned = null,
   onConnectAgent,
+  onClose,
 }: {
   data: ConsoleData;
   /** Open another section, for the rows that lead to one. */
@@ -75,6 +77,8 @@ export function SettingsPane({
   /** What a return from Stripe said, from the route. Only Premium reads it. */
   returned?: CheckoutOutcome | null;
   onConnectAgent?: (agent: SetupAgent) => void;
+  /** Closes settings, for a page whose work goes on without it. */
+  onClose?: () => void;
 }) {
   const storage = data.storage;
   const actions = data.storageActions;
@@ -91,15 +95,17 @@ export function SettingsPane({
   const [moving, setMoving] = useState(false);
 
   const show = (key: SettingsSectionKey) => section === key;
+  const onMac = current?.kind === "shared" && current.hosting === "local";
+  const owns = !data.demo && current?.role === "owner" && data.members?.actions?.iAmOwner !== false && actions?.workspaceId === current.id;
+  // Where it lives leads the page once it lives somewhere: on a Mac, or in Context Cloud with no form over it.
+  const lives = onMac || (!data.demo && storage?.managed === true && !switchingBack && !(rebinding && actions));
 
   return (
     <View>
       {show("storage") ? (
-      <SettingsPage title={settingsSectionLabel("storage")}>
-      {current?.kind === "shared" && (current.hosting === "local" || (storage === null && !data.loading)) ? (
-        <WorkspaceHosting key={current.id} workspaceId={current.id} contextName={`@${current.slug}`}
-          owner={!data.demo && current.role === "owner" && data.members?.actions?.iAmOwner !== false && actions?.workspaceId === current.id}
-          local={current.hosting === "local"} />
+      <StoragePage lives={lives} data={data} owner={owns} onClose={onClose}>
+      {onMac ? null : current?.kind === "shared" && storage === null && !data.loading ? (
+        <WorkspaceHosting key={current.id} workspaceId={current.id} contextName={`@${current.slug}`} owner={owns} />
       ) : storage === null || storage === undefined ? (
         // `undefined` is the binding still in flight, which is what the
         // spinner is for; `data.loading` is the workspace list and lands
@@ -212,7 +218,7 @@ export function SettingsPane({
           ) : null}
         </>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={lives ? "Storage" : undefined}>
           <StorageRows storage={storage} actions={actions} demo={data.demo} onRebind={() => setRebinding(true)} />
           <EncryptionKeysRow action={data.advanced.keyExport} />
           {/* Taking everything is a row of its own in every state: the exit is never a connection detail (non-negotiable #1). */}
@@ -253,7 +259,7 @@ export function SettingsPane({
           )}
         </SettingsGroup>
       )}
-      </SettingsPage>
+      </StoragePage>
       ) : null}
 
       {/* What this workspace is, and the one lever that acts on the whole of it. */}
@@ -313,6 +319,12 @@ export function SettingsPane({
       ) : null}
     </View>
   );
+}
+
+/** Hosting: led by where the workspace lives, where it lives somewhere, and the storage forms alone until then. */
+function StoragePage({ lives, children, ...hosting }: Parameters<typeof HostingSection>[0] & { lives: boolean }) {
+  if (lives) return <HostingSection key={hosting.data.selectedContextId} {...hosting}>{children}</HostingSection>;
+  return <SettingsPage title={settingsSectionLabel("storage")}>{children}</SettingsPage>;
 }
 
 const styles = StyleSheet.create({

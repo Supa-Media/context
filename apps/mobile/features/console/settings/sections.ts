@@ -441,7 +441,7 @@ export const SETTINGS_SECTIONS = [
       here or it lands nowhere.
     */
     keywords:
-      "hosting local server cloud storage bucket r2 s3 credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
+      "hosting local server this mac cloud where it lives move storage bucket r2 s3 credentials connect disconnect where files kept backup search find index fast lookup rebuild encryption keys export folder moves",
     scope: "context",
     label: "Hosting",
     group: null,

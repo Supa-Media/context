@@ -50,7 +50,7 @@ export function useBrowseNotices({
     banner offered to connect a bucket that was already connected on every
     refresh.
   */
-  const noStorage = files.onThisMac !== true && (data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice)));
+  const noStorage = files.onThisMac !== true && data.macHost?.state !== "awake" && (data.storage === null || (data.storage === undefined && isNoBucketNotice(files.notice)));
   /*
     THE CONTEXT NOBODY FINISHED SETTING UP.
 
@@ -257,8 +257,9 @@ export function useBrowseNotices({
     it stays, unanswerable, on Folders and each folder's page, where the list
     it explains is.
   */
+  // The page that says where the notes are says why nothing can be written, too.
   const introVisible =
-    !quiet && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
+    !quiet && !noStorage && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
 
   const notesVisible = useExportVisible(files.workspaceExport);
   const imagesVisible = useExportVisible(files.imageExport);

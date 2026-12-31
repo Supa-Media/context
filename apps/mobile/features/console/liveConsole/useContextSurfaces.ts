@@ -2,6 +2,8 @@ import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { localNotesFor } from "../files/device/localNotesDoor";
+import { awayWords } from "../storage/macHost";
+import { canHostLocally } from "../storage/useLocalHosting";
 import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
@@ -196,12 +198,14 @@ export function useContextSurfaces({
     the same local or cloud"). Its bridge object is one for the page's life, so this keeps one identity.
   */
   const device = localNotesFor(selected);
+  // On a Mac this window can't reach there is nowhere for a save to go, so nothing that makes or changes a note is offered.
+  const away = selected?.hosting === "local" && device === undefined;
   const files = useFileBrowser({
     device,
     destinations: moveDestinations,
     slug: selected?.slug,
     workspaceId: selectedContextId,
-    canEdit,
+    canEdit: canEdit && !away,
     // The clearance every server read for this person is already filtered by,
     // handed down so a copy on the device is filed under it too. Derived here
     // and nowhere else: `visibilityTierForRole` is this app's single answer to
@@ -230,7 +234,9 @@ export function useContextSurfaces({
     readOnlyReason:
       selected === null
         ? undefined
-        : selected.pinned === true
+        : away
+          ? awaySentence(isOwner)
+          : selected.pinned === true
           ? "This is Context's own workspace, not yours — read anything here, and " +
             "use a form to file a bug or a request. Your own notes are never in it."
           : "You have read-only access to this context. Ask an owner for editor access to change anything.",
@@ -297,4 +303,9 @@ export function useContextSurfaces({
     viewer,
     pluginRuntime,
   };
+}
+
+function awaySentence(owner: boolean): string {
+  const { headline, detail } = awayWords({ owner, macApp: canHostLocally(), now: Date.now() });
+  return `${headline}. ${detail}`;
 }
