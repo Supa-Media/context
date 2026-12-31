@@ -6,7 +6,7 @@
  * The rebuilt List draws what the old one does, element for element, step by step, and asks for the same reads and
  * writes. It goes when the old one goes (SUPA-542).
  *
- * A drop on a row does nothing in either. Sabotage: change a word, a size, a tone, a hint, a column, a drop, a filter or what a press opens in `ProjectList.tsx`,
+ * A drop on a row, which only the rebuilt List takes, is in `listDrop.test.ts`. Sabotage: change a word, a size, a tone, a hint, a column, a drop, a filter or what a press opens in `ProjectList.tsx`,
  * `ListTools.tsx`, `ListProject.tsx` or `ListCells.tsx` and a case fails.
  */
 import { afterEach, expect, jest, test } from "@jest/globals";
@@ -143,8 +143,8 @@ const CASES: [string, Setting, readonly string[], readonly string[]][] = [
   ["grouped by status with a count picked", { width: 1280 }, [...groupBy("Status"), "projects-count-todo", "projects-count-verifying"], ["Drop a project here"]],
   ["a count, a filter, then every project", { width: 1280 }, ["projects-count-todo", ...filterBy("@ada"), "projects-show-all"], ["Nothing matches the filter."]],
   ["a menu and a sort while the width changes", { width: 1280 }, ["projects-sort-owner", "projects-filter", "width 700", "menu=@bo", "projects-group", "width 1280", "menu=Priority", "width 390", "width 1280"], []],
-  ["dropped by priority", { width: 1280 }, ["drag projects-row=Oven > projects-group-head=P2", "drag projects-row=Oven > folder-row=Permit", "drag projects-row=Oven > folder-row=Till", "drag projects-row=Oven > folder-row=Menu"], []],
-  ["dropped by status and owner", { width: 1280 }, [...groupBy("Status"), "drag projects-row=Oven > projects-empty-group", "drag projects-row=Oven > folder-row=Menu", "drag projects-row=Oven > projects-group-head=to do", ...groupBy("Owner"), "drag projects-row=Oven > projects-group-head=@bo", ...groupBy("Area"), "drag projects-row=Oven > projects-group-head=Stock", "drag projects-row=Oven > projects-group-head=No area"], []],
+  ["dropped by priority", { width: 1280 }, ["drag projects-row=Oven > projects-group-head=P2"], []],
+  ["dropped by status and owner", { width: 1280 }, [...groupBy("Status"), "drag projects-row=Oven > projects-empty-group", "drag projects-row=Oven > projects-group-head=to do", ...groupBy("Owner"), "drag projects-row=Oven > projects-group-head=@bo", ...groupBy("Area"), "drag projects-row=Oven > projects-group-head=Stock", "drag projects-row=Oven > projects-group-head=No area"], []],
   ["beside a panel", { width: 700 }, ["folder-row=Fridge", ...groupBy("Owner")], ["no crane quote"]],
   ["a narrow page as wide as the table", { width: 820 }, ["projects-count-progress"], []],
   ["a phone", { width: 390 }, ["folder-row=Menu", ...groupBy("Status"), ...filterBy("@ada")], ["Other", "Stalled"]],

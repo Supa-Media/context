@@ -1,6 +1,6 @@
 /**
  * A project on the Projects List: a row of the table (`FolderRow`, called by its short name), or a phone's `ListRow` with
- * where it stands under the name. It is what a drag lifts.
+ * where it stands under the name. It is what a drag lifts, and a place to drop another.
  *
  * It says where the project stands in words, never with a mark, a bar or a percent (the approved mock, 2026-12-09): its
  * status in priority grouping, so Verifying and Finished show without changing the group (Steve Jobs, 2026-12-19), the
@@ -11,7 +11,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ListRow, StatusWords, Text, useThemedStyles, type Anchor, type Colors } from "@context/sdk/screens";
 import { assigneeOf, baseName, ownerLabel, ownersOf, priorityOf, priorityWord, type Face, type FileEntry, type FolderItem, type FolderListSource, type OwnerWords } from "@context/sdk/folder";
-import { FolderRow, useCardDrag, useRowDrop } from "@context/sdk/folder/parts";
+import { FolderRow, useCardDrag, useColumnDrop } from "@context/sdk/folder/parts";
 import { useCardLifecycle, type CardLifecycle } from "./logic/cardLifecycle";
 import { healthWordsOf } from "./logic/healthWords";
 import { currentSteps, projectPause } from "./logic/lifecycle";
@@ -46,6 +46,8 @@ interface ListProjectProps extends ListRowsProps {
   readonly done: boolean;
   /** Open in the panel beside the List. */
   readonly open: boolean;
+  /** Another project let go of on this row, by its path. */
+  readonly onDrop: (path: string) => void;
 }
 
 export function ListProject(props: ListProjectProps) {
@@ -53,8 +55,7 @@ export function ListProject(props: ListProjectProps) {
   const styles = useThemedStyles(makeStyles);
   const [lifted, setLifted] = useState(false);
   const drag = useCardDrag({ path: item.path, enabled: canDrop, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
-  // A drop on a row is taken and does nothing, as on the old List: `useRowDrop` doesn't say which project was dropped.
-  const drop = useRowDrop({ enabled: canDrop, onOver: () => undefined, onDrop: () => undefined });
+  const drop = useColumnDrop({ enabled: canDrop, onOver: () => undefined, onDrop: props.onDrop });
 
   const lifecycle = useCardLifecycle(lifecycleSource, item.path, item.kind);
   const health = healthWordsOf(item, now, done, lifecycleSource, lifecycle);
