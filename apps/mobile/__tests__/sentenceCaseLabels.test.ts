@@ -16,6 +16,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { appScreens } from "./appScreens";
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -30,7 +31,7 @@ const UPPER = /textTransform:\s*["']uppercase["']|text-transform:\s*uppercase/;
 
 describe("section labels are sentence case", () => {
   test("no app code turns words into capitals", () => {
-    const offenders = [...sources(join(root, "features")), ...sources(join(root, "app")), ...sources(join(root, "../../packages/projects/screens"))]
+    const offenders = [...sources(join(root, "features")), ...sources(join(root, "app")), ...appScreens.flatMap(sources)]
       .map((path) => relative(root, path))
       // Agent Mail is being rebuilt to the mock in its own pull request, which drops this exemption.
       .filter((path) => !path.startsWith("features/console/mailPage/"))

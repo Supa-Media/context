@@ -23,6 +23,7 @@ import { join, relative } from "node:path";
 import { PAGE_NUDGE, pageArrival } from "../features/design/components/PageSlide";
 import { layout } from "../features/design/tokens/layout";
 import { motion } from "../features/design/tokens/motion";
+import { appScreens } from "./appScreens";
 
 /** Every source file under a folder. */
 function sources(dir: string): string[] {
@@ -76,7 +77,7 @@ describe("the app", () => {
   test("holds no speed of its own", () => {
     // An animation's length written as a number, a spring, an overshoot, or a CSS time inside a transition or animation.
     const typed = /\bduration:\s*\d|Animated\.spring|Easing\.(?:back|bounce|elastic)|(?:transition|animation)[^\n;]*?\b\d*\.?\d+m?s\b/;
-    const found = [...sources(root), ...sources(join(__dirname, "../../../packages/projects/screens"))]
+    const found = [...sources(root), ...appScreens.flatMap(sources)]
       .filter((path) => !LEFT_OUT.some((part) => relative(root, path).includes(part)))
       .flatMap((path) =>
         readFileSync(path, "utf8")
