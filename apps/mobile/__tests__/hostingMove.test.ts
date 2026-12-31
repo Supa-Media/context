@@ -129,6 +129,10 @@ test("cancel stops between steps and tells the Mac; a switch that went through s
   await settle();
   expect(run.get()).toEqual({ kind: "idle" });
   expect(app.asked.at(-1)).toEqual({ action: "cancel" });
+  // And the next Move opens its review.
+  run.plan("mac");
+  await settle();
+  expect(run.get().kind).toBe("review");
   expect(app.place).toBe("cloud");
 
   const quick = macApp({ left: 0 });
@@ -166,7 +170,7 @@ test("a switch nobody heard about says so, and the next page settles it by itsel
   app.pending = "mac";
   run.start();
   await settle();
-  expect(run.get()).toMatchObject({ kind: "failed", unsure: true, message: expect.stringContaining("has not said whether the switch went through") });
+  expect(run.get()).toMatchObject({ kind: "failed", unsure: true, message: expect.stringContaining("until Context Cloud confirms the switch") });
 
   const after = driven(app);
   app.next.push({ ok: true, value: { step: "done" } });

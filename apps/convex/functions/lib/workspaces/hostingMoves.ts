@@ -1,7 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
-import { internal } from "../../../_generated/api";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
 import { recordAudit } from "../audit";
 import { refreshSnapshot } from "../nodes/accessBackfill";

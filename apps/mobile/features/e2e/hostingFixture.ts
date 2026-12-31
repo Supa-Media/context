@@ -40,7 +40,7 @@ const STATES: Record<string, Made> = {
   "hosting-blocked": { place: "cloud", move: { kind: "review", plan: { ...TO_MAC, blocked: "This Mac doesn’t have room for it. Free 2 GB, then try again." } } },
   "hosting-moving": { place: "cloud", move: { kind: "moving", to: "mac", step: "checking", done: 146, total: 245 } },
   "hosting-failed": { place: "cloud", move: { kind: "failed", to: "mac", at: { step: "checking", done: 146, total: 245 }, message: "Lost the connection while checking the notes. Nothing changed." } },
-  "hosting-failed-items": { place: "cloud", move: { kind: "failed", to: "mac", at: { step: "checking", done: 146, total: 245 }, message: "3 notes didn’t copy.", items: ["Packing list", "Winter reading", "Soup for six"] } },
+  "hosting-failed-items": { place: "cloud", move: { kind: "failed", to: "mac", at: { step: "copying", done: 211, total: 245 }, message: "Some things could not be moved, so nothing was.", items: ["Packing list", "Winter reading", "Soup for six"] } },
   "hosting-done": { place: "mac", move: { kind: "done", to: "mac" } },
   "hosting-away": { place: "away", browser: true },
   "hosting-away-asleep": { place: "away", browser: true, asleep: true, bucket: true },

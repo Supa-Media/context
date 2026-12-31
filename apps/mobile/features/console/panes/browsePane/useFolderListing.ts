@@ -18,6 +18,7 @@ import type { FolderMenuState } from "./folderMenuState";
 import { useBrowseEncryption } from "./useBrowseEncryption";
 import { useHomePlaces } from "../../home/useHomePlaces";
 import { useHomeSource } from "../../home/useHomeSource";
+import { useMacNotePaths } from "../../home/useMacNotePaths";
 import { bulkTagTargets, folderTagTarget, listedIn } from "../../home/folderTags";
 import { useFolderLists } from "../../../offline/useFolderLists";
 import { workspaceSortNow } from "../../files/listingOrder";
@@ -107,7 +108,8 @@ export function useFolderListing({
     compact && data.visitor === undefined && current?.role !== undefined,
   );
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
-  const homeSource = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, files.onAMac === true ? files.linkPaths : undefined);
+  const macPaths = useMacNotePaths(files, compact && files.onAMac === true);
+  const homeSource = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
   const device = useFolderLists(local === undefined ? cloudIdOf(current) : undefined, current?.role);

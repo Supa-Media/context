@@ -9,7 +9,7 @@ import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened, type HomePin, type HomeRecent } from "../home/homeModel";
-import { buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
+import { ALL_NOTES, buildInbox, type Inbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
 import { baseName } from "../files/paths";
 import { showSelectBar, type BulkActions } from "../files/selectActions";
 import type { FileEntry } from "../files/types";
@@ -24,6 +24,8 @@ import { howLongAgo, underDay } from "./when";
 import { BusyPart } from "../../observability/timing/busy";
 
 /** The days behind this week and this month, in the mock's words; a month keeps its own name. */
+/** How many of a list with no days are drawn at once. */
+const MORE = 50;
 const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
 
 const NONE: ReadonlySet<string> = new Set();
@@ -90,6 +92,7 @@ export function PhoneNotes({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const sort = useNotesSort();
+  const [shown, setShown] = useState(MORE);
   // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
   const under = insets.top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
@@ -198,7 +201,12 @@ export function PhoneNotes({
         <View key={group.label}>
           <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
           {at === 0 && today ? recordingRow : null}
-          {group.notes.map(row(underDay))}
+          {(group.label === ALL_NOTES ? group.notes.slice(0, shown) : group.notes).map(row(underDay))}
+          {group.label !== ALL_NOTES || group.notes.length <= shown ? null : (
+            <View style={styles.more}>
+              <Button kind="quiet" size="lg" label="Show more" onPress={() => setShown(shown + MORE)} testID="phone-notes-more" />
+            </View>
+          )}
         </View>
       ))}
       {!empty ? null : ready ? (
@@ -222,7 +230,8 @@ const makeStyles = (colors: Colors) =>
     root: { flexGrow: 1, backgroundColor: colors.ground },
     meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
     history: { flex: 1, minWidth: 0 },
-    place: { paddingHorizontal: space.x4, color: colors.muted },
+    place: { paddingHorizontal: space.x4, paddingBottom: space.x3, color: colors.muted },
+    more: { alignItems: "flex-start", paddingHorizontal: space.x4, paddingTop: space.x3 },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

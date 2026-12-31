@@ -93,7 +93,7 @@ export function PhoneTopPage({
         opened={places.opened}
         entries={data.activity?.entries ?? NO_ENTRIES}
         isMe={isMe}
-        ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || (landing !== null && (files.onAMac !== true || files.notePathsIndexed === true)))}
+        ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || (landing !== null && (files.onAMac !== true || homeSource.undated === true)))}
         opening={holding ? files.selectedPath : null}
         onOpen={files.select}
         onShownNotes={files.prefetchShown}

@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { afterEach, expect, test } from "@jest/globals";
+import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { buildHome } from "../features/console/home/homeModel";
@@ -7,6 +7,7 @@ import { buildInbox } from "../features/console/home/inboxModel";
 import { useHomeSource, type HomeSource } from "../features/console/home/useHomeSource";
 import { buildTreeRows } from "../features/console/files/tree";
 import { macOutOfReach } from "../features/console/storage/macHost";
+import { useMacNotePaths } from "../features/console/home/useMacNotePaths";
 import type { FolderListing } from "../features/console/files/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,4 +45,24 @@ test("a Mac that is asleep has nothing loading in the file list", () => {
   expect(macOutOfReach({ macReach: "unreachable" })).toBe(true);
   expect(macOutOfReach({ macReach: "awake" })).toBe(false);
   expect(macOutOfReach({})).toBe(false);
+});
+
+test("the paths are asked again when a listing changes, and a failed question is no answer", async () => {
+  jest.useFakeTimers();
+  const answers: (readonly string[] | null)[] = [null, ["a.md"], ["b.md"]];
+  const readNotePaths = jest.fn(async () => answers.shift() ?? null);
+  let found: readonly string[] | undefined;
+  const Probe = (props: Parameters<typeof useMacNotePaths>[0]) => ((found = useMacNotePaths(props, true)), null);
+  const draw = async (more: object = {}) => {
+    await act(async () => root.render(createElement(Probe, { contextId: "ws", listings: { ...listings }, readNotePaths, ...more } as never)));
+    await act(async () => { await jest.advanceTimersByTimeAsync(500); });
+    return found;
+  };
+  expect(await draw()).toBeUndefined();
+  expect(await draw()).toEqual(["a.md"]);
+  expect(await draw()).toEqual(["b.md"]);
+  expect(await draw({ macAsleep: { mac: null, seen: true } })).toEqual(["b.md"]);
+  expect(readNotePaths).toHaveBeenCalledTimes(3);
+  expect(await draw({ contextId: "another" })).toBeUndefined();
+  jest.useRealTimers();
 });

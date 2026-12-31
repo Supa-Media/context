@@ -118,7 +118,7 @@ workspace object.
 - If the Mac is lost, its owner cannot yet choose to go back to the cloud's backup.
 - The workspace's managed bucket gets each note the Mac brings back as the object takes it, from the object's own bytes
   (`backUp` in `movingFiles.js`). A bucket that fails is logged and never fails the move; that note's copy catches up at
-  its next save.
+  its next save. Older versions follow with later saves, a few at a time; until then only the object has them.
 
 ### The tests that fail if this is reversed
 

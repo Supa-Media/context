@@ -95,7 +95,7 @@ export function awayWords({ owner, host, macApp, now }: {
     const seen = host.lastSeenAt === undefined ? "" : `${lastOnline(host.lastSeenAt, now)}. `;
     return owner
       ? { headline: host.name === undefined ? "Your Mac is asleep" : `${host.name} is asleep`, detail: `${seen}Your notes are safe on it. Wake it to open them.` }
-      : { headline: "Its Mac is asleep", detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
+      : { headline: host.name === undefined ? "Its Mac is asleep" : `${host.name} is asleep`, detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
   }
   if (host?.state === "unreachable") {
     return { headline: `Can’t reach ${macName(host, owner)}`, detail: "Check this device’s connection, then try again. The notes are safe on that Mac." };

@@ -78,12 +78,13 @@ function Stopped({ handle, state, move }: { handle: string; state: Failed; move:
   const { shown, more } = failedItems(state.items);
   const stays = state.to === "mac" ? "in the cloud" : "on this Mac";
   return (
-    <SettingsPage title="The move stopped" back={{ to: "Hosting", onPress: move.close }}>
+    <SettingsPage title={state.unsure ? "The switch isn’t confirmed" : "The move stopped"} back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What happened" testID="hosting-stopped">
         {state.at === undefined ? (
           <SettingsRow title={`Move to ${PLACE[state.to]}`} tone="blocked" value={state.message} wrap />
         ) : (
-          stoppedSteps(state.to, state.at, state.message).map(({ key, ...step }) => <SettingsRow key={key} {...step} wrap testID={`hosting-stopped-${key}`} />)
+          // Things that didn’t copy are the copy’s, whichever step found them.
+          stoppedSteps(state.to, shown.length === 0 ? state.at : { ...state.at, step: "copying" }, state.message).map(({ key, ...step }) => <SettingsRow key={key} {...step} wrap testID={`hosting-stopped-${key}`} />)
         )}
       </SettingsGroup>
       {shown.length === 0 ? null : (

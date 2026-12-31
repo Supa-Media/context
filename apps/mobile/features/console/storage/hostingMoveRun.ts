@@ -83,7 +83,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
     const items = reply.items?.length ? { items: reply.items } : {};
     const unanswered = (await pending()) === to;
     const message = unanswered
-      ? `Context Cloud has not said whether the switch went through. Nothing is lost, and ${doors.name} can't be changed until it does. Try again when you are online.`
+      ? `Nothing is lost, but ${doors.name} can't be changed until Context Cloud confirms the switch.`
       : words(reply);
     say({ kind: "failed", to, message, ...at, ...items, ...(unanswered ? { unsure: true as const } : {}) });
   };
@@ -126,6 +126,7 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
       }
     } finally {
       running = false;
+      stopping = false;
     }
   };
 

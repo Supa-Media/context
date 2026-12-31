@@ -22,9 +22,9 @@ export interface HomeSource {
    * rows the sidebar draws. Home draws no other folder at the top.
    */
   topFolders?: ReadonlySet<string>;
-  /** The top level's Sort setting (`listingOrder.ts`). */
   /** Its notes carry no time of their own, as on a Mac: they are listed by name instead of by day. */
   undated?: boolean;
+  /** The top level's Sort setting (`listingOrder.ts`). */
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }
 
@@ -153,7 +153,7 @@ export function useHomeSource(
         if (!held.has(path) && isMarkdown(path)) notes.push({ path, title: noteTitle(path, undefined, undefined), lede: null, tags: [] });
       }
     }
-    if (notes.length === 0 && folders.size === 0) return EMPTY;
+    if (notes.length === 0 && folders.size === 0 && everyPath === undefined) return EMPTY;
     return { notes, folders: [...folders], shared, ...(everyPath === undefined ? {} : { undated: true }) };
   }, [asked, listings, everyPath]);
 

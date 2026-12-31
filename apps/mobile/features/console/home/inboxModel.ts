@@ -162,6 +162,9 @@ export function humanEdits(
   return edits;
 }
 
+/** The one group with no day. */
+export const ALL_NOTES = "All notes";
+
 /** Context's own files, dot folders and the Archive: never a row on this page. */
 const offPage = (path: string) =>
   path.split("/").some((segment) => segment.startsWith(".")) || isUnlistedFile(path) || restoreTargetFor(path) !== null;
@@ -285,7 +288,7 @@ export function buildInbox({
   if (undated) {
     const dated = new Set(groups.flatMap((group) => group.notes.map((note) => note.path)));
     const rest = notes.filter(({ path }) => !dated.has(path) && !pinnedPaths.has(path) && !offPage(path) && !isMail(path)).map(row);
-    if (rest.length > 0) groups.push({ label: "All notes", notes: rest.sort((a, b) => a.title.localeCompare(b.title)) });
+    if (rest.length > 0) groups.push({ label: ALL_NOTES, notes: rest.sort((a, b) => a.title.localeCompare(b.title)) });
   }
 
   const today = startOfDay(now);
