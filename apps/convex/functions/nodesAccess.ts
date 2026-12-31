@@ -24,7 +24,7 @@ import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
 import type { MoveRefusal } from "./lib/fileOps/refusals";
-import { narrowRowsForMoves, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
+import { narrowRowsForMoves, narrowRowsForMovesDetailed, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
 import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
@@ -347,9 +347,17 @@ export const narrowMove = internalMutation({
 
 /** `narrowMove` for every move of a batch in one transaction (`lib/nodes/rowMoveBatch.ts`). */
 export const narrowMoves = internalMutation({
-  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string(), carry: v.optional(v.boolean()) })), owner: v.boolean(), names: v.array(v.string()) },
+  args: {
+    workspaceId: v.id("workspaces"),
+    moves: v.array(v.object({ from: v.string(), to: v.string(), carry: v.optional(v.boolean()) })),
+    owner: v.boolean(),
+    names: v.array(v.string()),
+    /** Judge every move and write nothing: what a batch runs before moving any row. */
+    check: v.optional(v.boolean()),
+  },
   returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, moves, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, moves, { owner, names: new Set(names) }),
+  handler: async (ctx, { workspaceId, moves, owner, names, check }): Promise<MoveRefusal | null> =>
+    (await narrowRowsForMovesDetailed(ctx, workspaceId, moves, { owner, names: new Set(names) }, { write: check !== true }))?.refusal ?? null,
 });
 
 /**

@@ -253,7 +253,11 @@ describe("objectAccessMirror.dropGrantee", () => {
 });
 
 describe("objectAccessMirror.narrowBases", () => {
-  type Pin = { rowId: string; base: "private" | "team" };
+  type Pin = {
+    rowId: string;
+    base: "private" | "team";
+    grantees?: { kind: "user" | "group" | "email" | "members" | "accounts"; id: string; role: "view" | "edit" }[];
+  };
   const narrowRecord = (rows: Pin[], extra: { baseVersion?: number; version?: number } = {}) => ({
     rows,
     baseVersion: extra.baseVersion ?? 3,
@@ -279,6 +283,32 @@ describe("objectAccessMirror.narrowBases", () => {
       expect(row?.access?.base).toBe("private");
       expect(row?.objectAt).toBe(70);
     }
+  });
+
+  test("a hidden carry's copied grantees are written onto the carried row as nodeAccess rows", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    const rowId = await rowIdOf(w.t, w.ws, PLAN);
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.narrowBases, {
+      workspaceId: w.ws,
+      objectAt: 75,
+      record: narrowRecord([
+        {
+          rowId,
+          base: "private",
+          grantees: [
+            { kind: "user", id: w.owner, role: "view" },
+            { kind: "members", id: "members", role: "view" },
+          ],
+        },
+      ]),
+    });
+    expect(answer).toEqual({ applied: true });
+    expect((await rowOf(w.t, w.ws, PLAN))?.access?.base).toBe("private");
+    const grants = await grantsOn(w.t, w.ws, PLAN);
+    expect(grants).toHaveLength(2);
+    expect(grants.some((grant) => grant.granteeKind === "user" && grant.granteeUserId === w.owner && grant.role === "view")).toBe(true);
+    expect(grants.some((grant) => grant.granteeKind === "members" && grant.role === "view")).toBe(true);
   });
 
   test("a row already at that base: applied, and the base is left as it was", async () => {

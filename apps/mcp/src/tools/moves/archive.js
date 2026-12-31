@@ -180,13 +180,18 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
     const refusal = await destinationRefusal(store, candidate, ARCHIVE_TAKEN);
     // A tree that cannot answer refuses in its own words, never as a taken name, and is asked no more.
     if (refusal && refusal.content?.[0]?.text !== ARCHIVE_TAKEN) unanswered = refusal;
+    if (refusal && refusal.content?.[0]?.text === ARCHIVE_TAKEN && wholeFolder && !canSee(candidate, scope, rules, overrides)) {
+      // The name is held by something this caller cannot see: the archive keeps the plain name and the hidden item
+      // takes the number (`archivePath`'s whole-folder merge), as it does in the workspace object.
+      return false;
+    }
     return refusal !== null && !unanswered;
   });
   if (unanswered) return unanswered;
   if (dest === null) return toolError(ARCHIVE_TAKEN);
 
   // A keyed workspace archives the note as a row change, never as a copy (`queuedFolder.js`).
-  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides }, { objectAsked, refusals: ARCHIVE_REFUSALS, wholeFolder });
+  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides }, { objectAsked, refusals: ARCHIVE_REFUSALS, wholeFolder, archive: wholeFolder });
   if (keyedArchive !== null) return keyedArchive;
 
   if (collaborationBase) {

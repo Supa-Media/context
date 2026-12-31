@@ -86,7 +86,7 @@ export async function rowVersionOf(store, path, expected) {
  * already asked the object (`archive.js`), so it is not asked twice, and
  * `refusals` are what it says, by code, in place of the control plane's own words.
  */
-export async function startKeyedNoteMove(store, scope, source, destination, expectedEtag, privacy, { objectAsked = false, refusals = {}, wholeFolder = false } = {}) {
+export async function startKeyedNoteMove(store, scope, source, destination, expectedEtag, privacy, { objectAsked = false, refusals = {}, wholeFolder = false, archive = false } = {}) {
   if (store?.keyedLayout !== true || typeof store.startQueuedMove !== "function") return null;
   const version = await rowVersionOf(store, source, expectedEtag);
   if (version.conflict) return toolError("conflict: the note changed since you read it; re-read and retry");
@@ -97,7 +97,7 @@ export async function startKeyedNoteMove(store, scope, source, destination, expe
   if (inObject !== null) return inObject;
   let answer;
   try {
-    answer = await store.startQueuedMove(source, destination, version.etag, { wholeFolder });
+    answer = await store.startQueuedMove(source, destination, version.etag, { wholeFolder, ...(archive ? { archive: true } : {}) });
   } catch (error) {
     // A move the gateway gave up waiting on may still land: the caller looks before sending it again.
     if (error?.reason === "timed out") {
@@ -112,10 +112,11 @@ export async function startKeyedNoteMove(store, scope, source, destination, expe
     const message = typeof answer.message === "string" ? answer.message : "the move was refused";
     return toolError(answer.error === "DESTINATION_EXISTS" || answer.error === "CONFLICT" ? `conflict: ${message}` : message);
   }
-  await announceRowedMoves(store, answer, source, destination, privacy);
-  await recordChange(store, "move_note", scope, [source, destination], { rowed: true });
-  return withActivityHint(toolText(`moved note: ${source} → ${destination}` + FOLLOWING_LINE), {
-    moves: [{ from: source, to: destination }],
+  const landed = typeof answer.to === "string" && answer.to !== "" ? answer.to : destination;
+  await announceRowedMoves(store, answer, source, landed, privacy);
+  await recordChange(store, "move_note", scope, [source, landed], { rowed: true });
+  return withActivityHint(toolText(`moved note: ${source} → ${landed}` + FOLLOWING_LINE), {
+    moves: [{ from: source, to: landed }],
   });
 }
 

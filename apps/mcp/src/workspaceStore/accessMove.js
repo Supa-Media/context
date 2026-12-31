@@ -79,6 +79,9 @@ export function narrowForMoves(ctx, moves, { owner = true, names = new Set() } =
 export function pinCarriedAccess(ctx, moves) {
   const set = judgingSet(ctx);
   if (set === null) return { ready: false, change: null };
+  // An access record's stored path is stale after an object move (moves never rewrite `ws_access.path`; rendering
+  // reads the live row's path). Ancestors are matched by where they stand now, as the control plane does.
+  const liveOf = ctx.access.liveOf();
   let rules = null;
   let lasting = null;
   let version = null;
@@ -99,11 +102,16 @@ export function pinCarriedAccess(ctx, moves) {
     // Its own setting already travels with its record (by token); only a row that inherited one needs a copy.
     if (held !== null && (held.base !== null || held.grantees.length > 0)) continue;
     let deciding = null;
+    let decidingPath = null;
     for (const record of set.rows) {
       if (record.kind !== "folder") continue;
-      if (record.path !== from && !from.startsWith(`${record.path}/`)) continue;
+      const path = liveOf(record);
+      if (path !== from && !from.startsWith(`${path}/`)) continue;
       if (!(record.base === "private" || (record.base !== "team" && record.grantees.length > 0))) continue;
-      if (deciding === null || record.path.length > deciding.path.length) deciding = record;
+      if (deciding === null || path.length > decidingPath.length) {
+        deciding = record;
+        decidingPath = path;
+      }
     }
     if (deciding === null) continue;
     version ??= Math.max(ctx.now, set.version + 1);
@@ -111,7 +119,8 @@ export function pinCarriedAccess(ctx, moves) {
       { token, kind: row.kind, path: row.path, base: deciding.base === "team" ? "private" : deciding.base, grantees: deciding.grantees },
       version,
     );
-    pinned.push({ rowId: row.id, base: "private" });
+    // The mirror copies the deciding folder's grantees onto the carried row too, so Convex readers keep the list.
+    pinned.push({ rowId: row.id, base: "private", ...(deciding.grantees.length > 0 ? { grantees: deciding.grantees } : {}) });
     rules = null;
   }
   if (pinned.length === 0) return { ready: true, change: null };

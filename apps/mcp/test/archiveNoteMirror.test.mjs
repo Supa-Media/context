@@ -96,3 +96,28 @@ test("a second note of the same name from the same folder arrives numbered, and 
   assert.equal(objects.get("4-archive/1-projects/launch/plan.md")?.body, "# Older plan\n");
   assert.equal(objects.get("4-archive/1-projects/launch/plan (2).md")?.body, "# Newer plan\n");
 });
+
+test("a whole-folder archive with a hidden Archive occupant keeps the plain destination and asks the control plane to resolve the archive", async () => {
+  for (const hidden of [false, true]) {
+    const { store: raw } = bucket({
+      "1-projects/a.md": "# A\n",
+      ...(hidden ? { "4-archive/1-projects/a.md": "# Old private\n" } : {}),
+    });
+    let asked = null;
+    const store = withServedTree({
+      ...raw,
+      keyedLayout: true,
+      async startQueuedMove(from, to, expectedEtag, options) {
+        asked = { from, to, expectedEtag, options };
+        return { queued: true, count: 1, rowed: true, to };
+      },
+    });
+    const rules = [{ prefix: "1-projects", vis: "team" }, { prefix: "4-archive", vis: "team" }];
+    const overrides = hidden ? new Map([["4-archive/1-projects/a.md", "private"]]) : new Map();
+    const answer = await toolArchiveNote(store, "team", rules, overrides, "1-projects/a.md", "v-1-projects/a.md", true);
+    assert.equal(answer.isError, undefined, answer.content[0].text);
+    assert.equal(asked.to, "4-archive/1-projects/a.md");
+    assert.equal(asked.options.archive, true);
+    assert.equal(asked.options.wholeFolder, true);
+  }
+});

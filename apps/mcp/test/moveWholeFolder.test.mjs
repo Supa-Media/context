@@ -9,6 +9,7 @@ import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
+import { effectiveVisibility } from "../src/privacy/engine.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 
@@ -388,4 +389,91 @@ test("a top-level hidden displacement defers without writing when the access set
   assert.equal(pathOf(store, "row-arch-pack"), "archive/projects/pack");
   assert.equal(store.rows.byPath("archive/projects/pack (2)"), null);
   assert.equal(mirror.pending(50).length, 0);
+});
+
+test("a hidden destination folder holding a visible note is split: hidden rows aside and the visible note stays at its path", async () => {
+  const { store } = objectStore();
+  const HIDDEN_SUB = "0190aaaa-0000-7000-8000-0000000000f2";
+  const VISIBLE_SUB = "0190aaaa-0000-7000-8000-0000000000f3";
+  const N0 = "0190aaaa-0000-7000-8000-0000000000f1";
+  store.rows.put([
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-src-sub", path: "projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-src-n0", noteId: N0, path: "projects/pack/sub/n0.md", kind: "file", storageKey: "notes/n0.md", etag: "e-n0", at: 1 },
+    { id: "row-arch-src", path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-sub", path: "archive/projects/pack/sub", kind: "folder", at: 1 },
+    { id: "row-arch-hidden", noteId: HIDDEN_SUB, path: "archive/projects/pack/sub/h.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+    { id: "row-arch-visible", noteId: VISIBLE_SUB, path: "archive/projects/pack/sub/v.md", kind: "file", storageKey: "notes/v.md", etag: "e-v", at: 1 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-arch-sub", kind: "folder", path: "archive/projects/pack/sub", base: "private", grantees: [] },
+    { token: VISIBLE_SUB, kind: "file", path: "archive/projects/pack/sub/v.md", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.ok(answer.files.some((file) => file.from === "projects/pack/sub/n0.md" && file.to === "archive/projects/pack/sub/n0.md"));
+  assert.equal(pathOf(store, "row-src-n0"), "archive/projects/pack/sub/n0.md");
+  assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/pack/sub/v.md");
+  assert.equal(pathOf(store, "row-arch-sub"), "archive/projects/pack/sub (2)");
+  assert.equal(pathOf(store, "row-arch-hidden"), "archive/projects/pack/sub (2)/h.md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub/v.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub/n0.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/sub (2)/h.md", rules.rules, rules.overrides), "private");
+});
+
+test("a carried hidden row keeps its inherited private access after its ancestor was renamed and its access record path is stale", async () => {
+  const { store, mirror } = objectStore();
+  const VIS = "0190aaaa-0000-7000-8000-0000000000e5";
+  const HID = "0190aaaa-0000-7000-8000-0000000000e6";
+  store.rows.put([
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-pack-secret", path: "projects/pack/secret", kind: "folder", at: 1 },
+    { id: "row-secret-vis", noteId: VIS, path: "projects/pack/secret/vis.md", kind: "file", storageKey: "notes/vis.md", etag: "e-v", at: 1 },
+    { id: "row-secret-hidden", noteId: HID, path: "projects/pack/secret/hidden.md", kind: "file", storageKey: "notes/hid.md", etag: "e-h", at: 1 },
+    { id: "row-arch-src", path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-secret", path: "archive/projects/pack/secret2", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-pack-secret", kind: "folder", path: "projects/pack/secret", base: "private", grantees: [] },
+    { token: VIS, kind: "file", path: "projects/pack/secret/vis.md", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  // Rename the hidden ancestor in the object: rows move, the stored ws_access.path stays stale.
+  const renamed = await (await callMove(store, { from: "projects/pack/secret", to: "projects/pack/secret2", ...OWNER })).json();
+  assert.equal(renamed.ok, true, JSON.stringify(renamed));
+  assert.equal(pathOf(store, "row-pack-secret"), "projects/pack/secret2");
+  assert.equal(store.access.set().rows.find((row) => row.token === "row-pack-secret").path, "projects/pack/secret");
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-secret-hidden"), "archive/projects/pack/secret2/hidden.md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const member = rendered(after.rows.map((row) => ({ ...row, path: live(row) ?? row.path })), "member", after.version);
+  assert.ok(member.notes.some((note) => note.path === "archive/projects/pack/secret2/hidden.md" && note.visibility === "private"));
+  // The mirror is told to pin the carried row so Convex readers keep it private too.
+  const pins = queued(mirror).filter((change) => change.op === "narrowBases").flatMap((change) => change.record.rows);
+  assert.ok(pins.some((pin) => pin.rowId === "row-secret-hidden" && pin.base === "private"));
 });

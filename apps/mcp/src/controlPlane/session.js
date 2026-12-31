@@ -172,6 +172,9 @@ export function createSessionMethods({ post, required, env = null, sessionObject
       if (typeof expectedEtag === "string") body.expectedEtag = expectedEtag;
       // A folder move with everything in it (`files.whole-folder-moves`), decided by the gateway's session flags.
       if (options.wholeFolder === true) body.wholeFolder = true;
+      // An archive resolved by the control plane itself (its destination, hidden collisions and merge), as the console's
+      // archive does; `to` is only what the gateway picked and is ignored by a control plane that knows the flag.
+      if (options.archive === true) body.archive = true;
       // Longer than a lookup (`CONTROL_PLANE_MOVE_TIMEOUT_MS`); a timeout is worded as "may still finish" by the caller.
       return required(await post("/gateway/moves/start", body, { timeoutMs: CONTROL_PLANE_MOVE_TIMEOUT_MS }), "move");
     },

@@ -115,6 +115,11 @@ interface RowMoveArgs {
   wholeFolder?: boolean;
   /** An archive merge's internal carry of a row the caller cannot see (`archivePath`); never set by a client call. */
   allowHiddenSources?: boolean;
+  /**
+   * Paths a hidden row was displaced from earlier in the same archive batch: a visible arrival there is judged as it
+   * would be with the hidden row absent (`rowMoveBatch.ts`).
+   */
+  vacated?: readonly string[];
 }
 
 export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<MoveResult | null> {
@@ -169,8 +174,9 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   }
   const pairs = planned.files.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
   const visiblePairs = args.wholeFolder ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
-  assertMoveDestinationsVisible(visiblePairs.filter((pair) => !isPlumbing(pair.source)), clearance, state);
-  if (folderBuilt) assertMoveDestinationsVisible([{ destination: to }], clearance, state);
+  const wasVacated = (path: string) => (args.vacated ?? []).some((v) => path === v || path.startsWith(`${v}/`));
+  assertMoveDestinationsVisible(visiblePairs.filter((pair) => !isPlumbing(pair.source) && !wasVacated(pair.destination)), clearance, state);
+  if (folderBuilt && !wasVacated(to)) assertMoveDestinationsVisible([{ destination: to }], clearance, state);
 
   // In rows mode the rows are the truth and the rules are not carried: a folder that would widen keeps its
   // narrowing on its own row, which the move then carries (`narrowMove`). The file's own rules are left alone.
@@ -321,18 +327,20 @@ async function resumeRowMove(
   if (!canSee(from, clearance.scope, state.rules, state.overrides, clearance.names)) throw notFound();
   if (!folderVisibleAtScope(to, clearance, state.rules, state.overrides)) throw notFound();
   // With the whole-folder switch off, a stored move that was carrying hidden rows must not finish them: today's
-  // refusal comes back as it would for a fresh folder move with something hidden left under it.
+  // refusal comes back as it would for a fresh folder move with something hidden left under it. Every remaining
+  // live row is judged (not only files), so an empty hidden folder left under the old name is caught too.
   if (recorded.wholeFolder && args.wholeFolder !== true) {
     let after: string | undefined;
     for (;;) {
-      const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, { workspaceId, from, ...(after === undefined ? {} : { after }) });
-      if (page.files.some((file) => {
-        const there = `${to}${file.slice(from.length)}`;
-        return !canSee(file, clearance.scope, state.rules, state.overrides, clearance.names) ||
-          !canSee(there, clearance.scope, state.rules, state.overrides, clearance.names);
-      })) {
-        throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
-      }
+      const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, {
+        workspaceId,
+        from,
+        ...(after === undefined ? {} : { after }),
+        to,
+        scope: clearance.scope,
+        names: [...clearance.names],
+      });
+      if (page.hidden) throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
       if (page.next === null || page.next === after) break;
       after = page.next;
     }

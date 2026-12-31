@@ -18,6 +18,12 @@ import { ConvexError, v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { ROW_MOVE_MAX, applyRowMove, subtreeOf } from "./lib/nodes/rowMove";
+import { archiveMoveRefusal } from "./lib/nodes/archiveTwins";
+import { narrowRowsForMovesDetailed } from "./lib/nodes/setAccess";
+import { clearanceOf } from "./lib/clearance";
+import { canSee } from "./lib/privacy";
+import { privacyEtagOf, rulesForReaders } from "./lib/nodes/readerRules";
+import { chatHomesMoveRefused, holdsChatFolder, inChatHomes } from "./lib/nodes/sealedChats";
 import { refreshSnapshotAfterMove } from "./lib/nodes/accessBackfill";
 import { ROW_MOVE_LEASE_MS, ROW_MOVE_SETTLE_MS, drawnMoves, moveRowPage, overlapsRowMove, rowMoveOf } from "./lib/nodes/rowMoveChunks";
 import { internal } from "../_generated/api";
@@ -55,7 +61,7 @@ export const drawn = internalQuery({
  * Paths only; the caller checks them against the clearance.
  */
 export const plan = internalQuery({
-  args: { workspaceId: v.id("workspaces"), from: v.string() },
+  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.optional(v.string()) },
   returns: v.object({
     kind: v.union(v.null(), v.literal("file"), v.literal("folder")),
     files: v.array(v.string()),
@@ -72,13 +78,26 @@ export const plan = internalQuery({
      * listed: the caller judges what is beneath it from the rules (`builtJudge.ts`).
      */
     listed: v.boolean(),
+    /** A refusal known before any row moves, when `to` was asked: into itself, sealed chat homes, the Archive fences. */
+    blocked: v.union(
+      v.null(),
+      v.literal("invalid"),
+      v.literal("archive_stays"),
+      v.literal("built_in_archived"),
+    ),
   }),
-  handler: async (ctx, { workspaceId, from }) => {
+  handler: async (ctx, { workspaceId, from, to }) => {
     const built = await pathsBuilt(ctx.db, workspaceId);
     const subtree = await subtreeOf(ctx.db, workspaceId, from, ROW_MOVE_MAX - 1);
-    if (subtree.root === null) return { kind: null, files: [], rows: 0, rowPaths: [], unkeyed: false, tooLarge: subtree.over && !built, built, listed: !subtree.over };
+    if (subtree.root === null) return { kind: null, files: [], rows: 0, rowPaths: [], unkeyed: false, tooLarge: subtree.over && !built, built, listed: !subtree.over, blocked: null };
+    let blocked: "invalid" | "archive_stays" | "built_in_archived" | null = null;
+    if (to !== undefined) {
+      if (from === to || to.startsWith(`${from}/`) || from.startsWith(`${to}/`)) blocked = "invalid";
+      else if (chatHomesMoveRefused(from, to, false) && (inChatHomes(from) || inChatHomes(to) || (await holdsChatFolder(ctx, workspaceId)))) blocked = "invalid";
+      else if (subtree.root.kind === "folder") blocked = await archiveMoveRefusal(ctx.db, workspaceId, subtree.root, to);
+    }
     // On built paths a folder too big to list moves as one row all the same; its files are not named.
-    if (built && subtree.over) return { kind: subtree.root.kind, files: [], rows: 1, rowPaths: [], unkeyed: false, tooLarge: false, built, listed: false };
+    if (built && subtree.over) return { kind: subtree.root.kind, files: [], rows: 1, rowPaths: [], unkeyed: false, tooLarge: false, built, listed: false, blocked };
     const rows = [subtree.root, ...subtree.below];
     const files = rows.filter((row) => row.kind === "file");
     return {
@@ -90,6 +109,7 @@ export const plan = internalQuery({
       tooLarge: subtree.over,
       built,
       listed: true,
+      blocked,
     };
   },
 });
@@ -160,8 +180,10 @@ const batchMoveValidator = v.object({
   to: v.string(),
   expectedEtag: v.optional(v.string()),
   plannedFiles: v.optional(v.array(v.string())),
-  /** The rows this move counts against the batch cap: the caller's visible rows (`archive merge`), else all its rows. */
+  /** The rows this move counts against the batch's transaction budget. */
   countedRows: v.optional(v.number()),
+  /** A hidden carry of a whole-folder archive: its inherited access is pinned on it (`narrowRowsForMoves`). */
+  carry: v.optional(v.boolean()),
 });
 
 /**
@@ -178,6 +200,8 @@ export const rowMoveBatch = internalMutation({
     moves: v.array(batchMoveValidator),
     privacyEtag: v.union(v.string(), v.null()),
     now: v.number(),
+    /** Rows mode: each move's narrowing, judged and written in this same transaction, before its row moves. */
+    narrow: v.optional(v.object({ owner: v.boolean(), names: v.array(v.string()) })),
   },
   returns: v.array(
     v.object({
@@ -187,7 +211,22 @@ export const rowMoveBatch = internalMutation({
       etag: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now }) => {
+  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now, narrow }) => {
+    let privacyHanded = handed;
+    if (narrow !== undefined) {
+      if (handed !== null && (await privacyEtagOf(ctx, workspaceId)) !== handed) {
+        throw new ConvexError({ batchRefusal: true, index: 0, reason: "rules_changed" });
+      }
+      const refused = await narrowRowsForMovesDetailed(
+        ctx,
+        workspaceId,
+        moves.map((move) => ({ from: move.from, to: move.to, ...(move.carry === true ? { carry: true } : {}) })),
+        { owner: narrow.owner, names: new Set(narrow.names) },
+      );
+      if (refused !== null) throw new ConvexError({ batchNarrow: true, refusal: refused.refusal, index: refused.index });
+      // The narrowing moved the access version; the rows about to move are judged against the rules it left.
+      privacyHanded = await privacyEtagOf(ctx, workspaceId);
+    }
     const moved = [];
     let total = 0;
     // The first move is held to the version the caller was handed. What changes the rules after it is this batch's
@@ -198,7 +237,7 @@ export const rowMoveBatch = internalMutation({
         workspaceId,
         from: move.from,
         to: move.to,
-        privacyEtag: handed,
+        privacyEtag: privacyHanded,
         privacyChecked: index > 0,
         ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
         ...(move.plannedFiles === undefined ? {} : { plannedFiles: move.plannedFiles }),
@@ -362,23 +401,44 @@ const PLAN_PAGE = 4_000;
  * following page starts, or `null` at the end. Paths only.
  */
 export const planPage = internalQuery({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), after: v.optional(v.string()) },
-  returns: v.object({ files: v.array(v.string()), unkeyed: v.boolean(), next: v.union(v.string(), v.null()) }),
-  handler: async (ctx, { workspaceId, from, after }) => {
+  args: {
+    workspaceId: v.id("workspaces"),
+    from: v.string(),
+    after: v.optional(v.string()),
+    /** Judging the rows left under `from` at `to` too: whether any live row (a folder included) is hidden. */
+    to: v.optional(v.string()),
+    scope: v.optional(v.union(v.literal("private"), v.literal("team"))),
+    names: v.optional(v.array(v.string())),
+  },
+  returns: v.object({ files: v.array(v.string()), unkeyed: v.boolean(), hidden: v.boolean(), next: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { workspaceId, from, after, to, scope, names }) => {
     const files: string[] = [];
     let unkeyed = false;
+    let hidden = false;
     let last: string | null = null;
     let scanned = 0;
+    const judged = to === undefined || scope === undefined ? null : await rulesForReaders(ctx, workspaceId);
+    const clearance = scope === undefined ? null : clearanceOf(scope, names ?? []);
     const whole = await (
       await nodePaths(ctx.db, workspaceId)
     ).walk(from, after, (row) => {
       if (scanned >= PLAN_PAGE) return false;
       scanned += 1;
       last = row.path;
-      if (row.goneAt !== undefined || row.kind !== "file") return;
+      if (row.goneAt !== undefined) return;
+      if (judged !== null && clearance !== null && to !== undefined && !hidden) {
+        const there = `${to}${row.path.slice(from.length)}`;
+        if (
+          !canSee(row.path, clearance.scope, judged.rules, judged.overrides, clearance.names) ||
+          !canSee(there, clearance.scope, judged.rules, judged.overrides, clearance.names)
+        ) {
+          hidden = true;
+        }
+      }
+      if (row.kind !== "file") return;
       files.push(row.path);
       if (row.storageKey === undefined) unkeyed = true;
     });
-    return { files, unkeyed, next: whole ? null : last };
+    return { files, unkeyed, hidden, next: whole ? null : last };
   },
 });

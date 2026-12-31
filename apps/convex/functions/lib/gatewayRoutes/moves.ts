@@ -34,7 +34,8 @@ export async function gatewayMoveStartHandler(ctx: ActionCtx, body: Record<strin
   const to = stringField(body, "to");
   const expectedEtag = stringField(body, "expectedEtag");
   const wholeFolder = body.wholeFolder === true;
-  if (accessToken === null || expected === null || from === null || to === null) return json({ move: null });
+  const archive = body.archive === true;
+  if (accessToken === null || expected === null || from === null || (!archive && to === null)) return json({ move: null });
 
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
     hashedAccessToken: await hashToken(accessToken),
@@ -49,9 +50,15 @@ export async function gatewayMoveStartHandler(ctx: ActionCtx, body: Record<strin
     workspaceId: entry.workspaceId as Id<"workspaces">,
     scope: entry.role === "owner" && scopes.has(SCOPE_PRIVATE) ? "private" : "team",
     grantedNames: entry.grantedNames ?? [],
-    operation: { kind: "nodesMoveStart", from, to, ...(expectedEtag === null ? {} : { expectedEtag }), ...(wholeFolder ? { wholeFolder: true } : {}) },
+    operation: archive
+      ? { kind: "archive", path: from, ...(expectedEtag === null ? {} : { expectedEtag }), ...(wholeFolder ? { wholeFolder: true } : {}) }
+      : { kind: "nodesMoveStart", from, to: to as string, ...(expectedEtag === null ? {} : { expectedEtag }), ...(wholeFolder ? { wholeFolder: true } : {}) },
   });
   await objectSettled(ctx, entry.workspaceId as Id<"workspaces">);
+  if (result.kind === "moved") {
+    const made = result as typeof result & { queued?: number; rowed?: boolean; moved?: { from: string; to: string }[] };
+    return json({ move: { queued: true, count: made.queued ?? made.paths.length, rowed: made.rowed === true, from: made.from, to: made.to, ...(made.moved === undefined ? {} : { moved: made.moved }) } });
+  }
   if (result.kind !== "moveQueued") return json({ move: { queued: false } });
   const { kind: _kind, ...move } = result;
   return json({ move });

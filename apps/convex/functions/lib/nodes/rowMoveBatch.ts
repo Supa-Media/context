@@ -1,22 +1,30 @@
 /**
  * A batch of moves in a keyed workspace (`move_notes` applied, as row changes):
- * the batch lands whole or not at all. Each move is a row change (`rowMove.ts`),
- * and the batch's rows are one mutation (`nodeRowMoves.rowMoveBatch`), so a
- * refused move throws and takes every move before it back.
+ * the batch lands whole or not at all. Each move's names are read (`plan`),
+ * every move is judged before anything moves, and the moves are then made in
+ * their planned order: consecutive small moves in one mutation under
+ * `ROW_MOVE_MAX` rows, and a move whose own subtree is over `ROW_MOVE_MAX`
+ * through the paged move (`startRowMove`), which pages it in chunks of
+ * `ROW_MOVE_PAGE`. A move refused while the batch runs takes every move already
+ * made back (and the carried rules with them).
+ *
+ * Order matters: an archive merge plans a hidden destination's displacement
+ * before the visible arrival at the name it frees (`archivePath`), so keeping
+ * the planned order lets the arrival land as it would with nothing there.
  *
  * In order, as `rowMoveStart.ts` does for one move:
  *  1. Each move's names are read (`plan`) and judged as a single move is: a
- *     source the caller cannot see is not found, a folder holding a note the
- *     caller cannot see is refused, and every destination must be one the
- *     caller can see. The caller's visible rows are capped together, before
- *     anything is carried: hidden rows an archive merge carries never change
- *     that decision (`archivePath`).
- *  2. Each move's rules are carried to its new name (`carryPrivacy`), in order,
- *     and the tree's copy of the rules is refreshed once.
- *  3. The rows move. Small moves land in one mutation under `ROW_MOVE_MAX` (visible and hidden rows each capped);
- *     a move whose own subtree is over `ROW_MOVE_MAX` goes through `startRowMove`, which pages it in chunks of
- *     `ROW_MOVE_PAGE`. A refusal takes the carried rules back and throws the refusal of the move, naming it by
- *     its destination.
+ *     source the caller cannot see is not found, and every destination must be
+ *     one the caller can see. The caller's visible rows are capped together;
+ *     hidden rows an archive merge carries never change that decision or the
+ *     answer, and each transaction never holds more than `ROW_MOVE_MAX` rows.
+ *  2. Every refusal a move can know up front is checked before any write: the
+ *     source and its version, the Archive and built-in folder fences, and the
+ *     rules' narrowing/refusals (`narrowRowsForMovesDetailed`), judged in the
+ *     planned order on the rules the moves before each leave.
+ *  3. The rows move in planned order: a small run in one mutation (carrying its
+ *     narrowing, in rows mode, in that same transaction) and an over-cap move
+ *     through `startRowMove`. A refusal takes the batch's moves back.
  *  4. The old names' rules go (`releasePrivacy`), forwarding is recorded, icons
  *     follow, and the search index follows.
  */
@@ -27,6 +35,7 @@ import type { ActionCtx } from "../../../_generated/server";
 import { recordForwarding } from "../../../../mcp/src/forwarding.js";
 import { remapIcons } from "@context/shared/src/folderIcons.cjs";
 import type { Clearance } from "../clearance";
+import { clearanceOf } from "../clearance";
 import { FileOpError, notFound } from "../fileOps/errors";
 import { folderVisibleAtScope } from "../fileOps/listing";
 import { assertMoveDestinationsVisible } from "../fileOps/moveRules";
@@ -38,7 +47,7 @@ import type { FileStore } from "../fileOps/store";
 import { catchUpKeyedRows } from "./rowCatchUp";
 import { queueLinkRepair } from "./linkRepair";
 import { rowEtagFor } from "./handedVersion";
-import { PRIVACY_KEY, canSee } from "../privacy";
+import { canSee } from "../privacy";
 import { type AddedRules, carryPrivacy, releasePrivacy } from "./movePrivacy";
 import { ROW_MOVE_MAX, type RowMoveRefusal } from "./rowMove";
 import { narrowingRefusal, refusal, startRowMove } from "./rowMoveStart";
@@ -49,6 +58,8 @@ export interface BatchMove {
   to: string;
   /** The version the caller read, for a note: refused `CONFLICT` when it has moved on. */
   expectedEtag?: string;
+  /** An archive merge's own internal step (a split displacement restoring visible content): never counted or shown. */
+  internal?: boolean;
 }
 
 interface Planned {
@@ -64,13 +75,22 @@ interface Planned {
   builtFolder: boolean;
   /** The move's subtree is over the per-move cap, so it goes through the paged move (`startRowMove`). */
   tooLarge: boolean;
+  /** An internal archive step, silent in the caller's answer and never counted. */
+  internal: boolean;
+  /** The path this move's source stood at before earlier moves of this batch (equal to `from` when not chained). */
+  sourceAtStart: string;
+  /** Whether an earlier move of this batch moves its source here (`sourceAtStart !== from`). */
+  chained: boolean;
 }
 
 /** The refusal a batch's throw carries (`nodeRowMoves.rowMoveBatch`): which move, and why. */
 function batchRefusal(error: unknown, planned: readonly Planned[], clearance: Clearance, state: PrivacyState): unknown {
   const data = (error as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null || (data as { batchRefusal?: unknown }).batchRefusal !== true) return error;
-  const { index, reason } = data as { index: number; reason: RowMoveRefusal };
+  if (typeof data !== "object" || data === null) return error;
+  const record = data as { batchRefusal?: boolean; batchNarrow?: boolean; refusal?: RowMoveRefusal | string; index?: number; reason?: RowMoveRefusal };
+  if (record.batchNarrow === true && typeof record.refusal === "string") return narrowingRefusal(record.refusal as Parameters<typeof narrowingRefusal>[0]);
+  if (record.batchRefusal !== true) return error;
+  const { index, reason } = record as { index: number; reason: RowMoveRefusal };
   const entry = planned[index];
   if (entry === undefined) return error;
   const to = entry.move.to;
@@ -79,6 +99,11 @@ function batchRefusal(error: unknown, planned: readonly Planned[], clearance: Cl
       ? folderVisibleAtScope(to, clearance, state.rules, state.overrides)
       : canSee(to, clearance.scope, state.rules, state.overrides, clearance.names);
   return refusal(reason, to, visible);
+}
+
+/** Whether `path` is `from` or under it: a path a hidden row moved away from earlier in this batch. */
+function underPath(path: string, from: string): boolean {
+  return path === from || path.startsWith(`${from}/`);
 }
 
 /**
@@ -103,53 +128,87 @@ export async function startRowMoveBatch(
   const { workspaceId, store, moves, clearance, now } = args;
   if (moves.length === 0) throw new FileOpError("PATH_INVALID", "A batch needs at least one move.");
 
+  // The path each move's source stood at before earlier moves of this batch: a split displacement restores a
+  // visible row from the aside name an earlier move of the same batch creates.
+  const sourceAtStart: string[] = [];
+  const earlier: { from: string; to: string }[] = [];
+  for (const move of moves) {
+    let lookup = move.from;
+    for (let at = earlier.length - 1; at >= 0; at -= 1) {
+      const prior = earlier[at]!;
+      if (lookup === prior.to || lookup.startsWith(`${prior.to}/`)) {
+        lookup = `${prior.from}${lookup.slice(prior.to.length)}`;
+        break;
+      }
+    }
+    sourceAtStart.push(lookup);
+    earlier.push({ from: move.from, to: move.to });
+  }
   // Each move's names are read at once: one after another, a batch of 20 outlasted the gateway's wait (2026-10-26).
-  const plans = await Promise.all(moves.map((move) => ctx.runQuery(internal.functions.nodeRowMoves.plan, { workspaceId, from: move.from })));
+  const plans = await Promise.all(
+    moves.map((move, index) =>
+      ctx.runQuery(internal.functions.nodeRowMoves.plan, {
+        workspaceId,
+        from: sourceAtStart[index]!,
+        ...(sourceAtStart[index]! === move.from ? { to: move.to } : {}),
+      }),
+    ),
+  );
   const state = await loadPrivacyState(store);
   if (state.invalid) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
   const wholeFolder = args.wholeFolder === true;
   const allowHiddenSources = args.allowHiddenSources === true;
+  const perRow = wholeFolder || allowHiddenSources;
   const visibleSource = (key: string) => canSee(key, clearance.scope, state.rules, state.overrides, clearance.names);
   const planned: Planned[] = [];
   const visibleCounts: number[] = [];
-  let visibleTotal = 0;
-  let hiddenTotal = 0;
   for (const [index, move] of moves.entries()) {
     const plan = plans[index];
     if (plan.kind === null) throw notFound();
     if (plan.unkeyed) throw refusal("unkeyed", move.to, true);
+    const isInternal = move.internal === true;
+    const chained = sourceAtStart[index]! !== move.from;
     const rootSeen = canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names);
     if (!allowHiddenSources && !rootSeen) throw notFound();
-    if (plan.tooLarge && !(wholeFolder || allowHiddenSources)) throw refusal("too_large", move.to, true);
+    if (plan.blocked !== null) {
+      const visible = plan.kind === "folder" ? folderVisibleAtScope(move.to, clearance, state.rules, state.overrides) : rootSeen;
+      throw refusal(plan.blocked, move.to, visible);
+    }
+    if (plan.tooLarge && !perRow) throw refusal("too_large", move.to, true);
     // An archive merge past the plan's cap lists every file for its own count and destination checks: the visible
     // notes inside a hidden folder still count, wherever they fall in the path order.
     let files = plan.files;
-    if (plan.tooLarge && (wholeFolder || allowHiddenSources) && !(plan.built && plan.kind === "folder" && !plan.listed)) {
+    if (plan.tooLarge && perRow && !(plan.built && plan.kind === "folder" && !plan.listed)) {
       files = [];
       let after: string | undefined;
       for (;;) {
-        const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, { workspaceId, from: move.from, ...(after === undefined ? {} : { after }) });
+        const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, { workspaceId, from: sourceAtStart[index]!, ...(after === undefined ? {} : { after }) });
         files.push(...page.files);
         if (page.unkeyed) throw refusal("unkeyed", move.to, true);
         if (page.next === null || page.next === after) break;
         after = page.next;
       }
     }
+    if (chained) {
+      // A chained move's rows are named at the path they will hold once the earlier move of this batch lands.
+      const base = sourceAtStart[index]!;
+      files = files.map((file) => `${move.from}${file.slice(base.length)}`);
+    }
     // Count only rows the caller can see, even inside a hidden folder: a visible note there still counts, and a
-    // hidden row never changes the caller's cap decision.
-    const perRow = wholeFolder || allowHiddenSources;
-    const countedVisibleRows = perRow
-      ? plan.rowPaths.length > 0
-        ? plan.rowPaths.filter(visibleSource).length
-        : plan.tooLarge
-          ? files.filter(visibleSource).length
-          : rootSeen
-            ? plan.rows
-            : 0
-      : rootSeen
-        ? plan.rows
-        : 0;
-    const hiddenRows = perRow ? Math.max(0, plan.rows - countedVisibleRows) : rootSeen ? 0 : plan.rows;
+    // hidden row never changes the caller's cap decision. An internal archive step is never the caller's move.
+    const countedVisibleRows = isInternal
+      ? 0
+      : perRow
+        ? plan.rowPaths.length > 0
+          ? plan.rowPaths.filter((key) => visibleSource(chained ? `${move.from}${key.slice(sourceAtStart[index]!.length)}` : key)).length
+          : plan.tooLarge
+            ? files.filter(visibleSource).length
+            : rootSeen
+              ? plan.rows
+              : 0
+        : rootSeen
+          ? plan.rows
+          : 0;
     planned.push({
       move,
       kind: plan.kind,
@@ -159,33 +218,25 @@ export async function startRowMoveBatch(
       visibleRows: countedVisibleRows,
       builtFolder: plan.built && plan.kind === "folder" && !plan.listed,
       tooLarge: plan.tooLarge,
+      internal: isInternal,
+      sourceAtStart: sourceAtStart[index]!,
+      chained,
     });
-    visibleCounts.push(perRow ? files.filter(visibleSource).length : rootSeen ? files.length : 0);
-    hiddenTotal += hiddenRows;
-    visibleTotal += countedVisibleRows;
+    visibleCounts.push(isInternal ? 0 : perRow ? files.filter(visibleSource).length : rootSeen ? files.length : 0);
   }
-  // A move whose own subtree is over the batch budget (`tooLarge`): a folder over `ROW_MOVE_MAX` moves through the
-  // chunked paged path (`startRowMove`), never as one uncapped mutation. A batch keeps the documented transaction
-  // budget for every other move: visible and hidden rows each capped at `ROW_MOVE_MAX`.
-  const large = planned.filter((entry) => entry.tooLarge);
-  const small = planned.filter((entry) => !entry.tooLarge);
-  if (small.some((entry) => entry.move.from === undefined)) throw notFound();
-  if (!wholeFolder && !allowHiddenSources && large.length > 0) throw refusal("too_large", large[0]!.move.to, true);
-  const smallVisible = small.reduce((sum, entry) => sum + entry.visibleRows, 0);
-  const smallHidden = small.reduce((sum, entry) => sum + Math.max(0, entry.rows - entry.visibleRows), 0);
-  if (smallVisible > ROW_MOVE_MAX || smallHidden > ROW_MOVE_MAX) {
+  // The caller's visible rows in the small moves are capped together. Hidden rows never change this decision: a
+  // clean folder and one holding hidden rows answer the same. A single over-cap move pages through `startRowMove`
+  // instead (only whole-folder/archive internal batches may carry one).
+  const smallVisible = planned.filter((entry) => !entry.tooLarge).reduce((sum, entry) => sum + entry.visibleRows, 0);
+  if (smallVisible > ROW_MOVE_MAX) {
     throw new FileOpError("FOLDER_TOO_LARGE", "These moves hold too many notes to make in one step. Make them in smaller batches.");
   }
-  // Paths a hidden row moved away from earlier in this same internal batch: their old rules travel with it, so a
-  // visible row landing there is judged as it would be with the hidden row absent (`archivePath`'s merge).
-  const vacated = new Set<string>();
-  const wasVacated = (path: string) => {
-    if (vacated.size === 0) return false;
-    const parts = path.split("/");
-    for (let depth = 1; depth <= parts.length; depth += 1) if (vacated.has(parts.slice(0, depth).join("/"))) return true;
-    return false;
-  };
-  for (const entry of small) {
+
+  // Every destination is judged visible to the caller, in planned order: a path a hidden row was displaced from
+  // earlier in the batch is judged as the visible row landing there will find it (`archivePath`'s merge).
+  const vacated: string[] = [];
+  const wasVacated = (path: string) => vacated.some((from) => underPath(path, from));
+  for (const entry of planned) {
     const { move, rootSeen } = entry;
     // A folder with something in it this caller cannot see cannot move as one: the row move takes all of it.
     if (
@@ -197,7 +248,7 @@ export async function startRowMoveBatch(
       throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
     }
     const pairs = entry.files.map((key) => ({ source: key, destination: `${move.to}${key.slice(move.from.length)}` }));
-    const visiblePairs = wholeFolder || allowHiddenSources ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
+    const visiblePairs = perRow ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
     if (allowHiddenSources) {
       for (const pair of visiblePairs) {
         if (!wasVacated(pair.destination)) assertMoveDestinationsVisible([pair], clearance, state);
@@ -206,12 +257,22 @@ export async function startRowMoveBatch(
       assertMoveDestinationsVisible(visiblePairs, clearance, state);
     }
     if (entry.builtFolder && rootSeen && !wasVacated(move.to)) assertMoveDestinationsVisible([{ destination: move.to }], clearance, state);
-    if (!rootSeen) vacated.add(move.from);
+    if (!rootSeen) vacated.push(move.from);
   }
 
-  // Each move's rules go to its new name before any row moves, as one move's do; a batch that fails takes them back.
-  // In rows mode the rows are the truth: nothing is carried, and each move narrows its own row where it would widen.
   const rowsTruth = await ctx.runQuery(internal.functions.nodesAccess.rowsMode, {});
+  if (rowsTruth) {
+    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
+      workspaceId,
+      moves: planned.map((entry) => ({ from: entry.move.from, to: entry.move.to, ...(entry.rootSeen && !entry.internal ? {} : { carry: true }) })),
+      owner: clearance.scope === "private",
+      names: [...clearance.names],
+      check: true,
+    });
+    if (refused !== null) throw narrowingRefusal(refused);
+  }
+
+  // Each move's rules go to its new name before its rows move, as one move's do; a batch that fails takes them back.
   const carried: { from: string; to: string; added: AddedRules }[] = [];
   let privacyEtag: string | null = null;
   const undoCarried = async () => {
@@ -219,82 +280,116 @@ export async function startRowMoveBatch(
       await releasePrivacy(store, { from: entry.to, undone: true, added: entry.added }).catch(() => {});
     }
   };
+
+  const madeByIndex = new Map<number, MoveResult>();
+  const committed: { from: string; to: string }[] = [];
+  const vacatedPaths: string[] = [];
   try {
-    // Every move's narrowing in one call: one a move read the workspace's rows again for each note.
-    if (rowsTruth) {
-      const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
-        workspaceId,
-        moves: planned
-          .filter((entry) => !entry.tooLarge)
-          .map((entry) => ({ from: entry.move.from, to: entry.move.to, ...(entry.rootSeen ? {} : { carry: true }) })),
-        owner: clearance.scope === "private",
-        names: [...clearance.names],
-      });
-      if (refused !== null) throw narrowingRefusal(refused);
-    }
-    for (const { move } of small) {
-      if (rowsTruth) continue;
-      const carry = await carryPrivacy(store, move.from, move.to);
-      if (carry === null) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
-      carried.push({ from: move.from, to: move.to, added: carry.added });
-      privacyEtag = carry.etag;
+    let index = 0;
+    while (index < planned.length) {
+      const entry = planned[index]!;
+      if (entry.tooLarge) {
+        // Over-cap moves go through `startRowMove` at their planned place, paging a big folder (hidden items in
+        // its pages included) inside Convex's read budget.
+        const { move, rootSeen } = entry;
+        const result = await startRowMove(ctx, {
+          workspaceId,
+          store,
+          from: move.from,
+          to: move.to,
+          clearance,
+          now,
+          projection: args.projection ?? null,
+          ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
+          wholeFolder: true,
+          ...(!rootSeen ? { allowHiddenSources: true } : {}),
+          ...(vacatedPaths.length > 0 ? { vacated: [...vacatedPaths] } : {}),
+        });
+        if (result === null) throw new FileOpError("KEYED_WORKSPACE", "This workspace does not move rows in one step.");
+        madeByIndex.set(index, result);
+        committed.push({ from: move.from, to: move.to });
+        if (!rootSeen) vacatedPaths.push(move.from);
+        index += 1;
+        continue;
+      }
+      // Consecutive small moves within one transaction's row budget, in planned order.
+      let end = index;
+      let groupRows = 0;
+      while (end < planned.length && !planned[end]!.tooLarge) {
+        const size = planned[end]!.rows;
+        if (end > index && groupRows + size > ROW_MOVE_MAX) break;
+        groupRows += Math.max(1, size);
+        end += 1;
+      }
+      const group = planned.slice(index, end).map((item, offset) => ({ entry: item, at: index + offset }));
+      if (!rowsTruth) {
+        for (const { entry: item } of group) {
+          const carry = await carryPrivacy(store, item.move.from, item.move.to);
+          if (carry === null) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
+          carried.push({ from: item.move.from, to: item.move.to, added: carry.added });
+          privacyEtag = carry.etag;
+        }
+      }
+      // The callers' versions are the keys' (`idLayout.js`); rows the keys moved on from without telling them catch up first.
+      const expectations = await Promise.all(group.map(({ entry: item }) => rowEtagFor(store, item.move.from, item.move.expectedEtag)));
+      await catchUpKeyedRows(ctx, workspaceId, store, group.map(({ entry: item }, offset) => ({ path: item.move.from, expectedEtag: expectations[offset] })));
+      const handed = rowsTruth ? await ctx.runQuery(internal.functions.nodesAccess.privacyEtagNow, { workspaceId }) : privacyEtag;
+      try {
+        await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
+          workspaceId,
+          moves: group.map(({ entry: item }, offset) => ({
+            from: item.move.from,
+            to: item.move.to,
+            ...(expectations[offset] === undefined ? {} : { expectedEtag: expectations[offset] }),
+            ...(item.builtFolder ? {} : { plannedFiles: item.files }),
+            countedRows: item.rows,
+            ...(item.rootSeen && !item.internal ? {} : { carry: true }),
+          })),
+          privacyEtag: handed,
+          now,
+          ...(rowsTruth ? { narrow: { owner: clearance.scope === "private", names: [...clearance.names] } } : {}),
+        });
+      } catch (error) {
+        throw batchRefusal(error, group.map(({ entry: item }) => item), clearance, state);
+      }
+      for (const { entry: item, at } of group) {
+        madeByIndex.set(at, {
+          from: item.move.from,
+          to: item.move.to,
+          paths: [item.move.to],
+          queued: visibleCounts[at] ?? item.files.length,
+          rowed: true,
+        });
+        committed.push({ from: item.move.from, to: item.move.to });
+        if (!item.rootSeen) vacatedPaths.push(item.move.from);
+      }
+      index = end;
     }
   } catch (error) {
     await undoCarried();
-    throw error;
-  }
-  // The callers' versions are the keys' (`idLayout.js`); rows the keys moved on from without telling them catch up first.
-  // Each caller's version as the row carries it (`handedVersion.ts`).
-  const expectations = await Promise.all(small.map(({ move }) => rowEtagFor(store, move.from, move.expectedEtag)));
-  await catchUpKeyedRows(ctx, workspaceId, store, small.map(({ move }, index) => ({ path: move.from, expectedEtag: expectations[index] })));
-
-  // Over-cap moves of their own go one at a time through `startRowMove`, which pages a big folder (and carries
-  // hidden items in its pages); they keep the batch's one-transaction behaviour per move and never exceed the
-  // documented read budget. Small moves land together under the batch cap below.
-  const madeByIndex = new Map<number, MoveResult>();
-  const largePlanned = planned
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.tooLarge);
-  for (const { entry, index } of largePlanned) {
-    const { move, rootSeen } = entry;
-    const result = await startRowMove(ctx, {
-      workspaceId,
-      store,
-      from: move.from,
-      to: move.to,
-      clearance,
-      now,
-      projection: args.projection ?? null,
-      ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }),
-      wholeFolder: true,
-      ...(!rootSeen ? { allowHiddenSources: true } : {}),
-    });
-    if (result === null) throw new FileOpError("KEYED_WORKSPACE", "This workspace does not move rows in one step.");
-    madeByIndex.set(index, result);
-  }
-  if (small.length > 0) {
-    // Rows mode hands out the rows' version after the over-cap moves' own narrowing and snapshot refresh.
-    if (rowsTruth) privacyEtag = await ctx.runQuery(internal.functions.nodesAccess.privacyEtagNow, { workspaceId });
-    try {
-      await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
-        workspaceId,
-        moves: small.map(({ move, files, builtFolder, visibleRows, tooLarge }, index) => ({
-          from: move.from,
-          to: move.to,
-          ...(expectations[index] === undefined ? {} : { expectedEtag: expectations[index] }),
-          ...(builtFolder || tooLarge ? {} : { plannedFiles: files }),
-          countedRows: visibleRows,
-        })),
-        privacyEtag,
-        now,
-      });
-    } catch (error) {
-      await undoCarried();
-      throw batchRefusal(error, small, clearance, state);
+    // Take back every move this batch already made, newest first, as the owner: the batch lands whole or not at all.
+    for (const move of [...committed].reverse()) {
+      try {
+        await startRowMove(ctx, {
+          workspaceId,
+          store,
+          from: move.to,
+          to: move.from,
+          clearance: clearanceOf("private"),
+          now,
+          wholeFolder: true,
+          allowHiddenSources: true,
+        });
+      } catch {
+        // Best effort: a rollback that cannot land leaves the original refusal to answer; the tree is reported unmoved
+        // only when every move came back.
+      }
     }
+    throw error;
   }
 
   if (!rowsTruth) for (const entry of carried) await releasePrivacy(store, { from: entry.from, undone: false, added: entry.added });
+  const small = planned.filter((entry) => !entry.tooLarge);
   if (small.length > 0) {
     await recordForwarding(
       store,
@@ -318,22 +413,10 @@ export async function startRowMoveBatch(
     }
   }
   const made: MoveResult[] = [];
-  let smallIndex = 0;
-  for (let index = 0; index < planned.length; index += 1) {
-    const entry = planned[index]!;
-    if (entry.tooLarge) {
-      made.push(madeByIndex.get(index)!);
-    } else {
-      const visible = small[smallIndex]!;
-      made.push({
-        from: visible.move.from,
-        to: visible.move.to,
-        paths: [visible.move.to],
-        queued: visibleCounts[index] ?? visible.files.length,
-        rowed: true,
-      });
-      smallIndex += 1;
-    }
+  for (let at = 0; at < planned.length; at += 1) {
+    const result = madeByIndex.get(at);
+    if (result === undefined) throw new FileOpError("PATH_INVALID", "A batch move did not land.");
+    made.push(result);
   }
   return made;
 }

@@ -50,7 +50,7 @@ export function isMoveOperation(operation: { kind: string }): operation is MoveO
 async function runMoveBatch(
   ctx: ActionCtx,
   args: BarrierArgs,
-  moves: readonly { from: string; to: string; expectedEtag?: string }[],
+  moves: readonly { from: string; to: string; expectedEtag?: string; internal?: boolean }[],
   store: FileStore,
   projection: ProjectionClient | null,
   wholeFolder = false,
@@ -61,7 +61,7 @@ async function runMoveBatch(
       const to = requirePath(move.to);
       assertWritablePath(from);
       assertWritablePath(to);
-      return { from, to, ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }) };
+      return { from, to, ...(move.expectedEtag === undefined ? {} : { expectedEtag: move.expectedEtag }), ...(move.internal === true ? { internal: true } : {}) };
     });
     const made = await startRowMoveBatch(ctx, {
       workspaceId: args.workspaceId,
@@ -197,7 +197,7 @@ export function attachQueueMove(
   // An archive merge that carries hidden rows (`files.whole-folder-moves`): small moves in one bounded mutation, all
   // or nothing, and an over-cap move through the paged path (`rowMoveBatch.ts`).
   Object.defineProperty(store, "queueMoveBatch", {
-    value: async (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean } = {}) => {
+    value: async (moves: readonly { from: string; to: string; expectedEtag?: string; internal?: boolean }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean } = {}) => {
       const made = await startRowMoveBatch(ctx, {
         workspaceId: args.workspaceId,
         store: bucket,
@@ -206,7 +206,6 @@ export function attachQueueMove(
         now,
         projection,
         ...(options.wholeFolder === true ? { wholeFolder: true } : {}),
-        ...(options.fallbackWhenLarge === true ? { fallbackWhenLarge: true } : {}),
         allowHiddenSources: true,
       });
       // The batch bypasses `startRowMove`, so mark the Archive twins its destination walked through here, as

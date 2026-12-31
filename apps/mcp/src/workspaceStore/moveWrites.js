@@ -148,13 +148,23 @@ function archiveTo(ctx, body, judge, ops) {
   if (body.wholeFolder === true && ctx.lookupLive(first) !== null && !sees(first)) {
     const aside = firstFreeArchiveName(ctx, first);
     if (aside === null) return answerOnly("TAKEN");
-    const hiddenKind = ctx.lookupLive(first)?.kind === "folder" ? "folder" : "note";
+    const held = ctx.lookupLive(first);
+    const hiddenKind = held?.kind === "folder" ? "folder" : "note";
+    // A hidden folder holding visible content keeps that content at its path: its hidden rows move aside and its
+    // visible children return. Distinguishing it by the caller's own sight keeps hidden items from changing the answer.
+    const layout = held?.kind === "folder" ? visibleLayout(ctx.sql, first, sees) : [];
     const carried = carryChild(ctx, body, first, aside, ops);
     if (carried.answer?.ok !== true) return carried;
     displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
     carriedMoves.push({ from: first, to: aside, kind: hiddenKind });
     displacedRules = carried.rules === true;
     refresh();
+    if (layoutHasVisible(layout)) {
+      const env = { changes: displaced, refresh, rules: displacedRules };
+      restoreVisibleLayout(ctx, body, layout, first, aside, ops, env);
+      displacedRules = env.rules;
+      refresh();
+    }
   }
   const finish = (result) => {
     if (result.answer?.ok !== true) {
@@ -232,6 +242,42 @@ function childrenOf(sql, folder) {
 /** Whether a caller who sees `folder` or not still sees a note or folder anywhere beneath it. */
 function hasVisibleInside(sql, folder, sees) {
   return liveUnder(sql, folder).some((row) => row.path !== folder && sees(row.path));
+}
+
+/** The children of `folder` with each one's visibility to the caller now, recursively, before a displacement. */
+function visibleLayout(sql, folder, sees) {
+  return childrenOf(sql, folder).map((child) => ({
+    name: child.path.slice(folder.length + 1),
+    kind: child.kind,
+    visible: sees(child.path),
+    children: child.kind === "folder" ? visibleLayout(sql, child.path, sees) : [],
+  }));
+}
+
+function layoutHasVisible(nodes) {
+  return nodes.some((node) => node.visible || (node.kind === "folder" && layoutHasVisible(node.children)));
+}
+
+/**
+ * A hidden destination folder holding visible content is split rather than displaced whole: its hidden rows stay
+ * aside, while every visible child (and every visible descendant of a hidden folder inside it) returns to its own
+ * path, silently and with its access record. No visible content moves on account of a hidden row.
+ */
+function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, env) {
+  for (const node of nodes) {
+    if (!node.visible && !(node.kind === "folder" && layoutHasVisible(node.children))) continue;
+    if (node.visible) {
+      const from = `${asideFolder}/${node.name}`;
+      const to = `${origFolder}/${node.name}`;
+      const restored = carryChild(ctx, body, from, to, ops);
+      if (restored.answer?.ok !== true) throw new WriteBatchStopped(restored.answer);
+      env.changes.push(...(restored.changes ?? (restored.change ? [restored.change] : [])));
+      env.rules = env.rules || restored.rules === true;
+      env.refresh();
+    } else {
+      restoreVisibleLayout(ctx, body, node.children, `${origFolder}/${node.name}`, `${asideFolder}/${node.name}`, ops, env);
+    }
+  }
 }
 
 /** The most moves one merge makes: one transaction holds the object's one thread for all of them. A bigger one is left to the control plane. */
@@ -312,7 +358,28 @@ function mergeTo(ctx, body, dest, judge, ops) {
     const rowHasVisible = row.kind === "folder" && hasVisibleInside(ctx.sql, row.path, visible);
     const rowShown = rowVisible || rowHasVisible;
     const destLive = ctx.lookupLive(to);
-    if (whole && destLive !== null && rowShown && !visible(to)) displaceHidden(to);
+    if (whole && destLive !== null && rowShown && !visible(to)) {
+      // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
+      // path, and the source merges into the visible folder that remains as it would with nothing hidden there.
+      if (destLive.kind === "folder" && hasVisibleInside(ctx.sql, to, visible)) {
+        if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+        const layout = visibleLayout(ctx.sql, to, visible);
+        const aside = firstFreeNumbered(to);
+        if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
+        const asideResult = carryChild(ctx, body, to, aside, ops);
+        if (asideResult.answer.ok !== true) throw new WriteBatchStopped(asideResult.answer);
+        carriedMoves.push({ from: to, to: aside, kind: "folder" });
+        changes.push(...asideResult.changes);
+        rules = rules || asideResult.rules === true;
+        refresh();
+        const env = { changes, refresh, rules };
+        restoreVisibleLayout(ctx, body, layout, to, aside, ops, env);
+        rules = env.rules;
+        refresh();
+      } else {
+        displaceHidden(to);
+      }
+    }
     const destNow = ctx.lookupLive(to);
     const inside = childrenOf(ctx.sql, row.path);
     // Only a folder with something the caller can see merges into the folder there; one that reads as empty (even

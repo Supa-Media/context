@@ -48,6 +48,8 @@ import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
 import { clearanceOf } from "../clearance";
+import { flagMode } from "../featureFlags";
+import { WHOLE_FOLDER_MOVES_FLAG } from "../fileOps/refusals";
 import { underHiddenRoot } from "../fileOps/store";
 import { canSee } from "../privacy";
 import { MAIN_ROLES, type MainRole } from "@context/shared/src/folderRoles.cjs";
@@ -312,6 +314,8 @@ export async function moveRowPage(ctx: MutationCtx, id: Id<"rowMoves">): Promise
   // A restore comes out of the trash, which nobody sees; the caller judged it as a whole (`restoreTrashedPath`).
   const judged = underHiddenRoot(move.from) ? null : await rulesForReaders(ctx, ws);
   const clearance = clearanceOf(move.scope, move.grantedNames);
+  // With the whole-folder switch turned off, a stored move's pages must not carry hidden rows: today's refusals return.
+  const wholeFolder = move.wholeFolder === true && (await flagMode({ db: ctx.db }, WHOLE_FOLDER_MOVES_FLAG)) !== "off";
   const prefix = `${move.from}/`;
   const lower = move.cursor ?? prefix;
 
@@ -351,7 +355,7 @@ export async function moveRowPage(ctx: MutationCtx, id: Id<"rowMoves">): Promise
     const parent = await parentOf(row);
     // Its folder went ahead of it, so it follows; a folder left at the old name keeps what is in it.
     const parentMoved = parent !== null && within(parent.path, move.to);
-    const seen = move.wholeFolder === true || judged === null || canSee(row.path, clearance.scope, judged.rules, judged.overrides, clearance.names);
+    const seen = wholeFolder || judged === null || canSee(row.path, clearance.scope, judged.rules, judged.overrides, clearance.names);
     const keyed = row.kind !== "file" || row.storageKey !== undefined;
     const there = parentMoved && seen && keyed ? await rowAt(ctx.db, ws, destination) : null;
     if (!parentMoved || !seen || !keyed || (there !== null && there.goneAt === undefined)) {

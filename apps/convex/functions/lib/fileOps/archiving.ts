@@ -42,34 +42,30 @@ import { ARCHIVE_REFUSALS, isMoveRefusal } from "./refusals";
 /** Pages of a folder's direct children read for a merge: far past any real folder, a bound on a loop. */
 const CHILD_PAGES = 50;
 
-/** The names directly in `folder`, as the tree lists them (`namesListing`). */
-async function childNames(store: FileStore, folder: string): Promise<string[]> {
-  const names = new Set<string>();
-  const prefix = `${folder}/`;
-  let cursor: string | undefined;
-  for (let page = 0; page < CHILD_PAGES; page += 1) {
-    const listing = await namesListing(store).list({ prefix, delimiter: "/", cursor, limit: 1_000 });
-    for (const object of listing.objects ?? []) {
-      const name = object.key.slice(prefix.length);
-      if (name !== "" && !name.includes("/")) names.add(name);
-    }
-    for (const raw of listing.delimitedPrefixes ?? []) {
-      const name = raw.slice(prefix.length).replace(/\/$/, "");
-      if (name !== "" && !name.includes("/")) names.add(name);
-    }
-    if (!listing.truncated || !listing.cursor || listing.cursor === cursor) break;
-    cursor = listing.cursor;
-  }
-  return [...names].sort();
-}
-
 interface ChildEntry {
   name: string;
   kind: "file" | "folder";
 }
 
-/** The direct children in `folder`, with their kind, as the tree lists them (`namesListing`). */
+/** The names directly in `folder`, as the tree lists them (`namesListing`). A listing cut off at its page cap refuses. */
+async function childNames(store: FileStore, folder: string): Promise<string[]> {
+  const entry = await childListing(store, folder);
+  return [...entry.keys()].sort();
+}
+
+/**
+ * The direct children in `folder`, with their kind, as the tree lists them (`namesListing`). A listing still cut
+ * off after the page cap is refused, never returned as if it were the whole folder (`CHILD_PAGES`).
+ */
 async function childEntries(store: FileStore, folder: string): Promise<ChildEntry[]> {
+  const found = await childListing(store, folder);
+  return [...found.entries()]
+    .map(([name, kind]) => ({ name, kind }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** Every direct child of `folder`; refuses when the tree listing is still cut off after `CHILD_PAGES`. */
+async function childListing(store: FileStore, folder: string): Promise<Map<string, ChildEntry["kind"]>> {
   const found = new Map<string, ChildEntry["kind"]>();
   const prefix = `${folder}/`;
   let cursor: string | undefined;
@@ -83,12 +79,10 @@ async function childEntries(store: FileStore, folder: string): Promise<ChildEntr
       const name = raw.slice(prefix.length).replace(/\/$/, "");
       if (name !== "" && !name.includes("/")) found.set(name, "folder");
     }
-    if (!listing.truncated || !listing.cursor || listing.cursor === cursor) break;
+    if (!listing.truncated || !listing.cursor || listing.cursor === cursor) return found;
     cursor = listing.cursor;
   }
-  return [...found.entries()]
-    .map(([name, kind]) => ({ name, kind }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  throw new FileOpError("CONFLICT", "That folder holds too many items to move in one step.");
 }
 
 async function kindAt(store: FileStore, path: string): Promise<"file" | "folder" | null> {
@@ -100,7 +94,7 @@ async function kindAt(store: FileStore, path: string): Promise<"file" | "folder"
 }
 
 type ArchiveMoveBatch = (
-  moves: readonly { from: string; to: string; expectedEtag?: string }[],
+  moves: readonly { from: string; to: string; expectedEtag?: string; internal?: boolean }[],
   clearance: Clearance,
   now: number,
   options: { wholeFolder?: boolean },
@@ -144,17 +138,62 @@ async function planWholeArchive(
     visibleInside.set(folder, pending);
     return pending;
   };
+  // Destination paths moved aside by a split hidden folder: hidden-only, while visible content beneath stays (or
+  // returns) at its own path. Planning reads through this virtual view, so source visible content lands as it would
+  // with the hidden rows absent.
+  const hiddenAway = new Set<string>();
+  const restored: string[] = [];
+  const hiddenAwayAt = (at: string) => {
+    for (const away of hiddenAway) if (at === away || at.startsWith(`${away}/`)) return true;
+    return false;
+  };
+  const virtualVisible = (at: string) =>
+    hiddenAwayAt(at) && restored.some((kept) => kept === at || kept.startsWith(`${at}/`));
+  const destKind = async (at: string): Promise<"file" | "folder" | null> => {
+    if (!hiddenAwayAt(at)) return await kindAt(store, at);
+    // A folder on the way to visible content restored at its original path is a fresh, visible folder.
+    if (virtualVisible(at)) return "folder";
+    return null;
+  };
   const freeNumbered = async (at: string): Promise<string | null> => {
     for (let n = 2; n <= 100; n += 1) {
       const candidate = numberedPath(at, n);
       if (reserved.has(candidate)) continue;
-      if ((await kindAt(store, candidate)) === null) return candidate;
+      if ((await destKind(candidate)) === null) return candidate;
     }
     return null;
   };
   const add = (from: string, to: string, visible: boolean, shown: boolean) => {
     moves.push({ from, to, visible, shown });
     reserved.add(to);
+  };
+  /**
+   * A hidden destination folder holding visible content (`to`, `there === "folder"`, not visible itself, with some
+   * visible descendant) is not displaced whole: its hidden rows move aside to `aside`, while every visible child
+   * (and every visible descendant of a hidden folder inside it) returns to its own path. No visible content moves
+   * silently and Undo of the archive leaves it where it was.
+   */
+  const splitHiddenFolder = async (to: string, aside: string): Promise<void> => {
+    add(to, aside, false, false);
+    const restore = async (origFolder: string, asideFolder: string): Promise<void> => {
+      for (const { name, kind } of await childEntries(store, origFolder)) {
+        const orig = `${origFolder}/${name}`;
+        const asidePath = `${asideFolder}/${name}`;
+        if (visibleAt(orig)) {
+          // A visible row, or a visible folder with its whole subtree, returns to its original path.
+          add(asidePath, orig, false, false);
+          restored.push(orig);
+        } else if (kind === "folder" && (await hasVisibleInside(orig))) {
+          // A hidden folder holding visible notes: its hidden row stays aside; its visible contents return beneath a
+          // fresh visible folder at the same path.
+          hiddenAway.add(orig);
+          await restore(orig, asidePath);
+        } else {
+          hiddenAway.add(orig);
+        }
+      }
+    };
+    await restore(to, aside);
   };
   const place = async (from: string, to: string, depth: number, hereKind?: ChildEntry["kind"]): Promise<void> => {
     if (depth > 64) throw new Error("archive merge is nested too deeply");
@@ -168,12 +207,29 @@ async function planWholeArchive(
       add(from, free, srcVisible, srcShown);
       return;
     }
-    const there = await kindAt(store, to);
+    const there = await destKind(to);
     if (there === null) {
       add(from, to, srcVisible, srcShown);
       return;
     }
-    const thereVisible = visibleAt(to);
+    const thereVisible = visibleAt(to) || virtualVisible(to);
+    // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
+    // path. It is then a visible folder for the source to merge into, as it would be with the hidden rows absent.
+    if (srcShown && !thereVisible && there === "folder" && (await hasVisibleInside(to))) {
+      const aside = await freeNumbered(to);
+      if (aside === null) throw new Error("no free name in the archive");
+      await splitHiddenFolder(to, aside);
+      if (here === "folder" && (await hasVisibleInside(from))) {
+        for (const entry of await childEntries(store, from)) {
+          await place(`${from}/${entry.name}`, `${to}/${entry.name}`, depth + 1, entry.kind);
+        }
+        return;
+      }
+      const free = await freeNumbered(to);
+      if (free === null) throw new Error("no free name in the archive");
+      add(from, free, srcVisible, srcShown);
+      return;
+    }
     // A hidden row already at the name takes a number, so the visible one lands as it would with nothing there.
     if (srcShown && !thereVisible) {
       const aside = await freeNumbered(to);
@@ -272,16 +328,18 @@ export async function archivePath(
     // One shared read of the privacy state, jobs and listings for every planned path, not one per path.
     const guard: NameGuardCache = {};
     try {
-      for (const { from, to } of planned) {
+      for (const { from, to, visible } of planned) {
         const src = requirePath(from);
         const dst = requirePath(to);
         assertWritablePath(src);
         assertWritablePath(dst);
-        await assertNotProtectedFolder(store, src, options.clearance, "move", guard);
+        if (visible) await assertNotProtectedFolder(store, src, options.clearance, "move", guard);
         if (src === dst || dst.startsWith(`${src}/`) || src.startsWith(`${dst}/`)) {
           throw new FileOpError("PATH_INVALID", "A folder cannot be moved into, onto or over itself.");
         }
-        await assertNoNameTwin(store, dst, options.clearance, "folder", src, guard);
+        // A hidden planned move is never judged by visible siblings: a refusal must be the same with or without
+        // hidden items, so a hidden item's name never changes the answer.
+        if (visible) await assertNoNameTwin(store, dst, options.clearance, "folder", src, guard);
       }
     } catch (error) {
       throw refusalOf(error);
@@ -293,10 +351,11 @@ export async function archivePath(
     let made: MoveResult[];
     try {
       made = await batch(
-        planned.map(({ from, to }) => ({
+        planned.map(({ from, to, shown }) => ({
           from,
           to,
           ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
+          ...(shown === false ? { internal: true } : {}),
         })),
         options.clearance,
         options.now,

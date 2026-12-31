@@ -34,7 +34,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutationMirrored, flushRowChanges } from "./lib/rowWatch/mutations";
 import type { WorkspaceChange } from "./lib/rowWatch/watch";
 import { nodeByObjectId } from "./lib/nodes/objectIds";
-import { MAX_GRANTEES, writeRowAccess, wantedOf, type GranteeInput } from "./lib/nodes/setAccess";
+import { MAX_GRANTEES, writeRowAccess, wantedOf, type GranteeInput, type Wanted } from "./lib/nodes/setAccess";
 import { livePending, PENDING_MAX } from "./lib/nodes/pendingAccess";
 import { liveNodeAt } from "./lib/nodes/paths";
 import { removeUserGrantsIn } from "./lib/grants/removeUserGrants";
@@ -339,7 +339,14 @@ export const narrowBases = internalMutationMirrored({
     workspaceId: v.id("workspaces"),
     objectAt: v.number(),
     record: v.object({
-      rows: v.array(v.object({ rowId: v.string(), base: v.union(v.literal("private"), v.literal("team")) })),
+      rows: v.array(
+        v.object({
+          rowId: v.string(),
+          base: v.union(v.literal("private"), v.literal("team")),
+          /** Grantees a hidden carry copied from the folder it inherited from (`pinCarriedAccess`). */
+          grantees: v.optional(v.array(accessGranteeValidator)),
+        }),
+      ),
       baseVersion: v.number(),
       version: v.number(),
     }),
@@ -348,6 +355,26 @@ export const narrowBases = internalMutationMirrored({
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorAccessAnswer> => {
     if (record.rows.length > 500) return refused("bad_record");
     if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
+    // Resolve the copied lists before writing anything: a bad grantee refuses the whole change.
+    const copied = new Map<string, Wanted[]>();
+    for (const pin of record.rows) {
+      if (pin.grantees === undefined) continue;
+      if (pin.grantees.length > MAX_GRANTEES) return refused("bad_record");
+      const asked = granteesOf(ctx, pin.grantees);
+      if (asked === null) return refused("bad_grantee");
+      const wanted = await wantedOf(ctx, workspaceId, asked);
+      if (wanted === null) return refused("bad_grantee");
+      for (const grantee of pin.grantees) {
+        if (grantee.grantedAt === undefined || (grantee.kind !== "user" && grantee.kind !== "email")) continue;
+        const by = grantee.grantedBy === undefined ? undefined : ctx.db.normalizeId("users", grantee.grantedBy);
+        if (by === null || !Number.isFinite(grantee.grantedAt) || grantee.grantedAt <= 0) return refused("bad_grantee");
+        const id = grantee.kind === "email" ? normalizeEmail(grantee.id) : grantee.id;
+        for (const grant of wanted) {
+          if (grant.kind === grantee.kind && grant.role === grantee.role && (grant.granteeUserId ?? grant.granteeEmail) === id) grant.given = { by, at: grantee.grantedAt };
+        }
+      }
+      copied.set(pin.rowId, wanted);
+    }
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
@@ -358,8 +385,45 @@ export const narrowBases = internalMutationMirrored({
       const row = await liveRow(ctx, workspaceId, pin.rowId);
       if (row === null) continue;
       const next = Math.max(row.objectAt ?? 0, objectAt);
-      if (row.access?.base === pin.base && next === row.objectAt) continue;
+      const wanted = copied.get(pin.rowId);
+      if (wanted === undefined) {
+        if (row.access?.base === pin.base && next === row.objectAt) continue;
+        await ctx.db.patch(row._id, { access: { ...(row.access ?? {}), base: pin.base }, objectAt: next });
+        changed = true;
+        continue;
+      }
+      // A carried row takes the deciding folder's list as its own, as the control plane's `narrowRowsForMoves` copies
+      // it (`nodeAccess` rows), so readers on Convex keep the grants; a share grant stays as it is.
+      const grants = await ctx.db
+        .query("nodeAccess")
+        .withIndex("by_node", (q) => q.eq("nodeId", row._id))
+        .take(KEPT_GRANTS_READ);
+      const held = grants.filter((grant) => grant.source !== "share");
+      const wantedKeys = new Set(wanted.map((grant) => `${grant.kind}:${grant.granteeUserId ?? grant.granteeGroupId ?? grant.granteeEmail ?? ""}:${grant.role}`));
+      const sameList =
+        held.length === wanted.length &&
+        held.every((grant) => wantedKeys.has(`${grant.granteeKind}:${grant.granteeUserId ?? grant.granteeGroupId ?? grant.granteeEmail ?? ""}:${grant.role}`));
+      if (sameList && row.access?.base === pin.base && next === row.objectAt) continue;
       await ctx.db.patch(row._id, { access: { ...(row.access ?? {}), base: pin.base }, objectAt: next });
+      if (!sameList) {
+        for (const grant of held) await ctx.db.delete(grant._id);
+        const now = Date.now();
+        for (const grant of wanted) {
+          const given = grant.given ?? { by: undefined, at: now };
+          await ctx.db.insert("nodeAccess", {
+            workspaceId,
+            nodeId: row._id,
+            granteeKind: grant.kind,
+            granteeUserId: grant.granteeUserId,
+            granteeGroupId: grant.granteeGroupId,
+            granteeEmail: grant.granteeEmail,
+            role: grant.role,
+            grantedBy: given.by,
+            at: given.at,
+            source: "owner",
+          });
+        }
+      }
       changed = true;
     }
     if (changed) await refreshSnapshot(ctx, workspaceId);
