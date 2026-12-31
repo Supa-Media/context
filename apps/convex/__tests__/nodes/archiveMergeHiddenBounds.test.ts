@@ -128,17 +128,23 @@ describe("a whole-folder archive's batch budget, off switch and listing bound", 
     const archive = archiveIn(f);
     const real = (f.store as unknown as { treeListing: { list: (options: unknown) => Promise<unknown> } }).treeListing;
     let page = 0;
+    let advancing = true;
     Object.defineProperty(f.store, "treeListing", {
       configurable: true,
       value: {
         ...real,
-        list: async () => ({ objects: [], delimitedPrefixes: [], truncated: true, cursor: `page-${++page}` }),
+        list: async () => ({ objects: [], delimitedPrefixes: [], truncated: true, ...(advancing ? { cursor: `page-${++page}` } : {}) }),
       },
     });
     const before = await treeOf(f);
 
     await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "CONFLICT" });
     expect(page).toBeGreaterThanOrEqual(50);
+    expect(await treeOf(f)).toEqual(before);
+
+    // A truncated listing that offers no advancing cursor is a partial read too, refused at once.
+    advancing = false;
+    await expect(archive("1-projects/pack")).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await treeOf(f)).toEqual(before);
   });
 });

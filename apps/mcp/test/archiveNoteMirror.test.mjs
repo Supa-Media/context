@@ -121,3 +121,22 @@ test("a whole-folder archive with a hidden Archive occupant keeps the plain dest
     assert.equal(asked.options.wholeFolder, true);
   }
 });
+
+test("a non-keyed whole-folder archive numbers past a hidden destination occupant instead of failing on the legacy copy", async () => {
+  const { store: raw, objects } = bucket({
+    "1-projects/a.md": "# A\n",
+    "4-archive/1-projects/a.md": "# Old private\n",
+  });
+  const store = withServedTree(withRows(raw));
+  store.keyedLayout = false;
+  const rules = [
+    { prefix: "1-projects", vis: "team" },
+    { prefix: "4-archive", vis: "team" },
+  ];
+  const overrides = new Map([["4-archive/1-projects/a.md", "private"]]);
+  const answer = await toolArchiveNote(store, "team", rules, overrides, "1-projects/a.md", "v-1-projects/a.md", true);
+  assert.equal(answer.isError, undefined, answer.content[0].text);
+  assert.match(answer.content[0].text, /→ 4-archive\/1-projects\/a \(2\)\.md/);
+  assert.equal(objects.get("4-archive/1-projects/a (2).md")?.body, "# A\n");
+  assert.equal(objects.get("4-archive/1-projects/a.md")?.body, "# Old private\n");
+});

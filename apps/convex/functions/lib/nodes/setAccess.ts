@@ -450,12 +450,21 @@ export async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): P
  * them 20 times, 2026-10-26). What each does is `moveOutcome` (`apps/mcp/src/privacy/landing.js`): one its mover may
  * not make answers its code, with nothing written.
  */
+export interface NarrowUndo {
+  rowId: Id<"nodes">;
+  kind: "narrow" | "pin";
+  /** The row's own access before the narrowing; `null` when it had none (inherit). */
+  previousAccess: { base: "private" | "team" } | null;
+}
+
 interface NarrowAction {
   kind: "narrow" | "pin";
   rowId: Id<"nodes">;
   /** For a carry pin: the deciding folder's path in the simulated tree, and its token. */
   decidingPath?: string;
   decidingToken?: string;
+  previousAccess: { base: "private" | "team" } | null;
+  moveIndex: number;
 }
 
 function relocateSimRows(rows: AccessRow[], from: string, to: string): void {
@@ -482,10 +491,11 @@ export async function narrowRowsForMovesDetailed(
   moves: readonly { from: string; to: string; carry?: boolean }[],
   mover: { owner: boolean; names: ReadonlySet<string> },
   options: { write?: boolean } = {},
-): Promise<{ refusal: MoveRefusal; index: number } | null> {
+): Promise<{ refusal: MoveRefusal | null; index: number; undoByMove: NarrowUndo[][] }> {
   let rows: AccessRow[] | null = null;
   let judged: ReturnType<typeof judgedOf> | null = null;
   const actions: NarrowAction[] = [];
+  const undoByMove: NarrowUndo[][] = moves.map(() => []);
   for (const [index, { from, to, carry }] of moves.entries()) {
     if (rows === null || judged === null) {
       rows = (await scanAccessRows(ctx, workspaceId)).map((row) => ({ ...row, grantees: [...row.grantees] }));
@@ -525,7 +535,10 @@ export async function narrowRowsForMovesDetailed(
         relocate();
         continue;
       }
-      actions.push({ kind: "pin", rowId: row._id, decidingPath: deciding.path, decidingToken: deciding.noteId });
+      // A pinned row has no own access record yet (`row.access !== undefined` skipped above).
+      const previousAccess = null;
+      actions.push({ kind: "pin", rowId: row._id, decidingPath: deciding.path, decidingToken: deciding.noteId, previousAccess, moveIndex: index });
+      undoByMove[index]!.push({ rowId: row._id, kind: "pin", previousAccess });
       const token = row.noteId ?? String(row._id);
       relocateSimRows(rows, from, to);
       rows.push({ path: to, noteId: token, kind: row.kind, base: "private", grantees: [...deciding.grantees] });
@@ -541,8 +554,10 @@ export async function narrowRowsForMovesDetailed(
         continue;
       }
       // The first row that needs it stops the rest, so nothing has been written.
-      if (outcome !== "narrow") return { refusal: outcome, index };
-      actions.push({ kind: "narrow", rowId: row._id });
+      if (outcome !== "narrow") return { refusal: outcome, index, undoByMove: moves.map(() => []) };
+      const previousAccess = row.access === undefined ? null : { base: row.access.base };
+      actions.push({ kind: "narrow", rowId: row._id, previousAccess, moveIndex: index });
+      undoByMove[index]!.push({ rowId: row._id, kind: "narrow", previousAccess });
       const token = row.noteId ?? String(row._id);
       const existing = rows.find((entry) => entry.path === from && entry.kind === row.kind && entry.noteId === token);
       if (existing !== undefined) existing.base = "private";
@@ -550,7 +565,7 @@ export async function narrowRowsForMovesDetailed(
     }
     relocate();
   }
-  if (options.write === false || actions.length === 0) return null;
+  if (options.write === false || actions.length === 0) return { refusal: null, index: -1, undoByMove };
   for (const action of actions) {
     await ctx.db.patch(action.rowId, { access: { base: "private" } });
     if (action.kind !== "pin") continue;
@@ -582,7 +597,27 @@ export async function narrowRowsForMovesDetailed(
     }
   }
   await refreshSnapshot(ctx, workspaceId);
-  return null;
+  return { refusal: null, index: -1, undoByMove };
+}
+
+/** Take back narrowing and pins a refused move or batch rollback wrote, newest first, and refresh the snapshot. */
+export async function undoNarrowing(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+  undo: readonly NarrowUndo[],
+): Promise<void> {
+  let changed = false;
+  for (const entry of [...undo].reverse()) {
+    const row = await ctx.db.get(entry.rowId);
+    if (row === null || row.workspaceId !== workspaceId) continue;
+    if (entry.kind === "pin") {
+      const grants = await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", entry.rowId)).take(MAX_GRANTEES + 100);
+      for (const grant of grants) if (grant.source !== "share") await ctx.db.delete(grant._id);
+    }
+    await ctx.db.patch(entry.rowId, { access: entry.previousAccess ?? undefined });
+    changed = true;
+  }
+  if (changed) await refreshSnapshot(ctx, workspaceId);
 }
 
 export async function narrowRowsForMoves(
@@ -591,5 +626,5 @@ export async function narrowRowsForMoves(
   moves: readonly { from: string; to: string; carry?: boolean }[],
   mover: { owner: boolean; names: ReadonlySet<string> },
 ): Promise<MoveRefusal | null> {
-  return (await narrowRowsForMovesDetailed(ctx, workspaceId, moves, mover))?.refusal ?? null;
+  return (await narrowRowsForMovesDetailed(ctx, workspaceId, moves, mover)).refusal;
 }

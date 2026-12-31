@@ -377,6 +377,38 @@ export const nodeTables = {
     now: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    /**
+     * A whole-folder archive batch's durable plan (`rowMoveBatch.ts`): the planned moves, the committed prefix and
+     * their narrowing undo, so a stopped request's watchdog can roll it back whole. Absent on ordinary moves.
+     */
+    batch: v.optional(
+      v.object({
+        state: v.union(v.literal("applying"), v.literal("rolling_back")),
+        moves: v.array(
+          v.object({
+            from: v.string(),
+            to: v.string(),
+            kind: v.union(v.literal("file"), v.literal("folder")),
+            internal: v.boolean(),
+            rootSeen: v.boolean(),
+            rows: v.number(),
+            tooLarge: v.boolean(),
+          }),
+        ),
+        committed: v.number(),
+        undoByMove: v.array(
+          v.array(
+            v.object({
+              rowId: v.id("nodes"),
+              kind: v.union(v.literal("narrow"), v.literal("pin")),
+              previousAccess: v.union(v.null(), v.object({ base: v.union(v.literal("private"), v.literal("team")) })),
+            }),
+          ),
+        ),
+        reverseId: v.optional(v.id("rowMoves")),
+        reverseIndex: v.optional(v.number()),
+      }),
+    ),
   }).index("by_workspace", ["workspaceId"]),
 
   /**

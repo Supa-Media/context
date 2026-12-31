@@ -541,7 +541,7 @@ describe("an archive merge carrying hidden rows", () => {
     expect(await liveAt(f, "9-archive/1-projects/pack/big1/n0.md")).toBe(false);
   });
 
-  test("a list-shared folder displaced before a visible arrival is narrowed rather than widened onto the archive branch", async () => {
+  test("a team editor archiving a list-shared folder is refused MOVE_NOT_ALLOWED after the hidden destination is displaced first", async () => {
     const f = await keyedFixture();
     await withArchiveFolder(f);
     await bigFolder(f, "1-projects/pack", 0, 1000);
@@ -549,8 +549,11 @@ describe("an archive merge carrying hidden rows", () => {
     await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
     await childFolder(f, "9-archive/1-projects/pack/secret", 1, 3100);
     await setFolderVisibility(f.store, { path: "9-archive/1-projects/pack/secret", visibility: "private" });
-    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path: "9-archive/1-projects/pack/secret", kind: "folder", tier: "private" });
-    // pack is shared by a list, and secret inherits it (no record of its own).
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("9-archive", "folder", "team");
+    await access("9-archive/1-projects/pack/secret", "folder", "private");
+    // pack is shared by a list in the rows, and secret inherits it (no record of its own).
     const shared = await f.t.mutation(internal.functions.nodesAccess.setAccess, {
       workspaceId: f.ws,
       path: "1-projects/pack",
@@ -559,39 +562,45 @@ describe("an archive merge carrying hidden rows", () => {
       actor: { userId: f.ownerId, role: "owner" },
     });
     expect(shared).toMatchObject({ ok: true });
-    const clearance = { scope: "private" as const, names: new Set([`@#${NOTE_ID(1000 - 1)}`]) };
-    const args = { workspaceId: f.ws, scope: "private" as const, operation: { kind: "archive" as const } };
+    const args = { workspaceId: f.ws, scope: TEAM.scope, operation: { kind: "archive" as const } };
     attachQueueMove(f.ctx, args, f.store, f.store);
     attachTreeListing(f.ctx, f.ws, f.store);
+    const before = await treeOf(f);
 
-    await archivePath(f.store, { path: "1-projects/pack/secret", clearance, now: Date.now(), wholeFolder: true });
-
-    expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(true);
-    const rows = await f.t.run(async (ctx) => await accessRowsOf(ctx, f.ws));
-    const judged = renderAccess(rows, "member");
-    // Narrowed, not left to inherit the team-visible archive folder.
-    expect(canSee("9-archive/1-projects/pack/secret/n0.md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
-    expect(canSee("9-archive/1-projects/pack/secret/n0.md", "private", judged.rules, judged.overrides, new Set())).toBe(true);
+    await expect(archivePath(f.store, { path: "1-projects/pack", clearance: TEAM, now: Date.now(), wholeFolder: true })).rejects.toMatchObject({ code: "MOVE_NOT_ALLOWED" });
+    expect(await treeOf(f)).toEqual(before);
   });
 
-  test("a hidden source item whose name twins a visible destination sibling does not refuse the archive", async () => {
+  test("a hidden source item whose name twins a visible destination sibling is numbered aside, keeping the visible twin team-visible", async () => {
     const f = await keyedFixture();
     await withArchiveFolder(f);
     await bigFolder(f, "1-projects/pack", 0, 1000);
     await childFiles(f, "1-projects/pack", 1, "n", 1100);
     await childFiles(f, "1-projects/pack", 1, "secret", 1200);
     await setVisibility(f.store, { path: "1-projects/pack/secret0.md", visibility: "private" });
-    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path: "1-projects/pack/secret0.md", kind: "note", tier: "private" });
+    const access = (path: string, kind: "folder" | "note", tier: "private" | "team") =>
+      f.t.mutation(internal.functions.nodesAccess.consoleAccess, { workspaceId: f.ws, actorUserId: f.ownerId, path, kind, tier });
+    await access("1-projects/pack/secret0.md", "note", "private");
     await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
     await childFiles(f, "9-archive/1-projects/pack", 1, "Secret", 3100);
+    await access("9-archive", "folder", "team");
+    await access("9-archive/1-projects/pack/Secret0.md", "note", "team");
     const archive = archiveIn(f);
 
     const made = await archive("1-projects/pack");
 
     expect(made.queued).toBe(1);
+    expect(made.paths).toEqual(["9-archive/1-projects/pack/n0.md"]);
     expect(await liveAt(f, "9-archive/1-projects/pack/n0.md")).toBe(true);
-    expect(await liveAt(f, "9-archive/1-projects/pack/secret0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret0.md")).toBe(false);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret0 (2).md")).toBe(true);
     expect(await liveAt(f, "9-archive/1-projects/pack/Secret0.md")).toBe(true);
+    const rows = await f.t.run(async (ctx) => await accessRowsOf(ctx, f.ws));
+    const judged = renderAccess(rows, "member");
+    // The visible twin keeps team access; the hidden twin stays private at its numbered name.
+    expect(canSee("9-archive/1-projects/pack/Secret0.md", "team", judged.rules, judged.overrides, new Set())).toBe(true);
+    expect(canSee("9-archive/1-projects/pack/secret0 (2).md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
+    expect(canSee("9-archive/1-projects/pack/secret0 (2).md", "private", judged.rules, judged.overrides, new Set())).toBe(true);
   });
 
   test("hidden rows across small children do not count against the batch cap", async () => {

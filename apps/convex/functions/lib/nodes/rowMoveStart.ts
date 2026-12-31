@@ -38,8 +38,9 @@ import { MOVE_REFUSALS, type MoveRefusal } from "../fileOps/refusals";
 import type { FileStore } from "../fileOps/store";
 import { followInProjection, type ProjectionClient } from "../fileOps/search";
 import type { MoveResult } from "../fileOps/moving";
-import { PRIVACY_KEY, canSee, isPlumbing } from "../privacy";
-import { carryPrivacy, releasePrivacy } from "./movePrivacy";
+import { PRIVACY_KEY, canSee, foldPath, isPlumbing } from "../privacy";
+import { type AddedRules, carryPrivacy, releasePrivacy } from "./movePrivacy";
+import type { NarrowUndo } from "./setAccess";
 import { catchUpKeyedRows } from "./rowCatchUp";
 import type { RowMoveRefusal } from "./rowMove";
 import { driveRowMove, plannedFiles, recordedMove } from "./rowMoveDrive";
@@ -180,14 +181,21 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   }
   const pairs = planned.files.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
   const visiblePairs = args.wholeFolder ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
-  const wasVacated = (path: string) => (args.vacated ?? []).some((v) => path === v || path.startsWith(`${v}/`));
+  const wasVacated = (path: string) => {
+    const folded = foldPath(path);
+    return (args.vacated ?? []).some((v) => {
+      const away = foldPath(v);
+      return folded === away || folded.startsWith(`${away}/`);
+    });
+  };
   assertMoveDestinationsVisible(visiblePairs.filter((pair) => !isPlumbing(pair.source) && !wasVacated(pair.destination)), clearance, state);
   if (folderBuilt && !wasVacated(to)) assertMoveDestinationsVisible([{ destination: to }], clearance, state);
 
   // In rows mode the rows are the truth and the rules are not carried: a folder that would widen keeps its
   // narrowing on its own row, which the move then carries (`narrowMove`). The file's own rules are left alone.
+  let narrowingUndo: NarrowUndo[] = [];
   if (rowsTruth) {
-    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMove, {
+    const narrowed = await ctx.runMutation(internal.functions.nodesAccess.narrowMove, {
       workspaceId,
       from,
       to,
@@ -195,34 +203,48 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
       names: [...clearance.names],
       ...(!rootSeen && args.allowHiddenSources === true ? { carry: true } : {}),
     });
-    if (refused !== null) throw narrowingRefusal(refused);
+    if (narrowed.refusal !== null) throw narrowingRefusal(narrowed.refusal);
+    narrowingUndo = narrowed.undo;
   }
-  const carried = rowsTruth
-    ? { etag: state.etag, added: { folders: [], notes: [] } }
-    : await carryPrivacy(store, from, to);
-  if (carried === null) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
-  // Rows mode hands out the rows' version, taken after this move's own narrowing: only a change that lands
-  // between here and the move refuses it.
-  if (rowsTruth) carried.etag = await ctx.runQuery(internal.functions.nodesAccess.privacyEtagNow, { workspaceId });
-  // The caller's version as the row carries it (`handedVersion.ts`), read only once the caller may see the note.
-  const expectedEtag = await rowEtagFor(store, from, args.expectedEtag);
-  // The caller's version is the key's (`idLayout.js`); a row the key moved on from without telling it catches up first.
-  await catchUpKeyedRows(ctx, workspaceId, store, [{ path: from, expectedEtag }]);
+  const undoNarrowingIfAny = async () => {
+    if (narrowingUndo.length === 0) return;
+    await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, { workspaceId, undo: narrowingUndo }).catch(() => {});
+  };
+  let carried: { etag: string | null; added: AddedRules };
+  let answer: Awaited<ReturnType<typeof ctx.runMutation>>;
+  try {
+    const carriedNow: { etag: string | null; added: AddedRules } | null = rowsTruth
+      ? { etag: state.etag, added: { folders: [], notes: [] } }
+      : await carryPrivacy(store, from, to);
+    if (carriedNow === null) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
+    carried = carriedNow;
+    // Rows mode hands out the rows' version, taken after this move's own narrowing: only a change that lands
+    // between here and the move refuses it.
+    if (rowsTruth) carried.etag = await ctx.runQuery(internal.functions.nodesAccess.privacyEtagNow, { workspaceId });
+    // The caller's version as the row carries it (`handedVersion.ts`), read only once the caller may see the note.
+    const expectedEtag = await rowEtagFor(store, from, args.expectedEtag);
+    // The caller's version is the key's (`idLayout.js`); a row the key moved on from without telling it catches up first.
+    await catchUpKeyedRows(ctx, workspaceId, store, [{ path: from, expectedEtag }]);
 
-  const answer = await ctx.runMutation(internal.functions.nodeRowMoves.rowMove, {
-    workspaceId,
-    from,
-    to,
-    privacyEtag: carried.etag,
-    // A chunked move judges each page's rows itself; within the cap the mutation checks the very files judged here.
-    ...(plan.tooLarge || folderBuilt ? {} : { plannedFiles: planned.files }),
-    chunk: { scope: clearance.scope, grantedNames: [...clearance.names] },
-    ...(args.wholeFolder === true ? { wholeFolder: true } : {}),
-    now,
-    ...(expectedEtag === undefined ? {} : { expectedEtag }),
-  });
+    answer = await ctx.runMutation(internal.functions.nodeRowMoves.rowMove, {
+      workspaceId,
+      from,
+      to,
+      privacyEtag: carried.etag,
+      // A chunked move judges each page's rows itself; within the cap the mutation checks the very files judged here.
+      ...(plan.tooLarge || folderBuilt ? {} : { plannedFiles: planned.files }),
+      chunk: { scope: clearance.scope, grantedNames: [...clearance.names] },
+      ...(args.wholeFolder === true ? { wholeFolder: true } : {}),
+      now,
+      ...(expectedEtag === undefined ? {} : { expectedEtag }),
+    });
+  } catch (error) {
+    await undoNarrowingIfAny();
+    throw error;
+  }
   if (!answer.ok) {
-    // Nothing moved: take the carried rules back, as a move that never drew does.
+    // Nothing moved: take the narrowing and carried rules back, as a move that never drew does.
+    await undoNarrowingIfAny();
     if (!rowsTruth) await releasePrivacy(store, { from: to, undone: true, added: carried.added }).catch(() => {});
     // A taken name the caller cannot see is "not found", never "exists": that is the disclosure the guards prevent.
     const visibleTarget =

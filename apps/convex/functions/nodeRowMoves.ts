@@ -14,6 +14,7 @@
  * at a time for the caller's judgement.
  */
 
+import type { Id } from "../_generated/dataModel";
 import { ConvexError, v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
@@ -186,6 +187,12 @@ const batchMoveValidator = v.object({
   carry: v.optional(v.boolean()),
 });
 
+const narrowUndoValidator = v.object({
+  rowId: v.id("nodes"),
+  kind: v.union(v.literal("narrow"), v.literal("pin")),
+  previousAccess: v.union(v.null(), v.object({ base: v.union(v.literal("private"), v.literal("team")) })),
+});
+
 /**
  * Renames the row trees of several moves in one transaction: each `applyRowMove`,
  * in order, and the rows the batch counts (`countedRows`, the caller's visible
@@ -202,6 +209,8 @@ export const rowMoveBatch = internalMutation({
     now: v.number(),
     /** Rows mode: each move's narrowing, judged and written in this same transaction, before its row moves. */
     narrow: v.optional(v.object({ owner: v.boolean(), names: v.array(v.string()) })),
+    /** The durable batch record this group advances, patched in this same transaction once the group lands. */
+    batch: v.optional(v.object({ id: v.id("rowMoves"), index: v.number(), count: v.number() })),
   },
   returns: v.array(
     v.object({
@@ -209,21 +218,27 @@ export const rowMoveBatch = internalMutation({
       to: v.string(),
       rows: v.number(),
       etag: v.optional(v.string()),
+      /** The narrowing this group wrote, for a rollback that happens later in the action. */
+      narrowUndo: v.optional(v.array(narrowUndoValidator)),
     }),
   ),
-  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now, narrow }) => {
+  handler: async (ctx, { workspaceId, moves, privacyEtag: handed, now, narrow, batch }) => {
     let privacyHanded = handed;
+    let narrowUndo: { rowId: Id<"nodes">; kind: "narrow" | "pin"; previousAccess: { base: "private" | "team" } | null }[] = [];
+    let narrowedForMove: { rowId: Id<"nodes">; kind: "narrow" | "pin"; previousAccess: { base: "private" | "team" } | null }[][] = [];
     if (narrow !== undefined) {
       if (handed !== null && (await privacyEtagOf(ctx, workspaceId)) !== handed) {
         throw new ConvexError({ batchRefusal: true, index: 0, reason: "rules_changed" });
       }
-      const refused = await narrowRowsForMovesDetailed(
+      const narrowed = await narrowRowsForMovesDetailed(
         ctx,
         workspaceId,
         moves.map((move) => ({ from: move.from, to: move.to, ...(move.carry === true ? { carry: true } : {}) })),
         { owner: narrow.owner, names: new Set(narrow.names) },
       );
-      if (refused !== null) throw new ConvexError({ batchNarrow: true, refusal: refused.refusal, index: refused.index });
+      if (narrowed.refusal !== null) throw new ConvexError({ batchNarrow: true, refusal: narrowed.refusal, index: narrowed.index });
+      narrowUndo = narrowed.undoByMove.flat();
+      narrowedForMove = narrowed.undoByMove;
       // The narrowing moved the access version; the rows about to move are judged against the rules it left.
       privacyHanded = await privacyEtagOf(ctx, workspaceId);
     }
@@ -247,11 +262,26 @@ export const rowMoveBatch = internalMutation({
       if (!answer.ok) throw new ConvexError({ batchRefusal: true, index, reason: answer.reason });
       total += move.countedRows ?? answer.rows;
       if (total > ROW_MOVE_MAX) throw new ConvexError({ batchRefusal: true, index, reason: "too_large" });
-      moved.push({ from: move.from, to: move.to, rows: answer.rows, ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
+      moved.push({
+        from: move.from,
+        to: move.to,
+        rows: answer.rows,
+        ...(answer.etag === undefined ? {} : { etag: answer.etag }),
+        ...(narrowUndo.length === 0 ? {} : { narrowUndo: narrowedForMove[index] ?? [] }),
+      });
     }
     // One snapshot refresh for the whole batch: a full row scan only when a moved path carries access, else one
     // version bump (the scan per move was the largest read a batch of moves made).
     await refreshSnapshotAfterMove(ctx, workspaceId, moves.flatMap((move) => [move.from, move.to]));
+    if (batch !== undefined) {
+      const record = await ctx.db.get(batch.id);
+      if (record !== null && record.batch !== undefined) {
+        await ctx.db.patch(batch.id, {
+          batch: { ...record.batch, committed: batch.index + batch.count },
+          updatedAt: Date.now(),
+        });
+      }
+    }
     return moved;
   },
 });
@@ -337,11 +367,21 @@ export const moveWorkspace = internalQuery({
 
 /** A file-mode chunked move's rules were carried again: its pages compare against this version now. */
 export const rowMoveRules = internalMutation({
-  args: { id: v.id("rowMoves"), privacyEtag: v.union(v.string(), v.null()) },
+  args: {
+    id: v.id("rowMoves"),
+    privacyEtag: v.union(v.string(), v.null()),
+    /** A durable batch's committed count after a large move it ran landed (`rowMoveBatch.ts`). */
+    batchCommitted: v.optional(v.number()),
+  },
   returns: v.null(),
-  handler: async (ctx, { id, privacyEtag }) => {
+  handler: async (ctx, { id, privacyEtag, batchCommitted }) => {
     const move = await ctx.db.get(id);
-    if (move !== null && move.privacyEtag !== null) await ctx.db.patch(id, { privacyEtag, updatedAt: Date.now() });
+    if (move === null) return null;
+    if (move.batch !== undefined && batchCommitted !== undefined) {
+      await ctx.db.patch(id, { batch: { ...move.batch, committed: batchCommitted }, updatedAt: Date.now() });
+      return null;
+    }
+    if (move.privacyEtag !== null) await ctx.db.patch(id, { privacyEtag, updatedAt: Date.now() });
     return null;
   },
 });
@@ -352,7 +392,7 @@ export const rowMoveSettled = internalMutation({
   returns: v.null(),
   handler: async (ctx, { id }) => {
     const move = await ctx.db.get(id);
-    if (move !== null && move.state === "moved") await ctx.db.delete(id);
+    if (move !== null && (move.state === "moved" || move.batch !== undefined)) await ctx.db.delete(id);
     return null;
   },
 });

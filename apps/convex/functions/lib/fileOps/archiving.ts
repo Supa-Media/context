@@ -24,7 +24,7 @@
 
 import { archiveDestination, isArchiveStamp, mergeInto, numberedName } from "@context/shared/src/archiveMirror.cjs";
 import { type FolderJobs, jobPath } from "@context/shared/src/folderRoles.cjs";
-import { canSee, visibilityOf } from "../privacy";
+import { canSee, foldPath, visibilityOf } from "../privacy";
 import { archiveRoot, archiveRoots, insideArchive } from "../archiveRoots";
 import { type Clearance, clearanceOf } from "../clearance";
 import { type FileStore } from "./store";
@@ -79,7 +79,11 @@ async function childListing(store: FileStore, folder: string): Promise<Map<strin
       const name = raw.slice(prefix.length).replace(/\/$/, "");
       if (name !== "" && !name.includes("/")) found.set(name, "folder");
     }
-    if (!listing.truncated || !listing.cursor || listing.cursor === cursor) return found;
+    if (!listing.truncated) return found;
+    // A truncated listing with no advancing cursor is a partial read, never a complete folder (F4).
+    if (!listing.cursor || listing.cursor === cursor) {
+      throw new FileOpError("CONFLICT", "That folder holds too many items to move in one step.");
+    }
     cursor = listing.cursor;
   }
   throw new FileOpError("CONFLICT", "That folder holds too many items to move in one step.");
@@ -140,26 +144,69 @@ async function planWholeArchive(
   };
   // Destination paths moved aside by a split hidden folder: hidden-only, while visible content beneath stays (or
   // returns) at its own path. Planning reads through this virtual view, so source visible content lands as it would
-  // with the hidden rows absent.
+  // with the hidden rows absent. Each restored path remembers its own kind (a visible file is not a folder).
   const hiddenAway = new Set<string>();
-  const restored: string[] = [];
+  const restored = new Map<string, "file" | "folder">();
+  const hiddenDisplaced = new Set<string>();
   const hiddenAwayAt = (at: string) => {
     for (const away of hiddenAway) if (at === away || at.startsWith(`${away}/`)) return true;
     return false;
   };
-  const virtualVisible = (at: string) =>
-    hiddenAwayAt(at) && restored.some((kept) => kept === at || kept.startsWith(`${at}/`));
-  const destKind = async (at: string): Promise<"file" | "folder" | null> => {
-    if (!hiddenAwayAt(at)) return await kindAt(store, at);
+  const virtualEntry = (at: string): "file" | "folder" | null => {
+    if (!hiddenAwayAt(at)) return null;
+    const exact = restored.get(at);
+    if (exact !== undefined) return exact;
     // A folder on the way to visible content restored at its original path is a fresh, visible folder.
-    if (virtualVisible(at)) return "folder";
+    for (const kept of restored.keys()) if (kept.startsWith(`${at}/`)) return "folder";
     return null;
   };
-  const freeNumbered = async (at: string): Promise<string | null> => {
+  const virtualVisible = (at: string) => virtualEntry(at) !== null;
+  const destKind = async (at: string): Promise<"file" | "folder" | null> => {
+    if (hiddenDisplaced.has(at)) return null;
+    if (!hiddenAwayAt(at)) return await kindAt(store, at);
+    return virtualEntry(at);
+  };
+  const childCache = new Map<string, Promise<ChildEntry[]>>();
+  const childrenOf = (folder: string): Promise<ChildEntry[]> => {
+    let held = childCache.get(folder);
+    if (held === undefined) {
+      held = childEntries(store, folder);
+      childCache.set(folder, held);
+    }
+    return held;
+  };
+  const caseTwinEntries = async (at: string): Promise<{ path: string; kind: "file" | "folder" }[]> => {
+    const slash = at.lastIndexOf("/");
+    const parent = slash < 0 ? "" : at.slice(0, slash);
+    const name = slash < 0 ? at : at.slice(slash + 1);
+    const folded = foldPath(name);
+    const twins: { path: string; kind: "file" | "folder" }[] = [];
+    for (const entry of await childrenOf(parent)) {
+      if (entry.name === name || foldPath(entry.name) !== folded) continue;
+      const path = parent === "" ? entry.name : `${parent}/${entry.name}`;
+      if (hiddenDisplaced.has(path)) continue;
+      twins.push({ path, kind: entry.kind });
+    }
+    return twins;
+  };
+  const twinVisible = async (twin: { path: string; kind: "file" | "folder" }) =>
+    visibleAt(twin.path) || (twin.kind === "folder" && (await hasVisibleInside(twin.path)));
+  const freeNumbered = async (at: string, avoidVisibleFolds = false): Promise<string | null> => {
     for (let n = 2; n <= 100; n += 1) {
       const candidate = numberedPath(at, n);
       if (reserved.has(candidate)) continue;
-      if ((await destKind(candidate)) === null) return candidate;
+      if ((await destKind(candidate)) !== null) continue;
+      if (avoidVisibleFolds) {
+        let foldedTwin = false;
+        for (const twin of await caseTwinEntries(candidate)) {
+          if (await twinVisible(twin)) {
+            foldedTwin = true;
+            break;
+          }
+        }
+        if (foldedTwin) continue;
+      }
+      return candidate;
     }
     return null;
   };
@@ -182,7 +229,7 @@ async function planWholeArchive(
         if (visibleAt(orig)) {
           // A visible row, or a visible folder with its whole subtree, returns to its original path.
           add(asidePath, orig, false, false);
-          restored.push(orig);
+          restored.set(orig, kind);
         } else if (kind === "folder" && (await hasVisibleInside(orig))) {
           // A hidden folder holding visible notes: its hidden row stays aside; its visible contents return beneath a
           // fresh visible folder at the same path.
@@ -206,7 +253,7 @@ async function planWholeArchive(
       // would with nothing hidden there; another planned move already aiming at `to` is not. Only a visible folder
       // with visible content merges (an empty one numbers, as it does against a visible folder there).
       if (
-        restored.includes(to) &&
+        restored.get(to) === "folder" &&
         here === "folder" &&
         srcShown &&
         (await kindAt(store, to)) === "folder" &&
@@ -217,13 +264,32 @@ async function planWholeArchive(
         }
         return;
       }
-      const free = await freeNumbered(to);
+      const free = await freeNumbered(to, !srcVisible);
       if (free === null) throw new Error("no free name in the archive");
       add(from, free, srcVisible, srcShown);
       return;
     }
+    // Case-folded twins share one note override when rendered (`overrideFor`): a hidden item may never land beside a
+    // visible twin, nor a visible move beside a hidden one. Hidden moves take a number; hidden twins at a visible
+    // destination move aside before the visible move lands plain.
+    const twins = await caseTwinEntries(to);
+    if (srcVisible) {
+      for (const twin of twins) {
+        if (await twinVisible(twin)) continue;
+        const apart = await freeNumbered(twin.path, true);
+        if (apart === null) throw new Error("no free name in the archive");
+        add(twin.path, apart, false, false);
+        hiddenDisplaced.add(twin.path);
+      }
+    }
     const there = await destKind(to);
     if (there === null) {
+      if (!srcVisible && twins.length > 0) {
+        const free = await freeNumbered(to, true);
+        if (free === null) throw new Error("no free name in the archive");
+        add(from, free, srcVisible, srcShown);
+        return;
+      }
       add(from, to, srcVisible, srcShown);
       return;
     }
@@ -231,7 +297,7 @@ async function planWholeArchive(
     // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
     // path. It is then a visible folder for the source to merge into, as it would be with the hidden rows absent.
     if (srcShown && !thereVisible && there === "folder" && (await hasVisibleInside(to))) {
-      const aside = await freeNumbered(to);
+      const aside = await freeNumbered(to, true);
       if (aside === null) throw new Error("no free name in the archive");
       await splitHiddenFolder(to, aside);
       if (here === "folder" && (await hasVisibleInside(from))) {
@@ -240,14 +306,14 @@ async function planWholeArchive(
         }
         return;
       }
-      const free = await freeNumbered(to);
+      const free = await freeNumbered(to, !srcVisible);
       if (free === null) throw new Error("no free name in the archive");
       add(from, free, srcVisible, srcShown);
       return;
     }
     // A hidden row already at the name takes a number, so the visible one lands as it would with nothing there.
     if (srcShown && !thereVisible) {
-      const aside = await freeNumbered(to);
+      const aside = await freeNumbered(to, true);
       if (aside === null) throw new Error("no free name in the archive");
       add(to, aside, false, false);
       add(from, to, srcVisible, srcShown);
@@ -263,7 +329,7 @@ async function planWholeArchive(
         return;
       }
     }
-    const free = await freeNumbered(to);
+    const free = await freeNumbered(to, !srcVisible);
     if (free === null) throw new Error("no free name in the archive");
     add(from, free, srcVisible, srcShown);
   };

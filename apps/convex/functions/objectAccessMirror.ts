@@ -355,23 +355,32 @@ export const narrowBases = internalMutationMirrored({
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorAccessAnswer> => {
     if (record.rows.length > 500) return refused("bad_record");
     if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
-    // Resolve the copied lists before writing anything: a bad grantee refuses the whole change.
+    // Resolve each copied list grantee by grantee. A grantee Convex cannot hold (deleted, or outside the pinned
+    // workspace) is left out, never refusing the pin: the base `private` below must always land so a hidden carried
+    // row is never left wider than the object's (the following tree move still applies). At most MAX_GRANTEES are
+    // copied, Convex's own list cap.
     const copied = new Map<string, Wanted[]>();
     for (const pin of record.rows) {
       if (pin.grantees === undefined) continue;
-      if (pin.grantees.length > MAX_GRANTEES) return refused("bad_record");
-      const asked = granteesOf(ctx, pin.grantees);
-      if (asked === null) return refused("bad_grantee");
-      const wanted = await wantedOf(ctx, workspaceId, asked);
-      if (wanted === null) return refused("bad_grantee");
+      const wanted: Wanted[] = [];
+      const seenKeys = new Set<string>();
       for (const grantee of pin.grantees) {
-        if (grantee.grantedAt === undefined || (grantee.kind !== "user" && grantee.kind !== "email")) continue;
-        const by = grantee.grantedBy === undefined ? undefined : ctx.db.normalizeId("users", grantee.grantedBy);
-        if (by === null || !Number.isFinite(grantee.grantedAt) || grantee.grantedAt <= 0) return refused("bad_grantee");
-        const id = grantee.kind === "email" ? normalizeEmail(grantee.id) : grantee.id;
-        for (const grant of wanted) {
-          if (grant.kind === grantee.kind && grant.role === grantee.role && (grant.granteeUserId ?? grant.granteeEmail) === id) grant.given = { by, at: grantee.grantedAt };
+        if (wanted.length >= MAX_GRANTEES) break;
+        const asked = granteesOf(ctx, [grantee]);
+        if (asked === null || asked.length !== 1) continue;
+        const one = await wantedOf(ctx, workspaceId, asked);
+        if (one === null || one.length !== 1) continue;
+        const grant = one[0]!;
+        let given: { by?: Id<"users">; at: number } | undefined;
+        if (grantee.grantedAt !== undefined && (grantee.kind === "user" || grantee.kind === "email")) {
+          const by = grantee.grantedBy === undefined ? undefined : ctx.db.normalizeId("users", grantee.grantedBy);
+          if (by !== null && Number.isFinite(grantee.grantedAt) && grantee.grantedAt > 0) given = { by, at: grantee.grantedAt };
         }
+        if (given !== undefined) grant.given = given;
+        const key = `${grant.kind}:${grant.granteeUserId ?? grant.granteeGroupId ?? grant.granteeEmail ?? ""}:${grant.role}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        wanted.push(grant);
       }
       copied.set(pin.rowId, wanted);
     }

@@ -24,7 +24,7 @@ import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
 import type { MoveRefusal } from "./lib/fileOps/refusals";
-import { narrowRowsForMoves, narrowRowsForMovesDetailed, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
+import { narrowRowsForMoves, narrowRowsForMovesDetailed, pendPrivateArrivals, setAccessRow, undoNarrowing, type NarrowUndo, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
 import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
@@ -331,33 +331,102 @@ async function positionOf(
 }
 
 const moveRefusalValidator = v.union(v.literal("MOVE_NOT_ALLOWED"), v.literal("MOVE_VIEW_ONLY"), v.null());
+const narrowUndoValidator = v.object({
+  rowId: v.id("nodes"),
+  kind: v.union(v.literal("narrow"), v.literal("pin")),
+  previousAccess: v.union(v.null(), v.object({ base: v.union(v.literal("private"), v.literal("team")) })),
+});
+const batchPlanValidator = v.array(
+  v.object({
+    from: v.string(),
+    to: v.string(),
+    kind: v.union(v.literal("file"), v.literal("folder")),
+    internal: v.boolean(),
+    rootSeen: v.boolean(),
+    rows: v.number(),
+    tooLarge: v.boolean(),
+  }),
+);
 
 /**
  * Before a move in rows mode: a folder that would widen into its new parent
  * keeps its narrowing on its own row (`narrowRowsForMoves`). The file rules'
  * carry is not written in rows mode, so this is the only narrowing a move makes.
- * The code when the caller may not make the move (`moveOutcome`): refused, with nothing written.
+ * The code when the caller may not make the move (`moveOutcome`): refused, with nothing written. Answers the undo
+ * for any narrowing it wrote, so a move that refuses afterwards can take it back.
  */
 export const narrowMove = internalMutation({
   args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string(), owner: v.boolean(), names: v.array(v.string()), carry: v.optional(v.boolean()) },
-  returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, from, to, owner, names, carry }): Promise<MoveRefusal | null> =>
-    await narrowRowsForMoves(ctx, workspaceId, [{ from, to, ...(carry === true ? { carry: true } : {}) }], { owner, names: new Set(names) }),
+  returns: v.object({ refusal: moveRefusalValidator, undo: v.array(narrowUndoValidator) }),
+  handler: async (ctx, { workspaceId, from, to, owner, names, carry }) => {
+    const result = await narrowRowsForMovesDetailed(ctx, workspaceId, [{ from, to, ...(carry === true ? { carry: true } : {}) }], { owner, names: new Set(names) });
+    return { refusal: result.refusal, undo: result.undoByMove.flat() };
+  },
 });
 
 /** `narrowMove` for every move of a batch in one transaction (`lib/nodes/rowMoveBatch.ts`). */
 export const narrowMoves = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
-    moves: v.array(v.object({ from: v.string(), to: v.string(), carry: v.optional(v.boolean()) })),
-    owner: v.boolean(),
-    names: v.array(v.string()),
+    moves: v.optional(v.array(v.object({ from: v.string(), to: v.string(), carry: v.optional(v.boolean()) }))),
+    owner: v.optional(v.boolean()),
+    names: v.optional(v.array(v.string())),
     /** Judge every move and write nothing: what a batch runs before moving any row. */
     check: v.optional(v.boolean()),
+    /** Take back narrowing a rolled-back batch wrote. */
+    undo: v.optional(v.array(narrowUndoValidator)),
+    /** Open a durable batch record with the planned moves once the check passes, for the watchdog to roll back. */
+    openBatch: v.optional(
+      v.object({
+        from: v.string(),
+        to: v.string(),
+        scope: v.union(v.literal("private"), v.literal("team")),
+        grantedNames: v.array(v.string()),
+        now: v.number(),
+        moves: batchPlanValidator,
+      }),
+    ),
   },
-  returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, moves, owner, names, check }): Promise<MoveRefusal | null> =>
-    (await narrowRowsForMovesDetailed(ctx, workspaceId, moves, { owner, names: new Set(names) }, { write: check !== true }))?.refusal ?? null,
+  returns: v.object({
+    refusal: moveRefusalValidator,
+    batchId: v.union(v.id("rowMoves"), v.null()),
+    undoByMove: v.optional(v.array(v.array(narrowUndoValidator))),
+  }),
+  handler: async (ctx, { workspaceId, moves, owner, names, check, undo, openBatch }) => {
+    if (undo !== undefined) {
+      await undoNarrowing(ctx, workspaceId, undo as NarrowUndo[]);
+      return { refusal: null, batchId: null, undoByMove: undefined };
+    }
+    const result = await narrowRowsForMovesDetailed(ctx, workspaceId, moves ?? [], { owner: owner === true, names: new Set(names ?? []) }, { write: check !== true });
+    if (result.refusal !== null) return { refusal: result.refusal, batchId: null, undoByMove: result.undoByMove };
+    if (openBatch !== undefined) {
+      const id = await ctx.db.insert("rowMoves", {
+        workspaceId,
+        from: openBatch.from,
+        to: openBatch.to,
+        trash: false,
+        wholeFolder: true,
+        state: "moving",
+        scope: openBatch.scope,
+        grantedNames: openBatch.grantedNames,
+        privacyEtag: null,
+        pass: 1,
+        moved: 0,
+        left: 0,
+        now: openBatch.now,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        batch: {
+          state: "applying",
+          moves: openBatch.moves,
+          committed: 0,
+          undoByMove: result.undoByMove,
+        },
+      });
+      return { refusal: null, batchId: id, undoByMove: result.undoByMove };
+    }
+    return { refusal: null, batchId: null, undoByMove: result.undoByMove };
+  },
 });
 
 /**

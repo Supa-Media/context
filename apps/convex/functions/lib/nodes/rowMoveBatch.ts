@@ -47,9 +47,11 @@ import type { FileStore } from "../fileOps/store";
 import { catchUpKeyedRows } from "./rowCatchUp";
 import { queueLinkRepair } from "./linkRepair";
 import { rowEtagFor } from "./handedVersion";
-import { canSee } from "../privacy";
+import { canSee, foldPath } from "../privacy";
 import { type AddedRules, carryPrivacy, releasePrivacy } from "./movePrivacy";
 import { ROW_MOVE_MAX, type RowMoveRefusal } from "./rowMove";
+import { ROW_MOVE_LEASE_MS } from "./rowMoveChunks";
+import type { NarrowUndo } from "./setAccess";
 import { narrowingRefusal, refusal, startRowMove } from "./rowMoveStart";
 
 /** One note or folder to move in the batch, old name to new. */
@@ -235,7 +237,13 @@ export async function startRowMoveBatch(
   // Every destination is judged visible to the caller, in planned order: a path a hidden row was displaced from
   // earlier in the batch is judged as the visible row landing there will find it (`archivePath`'s merge).
   const vacated: string[] = [];
-  const wasVacated = (path: string) => vacated.some((from) => underPath(path, from));
+  const wasVacated = (path: string) => {
+    const folded = foldPath(path);
+    return vacated.some((from) => {
+      const away = foldPath(from);
+      return folded === away || folded.startsWith(`${away}/`);
+    });
+  };
   for (const entry of planned) {
     const { move, rootSeen } = entry;
     // A folder with something in it this caller cannot see cannot move as one: the row move takes all of it.
@@ -261,15 +269,46 @@ export async function startRowMoveBatch(
   }
 
   const rowsTruth = await ctx.runQuery(internal.functions.nodesAccess.rowsMode, {});
+  let batchId: Id<"rowMoves"> | null = null;
+  let undoByMove: NarrowUndo[][] = planned.map(() => []);
   if (rowsTruth) {
-    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
+    // A whole-folder archive that can span transactions gets a durable record before any write: a request that
+    // stops between steps leaves it for the watchdog (`rollbackBatchPage`) to roll the committed prefix back.
+    const durable = (wholeFolder || allowHiddenSources) && (planned.length > 1 || planned.some((entry) => entry.tooLarge));
+    const narrowed = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
       workspaceId,
       moves: planned.map((entry) => ({ from: entry.move.from, to: entry.move.to, ...(entry.rootSeen && !entry.internal ? {} : { carry: true }) })),
       owner: clearance.scope === "private",
       names: [...clearance.names],
       check: true,
+      ...(durable
+        ? {
+            openBatch: {
+              from: planned[0]!.move.from,
+              to: planned[0]!.move.to,
+              scope: clearance.scope,
+              grantedNames: [...clearance.names],
+              now,
+              moves: planned.map((entry) => ({
+                from: entry.move.from,
+                to: entry.move.to,
+                kind: entry.kind,
+                internal: entry.internal,
+                rootSeen: entry.rootSeen,
+                rows: entry.rows,
+                tooLarge: entry.tooLarge,
+              })),
+            },
+          }
+        : {}),
     });
-    if (refused !== null) throw narrowingRefusal(refused);
+    if (narrowed.refusal !== null) throw narrowingRefusal(narrowed.refusal);
+    batchId = narrowed.batchId;
+    undoByMove = (narrowed.undoByMove ?? undoByMove) as NarrowUndo[][];
+    if (batchId !== null) {
+      const scheduled = ctx.scheduler?.runAfter?.(ROW_MOVE_LEASE_MS, internal.functions.nodeRowMoves.continueRowMove, { id: batchId });
+      if (scheduled !== undefined) await scheduled;
+    }
   }
 
   // Each move's rules go to its new name before its rows move, as one move's do; a batch that fails takes them back.
@@ -282,7 +321,7 @@ export async function startRowMoveBatch(
   };
 
   const madeByIndex = new Map<number, MoveResult>();
-  const committed: { from: string; to: string }[] = [];
+  const committed: { from: string; to: string; index: number; undo: NarrowUndo[] }[] = [];
   const vacatedPaths: string[] = [];
   try {
     let index = 0;
@@ -308,7 +347,10 @@ export async function startRowMoveBatch(
         });
         if (result === null) throw new FileOpError("KEYED_WORKSPACE", "This workspace does not move rows in one step.");
         madeByIndex.set(index, result);
-        committed.push({ from: move.from, to: move.to });
+        if (batchId !== null) {
+          await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveRules, { id: batchId, privacyEtag: null, batchCommitted: index + 1 });
+        }
+        committed.push({ from: move.from, to: move.to, index, undo: undoByMove[index] ?? [] });
         if (!rootSeen) vacatedPaths.push(move.from);
         index += 1;
         continue;
@@ -335,8 +377,9 @@ export async function startRowMoveBatch(
       const expectations = await Promise.all(group.map(({ entry: item }) => rowEtagFor(store, item.move.from, item.move.expectedEtag)));
       await catchUpKeyedRows(ctx, workspaceId, store, group.map(({ entry: item }, offset) => ({ path: item.move.from, expectedEtag: expectations[offset] })));
       const handed = rowsTruth ? await ctx.runQuery(internal.functions.nodesAccess.privacyEtagNow, { workspaceId }) : privacyEtag;
+      let groupMoved: { narrowUndo?: NarrowUndo[] }[] = [];
       try {
-        await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
+        groupMoved = await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveBatch, {
           workspaceId,
           moves: group.map(({ entry: item }, offset) => ({
             from: item.move.from,
@@ -349,6 +392,7 @@ export async function startRowMoveBatch(
           privacyEtag: handed,
           now,
           ...(rowsTruth ? { narrow: { owner: clearance.scope === "private", names: [...clearance.names] } } : {}),
+          ...(batchId === null ? {} : { batch: { id: batchId, index, count: group.length } }),
         });
       } catch (error) {
         throw batchRefusal(error, group.map(({ entry: item }) => item), clearance, state);
@@ -361,7 +405,8 @@ export async function startRowMoveBatch(
           queued: visibleCounts[at] ?? item.files.length,
           rowed: true,
         });
-        committed.push({ from: item.move.from, to: item.move.to });
+        const actualUndo = groupMoved[at - index]?.narrowUndo;
+        committed.push({ from: item.move.from, to: item.move.to, index: at, undo: actualUndo ?? undoByMove[at] ?? [] });
         if (!item.rootSeen) vacatedPaths.push(item.move.from);
       }
       index = end;
@@ -392,8 +437,25 @@ export async function startRowMoveBatch(
         }));
       }
     }
+    // Take back the access narrowing the committed moves wrote, newest first: a failed batch changes nobody's access.
+    const undone = [...committed].reverse().flatMap((move) => move.undo);
+    if (rowsTruth && undone.length > 0) {
+      await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, { workspaceId, undo: undone }).catch((undoError: unknown) => {
+        console.error(JSON.stringify({
+          event: "rowMoveBatch.rollback_undo_failed",
+          workspaceId,
+          error: String((undoError as Error)?.name ?? "Error"),
+        }));
+      });
+    }
+    if (batchId !== null) {
+      await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: batchId }).catch(() => {});
+    }
     throw error;
   }
+
+  // Every move landed: the durable record goes before the derivatives follow (the watchdog has nothing to undo).
+  if (batchId !== null) await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: batchId });
 
   if (!rowsTruth) for (const entry of carried) await releasePrivacy(store, { from: entry.from, undone: false, added: entry.added });
   // Every planned move's forwarding, icons, link repairs and search follow in the planned order, in one call per

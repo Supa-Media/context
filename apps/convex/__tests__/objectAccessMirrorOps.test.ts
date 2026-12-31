@@ -311,6 +311,47 @@ describe("objectAccessMirror.narrowBases", () => {
     expect(grants.some((grant) => grant.granteeKind === "members" && grant.role === "view")).toBe(true);
   });
 
+  test("a copied list with a grantee Convex cannot hold still pins the base private and copies the valid grantees", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    const rowId = await rowIdOf(w.t, w.ws, PLAN);
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.narrowBases, {
+      workspaceId: w.ws,
+      objectAt: 76,
+      record: narrowRecord([
+        {
+          rowId,
+          base: "private",
+          grantees: [
+            { kind: "user", id: w.owner, role: "view" },
+            { kind: "group", id: "000000000000000000000000deadbeef", role: "view" },
+          ],
+        },
+      ]),
+    });
+    expect(answer).toEqual({ applied: true });
+    expect((await rowOf(w.t, w.ws, PLAN))?.access?.base).toBe("private");
+    const grants = await grantsOn(w.t, w.ws, PLAN);
+    expect(grants.some((grant) => grant.granteeKind === "user" && grant.granteeUserId === w.owner)).toBe(true);
+    expect(grants.some((grant) => grant.granteeKind === "group")).toBe(false);
+  });
+
+  test("more copied grantees than Convex holds keep the base private and copy at most MAX_GRANTEES", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    const rowId = await rowIdOf(w.t, w.ws, PLAN);
+    const grantees = Array.from({ length: 105 }, (_, index) => ({ kind: "email" as const, id: `person${index}@example.test`, role: "view" as const }));
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.narrowBases, {
+      workspaceId: w.ws,
+      objectAt: 77,
+      record: narrowRecord([{ rowId, base: "private", grantees }]),
+    });
+    expect(answer).toEqual({ applied: true });
+    expect((await rowOf(w.t, w.ws, PLAN))?.access?.base).toBe("private");
+    const grants = await grantsOn(w.t, w.ws, PLAN);
+    expect(grants.length).toBe(100);
+  });
+
   test("a row already at that base: applied, and the base is left as it was", async () => {
     const w = await world();
     await seedState(w.t, w.ws, 3);

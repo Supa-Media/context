@@ -65,8 +65,10 @@ import { type PrivacyMirror, nameOf } from "./table";
 import { mirrorRules } from "./log";
 import type { PendingMove } from "./moveOverlay";
 import type { AccessRow } from "./rowAccess";
+type NarrowUndo = { rowId: Id<"nodes">; kind: "narrow" | "pin"; previousAccess: { base: "private" | "team" } | null };
 import {
   type RowMoveAnswer,
+  applyRowMove,
   chainAt,
   followMovedFiles,
   liveUnder,
@@ -110,7 +112,7 @@ export async function movingRowMoves(db: DatabaseReader, workspaceId: Id<"worksp
     .query("rowMoves")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .take(MOVING_PER_WORKSPACE * 2);
-  return rows.filter((row) => row.state === "moving").sort((a, b) => a.createdAt - b.createdAt);
+  return rows.filter((row) => row.state === "moving" && row.batch === undefined).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /**
@@ -246,6 +248,128 @@ export async function beginChunkedMove(
   return { ok: true, kind: "folder", rows: 1, files: [], chunked: id };
 }
 
+/**
+ * One watchdog step of a durable whole-folder archive batch whose request stopped (`rowMoveBatch.ts`): take back
+ * the committed moves newest first, undo the narrowing each wrote, and delete the record once nothing is left.
+ * Nothing outside the rows has been recorded yet (the batch defers forwarding, icons, link repairs and search
+ * until every move lands), so rolling the rows back leaves the tree as it was.
+ */
+async function undoBatchNarrowing(ctx: MutationCtx, workspaceId: Id<"workspaces">, undo: readonly NarrowUndo[]): Promise<void> {
+  let changed = false;
+  for (const entry of [...undo].reverse()) {
+    const row = await ctx.db.get(entry.rowId);
+    if (row === null || row.workspaceId !== workspaceId) continue;
+    if (entry.kind === "pin") {
+      const grants = await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", entry.rowId)).take(600);
+      for (const grant of grants) if (grant.source !== "share") await ctx.db.delete(grant._id);
+    }
+    await ctx.db.patch(entry.rowId, { access: entry.previousAccess ?? undefined });
+    changed = true;
+  }
+  if (changed) await refreshSnapshot(ctx, workspaceId);
+}
+
+async function rollbackBatchPage(ctx: MutationCtx, move: Doc<"rowMoves">): Promise<RowMovePage> {
+  let batch = move.batch!;
+  if (move.state === "moved") {
+    await ctx.db.delete(move._id);
+    return { state: "done", files: [], left: 0 };
+  }
+  // Wait for a chunked move of one of the planned moves still paging: its root is moved but its rows are not done.
+  const active = (await movingRowMoves(ctx.db, move.workspaceId)).filter(
+    (other) => other._id !== move._id && other._id !== batch.reverseId,
+  );
+  const overlaps = active.some((other) =>
+    batch.moves.some((planned) =>
+      planned.from === other.from || planned.from === other.to || planned.to === other.from || planned.to === other.to ||
+      planned.from.startsWith(`${other.from}/`) || other.from.startsWith(`${planned.from}/`)));
+  if (overlaps) {
+    await ctx.db.patch(move._id, { batch, updatedAt: Date.now() });
+    return { state: "moving", files: [], left: batch.committed };
+  }
+  if (batch.state !== "rolling_back") batch = { ...batch, state: "rolling_back" };
+  if (batch.reverseId !== undefined) {
+    const page = await moveRowPage(ctx, batch.reverseId);
+    if (page.state === "moving") {
+      await ctx.db.patch(move._id, { batch, updatedAt: Date.now() - ROW_MOVE_LEASE_MS });
+      return { state: "moving", files: [], left: batch.committed };
+    }
+    if (page.state === "rules_changed") {
+      await ctx.db.patch(move._id, { batch, updatedAt: Date.now() });
+      return { state: "moving", files: [], left: batch.committed };
+    }
+    const child = await ctx.db.get(batch.reverseId);
+    if (child !== null) await ctx.db.delete(child._id);
+    const index = batch.reverseIndex ?? Math.max(0, batch.committed - 1);
+    const undo = batch.undoByMove[index] ?? [];
+    if (undo.length > 0) await undoBatchNarrowing(ctx, move.workspaceId, undo as NarrowUndo[]);
+    const committed = Math.max(0, batch.committed - 1);
+    if (committed === 0) {
+      await ctx.db.delete(move._id);
+      return { state: "done", files: [], left: 0 };
+    }
+    batch = { ...batch, committed, reverseId: undefined, reverseIndex: undefined };
+    await ctx.db.patch(move._id, { batch, updatedAt: Date.now() - ROW_MOVE_LEASE_MS });
+    return { state: "moving", files: [], left: committed };
+  }
+  // The durable count can lag a large move that landed just before the request stopped: a planned move whose
+  // source is gone and destination stands is committed too.
+  let committed = batch.committed;
+  while (committed < batch.moves.length) {
+    const planned = batch.moves[committed]!;
+    const atFrom = await rowAt(ctx.db, move.workspaceId, planned.from);
+    const atTo = await rowAt(ctx.db, move.workspaceId, planned.to);
+    if (atFrom !== null && atFrom.goneAt === undefined) break;
+    if (atTo === null || atTo.goneAt !== undefined) break;
+    const leftovers = await ctx.db
+      .query("rowMoves")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", move.workspaceId))
+      .take(MOVING_PER_WORKSPACE * 2);
+    for (const other of leftovers) {
+      if (other._id === move._id || other.batch !== undefined) continue;
+      if (other.from === planned.from && other.to === planned.to && other.state === "moved") await ctx.db.delete(other._id);
+    }
+    committed += 1;
+  }
+  if (committed === 0) {
+    await ctx.db.delete(move._id);
+    return { state: "done", files: [], left: 0 };
+  }
+  const index = committed - 1;
+  const planned = batch.moves[index]!;
+  const privacyEtag = await privacyEtagOf(ctx, move.workspaceId);
+  const answer = await applyRowMove(ctx, {
+    workspaceId: move.workspaceId,
+    from: planned.to,
+    to: planned.from,
+    privacyEtag,
+    chunk: { scope: "private", grantedNames: [] },
+    wholeFolder: true,
+    now: Date.now(),
+    skipAccessRefresh: true,
+  });
+  if (!answer.ok) {
+    console.error(JSON.stringify({ event: "rowMoveBatch.rollback_failed", workspaceId: move.workspaceId, reason: answer.reason }));
+    await ctx.db.patch(move._id, { batch: { ...batch, committed }, updatedAt: Date.now() });
+    return { state: "moving", files: [], left: committed };
+  }
+  if (answer.chunked !== undefined) {
+    batch = { ...batch, committed, reverseId: answer.chunked, reverseIndex: index };
+    await ctx.db.patch(move._id, { batch, updatedAt: Date.now() - ROW_MOVE_LEASE_MS });
+    return { state: "moving", files: [], left: committed };
+  }
+  const undo = batch.undoByMove[index] ?? [];
+  if (undo.length > 0) await undoBatchNarrowing(ctx, move.workspaceId, undo as NarrowUndo[]);
+  const nextCommitted = committed - 1;
+  if (nextCommitted === 0) {
+    await ctx.db.delete(move._id);
+    return { state: "done", files: [], left: 0 };
+  }
+  batch = { ...batch, committed: nextCommitted };
+  await ctx.db.patch(move._id, { batch, updatedAt: Date.now() - ROW_MOVE_LEASE_MS });
+  return { state: "moving", files: [], left: nextCommitted };
+}
+
 export type RowMovePage =
   | { state: "moving" | "done"; files: { from: string; to: string }[]; left: number }
   | { state: "rules_changed" | "gone"; files: []; left: number };
@@ -298,6 +422,7 @@ async function folderForLeft(ctx: MutationCtx, ws: Id<"workspaces">, path: strin
 export async function moveRowPage(ctx: MutationCtx, id: Id<"rowMoves">): Promise<RowMovePage> {
   const move = await ctx.db.get(id);
   if (move === null) return { state: "gone", files: [], left: 0 };
+  if (move.batch !== undefined) return await rollbackBatchPage(ctx, move);
   if (move.state === "moved") return { state: "done", files: [], left: move.left };
   const ws = move.workspaceId;
   if (move.privacyEtag !== null) {
@@ -405,5 +530,5 @@ export async function rowMoveOf(db: DatabaseReader, workspaceId: Id<"workspaces"
     .query("rowMoves")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .take(MOVING_PER_WORKSPACE * 2);
-  return rows.find((row) => row.from === from) ?? null;
+  return rows.find((row) => row.from === from && row.batch === undefined) ?? null;
 }
