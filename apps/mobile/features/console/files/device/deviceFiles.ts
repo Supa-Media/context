@@ -39,18 +39,14 @@ interface DeviceNode {
 /** Where Delete puts things: a folder of the same workspace, so a press never loses a note. */
 export const DEVICE_TRASH = "trash";
 
-<<<<<<< HEAD
 /** Who reads it once the workspace is in the cloud: the Mac makes everything private. An older Mac app doesn't say. */
 const rightsOf = ({ team }: DeviceNode) => {
   const reach = team === true ? "team" : "private";
   return { visibility: reach, inherited: reach, exception: false, readOnly: false } as const;
 };
-=======
+
 /** How many notes are read at once: from another device the gateway holds sixteen waiting commands for a Mac, whoever asked. */
 const AT_ONCE = 6;
-
-const RIGHTS = { visibility: "private", inherited: "private", exception: false, readOnly: false } as const;
->>>>>>> wt/screens
 
 type Failure = { code: string; message: string; currentEtag?: string };
 const refusal = (failure: Failure) => new ConvexError({ ...failure });

@@ -42,10 +42,10 @@ export function gatewayFirstWriter(deps: {
       any other file goes straight to the control plane: asking first only added a round trip to every save of one.
     */
     const askGateway = args.path.toLowerCase().endsWith(".md") && (typeof globalThis.fetch === "function" || deps.fetchImpl !== undefined);
-    const route = await deps.route(args.workspaceId);
+    const route = askGateway ? await deps.route(args.workspaceId) : null;
     // Notes hosted on a Mac are saved there, by the browser that opened them. Their words are never sent here instead.
-    if (route.local === true) throw new ConvexError({ code: "NOT_AVAILABLE", message: NOT_ON_THIS_MAC });
-    const url = askGateway ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
+    if (route?.local === true) throw new ConvexError({ code: "NOT_AVAILABLE", message: NOT_ON_THIS_MAC });
+    const url = route !== null ? noteWriteUrl(deps.endpoint ?? MCP_ENDPOINT, route.slug) : null;
     if (url !== null) {
       const written = await writeNoteThroughGateway({
         url,
