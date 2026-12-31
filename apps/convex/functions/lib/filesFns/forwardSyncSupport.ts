@@ -80,7 +80,7 @@ export type ForwardSyncJob =
       historyId?: string;
       /** This pass is the first-connect import of the fifty most recent messages. */
       recentImport?: boolean;
-      /** Older days this pass rebuilds for the window repair (`gmailDayRepair.ts`). */
+      /** Older days this pass rebuilds because the row still owes them (`gmail.repairDays`). */
       repairDays?: string[];
       /** Collect new messages' typed facts for Tex's look-ahead (`lib/texMailArrived.ts`). */
       mailArrived?: true;
