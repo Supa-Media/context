@@ -8,11 +8,18 @@ const mockHost = jest.fn(async (_workspaceId: string, _approval: string) => {});
 const mockMint = jest.fn(async (_input: unknown) => ({ accessToken: "console-only" }));
 const mockCloud = jest.fn();
 let mockMac = true;
+const mockConnect = jest.fn();
+let mockUpdate: (view: {state: string; connecting?: boolean; error?: string}) => void;
+const mockConnection = {
+  get: jest.fn(async () => ({ state: "connected" })),
+  onChange: (fn: typeof mockUpdate) => { mockUpdate = fn; return () => {}; },
+  connect: mockConnect,
+};
 let mockUnavailable = false;
 jest.mock("@context/desktop-bridge", () => ({
   ...jest.requireActual<typeof import("@context/desktop-bridge")>("@context/desktop-bridge"),
   getDesktopBridge: () => mockMac ? {
-    shell: { app: "context-desktop", platform: "macos" }, hostLocalWorkspace: mockHost,
+    shell: { app: "context-desktop", platform: "macos" }, hostLocalWorkspace: mockHost, connection: mockConnection,
   } : null,
 }));
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
@@ -101,4 +108,36 @@ test.each<[number, string]>([
   expect(container.textContent).toContain(copy);
   expect(container.textContent).not.toContain("private detail");
   expect(mockHost).not.toHaveBeenCalled();
+});
+
+test("a disconnected Mac needs a separate click to connect and confirmation before pairing", async () => {
+  mockConnection.get.mockResolvedValueOnce({ state: "disconnected" });
+  render();
+  await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
+  const button = container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!;
+  expect(button.textContent).toContain("Connect this Mac");
+  expect(mockConnect).not.toHaveBeenCalled();
+  await act(async () => button.click());
+  expect(mockConnect).toHaveBeenCalledTimes(1);
+  act(() => mockUpdate({ state: "disconnected", connecting: true }));
+  expect(button.textContent).toContain("Connecting");
+  act(() => mockUpdate({ state: "disconnected", error: "private detail" }));
+  expect(container.textContent).toContain("Couldn’t connect");
+  expect(container.textContent).not.toContain("private detail");
+  act(() => mockUpdate({ state: "connected" }));
+  expect(button.textContent).toContain("Use this Mac");
+  expect(mockMint).not.toHaveBeenCalled();
+  expect(mockHost).not.toHaveBeenCalled();
+});
+
+test("a Mac failure after approval is distinguishable from a gateway refusal", async () => {
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ workspaceId: "existing" }) }) as Response;
+  mockHost.mockRejectedValueOnce(new Error("private detail"));
+  render();
+  await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-mac"]')!.click());
+  await act(async () => container.querySelector<HTMLElement>('[data-testid="workspace-location-continue"]')!.click());
+  expect(container.textContent).toContain("Keep Context in front");
+  expect(container.textContent).toContain("reconnect this Mac");
+  expect(container.textContent).not.toContain("Workspaces on This Mac");
+  expect(container.textContent).not.toContain("private detail");
 });
