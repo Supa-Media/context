@@ -60,9 +60,22 @@ function roomRow(session) {
   return Array.isArray(row?.people) && row.people.length > 0 && row.askerOwn !== true ? row : null;
 }
 
+/** The row a group chat reads for people it doesn't judge each note by (a chat with a guest), or null. */
+function readersRow(session) {
+  if (typeof session?.texChatId !== "string" || (session.room ?? null) !== null) return null;
+  const row = (session.workspaces ?? []).find((entry) => entry.workspaceId === session.workspaceId);
+  return Array.isArray(row?.readers) && row.readers.length > 0 ? row : null;
+}
+
 /** The people a group chat's session is judged by, for `ws.open` to answer about, or null for every other session. */
 export function roomAsked(session) {
-  return roomRow(session)?.people.map((person) => person.userId) ?? null;
+  return roomRow(session)?.people.map((person) => person.userId) ?? readersRow(session)?.readers ?? null;
+}
+
+/** Whether everybody a row is read for is a member still, and none of them now below the role the row was given. */
+function readersStand(row, answer) {
+  if (!Array.isArray(answer) || answer.length !== row.readers.length) return false;
+  return row.readers.every((userId, at) => answer[at]?.userId === userId && typeof answer[at].role === "string" && (row.role === "member" || answer[at].role !== "member"));
 }
 
 /**
@@ -73,6 +86,8 @@ export function roomAsked(session) {
  * was given an owner's reading, or the asker may no longer write. While the rows can't say (`names` absent) the session keeps what it brought.
  */
 export function takeRoom(session, answer) {
+  const read = readersRow(session);
+  if (read !== null) return readersStand(read, answer);
   const row = roomRow(session);
   if (row === null || !Array.isArray(answer) || answer.length !== row.people.length) return false;
   const people = [];

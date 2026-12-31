@@ -9,7 +9,7 @@
 // Sabotage, each confirmed to fail here: a group matched by name; `sealed` or `accounts` ignored in `held`; every address counted as the member's; `held` without `decides`; a
 // token pattern without `_`; `readsAsPerson` without its room, chat, seat run or client check; `takeHeldNames` not
 // called by `openedFromObject`; a room given its asker's names alone, or its people's union; an owner in it given none of
-// the others'; a room's brought row names kept; its members or its asker's role not checked; `asPerson` dropped by `judgedReader`.
+// the others'; a room's brought row names kept; its members or its asker's role not checked; a guest's chat's `readers` not asked about, or their role not read; `asPerson` dropped by `judgedReader`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -30,6 +30,7 @@ import { readsAsPerson } from "../src/store/heldNames.js";
 import { attachContextOpener, onceEach, prefetchNamedContexts } from "../src/http/contextOpener.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { sessionFromPayload } from "../src/session.js";
+import { normalizeSession } from "../src/sessionPayload.js";
 import { canSee, READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { parsedRules } from "../src/workspaceStore/parsedRules.js";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -332,6 +333,23 @@ test("a chat opens nothing where one of its people left, or lost the place it wa
   assert.equal(await change("ada"), null);
   assert.equal(await change({ userId: "ben", role: "member" }), null, "the asker may no longer write");
   assert.equal(await change({ userId: "olu", role: "member" }, [["ben", "editor"], ["olu", "owner"]]), null, "an owner no more");
+});
+
+test("a chat with a guest opens a workspace only while everybody it is read for is a member there, at the place it was given", async () => {
+  const chatWithGuest = (readers, role = "member") =>
+    sessionFromPayload(normalizeSession({ grantId: "g-chat", clientId: "context_texts_group", actorUserId: readers[0], texChatId: "a".repeat(64), scopes: ["context:read", "context:write"], defaultWorkspaceId: "ws_one", workspaces: [{ workspaceId: "ws_one", slug: "one", role, kind: "shared", readers }] }), null, "made-up-token-0123456789");
+  const opened = async (readers, role, change) => {
+    const { store } = object();
+    if (change === "left") store.members.remove("members", ["ben"], 9);
+    if (change === "demoted") store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "member", groups: [], at: 9 }]);
+    return (await opens(store, chatWithGuest(readers, role), "notes/plan.md", PLAN)) !== null;
+  };
+  assert.equal(await opened(["ada", "ben"]), true);
+  assert.equal(await opened(["ada", "ben"], "member", "left"), false);
+  assert.equal(await opened(["ada", "zoe"]), false);
+  assert.equal(await opened(["ben", "olu"], "editor"), true);
+  assert.equal(await opened(["ben", "olu"], "editor", "demoted"), false);
+  for (const readers of [[], "ada", [1]]) assert.throws(() => chatWithGuest(readers));
 });
 
 test("a chat keeps what it brought while the rows can't say, or where the object answers no room", async () => {

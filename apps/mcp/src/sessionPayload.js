@@ -110,6 +110,15 @@ export function roomPeopleOf(raw, fail) {
   });
 }
 
+/**
+ * Who a chat's shared row is read for where it carries no `people` (a chat with a guest): account ids only, which the
+ * workspace is asked about as it is opened (`store/heldNames.js`). They judge no note, they only have to be members still.
+ */
+function roomReadersOf(raw, fail) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROOM_PEOPLE || raw.some((userId) => typeof userId !== "string" || userId === "")) throw fail();
+  return [...raw];
+}
+
 /** Longest display name a room row carries (`textGroupReach.ts` `MAX_ROOM_NAME`). */
 const MAX_ROOM_NAME = 80;
 
@@ -193,8 +202,9 @@ export function normalizeSession(raw) {
     // chat as they stand in this workspace. Honoured for the group client alone; malformed is an auth failure.
     // Only a shared row or the asker's own personal one (read only, `askerOwn`) is ever judged by a room.
     const people = clientId === TEXTS_GROUP_CLIENT && entry.people !== undefined && (kind === "shared" || askerOwn) ? roomPeopleOf(entry.people, fail) : null;
+    const readers = clientId === TEXTS_GROUP_CLIENT && entry.readers !== undefined && kind === "shared" && people === null ? roomReadersOf(entry.readers, fail) : null;
     const roles = people !== null && kind === "shared" ? roomRolesOf(entry, fail) : {};
-    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, ...(entry.hosting === "local" ? { hosting: "local" } : {}), grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...roles };
+    return { workspaceId: entry.workspaceId, slug, ...(aliases.length > 0 ? { aliases } : {}), role: entry.role, kind, ...(entry.hosting === "local" ? { hosting: "local" } : {}), grantedNames, setupOnly: entry.setupOnly === true, ...(homeOnly ? { homeOnly: true } : {}), ...(chatHome ? { chatHome } : {}), ...(askerOwn ? { askerOwn: true } : {}), ...(people !== null ? { people } : {}), ...(readers !== null ? { readers } : {}), ...roles };
   });
   if (typeof defaultWorkspaceId !== "string" || !defaultWorkspaceId) throw fail();
   // A group chat's grant carries the pin marked setup-only (`liveGrants.ts`):
