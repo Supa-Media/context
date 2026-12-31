@@ -533,6 +533,13 @@ Whoever can Publish chooses what a page embeds, so a leaf named on a page is
 published even when the same picture is also pasted into a private note: the
 leaf is a content hash, which nobody can name without having seen the picture.
 
+The published page, design or homepage snapshot passes its selected leaves
+together to one internal file operation (SUPA-93). This opens the workspace's
+Cloudflare store once for the group. Up to four reads run together. Each
+leaf still goes through the image reader and each failure leaves only that
+picture out. The operation applies the byte budget in embed order before
+returning bytes. No public operation accepts a list of leaves.
+
 **What a simplification costs.** A route that answered for any leaf would
 publish every picture in the store, so a large picture's own address
 ([picture-addresses](./websites/picture-addresses.md)) never names one.

@@ -196,6 +196,7 @@ export type FileOperation =
       teamVisible: boolean;
     }
   | { kind: "writeImage"; leaf: string; bytes: ArrayBuffer; contentType: string }
+  | { kind: "readPublishedImages"; leaves: string[] }
   | { kind: "readImage"; leaf: string }
   | { kind: "addBuiltInFolder"; role: string }
   /** An emoji's picture, by the leaf Convex holds for its name (`functions/emoji.ts`). */
@@ -460,6 +461,7 @@ export type OperationResult =
     }
   | { kind: "folderCreated"; path: string; readme: string }
   | { kind: "imageWritten"; key: string; etag: string }
+  | { kind: "publishedImages"; pictures: { leaf: string; bytes: ArrayBuffer }[] }
   | { kind: "image"; bytes: ArrayBuffer }
   | { kind: "emojiImage"; bytes: ArrayBuffer; contentType: string }
   | { kind: "emojiStored"; name: string; leaf: string }
