@@ -18,6 +18,7 @@ const PROJECT_OPS = ["ws.lifecycle.stale", "ws.lifecycle.saved", "ws.lifecycle.u
 test("Projects answers the same asks and calls as before, and each is charged as it was", () => {
   assert.deepEqual([...appFacts.asks].sort(), [...PROJECT_ASKS].sort());
   for (const ask of PROJECT_ASKS) assert.ok(OBJECT_FACT_ASKS.has(ask), ask);
+  assert.deepEqual([...appFacts.budgeted].sort(), PROJECT_ASKS.filter((ask) => ask !== "projectIdNext").sort(), "each reads inside one allowance");
   for (const op of PROJECT_OPS) assert.equal(typeof appFacts.op(op), "function", op);
   assert.equal(appFacts.op("ws.read"), null);
   const reads = { op: "indexes", app: "projects" };
