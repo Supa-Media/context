@@ -39,7 +39,7 @@ import {
   writtenValidator,
 } from "./validators";
 import {
-  contextAppKeptValidator,
+  contextAppClearedValidator,
   contextPluginsValidator,
   pluginBundleValidator,
   pluginInventoryValidator,
@@ -162,7 +162,7 @@ export const operationResultValidator = v.union(
   emojiRemovedValidator,
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
-  contextAppKeptValidator,
+  contextAppClearedValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -389,7 +389,7 @@ export const operationValidator = v.union(
     enabled: v.boolean(),
   }),
   // Records "on" for an app a workspace already uses (`apps/mcp/src/apps/keepOn.js`). Sent by `scripts/keep-app-on.mjs` only.
-  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
+  v.object({ kind: v.literal("contextAppClear"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("pluginManagedInstall"),
     pluginId: v.string(),

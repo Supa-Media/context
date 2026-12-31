@@ -208,7 +208,7 @@ export type FileOperation =
   | { kind: "pluginManagedList" }
   | { kind: "contextPlugins" }
   | { kind: "contextPluginSet"; pluginId: string; enabled: boolean }
-  | { kind: "contextAppKeep"; appId: string; dryRun: boolean }
+  | { kind: "contextAppClear"; appId: string; dryRun: boolean }
   | {
       kind: "pluginManagedInstall";
       pluginId: string;
@@ -305,7 +305,7 @@ export type OperationResult =
   | ({ kind: "pluginInventory" } & PluginInventory)
   | ({ kind: "pluginManagedInstalls" } & ManagedInstalls)
   | { kind: "contextPlugins"; plugins: ContextPluginRow[]; settingsError: string | null }
-  | { kind: "contextAppKept"; outcome: "chosen" | "unreadable" | "unused" | "used" | "unanswered"; told: boolean }
+  | { kind: "contextAppCleared"; outcome: "undecided" | "recorded" | "turnedOn" | "turnedOff" | "unreadable" | "unanswered"; uses: string[] | null; told: boolean }
   | { kind: "pluginSettings"; json: string; etag: string | null }
   | { kind: "pluginManaged"; pluginId: string; version: string }
   | {

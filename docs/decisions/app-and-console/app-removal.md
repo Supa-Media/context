@@ -57,14 +57,20 @@ date the gateway, the console and the SDK itself all failed to build without
 - **An app may start off** (2026-12-31). `startsOff: true` in its presentation
   means off until a workspace's owner turns it on; its tools come on with it.
   Settings that can't be read still mean on.
-- **Before an app that people use starts off, their choice is recorded.**
-  `scripts/keep-app-on.mjs` (the workflow "Keep Projects on where it is used")
-  asks each workspace's object whether it uses the app and gets a yes or no, no
-  paths and no text. For Projects that is a number ever handed out, or a project
-  in a projects folder. A yes, or no answer at all, is recorded as on. A choice
-  somebody made and a file that can't be read are left alone. It only counts
-  unless told to record. Run it just before the release that starts the app off,
-  and once after, for a workspace that began using the app in between.
+- **Having the folder is not using the app** (Dev2, 2026-12-31: "24/111
+  workspaces don't use the projects app, they use the project folder", and
+  "im pretty sure supa is the only real workspace to keep the app on"). A
+  projects folder and the numbers its projects were given come from the app
+  having been on. Using it means a lifecycle sheet, an open step waiting
+  on a person, or a stall alert (`apps/mcp/src/projects/object/projectUse.js`). So
+  Projects stays on in @supa alone.
+- **An "on" a job recorded is cleared before Projects starts off.** On
+  2026-12-31 a job recorded "on" by the older, looser rule. `scripts/clear-app-on.mjs`
+  (the workflow "Clear the recorded Projects switch") takes it back everywhere
+  but in the one workspace it is told to leave. An "off", and an "on" somebody
+  chose after turning the app off, are left alone; the workspace object keeps
+  which it was. It only counts unless told to clear. Run it before the release
+  that starts the app off: after that it clears nothing.
 - **An app imports only the SDK and shared helpers.** Never another app, the
   server or the console: an app that needs another asks through the SDK, and
   still works when the other is not installed. The same test checks every app
