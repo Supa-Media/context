@@ -24,6 +24,9 @@ import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { TEST_GATEWAY_SECRET, copyTree, gatewayPost, type TestConvex } from "./fixtures.helpers";
 import { routineFixture, rowAt, signal } from "./routines.helpers";
+import { serveWorkspaceStore } from "../../mcp/src/workspaceStore/serve.js";
+import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
+import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { noteIdAt, setHome } from "./workspaceObjectWorld.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -68,6 +71,19 @@ async function onObjects(t: TestConvex, workspaceId: Id<"workspaces">, texts: Re
   await setHome(t, workspaceId, "object");
   await t.mutation(internal.functions.nodeFactsDrop.drop, { workspaceId });
 
+  const sql = durableSql();
+  const held = { rows: workspaceRows(sql), objects: texObjects(sql), sql, facts: undefined as unknown };
+  held.facts = workspaceFacts(held.sql as never, held.objects);
+  const nodes = await t.run(async (ctx) => (await ctx.db.query("nodes").collect()).filter((row) => row.workspaceId === workspaceId && row.goneAt === undefined));
+  held.rows.put(nodes.map((row) => ({ id: row._id, path: row.path, kind: row.kind, noteId: row.noteId ?? null, etag: row.etag ?? null, storageKey: row.storageKey ?? null, role: row.role ?? null, at: 1 })));
+  held.rows.putRules({ accessVersion: 1, folders: [], notes: [] }, "member");
+  held.rows.setHome("object");
+  // Convex keeps no copy: what the object holds is all there is.
+  await t.run(async (ctx) => {
+    for (const row of nodes) if (row.kind !== "folder") await ctx.db.delete(row._id);
+    for (const row of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(row._id);
+  });
+
   const env = {
     GATEWAY_SECRET: TEST_GATEWAY_SECRET,
     TEX_STORE: { idFromName: (name: string) => name, get: () => ({ fetch: (request: Request) => serveTexStore(tex, request) }) },
@@ -83,8 +99,11 @@ async function onObjects(t: TestConvex, workspaceId: Id<"workspaces">, texts: Re
   const bucket = globalThis.fetch;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (String(url) === `${GATEWAY}/internal/tex-store`) return await handleTexStoreDoor(new Request(url, init), env, { controlPlane });
-    // The workspace object holds no Tex note, so its facts answer none of them, as in production.
-    if (String(url).startsWith(`${GATEWAY}/internal/workspace-store`)) return Response.json({ served: true, props: [] });
+    // The workspace object holds the notes' rows and none of their text, so its facts answer none of them, as in production.
+    if (String(url).startsWith(`${GATEWAY}/internal/workspace-store`)) {
+      const call = new Headers(init.headers).get("x-tex-call")!;
+      return await serveWorkspaceStore(held as never, new Request("https://workspace-store.internal/ask", { method: "POST", headers: { "x-tex-call": call }, body: init.body }));
+    }
     return await bucket(url, init);
   });
   return tex;
@@ -96,9 +115,9 @@ test("a Tex routine changed after its workspace moved to its object runs at its 
   await signal(f.t, { workspaceId: f.workspaceId, userId: f.owner, paths: [CHANGED] });
   expect(await rowAt(f.t, f.workspaceId, CHANGED)).toMatchObject({ at: { hour: 18, minute: 0 } });
 
+  const noteId = await noteIdAt(f.t, f.workspaceId, CHANGED);
   const tex = await onObjects(f.t, f.workspaceId, { [CHANGED]: at("6:00 pm") });
   // Tex moves it to 4:30 pm: the text changes in Tex's store, and the gateway signals.
-  const noteId = await noteIdAt(f.t, f.workspaceId, CHANGED);
   await tex.put(`notes/${noteId}.md`, at("4:30 pm"));
   await gatewayPost(f.t, "/gateway/routines", { workspaceId: f.workspaceId, userId: f.owner, paths: [CHANGED] });
   await f.t.action(internal.functions.routines.reconcileRoutines, { workspaceId: f.workspaceId });

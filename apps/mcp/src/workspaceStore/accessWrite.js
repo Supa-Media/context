@@ -280,7 +280,7 @@ export function commitAccess(ctx, set, row, next, actor = {}, differs = []) {
     rowId: row.id,
     baseChanged: nextBase !== heldBase,
     listChanged: added.length > 0 || removed.length > 0,
-    // Each with who gave it and when, so Convex records the same (`objectAccessMirror.ts` `accessGranteeValidator`).
+    // Each with who gave it and when, as this object keeps them.
     added,
     removed: removed.map(bareGrantee),
     noteId: row.noteId ?? null,

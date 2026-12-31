@@ -50,14 +50,14 @@ describe("the list of flags", () => {
   });
 
   test("the flags nobody could read in production outlast their dates until they are launched or removed", async () => {
-    // SUPA-369: `longLived` is all that keeps these 16 from failing main once their dates pass. A flag launched or
+    // SUPA-369: `longLived` is all that keeps these 15 from failing main once their dates pass. A flag launched or
     // removed since is no longer in the list, and that is fine; take its id out here too.
     const real = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const unread = [
       "mcp.mail-footer-markdown", "mcp.waiting-prefetch", "app.instant-pages",
       "tex.group-rule-a", "mcp.review-sheet-once", "mcp.review-candidates-only", "mcp.authority-markdown-reads",
       "mcp.orient-narrow-listing", "mail.agent-mail-app", "app.browser-copy",
-      "runner.helper-classes", "runner.session-diagnostics", "files.privacy-from-object", "mcp.fetch-one-hop",
+      "runner.helper-classes", "runner.session-diagnostics", "mcp.fetch-one-hop",
       "mcp.check-sweep-behind", "mcp.orient-batched-reads",
     ];
     const kept = Object.fromEntries(Object.entries(real.FLAGS).filter(([id]) => unread.includes(id)));
@@ -167,7 +167,6 @@ describe("a flag on for staff in code", () => {
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
     expect(staffFirst).toEqual([
       "app.browser-copy",
-      "files.privacy-from-object",
       "files.share-cards-in-objects",
       "notes.app-visibility-in-objects",
       "projects.rebuilt-pages",

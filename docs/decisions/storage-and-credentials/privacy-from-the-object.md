@@ -16,6 +16,10 @@ query reads Convex's `nodes`/`nodeAccess` copy. It is one of the largest databas
 it is the reader that goes stale once `files.tree-copy-stopped` stops the copy: a tier or grant change made in the
 object would never reach the judge.
 
+**Since 2026-12-31** the copy is gone for every workspace on its object, and both flags named below with it
+([object-row-writes](./object-row-writes.md), "Convex keeps no copy"): the object's rules are the only ones, a
+gateway holding none gets none, and the rollbacks and parity runs described here no longer exist.
+
 **Decision.**
 1. For `home: object`, the workspace object renders the reader's rules (the same `{etag, folders, notes,
    accessVersion, readOnly?}` shape, per audience: member, guest, Tex chat names, Tex setup) from its own access
@@ -51,7 +55,7 @@ workspace is on its object and `files.privacy-from-object` is on for every membe
 A miss before the reader's rules (not a member, behind, no rules held) asks as before, and an answer naming the object
 to a request that held none builds a store with no rules: closed. Once `files.tree-copy-stopped` has stopped the copy (`copyStale`), a gateway holding the object's rules is told to judge by them whatever this flag says, and one holding none gets no rules (#1344): closed. Parity before the staff switch: the production dry run
 on 2026-12-23 compared 98 object-home workspaces, 98 equal, 0 differing, 0 failed. Tests:
-`apps/mcp/test/privacyFromObject.test.mjs`, `apps/convex/__tests__/privacyFromObject.test.ts`.
+`apps/mcp/test/privacyFromObject.test.mjs`, `apps/convex/__tests__/bindingPrivacyStopped.test.ts`.
 
 ### An outsider's grants in an object-home workspace are resolved from the object, not from Convex (2026-12-24)
 
@@ -119,7 +123,7 @@ open, and one added there is missing.
    and every row naming them, Convex's `authorizeGrant` and the object's `ws.grants.view` for the same person, and
    counts each pair `equal`, `skipped` (the object declines) or a difference by kind (`convex-only`, `object-only`,
    `path`, `kind`, `names`, `edit`). The person's facts come from `grantReader.readerOf` named by grantee, which no
-   gateway route can do. Counts only. Tests: `apps/convex/__tests__/grantsParity.test.ts`.
+   gateway route can do. Counts only. *Removed 2026-12-31, with the copy it compared.*
    *Reader switch added (2026-12-24), launched 2026-12-26:* for an object-home workspace, `shares.readGrantedNote`, `writeGrantedNote` and
    `listGrantedFolder` take the grant from the object's `ws.grants.view` (`lib/grants/fromObject.ts` `resolveGrant`;
    the reader's addresses, blocks and reviewer status from `grantReader.readerOf`), and a listed folder's

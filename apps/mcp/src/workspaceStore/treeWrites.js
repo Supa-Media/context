@@ -160,7 +160,7 @@ function restore(ctx, body) {
   };
 }
 
-/** Rows one erase page removes: inside the mirror's 500 a change (`mirrorTree.ts` `MIRROR_TREE_MAX`), with room for the emptied folders above. */
+/** Rows one erase page removes, with room for the emptied folders above. */
 export const ERASE_PAGE = 400;
 
 /** What an erase may name: a stamp folder in the trash, or Context's old copies (all of them, or a name in them). */

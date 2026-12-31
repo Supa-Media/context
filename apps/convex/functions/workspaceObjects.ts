@@ -50,7 +50,6 @@ import { failureOf, withRetries } from "./lib/workspaceObjects/failures";
 import { addRevisionCounts, emptyRevisionCounts, revisionsPage, type RevisionCounts } from "./lib/workspaceObjects/revisions";
 import { consoleWorkspaceClient, type WorkspaceObjectClient } from "./lib/workspaceObjects/door";
 import { convexVisible, noteRows, objectRowOf, rowsDigest, type ObjectRow, type ReaderRules } from "./lib/workspaceObjects/rows";
-import { inventoryOnly, inventoryPage } from "./lib/workspaceObjects/mirrorInventory";
 import { probesFor } from "./lib/workspaceObjects/probes";
 import { cutoverDecision } from "./lib/workspaceObjects/cutover";
 import type { NotesHome } from "./workspaceObjectsRows";
@@ -131,10 +130,10 @@ async function pushRows(
   const at = Date.now();
   const rows = await convexRows(ctx, workspaceId, at);
   const rules = await convexRules(ctx, workspaceId);
-  // Never replace authoritative rows or delete an object-only note from a stopped copy.
+  // Never replace authoritative rows or delete an object-only note once the object has the home.
   const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
   const expectedHome = mode === "replace" ? "dual" : "object";
-  if (!record || record.home !== expectedHome || record.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
+  if (!record || record.home !== expectedHome) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
   const rulesVersion = rules.member.accessVersion;
   if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode, rulesVersion });
@@ -497,7 +496,6 @@ async function visibilityParity(
 }
 
 const parityCounts = v.object({
-  inventory: v.optional(v.record(v.string(), v.number())),
   workspaces: v.number(),
   clean: v.number(),
   differing: v.number(),
@@ -555,9 +553,9 @@ async function treeParity(ctx: ActionCtx, workspaceId: Id<"workspaces">, client:
 
 /** One page of the parity check over every workspace that is not `bucket` (or one, by handle). Counts only. */
 export const parity = internalAction({
-  args: { cursor: v.optional(v.string()), only: v.optional(v.string()), switchClean: v.optional(v.boolean()), inventoryOnly: v.optional(v.boolean()), inventoryAll: v.optional(v.literal(true)) },
+  args: { cursor: v.optional(v.string()), only: v.optional(v.string()), switchClean: v.optional(v.boolean()) },
   returns: parityCounts,
-  handler: async (ctx, { cursor, only, switchClean, inventoryOnly: inspect, inventoryAll }) => {
+  handler: async (ctx, { cursor, only, switchClean }) => {
     const counts = {
       workspaces: 0,
       clean: 0,
@@ -572,8 +570,6 @@ export const parity = internalAction({
       why: {} as Record<string, number>,
       shapes: {} as Record<string, number>,
     };
-    if (inventoryAll) return { ...counts, ...await inventoryPage(ctx, { cursor, only, switchClean, inspect }) };
-    if (inspect) return { ...counts, ...await inventoryOnly(ctx, { cursor, only, switchClean }), cursor: "", done: true };
     const state = await startState(ctx, cursor, only);
     if (state === "NO_WORKSPACE") return { ...counts, refused: "NO_WORKSPACE", cursor: "", done: true };
     const started = Date.now();

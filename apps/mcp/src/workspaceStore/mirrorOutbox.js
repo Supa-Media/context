@@ -34,7 +34,7 @@ const TAKEN_KEPT_MS = 10 * 60 * 1000;
 const CLOCK_MARGIN_MS = 2000;
 /** Fresh pushes asked for in a row before this object waits for the next one that comes on its own. */
 const MAX_ASKS = 5;
-/** The control plane's word for a change it leaves to this object (`treeCopyStop.ts` `TREE_COPY_STOPPED`). */
+/** The control plane's word for a change it leaves to this object (`gatewayRoutes/rowsMirror.ts` `COPY_STOPPED`). */
 const COPY_STOPPED = "stopped";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -85,19 +85,6 @@ export function mirrorOutbox(sql) {
       outbox.taken([...applied, ...heldMoves], now);
       outbox.drop([...reasons.keys()]);
       outbox.noteSkipped(skipped.length);
-    },
-
-    /** Whether the control plane said, recently enough to be believed, that it keeps no copy of `workspaceId`. */
-    copyStopped(workspaceId, now) {
-      return counter(`stopped:${workspaceId}`) > now;
-    },
-
-    noteCopyStopped(workspaceId, until) {
-      sql.exec("INSERT OR REPLACE INTO ws_mirror_meta (name, value) VALUES (?, ?)", `stopped:${workspaceId}`, until);
-    },
-
-    noteCopyKept(workspaceId) {
-      sql.exec("DELETE FROM ws_mirror_meta WHERE name = ?", `stopped:${workspaceId}`);
     },
 
     /** The mirror applied these: forgotten, but for the access changes and moves a push may still arrive without. */
@@ -174,7 +161,7 @@ export function mirrorOutbox(sql) {
 
     /**
      * Ask the control plane for a push of its access as it is after everything queued: a change of nothing, judged
-     * against a version it never holds (`objectAccessMirror.ts` `settleVersion`). Returns whether it was queued.
+     * against a version it never holds. It keeps no copy now, so the ask is answered here (`mirrorFlush.js`). Returns whether it was queued.
      */
     askPush(workspaceId, version, now) {
       const asked = counter("asks");

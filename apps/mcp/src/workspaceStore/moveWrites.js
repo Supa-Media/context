@@ -7,7 +7,7 @@
  * a top-level folder, whose name can give it a job; a
  * name that twins another but for case) answers `DEFER`, and so does a workspace whose access set the object may not
  * yet decide by (`NOT_READY` from the narrowing). The caller then sends the move to the control plane as before. A
- * move into Archive is taken: the mirror marks its twins in Convex (`mirrorTree.ts`).
+ * move into Archive is taken.
  *
  * `trash: true` is the one hidden move a caller may ask for by name: hiding a note among the old copies
  * (`.context/old-copies/...`). The trash itself is `ws.write.trash`. A hidden move changes nobody's access, so it is
