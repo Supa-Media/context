@@ -511,7 +511,39 @@ move, from the object's own log of moves, which keeps seven days. Tests:
   editor. The object's rules are asked for as each operation opens, before its own mark; a change on its way there is
   waited for a few seconds, then the operation is refused, never judged by Convex's rows.
 
-**Known gap.** Shared with me finds an outsider's grants through Convex's `nodeAccess` indexes, so a grant made in an
-object since the copy stopped opens from its link and is not listed. The design that closes it is in
-[privacy-from-the-object](./privacy-from-the-object.md), "A workspace object tells people about their grants itself".
+## A member's names come from the rows themselves (2026-12-31)
 
+Naming a member on a private note or folder gives them a token for that row (`@#<row id>`, with `!edit` for edit). The
+gateway put the tokens on a session from the control plane's rows, which stopped changing when workspaces moved to their
+objects. A member named since then was told about the share and could not open it.
+
+Now `ws.open` answers a member's names from the object's own rows (`rowNames.js` `held`), and the gateway adds them to the
+session as the store opens (`store/heldNames.js`). Live trees do the same each time they judge a reader, so taking somebody
+off closes the note without a reconnect.
+
+- **Only what is surely known counts.** A grant to a user, to every member, to a group the member is in, or to an address
+  known to be theirs. Nothing is given while the rules held might not be the rows' own (`decides`), and nothing the rules
+  themselves leave out: in a chat's home only people named themselves, and every account only in the pinned workspace.
+- **A group is known by its id.** Member rows carry `groupIds` beside the names, because a deleted group's name can be
+  taken by a new group with other people. A row sent before that opens nothing by a group until it is sent again: run the
+  `Access reach resend` workflow with `members`.
+- **Only a session that reads as its person gets them.** A group chat's room, a sealed chat, a seat's run and a client that
+  holds no names by policy (`holdsGrantedNames`) get none: the asker's private notes must not reach the group. The check is
+  in the gateway because the object sees only a user id.
+- **An address that belongs to a member is saved as the member**, so the grant is known without another lookup. The control
+  plane says so to an owner only, and only for members, so it never tells whether a stranger has an account.
+- **Being named decides who edits.** On a note held to named people, the app's saves and live typing ask for the `!edit`
+  name, not the role: an editor named to view can't change it, and a member named to edit can (`privacy/noteEdit.js`).
+  Putting it in the trash asks the same, in the object. The app itself still offers an editor only to owners and editors.
+- **The object's answer replaces the copied names.** A member's session drops any row name it brought once the object can
+  say which it holds, so a change from edit to view, or being taken off, counts at once. An owner's are only added to.
+  For a member row kept before `groupIds`, a name from a group called like one of theirs is neither given nor taken
+  (`namesUnsure`). An address with no account known keeps nobody's name: a removal wins.
+- **A move is no way round "can view".** A file that takes its access from a folder its mover may only view can't go to a
+  folder they may edit (`MOVE_VIEW_ONLY`, `privacy/landing.js`). One with its own access keeps that wherever it goes.
+- **A queued leave is left out of every member row.** Convex keeps a person's group row until the object has taken the
+  leave. A row sent meanwhile would be newer than the leave's and win (`expected.ts` `leavingGroups`).
+- **Known limits:** live typing reaches a person named since Dec 26 only as saved text, not letter by letter
+  (`live/relayAuthorization.js` still reads the control plane's names). An address named before its person joined opens for them as a member once the list is saved again.
+
+Tests: `apps/mcp/test/heldNames.test.mjs`, `namedNoteEdits.test.mjs`.

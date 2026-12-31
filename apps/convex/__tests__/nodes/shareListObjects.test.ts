@@ -1,9 +1,9 @@
 /**
  * The share dialog's list read from the workspace object (`functions/nodesAccessObjects.ts`). The object's answer is
- * composed exactly as `nodesAccess.shareList` composes Convex's rows, so the same workspace gives the same list.
+ * the only source of the list.
  *
  * The object is stood in for by `objectTreeClient`, so these tests need no gateway: each case says what the object
- * answers, and the list the owner is given is compared with the live query's on the equivalent Convex rows.
+ * answers, and the list the owner is given is checked against it.
  *
  * Sabotage (run by hand, each must fail a case here): drop the `behind` check in `shareListNow` → "behind" fails; pick
  * the folder's setting over the row's own in `governingOfObject` → "own setting" fails.
@@ -11,12 +11,11 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { convexTest } from "convex-test";
 import { modules } from "../../test.setup";
 import { asUser, addMember, createWorkspace } from "../fixtures.helpers";
-import { putOnObject } from "../treeCopyStop.helpers";
 import { parentRows } from "./treeRows.helpers";
 
 const objectState = vi.hoisted(() => ({
@@ -76,28 +75,6 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-/** Puts a setting on a row, and its grants as Convex holds them (`nodeAccess`, source `owner`). */
-async function setRow(w: World, path: string, base: "private" | "team" | null, grants: Array<Partial<Doc<"nodeAccess">>>) {
-  await w.t.run(async (ctx) => {
-    const row = (await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", w.ws).eq("path", path)).unique())!;
-    await ctx.db.patch(row._id, base === null ? {} : ({ access: { base } } as never));
-    for (const grant of grants) {
-      await ctx.db.insert("nodeAccess", {
-        workspaceId: w.ws,
-        nodeId: row._id,
-        role: "view",
-        at: 1,
-        source: "owner",
-        ...grant,
-      } as never);
-    }
-  });
-}
-
-function list(w: World, who: Id<"users">, path: string) {
-  return asUser(w.t, who).query(api.functions.nodesAccess.shareList, { workspaceId: w.ws, path });
-}
-
 function askNow(w: World, who: Id<"users">, path: string) {
   return asUser(w.t, who).action(api.functions.nodesAccessObjects.shareListNow, { workspaceId: w.ws, path });
 }
@@ -112,26 +89,9 @@ afterEach(() => {
 });
 
 describe("the share list from the workspace object", () => {
-  test("an object owner cannot fall back to revoked grantees in a stopped copy", async () => {
-    const w = await world();
-    await setRow(w, PLAN, "private", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
-    expect((await list(w, w.owner, PLAN))?.grantees).toHaveLength(1);
-    await putOnObject(w.t, w.ws);
-    expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
-    expect(await list(w, w.owner, PLAN)).toBeNull();
-  });
 
-  test("own setting: the same list as the live query gives for the equivalent Convex rows", async () => {
+  test("own setting: the list, with who each entry is", async () => {
     const w = await world();
-    await setRow(w, PLAN, "private", [
-      { granteeKind: "group", granteeGroupId: w.leads, role: "edit" },
-      { granteeKind: "user", granteeUserId: w.kola, role: "view" },
-      { granteeKind: "email", granteeEmail: w.email, role: "view" },
-      { granteeKind: "members", role: "view" },
-    ]);
-    const live = await list(w, w.owner, PLAN);
-    expect(live?.grantees.map((entry) => entry.kind)).toEqual(["group", "user", "email", "members"]);
-
     objectState.client = clientAnswering({
       served: true,
       row: { kind: "file" },
@@ -146,16 +106,26 @@ describe("the share list from the workspace object", () => {
       },
       inherited: null,
     });
-    expect(await askNow(w, w.owner, PLAN)).toEqual({ served: true, list: live });
+    expect(await askNow(w, w.owner, PLAN)).toMatchObject({
+      served: true,
+      list: {
+        kind: "file",
+        base: "private",
+        tier: "private",
+        from: null,
+        grantees: [
+          { kind: "group", groupId: w.leads, name: "acme-leads", label: "leads", count: 1, role: "edit" },
+          { kind: "user", userId: w.kola, label: "Kola", detail: "kola@example.test", member: true, role: "view" },
+          { kind: "email", email: w.email, role: "view" },
+          { kind: "members", count: 3, role: "view" },
+        ],
+      },
+    });
     expect(objectState.asks).toBe(1);
   });
 
   test("a note that follows its folder: from is the folder, and the list is the folder's", async () => {
     const w = await world();
-    await setRow(w, FOLDER, "team", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
-    const live = await list(w, w.owner, DEEP);
-    expect(live).toMatchObject({ base: null, tier: "team", from: FOLDER });
-
     objectState.client = clientAnswering({
       served: true,
       row: { kind: "file" },
@@ -163,8 +133,10 @@ describe("the share list from the workspace object", () => {
       inherited: { path: FOLDER, base: "team", grantees: [{ kind: "user", id: w.kola, role: "edit" }] },
     });
     const answer = await askNow(w, w.owner, DEEP);
-    expect(answer).toEqual({ served: true, list: live });
-    expect(answer.list?.from).toBe(FOLDER);
+    expect(answer).toMatchObject({
+      served: true,
+      list: { base: null, tier: "team", from: FOLDER, grantees: [{ kind: "user", userId: w.kola, member: true, role: "edit" }] },
+    });
   });
 
   test("a folder's list with no base: the list alone is private and names the folder", async () => {
@@ -184,10 +156,34 @@ describe("the share list from the workspace object", () => {
     expect((await askNow(w, w.owner, PLAN)).list).toMatchObject({ kind: "file", base: null, tier: "private", from: null, grantees: [] });
   });
 
-  test("a non-owner: no list, and the object is not asked", async () => {
+  test("someone outside is shown by their name, or by the @handle they hold, never by their address", async () => {
+    const w = await world();
+    objectState.client = clientAnswering({
+      served: true,
+      row: { kind: "file" },
+      own: { base: "private", grantees: [{ kind: "user", id: w.stranger, role: "view" }] },
+      inherited: null,
+    });
+    expect((await askNow(w, w.owner, PLAN)).list?.grantees).toEqual([{ kind: "user", userId: w.stranger, label: "Stranger", member: false, role: "view" }]);
+    await createWorkspace(w.t, w.stranger, "stran", { kind: "personal" });
+    expect((await askNow(w, w.owner, PLAN)).list?.grantees).toEqual([{ kind: "user", userId: w.stranger, label: "@stran", member: false, role: "view" }]);
+  });
+
+  test("the domains that let people join are listed, switched-off ones are not", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("workspaceDomains", { workspaceId: w.ws, domain: "acme.example", role: "member", enabled: true, addedBy: w.owner, addedAt: 1 } as never);
+      await ctx.db.insert("workspaceDomains", { workspaceId: w.ws, domain: "old.example", role: "member", enabled: false, addedBy: w.owner, addedAt: 1 } as never);
+    });
+    objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
+    expect((await askNow(w, w.owner, PLAN)).list?.domains).toEqual(["acme.example"]);
+  });
+
+  test("a non-owner, another workspace's owner included: no list, and the object is not asked", async () => {
     const w = await world();
     objectState.client = clientAnswering({ served: true, row: { kind: "file" }, own: null, inherited: null });
     expect(await askNow(w, w.member, PLAN)).toEqual({ served: true, list: null });
+    expect(await askNow(w, w.ownerB, PLAN)).toEqual({ served: true, list: null });
     expect(objectState.asks).toBe(0);
   });
 

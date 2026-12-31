@@ -1,4 +1,4 @@
-import { directedTarget } from "./readings";
+import { directedTarget } from "../../data/targets";
 
 /** A target as a narrow column writes it: `under 800 ms` → `< 800 ms`, `at least 7` → `≥ 7`. */
 export function shortTarget(target: string): string {

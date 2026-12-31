@@ -55,6 +55,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setNamed, setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -139,7 +140,7 @@ async function fixture(): Promise<Fixture> {
   // refused by the BOUND rather than by happening to be private — which is the
   // only way that test means anything.
   for (const path of ["1-projects"]) {
-    await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(t, {
       workspaceId,
       path,
       visibility: "team",
@@ -147,7 +148,7 @@ async function fixture(): Promise<Fixture> {
   }
   // One note inside the shared folder held back by name, to prove the engine
   // still decides rather than the folder.
-  await asUser(t, owner).action(api.functions.files.setNoteVisibility, {
+  await setTier(t, {
     workspaceId,
     path: HELD_BACK,
     visibility: "private",
@@ -317,7 +318,7 @@ describe("a note held back by name is absent from a shared folder", () => {
     const token = await link(f);
     expect((await anon(f, token, INSIDE)).text).toContain("The plan.");
 
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: INSIDE,
       visibility: "private",
@@ -342,7 +343,7 @@ describe("a note held back by name is absent from a shared folder", () => {
       workspaceId: f.workspaceId,
       label: "leads",
     });
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteGroup, {
+    await setNamed(f.t, {
       workspaceId: f.workspaceId,
       path: DEEP,
       group: group.name,
@@ -418,7 +419,7 @@ describe("a folder link is revocable and owner-only", () => {
   test("making the folder private closes every link into it", async () => {
     const f = await fixture();
     const token = await link(f);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: SHARED,
       visibility: "private",

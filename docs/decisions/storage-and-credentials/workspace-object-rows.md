@@ -12,8 +12,8 @@ holds a workspace at a time (a lease), reads the named rows as they stand (paths
 member and guest rules, and sends rows, removals and rules in one `ws.apply`, so a moved folder is never judged by
 the old rules. The object keeps a row only from a newer clock and rules only from a newer access version; an entry
 leaves the outbox only after the object took it. Actions that move, hide or narrow (app file operations, the
-gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). Public mutations the
-app calls directly (`nodesAccess.setGrantees`) cannot wait, so the gap is closed on the read side: while any entry
+gateway's `setAccess`, removals, moves) wait for the push before answering (`objectSettled`). A public mutation the
+app calls directly cannot wait, so the gap is closed on the read side: while any entry
 waits, every binding the gateway opens carries `notesBehind`, and that request's lookups go to the control plane,
 which already has the change. A share taken back is never served from the object's older rows
 (`__tests__/workspaceObjectPush.test.ts`, "a share taken back by the app's own mutation…").
@@ -56,8 +56,8 @@ until then the object fails toward the control plane, never toward wider rows. W
 copy, a restore) or only change bytes take no mark: an object behind on those shows less, never more.
 
 Who opens marks: every narrowing file operation (the barrier in `lib/filesFns/fileOperationBarrier.ts`, `NARROWING_OPERATIONS`), the gateway's
-`setAccess`/`addGrantees` and removals, the console's visibility change, and the share dialog, which now calls the
-action `nodesAccessFirst.setGrantees` instead of the mutation. Any narrowing written with no mark open is still let
+`setAccess`/`addGrantees` and removals, and sharing a Tex bug note. The console's visibility change and the share dialog write to the object itself
+(`POST /files/visibility`); their Convex functions were deleted on 2026-12-31. Any narrowing written with no mark open is still let
 through and recorded with the module that defined its mutation (`workspaceObjectUnmarked`, reported by the "Workspace
 object marks" workflow); a new name there is a writer to move behind a mark, not a reason to ask Convex per read again.
 

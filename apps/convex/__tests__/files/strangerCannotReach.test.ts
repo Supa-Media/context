@@ -114,48 +114,10 @@ describe("a stranger cannot reach another workspace's files", () => {
         }),
       (workspaceId) =>
         as.action(api.functions.files.createDirectory, { workspaceId, path: "a" }),
-      (workspaceId) =>
-        as.action(api.functions.files.setNoteVisibility, {
-          workspaceId,
-          path: "a.md",
-          visibility: "team",
-        }),
-      (workspaceId) =>
-        as.action(api.functions.files.setDirectoryVisibility, {
-          workspaceId,
-          path: "a",
-          visibility: "team",
-        }),
       // The console map reads every note path and link: a
       // stranger must be refused, never handed an empty (or any) graph.
       (workspaceId) => as.action(api.functions.files.workspaceGraph, { workspaceId }),
-      // Owner-only, and absent here since it was written. The one exit from a
-      // broken `privacy.md`, so reaching it across tenants would rewrite
-      // somebody else's access map to all-private.
-      (workspaceId) => as.action(api.functions.files.setDirectoryVisibility, { workspaceId, path: "1-projects", visibility: "private" }),
       (workspaceId) => as.action(api.functions.files.updateStorageLayout, { workspaceId }),
-      // Owner-only, and a writer of `privacy.md` like the two visibility
-      // setters beside it. The group name resolves against the workspace the
-      // caller names, so reaching this across tenants would point somebody
-      // else's note at a group — and the refusal has to come from the
-      // workspace check ahead of that resolution, not from the group lookup,
-      // or a stranger learns which names exist by the shape of the error.
-      (workspaceId) =>
-        as.action(api.functions.files.setNoteGroup, {
-          workspaceId,
-          path: "1-projects/shared.md",
-          group: "@supa-leads",
-        }),
-      // The folder-shaped sibling, on the same terms. It resolves a name
-      // against this workspace too — and now resolves a PERSON's handle as
-      // well as a group, so the refusal ahead of that resolution is also what
-      // stops a stranger asking whether a given handle is a member here.
-      (workspaceId) =>
-        as.action(api.functions.files.setFolderGroup, {
-          workspaceId,
-          path: "1-projects",
-          group: "@supa-leads",
-        }),
       /*
         Pasting an image into somebody else's bucket. Editor-level, so what a
         stranger meets is the membership refusal — and the key is derived from

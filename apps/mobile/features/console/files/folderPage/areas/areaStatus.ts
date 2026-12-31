@@ -8,7 +8,7 @@
  * anyone, so it is accepted for the caller's copy and unused.
  */
 
-import type { Verdict } from "./verdict";
+import type { Verdict } from "../../data/verdict";
 
 export interface AreaStatus {
   readonly tone: "track" | "waiting" | "blocked";

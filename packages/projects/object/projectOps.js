@@ -35,7 +35,11 @@ const watched = (answer) => ({ app }, fields, sees) => ({ served: true, ...answe
 export const projectOps = Object.freeze({
   // Names only, no note read (`packages/projects/rules/inbox.js`).
   "ws.lifecycle.unreached": watched((app, fields) => ({ unreached: app.lifecycleAsks.unreached(Array.isArray(fields.names) ? fields.names : []) })),
-  "ws.lifecycle.stale": watched((app, _fields, sees) => ({ paths: [...new Set([...app.lifecycleAsks.stale(sees), ...(app.facts.projectSheetStale?.(sees) ?? []), ...app.sheetsBehind(sees)])] })),
+  "ws.lifecycle.stale": watched((app, _fields, sees) => {
+    const late = app.lifecycleAsks.stale(sees);
+    app.lifecycleAsks.checkSome();
+    return { paths: [...new Set([...late, ...(app.facts.projectSheetStale?.(sees) ?? []), ...app.sheetsBehind(sees)])] };
+  }),
   "ws.lifecycle.unknown": watched((app, _fields, sees) => ({ unknown: app.lifecycleAsks.unknown(sees) })),
   "ws.lifecycle.saved": watched((app, fields, sees) => {
     const path = typeof fields.path === "string" ? fields.path : "";

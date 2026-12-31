@@ -176,6 +176,7 @@ const resolutionPlanValidator = v.union(
         }),
       ),
     ),
+    memberParts: v.optional(v.literal(true)),
     folderPages: v.optional(
       v.array(
         v.object({

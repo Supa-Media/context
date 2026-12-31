@@ -19,7 +19,7 @@ import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
 import { SeatAgentPicker, SeatKindPicker, SeatPersonPicker, ownerKindOf, type OwnerKind } from "./SeatOwnerPicker";
 import { NO_OTHER_BOT, actingLabel, assistantOf, type Card } from "../cards";
-import { MODES, MODE_TIPS, type Mode, type Seat, type SeatEdit } from "../areas/seat";
+import { MODES, MODE_TIPS, type Mode, type Seat, type SeatEdit } from "../areaSeat";
 
 export interface SeatDialogProps {
   seat: Seat;

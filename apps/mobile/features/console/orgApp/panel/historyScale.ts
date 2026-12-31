@@ -2,7 +2,7 @@
  * The history chart's arithmetic: the points a reading's trend holds as numbers, round steps up the side, and where the
  * target's line goes. Pure.
  */
-import { leadingNumber } from "../../files/folderPage/areas/readings";
+import { leadingNumber } from "../../files/data/targets";
 import type { OrgMetric } from "../model";
 import { barOf, type Reading } from "../readingWords";
 

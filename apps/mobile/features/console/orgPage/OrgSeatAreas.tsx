@@ -3,11 +3,9 @@ import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { pointerType, radii, space } from "../../design/tokens";
-import { ChartMetric, metricWords } from "../files/folderPage/areas/ChartMetric";
-import { ObjectiveBar } from "../files/folderPage/areas/ObjectiveBar";
 import { areaTitle } from "../files/folderPage/noteLines";
-import type { Seat } from "../files/folderPage/areas/seat";
-import { progressOf } from "../files/folderPage/areas/verdict";
+import type { Seat } from "../files/folderPage/areaSeat";
+import { progressOf } from "../files/data/verdict";
 import type { OrgAreas } from "./useOrgAreas";
 
 /** What the areas in a box need to be drawn and pressed. */
@@ -21,12 +19,13 @@ export interface AreaTools {
 
 /**
  * An area under the position that holds it (Dev, 2026-12-24): its name and its metric, drawn as the Areas chart draws it
- * (`ChartMetric`), with any further metrics folded under a "2 more metrics" line. The Areas folder's own seat is the whole
+ * (`areaChart.ts`), with any further metrics folded under a "2 more metrics" line. The Areas folder's own seat is the whole
  * workspace's: no name over its metric, and the objective's bar under it, as the Areas chart's top box has.
  */
 export function SeatArea({ seat, tools, compact, first: top = false, last = false }: { seat: Seat; tools: AreaTools; compact: boolean; first?: boolean; last?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const { areas, onArea } = tools;
+  const { Metric, metricWords, Bar } = areas;
   const whole = seat.folder === areas.root;
   const title = whole ? "The whole workspace" : areaTitle(seat.name);
   const [first, ...rest] = seat.metrics;
@@ -52,9 +51,9 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
             No metric yet
           </Text>
         ) : (
-          <ChartMetric wholeName headline={headline} />
+          <Metric wholeName headline={headline} />
         )}
-        {whole && headline !== null ? <ObjectiveBar headline={headline} target={first?.target ?? null} /> : null}
+        {whole && headline !== null ? <Bar headline={headline} target={first?.target ?? null} /> : null}
         {/* The bar's room while its number loads, so the chart under it does not move when the bar lands. */}
         {whole && headline?.status === "loading" && progressOf("0", first?.target ?? null, Date.now()) !== null ? <View style={styles.barRoom} /> : null}
       </Pressable>
@@ -77,7 +76,7 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
         <View style={[styles.rest, compact && styles.restPhone]}>
           {rest.map((metric) => {
             const each = areas.headline(seat, metric);
-            return each === null ? null : <ChartMetric wholeName key={metric.name} headline={each} small />;
+            return each === null ? null : <Metric wholeName key={metric.name} headline={each} small />;
           })}
         </View>
       ) : null}

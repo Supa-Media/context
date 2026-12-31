@@ -57,6 +57,10 @@ export function isPlatformHost(hostname: string): boolean {
 /** The static files `public/index.html` and the SPA load from the root. */
 const STATIC_FILE =
   /^\/[a-z0-9][a-z0-9._-]*\.(?:js|png|ico|svg|webmanifest|json|css|woff2?|ttf|txt|map)$/i;
+/** One of the app's own files, never a page of the site. */
+export function isAppFile(pathname: string): boolean {
+  return pathname.startsWith("/_expo/") || STATIC_FILE.test(pathname);
+}
 const RESERVED_FIRST_SEGMENTS = new Set([
   ".well-known",
   "_expo",
@@ -76,7 +80,7 @@ const RESERVED_FIRST_SEGMENTS = new Set([
 const CONTROL_OR_BACKSLASH = /[\u0000-\u001f\u007f\\]/;
 
 /** A decoded website path that cannot escape into the platform route table. */
-function websitePath(pathname: string): string | null {
+export function websitePath(pathname: string): string | null {
   // Encoded separators change segment ownership after decoding. A remaining
   // percent after one decode is a second possible interpretation, so neither
   // form is allowed to reach the SPA.

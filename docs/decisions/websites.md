@@ -204,8 +204,8 @@ the same page for everybody, and so does anyone the router cannot answer.
 What may be kept is decided by Convex, not the router: never "unavailable"
 (it is also what a bucket outage looks like), and nothing while a restriction
 is pending or before a site's first scan, when a page is judged from its live
-bytes on every visit. A copy is also dropped after five minutes whatever the
-revision says. That is the bound on the one restriction a revision cannot see:
+bytes on every visit. A copy older than five minutes is served only after the
+live note is judged again ([finished-pages](./websites/finished-pages.md)). That is the bound on the one restriction a revision cannot see:
 one written straight to the bucket, outside Context, before a sweep notices
 it. Every restriction made through Context moves the revision and takes effect
 on the next visit. The copy is a CDN's copy of a public page, like the

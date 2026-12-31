@@ -24,7 +24,7 @@ import { baseName, folderLabel } from "../../paths";
 import { summarizeFolder } from "../model";
 import { folderStatuses, groupOfStatus, type StatusGroup } from "../statuses";
 import { areaTitle } from "../noteLines";
-import { AREA_KEY } from "./seat";
+import { AREA_KEY } from "../areaSeat";
 
 export interface AreaProject {
   /** The project's folder, `projects/stripe-sync`. */

@@ -12,7 +12,6 @@ import { offersProtocol, resolvePresentedSession, withPresenceProtocol } from ".
 import {
   hasScope,
   SCOPE_READ,
-  SCOPE_WRITE,
   SessionRefusal,
   StorageUnavailable,
   storeForSession,
@@ -24,6 +23,7 @@ import { attachSmallData } from "../controlPlane/changeReporters.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { json } from "../http/responses.js";
 import { loadPrivacyState } from "../privacy/state.js";
+import { mayEditNote } from "../privacy/noteEdit.js";
 import { normalizePath } from "../notes/paths.js";
 import { objectExists } from "../storageLayout.js";
 import { presenceClientKey } from "./relayAuthorization.js";
@@ -213,11 +213,13 @@ export async function handlePresence(request, env, { slug, pathToken, origin }) 
         else's context is never implied by read, and a `member` of a shared
         context holds exactly that shape of grant.
 
-        Resolved from the already-clamped scope set, so a role that cannot
+        A note given to named people is changed by those named to edit it
+        (`privacy/noteEdit.js`). Everywhere else this is
+        resolved from the already-clamped scope set, so a role that cannot
         write cannot acquire it here, and sent to the room rather than trusted
         from the client.
       */
-      canWrite: hasScope(session, SCOPE_WRITE),
+      canWrite: mayEditNote(session, notePath, rules, overrides),
       /*
         **Which client this socket belongs to, so a save is not mistaken for a
         tool.**

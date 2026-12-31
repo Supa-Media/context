@@ -56,7 +56,7 @@ type ObjectStore = {
   transact: <T>(work: () => T) => T;
 };
 
-function opOf(init: RequestInit): string {
+export function opOf(init: RequestInit): string {
   const headers = new Headers(init.headers);
   try {
     return (JSON.parse(decodeURIComponent(headers.get("x-tex-call") ?? "null")) as { op?: string } | null)?.op ?? "";

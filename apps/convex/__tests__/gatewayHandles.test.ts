@@ -126,3 +126,14 @@ describe("gatewayHandles.resolve", () => {
     expect(answered[0]).toEqual({ handle: "@thatname", grantee: { kind: "user", id: w.thatUser } });
   });
 });
+
+/** Sabotage: `accountForEmail` answered without `isMember` → "nobody else's" fails; the `membersOnly` check gone → "an editor" fails. */
+test("a member's own address is answered as the member, to an owner; nobody else's is", async () => {
+  const { t, acme, owner, thatUser } = await world();
+  const ask = async (membersOnly: boolean) =>
+    await t.query(internal.functions.gatewayHandles.resolve, { workspaceId: acme, handles: [], users: ["Owner@example.test", "thatperson@example.test", "nobody@example.test"], membersOnly });
+  expect((await ask(false)).map((entry) => entry.grantee)).toEqual([{ kind: "user", id: owner }, null, null]);
+  await t.run(async (ctx) => { await ctx.db.insert("workspaceMembers", { workspaceId: acme, userId: thatUser, role: "member", joinedAt: 1 } as never); });
+  expect((await ask(false)).map((entry) => entry.grantee)).toEqual([{ kind: "user", id: owner }, { kind: "user", id: thatUser }, null]);
+  expect((await ask(true)).map((entry) => entry.grantee)).toEqual([null, null, null]);
+});

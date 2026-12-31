@@ -35,22 +35,34 @@ export function lifecycleSteps(text, builder = "builder", position = slug => "po
     const at = head.indexOf(name);
     return at < 0 ? "" : String(cells[at] ?? "").trim();
   };
-  const graph = head.includes("assignee") && head.includes("depends_on");
+  return stepsRead(records.slice(1).map(({ cells }) => (name) => col(cells, name)), (name) => head.includes(name), builder, position);
+}
+
+/** The same steps from a sheet's rows in the row index, whose columns carry the names the app declares (`lifecycleSheet.js`). */
+export function stepsOfRows(rows, builder, position) {
+  const has = rows[0]?.values ?? {};
+  const read = ({ values }) => (name) => values[name === "done when" ? "done_when" : name] ?? "";
+  return stepsRead(rows.map(read), (name) => Object.hasOwn(has, name), builder, position);
+}
+
+/** The steps of rows, each a reader of its cells by name. */
+function stepsRead(rows, has, builder = "builder", position = slug => "position:" + slug) {
+  const graph = has("assignee") && has("depends_on");
   const steps = [];
-  for (const { cells } of records.slice(1)) {
-    const id = col(cells, "id");
-    const step = col(cells, "step");
+  for (const row of rows) {
+    const id = row("id");
+    const step = row("step");
     if (id === "" || step === "") continue;
-    const state = normalizeLifecycleState(col(cells, "state"));
-    const { approvers, fyi, selfReview } = splitLifecycleApprovers(col(cells, "approvers"), col(cells, "fyi"));
-    const link = col(cells, "link");
-    const listed = namesIn(col(cells, "approved"));
+    const state = normalizeLifecycleState(row("state"));
+    const { approvers, fyi, selfReview } = splitLifecycleApprovers(row("approvers"), row("fyi"));
+    const link = row("link");
+    const listed = namesIn(row("approved"));
     steps.push({
       id,
       step,
-      type: col(cells, "type").toLowerCase() === "verification" ? "verification" : "blocking",
-      owner: col(cells, "owner"),
-      builder: col(cells, "builder"),
+      type: row("type").toLowerCase() === "verification" ? "verification" : "blocking",
+      owner: row("owner"),
+      builder: row("builder"),
       approvers,
       fyi,
       selfReview,
@@ -59,13 +71,13 @@ export function lifecycleSteps(text, builder = "builder", position = slug => "po
       // "X approved" in `link`.
       approved: state === "historical" ? [] : approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(plainName(who))}\\s+approved`, "i").test(link)),
       state,
-      ...(isCantLifecycleState(col(cells, "state")) ? { cant: true } : {}),
-      due: col(cells, "due"),
-      at: col(cells, "at"),
-      doneWhen: col(cells, "done when"),
-      prompt: seatStepPrompt(col(cells, "type")) ?? col(cells, "prompt"),
-      waitingOn: col(cells, "waiting_on"),
-      ...(graph ? graphStep(name => col(cells, name), builder, position) : {}),
+      ...(isCantLifecycleState(row("state")) ? { cant: true } : {}),
+      due: row("due"),
+      at: row("at"),
+      doneWhen: row("done when"),
+      prompt: seatStepPrompt(row("type")) ?? row("prompt"),
+      waitingOn: row("waiting_on"),
+      ...(graph ? graphStep(row, builder, position) : {}),
     });
     if (steps.length >= MAX_STEPS) break;
   }

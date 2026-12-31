@@ -9,12 +9,13 @@
  */
 
 import { describe, expect, test, vi, afterEach } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import { flushRowChanges } from "../functions/lib/rowWatch/mutations";
 import { watchDb } from "../functions/lib/rowWatch/watch";
-import { asUser, drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
+import { drainScheduled, seedStorageBinding, seedTreeRows } from "./fixtures.helpers";
 import { drain, noteIdAt, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { setList } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -90,7 +91,7 @@ describe("row changes reach the workspace's object", () => {
     // The app takes the folder back from the team through the public mutation, which cannot wait for the push; the
     // push is held off so the window between the commit and the push is pinned open rather than raced.
     hold(true);
-    expect(await asUser(t, owner).mutation(api.functions.nodesAccess.setGrantees, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
+    expect(await setList(t, { workspaceId, path: "plans", grantees: [], base: "private" })).toMatchObject({ ok: true });
     // The window: until the push lands, the object still holds the team's old rule…
     expect(await lookup("plans/a.md", "team")).toMatchObject({ found: true });
     // …so every binding opened now says so, and the gateway asks the control plane instead (`objectLookup.js`).

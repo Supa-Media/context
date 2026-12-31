@@ -47,6 +47,7 @@ import { measureNode, type Anchor } from "../../../design/components/Popover";
 import { GRID_CHROME_HEIGHT, GRID_CHROME_HEIGHT_TOUCH, SheetGrid, type FinishHow, type GridEditing, type RowMark } from "./SheetGrid";
 import { fitWidth } from "./columnLayout";
 import { RowMenu } from "./RowMenu";
+import { holdOpenNote } from "../openEdits";
 import { useSheetHistory } from "./useSheetHistory";
 import { CellComments } from "./CellComments";
 import { isNotesColumn, threadOn } from "./cellNotes";
@@ -173,6 +174,9 @@ export function SheetView({ path, sheetRow, text, readOnly: canNotEdit, people =
   // Moves the grid to a row, written by the grid as it draws (`SheetGrid`).
   const towardRow = useRef<((row: number | null) => boolean) | null>(null);
   const { commit, undo } = useSheetHistory(path, text, onChangeText);
+  // Each names its row or column by where it is now, so a newer version waits until they are done.
+  const busy = editing !== null || menu !== null || rowMark !== null || notes.open?.thread === null;
+  useEffect(() => (busy ? holdOpenNote() : undefined), [busy]);
   useEffect(() => {
     setSelection(null);
     setEditingState(null);

@@ -10,7 +10,7 @@ import { onReturnToApp } from "../../app/returnToApp";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { errorWords } from "../files/browser/errorWords";
 import type { Listings } from "../files/data/useDataWorkspace";
-import { seatOf } from "../files/folderPage/areas/seat";
+import { AREAS } from "../files/folderPage/areasHere";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { ListNote } from "../files/listBlock/model";
@@ -61,8 +61,8 @@ const FAILED = "The chart couldn’t be read.";
 /** A metric's reading, wherever a draft has moved it or whatever it calls it: it is read as the area it came from has it. */
 export function readingOf(areas: OrgAreas | null, root: string, notes: readonly ListNote[], metric: OrgMetric): Reading {
   const at = metric.id.indexOf("#");
-  if (areas === null || at === -1 || metric.id.startsWith("new:")) return null;
-  const seat = seatOf(metric.id.slice(0, at), root, notes);
+  if (areas === null || AREAS === null || at === -1 || metric.id.startsWith("new:")) return null;
+  const seat = AREAS.seatOf(metric.id.slice(0, at), root, notes);
   const was = seat.metrics.find((each) => each.name === metric.id.slice(at + 1));
   return was === undefined ? null : areas.headline(seat, { name: was.name, target: metric.target, ...(metric.proposed ? { proposed: true } : {}) });
 }

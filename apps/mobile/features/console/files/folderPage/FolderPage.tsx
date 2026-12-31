@@ -57,7 +57,7 @@ import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
 import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
-import { AreasView } from "./areas/AreasView";
+import { AreasPage as AreasView } from "./AreasPage";
 import { areaTree } from "./areas/seat";
 import { areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";

@@ -11,7 +11,7 @@ import {
   transcriptionFor,
 } from "../features/meetings/session";
 import { fakeSegment } from "../features/meetings/capture/fake";
-import type { MeetingEvent, MeetingProjection, MeetingState } from "../features/meetings";
+import type { MeetingEvent, MeetingProjection, MeetingState } from "../features/meetings/protocol";
 
 /**
  * The fold from a meeting's event log onto the session the screens render.

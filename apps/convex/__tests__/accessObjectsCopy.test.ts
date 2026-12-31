@@ -64,7 +64,7 @@ describe("expected rows (accessObjectsExpected)", () => {
     const a = await person(t, "ana");
     const b = await person(t, "ben");
     const c = await person(t, "cy", false);
-    const workspaceId = await t.run(async (ctx) => {
+    const { workspaceId, crewId } = await t.run(async (ctx) => {
       const createdBy = a.userId;
       const workspaceId = await ctx.db.insert("workspaces", { slug: "acme", displayName: "Acme", createdBy, kind: "shared", structureTemplate: "para", createdAt: 1, updatedAt: 1 } as never);
       await ctx.db.insert("workspaceMembers", { workspaceId, userId: a.userId, role: "editor", joinedAt: 1 } as never);
@@ -72,7 +72,7 @@ describe("expected rows (accessObjectsExpected)", () => {
       await ctx.db.insert("workspaceMembers", { workspaceId, userId: c.userId, role: "member", joinedAt: 1 } as never);
       const groupId = await ctx.db.insert("workspaceGroups", { workspaceId, name: "crew", createdBy, createdAt: 1 } as never);
       await ctx.db.insert("workspaceGroupMembers", { groupId, workspaceId, userId: b.userId, addedBy: createdBy, addedAt: 1 } as never);
-      return workspaceId;
+      return { workspaceId, crewId: groupId };
     });
 
     const page = await t.query(internal.functions.accessObjectsExpected.membersPageOf, { workspaceId, cursor: null, now: NOW });
@@ -82,8 +82,8 @@ describe("expected rows (accessObjectsExpected)", () => {
     const rows = page.rows as Record<string, unknown>[];
     const rowA = rows.find((row) => row.userId === String(a.userId));
     const rowB = rows.find((row) => row.userId === String(b.userId));
-    expect(rowA).toEqual({ userId: String(a.userId), personalWorkspaceId: String(a.personalWorkspaceId), role: "editor", groups: [], at: NOW });
-    expect(rowB).toEqual({ userId: String(b.userId), personalWorkspaceId: String(b.personalWorkspaceId), role: "member", groups: ["crew"], at: NOW });
+    expect(rowA).toEqual({ userId: String(a.userId), personalWorkspaceId: String(a.personalWorkspaceId), role: "editor", groups: [], groupIds: [], at: NOW });
+    expect(rowB).toEqual({ userId: String(b.userId), personalWorkspaceId: String(b.personalWorkspaceId), role: "member", groups: ["crew"], groupIds: [String(crewId)], at: NOW });
     for (const row of rows) expect(() => checkMemberRow(row)).not.toThrow();
   });
 

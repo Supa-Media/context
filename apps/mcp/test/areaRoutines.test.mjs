@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import areaRoutines from "../../../packages/shared/src/areaRoutines.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 
 const { areaRoutineOf, areaRoutineNext, parseWorksIn, botCapIn, botCardPaths, weekOf } = areaRoutines;

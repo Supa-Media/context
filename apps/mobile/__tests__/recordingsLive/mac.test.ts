@@ -112,6 +112,17 @@ test("a second meeting is refused while one is recording, and the first goes on"
   await recorder.stop();
 });
 
+test("Record pressed twice starts one recording, and each line is said once", async () => {
+  const { start, recorder, calls, rows, say } = await open(true);
+  const [first, second] = await Promise.allSettled([start(), start()]);
+  expect([first.status, second.status]).toEqual(["fulfilled", "rejected"]);
+  expect(calls.start).toBe(1);
+  say(MEETING, 0, "said once");
+  await advance(50);
+  expect(rows.map((row) => row.text)).toEqual(["said once"]);
+  await recorder.stop();
+});
+
 test("what the Mac says about its microphone is said in its words, and recording goes on", async () => {
   const { host, start, errors, recorder } = await open(true);
   await start();
@@ -119,6 +130,13 @@ test("what the Mac says about its microphone is said in its words, and recording
   await advance(50);
   expect(errors).toEqual([expect.objectContaining({ recoverable: true, message: "The microphone changed." })]);
   expect(recorder.state).toBe("recording");
+  // The Mac repeats what is up with every push. It is said again only after it went away.
+  const push = (notice: string | null) => host.emitCaptureState({ state: "recording", capturing: true, notice } as never);
+  push("The microphone changed.");
+  expect(errors).toHaveLength(1);
+  push(null);
+  push("The microphone changed.");
+  expect(errors).toHaveLength(2);
   await recorder.stop();
 });
 

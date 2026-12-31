@@ -2,8 +2,7 @@
  * What the panel says about a reading and a target, and how a target is taken apart to be edited and put back as it is
  * written in the notes. Pure.
  */
-import { leadingNumber } from "../../files/folderPage/areas/readings";
-import { splitTarget } from "../../files/folderPage/areas/areaMetric";
+import { leadingNumber, splitTarget } from "../../files/data/targets";
 import type { OrgEdit } from "../edits";
 import type { OrgMetric } from "../model";
 import { hasNumber, type Reading } from "../readingWords";

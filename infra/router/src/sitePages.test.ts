@@ -32,12 +32,15 @@ const PAGE = {
 
 let revision: string | null;
 let pageAnswer: () => Response;
+let checkAnswer: () => Response;
 let asked: Array<{ path: string; body: unknown }>;
 let stored: Map<string, Response>;
 
 beforeEach(() => {
   revision = "4:rel_1:scanned";
   pageAnswer = () => Response.json({ revision, cacheable: true, address: PAGE });
+  // Unclear by default, which is a reason to ask for the whole answer and never to serve the copy.
+  checkAnswer = () => new Response("down", { status: 500 });
   asked = [];
   vi.stubGlobal(
     "fetch",
@@ -46,7 +49,7 @@ beforeEach(() => {
       const body = init?.body === undefined ? null : JSON.parse(String(init.body));
       asked.push({ path: url.pathname, body });
       if (url.pathname === "/site/revision") return Response.json({ revision });
-      if (url.pathname === "/site/page") return pageAnswer();
+      if (url.pathname === "/site/page") return isCheck({ body }) ? checkAnswer() : pageAnswer();
       if (url.pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: "welcome" });
       return new Response("<html></html>", { headers: { "Content-Type": "text/html" } });
     }),
@@ -56,6 +59,7 @@ beforeEach(() => {
     default: {
       match: async (request: Request) => stored.get(request.url)?.clone(),
       put: async (request: Request, response: Response) => void stored.set(request.url, response),
+      delete: async (request: Request) => stored.delete(request.url),
     },
   });
 });
@@ -63,7 +67,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 const visit = (url: string, method = "GET") =>
   worker.fetch(new Request(url, { method }), ENV as never, CTX);
-const pagesAsked = () => asked.filter((call) => call.path === "/site/page");
+const isCheck = (call: { body: unknown }) => (call.body as { check?: boolean } | null)?.check === true;
+const pagesAsked = () => asked.filter((call) => call.path === "/site/page" && !isCheck(call));
+const checksAsked = () => asked.filter((call) => call.path === "/site/page" && isCheck(call));
+/** The last check is more than five minutes old; the copy itself is still held. */
+const ageOutChecks = () => {
+  for (const key of [...stored.keys()]) if (key.includes("-checked/")) stored.delete(key);
+};
 
 describe("a page is read once per revision", () => {
   it("serves the second visit from the copy, asking only the revision", async () => {
@@ -72,6 +82,8 @@ describe("a page is read once per revision", () => {
     expect(await first.json()).toEqual(PAGE);
     expect(first.headers.get("Cache-Control")).toBe("no-store");
     expect(first.headers.get("X-Robots-Tag")).toContain("noindex");
+    // Which revision it was made under, for an app that was handed it early (`pageAhead.ts`).
+    expect(first.headers.get("Site-Revision")).toBe(encodeURIComponent(revision!));
 
     const second = await visit("https://context.lc/_site/page?handle=acme&path=%2Fabout");
     expect(await second.json()).toEqual(PAGE);
@@ -110,25 +122,70 @@ describe("a page is read once per revision", () => {
   });
 });
 
+describe("a copy not checked for five minutes", () => {
+  const ABOUT = "https://context.lc/_site/page?handle=acme&path=%2Fabout";
+  const NEWER = { ...PAGE, markdown: "Judged again.\n" };
+
+  it("is served once Convex says the page still stands, and is made again behind the visit", async () => {
+    await visit(ABOUT);
+    ageOutChecks();
+    checkAnswer = () => Response.json({ revision, kind: "page" });
+    pageAnswer = () => Response.json({ revision, cacheable: true, address: NEWER });
+    expect(await (await visit(ABOUT)).json()).toEqual(PAGE);
+    expect(checksAsked().map((call) => call.body)).toEqual([{ handle: "acme", routePath: "/about", check: true }]);
+    await vi.waitFor(async () => expect(await (await visit(ABOUT)).json()).toEqual(NEWER));
+    expect(checksAsked()).toHaveLength(1);
+  });
+
+  it("is never served on any other answer: taken back, sign-in, another revision, no answer", async () => {
+    const gone = { kind: "unavailable", siteName: "Acme", navigation: [] };
+    for (const said of [
+      () => Response.json({ revision, kind: "unavailable" }),
+      () => Response.json({ revision, kind: "authentication_required" }),
+      () => Response.json({ revision, kind: "unknown" }),
+      () => Response.json({ revision: "5:rel_1:scanned", kind: "page" }),
+      () => new Response("down", { status: 500 }),
+    ]) {
+      stored.clear();
+      pageAnswer = () => Response.json({ revision, cacheable: true, address: PAGE });
+      await visit(ABOUT);
+      ageOutChecks();
+      checkAnswer = said;
+      pageAnswer = () => Response.json({ revision, cacheable: false, address: gone });
+      expect(await (await visit(ABOUT)).json()).toEqual(gone);
+      // And the copy went with it, so a later check that failed to notice has nothing to serve.
+      expect([...stored.keys()]).toEqual([]);
+    }
+  });
+});
+
+describe("/_site/revision", () => {
+  it("answers the site's revision, and a customer's domain only its own", async () => {
+    const answer = await visit("https://context.lc/_site/revision?handle=acme");
+    expect(await answer.json()).toEqual({ revision });
+    expect(answer.headers.get("Cache-Control")).toBe("no-store");
+    await visit("https://docs.acme.com/_site/revision?handle=victim");
+    expect(asked.filter((call) => call.path === "/site/revision").map((call) => call.body)).toEqual([{ handle: "acme" }, { handle: "acme" }]);
+    expect((await visit("https://context.lc/_site/revision?handle=NO!")).status).toBe(400);
+    expect((await visit("https://context.lc/_site/revision?handle=acme", "POST")).status).toBe(405);
+  });
+});
+
 describe("an answer Convex calls incomplete", () => {
   const ABOUT = "https://context.lc/_site/page?handle=acme&path=%2Fabout";
   const UNSTYLED = { ...PAGE, markdown: "We make things.\n" };
   const STYLED = { ...PAGE, design: { frame: null, template: null, css: ".ctx-site h1{color:red}", fonts: [] } };
-  /** The fresh copy has aged out (five minutes); the longer-kept one has not. */
-  const ageOutFreshCopies = () => {
-    for (const key of [...stored.keys()]) if (!key.includes("-stale/")) stored.delete(key);
-  };
 
   it("is answered with the copy kept for the same revision, and is never kept itself", async () => {
     pageAnswer = () => Response.json({ revision, cacheable: true, address: STYLED });
     await visit(ABOUT);
-    ageOutFreshCopies();
+    ageOutChecks();
     // Part of the page could not be read just now: Convex answers without its look.
     pageAnswer = () => Response.json({ revision, cacheable: false, stale: true, address: UNSTYLED });
     const during = await visit(ABOUT);
     expect(await during.json()).toEqual(STYLED);
     // Nothing of the incomplete answer was kept: the next visit asks again.
-    ageOutFreshCopies();
+    ageOutChecks();
     await visit(ABOUT);
     expect(pagesAsked()).toHaveLength(3);
   });
@@ -144,7 +201,7 @@ describe("an answer Convex calls incomplete", () => {
   it("never stands in for an answer Convex did not call incomplete", async () => {
     pageAnswer = () => Response.json({ revision, cacheable: true, address: STYLED });
     await visit(ABOUT);
-    ageOutFreshCopies();
+    ageOutChecks();
     // A restriction: the page is gone, and that is the answer.
     const gone = { kind: "unavailable", siteName: "Acme", navigation: [] };
     pageAnswer = () => Response.json({ revision, cacheable: false, address: gone });
@@ -199,7 +256,7 @@ describe("pieces", () => {
   it("builds its key from checked parts only", () => {
     const ask = sitePageAsk(new URL("https://context.lc/_site/page?handle=acme&path=%2Fa%2Fb"), null)!;
     expect(pageKey(ask, "4:rel_1:scanned").url).toBe(
-      "https://site-page.invalid/v4/acme/4%3Arel_1%3Ascanned/%2Fa%2Fb",
+      "https://site-page.invalid/v5/acme/4%3Arel_1%3Ascanned/%2Fa%2Fb",
     );
   });
 

@@ -17,6 +17,7 @@ import { asUser } from "../fixtures.helpers";
 import { activitySince } from "../../functions/lib/filesFns/noteReads";
 import type { ActivityEntry } from "../../functions/lib/activity";
 import { fixture, share } from "./fixtures.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 const BODY = `# Week\n\n${"a".repeat(600)}\n`;
 
@@ -43,7 +44,7 @@ describe("listActivity for a replay", () => {
 
     // The folder the note left goes private. The line stays — the note it
     // points at is still shared — and the pair naming that folder goes.
-    await owner.action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects/sub",
       visibility: "private",

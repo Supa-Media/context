@@ -21,6 +21,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test keys a workspace and runs its tree to the end, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -77,7 +78,7 @@ async function claimLegacyLink(
   slug: string,
 ): Promise<Id<"noteShares">> {
   await copyTree(f.t, f.workspaceId);
-  await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+  await setTier(f.t, {
     workspaceId: f.workspaceId,
     path: "index.md",
     visibility: "team",

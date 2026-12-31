@@ -12,7 +12,7 @@ import { CLIP_CHANNELS, type TranscriptSegment } from "./clip";
 /**
  * The other half of cloud capture: audio in, `TranscriptSegment`s out.
  *
- * `audio.ts` and `audio.web.ts` know how to get a complete, self-contained
+ * The drivers in `packages/recordings` know how to get a complete, self-contained
  * audio file out of a platform. Each engine owns its own data path.
  * Device-only retries must never become cloud requests after a restart.
  *

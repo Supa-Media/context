@@ -45,6 +45,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 // Each test builds a workspace with a bucket and a copied tree, which takes longer than the default five seconds.
 vi.setConfig({ testTimeout: 30_000 });
@@ -132,7 +133,7 @@ async function fixture(): Promise<Fixture> {
   );
 
   await copyTree(t, workspaceId);
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",
@@ -286,7 +287,7 @@ describe("what an unlisted link reaches", () => {
     const token = await unlisted(f);
     expect((await readAnonymously(f, token)).text).toContain("# Chapter transition");
 
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "private",
@@ -326,7 +327,7 @@ describe("what an unlisted link reaches", () => {
     const privatised = await (async () => {
       const g = await fixture();
       const token = await unlisted(g);
-      await asUser(g.t, g.owner).action(api.functions.files.setDirectoryVisibility, {
+      await setTier(g.t, {
         workspaceId: g.workspaceId,
         path: "1-projects",
         visibility: "private",
@@ -355,7 +356,7 @@ describe("what an unlisted link reaches", () => {
   test("but a signed-in reader is told about the share, not about their session", async () => {
     const f = await fixture();
     const token = await unlisted(f);
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "1-projects",
       visibility: "private",

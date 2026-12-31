@@ -101,7 +101,7 @@ export function mailSockets(state, sql, store, deps = {}) {
   const served = () => (store.mailRows ?? null) !== null && store.rows.home() === HOMES.OBJECT;
   /** The reader judged now, or null for someone who is not a member here (or where no rules are held to judge by). */
   const judgeNow = (reader) => {
-    const judge = judgeFor(store.rows, { scope: reader.scope, groups: reader.groups, audience: "member", userId: reader.userId ?? null }, store.members ?? null);
+    const judge = judgeFor(store.rows, { scope: reader.scope, groups: reader.groups, audience: "member", userId: reader.userId ?? null, asPerson: reader.asPerson === true }, store.members ?? null);
     return judge.clearance === null ? null : judge;
   };
 

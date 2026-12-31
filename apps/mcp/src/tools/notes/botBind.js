@@ -19,8 +19,7 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { isSpeaker, lookUpBot } from "./botCards.js";
-// `setArea.js` imports this file too; `change` is only called once both have loaded.
-import { change as changeNote } from "./setArea.js";
+import { change as changeNote } from "./noteChange.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import { toolError, toolText } from "../results.js";
 import { toolReadNote } from "./read.js";

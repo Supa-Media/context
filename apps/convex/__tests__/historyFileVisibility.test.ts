@@ -5,13 +5,13 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
 import { scanAccessRows } from "../functions/lib/nodes/accessRows";
 import { renderAccess } from "../functions/lib/nodes/rowAccess";
 import { canSee } from "../functions/lib/privacy";
-import { asUser, readIntoTree } from "./fixtures.helpers";
+import { readIntoTree } from "./fixtures.helpers";
 import { fixture } from "./website.helpers";
 import { takesOwnVisibility } from "../functions/lib/filesFns/visibility";
+import { setTier } from "./rowAccess.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -34,12 +34,11 @@ describe("the person's own history file takes its own visibility", () => {
     f.backend.seed("tex/about.md", "# About\n");
     await readIntoTree(f.t, f.workspaceId);
 
-    const result = await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
+    await setTier(f.t, {
       workspaceId: f.workspaceId,
       path: "tex/history.ledger.json",
       visibility: "team",
     });
-    expect(result.visibility).toBe("team");
 
     const rows = await f.t.run(async (ctx) => await scanAccessRows(ctx, f.workspaceId));
     const { rules, overrides } = renderAccess(rows, "member");
@@ -49,16 +48,4 @@ describe("the person's own history file takes its own visibility", () => {
     expect(seen("tex/about.md")).toBe(seen("tex/other.md"));
   });
 
-  test("any other non-Markdown file is still refused", async () => {
-    const f = await fixture();
-    f.backend.seed("tex/data.json", "{}");
-    await readIntoTree(f.t, f.workspaceId);
-    await expect(
-      asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
-        workspaceId: f.workspaceId,
-        path: "tex/data.json",
-        visibility: "team",
-      }),
-    ).rejects.toThrow(/Only markdown notes/);
-  });
 });

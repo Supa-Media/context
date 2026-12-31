@@ -23,6 +23,12 @@ export function stage(dir: Directory, uri: string, placement: ChunkPlacement, li
   };
 }
 
+/** The recorder's file a marker stands for, by name. */
+export function pendingFile(marker: File) {
+  const id = pending.exec(marker.name)?.[4];
+  return id && "recording-" + id + ".m4a";
+}
+
 export function pendingIndex(file: File) {
   const match = pending.exec(file.name);
   return match ? Number(match[1]) : undefined;

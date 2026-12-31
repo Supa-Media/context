@@ -9,7 +9,7 @@
 // with a two-second memo the tree change clears), so this proves the move tells the object's watchers.
 //
 // Sabotage, confirmed to fail here (2026-11-29): `treeChanged(store, result)` dropped from `serveWrites.js` fails the
-// rename case (the routine goes to the old mail name); `bots.forget()` dropped from `areaRoutines.js` `treeChanged`
+// rename case (the routine goes to the old mail name); `bots.forget()` dropped from `routinesWatch.js` `treeChanged`
 // fails it the same way. Fake values only.
 import { test } from "node:test";
 import assert from "node:assert/strict";

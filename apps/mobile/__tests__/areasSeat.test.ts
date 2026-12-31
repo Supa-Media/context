@@ -15,18 +15,9 @@ import {
   type Card,
 } from "../features/console/files/folderPage/cards";
 import { areaTitle } from "../features/console/files/folderPage/noteLines";
-import {
-  MODES,
-  PEOPLE_ABOUT,
-  areaTree,
-  healthOf,
-  kindCounts,
-  isArea,
-  metricLine,
-  parseMetric,
-  seatChanges,
-  seatOf,
-} from "../features/console/files/folderPage/areas/seat";
+import { MODES } from "../features/console/files/folderPage/areaSeat";
+import { metricLine, parseMetric } from "../features/console/files/data/metricLines";
+import { PEOPLE_ABOUT, areaTree, healthOf, kindCounts, isArea, seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
 import type { ListNote } from "../features/console/files/listBlock/model";
 
 const ROOT = "areas";

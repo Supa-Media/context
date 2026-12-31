@@ -1,7 +1,7 @@
 /**
  * Add a bot, in the side panel under the bot runner flag (`projects/bot-runner`, mock 2; inline on a phone, where the
  * panel takes the page's place): name and role, harness, model, billing, its Claude account or key, the daily limit,
- * where it runs, then Create. Create writes the card the way "+ Add a bot" always has (`AreasView.tsx` `addBot`) with
+ * where it runs, then Create. Create writes the card the way "+ Add a bot" always has (`BotsFolder.tsx` `addBot`) with
  * the run lines added, then hands its key, or finishes its Claude sign-in, to the gateway for the new mail name.
  */
 

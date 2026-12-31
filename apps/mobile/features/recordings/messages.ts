@@ -1,13 +1,7 @@
-import { errorWords } from "../console/files/browser/errorWords";
-import type { CaptureOptions } from "./recorder";
-
 /**
- * The sentences `audio.web.ts` may put on the glass, and the two small
- * helpers that decide when a couple of them apply.
- *
- * Split out of `audio.web.ts` so the recorder closure and the browser-probe
- * helpers are not competing with a wall of copy for space in one file. See
- * `audio.web.ts` for why this closed set exists at all.
+ * The sentences the recorder puts on the glass. A closed set, so a server's own
+ * words, which can carry audio, never reach the screen. The Mac app's notices
+ * are its own fixed sentences and come through as they are.
  */
 
 export const MIC_DENIED =
@@ -22,50 +16,32 @@ export const INTERRUPTED =
 export const NO_TRANSCRIBER =
   "This meeting is not being transcribed — the app could not reach transcription. Your notes still land in your bucket.";
 
-/** Same rule and same words as `audio.ts`: a caller bug, refused loudly. */
+/** One clip did not go, and it is kept. Said only while the cloud may have it later. */
+export const NOT_YET = "Not transcribed yet. The audio is saved and will be sent later.";
+
+/**
+ * Somebody muted looks exactly like a transcriber that has stopped, so a long quiet stretch says it is quiet. A pause
+ * between sentences does not: a line per pause teaches people to ignore the line that matters. The Mac's own words.
+ */
+export const NO_SPEECH =
+  "No speech was heard in the last stretch of audio, so nothing was transcribed from it. Recording continues.";
+
+/** This browser has no recorder at all. */
+export const BROWSER_CANNOT = "This browser can't record meetings.";
+
+/** A caller bug, refused loudly. */
 export const NO_SESSION_ID =
   "This meeting had no id to record against, so nothing was captured. Start the meeting again.";
 
 /**
- * Same rule and same words as `audio.ts`, which carries the argument: one
- * device records one meeting, a second `start()` for the *same* meeting is
- * still one start, and a second meeting is refused out loud rather than by
- * returning and going on minting the first meeting's chunk ids.
+ * One device records one meeting. A second `start()` is refused out loud
+ * rather than by returning and going on minting the first meeting's chunk ids.
  */
 export const ALREADY_RECORDING =
   "This device is already recording another meeting. End that one first — your notes here are still kept.";
 
-export const CHUNK_FAILED =
-  "A few seconds of audio could not be transcribed. Capture is still running.";
-
 export const TAB_ONLY =
   "This browser couldn't save audio. Keep this tab open until the transcript is ready.";
-
-export const SEND_BACKLOG =
-  "Transcription is running behind, so a few seconds of audio were dropped. Capture is still running.";
-
-/** Only for a recorder without a queue, even in memory. */
-export const OFFLINE_NOT_KEPT =
-  "You're offline, and this browser can't keep audio to transcribe later, so this part of the meeting isn't being transcribed. Your typed notes are still saved. The phone app keeps audio offline.";
-
-/*
-  WHY THERE IS A SENTENCE FOR SILENCE AT ALL. Same rule and same words as
-  `audio.ts`, because the browser recorder and the phone's send the same chunks
-  to the same worker.
-
-  That worker now refuses the segments the engine's own evidence says are not
-  speech — ninety seconds of a quiet room produced 166 words and filed them into
-  a bucket, so an engine handed silence answers with sentences. The refusal is
-  right, and it makes a quiet chunk come back with no words in it, which on the
-  glass is exactly what a transcriber that has stopped working looks like: a
-  chip that never appears. So the quiet one says so.
-
-  It fires only when the WHOLE chunk came back empty and the worker said why: a
-  meeting with pauses in it refuses the odd segment continuously, and a chip per
-  pause teaches somebody to ignore the chip that matters.
-*/
-export const NO_SPEECH =
-  "No speech was heard in the last stretch of audio, so nothing was transcribed from it. Capture is still running.";
 
 /*
   ASKED FOR THE WHOLE CALL AND GIVEN HALF OF IT.
@@ -75,10 +51,12 @@ export const NO_SPEECH =
   two inputs into one recording — because the person's next move is the same in
   all three and a sentence per cause is three chances to pick the wrong one.
   `recoverable: true`: the microphone half is running and the meeting is fine.
-  It is the *claim* that would have been wrong, not the recording, which is the
-  same reason `desktop.ts` reports `micOnly` rather than failing the start.
+  It is the *claim* that would have been wrong, not the recording.
 */
 export const SYSTEM_AUDIO_UNSHARED = "Only your voice is being recorded.";
+
+/** The share was stopped from the browser's own bar, mid-meeting. */
+export const SYSTEM_AUDIO_ENDED = "Call audio stopped. Your voice is still being recorded.";
 
 /** Said, quietly, when the person chose to record the room with no call. */
 export const CALL_AUDIO_ROOM = "Recording the room.";
@@ -91,68 +69,28 @@ export function callAudioSkipped(browser: string): string {
   return `Recording your voice only. ${browser} didn't share call audio the last two times.`;
 }
 
-/** The share was stopped from the browser's own bar, mid-meeting. */
-export const SYSTEM_AUDIO_ENDED = "Call audio stopped. Only your voice is being recorded.";
-
-/** `navigator.onLine === false`, the one direction of it that is reliable. */
-export function browserOffline(): boolean {
-  const nav = (globalThis as { navigator?: { onLine?: unknown } }).navigator;
-  return nav?.onLine === false;
-}
-
 /**
  * Everything a `RecorderError` from this module may say, and the whole of it.
  *
- * Same closed set, and the same reason, as `audio.ts`: a failed send used to
- * report `messageOf(error, CHUNK_FAILED)`, which is an arbitrary upstream
- * `Error.message` going straight onto the glass. Safe only while every refusal
- * upstream is a fixed string, and an argument-too-large error that quoted its
- * payload would put base64 audio on somebody's screen.
+ * A closed set: a failed send must never put the error's own words on the
+ * glass. An argument-too-large error that quoted its payload would put base64
+ * audio on somebody's screen.
  */
 export const CAPTURE_MESSAGES: readonly string[] = Object.freeze([
   MIC_DENIED,
   MIC_LOST,
   INTERRUPTED,
   NO_TRANSCRIBER,
-  CHUNK_FAILED,
-  SEND_BACKLOG,
-  TAB_ONLY,
-  OFFLINE_NOT_KEPT,
+  NOT_YET,
   NO_SPEECH,
+  BROWSER_CANNOT,
+  TAB_ONLY,
   NO_SESSION_ID,
   SYSTEM_AUDIO_UNSHARED,
   SYSTEM_AUDIO_ENDED,
   CALL_AUDIO_ROOM,
   ALREADY_RECORDING,
 ]);
-
-/**
- * The one place an upstream sentence still reaches somebody, and why.
- *
- * `start()` fails because of the *device* — `new MediaRecorder(...)` refusing a
- * container this browser cannot make — and that error carries no payload and
- * cannot: it is thrown before a byte has been recorded. Every failure that
- * happens with audio in hand goes through `CAPTURE_MESSAGES` instead.
- */
-export function messageOf(error: unknown, fallback: string): string {
-  return errorWords(error, fallback);
-}
-
-/**
- * The meeting this capture belongs to, refused rather than invented.
- *
- * Same function as `audio.ts` and `desktop.ts`, restated here for the reason
- * they each restate it: every chunk id this recorder mints is
- * `${meetingId}-${index}`, and a generated fallback would put this recorder
- * back to keying its ids on the clock — unaddressed, and the identity guard
- * `assertSegmentsAddressed`/`foreignSegmentSessions` inert against it — the one
- * time a caller forgets to pass it. `controller.ts` always does.
- */
-export function requireSessionId(options: CaptureOptions | undefined): string {
-  const id = options?.sessionId ?? "";
-  if (id === "") throw new Error(NO_SESSION_ID);
-  return id;
-}
 
 /** Said on an iPhone that cannot go on recording once the app is in the background. */
 export const IOS_BACKGROUND_UNAVAILABLE =

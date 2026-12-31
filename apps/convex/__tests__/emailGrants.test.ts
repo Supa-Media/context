@@ -19,8 +19,6 @@
 import { seedTreeRows } from "./fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
-import { api,
-} from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import schema from "../schema";
@@ -30,6 +28,7 @@ import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { asUser, addMember, createWorkspace } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { listFolderAs } from "./listing.helpers";
+import { setList } from "./rowAccess.helpers";
 
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
@@ -81,7 +80,7 @@ async function world(): Promise<World> {
 }
 
 async function emailGrant(w: World, email: string, workspace = w.ws, who = w.owner) {
-  return asUser(w.t, who).mutation(api.functions.nodesAccess.setGrantees, {
+  return setList(w.t, {
     workspaceId: workspace,
     path: PLAN,
     grantees: [{ email, role: "view" }] as never,

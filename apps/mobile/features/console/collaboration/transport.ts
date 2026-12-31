@@ -42,13 +42,14 @@ export function collaborationTransport(origin: string, mint: (rejected?: string)
       // refusal or outage landed on a generic error that never retried.
       if (!response.ok) {
         const fields = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
-        // Another person's delegate seat (`workspaceStore/seatCheck.js`): a refusal in its own words, never "revoked".
-        if (response.status === 403 && fields?.code === "SEAT_READ_ONLY") {
+        // Another person's delegate seat (`workspaceStore/seatCheck.js`), or a note shared with this person to view
+        // (`privacy/noteEdit.js`): a refusal in its own words, never "revoked".
+        if (response.status === 403 && (fields?.code === "SEAT_READ_ONLY" || fields?.code === "VIEW_ONLY")) {
           throw new RefusalError(
-            "SEAT_READ_ONLY",
+            fields.code,
             typeof fields.message === "string" && fields.message !== ""
               ? fields.message
-              : "refused: only a person may change their own delegate seat. Nothing was written.",
+              : "You can't change this note. Nothing was written.",
           );
         }
         throw new Error(String(response.status));

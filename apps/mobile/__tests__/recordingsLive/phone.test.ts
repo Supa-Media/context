@@ -8,8 +8,6 @@ import {
 
 /**
  * THE RECORDER PEOPLE USE ON A PHONE, end to end: `appRecorder` over the Expo driver and the real clip store.
- *
- * `__tests__/meetingsCapture/` tests `capture/audio.ts`, which no app build reaches any more.
  */
 
 jest.mock("convex/react", () => ({}));
@@ -43,6 +41,7 @@ const { fakeTranscriber, setTranscriber, setTranscriptionConsent } =
   require("../../features/recordings/transcriber") as typeof import("../../features/recordings/transcriber");
 const { audioSpool, setAudioSpool } = require("../../features/recordings/spool") as typeof import("../../features/recordings/spool");
 const { createDeviceSpool } = require("../../features/recordings/spoolDevice.ts") as typeof import("../../features/recordings/spoolDevice");
+const { onRecorderLevel } = require("../../features/recordings/level") as typeof import("../../features/recordings/level");
 const { setCaptureOffline } = require("../../features/recordings/connectivity") as typeof import("../../features/recordings/connectivity");
 const { setCurrentAccount } = require("../../features/offline/account") as typeof import("../../features/offline/account");
 const { endSession } = require("../../features/offline/epoch") as typeof import("../../features/offline/epoch");
@@ -186,6 +185,45 @@ describe.each(phones)("the microphone (%s)", (os) => {
     await recorder.stop();
   });
 
+  test("a phone that refuses its audio session opens no microphone", async () => {
+    const { recorder, start } = await open(os);
+    mockPhone.noSession = true;
+    await expect(start()).rejects.toThrow();
+    expect(openMicrophones()).toBe(0);
+    expect(recorder.state).toBe("idle");
+  });
+
+  test("shares the phone's sound with a call, records behind a locked screen, and asks for a meter", async () => {
+    const { recorder, start } = await open(os);
+    await start();
+    expect(mockPhone.sessions.at(-1)).toEqual({
+      allowsRecording: true, allowsBackgroundRecording: true, playsInSilentMode: true,
+      shouldPlayInBackground: true, interruptionMode: "mixWithOthers",
+    });
+    expect(mockPhone.devices[0]!.options.isMeteringEnabled).toBe(true);
+    await recorder.stop();
+  });
+
+  test("the level is a fraction, and no reading is never a silent room", async () => {
+    const { recorder, start } = await open(os);
+    const seen: (number | null)[] = [];
+    const off = onRecorderLevel((level) => seen.push(level));
+    mockPhone.meter = -20;
+    await start();
+    await advance(1_000);
+    expect(seen.at(-1)).toBeGreaterThan(0);
+    expect(seen.at(-1)).toBeLessThan(1);
+    mockPhone.meter = null;
+    await advance(1_000);
+    expect(seen.at(-1)).toBeNull();
+    mockPhone.meter = -20;
+    await advance(1_000);
+    await recorder.pause();
+    expect(seen.at(-1)).toBeNull();
+    await recorder.stop();
+    off();
+  });
+
   test("is given back by Pause and by End, and End cannot be undone", async () => {
     const { recorder, start } = await open(os);
     await start();
@@ -225,6 +263,32 @@ describe.each(phones)("the microphone (%s)", (os) => {
     expect(spoken).toBeLessThanOrEqual(10_100);
     expect(rows.at(-1)!.endMs).toBeGreaterThanOrEqual(21_900);
     expect(rows.at(-1)!.endMs).toBeLessThanOrEqual(22_100);
+  });
+
+  test("a recorder that will not close is still given back, and the meeting goes on to its end", async () => {
+    const { recorder, start } = await open(os);
+    await start();
+    mockPhone.wontClose = true;
+    await advance(9_000);
+    await recorder.stop().catch(() => {});
+    expect(openMicrophones()).toBe(0);
+    expect(mockPhone.devices.every((device) => device.released)).toBe(true);
+    expect(recorder.state).toBe("stopped");
+  });
+
+  test("the permission taken away is still noticed after a failure and a pause", async () => {
+    const { recorder, start, errors } = await open(os);
+    await start();
+    await advance(5_000);
+    mockPhone.devices.at(-1)!.fails();
+    await recorder.pause();
+    await recorder.resume();
+    await advance(5_000);
+    mockPhone.granted = false;
+    mockPhone.devices.at(-1)!.fails();
+    await advance(5_000);
+    expect(errors.at(-1)).toMatchObject({ recoverable: false, message: expect.stringMatching(/rest of this meeting is typed/) });
+    expect(openMicrophones()).toBe(0);
   });
 
   test("a recorder that fails with the permission gone says the rest is typed", async () => {
@@ -304,6 +368,26 @@ describe.each(phones)("no words are lost (%s)", (os) => {
 });
 
 /** Nothing in `expo-audio` says a call happened: the recorder is simply no longer recording. */
+test("an iPhone keeps one microphone open for the whole meeting, in audio that can be read while it is written", async () => {
+  const { recorder, start } = await open("ios");
+  await start();
+  await advance(60_000);
+  // iOS refuses to start a recording behind a locked screen, so a second one would end the meeting there.
+  expect(mockPhone.devices).toHaveLength(1);
+  expect(mockPhone.devices[0]!.options).toEqual(expect.objectContaining({
+    extension: ".wav", outputFormat: "lpcm", sampleRate: 16_000, numberOfChannels: 1, linearPCMBitDepth: 16,
+  }));
+  await recorder.stop();
+});
+
+test("Android refuses to record when it can't record behind a locked screen", async () => {
+  const { recorder, start } = await open("android");
+  mockPhone.foregroundOnly = true;
+  await expect(start()).rejects.toThrow();
+  expect(openMicrophones()).toBe(0);
+  expect(recorder.state).toBe("idle");
+});
+
 describe("a call on Android, while a meeting is recording", () => {
   const said = (errors: RecorderError[]) => errors.map((error) => error.kind ?? "taken");
 

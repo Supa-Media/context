@@ -1,4 +1,5 @@
 import { nextRecorderState } from "@context/recordings/recorder";
+import { BROWSER_CANNOT } from "./messages";
 import type { AppRecorder, RecorderState } from "./recorder";
 
 /**
@@ -6,19 +7,16 @@ import type { AppRecorder, RecorderState } from "./recorder";
  *
  * **Not Android any more.** This function still takes `"android"` as a valid
  * `platform` for type compatibility with every caller that switches on the
- * same three-way union, but `audio.ts`'s `audioRecorder` stopped routing
+ * same three-way union, but the recorder stopped routing
  * Android here once `expo-audio`'s own bundled native module turned out to
  * already carry the foreground service Android 14+ backgrounded recording
- * needs — see the header comment in `audio.ts`, point 6. Nothing in this repo
+ * needs. Nothing in this repo
  * calls `notesOnlyRecorder("android")` today; it stays reachable by name
  * rather than deleted in case a future build ever needs an explicit
  * notes-only opt-out on that platform too.
  *
- * On the **web** this is the *fallback* rather than the whole story.
- * `audio.web.ts` records the microphone through `getUserMedia`, so this branch
- * is what a browser gets when it has no `MediaRecorder` or no `mediaDevices`
- * at all — an old embedded webview, or a page served over plain HTTP, where
- * the API is genuinely absent.
+ * This stands in before the real recorder is ready. A browser with no
+ * `MediaRecorder` or no `mediaDevices` gets `appRecorder.ts` with `audio: false`.
  *
  * The web sentence is unchanged and still true, and the distinction inside it
  * is worth keeping straight: what a browser cannot hear is **system** audio.
@@ -40,7 +38,7 @@ export function notesOnlyRecorder(platform: "ios" | "android" | "web"): AppRecor
       transcribesAt: "nowhere",
       unavailableReason:
         platform === "web"
-          ? "This browser can't hear the meeting, so this is a typed session. Your notes still land in your bucket."
+          ? BROWSER_CANNOT
           : "Audio capture isn't switched on in this build, so this is a typed session. Your notes still land in your bucket.",
     },
     get state() {
@@ -51,7 +49,7 @@ export function notesOnlyRecorder(platform: "ios" | "android" | "web"): AppRecor
 
       A recorder that captures nothing still has to *say* the right thing about
       what it is doing — the clock runs, the bar is drawn, and `state` is what
-      the honesty check in `capture/index.ts` reads. It used to answer
+      the screens read. It used to answer
       `"recording"` to a `resume` after a `stop`, which no real recorder does:
       "a meeting that has ended does not reopen the microphone" was implemented
       twice, in the two files that hold a microphone, and not here.

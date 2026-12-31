@@ -18,7 +18,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf } from "../accessObjects/home";
-import { groupNames } from "../accessObjects/expected";
+import { groupsOf } from "../accessObjects/expected";
 import { personalWorkspaceOf } from "../faces/people";
 import type { AccessWrite } from "./record";
 import type { TakeAwayStep } from "./takeAway";
@@ -64,7 +64,7 @@ export async function foldSteps(ctx: QueryCtx, job: Doc<"accessTakeAways">): Pro
     const puts =
       membership !== null && into !== null
         ? {
-            rows: [{ userId: String(intoId), personalWorkspaceId: String(into._id), role: membership.role, groups: await groupNames(ctx, workspaceId, intoId), at: job.at }],
+            rows: [{ userId: String(intoId), personalWorkspaceId: String(into._id), role: membership.role, ...(await groupsOf(ctx, workspaceId, intoId)), at: job.at }],
             workspace: objectIdentity(workspace),
           }
         : undefined;

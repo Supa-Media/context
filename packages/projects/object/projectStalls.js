@@ -23,7 +23,7 @@
  */
 
 import botFolders from "../../shared/src/botFolders.cjs";
-import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
+import { PROJECT_META, PROJECT_SAVES } from "./lifecycleAskSchema.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "../rules/projectTimeline.js";
 import { actingHolder, assigneeOf, holderOf, isFinished, isPutOff, lookAgainLater, ownedProjects, partIn } from "../rules/ownedProjects.js";
 import { roomNow } from "../rules/projectRoom.js";
@@ -38,7 +38,7 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_project_stalls (path TEXT NOT NULL, due INTEGER NOT NULL, note_id TEXT, owner_bot TEXT, alerted_at INTEGER, dead_bot TEXT, dead_at INTEGER, cleared_at INTEGER, PRIMARY KEY (path, due))",
   PROJECT_SAVES,
-  "CREATE TABLE IF NOT EXISTS ws_project_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+  PROJECT_META,
 ];
 /** After the owner's alert, how long a project may stay stalled before its principal's dead-letter owner is told. */
 export const STALL_ESCALATE_MS = 60 * 60 * 1000;

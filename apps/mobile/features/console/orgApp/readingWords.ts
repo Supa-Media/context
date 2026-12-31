@@ -2,8 +2,8 @@
  * How a metric stands, and its number as short as it goes: `20/100`, `14.1/4 h`, `$919/600`. The reading is the Areas
  * page's own (`headlineOf`), so the two pages never say two things about one metric. Pure.
  */
-import type { Headline } from "../files/folderPage/areas/headline";
-import { alongOf } from "../files/folderPage/areas/verdict";
+import type { Headline } from "../files/data/headline";
+import { alongOf } from "../files/data/verdict";
 import type { OrgMetric } from "./model";
 
 /** On target; off it; no reading yet (or still being read, or not shared); a reading with nothing to judge it by. */

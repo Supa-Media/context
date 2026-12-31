@@ -105,7 +105,7 @@ import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
 import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
-import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "./workspaceStore/routinesWatch.js";
 import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
@@ -179,11 +179,6 @@ export class WorkspaceStore {
     }
   }
 
-  /** How this object's person rows are checked (`personRows.js`): strictly, unless a bench object says otherwise. */
-  personOptions() {
-    return {};
-  }
-
   /** `kind`'s work changed: ask it for its next time again, and re-arm the one alarm (`workspaceStore/dueTimes.js`). */
   armFor(kind) {
     this.ready().due.touch(kind);
@@ -219,7 +214,7 @@ export class WorkspaceStore {
     let docAsks = null;
     // And whatever the apps registered here do with a save, a move or the alarm (`apps/objectApps.js`).
     const apps = objectApps(this.objectApps);
-    // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
+    // And an area's routines and its bot's budget, kept here (`workspaceStore/routinesWatch.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
     let formRows = null;
@@ -336,7 +331,7 @@ export class WorkspaceStore {
       // The storage binding, sealed so this object cannot read it (`workspaceStore/bindingRows.js`).
       binding: bindingRows(sql),
       // A personal workspace's object is also its person's: reach, shares to them and their connections.
-      person: personRows(sql, this.personOptions()),
+      person: personRows(sql),
       sql,
       // Whose phone an alert address is now (`workspaceStore/phoneIndex.js`).
       phoneIndex: phoneIndexClient(this.env),
@@ -770,7 +765,8 @@ export class WorkspaceStore {
       if (path === "/machine") return this.machines.accept(request);
       if (path === MAC_OBJECT_PATH) return this.macs.accept(request);
       if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
-      return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
+      if (path === "/access") return this.access.accept(request);
+      return (this.devices.live.wants(request) ? this.devices.live : this.tree).accept(request);
     }
     // Whether this is the first call this instance answers: a woken object, for the gateway's log line.
     const cold = this.answered !== true;
@@ -908,6 +904,7 @@ export class WorkspaceStore {
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
     if (this.devices.owns(ws)) return this.devices.message(ws, raw);
+    if (this.devices.live.owns(ws)) return (countObjectCall(this.env, id, "frame.mac_live", "socket"), this.devices.live.message(ws, raw));
     if (this.macs.owns(ws)) return (countObjectCall(this.env, id, "frame.mac", "socket"), this.macs.message(ws, raw));
     if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
@@ -920,6 +917,7 @@ export class WorkspaceStore {
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
     if (this.devices.owns(ws)) return this.devices.closed(ws);
+    if (this.devices.live.owns(ws)) return closeQuietly(ws);
     if (this.macs.owns(ws)) return this.macs.closed(ws);
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);

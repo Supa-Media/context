@@ -1,5 +1,5 @@
 /**
- * The bot card's Cloudflare run lines that `manage set_area { bot }` sets (`tools/notes/setArea.js`): `batch_minutes`
+ * The bot card's Cloudflare run lines that `manage set_area { bot }` sets (`tools/notes/botSettings.js`): `batch_minutes`
  * (how long its mail waits so a burst is one run), `helper_limit` (concurrent helpers), `warm_minutes` (how long its box stays running after a run) and `environment` (which of its person's environments a run gets,
  * `botEnvironment.cjs`), and `computer` (for a bot that runs on a lent computer, which one: `any` or a machine's id).
  * Only the bot's own person sets them; the caller checks that. `runs_on` itself is a card line written like any other.

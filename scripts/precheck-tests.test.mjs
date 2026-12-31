@@ -178,14 +178,16 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
 });
 
 test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
-  const rows = ["apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
+  const rows = ["apps/mcp/test/areaCosts.workerd.test.mjs", "apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
   const graph = gatewayGraph(REPO);
   const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
   for (const file of ["packages/projects/object/projectLadder.js", "apps/mcp/src/workspaceStore/accessRows.js", "apps/mcp/src/workspaceStore/treeHead.js"]) assert.deepEqual(ran([file]).sort(), rows);
   assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
   // The query that the console runs, which the object never loads.
-  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));
+  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[1]));
+  // `manage area` runs in the gateway, and the object never loads it.
+  assert.ok(selectGateway({ root: REPO, changed: ["apps/mcp/src/tools/notes/setArea.js"], graph }).tests.some(({ file }) => file === rows[0]));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>
@@ -286,7 +288,8 @@ test("selectGateway resolves the real repository's imports (setArea reaches its 
   const { tests, total } = selectGateway({ root: REPO, changed: ["apps/mcp/src/tools/notes/setArea.js"] });
   const found = tests.find((test) => test.file === "apps/mcp/test/setArea.test.mjs");
   assert.ok(found, `setArea.test.mjs not reached; reached ${tests.length} of ${total}`);
-  assert.equal(found.distance, 1);
+  // Through the workspace its suites share (`setAreaWorld.mjs`).
+  assert.equal(found.distance, 2);
   assert.ok(total > 100, `unit.list should name hundreds of files, got ${total}`);
   assert.ok(Date.now() - started < 20_000, "the real graph should build in well under 20 s");
 });

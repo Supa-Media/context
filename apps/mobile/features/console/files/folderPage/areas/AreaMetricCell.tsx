@@ -11,7 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useHoverTitle } from "../../../../design/useHoverTitle";
-import type { Headline } from "./headline";
+import type { Headline } from "../../data/headline";
 
 /** The words a hover tip says about a metric: its verdict, name, time range, sources, target and date. */
 export function metricTip(headline: Headline): string {

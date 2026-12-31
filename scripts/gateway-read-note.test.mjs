@@ -1,7 +1,7 @@
 // The preview seed's and staging checks' note read (`gateway-read-note.mjs`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gatewayLister, gatewayMover, gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayLister, gatewayMover, gatewayNoteReader, gatewaySharer } from "./gateway-read-note.mjs";
 
 function world(statuses) {
   const sent = [];
@@ -72,4 +72,17 @@ test("a move and an archive are the gateway's, which names where an archive went
   await move.move(client, { workspaceId: "ws1", from: "a.md", to: "b.md" });
   assert.equal((await move.archive(client, { workspaceId: "ws1", path: "a.md" })).to, "archive/a.md");
   assert.deepEqual(asked, [{ from: "a.md", to: "b.md" }, { from: "a.md", archive: true }].map((body) => ["https://gateway.test/files/move", body]));
+});
+
+test("a tier and a whole list go to the gateway's visibility route, without the workspace in the body", async () => {
+  const { client } = world([]);
+  const asked = [];
+  const share = gatewaySharer("https://gateway.test", {
+    fetchImpl: async (url, init) => (asked.push([url, JSON.parse(init.body)]), { status: 200, json: async () => ({ kind: "visibility" }) }),
+  });
+  const tier = { path: "plans", kind: "folder", visibility: "team", accounts: true };
+  const list = { path: "a.md", kind: "file", base: "private", grantees: [{ userId: "u1", role: "view" }] };
+  await share.tier(client, { workspaceId: "ws1", ...tier });
+  await share.list(client, { workspaceId: "ws1", ...list });
+  assert.deepEqual(asked, [tier, list].map((body) => ["https://gateway.test/files/visibility", body]));
 });

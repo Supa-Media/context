@@ -96,8 +96,8 @@ describe("app.config.js reads EAS_PROJECT_ID from the environment", () => {
  * often has no such ref, and a test that reaches outside itself to pass is one
  * that can pass for the wrong reason. A future PR that legitimately changes
  * iOS, the plugin list, or anything else non-Android updates this object in
- * the same commit, the same rule `meetingsCapture.test.ts` applies to
- * `MEETING_AUDIO_MODE`.
+ * the same commit, the same rule `recordingsLive/phone.test.ts` applies to
+ * the audio session.
  */
 const BEFORE_ANDROID_PREP = {
   name: "Context",

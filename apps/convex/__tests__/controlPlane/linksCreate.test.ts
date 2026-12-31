@@ -34,6 +34,7 @@ import {
 import { api } from "../../_generated/api";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "../seededRules.helpers";
+import { setTier } from "../rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,7 +68,7 @@ async function fixture() {
   for (const [path, text] of [[TEAM_NOTE, "# Intake\n"], [PRIVATE_NOTE, "# New client\n"]]) {
     await asUser(t, owner).action(api.functions.files.writeNote, { workspaceId, path, text });
   }
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",

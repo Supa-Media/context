@@ -64,6 +64,27 @@ const capped = <T>(rows: T[], what: string): T[] => {
  * the person's own handle is added when a session is built (contract).
  */
 export async function groupNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, without?: Id<"workspaceGroups">): Promise<string[]> {
+  return (await groupsOf(ctx, workspaceId, userId, without)).groups;
+}
+
+/**
+ * The groups a queued leave is taking `userId` out of (`accessHandOff/ungroup.ts`). Convex keeps their rows until the
+ * object has taken it, and a row sent meanwhile with the group still on it is newer than the leave's own, which the
+ * object would then drop: they would keep the group there for good.
+ */
+async function leavingGroups(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<Set<Id<"workspaceGroups">>> {
+  const jobs = capped(
+    await ctx.db
+      .query("accessTakeAways")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .take(ROWS_CAP + 1),
+    "queued leaves",
+  );
+  return new Set(jobs.flatMap((job) => (job.kind === "ungroup" && job.groupId !== undefined && (job.wholeGroup === true || job.userIds?.includes(userId)) ? [job.groupId] : [])));
+}
+
+/** The same groups by name and by id: a grant on a row names a group by its id, and a name can pass to another group. */
+export async function groupsOf(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">, without?: Id<"workspaceGroups">): Promise<{ groups: string[]; groupIds: string[] }> {
   const rows = capped(
     await ctx.db
       .query("workspaceGroupMembers")
@@ -72,12 +93,16 @@ export async function groupNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, u
     "group rows",
   );
   const names = new Set<string>();
+  const ids = new Set<string>();
+  const leaving = await leavingGroups(ctx, workspaceId, userId);
   for (const row of rows) {
-    if (row.workspaceId !== workspaceId || row.groupId === without) continue;
+    if (row.workspaceId !== workspaceId || row.groupId === without || leaving.has(row.groupId)) continue;
     const group = await ctx.db.get(row.groupId);
-    if (group !== null && group.workspaceId === workspaceId) names.add(group.name);
+    if (group === null || group.workspaceId !== workspaceId) continue;
+    names.add(group.name);
+    ids.add(String(group._id));
   }
-  return [...names].sort();
+  return { groups: [...names].sort(), groupIds: [...ids].sort() };
 }
 
 /** The most row names one reach row carries (`MAX_ROW_NAMES` in `apps/mcp/src/workspaceStore/access.js`). */
@@ -124,7 +149,7 @@ export async function memberRow(ctx: QueryCtx, member: Doc<"workspaceMembers">, 
     userId: String(member.userId),
     personalWorkspaceId: String(personal._id),
     role: member.role,
-    groups: await groupNames(ctx, member.workspaceId, member.userId, without),
+    ...(await groupsOf(ctx, member.workspaceId, member.userId, without)),
     at: now,
   };
 }
@@ -338,8 +363,8 @@ async function grantRole(ctx: QueryCtx, nodeId: Id<"nodes">, userId: Id<"users">
 
 /**
  * `userId`'s AI client connections, active and revoked (a revoked one is kept
- * so a reused refresh token is still named). Tex group chats' grants and the
- * texting clients stay with the control plane. A grant whose access token was
+ * so a reused refresh token is still named). Tex group chats' grants and
+ * Context's background clients are never copied (`record.ts`). A grant whose access token was
  * never minted has `tokenHash: null`; one with no expiry has `expiresAt: 0`.
  */
 export async function connectionsOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {

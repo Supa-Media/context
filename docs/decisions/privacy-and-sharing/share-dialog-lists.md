@@ -5,8 +5,9 @@
 Where rows are the truth, the share dialog shows one row's list (its own, or the
 nearest folder's it follows) and edits it: people, groups and emails, each with
 **Can view** or **Can edit** (Dev2's boards 1 to 4, 2026-10-16). The read is
-`nodesAccess.shareList`, owner-only; the write is `nodesAccess.setGrantees` with
-`base`, so the list and what the rest of the workspace gets change in one write.
+`nodesAccessObjects.shareListNow`, owner-only; the write is the gateway's
+`POST /files/visibility`, a list with its `base`, taken in the workspace's object
+(Convex's own list and tier functions were deleted, 2026-12-31), so the list and what the rest of the workspace gets change in one write.
 
 **Why the base travels with the list.** `rowAccess.ts` reads a row that has a
 list and no base of its own as private, failing closed. So naming one person on
@@ -16,13 +17,12 @@ note already reads as (`grants.ts`, `baseFor`); a simplification that sends the
 list alone fails "adding a member with edit writes the whole list" in
 `apps/mobile/__tests__/shareGrantsDialog.test.ts`.
 
-**The general access control keeps the list.** `consoleAccess` used to reset a
+**The general access control keeps the list.** A tier change used to reset a
 note to inherit when the chosen tier matched its folder, and inherit clears the
 list, so letting the workspace in removed everyone named on the note. A listed
-note now keeps its own base (`apps/convex/__tests__/nodes/shareList.test.ts`,
-"letting the workspace in keeps the list").
+note now keeps its own base (`apps/mcp/src/workspaceStore/accessWrite.js`).
 
-**Grantees by id.** `setGrantees` takes a `userId` for a member, or for someone a
+**Grantees by id.** A list write takes a `userId` for a member, or for someone a
 list in this workspace already names, so the dialog can send back the list it
 shows. Anyone else is named by email; a stranger's id gets the same
 `GRANTEE_NOT_FOUND` as a malformed one.

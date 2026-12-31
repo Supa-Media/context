@@ -28,8 +28,7 @@ import { createRoot } from "react-dom/client";
  * factory reads `pushed`/`mockPathname` as plain locals the way the original
  * single file did. Routing them through this module instead would nest a
  * `require("./fixtures")` still in flight inside the mock factory it
- * registers, the same circularity `meetingsCapture/fixtures.ts` documents for
- * `audio.ts`. So each file declares its own, right before its own two
+ * registers. So each file declares its own, right before its own two
  * `jest.mock`s.
  */
 

@@ -38,12 +38,10 @@ export type ObjectTable = "members" | "invites" | "reach" | "connections" | "sha
 export const AUTHORITY_TABLES: ReadonlySet<ObjectTable> = new Set<ObjectTable>(["members", "invites", "connections"]);
 
 /**
- * Texting grants stay decided by Convex for now (thread B, 2026-11-01): their checks (a paused phone, a group chat's
- * co-viewers) live there. So do the grants Tex's own scheduled turns run under (a routine, the daytime check-in, the
- * nightly dream, housekeeping): Convex mints each one for a single run and asks the same questions first (a linked,
- * unpaused phone; `lib/texJobs.ts`), and their tokens are answered by Convex. Their writes never reach a person
- * object, and never trip the switch. The gateway's `CONTROL_PLANE_CLIENTS` (`apps/mcp/src/workspaceStore/personRows.js`)
- * is the same set; a test holds them equal.
+ * Context's own background clients, whose grants Convex never copies into a person object, and whose rows here never
+ * trip the switch: the texting ones, and those Tex's scheduled turns run under (a routine, a check-in, the nightly
+ * jobs). A scheduled turn's connection is put in the object when it is minted, one row (`jobMint.ts`). The gateway's
+ * `CONTROL_PLANE_CLIENTS` (`apps/mcp/src/workspaceStore/personRows.js`) is the same set; a test holds them equal.
  */
 export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
   "context_texts",
@@ -53,6 +51,9 @@ export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
   "context_dreams",
   "context_housekeeping",
 ]);
+
+/** The ones no object ever holds: Convex decides a texting grant's checks (a paused phone, a group chat's co-viewers). */
+export const NEVER_HELD_CLIENTS: ReadonlySet<string> = new Set(["context_texts", "context_texts_group"]);
 
 /**
  * Fields whose change alone moves nothing an object holds (`expected.ts` leaves them out of every row): a grant

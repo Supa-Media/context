@@ -67,8 +67,8 @@ export function readerOf(session, workspaceId) {
   return { role: row.role, private: row.role === "owner" && scopes.includes(SCOPE_PRIVATE), canWrite: scopes.includes(SCOPE_WRITE), names: [...names] };
 }
 
-/** What an owner asks the workspace itself rather than the Mac: who a place is open to, and sharing it. */
-const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change } };
+/** What an owner asks the workspace itself rather than the Mac: who a place is open to, sharing it, and that the Mac's own window changed something. */
+const SHARING = { access: { scope: SCOPE_READ, fields: ({ ids }) => ({ ids }) }, share: { scope: SCOPE_WRITE, fields: ({ op: _op, ...change }) => change }, touched: { scope: SCOPE_WRITE, fields: ({ kind }) => ({ kind }) } };
 
 /** Runs one command on the Mac as the person who asked. Answers `{result}`, or an error the relay named. */
 export async function askOwnMac(env, session, workspaceId, command) {

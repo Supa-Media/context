@@ -148,6 +148,10 @@ self.addEventListener("activate", (event) => {
             .filter((name) => name.startsWith("context-app-shell-") && name !== CACHE)
             .map((name) => caches.delete(name)),
         );
+        // A shell the worker before this one kept may still name the address it was opened at (`anonymous`).
+        const cache = names.includes(CACHE) ? await open() : null;
+        const held = await lookup(cache, SHELL_KEY);
+        if (held?.headers.has("Link")) await store(cache, SHELL_KEY, await anonymous(held));
       } catch {
         // Nothing to clean, or nowhere to clean it. Either way there is no
         // stale cache to serve from, because there is no cache.
@@ -269,12 +273,17 @@ async function store(cache, key, response) {
  * everything the shell is for — the body, the status and the headers. The
  * clone is what is read, so the response handed back to the page is untouched
  * and still streams normally.
+ *
+ * `Link` goes too: on a website's document it asks early for that page
+ * (`infra/router/src/pageAhead.ts`), so it names the address opened.
  */
 async function anonymous(response) {
+  const headers = new Headers(response.headers);
+  headers.delete("Link");
   return new Response(await response.clone().blob(), {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    headers,
   });
 }
 
@@ -340,7 +349,8 @@ async function shell(request) {
   const cache = await open();
   try {
     const fresh = await fetch(request);
-    if (storable(fresh)) await store(cache, SHELL_KEY, await anonymous(fresh));
+    // A website's finished page (`infra/router/src/finishedPage.ts`) is somebody's words, not the app: `Vary: *` says so.
+    if (storable(fresh) && fresh.headers.get("Vary") !== "*") await store(cache, SHELL_KEY, await anonymous(fresh));
     return fresh;
   } catch {
     const held = await lookup(cache, SHELL_KEY);

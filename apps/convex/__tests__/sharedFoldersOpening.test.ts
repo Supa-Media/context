@@ -11,6 +11,7 @@ import { refreshSnapshot } from "../functions/lib/nodes/accessBackfill";
 import { bodyOf, CLIENT_A, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { gatewayPost } from "./fixtures.helpers";
 import { type Person, sharedFolders } from "./sharedFolders.helpers";
+import { setList } from "./rowAccess.helpers";
 
 vi.setConfig({ testTimeout: 90_000 });
 afterEach(() => {
@@ -128,7 +129,7 @@ test("three names, then how many more, and a group by its name", async () => {
   await f.t.run(async (ctx) => {
     for (const who of ["ann", "ben"] as const) await ctx.db.insert("workspaceGroupMembers", { workspaceId: f.workspaceId, groupId: groupId as Id<"workspaceGroups">, userId: f.people[who], addedBy: f.people.owner, addedAt: 0 });
   });
-  await f.as("owner").mutation(api.functions.nodesAccess.setGrantees, { workspaceId: f.workspaceId, path: "solo", base: "private", grantees: [{ groupId, role: "edit" }, { userId: f.people.cal, role: "edit" }] as never });
+  await setList(f.t, { workspaceId: f.workspaceId, path: "solo", base: "private", grantees: [{ groupId, role: "edit" }, { userId: f.people.cal, role: "edit" }] as never });
   await f.settle();
   expect(await opening(f, "owner", "move", [{ from: "held/plain.md", to: "client/a.md" }])).toEqual({ ...names("ann", "ben", "cal"), others: 1 });
   expect(await opening(f, "owner", "move", [{ from: "held/plain.md", to: "solo/a.md" }])).toMatchObject({ names: [expect.stringMatching(/band/i), "cal@example.invalid"], others: 0 });

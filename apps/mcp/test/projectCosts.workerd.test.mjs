@@ -63,8 +63,8 @@ const STEPS = {
   "the index, built again": { read: 17_500, written: 5_500, says: /^192 projects/ },
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
-  // The same limits hold with the steps read from the row index: `LIFECYCLE_ROWS=on` runs all of this so. It reads a row
-  // a step where today's copy reads one a sheet.
+  // Steps come from the row index, as in production: a row a step, where Projects' own copy reads one a sheet. The same
+  // limits hold for that copy: `LIFECYCLE_ROWS=off` runs all of this so.
   "the index, every lifecycle read": { read: 6_400, written: 10, says: /^192 projects with 61 sheets/ },
   "the projects page, every lifecycle read": { read: 3_700, written: 0, says: /^174 projects/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
@@ -348,7 +348,7 @@ test("each thing the Projects app does reads and writes a bounded number of rows
       script: bundle.outputFiles[0].text,
       compatibilityDate: "2026-08-01",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", ...(process.env.LIFECYCLE_ROWS === "on" ? { CONTEXT_LIFECYCLE_ROWS: "on" } : {}), ...on },
+      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", CONTEXT_LIFECYCLE_ROWS: process.env.LIFECYCLE_ROWS ?? "on", ...on },
       durableObjects: { WORKSPACE_STORE: { className: "WorkspaceStore", useSQLite: true } },
       handleRuntimeStdio: (stdout, stderr) => (stdout.resume(), stderr.resume()),
     }),

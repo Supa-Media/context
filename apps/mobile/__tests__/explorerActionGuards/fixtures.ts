@@ -382,7 +382,6 @@ export function browser(
     restoreMany: record("restoreMany"),
     destroyMany: record("destroyMany"),
     setVisibility: record("setVisibility"),
-    shareWithGroup: () => {},
     setScope: record("setScope"),
     openLinkPaths: new Set<string>(),
     linkPaths: [],

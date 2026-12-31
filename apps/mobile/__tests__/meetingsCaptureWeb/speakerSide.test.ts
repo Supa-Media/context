@@ -10,9 +10,8 @@ import {
   advance,
   harness,
   installAudioContext,
-  installSharing,
-  resetWebBrowser,
-  teardownWebBrowser,
+  resetSignedInBrowser,
+  teardownSignedInBrowser,
   webState,
 } from "./fixtures";
 
@@ -34,11 +33,11 @@ import {
  */
 
 beforeEach(() => {
-  resetWebBrowser();
+  resetSignedInBrowser();
 });
 
 afterEach(() => {
-  teardownWebBrowser();
+  teardownSignedInBrowser();
 });
 
 /** Ten readings a second from `fromMs` to `toMs`. */
@@ -53,7 +52,7 @@ function speak(
 }
 
 describe("the talk timeline", () => {
-  test("the louder side owns the line", () => {
+  test("the louder side owns the line", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.6, 0.05);
     speak(talk, 3_100, 6_000, 0.05, 0.6);
@@ -61,39 +60,39 @@ describe("the talk timeline", () => {
     expect(talk.channelFor(3_100, 6_000)).toBe("system");
   });
 
-  test("the call bleeding into the microphone is still the call", () => {
+  test("the call bleeding into the microphone is still the call", async () => {
     // Speakers, not headphones: the microphone hears the call, quieter.
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.4, 0.6);
     expect(talk.channelFor(0, 3_000)).toBe("system");
   });
 
-  test("two sides at nearly the same level name nobody", () => {
+  test("two sides at nearly the same level name nobody", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.5, 0.45);
     expect(talk.channelFor(0, 3_000)).toBe("mixed");
   });
 
-  test("both talking at once names nobody", () => {
+  test("both talking at once names nobody", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 1_500, 0.6, 0.05);
     speak(talk, 1_600, 3_000, 0.05, 0.6);
     expect(talk.channelFor(0, 3_000)).toBe("mixed");
   });
 
-  test("too little sound to go on names nobody", () => {
+  test("too little sound to go on names nobody", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.1, 0.05);
     expect(talk.channelFor(0, 3_000)).toBe("mixed");
   });
 
-  test("a meeting with no call reading has no answer", () => {
+  test("a meeting with no call reading has no answer", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.6, null);
     expect(talk.channelFor(0, 3_000)).toBeNull();
   });
 
-  test("old readings are let go, and a new session forgets them all", () => {
+  test("old readings are let go, and a new session forgets them all", async () => {
     const talk = talkTimeline();
     speak(talk, 0, 3_000, 0.6, 0.05);
     talk.note(10 * 60_000, 0.05, 0.05);
@@ -108,39 +107,16 @@ function line(id: string, startMs: number, endMs: number): TranscriptSegment {
 }
 
 describe("the browser recorder", () => {
-  test("a call's segments come back with the side that was louder", async () => {
-    installSharing();
-    const { recorder, transcriber } = harness({ systemAudio: true });
-    const seen: string[] = [];
-    recorder.onSegment((segment) => seen.push(`${segment.id}:${segment.channel}`));
-    const halfway = SEGMENT_MS / 2;
-    transcriber.answerWith([
-      line("mine", 500, halfway - 500),
-      line("theirs", halfway + 500, SEGMENT_MS - 500),
-    ]);
-
-    webState.analyserAmplitude = 0.5;
-    webState.callAmplitude = 0.001;
-    await recorder.start();
-    await advance(halfway);
-    webState.analyserAmplitude = 0.001;
-    webState.callAmplitude = 0.5;
-    await advance(SEGMENT_MS - halfway);
-
-    expect(seen).toEqual(["mine:mic", "theirs:system"]);
-    await recorder.stop();
-  });
-
-  test("a room meeting keeps what the engine said", async () => {
+  test("a room meeting is all the microphone", async () => {
     installAudioContext();
     webState.analyserAmplitude = 0.5;
-    const { recorder, transcriber } = harness({ systemAudio: false });
+    const { recorder, transcriber } = await harness({ systemAudio: false });
     const seen: string[] = [];
     recorder.onSegment((segment) => seen.push(segment.channel));
-    transcriber.answerWith([line("room", 1_000, 8_000)]);
+    transcriber.answerWith([line("room", 1_000, 3_000)]);
     await recorder.start();
     await advance(SEGMENT_MS);
-    expect(seen).toEqual(["mixed"]);
+    expect(seen).toEqual(["mic"]);
     await recorder.stop();
   });
 });

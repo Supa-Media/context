@@ -27,3 +27,5 @@ export * from "../../../../packages/projects/object/projectsNamed.js";
 export * from "../../../../packages/projects/object/projectsOff.js";
 export * from "../../../../packages/projects/object/shareWork.js";
 export * from "../../../../packages/projects/object/stepMarks.js";
+export * from "../../../../packages/projects/object/stepRouting.js";
+export * from "../../../../packages/projects/object/stepsKept.js";

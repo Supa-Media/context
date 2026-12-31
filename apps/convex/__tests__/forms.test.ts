@@ -43,6 +43,7 @@ import { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, bodyOf, fixture, keyOf,
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 /** The response file, parsed back through the format that wrote it. */
 async function responses(f: Fixture): Promise<Array<{ id: string; by: string; values: Record<string, string>; votes: string[] }>> {
@@ -614,11 +615,7 @@ describe("what the caller's role lets them see", () => {
   */
   test("a form on a private note is answerable by the owner and invisible to a member", async () => {
     const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.setNoteVisibility, {
-      workspaceId: f.workspaceId,
-      path: FORM_NOTE,
-      visibility: "private",
-    });
+    await setTier(f.t, { workspaceId: f.workspaceId, path: FORM_NOTE, visibility: "private" });
 
     const hidden = await captureError(() => submit(f, f.member, { summary: "Mine" }));
     expect(errorCode(hidden)).toBe("FILE_NOT_FOUND");

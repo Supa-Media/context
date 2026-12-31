@@ -15,9 +15,8 @@ Organization is to follow. Their screens and the bots' shared one folder,
   Organization off, an area still names its owner.
 - **The crossings that are left are listed** in
   `scripts/area-folder-crossings.json`, and `scripts/sdkAreaFolders.test.mjs`
-  fails on a new one and on a line whose import is gone. What Areas and
-  Organization take from Bots may stay; the rest has to reach zero before
-  either is a package.
+  fails on a new one and on a line whose import is gone. Only what Areas and
+  Organization take from Bots is left, and that may stay.
 - **A holder's card is Context's, not an app's.** `folderPage/cards.ts` holds
   how to reach a person or a bot. It is beside the three folders, not in one,
   because all of them and Agent Mail read it. `noteLines.ts` beside it reads a
@@ -29,8 +28,50 @@ Organization is to follow. Their screens and the bots' shared one folder,
 - **So are a folder's mail notes and the cards read beside the page**
   (`areaMail.ts`, `useAreaCards.ts`). A bot's mail is a `mail/` folder of its
   own, read the same way as an area's.
+- **The bots page is not the Areas page.** `areas/AreasView.tsx` drew both.
+  `bots/BotsFolder.tsx` draws the bots folder now, `useHolders.ts` reads the
+  cards and faces both need, and `AreasPage.tsx` gives the folder page the one
+  it asks for and hands Bots Organization's delegate bar.
+- **An area is given its owner's part.** `areas/areaParts.ts` says what the
+  Owner section, the approval rules and the seat's pop-up are given, and
+  `AreasPage.tsx` hands in Organization's. Nothing in `areas/` reads
+  `organization/`.
 - **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
   is the pattern: Bots says what may be handed in, and Organization fills it.
+
+- **Bots and the org chart ask for Areas, and take none for an answer.**
+  `folderPage/areasHere.ts` is the Areas app as this build has it, and
+  `areaChartHere.ts` what it gives the org chart (`areaChart.ts`): which
+  folders are areas, their metrics' readings and the marks they are drawn
+  with. Both may be null. A bot then holds no area and the chart draws
+  positions alone, which `withoutAreas.test.ts` checks with `areas/` refusing
+  to load.
+- **What an area's note says is Context's to name** (`folderPage/areaSeat.ts`),
+  and so are a metric's line, its target and its drawing (`files/data/`:
+  `metricLines.ts`, `targets.ts`, `verdict.ts`, `headline.ts`, `Trend.tsx`).
+  The Data page and the org chart read them with no area on the page.
+
+## The gateway's half
+
+- **Opening a note and changing its front matter is nobody's**
+  (`tools/notes/noteChange.js`). Both `manage area` and a bot's own settings
+  are written that way, and Bots took it from Areas' tool.
+- **`manage area` is one tool over two halves.** `tools/notes/setArea.js` only
+  hands the call on: `areaSettings.js` writes what an area keeps,
+  `botSettings.js` a bot's card and webhook. The tool's name, order and answers
+  are as they were.
+- **So is the object's routines watch.** `workspaceStore/routinesWatch.js`
+  joins Areas' clock (`areaRoutines.js`) to Bots' inbox, asks and use of the
+  week (`botWork.js`), because one alarm and one answer serve both.
+- **Areas is handed what the org chart knows.** `orient/areaOrg.js`,
+  `setArea.js` and `routinesWatch.js` name Organization for it: who sits for an
+  owner, a bot's place in the chart, positions' routines. With none handed in,
+  an area still names its owner, runs its routines and answers.
+  `areaOwners.test.mjs` fails when an Areas file imports Organization or a Bots
+  file imports Areas, and runs Areas with no Organization.
+- **Moving code between owners must not cost a request more.**
+  `areaCosts.workerd.test.mjs` counts the rows each Areas request reads and
+  writes, and `pnpm check` runs it for a change to any of them.
 
 Reversing it puts three owners back in one folder, and taking one out breaks
 the other two.

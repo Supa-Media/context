@@ -15,6 +15,7 @@
 import { resolvePresentedSession } from "../http/presentedToken.js";
 import { hasScope, SCOPE_READ, SessionRefusal } from "../session.js";
 import { readsByOtherRules } from "./readerNames.js";
+import { readsAsPerson } from "../store/heldNames.js";
 import { createControlPlane } from "../controlPlane.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { json } from "../http/responses.js";
@@ -70,6 +71,8 @@ export async function openReaderSocket(request, env, { slug, pathToken, origin }
     ...(behind ? { behind: true } : {}),
     // Who is reading, for an object that decides access from its own members (`workspaceStore/members.js`).
     ...(typeof session.actorUserId === "string" ? { userId: session.actorUserId } : {}),
+    // Reads as that person, so with what the object's rows give them as well (`store/heldNames.js`).
+    ...(readsAsPerson(session) ? { asPerson: true } : {}),
     ...(socket.who?.(session) ?? {}),
   };
   const response = await stub.fetch(

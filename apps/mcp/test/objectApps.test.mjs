@@ -10,7 +10,7 @@ import { objectBindings } from "../src/apps/bindings/object.js";
 import { objectApps } from "../src/apps/objectApps.js";
 import { compileSheets } from "../src/apps/sheetCatalog.js";
 import { defineApp } from "../../../packages/sdk/app.js";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { dueTimes } from "../src/workspaceStore/dueTimes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { objectOf } from "./texBotsWorld.mjs";

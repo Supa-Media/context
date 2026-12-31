@@ -75,17 +75,27 @@ Two differences are expected: the index reads `waiting on` as `waiting_on`, and 
 first and marks the file. The log counts those as `twice`. A checked save can add none. `drawn` says whether the text the
 List would get from the rows is today's to the letter, and `sized: false` names a file whose row doesn't say how long it is.
 
-**The switch** (`CONTEXT_LIFECYCLE_ROWS`, off unless `on`). On, a sheet's steps are written out from its rows
+**The switch** (`CONTEXT_LIFECYCLE_ROWS`, on in `apps/mcp/wrangler.toml`; unset or anything else is off). On, a sheet's steps are written out from its rows
 (`projectSheets.js` `drawnRows`); off, they come from Projects' own copy, `ws_project_sheets`. Both are kept at every save, so
 turning it on or off changes only which is read. They say the same but for sheets Projects' copy can't read: a blank first
-line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps. A sheet with a row left out, a blank or locked one, and one past 48,000
+line, a column's width in the header, `waiting on` for `waiting_on`. From the rows those show their steps, and evidence a person
+ended with words like a receipt's (`[check: fails to load]`) loses them there, never in the file. A sheet with a row left out, a blank or locked one, and one past 48,000
 bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out.
 
 | Reads lifecycle steps | Under the switch |
 |---|---|
 | The Projects List, the projects page's diagnosis | Yes |
-| The projects table's next step, waiting on and progress, and so check-ins, area pages, work lists and stall alerts where they read it | Yes, as each row is read again |
-| Steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
+| The projects table's waiting on and progress, and so whatever reads those two | Yes, as each row is read again |
+| The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
+
+Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
+sheet, and over every sheet, ten a check-in and then not for six hours, which also shows where who has which inbox moved since the
+save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
+`lifecycle_steps_looked` sums up a whole look. When a step began waiting comes from when its ask was first owed
+(`obligationLog.js` `openedAt`), which is Context's own record.
+`since` is expected to differ where a step was handed to somebody else (the table keeps its start, the new ask's is later),
+where the step before was given its time only afterwards, and for an ask older than that record. That needs an answer before
+anybody is told the start from the rows. Nobody is answered from it yet.
 
 So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step

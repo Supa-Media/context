@@ -42,6 +42,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
+import { setTier } from "./rowAccess.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -125,7 +126,7 @@ async function fixture(options: MemoryS3Options & { conditionalWrite?: boolean }
     `forms.test.ts` makes it so: a form in a folder a member cannot see is a
     form they cannot answer.
   */
-  await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, {
+  await setTier(t, {
     workspaceId,
     path: "1-projects",
     visibility: "team",

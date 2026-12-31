@@ -12,7 +12,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { Trend, trendGeometry } from "../folderPage/areas/Trend";
+import { Trend, trendGeometry } from "./Trend";
 import { SourceMark } from "./Marks";
 import type { Part } from "./workOut";
 

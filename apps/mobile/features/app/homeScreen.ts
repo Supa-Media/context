@@ -1,6 +1,3 @@
-import { hashTitle } from "@context/shared/src/cardHash";
-import type { ResolvedWebsitePage } from "@context/shared";
-
 // The manifest installs Context at /console. With no manifest Safari saves
 // the current address, including a note's query, fragment or clean URL.
 export function installsConsole(route: string, address: string): boolean {
@@ -33,18 +30,7 @@ export function watchConsoleManifest(win: Window, route: string) {
   };
 }
 
-/** Use the public card endpoint, which checks the published page and version. */
-export function pageIcon(
-  page: ResolvedWebsitePage | { kind: "off" },
-  handle: string | undefined,
-  customDomain: boolean,
-): string | null {
-  if (page.kind !== "page" || page.audience !== "public" || !page.previewImage) return null;
-  if (!customDomain && !handle) return null;
-  const base = customDomain ? "/og/page.png" : `/og/w/@${encodeURIComponent(handle!)}.png`;
-  const version = hashTitle(`image\n${page.previewImage}`);
-  return `${base}?path=${encodeURIComponent(page.routePath)}&v=${version}`;
-}
+export { pageIcon } from "@context/shared/src/siteDesign/pageIcons";
 
 /** Signed-in readers receive inline pictures. Use the same public address
  * as the edge so the Home Screen installer can fetch the icon separately. */

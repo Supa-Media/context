@@ -47,6 +47,22 @@ describe("notes on this Mac", () => {
     expect((await files.readNote({ path: "a.md" })).text).toBe("two");
   });
 
+  test("a note opened here and moved from anywhere else is read at its new name, until it is in the trash", async () => {
+    await put("plan.md", "words");
+    await files.readNote({ path: "plan.md" });
+    const elsewhere = deviceFiles("w1", mac.localNotes);
+    await elsewhere.moveEntry({ from: "plan.md", to: "area/renamed.md" });
+    expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "area/renamed.md", text: "words" });
+    await put("plan.md", "another note");
+    expect(await files.readNote({ path: "plan.md" })).toMatchObject({ path: "plan.md", text: "another note" });
+    // A name freed from here, or given to a new note, never leads to the one that had it before.
+    await files.moveEntry({ from: "plan.md", to: "titled.md" });
+    expect(await codeOf(files.readNote({ path: "plan.md" }))).toBe("FILE_NOT_FOUND");
+    await files.readNote({ path: "area/renamed.md" });
+    await elsewhere.moveEntry({ from: "area/renamed.md", to: "trash/renamed.md" });
+    expect(await codeOf(files.readNote({ path: "area/renamed.md" }))).toBe("FILE_NOT_FOUND");
+  });
+
   test("moving keeps the words, follows the heading when asked, and refuses a taken name", async () => {
     await put("old-name.md", "# Old name\n\nwords");
     await put("taken.md", "mine");
@@ -114,6 +130,6 @@ describe("notes on this Mac", () => {
 
 test("what the Mac can't do yet says so, and asks nobody", async () => {
   const actions = deviceActions("w1", mac.localNotes, () => undefined);
-  await expect(actions.setNoteGroupAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
+  await expect(actions.submitFormAction({} as never)).rejects.toMatchObject({ data: { message: NOT_ON_THIS_MAC } });
   expect(mac.asked).toEqual([]);
 });

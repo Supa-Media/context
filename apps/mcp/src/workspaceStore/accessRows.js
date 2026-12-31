@@ -327,6 +327,11 @@ export function workspaceAccess(sql) {
       const held = JSON.parse(header);
       return held.sealsChats === true && held.chatHomes && typeof held.chatHomes === "object" ? held.chatHomes : null;
     },
+    /** Whether a grant to every account counts here (the pinned workspace). */
+    honoursAccounts() {
+      const header = meta("access:set");
+      return header !== null && JSON.parse(header).accounts === true;
+    },
     /** Whether this workspace holds the chat homes (the pinned workspace), or `null` before the first set. */
     sealsChats() {
       const header = meta("access:set");
@@ -420,6 +425,10 @@ export function workspaceAccess(sql) {
     liveOf() {
       const live = livePaths();
       return (row) => live(row) ?? row.path;
+    },
+    /** Where one held record's row stands now, or where it was sent. */
+    standsAt(row) {
+      return livePath(row) ?? row.path;
     },
     /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
     moved() {

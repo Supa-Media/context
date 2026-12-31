@@ -617,7 +617,7 @@ export function useListings(deps: ListingsDeps) {
   const search = searchContext;
 
   return {
-    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths,
+    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths, landPage, onVanished,
   };
 }
 

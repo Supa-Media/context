@@ -10,7 +10,8 @@
  * itself beyond those: the gateway resolved them.
  */
 
-import { canSee, withoutOwnFolder } from "../privacy/engine.js";
+import { canSee, effectiveVisibility, withoutOwnFolder } from "../privacy/engine.js";
+import { namedForChange } from "../privacy/rowAccess.js";
 import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
 import { updateMoveVis } from "./moveLog.js";
@@ -91,7 +92,8 @@ function trash(ctx, body) {
     now: ctx.now,
     expectedEtag: body.expectedEtag,
     plannedFiles: body.plannedFiles,
-    judge: (path) => judge.sees({ path }),
+    judge: (path) =>
+      judge.sees({ path }) && namedForChange(effectiveVisibility(path, judge.parsed.rules, judge.parsed.overrides), judge.clearance.scope, judge.clearance.names),
   });
   if (!result.ok) return refused(result);
   const { moved, folders, removed, count, to } = result;

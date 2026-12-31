@@ -81,6 +81,8 @@ export type WebsiteResolutionPlan =
       code?: "html";
       /** The site's published layouts and stylesheets, when its plan draws them. */
       designNotes?: DesignNote[];
+      /** Set when the site has a members-only page, layout or stylesheet, so a signed-in member may be shown more. */
+      memberParts?: true;
     } & SiteShell);
 
 const NO_SITE: Extract<WebsiteResolutionPlan, { kind: "unavailable" }> = {
@@ -280,6 +282,7 @@ export async function websiteResolutionPlanHandler(
       : { releasePageId: route.releasePageId }),
     ...(route.code === "html" ? { code: "html" as const } : {}),
     ...(designNotes.length === 0 ? {} : { designNotes }),
+    ...(indexed.some((row) => row.status === "live" && row.audience === "members") ? { memberParts: true as const } : {}),
     /*
       Withheld while a restriction may be pending, for the reason the menu is:
       a title in the list is a claim that the note is still on the site.

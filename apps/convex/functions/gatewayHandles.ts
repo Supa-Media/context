@@ -5,7 +5,9 @@
  * name, never an address; a group of this workspace, or a user who exists. Anything else is `null`.
  *
  * `users` are account ids an owner puts on a list: each is answered under itself, and only if they are a member of
- * this workspace. Anyone else is named by handle or email, so an id is never an oracle.
+ * this workspace. Anyone else is named by handle or email, so an id is never an oracle. An address there is answered
+ * the same way, to an owner alone: the member it belongs to, else `null`, so that a member named by their address is
+ * named as themself.
  *
  * Read only. Whether a handle is held was never a secret (`names.checkNameAvailable` answers it to any signed-in
  * person), and a user is answered by id only, never by name or address.
@@ -17,6 +19,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { parseInvitee } from "./lib/invitees";
 import { resolveHandle, type Grant } from "./lib/nodes/accessBackfill";
 import type { Visibility } from "./lib/privacy";
+import { accountForEmail } from "./lib/signInEmails";
 
 export const MAX_HANDLES = 100;
 
@@ -55,7 +58,7 @@ export const resolve = internalQuery({
       else out.push({ handle, grantee: { kind: "user", id: grant.userId } });
     }
     for (const id of users.slice(0, MAX_HANDLES)) {
-      const userId = ctx.db.normalizeId("users", id);
+      const userId = !id.includes("@") ? ctx.db.normalizeId("users", id) : membersOnly ? null : await accountForEmail(ctx, id);
       const member = userId !== null && (await isMember(ctx, workspaceId, userId)) && (await ctx.db.get(userId)) !== null;
       out.push({ handle: id, grantee: member ? { kind: "user", id: userId } : null });
     }

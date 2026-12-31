@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { projectsApp } from "../../../packages/projects/manifest.js";
+import { projectsApp } from "../src/projects/rules.js";
 import { contextPluginById } from "../src/plugins/catalog.js";
 import { ENABLEMENT_KEY, setPluginEnabled } from "../src/plugins/enablement.js";
 import { projectsOnFile } from "./helpers/projectsOn.mjs";

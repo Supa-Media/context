@@ -10,8 +10,8 @@
  *   grant, in the pinned workspace alone.
  * - **a list** (`grantees`, with an optional `base`): the whole list replaces the row's, judged against the
  *   row the caller read (`expectedRow`). Each entry names exactly one of
- *   `handle`, `userId`, `groupId`, `email`, `members` or `accounts`. A handle, or a person who is neither a member nor
- *   named on some list here, is asked of the control plane: the op answers `RESOLVE` and writes nothing, and the
+ *   `handle`, `userId`, `groupId`, `email`, `members` or `accounts`. A handle, an address (a member's names the member),
+ *   or a person who is neither a member nor named on some list here, is asked of the control plane: the op answers `RESOLVE` and writes nothing, and the
  *   gateway calls again with what it was told (`resolved`, `[{handle, grantee}]`, a person under their id). One that names nobody refuses the whole list, with
  *   `GRANTEE_NOT_FOUND` and nothing that says which.
  *
@@ -103,6 +103,8 @@ function namedOn(ctx, body, set) {
   for (const entry of Array.isArray(body.resolved) ? body.resolved.slice(0, MAX_ENTRIES) : []) told.set(entry?.handle, entry?.grantee ?? null);
   const held = new Set(set.rows.flatMap((record) => record.grantees.map(keyOf)));
   const grantees = [];
+  /** Members given by their address. One the list names another way too keeps the more they are given. */
+  const byAddress = [];
   const ask = { handles: [], users: [] };
   for (const entry of body.grantees) {
     if (!entry || typeof entry !== "object" || (entry.role !== "view" && entry.role !== "edit")) return { refuse: "INVALID" };
@@ -118,7 +120,10 @@ function namedOn(ctx, body, set) {
     else if (by === "email") {
       const email = value.trim().toLowerCase();
       if (!EMAIL.test(email)) return { refuse: "GRANTEE_NOT_FOUND" };
-      grantees.push({ kind: "email", id: email, role });
+      // A member's own address names the member, who opens it as themself; anybody else's stays an address.
+      if (!told.has(email)) ask.users.push(email);
+      else if (told.get(email)?.kind === "user" && ID.test(told.get(email).id)) byAddress.push({ kind: "user", id: told.get(email).id, role });
+      else grantees.push({ kind: "email", id: email, role });
     } else if (by === "groupId") {
       // By id, only a group some list here already names; a new one comes by its handle.
       if (!held.has(`group:${value}`)) return { refuse: "GRANTEE_NOT_FOUND" };
@@ -138,7 +143,13 @@ function namedOn(ctx, body, set) {
       else ask.handles.push(`@${key}`);
     }
   }
-  return ask.handles.length + ask.users.length > 0 ? { ask } : { grantees };
+  if (ask.handles.length + ask.users.length > 0) return { ask };
+  for (const grantee of byAddress) {
+    const same = grantees.find((entry) => entry.kind === "user" && entry.id === grantee.id);
+    if (same === undefined) grantees.push(grantee);
+    else if (grantee.role === "edit") same.role = "edit";
+  }
+  return { grantees };
 }
 
 /** `ctx` is the op context `serveWrites.js` builds. */

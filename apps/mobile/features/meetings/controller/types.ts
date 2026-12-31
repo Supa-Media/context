@@ -36,11 +36,10 @@ export interface MeetingsSnapshot {
    *
    * **This exists because `end()` is slow and was silent.** The press runs
    * `recorder.stop()`, which closes the last chunk, releases the device and
-   * then *waits on `drainSends()`* — and `capture/audio.ts` says in its own
-   * words what that wait buys and what it costs: "the device is already back,
-   * so waiting here costs a spinner rather than a microphone. What it buys is
-   * the last few seconds of the meeting — usually the decision — landing in
-   * the note." It is the right trade. The spinner was never drawn.
+   * then *waits for the last words*. The device is
+   * already back, so the wait costs a spinner rather than a microphone, and it
+   * buys the last few seconds of the meeting, usually the decision, landing in
+   * the note. It is the right trade. The spinner was never drawn.
    *
    * So for as long as the final chunk takes to transcribe — seconds on a good
    * connection, longer on a bad one — the session was still `recording`, every

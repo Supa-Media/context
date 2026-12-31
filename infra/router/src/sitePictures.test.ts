@@ -68,6 +68,7 @@ beforeEach(() => {
     default: {
       match: async (request: Request) => stored.get(request.url)?.clone(),
       put: async (request: Request, response: Response) => void stored.set(request.url, response),
+      delete: async (request: Request) => stored.delete(request.url),
     },
   });
 });
@@ -99,6 +100,17 @@ describe("a page's pictures at their own addresses", () => {
     expect(pageReads).toBe(1);
     // And again from the picture's own kept copy.
     expect(new Uint8Array(await (await visit(photo)).arrayBuffer())).toEqual(bytes(7));
+  });
+
+  it("stops answering for a picture as soon as its page is made again without it", async () => {
+    const { photo, pasted } = await linkedPage();
+    await visit(photo);
+    await visit(pasted);
+    answers.acme = () => Response.json({ revision, cacheable: true, address: { ...PAGE, images: {} } });
+    for (const key of [...stored.keys()]) if (key.startsWith("https://site-page.invalid/")) stored.delete(key);
+    expect((await visit(pasted)).status).toBe(404);
+    expect((await visit(photo)).status).toBe(200);
+    expect((await visit(pasted)).status).toBe(404);
   });
 
   it("serves even a tiny page favicon at its own address", async () => {

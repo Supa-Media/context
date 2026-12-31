@@ -402,9 +402,15 @@ test/projectObjectPeople.test.mjs
 test/objectFactsContract.test.mjs
 test/localWorkspace.test.mjs
 test/ownMac.test.mjs
+test/macLive.test.mjs
 test/macPeople.test.mjs
 test/hostingMove.test.mjs
 test/hostingFiles.test.mjs
 test/fileCopyFolder.test.mjs
 test/sharingOp.test.mjs
 test/grantNews.test.mjs
+test/heldNames.test.mjs
+test/namedNoteEdits.test.mjs
+test/stepsKept.test.mjs
+test/areaCosts.workerd.test.mjs
+test/areaOwners.test.mjs

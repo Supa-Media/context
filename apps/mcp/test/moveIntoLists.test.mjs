@@ -240,11 +240,11 @@ test("the mover's role is the one the workspace object holds", async () => {
   assert.equal((await f.moveAs("dee", "viewed/plain.md", "viewed-too/a.md", "ws.write.move", "private")).ok, true);
 });
 
-test("and still moves one that opens to nobody new, or has a list of its own", async () => {
+test("and still moves one within what they only view, or that has a list of its own", async () => {
   const f = await ready();
   assert.equal((await f.moveAs("cal", "viewed/plain.md", "viewed/box/a.md")).ok, true);
-  assert.equal((await f.moveAs("cal", "viewed/box/item.md", "viewed-less/b.md")).ok, true);
-  assert.deepEqual(await f.openers("viewed-less/b.md"), ["owner", "cal"]);
+  // Nor where its viewer may edit: held to view there, a move is no way to edit it (`named to view can't change it`).
+  assert.deepEqual(await f.moveAs("cal", "viewed/box/item.md", "viewed-less/b.md"), { ok: false, code: "MOVE_VIEW_ONLY" });
   assert.equal((await f.moveAs("cal", "viewed/for-cal.md", "viewed-too/c.md")).ok, true);
   assert.deepEqual(await f.openers("viewed-too/c.md"), ["owner", "cal"]);
 });

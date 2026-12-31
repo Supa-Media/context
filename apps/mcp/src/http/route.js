@@ -422,7 +422,8 @@ export async function route(request, env, ctx) {
       // connection's default workspace may clamp the person to `member` where
       // they are an `editor` in the one they asked to write into. Clamping
       // the route here would 403 them there, and they could never approve it.
-      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteWriteRoute || noteVisibilityRoute
+      // `/files/write` needs only read here: a member named to edit one note saves that one (`privacy/noteEdit.js`).
+      const needed = summaryRoute || messagesBackupRoute || fileOpRoute || noteVisibilityRoute
         ? SCOPE_WRITE
         : appRoute
         ? SCOPE_READ
