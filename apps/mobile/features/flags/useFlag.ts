@@ -44,32 +44,22 @@ export function useFlag(flagId: string): boolean {
  */
 export function useFlagWhereConnected(flagId: string): boolean {
   const client = useConvex() as ConvexReactClient | undefined;
-  // A test's stand-in client may have no `watchQuery`: off, as with none.
-  const connected = typeof client?.watchQuery === "function";
-  const read = (): readonly string[] => {
-    if (!connected) return [];
-    try {
-      return client.watchQuery(api.functions.featureFlags.myFlags, {}).localQueryResult() ?? [];
-    } catch {
-      // A failed query is off, as `useFlag` is before its first answer.
-      return [];
-    }
-  };
-  // Already known on this render: read it now, so a first render does not start off and change a moment later.
-  const [flags, setFlags] = useState(read);
+  const [flags, setFlags] = useState<readonly string[]>([]);
   useEffect(() => {
-    if (!connected) return;
+    // A test's stand-in client may have no `watchQuery`: off, as with none.
+    if (typeof client?.watchQuery !== "function") return;
     const watch = client.watchQuery(api.functions.featureFlags.myFlags, {});
-    const hear = () => {
+    const read = () => {
       try {
         setFlags(watch.localQueryResult() ?? []);
       } catch {
+        // A failed query is off, as `useFlag` is before its first answer.
         setFlags([]);
       }
     };
-    hear();
-    return watch.onUpdate(hear);
-  }, [client, connected]);
+    read();
+    return watch.onUpdate(read);
+  }, [client]);
   return isFlagId(flagId) && flags.includes(flagId);
 }
 

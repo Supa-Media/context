@@ -10,7 +10,6 @@ import { saveButton } from "../editor";
 import { noteHeadingSource, splitForEditing } from "../frontmatter";
 import { starterItemPlaceholder } from "./starterLine";
 import { useDocWidth } from "./useDocWidth";
-import { useNoteScroll } from "./noteScroll";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
 import { isPagePath } from "@context/shared/src/pages/index.cjs";
@@ -106,7 +105,6 @@ export const INBOX_TITLE_HINT = "Your agent will file it";
  */
 export function NoteEditor({
   state,
-  pageReturn = null,
   presence,
   drawingCollaboration,
   visibility,
@@ -262,8 +260,7 @@ export function NoteEditor({
    */
   const [openedAt] = useState(() => Date.now());
   const button = saveButton(state);
-  const { width: windowWidth } = useWindowDimensions();
-  const compact = densityFor(windowWidth) === "compact";
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   // A collaborative binding owns the whole Y.Text, including frontmatter.
   // Slicing its display or prefixing an edit would change shared coordinates.
   const bodyOnly = compact && presence?.collaboration === undefined;
@@ -429,7 +426,6 @@ export function NoteEditor({
    */
   const scroller = useRef<ScrollView | null>(null);
   const offset = useRef(0);
-  const { noteScroll, onNoteHeight, onNoteViewport } = useNoteScroll(pageReturn, state, scroller, compact);
   /*
     The note's find bar, into Escape's reach.
 
@@ -526,7 +522,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, noteScroll, onNoteHeight, onNoteViewport, voice, moving, settledAt,
+    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

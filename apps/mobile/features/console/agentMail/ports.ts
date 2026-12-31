@@ -11,7 +11,6 @@ import type { StatusTone } from "../../design/components/StatusWords";
 import type { SpeechPort } from "../../voice/phone/speech";
 import type { FilesPort } from "./data/attachments";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
-import type { PageReturn } from "../pageReturnMemory";
 import type { AddressPort } from "./data/useMailAddress";
 import type { PromptsPort } from "./data/prompts";
 import type { NoteLinks } from "./data/noteLinks";
@@ -85,8 +84,6 @@ export interface MailPorts {
   api: MailApi;
   live: MailLive | null;
   saved: SavedPort | null;
-  /** Where this page remembers its drafts, place and scroll across visits while it is closed (`pageReturnMemory.ts`). */
-  pageReturn?: PageReturn | null;
   /** What is written offline, or null where it cannot be kept. */
   outbox: OutboxPort | null;
   /** Where the files a message carries are kept, or absent where this page can keep none. */
