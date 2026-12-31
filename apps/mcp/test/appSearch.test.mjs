@@ -105,3 +105,45 @@ test("a malformed ask is refused before anything is searched", async () => {
     assert.equal((await handleAppSearch(ask(body), home, session)).status, 400, JSON.stringify(body).slice(0, 40));
   }
 });
+
+test("pages report only requested reachable sources and preserve successful answers on failure", async () => {
+  const { home, session } = setup();
+  home.openContext = async () => { throw new Error("unavailable"); };
+  const body = await (await handleAppSearch(ask({ query: "renewal", pages: true, workspaces: ["@me", "@ops", "@stranger"] }), home, session)).json();
+  assert.deepEqual(body.sources.map(({ workspace, state }) => [workspace, state]), [["@me", "ok"], ["@ops", "failed"]]);
+  assert.deepEqual(body.hits.map(hit => hit.workspace), ["@me"]);
+  assert.equal(body.cursor, null);
+});
+
+test("a page offset neither widens scope nor becomes a path", async () => {
+  const { home, session } = setup();
+  const read = cursor => handleAppSearch(ask({ query: "renewal", pages: true, cursor }), home, session);
+  assert.equal((await read("-1")).status, 400);
+  assert.equal((await read("1/notes")).status, 400);
+  const first = await (await read("0")).json();
+  const rest = await (await read("1")).json();
+  assert.deepEqual(rest.hits, first.hits.slice(1));
+  assert.deepEqual(first.hits.map(hit => hit.workspace).sort(), ["@me", "@ops"]);
+  assert.deepEqual(first.sources.map(source => source.workspace).sort(), ["@me", "@ops"]);
+});
+
+test("Load more rechecks the current scope before returning another page", async () => {
+  const { home, session } = setup();
+  home.openContext = async () => ({
+    session: { scope: "private" },
+    store: rowsOf(scannedStore(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [
+      "renewal-" + i + ".md", "# Renewal " + i + "\n\nRenewal quote.",
+    ])))),
+  });
+  const find = async (cursor) => (await handleAppSearch(ask({ query: "renewal", workspaces: ["@ops", "@me"], pages: true, cursor }), home, session)).json();
+  const first = await find();
+  assert.equal(first.cursor, "10");
+  assert.equal(first.hits.length, 10);
+  const more = await find(first.cursor);
+  assert.ok(more.hits.length > 0);
+  assert.ok(more.hits.every(hit => !first.hits.some(other => other.path === hit.path)));
+  session.workspaces = session.workspaces.slice(0, 1);
+  const refused = await find(first.cursor);
+  assert.deepEqual(refused.hits, []);
+  assert.deepEqual(refused.sources.map(source => source.workspace), ["@me"]);
+});
