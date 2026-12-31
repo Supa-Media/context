@@ -172,7 +172,6 @@ export async function recordVerificationHandler(
   if (args.ok && (reason === "empty" || reason === "existing-context") &&
       (binding.status !== "connected" || binding.scaffoldReason !== reason ||
         binding.lastVerifiedAt === undefined)) {
-    // Initial storage verification can precede the person's layout choice.
     // Only the standard personal layout is eligible for this repair.
     const workspace = await ctx.db.get(args.workspaceId);
     if (workspace?.kind === "personal" && workspace.structureTemplate === "para") {
