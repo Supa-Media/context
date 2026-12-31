@@ -1,5 +1,6 @@
 // The owner's own Mac over the relay: who it answers, what it takes, and what is said when it is not there.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { DEVICE_HEADER } from "../src/workspaceStore/deviceRelay.js";
 import { ownIdentity } from "../src/http/ownMac.js";
@@ -81,6 +82,36 @@ test("a revoked grant stops the next request and closes the Mac's socket", async
   assert.deepEqual(await said(w.app(LIST)), asleep(NAME, true));
   assert.equal(w.mac.asked.length, 0);
   assert.equal(w.sockets()[0].code, 4403);
+});
+
+test("a file crosses in pieces, each inside one command, and only for the owner who may write", async () => {
+  const w = await awake();
+  const bytes = Buffer.alloc(700 * 1024, 7);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const piece = (at) => ({ op: "file_piece", hash, size: bytes.length, at, data: bytes.subarray(at, at + 512 * 1024).toString("base64") });
+  const readOnly = { grant: { scopes: ["context:read", "context:private"] } };
+  assert.equal((await w.app(piece(0), "owner", readOnly)).status, 403);
+  assert.deepEqual((await said(w.app(piece(0)))).body, { result: { have: 512 * 1024 } });
+  assert.deepEqual((await said(w.app(piece(512 * 1024)))).body, { result: { have: bytes.length } });
+  const keep = { op: "file_keep", hash, size: bytes.length };
+  assert.equal((await w.app({ ...keep, attachment: "paste-1.png" }, "owner", readOnly)).status, 403);
+  assert.equal((await w.app({ ...keep, attachment: "paste-1.png" })).status, 200);
+  const made = (await said(w.app({ ...keep, name: "film.mov" }))).body.result;
+  assert.equal(made.kind, "file");
+  for (const which of [{ attachment: "paste-1.png" }, { id: made.id }]) {
+    const parts = [];
+    for (const at of [0, 512 * 1024]) parts.push(Buffer.from((await said(w.app({ op: "file_read", ...which, at }, "owner", readOnly))).body.result.data, "base64"));
+    assert.ok(Buffer.concat(parts).equals(bytes));
+  }
+  const before = w.mac.asked.length;
+  for (const command of [
+    { op: "file_read" }, { op: "file_read", id: made.id, attachment: "a.png" }, { op: "file_read", attachment: "../secret" }, { op: "file_read", id: made.id, at: -1 },
+    { ...piece(0), data: "A".repeat(700_000) }, { ...piece(0), hash: "../x" }, { ...piece(0), size: 26 * 1024 * 1024 }, { ...piece(0), data: "<svg>" },
+    keep, { ...keep, name: "a", id: made.id, expected: 1 }, { ...keep, id: made.id }, { ...keep, attachment: "a/b.png" }, { ...keep, attachment: "a.png", name: "b" },
+  ]) assert.equal((await w.app(command)).status, 400, JSON.stringify(command).slice(0, 90));
+  assert.equal(w.mac.asked.length, before);
+  assert.equal((await w.app({ op: "file_read", attachment: "paste-1.png" }, "partner")).status, 503);
+  assert.equal((await w.app({ op: "file_read", attachment: "paste-1.png" }, "member")).status, 403);
 });
 
 test("commands that could destroy a note or say more than they mean are refused before the Mac", async () => {

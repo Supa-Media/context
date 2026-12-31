@@ -7,13 +7,16 @@
  * this stand-in is checked.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 
-type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string };
-interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder"; version: number; private: boolean; markdown: string }
+type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string };
+/** One piece of a file, as the engine cuts them. */
+const PIECE = 512 * 1024;
+interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string }
 
 export interface FakeMac {
   localNotes: LocalNotes;
@@ -42,7 +45,7 @@ function realEngine(binary: string) {
   return (command: Record<string, unknown>): LocalNotesReply => {
     let said: string;
     try {
-      said = execFileSync(binary, [folder, "exec", JSON.stringify(command)], { encoding: "utf8" });
+      said = execFileSync(binary, [folder, "exec"], { encoding: "utf8", input: JSON.stringify(command), maxBuffer: 16 * 1024 * 1024 });
     } catch (error) {
       said = String((error as { stdout?: unknown }).stdout);
     }
@@ -54,6 +57,10 @@ function realEngine(binary: string) {
 
 function inMemory() {
   const rows = new Map<string, Row>();
+  /** Files by the hash of their bytes: whole ones, and the ones still arriving. */
+  const whole = new Map<string, Buffer>();
+  const arriving = new Map<string, Buffer>();
+  const attachments = new Map<string, string>();
   let next = 0;
   const no = (status: number): LocalNotesReply => ({ ok: false, status });
   const pathOf = (row: Row): string => (row.parent === null ? row.name : `${pathOf(rows.get(row.parent)!)}/${row.name}`);
@@ -92,6 +99,43 @@ function inMemory() {
         return { ok: true, value: [...rows.values()]
           .filter((held) => held.kind === "note" && under(held) && (command.text === undefined || held.markdown.toLowerCase().includes(command.text.toLowerCase())))
           .map(node) };
+      }
+      case "file_read": {
+        const hash = command.attachment === undefined ? row?.hash : attachments.get(command.attachment);
+        if (hash === undefined) return no(404);
+        const bytes = whole.get(hash)!;
+        const at = command.at ?? 0;
+        return { ok: true, value: { hash, size: bytes.length, at, data: bytes.subarray(at, at + PIECE).toString("base64") } };
+      }
+      case "file_piece": {
+        const { hash = "", size = 0, at = 0 } = command;
+        const piece = Buffer.from(command.data ?? "", "base64");
+        if (size > 25 * 1024 * 1024 || at + piece.length > size || piece.length > PIECE) return no(400);
+        const have = whole.has(hash) ? size : (arriving.get(hash)?.length ?? 0);
+        if (have === size && whole.has(hash) || have !== at) return { ok: true, value: { have } };
+        const now = Buffer.concat([arriving.get(hash) ?? Buffer.alloc(0), piece]);
+        arriving.set(hash, now);
+        if (now.length < size) return { ok: true, value: { have: now.length } };
+        arriving.delete(hash);
+        if (createHash("sha256").update(now).digest("hex") !== hash) return no(400);
+        whole.set(hash, now);
+        return { ok: true, value: { have: size } };
+      }
+      case "file_keep": {
+        const hash = command.hash ?? "";
+        if (!whole.has(hash)) return no(404);
+        if (command.attachment !== undefined) {
+          attachments.set(command.attachment, hash);
+          return { ok: true, value: { attachment: command.attachment } };
+        }
+        if (row !== undefined) {
+          Object.assign(row, { hash, version: row.version + 1 });
+          return { ok: true, value: node(row) };
+        }
+        if (taken(parent, command.name)) return no(409);
+        const made: Row = { id: `row-${++next}`, parent, name: command.name, kind: "file", version: 1, private: true, markdown: "", hash };
+        rows.set(made.id, made);
+        return { ok: true, value: node(made) };
       }
       default:
         return no(400);

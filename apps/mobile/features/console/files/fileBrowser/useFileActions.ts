@@ -314,6 +314,8 @@ function useCloudFileActions(deps: FileActionsDeps) {
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,
     setNoteGroupAction, setFolderGroupAction, setDirectoryVisibility,
     updateStorageLayoutAction,
+    /** Opens a file that is not text, and says what became of it. Only a workspace on a Mac can, so far. */
+    openFile: undefined as ((path: string) => Promise<string>) | undefined,
   };
 }
 

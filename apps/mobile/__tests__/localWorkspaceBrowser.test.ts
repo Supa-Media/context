@@ -4,6 +4,7 @@
  * A workspace hosted on this Mac opens, saves and moves in the ordinary window, and nothing it does reaches the cloud
  * (SUPA-544).
  */
+import { createHash, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -32,6 +33,8 @@ import { getOutbox, putDraft, putOutbox } from "../features/offline/cache";
 import { emptyOutbox, enqueue } from "../features/offline/outbox";
 import { openStore } from "../features/offline/store";
 import { onThisMac } from "../features/offline/thisMac";
+
+if (globalThis.crypto?.subtle === undefined) Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
 
 let mac: FakeMac, files: any, unmount: () => void, device: any;
 const tick = async (ms: number) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
@@ -77,6 +80,26 @@ test("typing while the Mac doesn't answer stays on screen and Save sends it to t
   await run(() => files.save());
   const [row] = await onMac("list");
   expect((await onMac("read", { id: row.id })).markdown).toBe("# Plan\n\nkept words");
+  expect(cloud).toEqual([]);
+});
+
+test("a picture pasted into a note is kept on the Mac and drawn from it, and a PDF's row leaves the note open", async () => {
+  await run(() => files.select("plan.md"));
+  let stored: any, src: any;
+  await run(async () => { stored = await files.storeImage({ bytes: Uint8Array.from([137, 80, 78, 71]).buffer, contentType: "image/png" }); });
+  expect(JSON.stringify(stored)).toContain("paste-");
+  const leaf = /paste-[0-9a-f]+\.png/.exec(JSON.stringify(stored))![0];
+  expect((await onMac("file_read", { attachment: leaf })).size).toBe(4);
+  await run(async () => { src = await files.loadImage(leaf); });
+  expect(src).toBe("data:image/png;base64,iVBORw==");
+  const hash = createHash("sha256").update("pdf").digest("hex");
+  await onMac("file_piece", { hash, size: 3, at: 0, data: "cGRm" });
+  await onMac("file_keep", { hash, size: 3, name: "a.pdf" });
+  await openWith(mac.localNotes);
+  await run(() => files.select("plan.md"));
+  await run(() => files.select("a.pdf"));
+  expect(files.selectedPath).toBe("plan.md");
+  expect(files.editor.path).toBe("plan.md");
   expect(cloud).toEqual([]);
 });
 

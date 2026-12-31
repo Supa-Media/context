@@ -27,13 +27,19 @@ const nodeId = (value) => typeof value === "string" && value.length > 0 && value
 const words = (value) => typeof value === "string";
 const bytes = (value) => new TextEncoder().encode(value).length;
 
-const CHANGES = new Set(["create", "save", "move"]);
+const CHANGES = new Set(["create", "save", "move", "file_piece", "file_keep"]);
+/** What the Mac's engine keeps and cuts (`engine/src/files.rs`): a file crosses in pieces, each well inside one command. */
+const LARGEST_FILE = 25 * 1024 * 1024;
+const PIECE = 512 * 1024;
+const count = (value, most) => Number.isSafeInteger(value) && value >= 0 && value <= most;
+const leaf = (value) => words(value) && /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(value);
+const hashed = ({ hash, size }) => words(hash) && /^[a-f0-9]{64}$/.test(hash) && count(size, LARGEST_FILE);
 export const changesNotes = (command) => CHANGES.has(command?.op);
 
 /** The console's own commands and nothing else. A note is never destroyed from here: Delete moves it to trash. */
 export function validOwnCommand(command) {
   if (!record(command)) return false;
-  const { op, id, expected, parent, name, kind, markdown, text, folder, path } = command;
+  const { op, id, expected, parent, name, kind, markdown, text, folder, path, attachment, at, data } = command;
   const only = (...keys) => Object.keys(command).every((key) => key === "op" || keys.includes(key));
   const under = parent === undefined || nodeId(parent);
   switch (op) {
@@ -48,6 +54,15 @@ export function validOwnCommand(command) {
     case "save": return only("id", "expected", "markdown") && nodeId(id) && Number.isSafeInteger(expected) && expected > 0 && words(markdown);
     case "move": return only("id", "expected", "parent", "name") && nodeId(id) && Number.isSafeInteger(expected) && expected > 0 &&
       (parent === null || under) && nodeId(name);
+    case "file_read": return only("id", "attachment", "at") && (id === undefined ? leaf(attachment) : nodeId(id) && attachment === undefined) &&
+      (at === undefined || count(at, LARGEST_FILE));
+    case "file_piece": return only("hash", "size", "at", "data") && hashed(command) && count(at, LARGEST_FILE) &&
+      words(data) && data.length <= Math.ceil(PIECE / 3) * 4 && /^[A-Za-z0-9+/]*={0,2}$/.test(data);
+    // One place: beside the notes, over the version it was opened at, or a new file.
+    case "file_keep": if (!hashed(command)) return false;
+      if (attachment !== undefined) return only("hash", "size", "attachment") && leaf(attachment);
+      if (id !== undefined) return only("hash", "size", "id", "expected") && nodeId(id) && Number.isSafeInteger(expected) && expected > 0;
+      return only("hash", "size", "parent", "name") && under && nodeId(name);
     default: return false;
   }
 }

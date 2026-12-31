@@ -101,7 +101,7 @@ test("a failure says where the workspace is, names what would not go, and carrie
   app.next.push({ ok: false, status: 422, items: ["plans/a.md"] });
   run.start();
   await settle();
-  expect(run.get()).toEqual({ kind: "failed", to: "mac", items: ["plans/a.md"], message: "Some notes could not be moved, so nothing was." });
+  expect(run.get()).toEqual({ kind: "failed", to: "mac", items: ["plans/a.md"], message: "Some things could not be moved, so nothing was." });
   app.next.push({ ok: false, status: 409, message: "A website is on. Turn it off first." });
   run.retry();
   await settle();

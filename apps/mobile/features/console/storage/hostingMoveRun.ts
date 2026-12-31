@@ -41,7 +41,7 @@ function planOf(value: unknown, to: HostingPlace): HostingMovePlan | null {
 /** What went wrong, and that nothing moved. The gateway's own words come first where it had some. */
 function words(reply: MoveWorkspaceReply & { ok: false }): string {
   if (reply.message) return reply.message;
-  if (reply.items?.length) return "Some notes could not be moved, so nothing was.";
+  if (reply.items?.length) return "Some things could not be moved, so nothing was.";
   if (reply.status === 401 || reply.status === 403) return `Context Cloud did not accept this Mac. Reconnect it in Settings, then try again.`;
   if (reply.status === 409) return `Something else was changing it. Try again to carry on.`;
   return `Context Cloud could not be reached. Try again to carry on.`;

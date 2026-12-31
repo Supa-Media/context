@@ -24,13 +24,15 @@ import { retitled } from "../linkedTitle";
 import { baseName, duplicateName, isMarkdown, joinPath, moveTargetFor, parentPath } from "../paths";
 import type { ConflictCheck, FileEntry, FolderListing, OpenNote } from "../types";
 import type { LocalNotes } from "@context/desktop-bridge";
+import { BrokenFile, deviceBytes } from "./deviceBytes";
 import { inTurns } from "./inTurns";
 import { MAC_ASLEEP, macAsleepWords } from "./macAsleep";
 
 interface DeviceNode {
   id: string;
   name: string;
-  kind: "note" | "folder";
+  /** An older Mac app keeps no files. */
+  kind: "note" | "folder" | "file";
   version: number;
   path: string;
   team?: boolean;
@@ -90,6 +92,17 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
       // The bridge itself refused: said as a Mac that did not answer.
     }
     throw refusal(failure);
+  }
+
+  const bytes = deviceBytes(ask);
+  /** A file that came broken, in words. Every other failure is said already. */
+  async function whole<T>(run: Promise<T>): Promise<T> {
+    try {
+      return await run;
+    } catch (error) {
+      if (!(error instanceof BrokenFile)) throw error;
+      throw refusal({ code: "STORAGE_FAILED", message: "That file didn't come across whole. Try again." });
+    }
   }
 
   /** `run`, with a taken name said as the cloud says it. */
@@ -189,7 +202,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
     } catch (error) {
       if (codeOf(error) !== "CONFLICT") throw error;
       // One status for two things: a taken name, or a save that landed since. Only the second is worth asking again.
-      const now = (await ask<{ node: DeviceNode }>({ op: "read", id: at.id })).node;
+      const now = at.kind === "file" ? await resolve(from) : (await ask<{ node: DeviceNode }>({ op: "read", id: at.id })).node;
       if (now.version === at.version || expectedEtag !== undefined) return await naming(Promise.reject(error));
       return await naming(move(now.version));
     }
@@ -209,11 +222,14 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
   const moved = (from: string, to: string, node: DeviceNode) =>
     ({ kind: "moved" as const, from, to, paths: [to], ...(node.kind === "note" ? { etag: etagOf(node) } : {}) });
 
+  const keepFile = <T = DeviceNode>(file: ArrayBuffer, place: Parameters<typeof bytes.keep>[1]) => whole(bytes.keep<T>(file, place));
+
   async function copy(from: string, to: string): Promise<DeviceNode> {
     if (to === from || to.startsWith(`${from}/`)) throw refusal({ code: "PATH_INVALID", message: "A folder can't be copied into itself." });
     const at = await resolve(from);
     const parent = await folderId(parentPath(to), true);
     if (at.kind === "note") return await create(parent, baseName(to), "note", (await read(from)).text);
+    if (at.kind === "file") return await naming(keepFile(await whole(bytes.read({ id: at.id })), { name: baseName(to), ...(parent === undefined ? {} : { parent }) }));
     const made = await create(parent, baseName(to), "folder");
     for (const child of await children(at.id)) await copy(joinPath(from, child.name), joinPath(to, child.name));
     return made;
@@ -223,6 +239,15 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes) {
     ask<DeviceNode[]>({ op: "query", ...(text === undefined ? {} : { text }), ...(folder === undefined ? {} : { folder }) });
 
   return {
+    /** A file in a folder, whole and checked. */
+    readFile: async ({ path }: { path: string }) => {
+      const at = await resolve(path);
+      if (at.kind !== "file") throw refusal(failureOf(404));
+      return await whole(bytes.read({ id: at.id }));
+    },
+    /** A picture or a file inside a note, by its own name. */
+    readAttached: async (attachment: string, signal?: AbortSignal) => await whole(bytes.read({ attachment }, signal)),
+    keepAttached: async (attachment: string, file: ArrayBuffer) => void (await keepFile<unknown>(file, { attachment })),
     listFiles: ({ path }: { path: string }) => list(path),
     readNote: ({ path }: { path: string }) => read(path),
     readNotesAction: async ({ paths }: { paths: string[] }) => ({

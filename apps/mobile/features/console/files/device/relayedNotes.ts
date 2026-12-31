@@ -49,7 +49,8 @@ export function relayedNotes(
     });
 
   async function ask(workspaceId: string, command: Record<string, unknown>): Promise<LocalNotesReply> {
-    const changes = ["create", "save", "move"].includes(String(command.op));
+    // A piece of a file may be sent twice: the Mac keeps it once.
+    const changes = ["create", "save", "move", "file_keep"].includes(String(command.op));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), WAIT_MS);
     let sent = false;

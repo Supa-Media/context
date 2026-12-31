@@ -17,7 +17,7 @@ export function whatMoves({ notes, files }: Pick<HostingMovePlan, "notes" | "fil
 
 /** The button that starts it: a verb and what it does. An empty workspace has nothing to count. */
 export function moveLabel(plan: HostingMovePlan): string {
-  if (plan.notes > 0) return `Move ${counted(plan.notes, "note")}`;
+  if (plan.notes + plan.files > 0) return `Move ${whatMoves(plan)}`;
   return plan.to === "mac" ? "Move to this Mac" : "Move to the cloud";
 }
 
@@ -43,7 +43,7 @@ export function changes(plan: HostingMovePlan): ReviewRow[] {
 }
 
 export const planSize = (plan: HostingMovePlan): string =>
-  `${plan.to === "mac" ? "Notes and folders move." : "Notes and folders move. History carries on from the cloud’s copy."}${plan.bytes > 0 ? ` ${formatBytes(plan.bytes)}.` : ""}`;
+  `${plan.files > 0 ? "Notes, files and folders move." : "Notes and folders move."}${plan.to === "mac" ? "" : " History carries on from the cloud’s copy."}${plan.bytes > 0 ? ` ${formatBytes(plan.bytes)}.` : ""}`;
 
 export interface MoveStep { key: "copying" | "checking" | "switching"; title: string; tone: StatusTone; value: string }
 
@@ -54,7 +54,7 @@ export function moveSteps(state: Extract<HostingMoveState, { kind: "moving" }>):
   const count = `${formatCount(state.done)} of ${formatCount(state.total)}`;
   const words = {
     copying: { title: `Copy to ${PLACE[state.to]}`, now: state.preparing ? "Getting storage ready in Context Cloud. This takes about 5 minutes." : count, done: "Everything copied", later: "" },
-    checking: { title: "Check every note", now: `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
+    checking: { title: "Check everything", now: `${count} match`, done: "Everything matches", later: "Starts when the copy is done" },
     switching: { title: "Switch over", now: "Switching now", done: "Done", later: "Starts when everything matches" },
   };
   return order.map((key, index) => {
