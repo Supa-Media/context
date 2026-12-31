@@ -25,7 +25,7 @@ import type {
 export type Colors = Readonly<Record<
   | "text" | "text2" | "muted" | "chromeMuted" | "noteLink" | "ink"
   | "line" | "lineStrong" | "chipFill" | "rowSelected" | "pickWash" | "pickInk"
-  | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chromeSurface" | "noteSheet"
+  | "surface2" | "surface3" | "cardSurface" | "menuSurface" | "chrome" | "chromeSurface" | "noteSheet"
   | "accent" | "accentText" | "ok" | "okText" | "warn" | "warnText" | "crit" | "critText" | "statusWarn",
   string
 >>;
@@ -51,7 +51,7 @@ export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
 export function useThemedStyles<T>(factory: (colors: Colors) => T): T;
 /** What lies over the page, and nothing else, casts one. */
-export function useShadows(): Readonly<Record<"floating", string>>;
+export function useShadows(): Readonly<Record<"floating" | "glassKey", string>>;
 /** What a `TextInput` of an app's own adds last to its style, given its size: a phone's browser zooms the page for a field under 16. */
 export function useFieldFont(size?: number): { fontSize: number } | undefined;
 /** A browser's own tooltip. A phone has none, so say the same in the accessible name. */
@@ -86,6 +86,9 @@ export function StatusWords(props: {
 }): ReactElement;
 
 // ---- Marks ----
+
+/** The phone's glass, behind what a floating key carries: put it first inside a box that has a place of its own. */
+export function Glass(props: { radius: number; /** One of `useShadows`. */ shadow?: string }): ReactElement;
 
 /** The icons an app may use. The host has more; add one here when a screen needs it. */
 export type IconName =

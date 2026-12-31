@@ -46,7 +46,7 @@ export function factsOf(meeting: MeetingView, now: number): string {
 const pieces = (count: number) => (count === 1 ? "1 piece" : `${count} pieces`);
 
 /** Where the sound is while it records, when that is worth knowing. */
-function soundWhileRecording({ waiting }: Sound, offline: boolean, here: boolean): string | null {
+export function soundWhileRecording({ waiting }: Sound, offline: boolean, here: boolean): string | null {
   if (here) return waiting > 1 ? `Transcribing on this device · ${pieces(waiting)} waiting` : offline ? "Transcribing on this device" : null;
   // A browser that sends its sound away keeps none until some is waiting.
   if (offline && waiting === 0 && Platform.OS === "web") return null;
