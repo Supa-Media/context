@@ -195,7 +195,9 @@ describe("payment log lines carry a status and nothing about the customer", () =
     keep("stripe: checkout refused by Stripe");
     const failure = lines.find((line) => line.text.startsWith("stripe.checkout_failed"));
     expect(failure?.text).toBe('stripe.checkout_failed {"status":402}');
-    expectNoneOf([STRIPE_KEY, "card_declined", "Your card was declined", "log-evidence-checkout-owner@example.invalid", String(workspaceId)]);
+    expectNoneOf([STRIPE_KEY, "card_declined", "Your card was declined", "log-evidence-checkout-owner@example.invalid"]);
+    // The workspace's own jobs run beside this and may name it, as structured logs do; a payment line may not.
+    expect(lines.filter((line) => line.text.startsWith("stripe.")).map((line) => line.text).join("\n")).not.toContain(String(workspaceId));
   });
 
   test("a signed webhook carrying card and customer details logs none of them; a forged one logs nothing", async () => {

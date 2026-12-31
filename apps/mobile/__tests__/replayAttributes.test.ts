@@ -122,6 +122,8 @@ function site(css = ".ctx-site .headline { color: red; }"): HTMLElement {
 describe("the recorder keeps the page's shape and none of its words", () => {
   test("a list", async () => {
     const drawn = await editor("```list", "from: fictional-folder", "```");
+    // Its notes load after the editor is drawn, on a busy runner later than one flush.
+    for (let round = 0; round < 50 && !drawn.dom.querySelector("[data-path]"); round += 1) await flush();
     expect(drawn.dom.querySelector("[data-path]")?.getAttribute("data-path")).toMatch(MARKER);
     const events = await record();
     expect(withClass(events, "cm-lp-list-row")).toHaveLength(2);
