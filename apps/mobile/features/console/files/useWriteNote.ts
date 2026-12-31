@@ -1,8 +1,10 @@
 /**
  * The app's one whole-note save: through the gateway into the note's workspace object (`gatewayNoteWrite.ts`; the
- * flag `files.app-saves-in-objects` launched to everyone on 2026-12-07), and the control plane's `files.writeNote` when
- * the workspace's slug is not known yet, or whenever the gateway hands the save back (decided by the owner, 2026-11-24;
- * `docs/decisions/storage-and-credentials/app-saves-through-gateway.md`).
+ * flag `files.app-saves-in-objects` launched to everyone on 2026-12-07), and the control plane's `files.writeNote`
+ * only when the workspace's slug is not known (a list that answered without it) or when the gateway answers 409
+ * `not_object` (decided by the owner, 2026-11-24; `docs/decisions/storage-and-credentials/app-saves-through-gateway.md`).
+ * A refusal, a failed grant or a failed slug read is a failed save the outbox retries or parks, never the control
+ * plane's save (2026-12-31, SUPA-93).
  *
  * The same callable `useAction(api.functions.files.writeNote)` hands back, so every caller (the editor, the offline
  * outbox's drain, folder lists, the browse pane's tasks, the admin AI notes, a locked note's envelope, a meeting's
@@ -28,7 +30,7 @@ type WriteNoteAction = ReturnType<typeof useAction<typeof api.functions.files.wr
  */
 export function gatewayFirstWriter(deps: {
   action: WriteNoteAction;
-  /** The slug of the save's own workspace (`saveRouteReader`); none sends the save to the control plane. */
+  /** The slug of the save's own workspace (`saveRouteReader`); none sends the save to the control plane, and a read that fails rejects. */
   route: (workspaceId: string) => Promise<{ slug: string | null }>;
   token: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
   endpoint?: string;
@@ -66,8 +68,9 @@ export const SAVE_ROUTE_TTL_MS = 60_000;
 
 /**
  * Each workspace's slug, asked of the control plane once a minute at most and only when a save is made: a one-off
- * read through the client, so a screen that never saves subscribes to nothing. No slug (no answer, an error, or a
- * workspace not listed) sends the save to the control plane.
+ * read through the client, so a screen that never saves subscribes to nothing. A read that fails rejects and
+ * poisons nothing, so the save is retried or queued rather than sent to the control plane (2026-12-31, SUPA-93);
+ * a list that answered without this workspace means no slug, and the control plane takes the save.
  */
 export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string> }>, now = () => Date.now()) {
   let held: { at: number; slugs: Map<string, string> } | null = null;
@@ -76,9 +79,6 @@ export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string>
     pending ??= read()
       .then((answer) => {
         held = { at: now(), ...answer };
-      })
-      .catch(() => {
-        held = { at: now(), slugs: new Map() };
       })
       .finally(() => {
         pending = null;

@@ -118,3 +118,34 @@ not put in the search copies, where nothing follows it when it is moved or made 
 
 `sheetWriteRoute.test.mjs` fails if a stale sheet lands, if a sheet's words are changed or refused, or if a save is not
 handed over; `gatewayNoteWrite.test.ts` fails if the app stops asking the gateway first.
+
+## A refusal is final: no fallback to the frozen copy (2026-12-31)
+
+Convex's `nodes`, `nodeAccess` and `nodeAccessState` rows for a workspace on its object have been frozen since
+2026-12-26 (`object-row-writes.md`, "Convex keeps no copy"); a save that falls back to `files.writeNote` is judged by a
+stale copy, and a member's edit grant is read from it (`memberMayWrite`). So the app's save path asks the control plane
+only for what is still genuinely its to decide:
+
+- **409 `not_object`**, the gateway's one hand-back: a workspace whose notes are not in its object, a locked note's
+  envelope or an encrypted note, a form, and the other cases the route logs (control-plane-owned save kinds).
+- **A path the gateway does not save** (not Markdown or a sheet) and **a workspace whose slug the list did not name**
+  (a list that answered, without that workspace): the app has no gateway address to ask.
+
+Everything else is final in `gatewayNoteWrite.ts`: a 403 keeps its own code and words when the gateway names one
+(`OWNER_ONLY`, `MAIL_READ_ONLY`, `POSITION_READ_ONLY`, `SEAT_READ_ONLY`) and is `FORBIDDEN` otherwise; a 400 is
+`PATH_INVALID` / `INVALID`; a 413 is `CONTENT_TOO_LARGE`; a 409 other than `not_object` is `FORBIDDEN`; a 401 answered
+twice is `NOT_AUTHENTICATED`; 404 and 405 are retried as transient failures. A grant that cannot be minted is a failed
+save too: the hour's grants spent or a timeout retries, a definitive refusal keeps its code. A slug read that fails
+rejects and caches nothing (`saveRouteReader`), instead of caching an empty list for a minute and sending every save in
+it to the control plane. The offline outbox parks refusals as `rejected` and retries transient failures, never saving
+through the control plane.
+
+**Known consequence.** A workspace `member` holds no gateway write scope (`clampScopes`, `member` is read-only), so a
+member's edit-grant save gets 403 `forbidden` and is now refused in the app instead of falling back to Convex's stale
+`memberMayWrite` check. The gateway needs a member edit-grant door (or the edit check in the object) before those saves
+work again; until then they fail as a refusal, and the person's draft is kept.
+
+What a "simplification" would cost: putting the fallback back re-opens the stale-row authorization for member edit
+grants and sends refusals through a second save door; caching an empty slug list on a read error sends a whole minute
+of saves to Convex. `apps/mobile/__tests__/gatewayNoteWrite.test.ts` fails on each of these, including the outbox
+cases and the slug-read failure.

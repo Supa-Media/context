@@ -69,14 +69,53 @@ describe("one save", () => {
   });
 
   test("a save the gateway hands back is the control plane's to make", async () => {
-    for (const answer of [
-      { status: 409, body: { error: "not_object" } },
-      { status: 409, body: { error: "wrong_workspace" } },
-      { status: 403, body: { error: "forbidden" } },
-      { status: 400, body: { error: "invalid_request" } },
-    ]) {
-      expect(await save(fakeFetch([answer]))).toBeNull();
-    }
+    expect(await save(fakeFetch([{ status: 409, body: { error: "not_object" } }]))).toBeNull();
+  });
+
+  test("a refusal that is not the hand-back is final, never the control plane's", async () => {
+    await expect(save(fakeFetch([{ status: 409, body: { error: "wrong_workspace" } }]))).rejects.toMatchObject({
+      data: { code: "FORBIDDEN", message: "That save was addressed to a different workspace." },
+    });
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden" } }]))).rejects.toMatchObject({
+      data: { code: "FORBIDDEN", message: "You can't save this note here." },
+    });
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." } }]))).rejects.toMatchObject({
+      data: { code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." },
+    });
+    await expect(save(fakeFetch([{ status: 400, body: { error: "invalid_path" } }]))).rejects.toMatchObject({
+      data: { code: "PATH_INVALID", message: "That path is not allowed." },
+    });
+    await expect(save(fakeFetch([{ status: 400, body: { error: "invalid_request" } }]))).rejects.toMatchObject({
+      data: { code: "INVALID", message: "That save could not be sent." },
+    });
+    await expect(save(fakeFetch([{ status: 413, body: {} }]))).rejects.toMatchObject({
+      data: { code: "CONTENT_TOO_LARGE", message: "That note is too large to save." },
+    });
+    // A route mid-deploy is a transient failure: queued/retried, never a second door.
+    await expect(save(fakeFetch([{ status: 404, body: { error: "not_found" } }]))).rejects.toBeInstanceOf(TypeError);
+    await expect(save(fakeFetch([{ status: 405, body: { error: "method_not_allowed" } }]))).rejects.toBeInstanceOf(TypeError);
+  });
+
+  test("a gateway 401 answered twice is a failed save, never the control plane's", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const answer = save(fakeFetch([{ status: 401, body: {} }, { status: 401, body: {} }], sent));
+    await expect(answer).rejects.toMatchObject({ data: { code: "NOT_AUTHENTICATED" } });
+    expect(sent).toHaveLength(2);
+  });
+
+  test("a grant that cannot be minted is a failed save, never the control plane's", async () => {
+    const refused = new ConvexError({ code: "WORKSPACE_NOT_FOUND", message: "You are not a member of that context." });
+    const refusedSave = writeNoteThroughGateway({
+      url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
+      token: async () => { throw refused; },
+    });
+    await expect(refusedSave).rejects.toMatchObject({ data: { code: "WORKSPACE_NOT_FOUND" } });
+    const limited = Object.assign(new Error("Too many console grants"), { data: { code: "RATE_LIMITED", retryAfterMs: 1000 } });
+    const limitedSave = writeNoteThroughGateway({
+      url: URL_, workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", fetchImpl: fakeFetch([]),
+      token: async () => { throw limited; },
+    });
+    await expect(limitedSave).rejects.toBeInstanceOf(TypeError);
   });
 
   test("a rotated grant is minted again once, and the save sent again once", async () => {
@@ -131,8 +170,11 @@ describe("one save", () => {
     await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "MAIL_READ_ONLY", message } }]))).rejects.toMatchObject({
       data: { code: "MAIL_READ_ONLY", message },
     });
-    // Any other refusal before the save was read is still the control plane's to decide.
-    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden" } }]))).resolves.toBeNull();
+    // Any other 403, including a member's save (members hold no write scope), is refused here too, never the control
+    // plane's stale copy (SUPA-93, 2026-12-31).
+    await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden" } }]))).rejects.toMatchObject({
+      data: { code: "FORBIDDEN", message: "You can't save this note here." },
+    });
   });
 
   test("a position record's refusal is said as it is, never handed to the control plane (SUPA-235)", async () => {
@@ -165,7 +207,12 @@ describe("one save", () => {
 });
 
 describe("the app's save, gateway first", () => {
-  function writer(options: { slug: string | null; answers: { status: number; body: unknown }[] }) {
+  function writer(options: {
+    slug?: string | null;
+    answers: { status: number; body: unknown }[];
+    route?: (workspaceId: string) => Promise<{ slug: string | null }>;
+    token?: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
+  }) {
     const convex: unknown[] = [];
     const sent: { url: string; init: RequestInit }[] = [];
     const write = gatewayFirstWriter({
@@ -173,8 +220,8 @@ describe("the app's save, gateway first", () => {
         convex.push(args);
         return { ...WRITTEN, etag: "from-convex" };
       }) as never,
-      route: async () => ({ slug: options.slug }),
-      token: async (_workspace, refresh) => token(refresh),
+      route: options.route ?? (async () => ({ slug: options.slug ?? null })),
+      token: options.token ?? (async (_workspace, refresh) => token(refresh)),
       endpoint: "https://gateway.test/mcp",
       fetchImpl: fakeFetch(options.answers, sent),
     });
@@ -224,6 +271,47 @@ describe("the app's save, gateway first", () => {
     expect(convex).toEqual([args]);
   });
 
+  test("a gateway refusal is never retried through the control plane, and the outbox parks it", async () => {
+    const { write, convex } = writer({ slug: "alice", answers: [{ status: 403, body: { error: "forbidden" } }] });
+    await expect(write(args)).rejects.toMatchObject({ data: { code: "FORBIDDEN", message: "You can't save this note here." } });
+    expect(convex).toEqual([]);
+    const back = writer({ slug: "alice", answers: [{ status: 403, body: { error: "forbidden" } }] });
+    const send = queuedWriteSender(back.write as never);
+    expect(await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "FORBIDDEN",
+      message: "You can't save this note here.",
+    });
+    expect(back.convex).toEqual([]);
+  });
+
+  test("a gateway mid-deploy is retried from the outbox, never saved through the control plane", async () => {
+    const { write, convex } = writer({ slug: "alice", answers: [{ status: 404, body: { error: "not_found" } }] });
+    await expect(write(args)).rejects.toBeInstanceOf(TypeError);
+    expect(convex).toEqual([]);
+    const back = writer({ slug: "alice", answers: [{ status: 404, body: { error: "not_found" } }] });
+    const send = queuedWriteSender(back.write as never);
+    const outcome = await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite);
+    expect(outcome.kind).toBe("failed");
+    expect(back.convex).toEqual([]);
+  });
+
+  test("a slug read that fails and a grant that cannot be minted are failed saves, never the control plane's", async () => {
+    const routeFailed = writer({
+      answers: [],
+      route: async () => { throw new Error("offline"); },
+    });
+    await expect(routeFailed.write(args)).rejects.toThrow("offline");
+    expect(routeFailed.convex).toEqual([]);
+    const grantFailed = writer({
+      slug: "alice",
+      answers: [],
+      token: async () => { throw new ConvexError({ code: "WORKSPACE_NOT_FOUND", message: "Not a member." }); },
+    });
+    await expect(grantFailed.write(args)).rejects.toMatchObject({ data: { code: "WORKSPACE_NOT_FOUND" } });
+    expect(grantFailed.convex).toEqual([]);
+  });
+
   test("the offline outbox parks a gateway conflict exactly as a control plane one, with the version Keep mine sends against", async () => {
     const { write, convex } = writer({
       slug: "alice",
@@ -261,7 +349,19 @@ describe("whether a save goes to the gateway", () => {
     expect(reads).toBe(2);
   });
 
-  test("names no slug when the answer cannot be had, so the control plane saves it", async () => {
-    expect(await saveRouteReader(async () => { throw new Error("offline"); })("ws1")).toEqual({ slug: null });
+  test("a read that fails is a failed save, never a cached empty slug list", async () => {
+    let reads = 0;
+    const route = saveRouteReader(async () => {
+      reads += 1;
+      throw new Error("offline");
+    });
+    await expect(route("ws1")).rejects.toThrow("offline");
+    await expect(route("ws1")).rejects.toThrow("offline");
+    expect(reads).toBe(2);
+  });
+
+  test("a list that answered without this workspace names no slug, so the control plane saves it", async () => {
+    const route = saveRouteReader(async () => ({ slugs: new Map([["ws2", "band"]]) }));
+    expect(await route("ws1")).toEqual({ slug: null });
   });
 });
