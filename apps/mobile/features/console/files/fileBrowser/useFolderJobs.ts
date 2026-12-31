@@ -28,6 +28,8 @@
  *  - **`setFolderSort` sets a folder's Sort setting** (`functions/folderSort.ts`),
  *    or the workspace's for the top level, drawn at once; and the workspace's
  *    own setting is read here into `listingOrder.ts` for every surface.
+ *
+ * A workspace on somebody's computer keeps all of it there (`useDeviceLooks`), and `useFolderIcons` reads its setting.
  */
 import { useCallback, useEffect, useMemo } from "react";
 import { useAction, useQuery } from "convex/react";
@@ -43,7 +45,7 @@ import { archiveFolder, inboxFolder, loadedJobs, loadedTwins, texPartIconUnder, 
   areasFolder, websiteFolder, dataFolder } from "../jobIcons/folderJobs";
 import { setJobFoldersNow } from "../jobIcons/jobFoldersNow";
 import { jobIconMarker, twinIconMarker } from "../jobIcons/marker";
-import { NOT_ON_THIS_MAC } from "../device/deviceWords";
+import { useDeviceLooks } from "./useDeviceLooks";
 import { cloudWorkspace, type FileBrowserOptions, Listings } from "./types";
 
 interface FolderJobsDeps {
@@ -67,8 +69,17 @@ export interface FolderJobsValues {
 export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
   const { options, listings, iconOf: emojiOf, drawLocally, refresh, say, move } = deps;
   const workspaceId = cloudWorkspace(options) as Id<"workspaces"> | null;
-  const setOrder = useAction(api.functions.folderOrder.set);
-  const setSort = useAction(api.functions.folderSort.set);
+  const here = useDeviceLooks(options);
+  const orderInCloud = useAction(api.functions.folderOrder.set);
+  const sortInCloud = useAction(api.functions.folderSort.set);
+  const writes = useMemo(() => {
+    if (here !== null) return { order: here.arrangeRows, sort: here.sortFolder };
+    if (workspaceId === null) return null;
+    return {
+      order: (parent: string, paths: readonly string[]) => orderInCloud({ workspaceId, parent, folders: [...paths] }),
+      sort: (folder: string, sort: ListingSort | null, inside = false) => sortInCloud({ workspaceId, folder, sort, ...(inside ? { inside: true } : {}) }),
+    };
+  }, [here, orderInCloud, sortInCloud, workspaceId]);
   /*
     The workspace's own setting: the top level's, and every folder's with none
     above it. A listing never carries it (it is not on a row), so it is read
@@ -123,7 +134,7 @@ export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
    */
   const order = useCallback(
     (parent: string, paths: readonly string[]) => {
-      if (workspaceId === null) return;
+      if (writes === null) return;
       const before = drawnLevel(listings, parent, workspaceSortNow());
       const switching = before !== null && before.sort !== "custom";
       drawLocally((current) => {
@@ -135,8 +146,8 @@ export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
       const previous = workspaceSortNow();
       if (switching && parent === "") setWorkspaceSort("custom");
       const sent = [
-        setOrder({ workspaceId, parent, folders: [...paths] }),
-        ...(switching ? [setSort({ workspaceId, folder: parent, sort: "custom" })] : []),
+        writes.order(parent, paths),
+        ...(switching ? [writes.sort(parent, "custom")] : []),
       ];
       void Promise.all(sent)
         .then(() => {
@@ -151,13 +162,12 @@ export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
           void refresh([...new Set([parentPath(parent), parent])]).catch(() => undefined);
         });
     },
-    [drawLocally, listings, refresh, say, setOrder, setSort, workspaceId],
+    [drawLocally, listings, refresh, say, writes],
   );
 
   const moveFolder = useCallback(
     (path: string, direction: "up" | "down") => {
-      if (options.device !== undefined) return say(NOT_ON_THIS_MAC);
-      if (!options.canEdit || workspaceId === null) return;
+      if (!options.canEdit || writes === null) return;
       const level = drawnLevel(listings, parentPath(path), workspaceSortNow());
       if (level === null) return;
       // Up as the list is drawn, whatever it is sorted by.
@@ -165,33 +175,30 @@ export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
       if (paths === null) return;
       order(level.parent, paths);
     },
-    [listings, options.canEdit, options.device, order, say, workspaceId],
+    [listings, options.canEdit, order, writes],
   );
 
   const placeFolder = useCallback(
     (path: string, parent: string, paths: readonly string[]) => {
-      // Dropped into another folder it still moves; where it sits there is the cloud's to keep.
-      if (options.device !== undefined) return void (parentPath(path) === parent ? say(NOT_ON_THIS_MAC) : move(path, parent));
-      if (!options.canEdit || workspaceId === null) return;
+      if (!options.canEdit || writes === null) return;
       if (parentPath(path) === parent) return order(parent, paths);
       // The move says its own refusal (the server's, for a built-in folder it keeps in place).
       void move(path, parent).then((moved) => {
         if (moved) order(parent, paths);
       });
     },
-    [move, options.canEdit, options.device, order, say, workspaceId],
+    [move, options.canEdit, order, writes],
   );
 
   const setFolderSort = useCallback(
     (folder: string, wanted: ListingSort | null | undefined, inside = false) => {
-      if (options.device !== undefined) return say(NOT_ON_THIS_MAC);
-      if (!options.canEdit || workspaceId === null) return;
+      if (!options.canEdit || writes === null) return;
       const previous = workspaceSortNow();
       // `undefined`: the sort it draws by now, its own or passed down to it, made its own.
       const sort = wanted === undefined ? (drawnLevel(listings, folder, previous)?.sort ?? null) : wanted;
       if (folder === "") setWorkspaceSort(sort);
       drawLocally((current) => withFolderSort(current, folder, sort, inside));
-      void setSort({ workspaceId, folder, sort, ...(inside ? { inside: true } : {}) })
+      void writes.sort(folder, sort, inside)
         .then(() => {
           if (inside) say(`The folders inside ${folder === "" ? "the top level" : folderLabel(baseName(folder))} now sort by ${sortWords(sort)}.`);
         })
@@ -201,7 +208,7 @@ export function useFolderJobs(deps: FolderJobsDeps): FolderJobsValues {
           void refresh([...new Set([parentPath(folder), folder])]).catch(() => undefined);
         });
     },
-    [drawLocally, listings, options.canEdit, options.device, refresh, say, setSort, workspaceId],
+    [drawLocally, listings, options.canEdit, refresh, say, writes],
   );
 
   return { iconOf, moveFolder, placeFolder, setFolderSort };

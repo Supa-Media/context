@@ -16,10 +16,10 @@ import type { LocalNotes, LocalNotesReply } from "@context/desktop-bridge";
 /** What one person may open, by id, as the workspace object sends it (`apps/mcp/src/workspaceStore/macPeople.js`). */
 export interface Rules { root?: [number, string]; set: Record<string, [number, string]> }
 
-type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string; brief?: boolean; document?: string; from?: number; etag?: string; record?: string };
+type Command = { op?: string; path?: string; id?: string; expected?: number; parent?: string | null; name: string; kind: Row["kind"]; private?: boolean; markdown?: string; text?: string; folder?: string; hash?: string; size?: number; at?: number; data?: string; attachment?: string; brief?: boolean; ids?: string[]; sort?: string | null; inside?: boolean; icon?: string | null; document?: string; from?: number; etag?: string; record?: string };
 /** One piece of a file, as the engine cuts them. */
 const PIECE = 512 * 1024;
-interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null; together?: { from: number; document: string; etag: string; record: string; words: string } }
+interface Row { id: string; parent: string | null; name: string; kind: "note" | "folder" | "file"; version: number; private: boolean; markdown: string; hash?: string; placed?: string | null; order?: number; sort?: string | null; icon?: string | null; together?: { from: number; document: string; etag: string; record: string; words: string } }
 
 export interface FakeMac {
   localNotes: LocalNotes;
@@ -82,6 +82,13 @@ function inMemory() {
     id: row.id, parent: row.parent, name: row.name, kind: row.kind, version: row.version, private: row.private, path: pathOf(row),
     placed: placed(row), team: placed(row) && !row.private,
   });
+  /** The workspace's own Sort setting. */
+  let topSort: string | null = null;
+  /** A listed row with what it is drawn by, as the engine lists it. Times are the engine's own tests'. */
+  const drawn = (row: Row) => ({ ...node(row), ...(row.order === undefined ? {} : { order: row.order }), ...(row.sort == null ? {} : { sort: row.sort }) });
+  const sortedBy = (row: Row, own = true): string | null =>
+    row.sort != null && (own || row.sort !== "custom") ? row.sort : row.parent === null ? null : sortedBy(rows.get(row.parent)!, false);
+  const under = (row: Row, folder: string | null): boolean => row.parent === folder || (row.parent !== null && under(rows.get(row.parent)!, folder));
   const taken = (parent: string | null, name: string, except?: string) =>
     [...rows.values()].some((row) => row.parent === parent && row.name === name && row.id !== except);
   /** The note a together command means: its document's, wherever that is now, else the one named. */
@@ -105,9 +112,23 @@ function inMemory() {
     if (parent !== null && rows.get(parent)?.kind !== "folder") return no(404);
     switch (command.op) {
       case "list":
-        return { ok: true, value: [...rows.values()].filter((held) => held.parent === parent).map(node) };
+        return { ok: true, value: [...rows.values()].filter((held) => held.parent === parent).map(drawn) };
       case "find":
-        return { ok: true, value: [...rows.values()].filter((held) => pathOf(held) === command.path).map(node)[0] ?? null };
+        return { ok: true, value: [...rows.values()].filter((held) => pathOf(held) === command.path)
+          .map((held) => ({ ...node(held), ...(held.kind === "folder" && sortedBy(held) !== null ? { sorted_by: sortedBy(held) } : {}) }))[0] ?? null };
+      case "arrange":
+        command.ids!.forEach((id, at) => { if (rows.get(id)?.parent === parent) rows.get(id)!.order = at * 10; });
+        return { ok: true, value: {} };
+      case "sort":
+        if (command.inside === true) for (const held of rows.values()) if (under(held, row?.id ?? null)) held.sort = null;
+        if (row === undefined) topSort = command.sort ?? null;
+        else row.sort = command.sort;
+        return { ok: true, value: {} };
+      case "icon":
+        row!.icon = command.icon;
+        return { ok: true, value: {} };
+      case "looks":
+        return { ok: true, value: { sort: topSort, icons: [...rows.values()].filter((held) => held.icon != null).map((held) => ({ path: pathOf(held), icon: held.icon })) } };
       case "read":
         return { ok: true, value: { node: node(row!), markdown: row!.markdown, together: row!.together?.words === row!.markdown ? row!.together.etag : null } };
       case "together_save": {
@@ -131,9 +152,8 @@ function inMemory() {
         Object.assign(row!, { parent, name: command.name, version: row!.version + 1 });
         return { ok: true, value: node(row!) };
       case "query": {
-        const under = (held: Row): boolean => command.folder === undefined || (held.parent !== null && (held.parent === command.folder || under(rows.get(held.parent)!)));
         return { ok: true, value: [...rows.values()]
-          .filter((held) => held.kind === "note" && under(held) && (command.text === undefined || held.markdown.toLowerCase().includes(command.text.toLowerCase())))
+          .filter((held) => held.kind === "note" && (command.folder === undefined || under(held, command.folder)) && (command.text === undefined || held.markdown.toLowerCase().includes(command.text.toLowerCase())))
           .map(node) };
       }
       case "file_read": {
@@ -208,6 +228,16 @@ function inMemory() {
     if (up !== null && (!rows.has(up) || !shown(rules, up))) return no(404);
     if (command.op === "read" && row!.kind === "note" && reach(rules, row!.id) === null) return no(404);
     if (["save", "move", "trash"].includes(command.op!) && reach(rules, row!.id)?.[0] !== 2) return no(403);
+    if (command.op === "icon" && reach(rules, row!.id)?.[0] !== 2) return no(403);
+    if (command.op === "arrange" || command.op === "sort") {
+      const at = command.op === "sort" ? row?.id : up;
+      if ((at == null ? rules.root : reach(rules, at))?.[0] !== 2) return no(403);
+      return answer(command);
+    }
+    if (command.op === "looks") {
+      const { value: all } = answer(command) as { value: { sort: string | null; icons: { path: string }[] } };
+      return { ok: true, value: { ...all, icons: all.icons.filter((icon) => [...rows.values()].some((held) => pathOf(held) === icon.path && shown(rules, held.id))) } };
+    }
     if (command.op === "create" || (command.op === "move" && up !== row!.parent)) {
       const to = up === null ? null : reach(rules, up);
       if (to?.[0] !== 2) return no(403);
@@ -237,6 +267,7 @@ function inMemory() {
     if (Array.isArray(value)) return { ok: true, value: value.filter(({ id }) => (command.op === "query" ? reach(rules, id) !== null : shown(rules, id))).map(told) };
     if (command.op === "find") return { ok: true, value: value !== null && shown(rules, value.id) ? told(value) : null };
     if (command.op === "read" || command.op === "together_read") return { ok: true, value: { ...value, node: told(value.node!) } };
+    if (command.op === "icon") return reply;
     return { ok: true, value: told(node(rows.get(command.id ?? value.id)!)) };
   };
   const share: FakeMac["share"] = ({ id, open, team, kept }) => {

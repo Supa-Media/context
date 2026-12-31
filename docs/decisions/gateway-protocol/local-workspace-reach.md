@@ -74,7 +74,8 @@ The older sockets, one for each reader, and the endpoint at `/mcp/device` are go
 
 ## What may be asked
 
-`list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, checked before the Mac hears of them. There is
+`list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, and how rows are drawn (`arrange`, `sort`,
+`icon`, `looks`), checked before the Mac hears of them. There is
 no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB. Anybody but the owner has
 `trash` as a command of its own, and no `history`, whose old versions may be from before a place was opened to them.
 A picture or another file crosses in pieces of 512 KB (`file_read`, `file_piece`, `file_keep`), so a big one is many small
@@ -85,6 +86,13 @@ picture inside a note has no setting: it opens for whoever may read a note that 
 bytes arrive in a folder of their own (`arrivals`), so nobody learns by a hash that this Mac holds a file, or gets one by
 knowing its hash, and other bytes are never kept under a name in use (`engine/src/people.rs`,
 `an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others`).
+
+**The order of rows, Sort settings and icons are kept on the Mac** (`engine/src/looks.rs`; Dev2, 2026-12-31, on moving a
+folder), by id beside the tree, so they follow a row and change no note's version. Whoever may edit a folder may arrange
+it; the top is its owners'. Orders are numbered afresh in every answer, so no gap says a closed row is there. When a row
+was made and last written is kept too, because two of the sorts go by it; what arrived in a move has no times until it
+is written there. An older app refuses these four, and the console says to update it. A move between the cloud and a
+computer doesn't carry any of this yet. Held by `engine/src/looks/tests.rs`.
 
 **Between the switch and the copy's place** this Mac answers 503, not `not_here`: the workspace is on its way to it, and a
 console told "somewhere else" would go on using the relay.

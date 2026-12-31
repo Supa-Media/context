@@ -4,6 +4,7 @@
  * Commands and answers pass through memory. What is kept is the Mac's name, so an owner can be told which computer to
  * open. It is told to that owner alone.
  */
+import listingSort from "../../../../packages/shared/src/listingSort.cjs";
 import { json } from "../http/responses.js";
 
 /** The machine-readable reason every door gives when the Mac does not answer. */
@@ -28,7 +29,7 @@ const nodeId = (value) => typeof value === "string" && value.length > 0 && value
 const words = (value) => typeof value === "string";
 const bytes = (value) => new TextEncoder().encode(value).length;
 
-const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep", "together_save"]);
+const CHANGES = new Set(["create", "save", "move", "trash", "file_piece", "file_keep", "together_save", "arrange", "sort", "icon"]);
 /** What the Mac's engine keeps and cuts (`engine/src/files.rs`): a file crosses in pieces, each well inside one command. */
 const LARGEST_FILE = 25 * 1024 * 1024;
 const PIECE = 512 * 1024;
@@ -55,6 +56,12 @@ export function validOwnCommand(command) {
     case "save": return only("id", "expected", "markdown") && nodeId(id) && Number.isSafeInteger(expected) && expected > 0 && words(markdown);
     case "move": return only("id", "expected", "parent", "name") && nodeId(id) && Number.isSafeInteger(expected) && expected > 0 &&
       (parent === null || under) && nodeId(name);
+    // How rows are drawn (`engine/src/looks.rs`): their order, a folder's Sort setting, an icon, and all of these at once.
+    case "arrange": return only("parent", "ids") && under && Array.isArray(command.ids) && command.ids.length <= 500 && command.ids.every(nodeId);
+    case "sort": return only("id", "sort", "inside") && (id === undefined || nodeId(id)) && (command.sort === null || listingSort.isListingSort(command.sort)) &&
+      (command.inside === undefined || typeof command.inside === "boolean");
+    case "icon": return only("id", "icon") && nodeId(id) && (command.icon === null || (words(command.icon) && command.icon.length > 0 && command.icon.length <= 66));
+    case "looks": return only();
     case "file_read": return only("id", "attachment", "at") && (id === undefined ? leaf(attachment) : nodeId(id) && attachment === undefined) &&
       (at === undefined || count(at, LARGEST_FILE));
     case "file_piece": return only("hash", "size", "at", "data") && hashed(command) && count(at, LARGEST_FILE) &&

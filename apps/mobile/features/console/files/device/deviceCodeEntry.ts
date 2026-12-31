@@ -1,4 +1,5 @@
 import type { DeviceActions } from "./deviceActions";
+import type { DeviceLooks, DrawnWith } from "./deviceFiles";
 import type { NotesDoor } from "./notesDoor";
 
 /**
@@ -36,7 +37,7 @@ const NAMES: Record<keyof DeviceActions, true> = {
 };
 
 /** `deviceActions`, whose code arrives with the first thing asked of it. */
-export function deviceActionsLater(...args: [workspace: string, localNotes: NotesDoor, moved: (from: string, to: string) => void, owner: boolean]): DeviceActions {
+export function deviceActionsLater(...args: [workspace: string, localNotes: NotesDoor, moved: (from: string, to: string) => void, owner: boolean, looked: (looks: DrawnWith) => void]): DeviceActions {
   let made: Promise<DeviceActions> | undefined;
   const actions = () => {
     made ??= deviceCode().then((code) => code.deviceActions(...args));
@@ -51,4 +52,14 @@ export function deviceActionsLater(...args: [workspace: string, localNotes: Note
     exportImageReader: (...given: unknown[]) => async (...asked: unknown[]) =>
       await (((await actions()).exportImageReader as Any)(...given) as Any)(...asked),
   } as unknown as DeviceActions;
+}
+
+/** How a workspace on a Mac is drawn: its rows' order, its Sort settings and its icons. */
+export function deviceLooksLater(...args: [workspace: string, localNotes: NotesDoor, owner: boolean]): DeviceLooks {
+  const looks = async () => (await deviceCode()).deviceFiles(...args);
+  return {
+    arrangeRows: async (...given) => await (await looks()).arrangeRows(...given),
+    sortFolder: async (...given) => await (await looks()).sortFolder(...given),
+    setIcon: async (...given) => await (await looks()).setIcon(...given),
+  };
 }

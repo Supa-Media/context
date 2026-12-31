@@ -135,6 +135,30 @@ test("a file crosses in pieces, each inside one command, and only for the owner 
   }
 });
 
+test("how rows are drawn crosses to the computer, for whoever may write there, and only in its own shape", async () => {
+  const w = await awake();
+  const made = async (name) => (await said(w.app({ op: "create", kind: "folder", name }))).body.result.id;
+  const [a, b] = [await made("a"), await made("b")];
+  const changes = [{ op: "arrange", ids: [b, a] }, { op: "sort", sort: "custom" }, { op: "sort", id: a, sort: "name-desc", inside: true }, { op: "icon", id: a, icon: "🍳" }];
+  const readOnly = { grant: { scopes: ["context:read", "context:private"] } };
+  for (const command of changes) {
+    assert.equal((await w.app(command, "owner", readOnly)).status, 403, command.op);
+    assert.equal((await w.app(command)).status, 200, command.op);
+    // Nothing here is open to them, and the top is its owners'.
+    for (const who of ["member", "editor"]) assert.ok([403, 404].includes((await w.app(command, who)).status), `${who} ${command.op}`);
+  }
+  const { result } = (await said(w.app({ op: "looks" }, "owner", readOnly))).body;
+  assert.deepEqual(result, { sort: "custom", icons: [{ path: "a", icon: "🍳" }] });
+  assert.deepEqual((await said(w.app({ op: "looks" }, "member"))).body.result.icons, []);
+  const before = w.mac.asked.length;
+  for (const command of [
+    { op: "arrange" }, { op: "arrange", ids: "a" }, { op: "arrange", ids: [""] }, { op: "arrange", ids: Array(501).fill("a") }, { op: "arrange", ids: [], path: "a" },
+    { op: "sort" }, { op: "sort", sort: "sideways" }, { op: "sort", sort: null, inside: "yes" }, { op: "icon", id: a }, { op: "icon", id: a, icon: "" },
+    { op: "icon", id: a, icon: "x".repeat(67) }, { op: "icon", icon: "🍳" }, { op: "looks", id: a },
+  ]) assert.equal((await w.app(command)).status, 400, JSON.stringify(command).slice(0, 90));
+  assert.equal(w.mac.asked.length, before);
+});
+
 test("commands that could destroy a note or say more than they mean are refused before the computer", async () => {
   const w = await awake();
   for (const command of [
