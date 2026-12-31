@@ -211,11 +211,11 @@ export async function finishedPageResponse(
   ask: SitePageAsk,
   convexOrigin: string | null,
   ctx: ExecutionContext,
-  revision: string | null,
+  { revision, stands }: { revision: string | null; stands: boolean },
   host: SiteHost,
 ): Promise<Response | null> {
   if (convexOrigin === null || revision === null || !revision.endsWith(":scanned")) return null;
-  const finishing = finish(ask, convexOrigin, ctx, revision, host).catch(() => null);
+  const finishing = finish(ask, convexOrigin, ctx, revision, stands, host).catch(() => null);
   ctx.waitUntil(finishing);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
@@ -233,6 +233,7 @@ async function finish(
   convexOrigin: string,
   ctx: ExecutionContext,
   revision: string,
+  stands: boolean,
   host: SiteHost,
 ): Promise<{ html: string; revision: string } | null> {
   const cache = cacheOrNull();
@@ -246,7 +247,7 @@ async function finish(
     if (cache !== null) ctx.waitUntil(cache.put(appDraws(under), keptText("1")).catch(() => undefined));
     return null;
   };
-  const page = await readSitePage(ask, convexOrigin, ctx, revision);
+  const page = await readSitePage(ask, convexOrigin, ctx, revision, stands);
   if (page === null || page.kind !== "page" || page.keptUnder === null) return null;
   const { keptUnder } = page;
   if (host === "platform" && page.memberParts) return leaveToApp(keptUnder);

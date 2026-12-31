@@ -32,6 +32,7 @@ const PAGE = {
 let revision: string;
 let standing: string;
 let designed: boolean;
+let stands: boolean;
 let answer: Record<string, unknown>;
 let checked: Record<string, unknown> | null;
 let asked: string[];
@@ -41,6 +42,7 @@ beforeEach(() => {
   revision = "4:rel_1:scanned";
   standing = "published";
   designed = true;
+  stands = false;
   answer = { cacheable: true, address: PAGE };
   checked = null;
   asked = [];
@@ -49,9 +51,9 @@ beforeEach(() => {
     const request = typeof input === "string" ? new Request(input, init) : input;
     const { pathname } = new URL(request.url);
     const body = request.method === "POST" ? ((await request.json()) as { check?: boolean }) : {};
-    asked.push(body.check === true ? `${pathname} check` : pathname);
+    asked.push(body.check === true && pathname === "/site/page" ? `${pathname} check` : pathname);
     if (pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: null });
-    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(standing === "published" && designed ? { designed } : {}) });
+    if (pathname === "/site/revision") return Response.json({ revision, page: standing, ...(standing === "published" && designed ? { designed } : {}), ...(body.check === true && stands ? { stands } : {}) });
     if (pathname === "/site/page" && body.check === true) return checked === null ? new Response("", { status: 500 }) : Response.json(checked);
     if (pathname === "/site/page") return Response.json({ revision, ...answer });
     return new Response(APP, { headers: { "Content-Type": "text/html" } });
@@ -252,6 +254,16 @@ describe("a page taken back", () => {
     expect(await body(ABOUT)).toContain("We make things.");
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(await body(ABOUT)).toBe(APP);
+  });
+
+  it("is served after a quiet spell on one question, when the live note still publishes it", async () => {
+    for (const key of [...stored.keys()]) if (/-checked\/|\/lately\//.test(key)) stored.delete(key);
+    asked = [];
+    stands = true;
+    expect(await body(ABOUT)).toContain("We make things.");
+    // Behind the visit the page is read again; nothing else was asked before it was sent.
+    expect(asked[0]).toBe("/site/revision");
+    expect(asked).not.toContain("/site/page check");
   });
 
   it("is gone within five minutes when no signal came: the live note is asked before the copy is served", async () => {

@@ -16,6 +16,10 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   before, and at once when the site's revision moves. A linked note, list or picture narrowed with no signal can be
   shown on one more visit; that visit makes the copy again, and a copy that could not be made again is not served
   twice. The one exception is as before: while the site's look cannot be read, the copy made under the same revision stays. HTML and pictures are kept under the copy's own name (a hash of it), so they go when it changes.
+- **The check is one round trip.** Asked through the ordinary read it took 1.4 to 3.4 s, on every visit after a quiet
+  five minutes. The router now asks for it with the revision, and `/site/revision` says `stands` when the note's tree row,
+  rules and front matter flags, all from the workspace's object, still publish the page. It is only ever a yes: anything
+  else, a slow answer included, is asked again through `/site/page`, which also records a restriction nobody reported.
 - **An open page takes itself down.** One small script, allowed by its hash, asks for the site's revision every 30
   seconds while the page is looked at, when its tab is shown and when Back restores it, and loads the page again when it
   moved. No other script runs.

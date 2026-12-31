@@ -33,6 +33,8 @@ const PAGE = {
 let revision: string | null;
 let pageAnswer: () => Response;
 let checkAnswer: () => Response;
+/** What `/site/revision` adds when it is asked to check the live note too. */
+let standing: Record<string, unknown>;
 let asked: Array<{ path: string; body: unknown }>;
 let stored: Map<string, Response>;
 
@@ -41,6 +43,7 @@ beforeEach(() => {
   pageAnswer = () => Response.json({ revision, cacheable: true, address: PAGE });
   // Unclear by default, which is a reason to ask for the whole answer and never to serve the copy.
   checkAnswer = () => new Response("down", { status: 500 });
+  standing = {};
   asked = [];
   vi.stubGlobal(
     "fetch",
@@ -48,7 +51,7 @@ beforeEach(() => {
       const url = new URL(typeof input === "string" ? input : input.url);
       const body = init?.body === undefined ? null : JSON.parse(String(init.body));
       asked.push({ path: url.pathname, body });
-      if (url.pathname === "/site/revision") return Response.json({ revision });
+      if (url.pathname === "/site/revision") return Response.json({ revision, ...(isCheck({ body }) ? standing : {}) });
       if (url.pathname === "/site/page") return isCheck({ body }) ? checkAnswer() : pageAnswer();
       if (url.pathname === "/domain/resolve") return Response.json({ handle: "acme", homeSlug: "welcome" });
       return new Response("<html></html>", { headers: { "Content-Type": "text/html" } });
@@ -72,7 +75,7 @@ const pagesAsked = () => asked.filter((call) => call.path === "/site/page" && !i
 const checksAsked = () => asked.filter((call) => call.path === "/site/page" && isCheck(call));
 /** The last check is more than five minutes old; the copy itself is still held. */
 const ageOutChecks = () => {
-  for (const key of [...stored.keys()]) if (key.includes("-checked/")) stored.delete(key);
+  for (const key of [...stored.keys()]) if (/-checked\/|-visit\/.*\/lately\//.test(key)) stored.delete(key);
 };
 
 describe("a page is read once per revision", () => {
@@ -137,6 +140,38 @@ describe("a copy not checked for five minutes", () => {
     expect(checksAsked()).toHaveLength(1);
   });
 
+  it("is served at once when the live note was asked beside the revision and still publishes it", async () => {
+    await visit(ABOUT);
+    expect(asked.filter(isCheck)).toEqual([]);
+    ageOutChecks();
+    asked = [];
+    standing = { page: "published", stands: true };
+    expect(await (await visit(ABOUT)).json()).toEqual(PAGE);
+    expect(asked[0]).toEqual({ path: "/site/revision", body: { handle: "acme", routePath: "/about", check: true } });
+    expect(checksAsked()).toEqual([]);
+    // Checked now, so the next visits ask only the revision.
+    asked = [];
+    await visit(ABOUT);
+    expect(asked).toEqual([{ path: "/site/revision", body: { handle: "acme" } }]);
+  });
+
+  it("is not served on that word for another revision, or for an answer that is not a page", async () => {
+    await visit(ABOUT);
+    ageOutChecks();
+    standing = { page: "published", stands: true };
+    revision = "5:rel_1:scanned";
+    pageAnswer = () => Response.json({ revision, cacheable: true, address: NEWER });
+    expect(await (await visit(ABOUT)).json()).toEqual(NEWER);
+
+    const SIGN_IN = { kind: "authentication_required", siteName: "Acme", navigation: [], signInPath: "/login" };
+    pageAnswer = () => Response.json({ revision, cacheable: true, address: SIGN_IN });
+    stored.clear();
+    await visit(ABOUT);
+    ageOutChecks();
+    pageAnswer = () => Response.json({ revision, cacheable: true, address: NEWER });
+    expect(await (await visit(ABOUT)).json()).toEqual(NEWER);
+  });
+
   it("is never served on any other answer: taken back, sign-in, another revision, no answer", async () => {
     const gone = { kind: "unavailable", siteName: "Acme", navigation: [] };
     for (const said of [
@@ -154,7 +189,7 @@ describe("a copy not checked for five minutes", () => {
       pageAnswer = () => Response.json({ revision, cacheable: false, address: gone });
       expect(await (await visit(ABOUT)).json()).toEqual(gone);
       // And the copy went with it, so a later check that failed to notice has nothing to serve.
-      expect([...stored.keys()]).toEqual([]);
+      expect([...stored.keys()].filter((key) => !key.includes("-visit/"))).toEqual([]);
     }
   });
 });
