@@ -25,6 +25,8 @@ const MEETING_SCAN_NOTES = 1_500;
 
 /** `YYYY-MM-DD` anywhere in a file name: `2026-10-20-sync-ab12.md`, `untitled-2026-10-20.md`. */
 const DATED_NAME = /(\d{4}-\d{2}-\d{2})/;
+/** The day a note's own name gives, or "". */
+const filedOn = (key) => DATED_NAME.exec(fileName(key))?.[1] ?? "";
 /** A folder whose name says it holds meetings: `meetings/`, `2-areas/meetings/1:1s/…`. */
 const MEETINGS_FOLDER_NAME = /(^|\/)[^/]*meeting[^/]*\//i;
 
@@ -53,7 +55,7 @@ const MEETINGS_FOLDER_NAME = /(^|\/)[^/]*meeting[^/]*\//i;
  * scanning, that any dated note would be called a meeting, is why a date alone
  * is never enough: the date has to be in a meetings folder, or the note has
  * to say it is one. The scan is bounded (`MEETING_SCAN_NOTES`): past it, only
- * the notes whose path names a date or meetings are asked about.
+ * the notes whose path names a date or meetings are asked about (`likeliest`).
  *
  * The host hands over only the notes this caller may see, before anything is
  * asked, so a team connection cannot learn that a private meeting exists by
@@ -101,6 +103,25 @@ export async function listMeetings(args, host) {
   );
 }
 
+/**
+ * The notes a listing asks about where there are too many: those whose path names meetings, then any other with a day in
+ * its name, a third of the places kept for these. The newest first in each, and one with no day before them, since
+ * nothing in its name says it is old.
+ */
+function likeliest(visible) {
+  const told = [];
+  const dated = [];
+  for (const key of visible) {
+    const day = filedOn(key);
+    if (/meeting/i.test(key)) told.push({ key, day: day || "undated" });
+    else if (day !== "") dated.push({ key, day });
+  }
+  const newest = (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
+  const others = dated.sort(newest);
+  const kept = Math.min(others.length, MEETING_SCAN_NOTES / 3);
+  return [...told.sort(newest).slice(0, MEETING_SCAN_NOTES - kept), ...others].slice(0, MEETING_SCAN_NOTES).map(({ key }) => key);
+}
+
 /** The meetings of one workspace this caller may see: `{ key, when, fact, front }`, unsorted. */
 async function meetingsIn({ notes, facts: factsOf }) {
   const visible = await notes();
@@ -108,7 +129,7 @@ async function meetingsIn({ notes, facts: factsOf }) {
   const asked =
     visible.length <= MEETING_SCAN_NOTES
       ? visible
-      : visible.filter((key) => named(key) || /meeting/i.test(key) || DATED_NAME.test(fileName(key))).slice(0, MEETING_SCAN_NOTES);
+      : likeliest(visible);
   const facts = (await factsOf(asked)) ?? new Map();
 
   const found = [];
@@ -117,7 +138,7 @@ async function meetingsIn({ notes, facts: factsOf }) {
     const front = fact?.props?.properties ?? {};
     const typed = String(front.type ?? "").trim().toLowerCase() === "meeting";
     if (!typed && !named(key)) continue;
-    const filed = DATED_NAME.exec(fileName(key))?.[1] ?? "";
+    const filed = filedOn(key);
     const started = String(front.started || "").trim();
     const when = started || filed;
     found.push({ key, when, fact, front });
