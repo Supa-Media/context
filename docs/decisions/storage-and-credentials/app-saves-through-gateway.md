@@ -116,5 +116,5 @@ name, text that reads as a mail memo's and storage without conditional writes ar
 plane. One thing is stricter: a sheet under a position's folder now meets the same check a note there does. A sheet is
 not put in the search copies, where nothing follows it when it is moved or made private.
 
-`noteWriteRoute.test.mjs` fails if a stale sheet lands, if a sheet's words are changed or refused, or if a save is not
+`sheetWriteRoute.test.mjs` fails if a stale sheet lands, if a sheet's words are changed or refused, or if a save is not
 handed over; `gatewayNoteWrite.test.ts` fails if the app stops asking the gateway first.
