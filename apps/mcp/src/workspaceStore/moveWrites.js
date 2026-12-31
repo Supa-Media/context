@@ -532,16 +532,16 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
     for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
       const candidate = numbered(to, n);
       if (rowShown && whole) {
-        // A visible case-folded sibling at the destination name is refused by the control plane (`assertNoNameTwin`),
-        // so the object defers; one at a numbered slot is numbered past. A hidden case-folded folder holding visible
-        // content occupies the name visibly, so it is numbered past too. A hidden folder carrying visible descendants
-        // is judged as a visible arrival, as the control plane does.
+        // A case-folded sibling the caller sees — a visible row, or a hidden folder holding visible content — is
+        // refused by the control plane (`assertNoNameTwin`) at the clean destination name, so the object defers there;
+        // at a numbered slot it is numbered past, as `visibleNumberedTarget` does. A hidden folder carrying visible
+        // descendants is judged as a visible arrival too.
         const twins = caseTwinRows(ctx.sql, candidate);
         const visibleTwin = twins.some(
           (twin) => visible(twin.path) || (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
         );
         if (visibleTwin) {
-          if (n === 1 && twins.some((twin) => visible(twin.path))) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+          if (n === 1) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
           continue;
         }
         // Hidden rows standing at the clean numbered target move aside first, so visible content keeps its clean path.

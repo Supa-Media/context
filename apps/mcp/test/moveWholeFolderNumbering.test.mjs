@@ -276,6 +276,50 @@ test("a hidden source folder holding visible content beside a visible case-folde
   }
 });
 
+test("a hidden destination folder holding visible content at the clean base name defers for visible and hidden source folders", async () => {
+  for (const secretBase of ["private", "team"]) {
+    const { store, mirror } = objectStore([]);
+    const N0 = "0190aaaa-0000-7000-8000-0000000005b1";
+    const M0 = "0190aaaa-0000-7000-8000-0000000005b2";
+    store.rows.put([
+      { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+      { id: "row-pack", path: "projects/pack", kind: "folder", at: 1 },
+      { id: "row-secret", path: "projects/pack/sub", kind: "folder", at: 1 },
+      { id: "row-n0", noteId: N0, path: "projects/pack/sub/vis.md", kind: "file", storageKey: "notes/vis.md", etag: "e-vis", at: 1 },
+      { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+      { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+      { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+      { id: "row-arch-secret", path: "archive/projects/pack/Sub", kind: "folder", at: 1 },
+      { id: "row-m0", noteId: M0, path: "archive/projects/pack/Sub/v.md", kind: "file", storageKey: "notes/v.md", etag: "e-v", at: 1 },
+    ]);
+    const set = setOf(5, [
+      { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+      { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+      { token: "row-secret", kind: "folder", path: "projects/pack/sub", base: secretBase, grantees: [] },
+      { token: N0, kind: "file", path: "projects/pack/sub/vis.md", base: "team", grantees: [] },
+      { token: "row-arch-secret", kind: "folder", path: "archive/projects/pack/Sub", base: "private", grantees: [] },
+      { token: M0, kind: "file", path: "archive/projects/pack/Sub/v.md", base: "team", grantees: [] },
+    ]);
+    await push(store, set);
+    mirror.pending(50);
+
+    const answer = await (await callMove(store, {
+      from: "projects/pack",
+      archive: { root: "archive", roots: ["archive"], merge: true },
+      ...TEAM,
+      wholeFolder: true,
+      userId: "user_1",
+    })).json();
+
+    assert.deepEqual(answer, { ok: false, code: "DEFER" }, `${secretBase}: ${JSON.stringify(answer)}`);
+    assert.equal(pathOf(store, "row-secret"), "projects/pack/sub");
+    assert.equal(pathOf(store, "row-n0"), "projects/pack/sub/vis.md");
+    assert.equal(pathOf(store, "row-arch-secret"), "archive/projects/pack/Sub");
+    assert.equal(pathOf(store, "row-m0"), "archive/projects/pack/Sub/v.md");
+    assert.equal(mirror.pending(50).length, 0);
+  }
+});
+
 test("emptying an access-bearing folder retires it unless it is a kept split aside", async () => {
   const { store } = objectStore([]);
   const FOLDER_ACCESS = "0190aaaa-0000-7000-8000-0000000003e1";
