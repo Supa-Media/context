@@ -1,5 +1,4 @@
 import { ownPersonalContext } from "../console/identity";
-import { safeNotePath } from "../console/nav";
 import type { MeetingDestination } from "./protocol";
 
 export { parseDestination } from "./protocol";

@@ -12,7 +12,8 @@ import { replayLocalQueue } from "./localQueue";
 import type { MeetingsControllerShape } from "./shape";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
-import { canRecognizeOffline, drainSpooledAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
+import type { UnsentCount } from "@context/sdk/recordings";
+import { recordings } from "../recordings";
 import { discardRecording } from "./discard";
 import { meetingKey } from "../keys";
 import { forgetMeeting } from "../local";
@@ -26,8 +27,8 @@ import { landingKey, meetingLanding } from "../landing";
 import { SYNC_THROTTLE_MS, INTERRUPTED_EMPTY_REASON } from "./types";
 
 function sameCounts(
-  a: Readonly<Record<string, SpooledAudioCounts>>,
-  b: Readonly<Record<string, SpooledAudioCounts>>,
+  a: Readonly<Record<string, UnsentCount>>,
+  b: Readonly<Record<string, UnsentCount>>,
 ): boolean {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
@@ -550,7 +551,7 @@ export class FinalizeRecoveryMixin {
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
     this.offlineNow = offline;
     if (this.snapshot.offline !== offline) this.set({ ...this.snapshot, offline });
-    if (!offline || canRecognizeOffline()) this.requestAudioDrain();
+    if (!offline || recordings.unsent.worksOffline()) this.requestAudioDrain();
   }
 
   /**
@@ -566,7 +567,7 @@ export class FinalizeRecoveryMixin {
       return this.audioDraining;
     }
     const config = this.config;
-    if (config === null || (this.snapshot.offline && !canRecognizeOffline() && !this.snapshot.records.some(r => r.localQueue))) return;
+    if (config === null || (this.snapshot.offline && !recordings.unsent.worksOffline() && !this.snapshot.records.some(r => r.localQueue))) return;
     const epoch = this.epoch;
     const run = (async () => {
       do {
@@ -576,9 +577,8 @@ export class FinalizeRecoveryMixin {
           try { await replayLocalQueue(this, record); }
           catch { if (this.config === config) this.retryAudioAfter(15_000); }
         }
-        const visitor = config.recorder.visitorAudio;
-        const report = await drainSpooledAudio({
-          visitor,
+        const report = await recordings.unsent.send({
+          recorder: config.recorder,
           markCloud: (id) => this.markCloud(id),
           owns: (meetingId) => {
             const projection = this.projections.get(meetingId);
@@ -589,12 +589,12 @@ export class FinalizeRecoveryMixin {
             if (segments.length) this.apply(meetingId, { type: "segments", segments });
             await this.persistNow(meetingId, chunk);
           },
-          mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store) && (!visitor || visitor.current()),
+          mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store),
         }).catch(() => null);
         if (report === null || report.stoppedEarly) {
           // A transient fault can happen on a perfectly connected machine. No
           // foreground or network change is guaranteed to wake that last chunk.
-          if (this.config === config && (!this.snapshot.offline || canRecognizeOffline())) {
+          if (this.config === config && (!this.snapshot.offline || recordings.unsent.worksOffline())) {
             this.retryAudioAfter(report?.retryAfterMs ?? 15_000);
           }
           break;
@@ -640,7 +640,7 @@ export class FinalizeRecoveryMixin {
   /** Re-read the counts, and publish only if they changed. */
   refreshAudio(this: MeetingsControllerShape): void {
     if (this.config === null) return;
-    const next = spooledAudioCounts(this.config.recorder.visitorAudio);
+    const next = recordings.unsent.counts(this.config.recorder);
     if (sameCounts(this.snapshot.audio, next)) return;
     this.set({ ...this.snapshot, audio: next });
   }

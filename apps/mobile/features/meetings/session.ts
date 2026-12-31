@@ -3,7 +3,7 @@ import {
   normalizeTitle as normalizeMeetingTitle,
 } from "@context/meetings/session";
 import { MEETING_TRANSITIONS, WATCH_FLAG_LABEL_MAX, hasNothingCaptured, isLive } from "./protocol";
-import type { TranscribesAt } from "../recordings";
+import type { TranscribesAt } from "@context/sdk/recordings";
 import type {
   Attendee,
   MeetingDevice,

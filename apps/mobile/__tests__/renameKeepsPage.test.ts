@@ -75,6 +75,7 @@ jest.mock("../features/flags/useFlag", () => ({
 }));
 jest.mock("../features/console/BrowseScreen", () => ({ BrowseScreen: () => mockPage() }));
 
+import "./gatewayActions";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
 import { untitledStem } from "../features/console/files/untitled";

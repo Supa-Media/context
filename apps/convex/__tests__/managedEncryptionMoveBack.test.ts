@@ -42,6 +42,7 @@ import {
 } from "./managedEncryption.helpers";
 import { configured } from "./managedProvisioning/fixtures.helpers";
 import { keyOf, keyedFixture } from "./keyedFixture.encrypt.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 /**
  * Moved out from a keyed workspace. The `while-away` note exists before the
@@ -122,7 +123,7 @@ describe("switching back within the week", () => {
     expect(await row(t, ours)).toMatchObject({ state: "encrypting", phase: "count", filesDone: 0 });
 
     const read = async (path: string) =>
-      (await asUser(t, staff).action(api.functions.files.readNote, { workspaceId: ours, path })).text;
+      (await readNoteAs(asUser(t, staff), { workspaceId: ours, path })).text;
     expect(await read("index.md")).toBe("# Ours\n");
     expect(await read("1-projects/plan.md")).toBe("# Plan\n\nEdited in their own bucket.\n");
     expect(await read("1-projects/while-away.md")).toBe("# Written while away\n");

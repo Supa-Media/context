@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import "./gatewayActions";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,4 +1,4 @@
-import type { SpooledAudioCounts } from "./capture";
+import type { UnsentCount } from "@context/sdk/recordings";
 import type { MeetingState } from "./protocol";
 
 /**
@@ -25,7 +25,7 @@ export function pieces(count: number): string {
 
 /** The live meeting's chip. `null` when nothing is waiting. */
 export function liveAudioLine(
-  counts: SpooledAudioCounts | undefined,
+  counts: UnsentCount | undefined,
   offline: boolean,
   local = false,
 ): string | null {
@@ -39,7 +39,7 @@ export function liveAudioLine(
 
 /** The recording pill has room for a word or two. The full sentence is its label. */
 export function barAudioBadge(
-  counts: SpooledAudioCounts | undefined,
+  counts: UnsentCount | undefined,
   offline: boolean,
   local = false,
 ): { short: string; label: string } | null {
@@ -60,7 +60,7 @@ export function barAudioBadge(
  * not in the note.
  */
 export function endedAudioLine(
-  counts: SpooledAudioCounts | undefined,
+  counts: UnsentCount | undefined,
   offline: boolean,
   state: MeetingState,
 ): string | null {
@@ -84,7 +84,7 @@ export function endedAudioLine(
 }
 
 /** Under `## Transcript` on the note screen, while the transcript is incomplete. */
-export function transcriptIncompleteLine(counts: SpooledAudioCounts | undefined): string | null {
+export function transcriptIncompleteLine(counts: UnsentCount | undefined): string | null {
   const kept = counts?.kept ?? 0;
   if (kept === 0) return null;
   return `Incomplete — ${pieces(kept)} of audio on this device ${kept === 1 ? "is" : "are"} not in this transcript yet.`;

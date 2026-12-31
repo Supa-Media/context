@@ -25,6 +25,7 @@
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { queryFolderFacts } from "./noteQuery.js";
 import { matchedQuery } from "./matchedQuery.js";
+import { offerQuery } from "./offerQuery.js";
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
 import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
@@ -315,12 +316,13 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
   const { served, lists, answersOf } = started.serve(index);
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
 
-  const folderQuery = () => queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: started.sources, uncached, repairLimit: 2 * LINK_ROWS });
+  const folderQuery = (anywhere = false) => queryFolderFacts({ anywhere, sql, key: KEY, read, stale, parsed, sources: started.sources, uncached, repairLimit: 2 * LINK_ROWS });
 
   return work.guard({
     queryNotes: folderQuery(),
     // Its own reading of facts: the one above keeps a single folder's order, which a short list would push out.
     queryMatched: matchedQuery({ index, columns: catalog.values ?? [], queryNotes: folderQuery() }),
+    queryOffer: offerQuery({ index, catalog, queryNotes: folderQuery(true) }),
     /** Called inside the body transaction, never from the private Tex store. */
     bodySaved(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;

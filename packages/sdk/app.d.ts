@@ -64,8 +64,10 @@ export type AppRead = Readonly<{
 export type OfferedAction = Readonly<{ id: string; permission: AppPermission; was?: readonly string[] }>;
 /** The columns other apps may count on in the folder this app draws. `folder` is its job, never its name. `filter` names the text columns a list may find its rows by. */
 export type OfferedFolder = Readonly<{ folder: string; columns: Readonly<Record<string, "text" | "list">>; filter?: readonly string[] }>;
-/** What an app may show from others, when it is there. Nothing here makes another app required. */
-export type AppUse = Readonly<{ id: string }> | Readonly<{ folder: string }>;
+/** The columns other apps may count on in the notes a workspace index of this app holds, wherever they are. `title` is any note's: its property, or else its heading. */
+export type OfferedIndex = Readonly<{ index: string; columns: Readonly<Record<string, "text" | "list">>; filter: readonly string[] }>;
+/** What an app may show from others, when it is there: an action or an index by its public name, a folder by its job. Nothing here makes another app required. */
+export type AppUse = Readonly<{ id: string }> | Readonly<{ folder: string }> | Readonly<{ index: string }>;
 
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
@@ -88,7 +90,7 @@ export type AppManifest<View extends string = string> = Readonly<{
   actions: readonly (AppTool | AppRead)[];
   views: readonly Readonly<{ id: View; index?: string }>[];
   /** What other apps may show of this one. A promise: see `offered.json`. */
-  offers?: readonly (OfferedAction | OfferedFolder)[];
+  offers?: readonly (OfferedAction | OfferedFolder | OfferedIndex)[];
   uses?: readonly AppUse[];
 }>;
 

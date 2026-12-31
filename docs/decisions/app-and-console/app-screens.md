@@ -55,6 +55,12 @@ Meetings' pages are rebuilt the same way (SUPA-543). Context's part of each is i
 a press leads. It takes what today's page takes, and `hosted.test.ts` compares the
 two whole pages. Nothing opens them until their switch exists.
 
+Meetings also draws over every page: that one is recording, and that one was not
+saved. Those come from `plugins/bundledEverywhere.ts`, which Context
+loads as it opens once those are switched on. An app puts there only what may never be late or missing, since a
+recording with nothing on the screen saying so must not happen, and everybody
+waits for its bytes. `appBoundary.test.ts` lists every file it may reach.
+
 - **Three parts, not one object.** The console's reads need Projects' query
   before any screen is drawn. One object would make every read import every
   screen, and the screens import the reads, so the modules would load in a loop.
@@ -101,8 +107,17 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   a key there (`"title": { "text": true }`).
 - **The list only grows.** Nothing takes an offer back yet. Doing so means
   changing the check on purpose, once no app and no phone uses the name.
-- **One folder layer.** A folder that files its notes in folders of their own,
-  as Meetings does by month, can't be offered this way.
+- **A folder is one layer.** For notes filed in folders of their own, as
+  meetings are by month, an app offers its workspace index instead:
+  `<IfRows index="meetings.notes" where={{ project: id }} …>`. The index is the
+  app's, so it answers only while that app is on, and only for the columns
+  offered. Over 240 made-up meetings in twelve folders, one project's five read
+  128 rows, 175 after a save elsewhere, and a save costs what it did. The first
+  questions in a workspace fill the index: 15,333, 3,595, then 1,891 rows there,
+  and more of them in a larger one. The page draws nothing and asks again
+  meanwhile.
+  `anywhere` in `noteQuery.js`, which skips the folder's own check, is set by the
+  code that asks and can't be sent.
 - **A page's questions are not joined on the server.** Measured 2026-12-31 over
   172 made-up projects, in rows read, sent apart and in one request: four
   questions on one folder 3,360 and 4,290, eight 8,784 and 8,546, four folders

@@ -156,6 +156,12 @@ export type AppRecordings = Readonly<{
     preview: Readonly<{ subscribe(listener: () => void): () => void; words(recordingId: string): string }>;
   }>;
 
+  /** The far side of a call, in a browser that asks the person to share it. */
+  callAudio: Readonly<{
+    /** Whether to explain the picker first: sharing never worked here yet, and this browser is still asked. */
+    explainFirst(): boolean;
+  }>;
+
   /** Which recordings another tab of this browser is making. */
   tabs: Readonly<{
     hold(recordingId: string): void;

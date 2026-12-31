@@ -67,6 +67,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -260,7 +261,7 @@ describe("a folder named to a group is readable by that group", () => {
 
   test("a member of the group can read a note in it", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
-    const note = await asUser(f.t, f.insider).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.insider), {
       workspaceId: f.workspaceId,
       path: "2-areas/hr.md",
     });
@@ -306,7 +307,7 @@ describe("a member outside the named set reaches nothing", () => {
   test("the note is not found, not forbidden", async () => {
     const f = await fixture({ folder: "2-areas", name: "@atlas-leads" });
     const refused = await captureError(() =>
-      asUser(f.t, f.outsider).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.outsider), {
         workspaceId: f.workspaceId,
         path: "2-areas/hr.md",
       }),
@@ -344,7 +345,7 @@ describe("a member outside the named set reaches nothing", () => {
       path: "2-areas/allowed.md",
       text: "# Allowed\n",
     });
-    const note = await asUser(f.t, f.editorInside).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(f.t, f.editorInside), {
       workspaceId: f.workspaceId,
       path: "2-areas/allowed.md",
     });
@@ -485,7 +486,7 @@ describe("a granted name is intersected with live membership", () => {
 
     expect(await listing(f, f.outsider, "2-areas")).toEqual([]);
     const refused = await captureError(() =>
-      asUser(f.t, f.outsider).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.outsider), {
         workspaceId: f.workspaceId,
         path: "2-areas/hr.md",
       }),

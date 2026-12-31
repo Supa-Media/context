@@ -49,6 +49,7 @@ import {
   type TestConvex,
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -163,8 +164,7 @@ async function shareEntry(f: Fixture, path: string = ENTRY): Promise<string> {
  * the bucket's path objects are frozen copies nothing reads again.
  */
 async function writeNote(f: Fixture, path: string, text: string): Promise<void> {
-  const current = await asUser(f.t, f.owner)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,
@@ -466,7 +466,7 @@ describe("who may read", () => {
     await shareEntry(f);
 
     const error = await captureError(() =>
-      asUser(f.t, f.lk).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.lk), {
         workspaceId: f.workspaceId,
         path: ENTRY,
       }),

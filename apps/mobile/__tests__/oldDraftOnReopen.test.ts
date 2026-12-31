@@ -12,6 +12,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
 import * as Y from "yjs";
+import "./gatewayActions";
 import { ConsoleGrantCache } from "../features/agent/consoleGrantCache";
 import { applyTextDiff } from "../features/console/collaboration/textEdits";
 import { createSharedDoc, fromBase64, toBase64 } from "../features/console/presence/sharedDoc";

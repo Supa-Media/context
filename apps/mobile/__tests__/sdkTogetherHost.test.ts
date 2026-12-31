@@ -58,6 +58,15 @@ describe("reading", () => {
     expect(answers).toEqual([{ page: page("a") }, { error: "retry_query" }, { page: page("c") }]);
   });
 
+  test("a question about an app's index goes its own way, and is no answer where that isn't there", async () => {
+    const offer = { offer: "garden.pickings", select: ["title"], limit: 5 };
+    const queryOffer = jest.fn(async () => page("picked"));
+    expect(await togetherData("w1", { ...reads, queryOffer }).data.ask([QUESTION, offer])).toEqual([{ page: page("one") }, { page: page("picked") }]);
+    expect(queryOffer).toHaveBeenCalledWith(offer);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(await togetherData("w1", reads).data.ask([offer])).toEqual([{ error: "offline" }]);
+  });
+
   test("no access is `refused`, and an error's own words never leave", async () => {
     expect(await answer(new Error("folder_query_refused"))).toEqual({ error: "refused" });
     expect(await answer(new Error("folder_too_large"))).toEqual({ error: "folder_too_large" });
@@ -184,7 +193,7 @@ describe("what is here", () => {
 });
 
 describe("around a page", () => {
-  const { IfRows } = createParts({ actions: {}, folders: { projects: { columns: { title: { text: true }, meeting: { text: true, filter: true } } } } });
+  const { IfRows } = createParts({ actions: {}, indexes: {}, folders: { projects: { columns: { title: { text: true }, meeting: { text: true, filter: true } } } } });
   const Page = ({ workspaceId }: { workspaceId?: string }) => createElement(TogetherProvider, {
     value: useTogetherHost({ workspaceId, reads, listings: LISTINGS, role: "member", plugins: undefined, buttons: NO_BUTTONS }),
   }, createElement(IfRows<"projects", "title">, {

@@ -6,13 +6,13 @@ import { bindRecorder } from "./bindRecorder";
 import { gatewayFor } from "./account";
 import { withDeadline } from "./deadline";
 import { currentTypingEpoch } from "../../offline/epoch";
-import { onSpooledAudioChange, restoreSpooledAudio, spooledAudioCounts, type MeetingRecorder } from "../capture";
+import type { AppRecorder } from "@context/sdk/recordings";
 import { newMeetingId } from "../ids";
 import { meetingKey, parseMeetingKey } from "../keys";
 import { NOT_DURABLE_REASON, finishedElsewhere, verifyReleased, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
-import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../../recordings";
+import { recordings } from "../recordings";
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
 import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, RECORDING_ELSEWHERE, UNCONFIGURED } from "./types";
@@ -81,7 +81,7 @@ export class LifecycleMixin {
     this.projections.clear();
     this.activityControlTokens.clear();
     this.audioOff?.();
-    this.audioOff = onSpooledAudioChange(() => {
+    this.audioOff = recordings.unsent.onChange(() => {
       this.refreshAudio();
       this.requestAudioDrain();
     });
@@ -96,7 +96,7 @@ export class LifecycleMixin {
 
     const held = this.held;
     const loaded = await loadMeetings(input.store, input.workspaceId);
-    const elsewhere = await recordingElsewhere();
+    const elsewhere = await recordings.tabs.elsewhere();
     if (held !== this.held) return;
     const removing = new Map([...this.pendingRemoval].filter(([, item]) =>
       item.epoch === this.epoch && item.record.workspaceId === input.workspaceId &&
@@ -121,7 +121,7 @@ export class LifecycleMixin {
     let unavailable = false;
     if (!input.visitor) {
       try {
-        await restoreSpooledAudio(elsewhere);
+        await recordings.unsent.restore(elsewhere);
       } catch {
         unavailable = true;
         console.warn("meeting_audio_index_unavailable");
@@ -138,8 +138,8 @@ export class LifecycleMixin {
       const retry = async () => {
         if (!current()) return;
         try {
-          const leased = await recordingElsewhere();
-          await restoreSpooledAudio(leased);
+          const leased = await recordings.tabs.elsewhere();
+          await recordings.unsent.restore(leased);
           if (!current()) return;
           const others = new Set(leased);
           for (const record of this.snapshot.records) others.add(record.session.id);
@@ -153,7 +153,7 @@ export class LifecycleMixin {
             if (record.discarding) continue;
             this.projections.set(record.session.id, { session: record.session, runningSince: record.runningSince });
           }
-          this.set({ ...this.snapshot, audio: spooledAudioCounts(input.recorder.visitorAudio), records: [...this.snapshot.records, ...recovered] });
+          this.set({ ...this.snapshot, audio: recordings.unsent.counts(input.recorder), records: [...this.snapshot.records, ...recovered] });
           this.recoverInterruptedRecordings(undefined, others);
           this.requestAudioDrain();
           this.requestSync();
@@ -177,7 +177,7 @@ export class LifecycleMixin {
       status: "ready",
       foreignIds,
       canContinue: !pending.length && !unreadable && !foreignIds.length && this.config?.gateway.canContinue === true,
-      audio: spooledAudioCounts(input.recorder.visitorAudio),
+      audio: recordings.unsent.counts(input.recorder),
       records: ready,
       live: ready.find((record) => isLive(record.session.state)) ?? null,
       unreadable,
@@ -202,7 +202,7 @@ export class LifecycleMixin {
   }
 
   /** Keep the recorder that owns the active microphone through remounts. */
-  retainedRecorder(this: MeetingsControllerShape, incoming: MeetingRecorder): MeetingRecorder {
+  retainedRecorder(this: MeetingsControllerShape, incoming: AppRecorder): AppRecorder {
     const current = this.config?.recorder;
     if (current === undefined || current === incoming) return incoming;
     return this.snapshot.live === null ? incoming : current;
@@ -248,7 +248,7 @@ export class LifecycleMixin {
     const config = this.require();
     if (this.snapshot.foreignIds?.length) {
       const ids = this.snapshot.foreignIds;
-      const locked = await recordingElsewhere(ids);
+      const locked = await recordings.tabs.elsewhere(ids);
       const finished = await finishedElsewhere(config.workspaceId, ids.filter(id => locked.has(id)),
         id => this.journalStores.get(id) ?? config.store);
       if (config !== this.config || this.snapshot.live || !finished)
@@ -301,7 +301,7 @@ export class LifecycleMixin {
     };
     this.put(record, { immediate: true });
     // Held until End, so another tab of this browser does not end it for us.
-    holdRecordingLease(id);
+    recordings.tabs.hold(id);
 
     this.apply(id, { type: "start", at });
     this.set({
@@ -635,7 +635,7 @@ export class LifecycleMixin {
     const live = this.snapshot.live;
     if (live === null) return;
     this.apply(live.session.id, { type: "end", at: endedAt });
-    releaseRecordingLease(live.session.id);
+    recordings.tabs.release(live.session.id);
 
     /*
       Audio still on the phone is something captured. A meeting recorded

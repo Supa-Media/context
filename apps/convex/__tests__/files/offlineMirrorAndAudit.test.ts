@@ -12,6 +12,7 @@ import {
   fixture,
   share,
 } from "./fixtures.helpers";
+import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                         what the offline mirror is fed                     */
@@ -69,7 +70,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const as = asUser(f.t, f.reader);
     const manifest = await as.action(api.functions.files.syncManifest, { workspaceId: f.workspaceId });
     for (const entry of manifest.entries) {
-      const read = await as.action(api.functions.files.readNote, {
+      const read = await readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: entry.path,
       });
@@ -83,7 +84,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const batch = await as.action(api.functions.files.readNotes, {
+    const batch = await readNotesAs(as, {
       workspaceId: f.workspaceId,
       paths: ["1-projects/shared.md", "2-areas/private-note.md", "2-areas/no-such-note.md"],
     });
@@ -91,7 +92,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     expect(batch.results[0]).toEqual({
       path: "1-projects/shared.md",
       outcome: "read",
-      note: await as.action(api.functions.files.readNote, {
+      note: await readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
       }),
@@ -103,7 +104,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
 
     // And word for word what readNote throws for the same path.
     const single = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/private-note.md",
       }),
@@ -118,7 +119,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
   test("the owner's batch reads the note the member's was refused", async () => {
     const f = await fixture();
     await share(f);
-    const batch = await asUser(f.t, f.owner).action(api.functions.files.readNotes, {
+    const batch = await readNotesAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       paths: ["2-areas/private-note.md"],
     });
@@ -130,7 +131,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     const before = f.backend.requests.length;
     const error = await captureError(() =>
-      asUser(f.t, f.reader).action(api.functions.files.readNotes, {
+      readNotesAs(asUser(f.t, f.reader), {
         workspaceId: f.workspaceId,
         paths: Array.from({ length: 51 }, (_, index) => `1-projects/n${index}.md`),
       }),

@@ -38,6 +38,7 @@ import {
   setupTest,
 } from "./fixtures.helpers";
 import { renderPrivacyManifestForFolders } from "./seededRules.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -201,7 +202,7 @@ describe("the console's writes move the right hints", { timeout: 60_000 }, () =>
 
   test("an edit to an existing note moves nobody's hint", async () => {
     const f = await fixture();
-    const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const read = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/plan.md",
     });

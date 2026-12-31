@@ -113,7 +113,8 @@ date the gateway, the console and the SDK itself all failed to build without
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
   declared in `apps/mobile/package.json`. The list's screens are beside it in
   `bundledScreens.ts`: the console reads the list when it opens, and one file
-  would load every app's screens then. Those files are not on the shrinking
+  would load every app's screens then. What an app draws over every page is in
+  `bundledEverywhere.ts` (plain version: `noEverywhere.ts`). Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
 - **The console needs Projects nowhere else** (2026-12-30). Its screens moved

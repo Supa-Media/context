@@ -15,6 +15,7 @@ import {
   share,
 } from "./fixtures.helpers";
 import { bodyAtPath, etagAtPath, noteBodies } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                  conflicts                                 */
@@ -74,7 +75,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a retained base merges an unseen save instead of clobbering it", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const first = await as.action(api.functions.files.readNote, {
+    const first = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -105,7 +106,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a queued rename or delete of a note that changed is a conflict with the current etag", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -147,7 +148,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a queued rename at the version it was asked about lands, and says the note's new etag", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -157,7 +158,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
       to: "1-projects/renamed.md",
       expectedEtag: read.etag,
     });
-    const renamed = await as.action(api.functions.files.readNote, {
+    const renamed = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/renamed.md",
     });
@@ -167,7 +168,7 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
   test("a backend that ignores If-Match still reports it, and the write says how it was checked", async () => {
     const f = await fixture({ ignoreIfMatch: true, conditionalWrite: false });
     const as = asUser(f.t, f.owner);
-    const first = await as.action(api.functions.files.readNote, {
+    const first = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -254,7 +255,7 @@ describe("note content never lands in the control plane", () => {
       path: "1-projects/sensitive.md",
       text: body,
     });
-    const read = await as.action(api.functions.files.readNote, {
+    const read = await readNoteAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/sensitive.md",
     });
@@ -405,7 +406,7 @@ describe("note content never lands in the control plane", () => {
     expect(JSON.stringify(listing)).not.toContain(FAKE_STORAGE.accessKeyId);
 
     const failure = await captureError(() =>
-      asUser(f.t, f.owner).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.owner), {
         workspaceId: f.workspaceId,
         path: "does-not-exist.md",
       }),

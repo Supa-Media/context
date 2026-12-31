@@ -16,7 +16,7 @@ import { Icon } from "../design/components/Icon";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
 import { ScheduledRow, TODAY_SHOWN } from "./components/ScheduledRow";
-import { useTranscriptionConsentGate } from "../recordings/useTranscriptionConsent";
+import { recordings } from "./recordings";
 import { joinStartInput } from "./join";
 import { useScheduledMeetings } from "./scheduled";
 import { nextMeeting } from "@context/meetings/scheduled";
@@ -97,8 +97,8 @@ export function MeetingsListScreen({
     (docs/decisions/meetings/transcription-consent.md). Not now still starts
     the meeting: it runs as typed notes, with no microphone opened.
   */
-  const consent = useTranscriptionConsentGate({ capture: snapshot.capture });
-  const consentGate = consent.gate;
+  const consent = recordings.consent.useConsent({ capability: snapshot.capture });
+  const consentGate = consent.ask;
 
   const [startError, setStartError] = useState("");
   const refused = useCallback((error: unknown) => {
@@ -204,7 +204,7 @@ export function MeetingsListScreen({
         ) : null}
       </ScreenScroll>
 
-      {consent.sheet}
+      {consent.question}
     </>
   );
 }

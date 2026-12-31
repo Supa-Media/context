@@ -1,10 +1,12 @@
 // Both ends of the gateway-to-object call resolve an installed definition.
 // The wire carries its identity only, never a predicate supplied by a client.
+import { indexName } from "../../../../packages/sdk/offers.js";
 import { bundledApps } from "./catalog.js";
 
 export function compileIndexes(manifests) {
   const indexes = new Map();
   const filters = new Map();
+  const offered = new Map();
   for (const app of manifests) {
     for (const index of app.indexes) {
       if (index.scope !== "workspace") continue;
@@ -13,6 +15,9 @@ export function compileIndexes(manifests) {
       const selector = JSON.stringify(index.where);
       if (index.where.op !== "workspaceId") filters.set(selector, index.where);
       indexes.set(key, Object.freeze({ ...index, selector }));
+      // What other apps may ask of it (`offerQuestion.js`), by its public name.
+      const offer = app.offers?.find(item => item.index === index.id);
+      if (offer) offered.set(indexName(app, index.id), Object.freeze({ where: index.where, columns: Object.keys(offer.columns), filter: offer.filter }));
     }
   }
   // Every changed key can affect at most this many distinct posting lists.
@@ -23,6 +28,7 @@ export function compileIndexes(manifests) {
   return Object.freeze({
     filters: Object.freeze([...filters].map(pair => Object.freeze(pair))),
     values: Object.freeze(values),
+    offered: name => offered.get(name),
     find(app, id) {
       return typeof app === "string" && typeof id === "string" && !app.includes("/") && !id.includes("/")
         ? indexes.get(app + "/" + id) : undefined;
