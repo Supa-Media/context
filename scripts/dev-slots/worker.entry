@@ -166,6 +166,25 @@ async function boot(env, ws) {
   return { ...state, synthetic: true, workspaceId: WORKSPACE_ID, slug: SLUG, folder: FOLDER, baseNotes: BASE_NAMES };
 }
 
+// The original three-note surface keeps the slot-named workspace it has always
+// used, so a slot snapshot taken before the synthetic workspace API existed
+// still answers /notes with its own notes.
+const legacyWs = (env) => workspaceClient(env, env.SLOT);
+
+async function ensureLegacy(env) {
+  const ws = legacyWs(env);
+  const state = await ws.state();
+  if ((state?.rows ?? 0) === 0) {
+    await ws.rows.put(BASE.map((row) => ({ id: row.id, noteId: row.noteId, path: row.path, kind: "file", at: 10 })));
+    await ws.setHome("object");
+  }
+  for (const note of BASE) {
+    const key = keyOf(note);
+    if (!(await ws.bodies.get(key))) await ws.bodies.put(key, note.text(env.SLOT));
+  }
+  return state;
+}
+
 async function readBaseNotes(env, ws) {
   const notes = {};
   for (const note of BASE) {
@@ -297,15 +316,16 @@ export default {
     const ws = () => workspaceClient(env, WORKSPACE_ID);
     try {
       if (path === "/boot" && request.method === "POST") {
+        await ensureLegacy(env);
         return json(await boot(env, ws()));
       }
       if (path === "/notes" && request.method === "GET") {
-        return json(await readBaseNotes(env, ws()));
+        return json(await readBaseNotes(env, legacyWs(env)));
       }
       if (path === "/notes" && request.method === "PUT") {
         const { path: notePath, text } = await request.json();
         if (!BASE_NAMES.includes(notePath) || typeof text !== "string" || text.length > 16384) return new Response("Bad note", { status: 400 });
-        await saveBaseNote(ws(), notePath, text);
+        await saveBaseNote(legacyWs(env), notePath, text);
         return json({ ok: true });
       }
       if (path === "/__harness/info" && request.method === "GET") {
