@@ -25,9 +25,9 @@ export function markOf(turn: Id<"agentTurns">, row: TurnFields) {
   };
 }
 
-/** Insert a turn with its mark. */
-export async function insertTurn(ctx: MutationCtx, row: TurnFields): Promise<Id<"agentTurns">> {
+/** Insert a turn with its mark, which names who texted when it answered their own text in a group chat (`groupTexter.ts`). */
+export async function insertTurn(ctx: MutationCtx, row: TurnFields, texter: Id<"users"> | null = null): Promise<Id<"agentTurns">> {
   const id = await ctx.db.insert("agentTurns", row);
-  await ctx.db.insert("agentTurnMarks", markOf(id, row));
+  await ctx.db.insert("agentTurnMarks", { ...markOf(id, row), ...(texter === null ? {} : { texter }) });
   return id;
 }

@@ -143,6 +143,8 @@ export const agentTurnTables = {
     toolCalls: v.number(),
     /** The turn's list-price cost in millionths of a dollar, as on the turn. */
     costMicroUsd: v.optional(v.number()),
+    /** The account whose own text in a group chat this turn answered (`lib/groupTexter.ts`), from 2026-12-31 on. */
+    texter: v.optional(v.id("users")),
   })
     .index("by_at", ["at"])
     .index("by_workspace_at", ["workspaceId", "at"])

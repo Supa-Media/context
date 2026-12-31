@@ -22,6 +22,7 @@ import { ensureChatHome } from "./lib/textGroupHome";
 import { applyGone, applyList, namesOnTurn, type Found } from "./lib/chatRoster";
 import { keepEarlierToken } from "./lib/controlPlane/earlierTokens";
 import { sponsorOf } from "./lib/textGroupUsage";
+import { textTokensAfter } from "./lib/groupTexter";
 import { chatPerson, handleOf, isEmailHandle, linkedUser } from "./lib/textGroupAccounts";
 import { chatWorkspace, reachOf } from "./lib/textGroupReach";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
@@ -427,6 +428,7 @@ async function singleWorkspaceTurn(
       // The sender's own account holds this grant, so the turn is their own tag: a login they kept for themselves, and
       // changing who has one by text, count here as on the invited path (`ownTagToken`; missed once, 2026-11-12).
       ownTag: true,
+      ownText: args.routine !== true,
     });
     if (!ok) return { status: "no_shared" };
   }
@@ -483,6 +485,7 @@ async function invitedTurn(
         ...(taggerInvitation !== undefined ? { taggerRole: taggerInvitation.role } : {}),
       },
       ownTag: taggerUser !== null,
+      ownText: taggerUser !== null && args.routine !== true,
     });
     if (!ok) return null;
   }
@@ -530,6 +533,8 @@ async function mintGroupGrant(
     invited?: { invitationIds: Id<"workspaceInvitations">[]; taggerRole?: "editor" | "member" };
     /** The grant's own person tagged Tex: their turn's token may use a login they saved for themselves (`ownTagToken`). */
     ownTag?: boolean;
+    /** Their own text started this turn, not a routine or a report run as them (`lib/groupTexter.ts`). */
+    ownText: boolean;
   },
 ): Promise<boolean> {
   const membership = await ctx.db
@@ -557,6 +562,7 @@ async function mintGroupGrant(
       ? {}
       : { coInvitationIds: input.invited.invitationIds, ...(taggerRole !== undefined ? { invitedTaggerRole: taggerRole } : {}) };
   const texGroup = { groupId: input.group._id, coViewerIds: input.coViewerIds, meterWorkspaceId, ...invited, ...(input.ownTag === true && taggerRole === undefined ? { ownTagToken: input.hashedAccessToken } : {}) };
+  const ownToken = input.ownText ? input.hashedAccessToken : null;
   const token = {
     scopes,
     texGroup,
@@ -580,12 +586,13 @@ async function mintGroupGrant(
       userId: input.tagger,
       clientId: TEXTS_GROUP_CLIENT_ID,
       ...token,
+      texGroup: { ...texGroup, ...textTokensAfter(undefined, ownToken) },
       status: "active",
       createdAt: Date.now(),
     });
   } else {
     await keepEarlierToken(ctx, reusable);
-    await ctx.db.patch(reusable._id, token);
+    await ctx.db.patch(reusable._id, { ...token, texGroup: { ...texGroup, ...textTokensAfter(reusable.texGroup, ownToken) } });
   }
   if (fresh.sponsorId === undefined) await ctx.db.patch(input.group._id, { sponsorId: sponsor });
   await ensureChatHome(ctx, (await ctx.db.get(input.group._id)) ?? input.group, await namesOnTurn(ctx, input.group._id, input.found), input.tagger);

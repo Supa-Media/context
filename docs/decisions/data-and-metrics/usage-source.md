@@ -90,20 +90,29 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `count(person where ai_day1 = 1 and staff = 0) / count(person where ai_day1 >= 0 and staff = 0)`; asking for
   `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
-  into an account: it reads the same two facts by account id instead, a person's own 1:1 texts (`agentTurnMarks`)
-  and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
+  into an account: it reads the same two facts by account id instead, a person's own texts (1:1 and in group chats,
+  `agentTurnMarks`) and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
   marks as `wrote`), drops test users and marks staff with the same `staffUserIds`
   (`apps/convex/functions/lib/adminFns/activePeople.ts`). Left out, its 7-day count is Active humans (non-staff).
   Its window reaches back 30 days, as far as turn marks are kept.
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
-  workspace (a group's turn runs on its sponsor's grant, so it can't say who
-  texted). Wrote: the app's own saves (`update_note`, `create_note` by the
+  workspace, and their texts in a group chat (below). Wrote: the app's own saves (`update_note`, `create_note` by the
   console), marked behind the response. Called: any tool call by a client that
   is not the app or Tex. Calls and replies: the gateway's Analytics Engine
   points, read by the control plane with the staff stats' token. `ok` is the
   request answering without a server failure; a tool that answers with an
   error still reads ok.
+- **A text in a group chat counts as texting** (Dev2, 2026-12-31: "if users aren't texting tex 1:1 but they are
+  texting in groupchats it technically doesn't show them as active right?"). The metric notes always said so, but until
+  then only 1:1 texts were read. A group turn and its grant can't say who texted: a job's report, a check-in or an
+  invited person's text can run on a member's grant. So the token minted for an account holder's own text is noted on
+  their grant, and the finished turn that ran on it names them on its mark
+  (`agentTurnMarks.texter`, `apps/convex/functions/lib/groupTexter.ts`). The export (`groupTexts`: an account and a
+  time, never the chat) and the console read that mark. Guests, routines, check-ins, a job's report and Lab chats never
+  count, and neither does being in a group without texting. Tex reads nearly every text in a group it is set up in, so a
+  text there counts even when it wasn't addressed to Tex. Turns from before it shipped name nobody, so the 7-day counts
+  are whole a week after.
 - **What the first week could and could not fill.** Texted, Tex replies and
   calls go back as far as those records do (30 days of turns). Wrote and
   called start the day this shipped: rebuilding them would mean reading every
