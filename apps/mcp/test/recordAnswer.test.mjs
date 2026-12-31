@@ -13,6 +13,7 @@ import { test } from "node:test";
 
 import { boundedStore } from "../src/apps/budget.js";
 import { encryptNote } from "../src/encryption/workspace.js";
+import { answerRecorder } from "../src/apps/run.js";
 import { changesOneRow, LIMITS, recordAnswer } from "../src/approvals/recordAnswer.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
@@ -167,6 +168,16 @@ test("the app only looks while it plans, and an answer never runs on a store an 
   });
   assert.deepEqual([/limit/.test(tried.error), w.objects.has("projects/gate/other.md")], [true, false]);
   await assert.rejects(recordAnswer([boundedStore(w.access[0]), ...w.access.slice(1)], ASK, async () => ({ error: "x" }), {}), /own store/);
+});
+
+test("one app call records one answer, and the app it says it is for is the gateway's to say", async () => {
+  const { w } = await waiting();
+  const [store, scope, rules, overrides] = w.access;
+  const record = answerRecorder({ app: "projects" }, { store, scope, rules, overrides });
+  const plans = async () => ({ error: "not now" });
+  const [line] = await logged(() => record({ ...ASK, app: "somebody-else" }, plans, {}));
+  assert.equal(line.app, "projects");
+  await assert.rejects(record(ASK, plans, {}), /one answer/);
 });
 
 test("mail the caller can't open is never spoken for, and mail sent before is", async () => {
