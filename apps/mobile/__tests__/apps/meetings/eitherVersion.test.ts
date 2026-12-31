@@ -6,7 +6,7 @@
  * Every place Meetings is drawn has today's version without the switch and the rebuilt one with it, never both, and a
  * change of version never takes the note's editor from somebody writing in it (SUPA-543).
  *
- * Sabotage: draw `now` always in `eitherRoundNote` and "writing" fails; return both sheets from `useEitherMeetingFlow`
+ * Sabotage: answer `now` always from `useHeldWhileWriting` and the "keeps" tests fail; return both sheets from `useEitherMeetingFlow`
  * and "starting a meeting" fails.
  */
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -43,10 +43,12 @@ jest.mock("../../../features/meetings/host/RedoSummary", () => mockStub("rebuilt
 jest.mock("../../../features/meetings/host/MeetingsPanel", () => mockStub("rebuilt", "MeetingsPanel"));
 jest.mock("../../../features/meetings/host/NextUp", () => mockStub("rebuilt", "NextUp"));
 const mockPressed: string[] = [];
+/** Whether today's has a question up. */
+let mockAsking = false;
 function mockFlow(version: string) { return {
   startMeetingFlow: () => void mockPressed.push(`${version} start`),
   joinMeetingFlow: ({ id }: { id: string }) => void mockPressed.push(`${version} join ${id}`),
-  sheet: (require("react") as typeof import("react")).createElement("b", { "data-version": version }),
+  sheet: version === "today" && !mockAsking ? null : (require("react") as typeof import("react")).createElement("b", { "data-version": version }),
 }; }
 jest.mock("../../../features/meetings/useMeetingFlow", () => ({ useMeetingFlow: () => mockFlow("today") }));
 jest.mock("../../../features/meetings/host/useMeetingFlow", () => ({ useMeetingFlow: () => mockFlow("rebuilt") }));
@@ -88,6 +90,7 @@ afterEach(() => {
   gone = () => {};
   mockFlags = [];
   mockPressed.length = 0;
+  mockAsking = false;
   mockViews = null;
   mockLoad = async () => {};
   delete process.env.EXPO_PUBLIC_CODE_SPLIT;
@@ -127,6 +130,20 @@ describe("the note's frame, when the switch arrives late", () => {
     expect(page.box.querySelector("textarea")).toBe(typed);
     expect(page.versions()).toEqual(["today"]);
   });
+  test.each<[string, (child: ReactElement) => ReactElement]>([
+    ["what is open where a note would be, such as a mail", (child) => frame(null, child)],
+    ["a running meeting's page", (child) => h(MeetingPage as unknown as ComponentType<{ children: ReactElement }>, null as never, child)],
+  ])("keeps %s while somebody writes in it", (_name, page) => {
+    const open = draw(page(field));
+    const typed = open.box.querySelector("textarea")!;
+    typed.focus();
+    answer([FLAG]);
+    open.again(page(field));
+    expect(open.box.querySelector("textarea")).toBe(typed);
+    typed.blur();
+    open.again(page(field));
+    expect(open.versions()).toEqual(["rebuilt"]);
+  });
   test("is the rebuilt one from the next note", () => {
     const page = draw(frame("a.md", field));
     answer([FLAG]);
@@ -147,10 +164,19 @@ describe("starting a meeting", () => {
     flow.joinMeetingFlow({ id: "a" } as never);
     return mockPressed.splice(0);
   };
+  test("a question that is up is answered before the version changes", () => {
+    mockAsking = true;
+    const page = draw(h(Page));
+    answer([FLAG]);
+    expect([press(), page.versions()]).toEqual([["today start", "today join a"], ["today"]]);
+    mockAsking = false;
+    page.again(h(Page));
+    expect([press(), page.versions()]).toEqual([["rebuilt start", "rebuilt join a"], ["rebuilt"]]);
+  });
   test("one version has the press and the question", () => {
     const page = draw(h(Page));
     const { startMeetingFlow } = flow;
-    expect([press(), page.versions()]).toEqual([["today start", "today join a"], ["today"]]);
+    expect([press(), page.versions()]).toEqual([["today start", "today join a"], []]);
     answer([FLAG]);
     expect([press(), page.versions()]).toEqual([["rebuilt start", "rebuilt join a"], ["rebuilt"]]);
     // A press held from before the switch goes to the version that is up.
@@ -165,12 +191,12 @@ describe("starting a meeting", () => {
     mockLoad = () => Promise.reject(new Error("offline"));
     const page = draw(h(Page));
     await act(async () => {});
-    expect([press(), page.versions()]).toEqual([["today start", "today join a"], ["today"]]);
+    expect([press(), page.versions()]).toEqual([["today start", "today join a"], []]);
     gone();
     let arrive = () => {};
     mockLoad = () => new Promise((done) => (arrive = done));
     const next = draw(h(Page));
-    expect(next.versions()).toEqual(["today"]);
+    expect(next.versions()).toEqual([]);
     mockViews = { meetingViews: jest.requireActual<object>("../../../features/meetings/eitherViews") };
     await act(async () => arrive());
     expect([press(), next.versions()]).toEqual([["rebuilt start", "rebuilt join a"], ["rebuilt"]]);

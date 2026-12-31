@@ -5,12 +5,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
-import { Keyboard, Platform } from "react-native";
 
 import { loadWorkspaceViews } from "../console/files/prefetchWorkspaceViews";
 import { workspaceViewsNow } from "../console/files/workspaceViewsNow";
 import type { FlowKeys } from "./host/MeetingFlowHost";
-import { useRebuiltMeetings, type Page } from "./rebuilt";
+import { useHeldWhileWriting, useRebuiltMeetings, type Page } from "./rebuilt";
 import { useMeetingFlow, type MeetingFlow, type MeetingFlowInput } from "./useMeetingFlow";
 
 type Views = typeof import("./eitherViews");
@@ -41,42 +40,30 @@ export function useRebuiltViews(): Views | null {
 export function eitherPart<P extends object>(Today: Page<P>, rebuilt: (views: Views) => Page<P>): Page<P> {
   return function EitherPart(props: P) {
     const views = useRebuiltViews();
-    const Drawn = views === null ? Today : rebuilt(views);
+    const Drawn = useHeldWhileWriting(views === null ? Today : rebuilt(views));
     return <Drawn {...props} />;
   };
-}
-
-/** Somebody has the keyboard in something they are writing. */
-function writing(): boolean {
-  if (Platform.OS !== "web") return Keyboard.isVisible();
-  const at = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
-  return at !== null && (at.isContentEditable || at.tagName === "INPUT" || at.tagName === "TEXTAREA");
 }
 
 type Frame = ComponentProps<Views["MeetingNoteFrame"]>;
 
 /**
- * `eitherPart` for what stands round the note editor. Another version there mounts the editor again and loses the caret,
- * so an answer that comes once the note is open waits for the next note, and for nobody to be writing.
+ * `eitherPart` for what stands round the note editor: a version that comes once the note is open waits for the next one.
  */
 export function eitherRoundNote(Today: Page<Frame>, rebuilt: (views: Views) => Page<Frame>): Page<Frame> {
   return function EitherRoundNote(props: Frame) {
     const views = useRebuiltViews();
-    const now = views === null ? Today : rebuilt(views);
     const { note } = props;
-    const here = note === null ? null : `${note.contextSlug}/${note.path}`;
-    const [open, setOpen] = useState({ here, drawn: now });
-    const moved = here !== open.here;
-    const Drawn = here === null || (moved && !writing()) ? now : open.drawn;
-    if (moved || Drawn !== open.drawn) setOpen({ here, drawn: Drawn });
+    const Drawn = useHeldWhileWriting(views === null ? Today : rebuilt(views), note === null ? null : `${note.contextSlug}/${note.path}`);
     return <Drawn {...props} />;
   };
 }
 
-/** Starting a meeting. The version not in use is given no press, and its question is never drawn. */
+/** Starting a meeting. The version not in use is given no press; a question today's has up stays until it is answered. */
 export function useEitherMeetingFlow(input: Pick<MeetingFlowInput, "contexts" | "destination" | "onClaimName" | "onStarted" | "visitor">): MeetingFlow {
   const today = useMeetingFlow(input);
-  const views = useRebuiltViews();
+  const rebuilt = useRebuiltViews();
+  const views = today.sheet === null ? rebuilt : null;
   const keys = useRef<FlowKeys>(null);
   const { startMeetingFlow: start, joinMeetingFlow: join } = today;
   const startMeetingFlow = useCallback(() => (keys.current?.startMeetingFlow ?? start)(), [start]);
