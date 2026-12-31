@@ -27,7 +27,16 @@ async function removalPending(ctx: QueryCtx, userId: Id<"users">) {
   const pending = await ctx.db.query("accessTakeAways")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(limit);
-  return pending.length === limit || pending.some((job) => job.kind === "connection");
+  if (pending.length === limit) return { connectionRemovalPending: true };
+  const affected = new Set<Id<"workspaces">>();
+  for (const job of pending) {
+    if (job.kind !== "connection") continue;
+    const grant = job.grantId && await ctx.db.get(job.grantId);
+    if (!grant || grant.userId !== userId) return { connectionRemovalPending: true };
+    affected.add(grant.workspaceId);
+  }
+  return affected.size ? { connectionRemovalPending: true, removalWorkspaces: [...affected] }
+    : { connectionRemovalPending: false };
 }
 
 export async function listMyWorkspacesHandler(
@@ -43,6 +52,9 @@ export async function listMyWorkspacesHandler(
 
   const pinned = await pinnedContextWorkspace(ctx);
   const pending = connectionChecks ? await removalPending(ctx, userId) : undefined;
+  // A job in a workspace no longer joined must not name that workspace.
+  const checks = pending?.removalWorkspaces?.some(id => !memberships.some(m => m.workspaceId === id))
+    ? { connectionRemovalPending: true } : pending;
   const summaries: WorkspaceSummaryRow[] = [];
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
@@ -58,7 +70,7 @@ export async function listMyWorkspacesHandler(
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
       ...(connectionChecks && membership.role === "owner" && workspace.kind === "personal"
-        ? { connectionRemovalPending: pending } : {}),
+        ? checks : {}),
       icon: workspace.icon,
       meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*

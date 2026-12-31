@@ -46,6 +46,7 @@ export const workspaceSummary = v.object({
   meetingsFolder: v.optional(v.string()),
   /** Connection management only. Absence is unknown, never a confirmed negative. */
   connectionRemovalPending: v.optional(v.boolean()),
+  removalWorkspaces: v.optional(v.array(v.id("workspaces"))),
   /**
    * When this context last changed, and when this member last caught up.
    *

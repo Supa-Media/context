@@ -182,11 +182,14 @@ async function resolveHandler(ctx: ActionCtx, body: Record<string, unknown>): Pr
   const grant = stringField(body, "grant");
   if (grant === null) return badRequest();
   try {
-    return json(
-      await ctx.runMutation(internal.functions.texMachines.resolveTexMachine, {
-        hashedGrant: await hashToken(grant),
-      }),
-    );
+    const machine = await ctx.runQuery(internal.functions.texMachines.resolveTexMachine, {
+      hashedGrant: await hashToken(grant),
+    });
+    // Revocation invalidates the query's rows. A deadline can pass without a row changing.
+    if (machine.mailOnly && (machine.expiresAt === undefined || Date.now() > machine.expiresAt)) {
+      return json({ code: "MACHINE_GRANT_INVALID" }, 401);
+    }
+    return json(machine);
   } catch (error) {
     return refusal(error);
   }

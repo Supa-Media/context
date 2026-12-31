@@ -37,14 +37,16 @@ export async function meaningRowFor(ctx: QueryCtx, workspaceId: Id<"workspaces">
  */
 export async function enableMeaningHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; by?: Id<"users">; auto?: boolean },
+  args: { workspaceId: Id<"workspaces">; by?: Id<"users">; auto?: boolean; rollout?: boolean },
 ): Promise<{ scheduled: boolean }> {
-  const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null) return { scheduled: false };
   const now = Date.now();
   const row = await meaningRowFor(ctx, args.workspaceId);
   if (args.auto === true && row !== null) return { scheduled: false };
   if (row !== null && row.enabled && row.status !== "failed") return { scheduled: false };
+  // Settled rows need no workspace or account reads on the 15-minute walk.
+  const workspace = await ctx.db.get(args.workspaceId);
+  if (workspace === null) return { scheduled: false };
+  if (args.rollout && await workspaceArchived(ctx.db, workspace)) return { scheduled: false };
   if (row === null) {
     await ctx.db.insert("meaningIndexes", {
       workspaceId: args.workspaceId,

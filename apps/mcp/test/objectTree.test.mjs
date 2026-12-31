@@ -106,3 +106,15 @@ test("a guest with no guest rules held is not served", { skip }, async () => {
   const ws = await seeded();
   assert.deepEqual(await ws.rows.tree({ scope: "team", groups: ["@@guest"], audience: "guest" }), { served: false });
 });
+
+test("one folder uses the live member, never a revoked member's previous clearance", { skip }, async () => {
+  const ws = await seeded();
+  const read = { scope: "team", userId: "member", folder: "1-projects" };
+  const answer = await ws.rows.tree(read);
+  assert.deepEqual(answer.listing.entries.map(row => row.path), ["1-projects/open.md"]);
+  assert.equal((await ws.rows.tree({ ...read, folder: "" })).listing.path, "");
+  await ws.rows.put([{ id: "root1", path: "1-projects", kind: "folder", at: 14 }]);
+  assert.deepEqual(await ws.rows.tree({ ...read, folder: "projects" }), { served: false });
+  await ws.members.setHome("object");
+  assert.deepEqual(await ws.rows.tree({ ...read, scope: "private" }), { served: false, denied: true });
+});

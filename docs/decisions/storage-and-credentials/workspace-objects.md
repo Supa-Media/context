@@ -416,3 +416,20 @@ treats everything as private (fail closed) until the object's own rules serve th
 With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
 (`rowWatch/drain.ts`, `workspaceObjects.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
 on for staff, a staff read must compare the binding's rules with the object's for the same session (parity check).
+
+## One folder through the file tree (SUPA-93, 2026-12-31)
+
+An online browser opens one folder with the SDK's `readFolderListing` on
+`POST /files/tree`, including before its live socket connects. It needs empty
+folders, file names, sort settings and built-in roles. The object lists only
+direct children with the same function as the socket. The session supplies
+the workspace and reader. The object checks the reader after waiting for
+pending permission changes. The Worker checks the returned paths again.
+
+This avoids `files.listFiles` and `runFileOperation` for an ordinary listing.
+An older gateway, a workspace outside the object, a pinned guest, a moved
+built-in alias or no gateway answer still uses the original authorized path.
+A refusal, pending change or malformed listing must never trigger a second
+read through Convex or reveal a cached copy. The object, route and mobile
+tests in `objectTree.test.mjs`, `treeManifestRoute.test.mjs` and
+`objectTrashRoute.test.ts` cover these boundaries.

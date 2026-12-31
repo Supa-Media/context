@@ -15,13 +15,16 @@ export function personalLists(
 ) {
   const lists = new Map<string, GrantSummary[]>();
   const id = personalId(live);
-  if (!id || id !== personalId(checks) ||
-      checks?.find(w => w.workspaceId === id)?.connectionRemovalPending !== false) return lists;
-  if (!answer) return lists;
+  if (!answer || !id || id !== personalId(checks)) return lists;
+  const own = checks?.find(w => w.workspaceId === id);
+  const pending = own?.removalWorkspaces;
+  // Older servers and a full queue cannot identify the affected workspaces.
+  if (own?.connectionRemovalPending !== false &&
+      (own?.connectionRemovalPending !== true || !pending?.length)) return lists;
   const grants = answer.grants as GrantSummary[];
   const checked = new Map(memberOf(checks).map(w => [w.workspaceId, w]));
   for (const w of memberOf(live)) {
-    if (answer.missing.has(w.workspaceId)) continue;
+    if (pending?.includes(w.workspaceId) || answer.missing.has(w.workspaceId)) continue;
     const proof = checked.get(w.workspaceId);
     if (proof?.role !== w.role) continue;
     lists.set(w.workspaceId, grants.filter(g => g.workspaceId === w.workspaceId));

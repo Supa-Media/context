@@ -24,10 +24,9 @@
 
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
-import { paceForPreview } from "./functions/lib/previewCrons";
+import { omitPreviewCrons } from "./functions/lib/previewCrons";
 
-// On a per-branch preview every job below runs at most hourly (`functions/lib/previewCrons.ts`).
-const crons = paceForPreview(cronJobs());
+const crons = cronJobs();
 
 /**
  * Sweep spent and abandoned authorization requests.
@@ -221,21 +220,9 @@ crons.interval(
 );
 
 crons.interval(
-  "sweep expired texted sign-in links",
-  { hours: 1 },
-  internal.functions.textLinks.purgeExpiredPhoneLinkInvites,
-);
-
-crons.interval(
   "sweep expired sign-in links Tex texted",
   { hours: 1 },
   internal.functions.textSignIn.purgeExpired,
-);
-
-crons.interval(
-  "sweep page-picture passes nobody spent",
-  { hours: 1 },
-  internal.functions.renderPasses.purgeExpired,
 );
 
 crons.interval(
@@ -263,12 +250,6 @@ crons.interval(
 );
 
 crons.interval(
-  "sweep expired vault links",
-  { hours: 1 },
-  internal.functions.vault.purgeExpiredVaultRequests,
-);
-
-crons.interval(
   "sweep expired tex machine pairings",
   { hours: 1 },
   internal.functions.texMachines.purgeExpiredTexMachinePairings,
@@ -279,7 +260,7 @@ crons.interval(
   "sweep expired bot helpers",
   { hours: 1 },
   internal.functions.botHelpers.purgeExpiredBotHelpers,
-  {},
+  { checkPasses: true },
 );
 
 crons.interval(
@@ -566,4 +547,4 @@ crons.interval(
  */
 crons.interval("move workspaces onto their objects", { hours: 1 }, internal.functions.workspaceObjectsMove.sweep, {});
 
-export default crons;
+export default omitPreviewCrons() ? cronJobs() : crons;

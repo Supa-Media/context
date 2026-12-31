@@ -115,11 +115,32 @@ describe("connection management workspace checks", () => {
     await press(t, alice, claude.grantId);
     await press(t, alice, other.grantId);
     expect(await owned()).toEqual(before);
+    expect((await summaries(t, alice)).find(row => row.workspaceId === personal)?.removalWorkspaces).toEqual([shared]);
     await drain(t);
     expect((await rowOf(t, claude.grantId))?.status).toBe("revoked");
     expect(await owned()).toEqual(before);
     await connect(t, shared, alice, "reconnected");
     expect(await owned()).toEqual(before);
+  });
+
+  test("an unresolved queue or a departed membership discloses no workspace and retains the retry view", async () => {
+    const { t, alice, personal, shared, claude } = await world();
+    await press(t, alice, claude.grantId);
+    const check = async () => (await summaries(t, alice)).find(row => row.workspaceId === personal);
+    await t.run(async ctx => {
+      const membership = await ctx.db.query("workspaceMembers")
+        .withIndex("by_workspace_user", q => q.eq("workspaceId", shared).eq("userId", alice)).unique();
+      await ctx.db.delete(membership!._id);
+    });
+    expect((await check())?.connectionRemovalPending).toBe(true);
+    expect((await check())?.removalWorkspaces).toBeUndefined();
+    await t.run(async ctx => {
+      for (let i = 0; i < 8; i++) {
+        await ctx.db.insert("accessTakeAways", { kind: "connection", userId: alice, at: Date.now(), attempt: 0 });
+      }
+    });
+    expect((await check())?.connectionRemovalPending).toBe(true);
+    expect((await check())?.removalWorkspaces).toBeUndefined();
   });
 
   test("a failed removal follows the grant holder until the retry succeeds", async () => {

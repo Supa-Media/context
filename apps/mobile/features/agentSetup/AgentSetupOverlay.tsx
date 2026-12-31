@@ -45,7 +45,7 @@ export function AgentSetupOverlay({
   onSwitchAgent: (agent: SetupAgent) => void;
   onOpenNote?: (path: string) => void;
 }) {
-  const own = useSetupConnections(contexts);
+  const own = useSetupConnections(contexts, workspaceId);
   const legacy = useQuery(api.functions.grants.listGrants, own.fallback ? {
     workspaceId: workspaceId as Id<"workspaces">,
     activeOnly: true,

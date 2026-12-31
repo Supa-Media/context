@@ -39,8 +39,8 @@ export type ConsoleIdLayoutHooks = {
 type ReadRoute = {
   routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
-  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
-  moves: Promise<readonly unknown[]>;
+  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string; refreshOnMiss?: boolean } };
+  moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 
 /** A user's note opens, after the job and website path lenses. The object's own reader
@@ -50,9 +50,13 @@ type ReadRoute = {
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
   const { args, routing, readiness, moves } = route;
-  const indexing = args.operation.kind === "projectIndex" && args.scope === "private" &&
+  const { kind } = args.operation;
+  const indexing = (kind === "projectIndex" || kind === "projectMeaning") && args.scope === "private" &&
     args.actorUserId === undefined && !args.grantedNames?.length;
-  if (!indexing && (!args.actorUserId || (args.operation.kind !== "read" && args.operation.kind !== "readMany"))) return ordinary;
+  // A search that may rebuild a shared index on a miss cannot use a caller's filtered view.
+  const viewing = args.actorUserId && (kind === "read" || kind === "readMany" ||
+    (kind === "search" && args.operation.refreshOnMiss === false));
+  if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
       readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
@@ -61,9 +65,11 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   const audience = audienceOfNames(groups);
   const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
   let oldGateway = false;
+  let overlay: Promise<readonly unknown[]> | undefined;
   return async (paths) => {
-    if (oldGateway || (await moves).length) return guarded(paths);
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
+    overlay ??= typeof moves === "function" ? moves() : moves;
+    if (oldGateway || (await overlay).length) return guarded(paths);
     const busy = () => new Error("Workspace is updating. Try again shortly.");
     let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
     try {

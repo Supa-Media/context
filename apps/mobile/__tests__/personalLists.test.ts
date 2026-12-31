@@ -57,3 +57,12 @@ test("an owner's own app on a shared workspace stays visible without listing the
   expect(lists.get("member")).toEqual([]);
   expect(perWorkspaceQueries(live, true, new Set(lists.keys()))).not.toHaveProperty("grants:team");
 });
+
+test("one queued removal only resubscribes its own workspace when the server knows which", () => {
+  const proof = [{ ...me, connectionRemovalPending: true, removalWorkspaces: [member.workspaceId] }, member, team];
+  const lists = personalLists(live, proof, full);
+  expect([...lists.keys()]).toEqual(["me", "team"]);
+  const queries = perWorkspaceQueries(live, true, new Set(lists.keys()));
+  expect(Object.keys(queries).filter(k => k.startsWith("grants:"))).toEqual(["grants:member"]);
+  expect(personalLists(live, [{ ...proof[0]!, removalWorkspaces: [] }, member, team], full).size).toBe(0);
+});

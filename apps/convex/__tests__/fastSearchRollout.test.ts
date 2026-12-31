@@ -15,7 +15,8 @@
  *   `releaseForStorage` ignoring `optedOut`               → "a storage disconnect keeps an owner's off" fails
  */
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import * as archived from "../functions/lib/archivedWorkspaces";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { FAST_SEARCH_GENERATION } from "../functions/lib/fastSearch";
@@ -88,6 +89,19 @@ async function seedRow(
 const sweep = (t: TestConvex) => t.mutation(internal.functions.fastSearch.sweepStalledBackfills, {});
 const forget = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.mutation(internal.functions.fastSearch.forgetIndex, { workspaceId });
+
+test("a current search index skips background account lookups", async () => {
+  const t = deployment();
+  const { workspaceId } = await workspace(t, "already-indexed");
+  await seedRow(t, workspaceId, { prunedAt: Date.now() });
+  const accounts = vi.spyOn(archived, "workspaceArchived");
+  try {
+    expect(await sweep(t)).toEqual({ started: 0 });
+    expect(accounts).not.toHaveBeenCalled();
+  } finally {
+    accounts.mockRestore();
+  }
+});
 
 describe("the rollout", () => {
   test("every workspace with storage is turned on, free plan included, and only those", async () => {

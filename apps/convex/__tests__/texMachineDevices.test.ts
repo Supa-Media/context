@@ -11,6 +11,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import type { ActionCtx } from "../_generated/server";
+import { TEX_MACHINE_GATEWAY_ROUTES } from "../functions/lib/gatewayRoutes/texMachines";
 import { asUser, gatewayPost } from "./fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, registerClient, seedConnectedClient, token, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 import { MAIL_ONLY_DEVICE_TTL_MS } from "../functions/lib/texMachineRules";
@@ -124,6 +126,14 @@ describe("pairing from a session's own connection", () => {
 });
 
 describe("a mail-only device's life", () => {
+  test("a mail-only device cannot use a query result that expired on its way back", async () => {
+    const [, handler] = TEX_MACHINE_GATEWAY_ROUTES.find(([path]) => path === "/gateway/machines/resolve")!;
+    const ctx = { runQuery: async () => ({ mailOnly: true, expiresAt: Date.now() - 1 }) } as unknown as ActionCtx;
+    const response = await handler(ctx, { grant: GRANT });
+    expect(response.status).toBe(401);
+    expect(await bodyOf(response)).toEqual({ code: "MACHINE_GRANT_INVALID" });
+  });
+
   test("it ends with the connection that paired it", async () => {
     const tenants = await twoConnectedTenants();
     await aDevice(tenants);

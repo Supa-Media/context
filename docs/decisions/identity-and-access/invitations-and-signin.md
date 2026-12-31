@@ -19,6 +19,22 @@ a member's access to the workspace through the membership controls.
 `apps/convex/__tests__/roles.test.ts` checks the listing and removal rules
 for each role. The personal object and the Convex fallback must agree.
 
+The map, settings, welcome and setup guide share the personal object's
+`grant_list` topic through the SDK. A management page fits 200 grants.
+If the account holds more, it includes whole workspaces, smallest first,
+and names the omitted workspaces. A missing device classification excludes
+the affected workspace. A partial list must never imply that the other apps
+are gone. A disconnected socket or an answer too large to identify all
+omissions still uses the old list.
+
+A cached workspace list can draw the offline rail without starting grant
+subscriptions. Once membership is live, the management view checks the
+signed-in person's removal queue. At most seven jobs can be inspected
+individually. A full page, an unknown grant or a workspace already left
+keeps all retry views available. Otherwise only affected workspaces need
+the retry view. Earlier apps still receive the account-wide pending flag.
+See `connectionRemoval.test.ts`, `personalLists.test.ts` and `personTopics.test.mjs`.
+
 ### An invitation is addressed to a string, and its token is stored in the clear
 
 Two things about `functions/invitations.ts` look like oversights and are not.

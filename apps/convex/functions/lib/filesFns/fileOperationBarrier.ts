@@ -346,6 +346,10 @@ export async function runFileOperationHandler(
   const movesLookup = args.operation.kind === "pruneIndex" || args.operation.kind === "projectIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
     ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
 
+  // A search answered entirely by the index needs no move query.
+  const readMoves = args.operation.kind === "projectMeaning" || args.operation.kind === "search"
+    ? () => pendingMovesLookup(ctx, args.workspaceId) : movesLookup;
+
   let credential: GatewayCredential | null;
   try {
     credential = await ctx.runAction(internal.functions.storage.getBindingForGateway, {
@@ -440,7 +444,7 @@ export async function runFileOperationHandler(
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: readMoves }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,

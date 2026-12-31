@@ -61,6 +61,16 @@ owner or editor of an open shared workspace now sees and adds that workspace's c
 the yes. The Mac app's switch and "All settings" are left out there: both are the personal workspace's. Put it back and
 `texChatTab.test.ts` fails.
 
+## Presence in the workspace object
+
+The computer's workspace object updates `seenAt` on a verified hello and subsequent socket reports.
+The app reads this from `/machines/app/list`. Resolving a machine grant happens before proof of the
+computer's key and on outbound requests. Writing presence there too would count a failed hello as activity.
+The old optional `lastSeenAt` in Convex stays readable in storage for compatibility and is omitted from
+the legacy list. Machine authentication still checks the live grant, owner role and any mail-only expiry
+and parent grant on every request. No cached decision can outlive a revocation.
+Tests in `machineSockets.test.mjs` and `texMachines.test.ts` cover both sides.
+
 ## Settings on a machine
 
 Three fields join a machine's row in the workspace object, settable through

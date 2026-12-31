@@ -16,7 +16,8 @@
  *   `set` checking `editor` instead of `owner`              → "only the owner can switch it" fails
  */
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import * as archived from "../functions/lib/archivedWorkspaces";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -88,6 +89,19 @@ async function seedRow(
 const sweep = (t: TestConvex) => t.mutation(internal.functions.meaningSearch.sweep, {});
 const forget = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.mutation(internal.functions.meaningSearch.forgetIndex, { workspaceId });
+
+test("a current search index skips background account lookups", async () => {
+  const t = deployment();
+  const { workspaceId } = await workspace(t, "already-indexed");
+  await seedRow(t, workspaceId, {});
+  const accounts = vi.spyOn(archived, "workspaceArchived");
+  try {
+    expect(await sweep(t)).toEqual({ started: 0 });
+    expect(accounts).not.toHaveBeenCalled();
+  } finally {
+    accounts.mockRestore();
+  }
+});
 
 describe("the rollout", () => {
   test("before any index is serving, one workspace at a time", async () => {
