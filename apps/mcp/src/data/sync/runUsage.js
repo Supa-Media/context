@@ -659,6 +659,12 @@ async function runUsageOnce(deps) {
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote.result) return wrote.result;
   }
+  // Every row the owners-only three-week guest sheet holds after this run (including a due row just written), so a
+  // team guest-conversions.csv made later, or one whose write failed, is backfilled from it on the next run.
+  const guestAll = new Map();
+  for (const row of read.guestStretch?.sheet?.rows ?? []) guestAll.set(String(row?.start ?? ""), row);
+  for (const row of rows.guestStretch ?? []) guestAll.set(String(row?.start ?? ""), row);
+  rows.guestStretchAll = [...guestAll.values()];
   // Team-readable totals and aggregates (`usageCounts.js`); never from a usage sheet held back.
   const counted = await writeUsageCounts(
     { store, client, workspaceId, armedBy: source.armedBy, reader, dataFolder: found.dataFolder, now },

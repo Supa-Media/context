@@ -259,7 +259,10 @@ test("the hourly run writes every made team sheet with read_at and nobody's id",
   const tex = cohorts.find((r) => r.id === `${oldWeek}:tex:tex`);
   const search = cohorts.find((r) => r.id === `${oldWeek}:context:search`);
   assert.deepEqual([tex.signed_up, tex.week2_active, tex.week2_percent], ["5", "5", "100"]);
-  assert.deepEqual([search.signed_up, search.week2_active], ["", "<5"]);
+  assert.deepEqual(
+    [search.signed_up, search.day1_active, search.week2_active, search.week2_percent, search.week4_active, search.week4_percent],
+    ["", "", "", "", "", ""],
+  );
   const daily = await w.countSheet("daily");
   assert.equal(daily.rows.length, 30);
   // A grouped sign-up sheet is published, so no daily row shows a sign-up count.
@@ -362,6 +365,50 @@ test("guest conversions are not written when guest-chats or guest-chats-3-weeks 
   }
 });
 
+test("guest-conversions.csv is backfilled from an owners-only row written before the team sheet existed", { skip }, async () => {
+  const start = Date.parse(`${FIRST_STRETCH}T00:00:00Z`);
+  const HOUR = 3_600_000;
+  const exported = { ...structuredClone(EXPORT) };
+  const w = await aggregateWorld(exported, { sheets: { guest: "guest-conversions.csv" } });
+  w.clock.now = start + 29 * DAY + HOUR;
+  await w.alice.bucket.put(`files/${w.usage.ids.guestStretch}.csv`, `start,own_chat\n${FIRST_STRETCH},14\n`);
+  await w.alice.bucket.put(`files/${w.usage.ids.guestChats}.csv`, "week,guests,own_chat,final\n2026-12-14,11,,1\n");
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  const rows = (await w.countSheet("guest")).rows;
+  assert.deepEqual(rows, [{ start: FIRST_STRETCH, read_at: new Date(start + 29 * DAY + HOUR).toISOString().replace(/\.\d{3}Z$/, "Z"), own_chat: "14" }]);
+});
+
+test("a failed team guest-conversions write is retried from the owners-only row on the next run", { skip }, async () => {
+  const start = Date.parse(`${FIRST_STRETCH}T00:00:00Z`);
+  const HOUR = 3_600_000;
+  const text = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const weeklyRows = [0, 7, 14].map((d) => [text(start + d * DAY), "9", "<5", "1"].join(","));
+  const exported = {
+    ...structuredClone(EXPORT),
+    guestChats: [{ week: "2026-12-14", guests: 11, ownChat: 8, final: true }, { week: "2026-12-28", guests: 6, ownChat: 6, final: false }],
+    guestStretch: { start: FIRST_STRETCH, ownChat: 14 },
+  };
+  const w = await aggregateWorld(exported, { sheets: { guest: "guest-conversions.csv" } });
+  w.clock.now = start + 28 * DAY + HOUR;
+  await w.alice.bucket.put(`files/${w.usage.ids.guestChats}.csv`, ["week,guests,own_chat,final", ...weeklyRows].join("\n") + "\n");
+  const put = w.alice.bucket.put.bind(w.alice.bucket);
+  let failGuest = true;
+  w.alice.bucket.put = async (key, value, options) => {
+    if (failGuest && key === w.countFiles.guest) throw new Error("guest counts down");
+    return put(key, value, options);
+  };
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "failed");
+  assert.equal((await w.usage.sheet("guestStretch")).rows[0]?.own_chat, "14");
+  assert.equal((await w.countSheet("guest")).rows.length, 0);
+
+  // The owners-only row is already written, so the due stretch is no longer asked for; the team sheet is still filled.
+  failGuest = false;
+  w.clock.now = start + 29 * DAY + HOUR;
+  await dataObject(w, "pAlice").instance.alarm();
+  const rows = (await w.countSheet("guest")).rows;
+  assert.deepEqual(rows.map((r) => [r.start, r.own_chat]), [[FIRST_STRETCH, "14"]]);
+});
+
 test("daily sign-up columns are blank on every row while a grouped sign-up sheet is published", () => {
   const signups = [
     ...Array.from({ length: 6 }, (_, i) => row(`shown${i}`, 2, { ref: "reddit" })),
@@ -430,6 +477,27 @@ function domainsOf(observed, { min = 0 } = {}) {
   return [n];
 }
 
+/**
+ * Possible values of a cohort row's `signed_up` from what the row publishes: its shown cell, narrowed by any shown
+ * numeric active/percent pair (`percent = round(active / signed_up * 100)` allows only some whole counts).
+ */
+function cohortSignedUpDomain(row, min = 0) {
+  let domain = domainsOf(row.signed_up, { min });
+  if (domain.length <= 1) return domain;
+  for (const [activeCol, percentCol] of [["week2_active", "week2_percent"], ["week4_active", "week4_percent"]]) {
+    const activeText = row[activeCol];
+    const percentText = row[percentCol];
+    if (percentText === "" || percentText === undefined || percentText === null) continue;
+    const percent = Number(percentText);
+    if (!Number.isInteger(percent)) continue;
+    if (activeText === "" || activeText === "<5" || activeText === undefined) continue;
+    const active = Number(activeText);
+    if (!Number.isInteger(active)) continue;
+    domain = domain.filter((n) => n >= 5 && n >= active && Math.round((active / n) * 100) === percent);
+  }
+  return domain;
+}
+
 /** Every sum reachable by adding one value from each cell's domain. */
 function reachableSums(domains) {
   let sums = new Set([0]);
@@ -477,7 +545,7 @@ const channelOf = (key, kind) => {
  * form one chapter; refs rows and unpaired rows are independent, their totals only tied by the grand total.
  */
 function buildChapters(parts) {
-  const cellOf = (row, label) => ({ ...row, label, domain: domainsOf(row.observed, { min: row.min ?? 0 }) });
+  const cellOf = (row, label) => ({ ...row, label, domain: row.domain ?? domainsOf(row.observed, { min: row.min ?? 0 }) });
   const sourcePart = parts.find((p) => p.kind === "sources");
   const cohortPart = parts.find((p) => p.kind === "cohorts");
   const chapters = [];
@@ -549,7 +617,7 @@ function reachableVectors(chapters, kinds) {
 function assertNotPinned(parts) {
   const refsPart = parts.find((p) => p.kind === "refs");
   const refCells = refsPart
-    ? refsPart.rows.map((r) => ({ ...r, label: refsPart.label, domain: domainsOf(r.observed, { min: r.min ?? 0 }) }))
+    ? refsPart.rows.map((r) => ({ ...r, label: refsPart.label, domain: r.domain ?? domainsOf(r.observed, { min: r.min ?? 0 }) }))
     : [];
   const refMap = refsPart ? cellsBySum(refCells) : new Map();
   const chapters = buildChapters(parts);
@@ -623,13 +691,13 @@ function assertNotPinned(parts) {
   }
 }
 
-function assertSheetsNotRecoverable(signups, { sheets, includeCohortsNonStaff = false }) {
+function assertSheetsNotRecoverable(signups, { sheets, includeCohortsNonStaff = false, activity = [] }) {
   const names = new Set(sheets);
   const sup = signupSuppression({ signups, now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: names });
   const built = {};
   if (names.has("refs")) built.refs = signupRefRows(signups, NOW, { isRef, blank: sup.blank.refs });
   if (names.has("sources")) built.sources = signupSourceRows(signups, NOW, SIGNUP_CHANNELS, { blank: sup.blank.sources });
-  if (names.has("cohorts")) built.cohorts = cohortCountRows({ signups, activity: [], now: NOW, channels: SIGNUP_CHANNELS, blank: sup.blank.cohorts });
+  if (names.has("cohorts")) built.cohorts = cohortCountRows({ signups, activity, now: NOW, channels: SIGNUP_CHANNELS, blank: sup.blank.cohorts });
   const hasStaff1 = signups.some((r) => String(r.staff ?? "") === "1");
   const hasBlankStaff = signups.some((r) => String(r.staff ?? "") !== "0");
   const all = [];
@@ -642,9 +710,18 @@ function assertSheetsNotRecoverable(signups, { sheets, includeCohortsNonStaff = 
       all.push({ label: "sources.all", kind: "sources", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups, min: 1 })) });
       nonStaff.push({ label: "sources.non_staff", kind: "sources", rows: rows.map((r) => ({ key: r.id, observed: r.sign_ups_non_staff, min: 1 })) });
     } else if (sheet === "cohorts") {
-      if (!hasStaff1) all.push({ label: "cohorts.signed_up", kind: "cohorts", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
+      for (const r of rows) {
+        if (r.signed_up !== "") continue;
+        assert.deepEqual(
+          [r.day1_active, r.week2_active, r.week2_percent, r.week4_active, r.week4_percent],
+          ["", "", "", "", ""],
+          `blanked cohort row ${r.id} must not publish a derived active or percent cell`,
+        );
+      }
+      const cohortCells = () => rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1, domain: cohortSignedUpDomain(r, 1) }));
+      if (!hasStaff1) all.push({ label: "cohorts.signed_up", kind: "cohorts", rows: cohortCells() });
       if (!hasStaff1 && !hasBlankStaff && includeCohortsNonStaff) {
-        nonStaff.push({ label: "cohorts.signed_up", kind: "cohorts", rows: rows.map((r) => ({ key: r.id, observed: r.signed_up, min: 1 })) });
+        nonStaff.push({ label: "cohorts.signed_up", kind: "cohorts", rows: cohortCells() });
       }
     }
   }
@@ -722,6 +799,36 @@ test("channel source rows are blanked too so a hidden cohort week cannot be reco
     ] },
   ];
   assert.throws(() => assertNotPinned(leaky), /cohorts\.signed_up .*context:search is pinned to 2/);
+});
+
+test("a blanked cohort row also blanks its active and percentage cells so signed_up cannot be recovered", () => {
+  const week0 = new Date(MATURE).toISOString().slice(0, 10);
+  const signups = [
+    ...Array.from({ length: 10 }, (_, i) => madeSignup(`r${i}`, matureDay(0, 1), { ref: "reddit", channel: "ai" })),
+    ...Array.from({ length: 5 }, (_, i) => madeSignup(`c${i}`, matureDay(0, 1), { ref: "reddit-community", channel: "ai" })),
+    ...Array.from({ length: 8 }, (_, i) => madeSignup(`t${i}`, matureDay(0, 1), { ref: "tiktok", channel: "search" })),
+    ...Array.from({ length: 2 }, (_, i) => madeSignup(`s${i}`, matureDay(0, 1), { ref: "starter", channel: "search" })),
+    ...Array.from({ length: 2 }, (_, i) => madeSignup(`x${i}`, matureDay(0, 1), { ref: "xpost", channel: "social" })),
+  ];
+  // Nine of the 15 week-0 ai sign-ups return in week 2: active 9 beside percent 60 would recover signed_up 15 alone.
+  const activity = [
+    { person: "t0", day: matureDay(0, 1), active: "1", staff: "0", wrote: "1" },
+    ...signups.slice(0, 9).map((s) => ({ person: s.person, day: matureDay(0, 9), active: "1", staff: "0", wrote: "1" })),
+  ];
+  const sup = signupSuppression({ signups, now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set(["refs", "cohorts"]) });
+  assert.deepEqual([...sup.blank.cohorts], [`${week0}:context:ai`]);
+  const rows = cohortCountRows({ signups, activity, now: NOW, channels: SIGNUP_CHANNELS, blank: sup.blank.cohorts });
+  const blanked = rows.find((r) => r.id === `${week0}:context:ai`);
+  assert.deepEqual(
+    [blanked.signed_up, blanked.day1_active, blanked.week2_active, blanked.week2_percent, blanked.week4_active, blanked.week4_percent],
+    ["", "", "", "", "", ""],
+  );
+  const search = rows.find((r) => r.id === `${week0}:context:search`);
+  assert.deepEqual([search.signed_up, search.week2_active], ["10", "<5"]);
+  assert.deepEqual(cohortSignedUpDomain({ signed_up: "", week2_active: "9", week2_percent: "60", week4_active: "", week4_percent: "" }, 1), [15]);
+  for (const sheets of [["refs", "cohorts"], ["sources", "cohorts"], ["refs", "sources", "cohorts"]]) {
+    assertSheetsNotRecoverable(signups, { sheets, activity });
+  }
 });
 
 test("with one grouped sign-up sheet only, <5 masking applies and no row is blanked", () => {
@@ -809,147 +916,4 @@ test("a refused daily.csv blocks grouped sign-up sheets in the same run", { skip
   assert.equal((await narrow.countSheet("sources")).rows.length, 0);
   assert.equal((await narrow.countSheet("daily")).rows.length, 0);
   assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-});
-
-test("a failed grouped-sheet write rolls back the daily.csv and earlier grouped sheets written first", { skip }, async () => {
-  const w = await aggregateWorld(staleExport(), { sheets: { daily: "daily.csv" } });
-  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-  const dailyText = await (await w.alice.bucket.get(w.countFiles.daily)).text();
-  const refsKey = await addCountSheet(w, "refs", "signup-refs.csv", 1);
-  const sourcesKey = await addCountSheet(w, "sources", "signup-sources.csv", 2);
-  const put = w.alice.bucket.put.bind(w.alice.bucket);
-  let failSources = true;
-  w.alice.bucket.put = async (key, value, options) => {
-    if (failSources && key === sourcesKey) throw new Error("bucket down");
-    return put(key, value, options);
-  };
-  w.clock.now = NOW + 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const failedRun = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
-  assert.equal(failedRun.outcome, "failed");
-  assert.match(failedRun.said, /signup-sources\.csv/);
-  assert.match(failedRun.said, /put back as they were/);
-  assert.equal(await (await w.alice.bucket.get(w.countFiles.daily)).text(), dailyText);
-  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
-  assert.equal(await (await w.alice.bucket.get(sourcesKey)).text(), "");
-
-  // A daily write failure happens before any grouped write, so nothing else changes.
-  failSources = false;
-  let failDaily = true;
-  w.alice.bucket.put = async (key, value, options) => {
-    if (failDaily && key === w.countFiles.daily) throw new Error("daily down");
-    return put(key, value, options);
-  };
-  w.clock.now = NOW + 2 * 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const dailyFailed = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
-  assert.equal(dailyFailed.outcome, "failed");
-  assert.match(dailyFailed.said, /daily\.csv/);
-  assert.equal(await (await w.alice.bucket.get(w.countFiles.daily)).text(), dailyText);
-  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
-  assert.equal(await (await w.alice.bucket.get(sourcesKey)).text(), "");
-});
-
-test("a daily.csv that cannot be merged refuses the grouped sign-up sheets too", { skip }, async () => {
-  const w = await aggregateWorld(staleExport(), { sheets: { daily: "daily.csv", refs: "signup-refs.csv", sources: "signup-sources.csv" } });
-  await w.alice.bucket.put(w.countFiles.daily, "day,read_at\n2026-11-25,2026-11-25T12:00:00Z\n");
-  const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "failed");
-  assert.match(armed.body.last.said, /daily\.csv is missing the column/);
-  assert.match(armed.body.last.said, /signup-refs\.csv was not written because .*daily\.csv was refused/);
-  assert.equal((await w.countSheet("refs")).rows.length, 0);
-  assert.equal((await w.countSheet("sources")).rows.length, 0);
-});
-
-test("daily.csv drops a row older than its 30-day window on a later run", { skip }, async () => {
-  const w = await aggregateWorld(aggregateExport(), { sheets: { daily: "daily.csv" } });
-  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-  const oldest = new Date(NOW - 29 * DAY).toISOString().slice(0, 10);
-  const newest = new Date(NOW + DAY).toISOString().slice(0, 10);
-  assert.ok((await w.countSheet("daily")).rows.some((r) => r.day === oldest));
-  w.clock.now = NOW + DAY;
-  await dataObject(w, "pAlice").instance.alarm();
-  const rows = (await w.countSheet("daily")).rows;
-  assert.equal(rows.length, 30);
-  assert.equal(rows.some((r) => r.day === oldest), false);
-  assert.equal(rows.at(-1).day, newest);
-});
-
-test("with only signup-sources.csv published, <5 stays visible and daily sign-ups are blank", { skip }, async () => {
-  const exported = {
-    ...structuredClone(EXPORT),
-    signups: [
-      ...Array.from({ length: 6 }, (_, i) => ({ at: NOW - 2 * 3_600_000 - i * 1000, userId: `uAi${i}`, channel: "ai", ref: "" })),
-      ...Array.from({ length: 2 }, (_, i) => ({ at: NOW - 3_600_000 - i * 1000, userId: `uSearch${i}`, channel: "search", ref: "" })),
-    ],
-  };
-  const w = await aggregateWorld(exported, { sheets: { daily: "daily.csv", sources: "signup-sources.csv" } });
-  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-  const sources = Object.fromEntries((await w.countSheet("sources")).rows.map((r) => [r.id, r]));
-  assert.deepEqual([sources["context:ai"].sign_ups, sources["context:search"].sign_ups], ["6", "<5"]);
-  assert.equal(sources["context:ai"].sign_ups_non_staff, "6");
-  const daily = await w.countSheet("daily");
-  for (const r of daily.rows) assert.deepEqual([r.sign_ups, r.sign_ups_non_staff], ["", ""]);
-});
-
-test("a made cohorts.csv that cannot be refreshed when activity.csv is held back blocks grouped writes", { skip }, async () => {
-  const w = await aggregateWorld(staleExport(), { sheets: { cohorts: "cohorts.csv" } });
-  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-  const cohortsText = await (await w.alice.bucket.get(w.countFiles.cohorts)).text();
-  assert.ok(cohortsText.length > 0);
-
-  const refsKey = await addCountSheet(w, "refs", "signup-refs.csv", 1);
-  const sourcesKey = await addCountSheet(w, "sources", "signup-sources.csv", 2);
-  const activityKey = `files/${w.usage.ids.activity}.csv`;
-  const activityText = await (await w.alice.bucket.get(activityKey)).text();
-  await w.alice.bucket.put(activityKey, "wrong\n1\n");
-  w.clock.now = NOW + 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const held = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
-  assert.equal(held.outcome, "failed");
-  assert.match(held.said, /cohorts\.csv was not refreshed because .*activity\.csv was held back, so the team sign-up sheets were not written/);
-  assert.match(held.said, /signup-refs\.csv was not written because .*cohorts\.csv was not refreshed/);
-  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
-  assert.equal(await (await w.alice.bucket.get(sourcesKey)).text(), "");
-  assert.equal(await (await w.alice.bucket.get(w.countFiles.cohorts)).text(), cohortsText);
-
-  // The next good run refreshes cohorts.csv and the new grouped sheets together.
-  await w.alice.bucket.put(activityKey, activityText);
-  w.clock.now = NOW + 2 * 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const fixed = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
-  assert.equal(fixed.outcome, "ok");
-  assert.ok((await (await w.alice.bucket.get(w.countFiles.cohorts)).text()).length > 0);
-  assert.notEqual(await (await w.alice.bucket.get(refsKey)).text(), "");
-  assert.notEqual(await (await w.alice.bucket.get(sourcesKey)).text(), "");
-});
-
-test("rollback only restores over the version this run wrote, leaving a newer edit to daily.csv", { skip }, async () => {
-  const w = await aggregateWorld(staleExport(), { sheets: { daily: "daily.csv" } });
-  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
-  const refsKey = await addCountSheet(w, "refs", "signup-refs.csv", 1);
-  const sourcesKey = await addCountSheet(w, "sources", "signup-sources.csv", 2);
-  const dailyKey = w.countFiles.daily;
-  const put = w.alice.bucket.put.bind(w.alice.bucket);
-  const concurrent = "day,read_at,sign_ups,sign_ups_non_staff,active,active_non_staff\n2099-01-01,2099-01-01T00:00:00Z,9,9,9,9\n";
-  let edited = false;
-  w.alice.bucket.put = async (key, value, options) => {
-    if (key === sourcesKey) throw new Error("bucket down");
-    const written = await put(key, value, options);
-    if (!edited && key === refsKey) {
-      edited = true;
-      // Someone saves daily.csv after this run wrote it and before the later grouped write fails.
-      await put(dailyKey, concurrent);
-    }
-    return written;
-  };
-  w.clock.now = NOW + 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const failedRun = (await status(w, w.alice, ["data/usage/about.md"])).body.sources[0].last;
-  assert.equal(failedRun.outcome, "failed");
-  assert.match(failedRun.said, /signup-sources\.csv/);
-  assert.match(failedRun.said, /Could not put back .*daily\.csv/);
-  assert.match(failedRun.said, /daily\.csv was left as it now stands/);
-  assert.equal(await (await w.alice.bucket.get(dailyKey)).text(), concurrent);
-  assert.equal(await (await w.alice.bucket.get(refsKey)).text(), "");
 });

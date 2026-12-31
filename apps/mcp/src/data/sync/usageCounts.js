@@ -16,7 +16,9 @@
  * `signed_up` is still empty), each published grouped sign-up sheet leaves one row's count cells blank, chosen by a
  * fixed label rule that does not depend on the counts: `signup-refs.csv` chooses its first row that is not `reddit`
  * or `reddit-community` (else its first named row), `signup-sources.csv` chooses its `unknown` channel row if it has
- * one (else its first row), and `cohorts.csv` chooses its first row. When both `signup-sources.csv` and
+ * one (else its first row), and `cohorts.csv` chooses its first row, blanking that row's `signed_up` and every derived
+ * count/percent cell beside it (`day1_active`, `week2_active`, `week2_percent`, `week4_active`, `week4_percent`), since
+ * a shown active count or percentage would bound or recover the blanked `signed_up`. When both `signup-sources.csv` and
  * `cohorts.csv` are published, every product/channel with a hidden cohort group (or a blanked cohort row) also has
  * its source row blanked, and every blanked source row whose channel has no hidden cohort row has one cohort row
  * blanked as well, so no per-channel total or blank cell is pinned by the other sheet. A blank cell is suppressed and
@@ -34,7 +36,8 @@
  * The grouped sign-up sheets and `daily.csv` are written as one transaction: `daily.csv` is written first, and a
  * refusal or write failure in any of them rolls back the sheets already written, each only over the version this run
  * wrote (leaving a newer edit alone and reporting it; leaving a blank `daily.csv` rather than a stale one if a
- * rollback itself fails). When `daily.csv` is made but cannot be refreshed (its source sheet was held back or its
+ * rollback itself fails). A failed put is re-read before rollback: if it landed, it is rolled back too, and if that
+ * cannot be confirmed `daily.csv` is left blank rather than restored to numeric sign-up counts. When `daily.csv` is made but cannot be refreshed (its source sheet was held back or its
  * destination refused), or a made grouped sign-up sheet cannot be refreshed (its source was held back), no grouped
  * sign-up sheet is written either, so the published grouped set never mixes fresh and stale sheets.
  */
@@ -560,12 +563,16 @@ export function signupSourceRows(signups, now, channels, { blank = new Set() } =
   })).sort((a, b) => (a.product === b.product ? (a.channel < b.channel ? -1 : a.channel > b.channel ? 1 : 0) : a.product < b.product ? -1 : 1));
 }
 
-/** Weekly sign-up cohorts with `read_at`, reusing the owners-only sheet's counts, `<5` masking and empty cells. */
+/** Weekly sign-up cohorts with `read_at`, reusing the owners-only sheet's counts, `<5` masking and empty cells.
+ * A `blank` id blanks the row's whole count/percent block: a shown active count or percentage beside a blank
+ * `signed_up` would bound or recover it (and defeat complementary suppression). */
 export function cohortCountRows({ signups, activity, now, channels, blank = new Set() }) {
   const at = readAt(now);
   const blankSet = asSet(blank);
   return cohortRows({ signups, activity, now, channels: asSet(channels) })
-    .map((row) => ({ ...row, signed_up: blankSet.has(row.id) ? "" : row.signed_up, read_at: at }));
+    .map((row) => (blankSet.has(row.id)
+      ? { ...row, signed_up: "", day1_active: "", week2_active: "", week2_percent: "", week4_active: "", week4_percent: "", read_at: at }
+      : { ...row, read_at: at }));
 }
 
 /** Guest-chat conversions (the three-week total) with `read_at`; any count under 5 reads `<5`. */
@@ -644,9 +651,9 @@ function prepareMerged(at, name, pre, incoming) {
 }
 
 /** Put back the team count sheets written so far in this run, the ones written last first. */
-async function rollbackCountSheets(at, committed) {
+async function rollbackCountSheets(at, committed, { unsafeToRestoreDaily: initialUnsafe = false } = {}) {
   const failedPaths = [];
-  let unsafeToRestoreDaily = false;
+  let unsafeToRestoreDaily = initialUnsafe;
   let dailyLeftAsWritten = false;
   let dailyLeftUnrestored = false;
   for (const entry of [...committed].reverse()) {
@@ -684,6 +691,9 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
   const activityOk = !heldSource("activity");
   const signupsOk = !heldSource("signups");
   const guestOk = !heldSource("guestChats") && !heldSource("guestStretch");
+  // Every row the owners-only three-week sheet holds after this run (including a due row just written), so a team
+  // guest-conversions.csv made later, or one whose write failed, is backfilled from it on the next run.
+  const guestRows = Array.isArray(rows.guestStretchAll) ? rows.guestStretchAll : rows.guestStretch;
 
   const enabled = new Set();
   if (activityOk) {
@@ -698,7 +708,7 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
     enabled.add("cohorts");
     enabled.add("daily");
   }
-  if (guestOk && Array.isArray(rows.guestStretch) && rows.guestStretch.length > 0) enabled.add("guest");
+  if (guestOk && Array.isArray(guestRows) && guestRows.length > 0) enabled.add("guest");
 
   // Preflight every enabled sheet. Whenever signups are readable, also preflight every grouped sheet (even one this
   // run cannot refresh) and daily, so a made sheet that would stay stale can gate the grouped writes.
@@ -786,7 +796,7 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
     if (name === "sources") return signupSourceRows(rows.signups, at.now, channels, { blank: suppression.blank.sources });
     if (name === "cohorts") return cohortCountRows({ signups: rows.signups, activity: rows.activity, now: at.now, channels, blank: suppression.blank.cohorts });
     if (name === "returning") return returningCountRows(rows.activity, at.now, pre.returning.held.sheet.rows);
-    if (name === "guest") return guestConversionRows(rows.guestStretch, at.now);
+    if (name === "guest") return guestConversionRows(guestRows, at.now);
     return dailyCountRows(rows.signups, rows.activity, at.now, { blankSignups: publishedGrouped.length > 0 });
   };
 
@@ -818,19 +828,39 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
       details: { rows: p.merged.rows, added: p.merged.added, changed: p.merged.changed, from: "context usage" },
     });
     if (wrote.result) {
+      // A put can land in storage and still answer with an error (a lost response). Re-read before deciding: a
+      // landed grouped sheet must be rolled back too, and if that cannot be confirmed, daily.csv must stay blank
+      // rather than be restored to numeric sign-up counts beside a grouped sheet that may be published.
+      let groupMayHaveLanded = false;
+      if (GROUPED.has(name) || name === "daily") {
+        try {
+          const after = await readSheet(at.store, p.key, p.path);
+          if (after.result) {
+            groupMayHaveLanded = GROUPED.has(name);
+          } else if (after.text === p.merged.text) {
+            const etag = String(after.current?.etag ?? after.current?.httpEtag ?? "");
+            committed.push({ name, path: p.path, key: p.key, oldText: p.held.text, oldRows: p.oldRows, isDaily: name === "daily", etag });
+          } else if (after.text !== p.held.text && GROUPED.has(name)) {
+            groupMayHaveLanded = true;
+          }
+        } catch {
+          groupMayHaveLanded = GROUPED.has(name);
+        }
+      }
       const base = wrote.result?.said ?? "Context couldn't write the team count sheets just now; it will try again within the hour.";
       const where = base.includes(p.path) ? base : `${base} (${p.path})`;
-      const rolled = await rollbackCountSheets(at, committed);
+      const rolled = await rollbackCountSheets(at, committed, { unsafeToRestoreDaily: groupMayHaveLanded });
       const left = rolled.dailyLeftAsWritten
         ? " daily.csv was left as written (without numeric sign-up counts)."
         : rolled.dailyLeftUnrestored
           ? " daily.csv was left as it now stands because it changed after this run wrote it."
           : "";
-      const said = rolled.count === 0
-        ? where
-        : rolled.failedPaths.length === 0
-          ? `${where} The team count sheets written before it were put back as they were.`
-          : `${where} Could not put back ${rolled.failedPaths.join(", ")}.${left}`;
+      const restored = rolled.failedPaths.length === 0
+        ? left
+          ? "The other team count sheets written this run were put back as they were."
+          : "The team count sheets written this run were put back as they were."
+        : `Could not put back ${rolled.failedPaths.join(", ")}.`;
+      const said = rolled.count === 0 ? where : `${where} ${restored}${left}`;
       return { result: failed(said) };
     }
     committed.push({ name, path: p.path, key: p.key, oldText: p.held.text, oldRows: p.oldRows, isDaily: name === "daily", etag: wrote.etag });
