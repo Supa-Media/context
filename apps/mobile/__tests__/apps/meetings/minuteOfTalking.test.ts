@@ -38,6 +38,7 @@ const mockListed: unknown[] = [];
 
 import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
+import { AllMeetings, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { fakeRecorder, publishRecorderSplit } from "../../../features/meetings/capture";
 import { publishRecorderLevel } from "../../../features/meetings/capture/level";
@@ -46,6 +47,7 @@ import { meetings } from "../../../features/meetings/controller";
 import { fakeGateway } from "../../../features/meetings/fakeGateway";
 import { MeetingPage } from "../../../features/meetings/page/MeetingPage";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
+import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { memoryStore } from "../../../features/offline/memory";
 import { FROM, listed, NOW, said } from "./madeUp";
 
@@ -100,6 +102,8 @@ test.each<[string, number, number, () => ReactElement]>([
   ["a meeting on a phone", 390, 9_100, () => h(MeetingPage, { meetingId: id, onBack: nothing, onNote: nothing })],
   ["a meeting on a computer", 1280, 10_200, () => h(MeetingPage, { meetingId: id, wide: true, onBack: nothing, onNote: nothing })],
   ["the recording pill", 390, 6_100, () => h(FloatingRecordingPill)],
+  ["all meetings, rebuilt", 1280, 150, () => h(AllMeetings, { app: meetingsApp, notes: mockListed as never, wide: true, onMeeting: nothing, onNote: nothing })],
+  ["the phone's Meetings page, rebuilt", 390, 150, () => h(PhoneMeetings, { app: meetingsApp, notes: mockListed as never, today: [], onJoin: nothing, problem: null, onMeeting: nothing, onNote: nothing })],
 ])("%s", async (_name, width, most, element) => {
   const box = drawn(element(), width);
   expect(box.textContent).toMatch(/Crew meeting|Recording/);

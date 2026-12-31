@@ -17,12 +17,13 @@ import { BINDINGS, REMOVALS } from "./without-app.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
 const APPS = ["meetings", "projects"];
+/** Tests of an app inside the console's own pages. They go with that app, so they may name it and no other. */
+function testsOf(app) { return `apps/mobile/__tests__/apps/${app}/`; }
 // The only places that may name an app: one list for the server, one for the
 // phone and web app (its screens apart, so they load with the page), which also has to declare the packages it lists.
 const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/plugins/bundledApps.ts",
   "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/package.json",
-  // Tests of Projects inside the console's own pages. They go with the app.
-  "apps/mobile/__tests__/apps/projects/"];
+  ...APPS.map(testsOf)];
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
 const ADAPTERS = { projects: "apps/mcp/src/projects/" };
@@ -82,7 +83,8 @@ export const needsApp = (file, source, app) =>
 export const reaches = (file, source, app) =>
   targets(file, source).filter(path => ![app, ...FOR_APPS].some(name => inside(path, `packages/${name}`)));
 
-const registers = file => REGISTERS.some(place => place.endsWith("/") ? file.startsWith(place) : file === place);
+const placesOf = app => REGISTERS.filter(place => !APPS.some(other => other !== app && place === testsOf(other)));
+const registers = (file, app) => placesOf(app).some(place => place.endsWith("/") ? file.startsWith(place) : file === place);
 
 const list = (...args) => execFileSync("git", ["ls-files", "-z", ...args],
   { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0");
@@ -97,7 +99,7 @@ const folders = new Map([...sources].filter(([file]) => /^packages\/.*package\.j
   .map(([file, source]) => [JSON.parse(source).name, posix.dirname(file)]).filter(([name]) => name));
 
 const filesNeeding = app => [...sources].filter(([file, source]) =>
-  !file.startsWith(`packages/${app}/`) && !(ADAPTERS[app] && file.startsWith(ADAPTERS[app])) && !registers(file) && needsApp(file, source, app)).map(([file]) => file).sort();
+  !file.startsWith(`packages/${app}/`) && !(ADAPTERS[app] && file.startsWith(ADAPTERS[app])) && !registers(file, app) && needsApp(file, source, app)).map(([file]) => file).sort();
 
 const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
 
@@ -123,9 +125,9 @@ test("an app imports only the SDK and shared helpers, never another app", () => 
 });
 
 test("taking an app out of the checkout takes out all that names it in the console", () => {
-  const consoles = REGISTERS.filter(place => place.startsWith("apps/mobile/")).sort();
   for (const [app, { package: name, folders: gone, registers: plain }] of Object.entries(REMOVALS)) {
     assert.equal(folders.get(name), `packages/${app}`);
+    const consoles = placesOf(app).filter(place => place.startsWith("apps/mobile/")).sort();
     const taken = [...gone.filter(folder => folder !== `packages/${app}` && folder + "/" !== ADAPTERS[app]).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
     assert.deepEqual(taken.sort(), consoles);
     for (const [file, specifier] of Object.entries(plain)) {
@@ -213,7 +215,7 @@ test("the gateway builds without an optional app, except for the listed files", 
     });
     const bundled = Object.keys(metafile.inputs);
     assert.ok(bundled.includes("apps/mcp/src/index.js"));
-    assert.deepEqual([...broken].filter(file => !registers(file) && !baseline[app].includes(file)), [],
+    assert.deepEqual([...broken].filter(file => !registers(file, app) && !baseline[app].includes(file)), [],
       `the gateway's build without packages/${app}`);
     assert.deepEqual(bundled.filter(file => file.startsWith(`packages/${app}/`) || (ADAPTERS[app] && file.startsWith(ADAPTERS[app]))), []);
     if (ADAPTERS[app]) {
@@ -257,8 +259,11 @@ test("an app's import of anything but the SDK and shared helpers is found", () =
     'import "../../shared/src/sheetCsv.cjs";', 'import "react";']) assert.deepEqual(reaches(file, code, "projects"), [], code);
 });
 
-test("only the registration files may name an app", () => {
-  for (const file of REGISTERS) assert.ok(registers(file.endsWith("/") ? file + "tools.js" : file), file);
-  for (const file of ["apps/mcp/src/apps/run.js", "apps/mcp/src/apps/bindings.js", "apps/mobile/features/console/plugins/appViews.ts",
-    "apps/desktop/package.json"]) assert.ok(!registers(file), file);
+test("only the registration files may name an app, and one app's tests only that app", () => {
+  for (const app of APPS) {
+    for (const file of placesOf(app)) assert.ok(registers(file.endsWith("/") ? file + "tools.js" : file, app), file);
+    for (const file of ["apps/mcp/src/apps/run.js", "apps/mcp/src/apps/bindings.js", "apps/mobile/features/console/plugins/appViews.ts",
+      "apps/desktop/package.json"]) assert.ok(!registers(file, app), file);
+    for (const other of APPS) assert.equal(registers(testsOf(other) + "page.test.ts", app), other === app, `${other}'s tests name ${app}`);
+  }
 });
