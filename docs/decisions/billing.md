@@ -561,8 +561,8 @@ Tex's dreams, which need Premium and the built-in model.
 per grant, capped at `FOUNDING_PREMIUM_ACCOUNTS` (100,
 `apps/convex/functions/lib/billing/founding.ts`). Every new account schedules a
 walk that grants each account still owed one, oldest first, so accounts made
-before this shipped come ahead of new sign-ups (an hourly cron runs the same
-walk: `foundingPremium:catchUp`). Mutations are serializable, so the 101st
+before this shipped come ahead of new sign-ups. The same walk remains available
+for manual recovery through `foundingPremium:catchUp`. It no longer runs hourly. Mutations are serializable, so the 101st
 grant cannot be written. The row is never deleted, not even with its account:
 the cap counts grants ever made, so a founder leaving frees no slot and no
 other account's standing moves. Staff (`ADMIN_EMAILS`), the production CUJ
