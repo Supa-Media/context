@@ -472,6 +472,13 @@ test("the gateway marks a Tex session's own sheet edit, and not a Tex session's 
   assert.equal(typeof off.put, "function");
   await off.put(CSV, HEADER);
   assert.equal(told.length, 3);
+  // A locked sheet's text is never handed over: only that it is locked, and only where some app declares a file.
+  const locks = [];
+  for (const catalog of [{ all: [{}] }, { all: [] }]) {
+    const sealing = formWatchedStore(memoryStore(new Map(files)), { env, session: texSession, tool: "write_note", client: { ...client, locked: async (call) => void locks.push(call) }, catalog });
+    await sealing.put(CSV, "---\ncontext_encryption: v1\n---\nciphertext");
+  }
+  assert.deepEqual([locks.map((call) => [Object.keys(call), call.path]), told.length], [[[["path", "etag"], CSV]], 3]);
   // The object being unreachable never fails the save.
   const broken = formWatchedStore(memoryStore(new Map(files)), { env, session: texSession, tool: "write_note", client: { saved: async () => { throw new Error("down"); } } });
   assert.ok(await broken.put(CSV, HEADER));

@@ -250,3 +250,6 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncac
     return { served: true, ...(missing.length ? { missing } : {}), page: { kind: "noteQuery", rows, nextCursor: end < found.length ? end + "." + snapshot : null } };
   };
 }
+
+/** How a filter, a rank and an order read a value, for the rows of an app's CSV files too (`sheetIndex.js`). */
+export { compare as compareSorted, matches as valueMatches, rank as sortRank };

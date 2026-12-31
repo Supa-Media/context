@@ -31,6 +31,9 @@ export function appHost(id, store, given) {
     facts: Object.freeze(Object.fromEntries(named.map((name) => [name, (...asked) => facts[name](...asked)]))),
     /** A note's text as it is kept now, or null for no such note. */
     noteText: noteTextIn(objects),
+    /** The rows of a CSV file this app declared, across every folder, and the files with rows left out (`sheetIndex.js`). */
+    sheetRows: (sheet, asked, sees) => store.sheets.rows(id, sheet, asked, sees),
+    sheetFlags: (sheet, sees) => store.sheets.flagged(id, sheet, sees),
     areasRoot: () => store.areasRootNow?.() ?? null,
     /** Where a person's card names their assistant, or null where that can't be said. */
     cards: () => cardsIn(store),

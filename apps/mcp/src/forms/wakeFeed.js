@@ -17,6 +17,7 @@
 
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import texClients from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { sheetCatalog } from "../apps/sheetCatalog.js";
 import { isEncryptedNote } from "../encryption.js";
 import { normalizePath } from "../notes/paths.js";
 import { workspaceClient } from "../workspaceStore/api.js";
@@ -57,7 +58,7 @@ export const formWakesOn = (env) => env?.CONTEXT_FORMS_WAKE === "on";
  * @param {any} store
  * @param {{env: any, session: {actorClientId?: string, workspaceId?: string, workspaceKind?: string}|null, tool: string, client?: {saved: (call: object) => Promise<unknown>}|null}} options
  */
-export function formWatchedStore(store, { env, session, tool, client = null }) {
+export function formWatchedStore(store, { env, session, tool, client = null, catalog = sheetCatalog }) {
   if (!store || typeof store.put !== "function" || !formWakesOn(env)) return store;
   const workspaceId = session?.workspaceId;
   if (typeof workspaceId !== "string" || workspaceId === "") return store;
@@ -75,11 +76,15 @@ export function formWatchedStore(store, { env, session, tool, client = null }) {
     const sheet = typeof path === "string" ? normalizePath(path) : null;
     if (!put || !sheet || !isSheetPath(sheet)) return put;
     const text = typeof body === "string" ? body : body instanceof Uint8Array ? new TextDecoder().decode(body) : null;
-    // A sealed sheet's bytes are not its rows: it is not read here.
-    if (text === null || isEncryptedNote(text)) return put;
+    if (text === null) return put;
+    // A sealed sheet's bytes are not its rows: only that it is locked now is said, whatever it is called, since an app may
+    // have kept some under another name.
+    const locked = isEncryptedNote(text);
+    if (locked && catalog.all.length === 0) return put;
     try {
       object ??= workspaceClient(env, workspaceId)?.form ?? null;
-      if (object) await withinTimeout(object.saved({ path: sheet, etag: put.etag ?? null, text, own, workspaceKind }), FORM_HANDOVER_TIMEOUT_MS);
+      if (object && locked) await withinTimeout(object.locked({ path: sheet, etag: put.etag ?? null }), FORM_HANDOVER_TIMEOUT_MS);
+      else if (object) await withinTimeout(object.saved({ path: sheet, etag: put.etag ?? null, text, own, workspaceKind }), FORM_HANDOVER_TIMEOUT_MS);
     } catch {
       // The save landed; a lost or timed-out hand-over is a lost wake, never a failed or stalled write.
     }

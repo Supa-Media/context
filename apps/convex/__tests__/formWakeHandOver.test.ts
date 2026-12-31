@@ -36,11 +36,13 @@ describe("watchSheetSaves", () => {
     expect(await watch.handOver(ctx(), WS, { saved: async () => ({}) })).toBe(0);
   });
 
-  test("a sealed sheet's bytes are not its rows and are never handed over", async () => {
+  test("a sealed sheet's bytes are never handed over, only that it is locked", async () => {
     const { store } = fakeStore();
     const watch = watchSheetSaves(store, "write");
     await store.put("forms/serve/serve.csv", "---\ncontext_encryption: v1\n---\nciphertext");
-    expect(await watch.handOver(ctx(), WS, { saved: async () => ({}) })).toBe(0);
+    const told: unknown[] = [];
+    expect(await watch.handOver(ctx(), WS, { saved: async (call) => void told.push(["saved", call]), locked: async (call) => void told.push(["locked", call]) })).toBe(0);
+    expect(told).toEqual([["locked", { path: "forms/serve/serve.csv", etag: '"e-1"' }]]);
   });
 
   test("an object that throws or hangs never fails the operation", async () => {
