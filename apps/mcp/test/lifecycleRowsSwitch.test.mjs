@@ -1,6 +1,6 @@
 /**
  * The switch between a lifecycle's two copies, today's and the row index (`CONTEXT_LIFECYCLE_ROWS`,
- * `src/projects/object/projectSheets.js`), through the real object. Fake values only.
+ * `packages/projects/object/projectSheets.js`), through the real object. Fake values only.
  *
  * Sabotage, confirmed: write "0" for every failure count, take rows of any version, or take a file with a row left out → a test here fails.
  */
@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { readDeclared } from "../../../packages/sdk/sheets.js";
 import { sheetCatalog } from "../src/apps/sheetCatalog.js";
-import { drawnRows, drawnSheet, projectSheets } from "../src/projects/object/projectSheets.js";
+import { drawnRows, drawnSheet, projectSheets } from "../src/projects/objectRules.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { objectOf } from "./texBotsWorld.mjs";
 

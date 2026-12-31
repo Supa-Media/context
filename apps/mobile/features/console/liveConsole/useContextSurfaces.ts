@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
+import { useLocalNotes } from "../files/device/useLocalNotes";
+import { awayWords, macHostOf } from "../storage/macHost";
+import { canHostLocally } from "../storage/useLocalHosting";
 import { useFileBrowser } from "../files/useFileBrowser";
 import { visibilityTierForRole } from "../visibility";
 import { useMembers } from "../members/useMembers";
@@ -40,6 +43,7 @@ export function useContextSurfaces({
   auditOpen = false,
   settingsOpen = false,
   sharingOpen = false,
+  settled = false,
 }: {
   membershipContextId: Id<"workspaces"> | null;
   selectedContextId: Id<"workspaces"> | null;
@@ -52,6 +56,8 @@ export function useContextSurfaces({
   auditOpen?: boolean;
   settingsOpen?: boolean;
   sharingOpen?: boolean;
+  /** The list of workspaces came from the server, not from this device's memory of it. */
+  settled?: boolean;
 }) {
   const members = useMembers({
     workspaceId: membershipContextId,
@@ -70,8 +76,10 @@ export function useContextSurfaces({
   /** The viewer's own `@name`, or null for an account with no personal context. */
   const ownSlug = ownPersonalContext(contexts)?.slug ?? null;
   const ownName = ownSlug === null ? null : `@${ownSlug}`;
+  // No names out of a workspace on this Mac: its activity is not in the cloud, and what is open in it is not said there.
+  const seenInCloud = selected?.hosting === "local" ? null : (membershipContextId ?? null);
   const activity = useActivity(
-    membershipContextId ?? null,
+    seenInCloud,
     // The viewer's own name, from their own personal context — the same
     // `@name` the gateway stamps on what their clients do, which is what makes
     // "was this me?" answerable at all.
@@ -83,7 +91,7 @@ export function useContextSurfaces({
     foot's "N agents active". The same per-context id as the rest, so a
     context switch never draws one workspace's marks on another's tree.
   */
-  const agents = useAgentActivity(membershipContextId ?? null, MCP_ENDPOINT);
+  const agents = useAgentActivity(seenInCloud, MCP_ENDPOINT);
 
   // Read for every member — how a context's search is served is not privileged
   // — and the switch attached only where the server said `canChange`. That is
@@ -191,11 +199,20 @@ export function useContextSurfaces({
     [contexts],
   );
 
+  /*
+    A workspace on this Mac opens in this same window, through the Mac app (Dev2, 2026-12-30: "everything should work
+    the same local or cloud"), and from the owner's other devices through that Mac while it is on.
+  */
+  const device = useLocalNotes(selected);
+  // On a Mac this window can't reach there is nowhere for a save to go, so nothing that makes or changes a note is offered.
+  const away = selected?.hosting === "local" && device === undefined;
   const files = useFileBrowser({
+    device,
+    ...(away ? { livesIn: "elsewhere" as const } : !settled || selected === null ? {} : { livesIn: device === undefined ? "cloud" as const : "mac" as const }),
     destinations: moveDestinations,
     slug: selected?.slug,
     workspaceId: selectedContextId,
-    canEdit,
+    canEdit: canEdit && !away,
     // The clearance every server read for this person is already filtered by,
     // handed down so a copy on the device is filed under it too. Derived here
     // and nowhere else: `visibilityTierForRole` is this app's single answer to
@@ -223,7 +240,9 @@ export function useContextSurfaces({
     readOnlyReason:
       selected === null
         ? undefined
-        : selected.pinned === true
+        : away
+          ? awaySentence(isOwner)
+          : selected.pinned === true
           ? "This is Context's own workspace, not yours — read anything here, and " +
             "use a form to file a bug or a request. Your own notes are never in it."
           : "You have read-only access to this context. Ask an owner for editor access to change anything.",
@@ -287,7 +306,13 @@ export function useContextSurfaces({
     groups,
     advanced,
     files,
+    macHost: macHostOf(files),
     viewer,
     pluginRuntime,
   };
+}
+
+function awaySentence(owner: boolean): string {
+  const { headline, detail } = awayWords({ owner, macApp: canHostLocally(), now: Date.now() });
+  return `${headline}. ${detail}`;
 }

@@ -37,12 +37,12 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanRepo, scanSource } from "./check-do-sqlite-scans.mjs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SRC = join(ROOT, "apps/mcp/src");
 const BASELINE = join(ROOT, "apps/mcp/note-walks-baseline.json");
-/** What runs inside the workspace object: its own files, and Projects' (`projects/object/`). */
-const PROJECTS = "apps/mcp/src/projects/object";
+/** What runs inside the workspace object: its own files, and Projects' (`packages/projects/object/`). */
+const PROJECTS = "packages/projects/object";
 /** What builds the table reads the notes, so nothing else has to. */
 const BUILDS_THE_TABLE = new Set(["projectIndex.js", "projectIdFacts.js", "projectSheets.js", "projectColumns.js", "projectRows.js"].map((name) => `${PROJECTS}/${name}`));
 const MEANT = /\/\/\s*note-walk-ok\s*:\s*\S+/i;
@@ -182,7 +182,7 @@ function files(dir) {
 function survey() {
   const found = {};
   const statements = scanRepo(ROOT).partials.filter(({ steps }) => walksEveryFile(steps));
-  for (const file of files(SRC)) {
+  for (const file of gatewayFolders(ROOT).flatMap((folder) => files(join(ROOT, folder)))) {
     const path = relative(ROOT, file).split("\\").join("/");
     const src = readFileSync(file, "utf8");
     const sql = statements.filter((each) => each.file === path).map(({ line }) => ({ line, kind: "files" }));

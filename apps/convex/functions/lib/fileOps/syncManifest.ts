@@ -314,7 +314,7 @@ export async function syncManifest(
       return { entries, folders, cursor: null, truncated: false, manifestUsable };
     }
     // Truncated with nowhere to go, or a cursor seen before: the store cannot
-    // finish this walk. See `listFolder` and `keysUnder` for the shapes.
+    // finish this walk. See `listFolder` and the folder walk for the shapes.
     if (!listing.cursor || seenCursors.has(listing.cursor)) {
       return { ...short(), entries, folders };
     }

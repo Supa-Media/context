@@ -47,6 +47,9 @@ import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
 import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 import type { OpeningNotice } from "../fileBrowser/openingNotice";
+import type { MacAsleep } from "../device/macAsleep";
+import type { MacReach } from "../device/relayedNotes";
+import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -62,6 +65,14 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   canEdit: boolean;
   /** Why not. Shown once, plainly, rather than on every disabled control. */
   readOnlyReason?: string;
+  /** The notes are on their owner's Mac, and this browser reads them there: at that Mac, or from another device. */
+  onAMac?: boolean;
+  /** This window is on that Mac. */
+  onThisMac?: boolean;
+  /** Set while the notes are read from another device and their Mac is asleep or offline. A fresh listing asks it again. */
+  macAsleep?: MacAsleep;
+  /** What the last answer said of that Mac, from another device; absent on the Mac itself. */
+  macReach?: MacReach;
 
   /**
    * The context every other field here is *about*, or `null` before any.
@@ -475,7 +486,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    */
   createLinkedNote?: (folder: string, name: string, opened: (path: string) => void) => Promise<void>;
   /** Every note path the server lets this person see, read now; `null` when it can't say. */
-  readNotePaths?: () => Promise<readonly string[] | null>;
+  readNotePaths?: (waitMs?: number) => Promise<readonly string[] | null>;
   /**
    * New drawing, by the name a person would say rather than the file it becomes.
    *
@@ -739,6 +750,12 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * what this menu says.
    */
   canShare: boolean;
+
+  /**
+   * Who a place in a workspace on a Mac is open to, for its owner. Set, it is what Share reads and writes, and there
+   * are no links to copy: nothing the cloud holds can open those notes.
+   */
+  macSharing?: MacSharingDoor;
 
   /**
    * Send one filled-in ```form block on the open note.

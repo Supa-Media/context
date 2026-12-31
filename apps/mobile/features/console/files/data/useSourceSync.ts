@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
-import { selectedContext } from "../../types";
+import { cloudContext } from "../../cloudId";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { Platform } from "react-native";
 import { callDataSync, dataSyncUrl, syncStateOf, type DataSyncAnswer, type DataSyncBody, type SourceSync } from "./dataSync";
@@ -56,7 +56,7 @@ export function nextStatusRetry(answer: DataSyncAnswer, tries: number): number |
 
 export function useSourceSyncs(sources: readonly DataSource[]): SourceSyncs {
   const data = useOptionalConsoleData();
-  const current = data === null ? null : selectedContext(data);
+  const current = data === null ? null : cloudContext(data);
   const mint = useConsoleGrant();
   const url = current === null || data?.demo === true ? null : dataSyncUrl(MCP_ENDPOINT, current.slug);
   const mayArm = url !== null && (current?.role === "owner" || current?.role === "editor");

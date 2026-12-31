@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
-import { asUser, errorCode } from "../fixtures.helpers";
+import { asUser } from "../fixtures.helpers";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import {
   GMAIL_SCOPE,

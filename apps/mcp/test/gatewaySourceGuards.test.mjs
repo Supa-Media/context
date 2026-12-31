@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -31,7 +32,7 @@ function sources(dir = SRC) {
   return out;
 }
 
-const FILES = sources();
+const FILES = gatewayFolders().flatMap((folder) => sources(fileURLToPath(new URL(`../../../${folder}/`, import.meta.url))));
 
 test("the scan sees the entry file and the modules split out of it", () => {
   const paths = new Set(FILES.map((file) => file.path));
@@ -244,7 +245,7 @@ test("a gateway module that queries the v1 index also narrows it first", () => {
 
 /*
   Every `node:test` file is run. `test/run.mjs` runs only what `test/unit.list`
-  names, so a file nobody added there passed nothing in CI while reading as
+  and `test/unit.earlier.list` name, so a file nobody added there passed nothing in CI while reading as
   coverage: twenty-five of them did, until 2026-10-21. A file that fails on
   `main` is left out by name in `KNOWN_FAILING` until it is fixed, so the gap is
   written down instead of hidden (none today).
@@ -253,7 +254,8 @@ const KNOWN_FAILING = new Set([]);
 
 test("every node:test file is listed in test/unit.list", () => {
   const ROOT = fileURLToPath(new URL("../", import.meta.url));
-  const listed = new Set(readFileSync(join(ROOT, "test/unit.list"), "utf8").split("\n").map((line) => line.trim()));
+  const lists = readdirSync(join(ROOT, "test")).filter((name) => name === "unit.list" || name === "unit.earlier.list");
+  const listed = new Set(lists.flatMap((name) => readFileSync(join(ROOT, "test", name), "utf8").split("\n")).map((line) => line.trim()));
   const files = (dir) =>
     readdirSync(join(ROOT, dir)).flatMap((entry) => {
       const path = `${dir}/${entry}`;

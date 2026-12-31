@@ -1,15 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
-import {
-  fixture,
-  share,
-  errorShape,
-} from "./fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
+import { fixture, share, errorShape } from "./fixtures.helpers";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
@@ -61,60 +53,15 @@ describe("read access and write access are different grants", { timeout: 60_000 
    *
    * Every write action's clearance lives in one `minimum:` line in
    * `functions/files.ts`, and this list is the only thing holding those lines.
-   * Mutating each of the ten in turn — `editor` to `member`, `owner` to
-   * `editor` — found **four that produced zero failures across all 1123
-   * checks**: `copyEntry`, `duplicateEntry`, `archiveEntry` and `resetPrivacy`.
-   * All four were added after this list was written and never added to it.
-   *
-   * **They are not the same kind of hole, and the difference is measured rather
-   * than assumed.** With its bar lowered to `member`:
-   *
-   *  - `copyEntry` and `duplicateEntry` **resolve**, and the key lands
-   *    (`1-projects/copied.md`, `1-projects/shared copy.md`). The role gate is
-   *    the only thing between a read tier and a write.
-   *  - `archiveEntry` is refused `ARCHIVE_UNAVAILABLE` — by `archivePath`'s own
-   *    scope gate, because `4-archive` is private by default and a team-scope
-   *    caller cannot write into a folder they cannot see. Its role gate is
-   *    load-bearing only where the owner has shared `4-archive`, which is why
-   *    this test now shares it: with that done, the archive key lands too.
-   *  - `resetPrivacy` is refused `PRIVACY_MANIFEST_READ_ONLY` by the module —
-   *    the belt-and-braces CLAUDE.md states deliberately, "checked at the action
-   *    (`minimum: "owner"`) and again in the module a test can drive without a
-   *    session". The braces held it; only the belt was unheld.
-   *
-   * An earlier version of this comment said the first three were "the only
-   * thing standing between a read-only member and a write". That was true of
-   * two of them. Getting it wrong here is worse than elsewhere, because the
-   * distinction it missed is the one the same comment draws for `resetPrivacy`
-   * two paragraphs down.
+   * With an action's bar lowered to `member`, the role gate is the only thing
+   * between a read tier and a write, so an action added there is added here.
    */
-  test("a read-only member cannot delete, move, or change visibility either", async () => {
+  test("a read-only member cannot add a folder or change visibility either", async () => {
     const f = await fixture();
     await share(f);
-    // `4-archive` shared too, so `archiveEntry`'s destination is reachable at
-    // team scope and its role gate becomes the only remaining bar. Without it
-    // the archive is refused by `archivePath` whatever its clearance says, and
-    // both the third clause of the assertion below and the claim above would be
-    // untestable. Verified by lowering all three bars: the three keys land.
-    // The folder has to exist first: a rule is a row's access in rows mode, and a path with no row is not found.
-    await asUser(f.t, f.owner).action(api.functions.files.createDirectory, {
-      workspaceId: f.workspaceId,
-      path: "4-archive",
-    });
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
-      workspaceId: f.workspaceId,
-      path: "4-archive",
-      visibility: "team",
-    });
     const as = asUser(f.t, f.reader);
     const before = noteBodies(f.backend);
     for (const call of [
-      () =>
-        as.action(api.functions.files.moveEntry, {
-          workspaceId: f.workspaceId,
-          from: "1-projects/shared.md",
-          to: "1-projects/moved.md",
-        }),
       () =>
         as.action(api.functions.files.setNoteVisibility, {
           workspaceId: f.workspaceId,
@@ -126,30 +73,13 @@ describe("read access and write access are different grants", { timeout: 60_000 
           workspaceId: f.workspaceId,
           path: "1-projects/new-folder",
         }),
-      () =>
-        as.action(api.functions.files.copyEntry, {
-          workspaceId: f.workspaceId,
-          from: "1-projects/shared.md",
-          to: "1-projects/copied.md",
-        }),
-      () =>
-        as.action(api.functions.files.duplicateEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-        }),
-      () =>
-        as.action(api.functions.files.archiveEntry, {
-          workspaceId: f.workspaceId,
-          path: "1-projects/shared.md",
-        }),
     ]) {
       expect(errorCode(await captureError(call))).toBe("INSUFFICIENT_ROLE");
     }
     expect(await bodyAtPath(f, "1-projects/shared.md")).toBe("# Shared\n");
     // Nothing arrived anywhere either — a refusal that still wrote the
     // destination would pass every assertion above. Every note body in the
-    // bucket is compared, so a copy, a duplicate or an archive that landed under
-    // a fresh key is caught too.
+    // bucket is compared, so one that landed under a fresh key is caught too.
     expect(noteBodies(f.backend)).toEqual(before);
   });
 

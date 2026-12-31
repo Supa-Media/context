@@ -57,6 +57,7 @@ import { TrashFixture } from "./TrashFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
+import { WorkspaceLocation } from "../workspace/WorkspaceLocationEntry";
 import { SettingsFixture } from "./SettingsFixture";
 import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
@@ -166,7 +167,7 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
-  /** `screen=projects`: `1` draws the pages rebuilt inside the Projects app, in place of their old versions. */
+  /** `screen=projects`: `0` draws the old versions of the pages rebuilt inside the Projects app. */
   rebuilt?: string | string[];
   /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
   leads?: string | string[];
@@ -246,7 +247,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
-        rebuilt={first(params.rebuilt) === "1"}
+        rebuilt={first(params.rebuilt) !== "0"}
         leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
@@ -297,6 +298,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
+  if (first(params.screen) === "workspace-location") return <WorkspaceLocation value={first(params.at) === "mac" ? "mac" : "cloud"} onChange={() => {}} onContinue={() => {}} onLeave={() => {}} />;
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;

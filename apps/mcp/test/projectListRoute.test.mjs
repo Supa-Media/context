@@ -3,7 +3,7 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `canSee` dropped from `handleProjectList` → "the gateway judges the reader itself…" fails.
-//  2. `own(id)` dropped from `projectList` (`projects/object/projectIdFacts.js`) → "an id'd note in an area…" lists
+//  2. `own(id)` dropped from `projectList` (`packages/projects/object/projectIdFacts.js`) → "an id'd note in an area…" lists
 //     `areas/ticket.md` and fails.
 //  3. Numbering on a list open fails "opening Projects never gives a project an id".
 import { test } from "node:test";
@@ -307,7 +307,7 @@ test("served lifecycles reach the app only where the gateway lets the reader see
 });
 
 test("shadow: the gateway reads each handed-over sheet as stored, compares it, and counts the result; a sheet saved since is not compared", async () => {
-  const { drawnSheet } = await import("../src/projects/object/projectSheets.js");
+  const { drawnSheet } = await import("../src/projects/objectRules.js");
   const SHEET = "id,step,type,owner,state\nbrief,Write the brief,blocking,Forge,active\n";
   const counted = [];
   const client = {

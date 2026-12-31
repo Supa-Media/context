@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { moveRows } from "../rowEdits.helpers";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { type FileStore, movePath, readFile, writeFile } from "../../functions/lib/fileOps";
+import { type FileStore, readFile, writeFile } from "../../functions/lib/fileOps";
 import { NOW, bucket, capture } from "./fixtures.helpers";
 import { keyedBucket, keyAt, textAt } from "./keyedFixture.fileops1.helpers";
 
@@ -51,7 +52,7 @@ test("the fallback cannot edit a moved row after resolving its ID", async () => 
   fixture.raw.get = async (...args) => {
     if (!moved && args[0] === key) {
       moved = true;
-      await movePath(fixture.store, { from: path, to, clearance, now: NOW });
+      await moveRows(fixture.t, fixture.workspaceId, path, to);
       await fixture.store.put(path, template);
     }
     return get(...args);

@@ -50,11 +50,9 @@
     "apps/convex/functions/lib/managedProvisioningFns/standing.ts": 1,
     "apps/convex/functions/lib/nodes/accessRows.ts": 2,
     "apps/convex/functions/lib/nodes/addGrantees.ts": 1,
-    "apps/convex/functions/lib/nodes/builtMove.ts": 1,
     "apps/convex/functions/lib/nodes/convexTable.ts": 1,
     "apps/convex/functions/lib/nodes/facts.ts": 1,
     "apps/convex/functions/lib/nodes/folderLinks.ts": 1,
-    "apps/convex/functions/lib/nodes/rowMove.ts": 2,
     "apps/convex/functions/lib/nodes/setAccess.ts": 1,
     "apps/convex/functions/lib/nodes/shareList.ts": 2,
     "apps/convex/functions/lib/obsidianPlugins/access.ts": 1,
@@ -91,7 +89,7 @@
     "apps/convex/functions/nodeFactsDrop.ts": 1,
     "apps/convex/functions/nodesAccess.ts": 2,
     "apps/convex/functions/nodesPrivacy.ts": 1,
-    "apps/convex/functions/nodesPurge.ts": 8,
+    "apps/convex/functions/nodesPurge.ts": 7,
     "apps/convex/functions/noteIds.ts": 1,
     "apps/convex/functions/noteMail.ts": 5,
     "apps/convex/functions/phoneCheck.ts": 1,
@@ -155,7 +153,6 @@
     "sweep search timings past their retention",
     "sweep sign-in devices not seen for 90 days",
     "sweep spent image upload tickets",
-    "sweep text setups nobody finished",
-    "tidy Archive"
+    "sweep text setups nobody finished"
   ]
 }

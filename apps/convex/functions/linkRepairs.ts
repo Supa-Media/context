@@ -128,6 +128,10 @@ export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
   returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())), queuedAt: v.number(), places: v.optional(v.object({ moves: v.array(pair), entries: v.array(v.id("linkRepairs")) })) })),
   handler: async (ctx, { workspaceId, now }) => {
+    // While a Mac holds the workspace the queue waits, no attempt used: nothing here can be opened, and a move still
+    // bringing it back has its names before its rules, so a member's pin could be handed a name just closed to them.
+    // The return starts a pass (`lib/workspaces/hostingMoves.ts`).
+    if ((await ctx.db.get(workspaceId))?.localServerHash !== undefined) return null;
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
     for (const waiting of queue) {

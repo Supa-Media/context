@@ -117,6 +117,9 @@ export class MeetingsController {
   /** A context switch asked for while a meeting records; applied once it ends. */
   deferredConfigure: ConfigureInput | null = null;
   stoppingDiscard: Promise<void> | null = null;
+  draining: Promise<unknown> | null = null;
+  removalTimer: ReturnType<typeof setTimeout> | null = null;
+  removalTries = 0;
   discards = new Set<string>();
   removalIds = new Map<string, { workspace: string; account?: string | null }>();
   pendingRemoval: MeetingsControllerShape["pendingRemoval"] = new Map();

@@ -21,9 +21,14 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "../../../_generated/serve
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
 import { PRIVACY_KEY, foldPath } from "../privacy";
 import { operationMayRestrictWebsite, operationNamesPaths, operationTouchesWebsite, websiteNarrowingPaths } from "./changes";
-import { pathsOverlap } from "./movingScan";
+import { siteRootFor } from "./siteNotes";
 import { namesWebsite, siteNameOf, siteRoot } from "./siteRoot";
 import { recordRouteChangeHandler } from "./routes";
+
+/** Whether two paths are one, or one holds the other. */
+function pathsOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
 
 function normalized(path: string): string {
   return path.replace(/^\/+|\/+$/g, "");
@@ -102,7 +107,7 @@ async function nestedSiteRoot(
   result: OperationResult,
 ): Promise<string> {
   if (!operationNamesPaths(operation, result) || operationTouchesWebsite(operation, result)) return DEFAULT_WEBSITE_ROOT;
-  return await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId }).catch(() => DEFAULT_WEBSITE_ROOT);
+  return await siteRootFor(ctx, workspaceId).catch(() => DEFAULT_WEBSITE_ROOT);
 }
 
 /**

@@ -52,6 +52,9 @@ function lensPaths(operation: FileOperation): string[] {
       return operation.paths;
     case "manifest":
       return operation.folder === undefined ? [] : [operation.folder];
+    // Where each note lands is settled before it is closed, written and reported, so all three name one path.
+    case "contextMoveImport":
+      return [...operation.objects.map(({ destination }) => destination), ...(operation.root === undefined ? [] : [operation.root])];
     default:
       return [];
   }
@@ -68,6 +71,12 @@ function carried(operation: FileOperation, map: (path: string) => string): FileO
       return { ...operation, paths: operation.paths.map(map) };
     case "manifest":
       return operation.folder === undefined ? operation : { ...operation, folder: map(operation.folder) };
+    case "contextMoveImport":
+      return {
+        ...operation,
+        objects: operation.objects.map((object) => ({ ...object, destination: map(object.destination) })),
+        ...(operation.root === undefined ? {} : { root: map(operation.root) }),
+      };
     default:
       return operation;
   }

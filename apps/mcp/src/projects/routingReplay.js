@@ -1,5 +1,5 @@
 import { decisionRoute } from "../approvals/decisionRoute.js";
-import { lifecycleSteps } from "./object/lifecycleAsks.js";
+import { lifecycleSteps } from "../../../../packages/projects/object/lifecycleAsks.js";
 import { decisionPatch } from "../../../../packages/projects/rules/decisionPatch.js";
 import { replayStep } from "../approvals/dependencyReplay.js";
 import { routingSnapshot } from "../../../../packages/projects/rules/routingSnapshot.js";

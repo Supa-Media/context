@@ -4,10 +4,10 @@
  * index keeps it, and its sections of orient's health.
  */
 import { seesAs } from "../apps/callerSees.js";
-import { noInboxWords } from "./object/lifecycleAsks.js";
+import { noInboxWords } from "../../../../packages/projects/object/lifecycleAsks.js";
 import { readDeclared } from "../../../../packages/sdk/sheets.js";
 import { lifecycleSheet } from "../../../../packages/projects/lifecycleSheet.js";
-import { drawnRows, drawnSheet } from "./object/projectSheets.js";
+import { drawnRows, drawnSheet } from "../../../../packages/projects/object/projectSheets.js";
 import { projectsMissingFields, withLifecycleColumns } from "./lifecycleOnCreate.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import { projectPathForId, projectRootsOf } from "./projectIds.js";
@@ -41,7 +41,7 @@ async function projectFieldsSection(store, scope, rules, overrides) {
   );
 }
 
-/** Open lifecycle steps that wait on a name with no inbox (`projects/object/lifecycleAsks.js`), in sheets the caller may open. */
+/** Open lifecycle steps that wait on a name with no inbox (`packages/projects/object/lifecycleAsks.js`), in sheets the caller may open. */
 async function lifecycleInboxSection(store) {
   const found = (await store?.objectBots?.lifecycleUnknown?.()) ?? [];
   if (found.length === 0) return null;

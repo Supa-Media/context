@@ -18,11 +18,12 @@
  * comments and only looks at statement positions, and hence the self-test
  * below: a guard without one is a guard nobody has checked.
  *
- *   node scripts/check-gateway-imports.mjs [dir]   # default apps/mcp/src
+ *   node scripts/check-gateway-imports.mjs [dir]   # default: the gateway's folders (gatewayFolders.mjs)
  *   node scripts/check-gateway-imports.mjs --self-test
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -119,7 +120,7 @@ const isNodeBuiltin = (specifier) => specifier.startsWith("node:");
  * Packages the gateway may not reach **even by a relative path**.
  *
  * The rule above is "relative only", and inside this monorepo a relative path
- * leaves the package: `apps/mcp/src/meetings/ingest.js` legitimately imports
+ * leaves the package: `apps/mcp/src/meetings/state.js` legitimately imports
  * `../../../../packages/meetings/src/protocol.js`, because that file is the
  * meetings contract three clients and this gateway agree on. So "relative"
  * cannot be the whole rule — it says nothing about *which* sibling package.
@@ -297,7 +298,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   if (args.includes("--self-test")) {
     selfTest();
   } else {
-    const dirs = targets.length ? targets : ["apps/mcp/src"];
+    const dirs = targets.length ? targets : gatewayFolders();
     for (const dir of dirs) checkDirectory(dir, allowNode, allowances);
   }
 }

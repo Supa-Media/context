@@ -20,11 +20,6 @@ export const MEETING_RESOLVE_SEARCH_BUDGET = 20;
  */
 export const MEETING_RESOLVE_CANDIDATES = 8;
 
-/** The last segment of a key: `…/2026-03-04-sync-8h9jkmnp.md` → the filename. */
-export function meetingFileName(key) {
-  return key.slice(key.lastIndexOf("/") + 1);
-}
-
 /**
  * How many activity entries a contact page shows before it says how many more
  * there are.

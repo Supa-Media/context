@@ -2,17 +2,18 @@ import { useRef, useState } from "react";
 import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { useLocalHosting } from "./useLocalHosting";
 
-export function LocalHostingRow({ workspaceId, local }: { workspaceId: string; local: boolean }) {
+/** A workspace kept on this Mac, in a Mac app from before the console could read it: its notes open in a second window. */
+export function LocalHostingRow({ workspaceId }: { workspaceId: string }) {
   const host = useLocalHosting();
   const running = useRef(false);
-  const [state, setState] = useState<"idle" | "opening" | "opened" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
   const open = async () => {
     if (running.current) return;
     running.current = true;
     setState("opening");
     try {
       await host(workspaceId);
-      setState("opened");
+      setState("idle");
     } catch {
       setState("failed");
     } finally {
@@ -20,15 +21,14 @@ export function LocalHostingRow({ workspaceId, local }: { workspaceId: string; l
     }
   };
   const busy = state === "opening";
-  const offline = "To work offline, choose Workspaces on This Mac from the Context menu on the host Mac.";
   return (
     <SettingsRow
-      icon="device" title="Local Server" wrap
+      icon="device" title="This Mac" wrap
       value={state === "failed"
-        ? `Couldn’t open this workspace. Reconnect the owner’s account and try again. ${offline}`
-        : `Keep notes on this Mac. ${offline} Your Mac must be online for others to reach your workspace.`}
+        ? "Couldn’t open this workspace. Reconnect the owner’s account and try again."
+        : "Opens in a window of its own. The latest Context for Mac opens it in this one."}
       control={<RowButton testID="host-on-mac" disabled={busy} onPress={open}
-        label={busy ? "Opening…" : state === "failed" ? "Try again" : local || state === "opened" ? "Open" : "Use this Mac"} />}
+        label={busy ? "Opening…" : state === "failed" ? "Try again" : "Open"} />}
     />
   );
 }

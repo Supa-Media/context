@@ -6,6 +6,7 @@
  * disagree.
  */
 
+import { moveRows } from "./rowEdits.helpers";
 import { vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -156,20 +157,10 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
     return object;
   };
   const as = (who: Person) => asUser(w.t, people[who]);
-  const copy = async (who: Person, from: string, to: string) => {
-    const answer = await as(who).action(api.functions.files.copyEntry, { workspaceId: w.workspaceId, from, to });
+  /** The rows as an owner's move leaves them. */
+  const moved = async (from: string, to: string) => {
+    await moveRows(w.t, w.workspaceId, from, to);
     await settle();
-    return answer;
-  };
-  const duplicate = async (who: Person, path: string) => {
-    const answer = await as(who).action(api.functions.files.duplicateEntry, { workspaceId: w.workspaceId, path });
-    await settle();
-    return answer;
-  };
-  const move = async (who: Person, from: string, to: string) => {
-    const answer = await as(who).action(api.functions.files.moveEntry, { workspaceId: w.workspaceId, from, to });
-    await settle();
-    return answer;
   };
   /** The live files under `folder`, sorted. */
   const filesUnder = async (folder: string): Promise<string[]> =>
@@ -179,5 +170,5 @@ export async function sharedFolders(extra: Record<string, string> = {}) {
     });
 
   await settle();
-  return { ...w, backend, people, share, settle, as, openers, copy, duplicate, move, filesUnder };
+  return { ...w, backend, people, share, settle, as, openers, moved, filesUnder };
 }

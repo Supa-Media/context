@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { appFacts } from "../src/apps/bindings/facts.js";
 import { objectFacts } from "../src/apps/objectFacts.js";
 import { OBJECT_FACT_ASKS, workspaceFacts } from "../src/workspaceStore/facts.js";
-import { projectFacts } from "../src/projects/object/projectFacts.js";
+import { projectFacts } from "../src/projects/objectRules.js";
 import { positionNumberAsks } from "../src/workspaceStore/positionNumbers.js";
 import { objectOf } from "./texBotsWorld.mjs";
 

@@ -19,6 +19,7 @@ import { resolveAgentSession } from "./agentSession.js";
 import { attachPinnedDoors } from "./pinnedDoors.js";
 import { attachContextOpener, namedContextsIn, onceEach, peekBody, prefetchNamedContexts } from "./contextOpener.js";
 import { hasScope, SCOPE_READ, SessionRefusal, StorageUnavailable, storeForSession } from "../session.js";
+import { noStorageWords } from "./ownMac.js";
 import { json } from "./responses.js";
 import { createControlPlane } from "../controlPlane.js";
 import { mcpControlPlane, recheckKeptSession } from "./mcpSessions.js";
@@ -170,7 +171,7 @@ export async function storeOrRefusal(session, env, controlPlane, body = null) {
     return json(
       {
         error: "storage_unavailable",
-        error_description: "This context has no reachable storage. Reconnect it from the dashboard.",
+        error_description: noStorageWords(session),
       },
       503,
     );

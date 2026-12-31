@@ -16,10 +16,8 @@ import { obligations } from "../obligations.js";
 import { isFinished } from "../../lists/finishedStatus.js";
 import { readyReopens } from "./reopens.js";
 
-const PROJECT_ID = /\b[A-Z][A-Z0-9-]{0,40}-[1-9]\d{0,6}\b/g;
-
-/** The project ids a topic names, each once. */
-export const projectsNamed = (topic) => (typeof topic === "string" ? [...new Set(topic.match(PROJECT_ID) ?? [])] : []);
+/** The IDs of apps' work a topic names, each once (`apps/objectApps.js` `named`). */
+const idsIn = (store, topic) => (typeof topic === "string" ? (store.apps?.named(topic).ids ?? []) : []);
 
 /**
  * `(threadId) => [ids] | null` for one reader: the finished projects the thread was about, or null while its work is not
@@ -32,15 +30,15 @@ export function finishedWork(store, sees, { withdraw = false } = {}) {
   const { sql, facts } = store;
   const ended = new Map();
   const parked = new Set();
-  /** Every project, where the index could not look one up by its id and the whole list was read instead. */
+  /** Every note with an ID, where an app could not look one up and answered with all it has. */
   let every = null;
 
-  /** The project that holds `id`, as `projectList` lists it, or undefined. */
-  function projectOf(id) {
+  /** Where the note that holds `id` is and when it was saved, or undefined. */
+  function placeOf(id) {
     if (every === null) {
-      const { projects = [], index } = facts.projectList?.({ index: "serve", sheets: false, ids: [id] }, sees) ?? {};
-      if (index?.answered === "index") return projects.at(-1);
-      every = new Map(projects.map((project) => [project.id, project]));
+      const { found, whole } = store.apps?.places([id], sees) ?? { found: [], whole: true };
+      if (!whole) return found.at(-1);
+      every = new Map(found.map((each) => [each.id, each]));
     }
     return every.get(id);
   }
@@ -48,7 +46,7 @@ export function finishedWork(store, sees, { withdraw = false } = {}) {
   /** When a finished project's sheet was last saved; null for one that is open, unknown or unreadable. */
   function endedAt(id) {
     if (ended.has(id)) return ended.get(id);
-    const { path, updatedAt } = projectOf(id) ?? {};
+    const { path, updatedAt } = placeOf(id) ?? {};
     let at = null;
     try {
       const props = path === undefined ? null : facts.props({ paths: [path] }, sees).props?.[0]?.props;
@@ -64,13 +62,13 @@ export function finishedWork(store, sees, { withdraw = false } = {}) {
 
   return (threadId, row = null) => {
     const thread = row ?? all(sql.exec(`SELECT id, note_id, topic, COALESCE(since, last_at) AS asked FROM ${T.threads} WHERE id = ?`, threadId))[0];
-    const ids = projectsNamed(thread?.topic);
+    const ids = idsIn(store, thread?.topic);
     const topic = thread?.topic ?? "";
     if (!ids.length && !(withdraw && /#|\/pull\//.test(topic))) return null;
     const approval = isApproval(sql, threadId);
     if (approval && !withdraw) return null;
     const asked = approval ? thread.last_at : thread.since ?? thread.asked ?? thread.last_at;
-    const target = approval ? approvalTarget(topic) : null;
+    const target = approval ? approvalTarget(topic, (words) => idsIn(store, words)) : null;
     if (approval && !target) return null;
     const pulls = target?.pull ? [target.pull] : [];
     const over = ids.length > 0 && ids.every(id => endedAt(id) !== null && asked < endedAt(id) && (approval || !parked.has(id)));
@@ -87,9 +85,9 @@ export function finishedWork(store, sees, { withdraw = false } = {}) {
 
 // A project label or a review target must lead the subject. An incidental
 // mention, a bare number, or a second possible decision stays with the owner.
-export function approvalTarget(topic) {
+export function approvalTarget(topic, idsOf) {
   const subject = topic.trim().replace(/^(?:(?:re-)?approve|approval for|review|merge|PR)\s+/i, "");
-  const ids = projectsNamed(subject);
+  const ids = idsOf(subject);
   const project = ids.length === 1 && subject.startsWith(ids[0]) && /^(?:$|[\s:,.·])/.test(subject.slice(ids[0].length));
   const rest = project ? subject.slice(ids[0].length).replace(/^[\s:,.·–—-]+/, "").replace(/^(?:review|approve|merge|PR)\s+/i, "") : subject;
   const pr = /^(?:https:\/\/github\.com\/)?((?:[\w.-]+\/)?[\w.-]+)(?:#|\/pull\/)([1-9]\d{0,8})\b/i.exec(rest);

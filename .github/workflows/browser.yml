@@ -15,6 +15,13 @@ on:
         description: The last commit a full run passed on. Empty runs everything the scope covers.
         type: string
         default: ""
+      # full-checks.yml, on main or by hand on a branch. GitHub hands a called
+      # workflow its caller's event, so without this a full run by hand on a
+      # branch looked like a run by hand of this file and took the whole suite.
+      called:
+        description: True when full-checks.yml calls this. Never set on the daily run or a run of this file by hand.
+        type: boolean
+        default: true
   schedule:
     - cron: "47 7 * * *"
   workflow_dispatch:
@@ -57,7 +64,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
-      daily: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      daily: ${{ !inputs.called }}
     steps:
       - uses: actions/checkout@v5
 
@@ -74,8 +81,8 @@ jobs:
         with:
           # Followed file by file through imports (scripts/import-reach.mjs):
           # the web editor, the native one in its WebView, and what they import.
-          # A schedule always runs; the full set on main runs only when a merge
-          # since the last green one touched the editor (push-diff).
+          # A schedule always runs; the full set runs only when something since
+          # main's last green run touched the editor (push-diff).
           push-diff: "true"
           entries: |
             apps/mobile/features/console/files/LiveEditor.web.tsx
@@ -214,7 +221,7 @@ jobs:
       # says that out loud rather than leaving it to a silent `|| true`.
       # Only the daily full suite runs the plugin specs.
       - name: Fetch the community plugin releases the browser suite runs
-        if: steps.scope.outputs.affected == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: steps.scope.outputs.affected == 'true' && !inputs.called
         continue-on-error: true
         working-directory: apps/mobile
         run: node e2e/webkit/fetch-bundles.mjs

@@ -1,18 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { isLogicalDeleteMarker } from "../../../mcp/src/store/logicalDelete.js";
 import { api } from "../../_generated/api";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
-import {
-  Fixture,
-  fixture,
-  share,
-  errorShape,
-  danglingWorkspaceId,
-} from "./fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
+import { Fixture, fixture, share, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
 import { bodyAtPath } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
 import { listFolderAs } from "../listing.helpers";
@@ -184,7 +174,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     expect(file.etag).toBeTruthy();
   });
 
-  test("creates, renames, duplicates and archives", async () => {
+  test("creates a note", async () => {
     const f = await fixture();
     const as = asUser(f.t, f.owner);
 
@@ -193,23 +183,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
       path: "1-projects/new.md",
       text: "# New\n",
     });
-    await as.action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/new.md",
-      to: "1-projects/renamed.md",
-    });
-    const duplicated = await as.action(api.functions.files.duplicateEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/renamed.md",
-    });
-    expect(duplicated.to).toBe("1-projects/renamed copy.md");
-
-    const archived = await as.action(api.functions.files.archiveEntry, {
-      workspaceId: f.workspaceId,
-      path: "1-projects/renamed.md",
-    });
-    expect(archived.to).toMatch(/^archive\//);
-    expect(await bodyAtPath(f, archived.to)).toBe("# New\n");
+    expect(await bodyAtPath(f, "1-projects/new.md")).toBe("# New\n");
   });
 
   test("creates a folder", async () => {
@@ -223,16 +197,6 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     // action wrote the key at all.
     expect(created.readme).toBe("1-projects/plans/about.md");
     expect(await bodyAtPath(f, created.readme)).toBe("");
-  });
-
-  test("pastes a copy at an explicit destination", async () => {
-    const f = await fixture();
-    await asUser(f.t, f.owner).action(api.functions.files.copyEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/shared.md",
-      to: "2-areas/shared.md",
-    });
-    expect(await bodyAtPath(f, "2-areas/shared.md")).toContain("# Shared");
   });
 
   test("changes a note's visibility, and a member's reads follow", async () => {

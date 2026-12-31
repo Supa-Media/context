@@ -4,9 +4,8 @@ Split out of [convex-tree](./convex-tree.md) on 2026-10-14, step 3 of the
 owner's "only opening or editing a note reads storage" sweep (2026-10-13).
 
 **A write asks the tree whether a name is taken** (step 3, 2026-10-14). Every
-destination check of the console's moves, copies, restores, archive stamps,
-new folders, Undo of a new folder, routine runs and privacy reset, and of the
-gateway's `move_note`, `archive_note`, `move_folder` and
+destination check of the console's new folders, Undo of a new folder, routine
+runs and privacy reset, and of the gateway's `move_note`, `archive_note`, `move_folder` and
 `set_folder_visibility`, reads the rows through pending moves
 (`lib/nodes/treeTaken.ts`; for the gateway, `/gateway/tree/facts` with
 `ask: "names"`, unfiltered and so only for an owner or editor with
@@ -43,7 +42,7 @@ front note's properties in the tree (`factProps`), never from opening it.
 What fails if reversed:
 
 - `apps/convex/__tests__/files/treeWriteNames.test.ts`,
-  `fileOps/partialMove.test.ts`, `nodes/gatewayNames.test.ts` and
+  `nodes/gatewayNames.test.ts` and
   `apps/mcp/test/treeWriteNames.test.mjs`: a name only the tree holds is
   refused, one only the bucket holds is refused by the write, a loading tree
   refuses, only a writer is told names, `write_note` never opens a name the

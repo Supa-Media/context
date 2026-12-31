@@ -12,7 +12,6 @@
 
 import { afterEach, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -28,12 +27,7 @@ import {
   setupTest,
   type TestConvex,
 } from "./fixtures.helpers";
-import {
-  FORM_BLOCK,
-  FORM_NOTE,
-  RESPONSES,
-  type Fixture,
-} from "./forms.helpers";
+import { FORM_BLOCK, FORM_NOTE, type Fixture } from "./forms.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 
 export { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, rewriteForm, submit } from "./forms.helpers";

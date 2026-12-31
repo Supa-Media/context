@@ -20,7 +20,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { liveNodeAt, nodeAt } from "./nodes/paths";
-import { chainAt, standFolders } from "./nodes/rowMove";
+import { chainAt, standFolders } from "./nodes/standFolders";
 import { CHAT_HOMES_CLIENT_ID } from "./nodes/sealedChats";
 import { setAccessRow } from "./nodes/setAccess";
 import { threeWords } from "./threeWords";

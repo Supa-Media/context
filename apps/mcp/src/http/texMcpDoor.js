@@ -95,13 +95,21 @@ export const TEX_MCP_ACTION_PATH = "/tex-mcp/action";
 /** Several calls of one turn in one request (`texMcpBatch.js`, the contract's `doorBatch.cjs`). */
 export const TEX_MCP_BATCH_PATH = BATCH_PATH;
 
-/** A tool call's arguments are a few kilobytes; a note written whole is the largest. */
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** A tool call's arguments are a few kilobytes; a note written whole is the largest. Its pictures are counted apart. */
+const MAX_CALL_CHARS = 4 * 1024 * 1024;
 /**
- * An action's body may carry a kept file or picture whole (`tex_state` takes up to 24 MiB for those, `texState.js`
- * `MAX_BIG_VALUE`): below that a texted PDF past 3 MiB was refused here and never kept for a later text.
+ * The most either path reads. An action's body may carry a kept file or picture whole (`tex_state` takes up to 24 MiB
+ * for those, `texState.js` `MAX_BIG_VALUE`): below that a texted PDF past 3 MiB was refused here and never kept for a
+ * later text. A write may carry its note's pictures (`MAX_UPLOADED_BYTES_PER_WRITE`, 15 MB, so 20 MB as base64): held
+ * to 4 MiB with its words, one 3.2 MB picture sent in a chat could not be put on a page (2026-12-31).
  */
-const MAX_ACTION_BODY_BYTES = 32 * 1024 * 1024;
+const MAX_BODY_BYTES = 32 * 1024 * 1024;
+
+/** The characters of a write's own pictures (`write_note`'s `images[].data`, or the same inside `write`'s `args`). */
+function pictureChars(args) {
+  const images = Array.isArray(args?.images) ? args.images : Array.isArray(args?.args?.images) ? args.args.images : [];
+  return images.reduce((total, image) => total + (typeof image?.data === "string" ? image.data.length : 0), 0);
+}
 
 const refusal = (status, error) => Response.json({ error }, { status });
 
@@ -110,11 +118,10 @@ const LIST_SHAPES = new Set(["v2", "v1", "all"]);
 
 /** The one `tools/call` (or, on the call path, `tools/list`) in the body, or null for anything else. */
 async function readCall(request, path) {
-  const max = path === TEX_MCP_ACTION_PATH ? MAX_ACTION_BODY_BYTES : MAX_BODY_BYTES;
   const declared = Number(request.headers.get("Content-Length"));
-  if (Number.isFinite(declared) && declared > max) return null;
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return null;
   const text = await request.text();
-  if (text.length > max) return null;
+  if (text.length > MAX_BODY_BYTES) return null;
   let body;
   try {
     body = JSON.parse(text);
@@ -132,6 +139,7 @@ async function readCall(request, path) {
   if (params === null || typeof params !== "object" || typeof params.name !== "string" || params.name === "") return null;
   const args = params.arguments ?? {};
   if (args === null || typeof args !== "object" || Array.isArray(args)) return null;
+  if (path === TEX_MCP_CALL_PATH && text.length > MAX_CALL_CHARS && text.length - pictureChars(args) > MAX_CALL_CHARS) return null;
   return { id, body, params: { name: params.name, arguments: args }, legacy: params._meta?.legacy === true, meta: params._meta };
 }
 

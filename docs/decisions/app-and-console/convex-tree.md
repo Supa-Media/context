@@ -3,6 +3,8 @@
 > **Superseded in part (owner, 2026-10-15):** names, folders and privacy move onto tree rows and bodies to `notes/<noteId>.md`, so bucket sweeps, `privacy.md` and byte-copying moves are retired as the work in [notes-by-id](../storage-and-credentials/notes-by-id.md) lands.
 >
 > **Retired (2026-10-23, at the owner's ask to remove every path-keyed code path):** the sweep, the touch re-check, parity and the tree's loading state are gone. Rows are written only by the product's seam; a workspace whose tree does not serve is refused (`NOT_SERVED`, `lib/nodes/treeGate.ts`), and the gateway refuses a listing it cannot get from the tree (`TREE_UNREACHABLE`) rather than walking the bucket. The sections below that describe sweeps, touches and parity are history.
+>
+> **Moves left too (2026-12-31, SUPA-93):** the control plane moves no row; every move, archive, trash and restore is the workspace object's ([object-row-writes](../storage-and-credentials/object-row-writes.md)). The queued moves, their overlay and their tests named below are gone.
 
 ### A workspace's tree and its privacy rules live in Convex, and the bucket keeps the files
 
@@ -285,8 +287,7 @@ step along a chain of moves, which forwarding covers.
   bucket's `privacy.md`, read after the move), and after an agent's move,
   which the gateway now names on its tree touch (`moves`).
 - **The walks inside an operation list the tree where it serves**
-  (`lib/nodes/treeNames.ts`): `isFolder` and `keysUnder` for move, copy and
-  delete, and the link rewrite's inventory of every note. That is one query
+  (`lib/nodes/treeNames.ts`): `isFolder`, and the link rewrite's inventory of every note. That is one query
   per two thousand names instead of one bucket request per thousand, and it is
   also a correction: while a folder is moving, deleting it at its new name
   must reach the files the worker has not copied yet, and only the folded tree

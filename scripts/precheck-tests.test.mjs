@@ -139,6 +139,7 @@ const withGuard = (body) =>
   withFixture((root) => {
     cpSync(join(REPO, "apps/mcp/src"), join(root, "apps/mcp/src"), { recursive: true });
     copyFileSync(join(REPO, GATEWAY_GUARD), join(root, GATEWAY_GUARD));
+    write(root, "scripts/gatewayFolders.mjs", readFileSync(join(REPO, "scripts/gatewayFolders.mjs"), "utf8"));
     write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/gatewaySourceGuards.test.mjs\n");
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", "guard");
@@ -165,7 +166,7 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   const graph = gatewayGraph(REPO);
   const pick = (changed) => selectGateway({ root: REPO, changed, graph }).tests;
   // A deleted or unlisted test file, and the list itself: none is a test the graph knows.
-  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list"]) {
+  for (const file of ["apps/mcp/test/notThere.test.mjs", "apps/mcp/test/unit.list", "apps/mcp/test/unit.earlier.list"]) {
     assert.deepEqual(pick([file]), [{ file: GATEWAY_GUARD, distance: 0 }]);
   }
   // Beside a source change that reaches many tests, it is the one a cap of 1 keeps.
@@ -181,7 +182,7 @@ test("a change to anything the workspace object is built from counts the rows it
   const graph = gatewayGraph(REPO);
   const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
-  for (const file of ["projects/object/projectLadder.js", "workspaceStore/accessRows.js", "workspaceStore/treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/${file}`]).sort(), rows);
+  for (const file of ["packages/projects/object/projectLadder.js", "apps/mcp/src/workspaceStore/accessRows.js", "apps/mcp/src/workspaceStore/treeHead.js"]) assert.deepEqual(ran([file]).sort(), rows);
   assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
   // The query that the console runs, which the object never loads.
   assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));

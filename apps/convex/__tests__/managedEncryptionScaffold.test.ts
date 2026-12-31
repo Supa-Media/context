@@ -27,7 +27,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { asUser, drainScheduled } from "./fixtures.helpers";
-import { fixture, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
+import { isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
 import { emptyKeyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 

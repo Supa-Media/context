@@ -7,14 +7,13 @@
 
 import { isPlumbing } from "../privacy";
 import { type Clearance } from "../clearance";
-import { LIST_PAGE_CAP, type FileStore } from "./store";
+import { type FileStore } from "./store";
 import { assertNoNameTwin } from "./nameTwins";
 import { FileOpError, notFound } from "./errors";
-import { requirePath, baseName, joinPath } from "./paths";
+import { requirePath, joinPath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { folderVisibleAtScope } from "./listing";
 import { writeFile } from "./writing";
-import { type WalkStop, namesListing, walkStopped } from "./walk";
 
 /* -------------------------------------------------------------------------- */
 /*                             creating and copying                           */
@@ -109,87 +108,4 @@ export async function writeNewAbout(
     if (error instanceof FileOpError && error.code === "CONFLICT") throw new FileOpError("DESTINATION_EXISTS", exists);
     throw error;
   }
-}
-
-/**
- * Every immediate child name under a folder, visible or not.
- *
- * A short answer here is not a smaller answer, it is a wrong one: the name
- * `duplicateName` picks from it is refused by `copyPath`'s guard if a hidden
- * note holds it, and Duplicate then says "that file does not exist" if and only
- * if one does. Reproduced against a store whose page dropped the earlier key.
- *
- * So it refuses rather than truncating, which is what `keysUnder` and
- * `namesExtending` do and what `listFolder` and `rootFolders` report. This is
- * the fifth listing walk in this file and the second time I have written one
- * that inferred its own completeness — the first was `namesExtending`, three
- * functions away, in the commit whose subject was that mistake.
- */
-export async function namesInUse(store: FileStore, folder: string): Promise<Set<string>> {
-  const prefix = folder === "" ? "" : `${folder}/`;
-  const names = new Set<string>();
-  let cursor: string | undefined;
-  let complete = false;
-  let stop: WalkStop = "budget";
-  const seen = new Set<string>();
-  // The tree's names (`namesListing`), never a bucket listing. Flat rather
-  // than delimited: the tree answers a delimited listing by reading every row,
-  // and a flat one reads only this folder's.
-  const tree = namesListing(store);
-  for (let page = 0; page < LIST_PAGE_CAP; page += 1) {
-    const listing = await tree.list({ prefix, cursor, limit: 1000 });
-    for (const object of listing.objects ?? []) {
-      if (object.key === prefix) continue;
-      // Subfolder names count: a folder called `note copy.md` takes that name
-      // as surely as a note does, and landing a file key beside a folder
-      // prefix is the shape `movePath` refuses as unrepresentable on a
-      // binding whose store cannot represent that shape.
-      const rest = object.key.slice(prefix.length);
-      const slash = rest.indexOf("/");
-      names.add(slash === -1 ? rest : rest.slice(0, slash));
-    }
-    // Truncated-with-no-cursor is not finished, it is unable to continue — see
-    // `listFolder`. Folding the two into one `||` set `complete` on a short
-    // walk, which is the row-83 defect reachable a second way.
-    if (!listing.truncated) {
-      complete = true;
-      break;
-    }
-    if (!listing.cursor) {
-      stop = "store";
-      break;
-    }
-    if (seen.has(listing.cursor)) {
-      stop = "store";
-      break;
-    }
-    seen.add(listing.cursor);
-    cursor = listing.cursor;
-  }
-  if (!complete) {
-    throw walkStopped(
-      stop,
-      "That folder holds too many files to duplicate into safely. Move some of them first.",
-    );
-  }
-  return names;
-}
-
-/**
- * "foo.md" → "foo copy.md" → "foo copy 2.md".
- *
- * Obsidian's convention, and the reason it is a pure function is that picking
- * a free name is the fiddly half of duplicating and deserves its own tests.
- */
-export function duplicateName(name: string, taken: ReadonlySet<string>): string {
-  const dot = name.lastIndexOf(".");
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const extension = dot > 0 ? name.slice(dot) : "";
-  let candidate = `${stem} copy${extension}`;
-  let counter = 2;
-  while (taken.has(candidate)) {
-    candidate = `${stem} copy ${counter}${extension}`;
-    counter += 1;
-  }
-  return candidate;
 }

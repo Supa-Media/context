@@ -11,7 +11,7 @@ export function readBudget(sql, objects) {
   let active;
   function run(work) {
     if (active) return work();
-    active = { repairs: 2_000, bytes: 16 * 1024 * 1024, links: { left: 4_000 }, scanRows: 20000 };
+    active = { repairs: 2_000, bytes: 16 * 1024 * 1024, links: { left: 4_000 }, scanRows: 20000, folders: 0, whole: false };
     try {
       const answer = work();
       let remaining = INDEX_BYTES;
@@ -32,10 +32,24 @@ export function readBudget(sql, objects) {
 
   // Check the partial index before a whole-workspace fallback can sort or
   // join a single oversized result. Keep the warm indexed path independent.
-  function scan() {
+  // `under` (`folderRanges.js`) counts the notes under some folders alone; the whole workspace counts them too, so an ask
+  // that goes on to it is charged for the whole alone, and once.
+  function scan(under = null) {
     if (!active) return;
+    if (active.whole) return;
+    if (under !== null) {
+      const [{ n }] = sql.exec(`SELECT count(*) AS n FROM (SELECT 1 FROM ws_rows r WHERE r.gone = 0 AND r.kind = 'file' ${under.where} LIMIT ?)`, ...under.binds, active.scanRows + 1).toArray();
+      active.folders += n;
+      return admit(n);
+    }
+    active.scanRows += active.folders;
+    active.whole = true;
     // note-walk-ok: Admission for cold fallback needs the live cardinality, capped at the remaining allowance plus one index entry.
     const [{ n }] = sql.exec("SELECT count(*) AS n FROM (SELECT 1 FROM ws_rows INDEXED BY ws_rows_live_files_at WHERE gone = 0 AND kind = 'file' LIMIT ?)", active.scanRows + 1).toArray();
+    admit(n);
+  }
+
+  function admit(n) {
     if ((active.scanRows -= n) < 0) throw new ReadLimit();
   }
 

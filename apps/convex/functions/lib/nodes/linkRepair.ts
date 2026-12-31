@@ -11,7 +11,6 @@
  * (`reachableRenames` in `fileOps/references.ts`).
  */
 
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
@@ -84,20 +83,3 @@ export async function repairLinks(
   return { kind: "linksRepaired", notes: done.notes, links: done.links, capped: done.capped, failed: done.failed };
 }
 
-/**
- * Queue the links of the files a move carried (`functions/linkRepairs.ts`). The move has landed: a queue
- * that cannot be reached is logged and left to forwarding, never a failed move.
- */
-export async function queueLinkRepair(
-  ctx: Pick<ActionCtx, "runMutation">,
-  workspaceId: Id<"workspaces">,
-  pairs: readonly { from: string; to: string }[],
-  now: number,
-): Promise<void> {
-  if (pairs.length === 0) return;
-  try {
-    await ctx.runMutation(internal.functions.linkRepairs.enqueue, { workspaceId, pairs: pairs.map(({ from, to }) => ({ from, to })), now });
-  } catch {
-    console.error(JSON.stringify({ event: "linkRepairs.enqueue_failed", workspaceId, files: pairs.length }));
-  }
-}

@@ -2,11 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as fileFunctions from "../../functions/files";
 import { api } from "../../_generated/api";
 import { type Id } from "../../_generated/dataModel";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
+import { asUser, captureError, errorCode } from "../fixtures.helpers";
 import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 import { listFolderAs, walkAs } from "../listing.helpers";
@@ -115,22 +111,6 @@ describe("a stranger cannot reach another workspace's files", () => {
           workspaceId,
           jobId: importJobId,
           sourceFingerprint: "vault-isolation",
-        }),
-      (workspaceId) =>
-        as.action(api.functions.files.moveEntry, { workspaceId, from: "a.md", to: "b.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.copyEntry, { workspaceId, from: "a.md", to: "b.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.duplicateEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.archiveEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.trashEntry, { workspaceId, path: "a.md" }),
-      (workspaceId) =>
-        as.action(api.functions.files.restoreTrashEntry, {
-          workspaceId,
-          from: ".context/trash/stamp/a.md",
-          to: "a.md",
         }),
       (workspaceId) =>
         as.action(api.functions.files.createDirectory, { workspaceId, path: "a" }),

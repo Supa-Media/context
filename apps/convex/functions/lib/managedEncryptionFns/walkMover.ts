@@ -51,6 +51,7 @@ export async function openWalkPage(ctx: ActionCtx, ticket: WalkTicket): Promise<
   );
   const credential: GatewayCredential | null = await ctx.runAction(internal.functions.storage.getBindingForGateway, {
     workspaceId: ticket.workspaceId,
+    settingUp: true,
   });
   if (dataKey === null || credential === null) throw new Error("KEY_UNAVAILABLE");
   return {

@@ -63,6 +63,8 @@ export function namedGatewayPaths(file, source, root = ROOT) {
     named.push(relative(root, resolve(root, dirname(file), literal)).replaceAll("\\", "/"));
   }
   for (const [, literal] of source.matchAll(/["'](apps\/mcp\/[\w./*-]*)["']/g)) named.push(literal);
+  // The list of the gateway's folders (`gatewayFolders.mjs`) reads all of them.
+  if (/\bgatewayFolders\(/.test(source)) named.push(`${GATEWAY}src`);
   return named
     .filter((path) => path.startsWith(GATEWAY))
     .map((path) => {
@@ -124,6 +126,7 @@ function selfTest() {
     ['import { a } from "../../mcp/src/privacy/engine.js";', [{ path: "apps/mcp/src/privacy/engine.js", whole: false }]],
     ['const all = import.meta.glob("../../mcp/src/**/*.js", { eager: true });', [{ path: "apps/mcp/src/**/*.js", whole: true }]],
     ['const FILES = ["apps/mcp/src"];', [{ path: "apps/mcp/src", whole: true }]],
+    ['const FILES = ["apps/convex/functions", ...gatewayFolders()];', [{ path: "apps/mcp/src", whole: true }]],
     ['readFileSync(join(ROOT, "apps/mcp/test/test.mjs"))', [{ path: "apps/mcp/test/test.mjs", whole: false }]],
     // Prose names repository paths in backticks; that is not a read.
     [" * The gateway's `apps/mcp/src/http/route.js` is what this mirrors.", []],

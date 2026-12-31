@@ -24,6 +24,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { gatewayFolders } from "../../../../scripts/gatewayFolders.mjs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import {
@@ -207,7 +208,7 @@ function sources(dir: string): string[] {
 
 describe("the owned pair is enough because every call is on the primary calendar", () => {
   const repo = join(__dirname, "../../../..");
-  const shipped = [join(repo, "apps/convex/functions"), join(repo, "apps/mcp/src")].flatMap(sources);
+  const shipped = ["apps/convex/functions", ...gatewayFolders()].map((folder) => join(repo, folder)).flatMap(sources);
 
   test("every Calendar request is to the primary calendar, or stops a push channel", () => {
     const urls = shipped.flatMap((path) =>

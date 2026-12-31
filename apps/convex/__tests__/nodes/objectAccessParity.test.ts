@@ -11,9 +11,9 @@
 
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { moveRows } from "../rowEdits.helpers";
 import { convexTest } from "convex-test";
 import { api, internal } from "../../_generated/api";
-import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { located, nodePaths } from "../../functions/lib/nodes/paths";
@@ -46,7 +46,6 @@ function durableSql() {
   };
 }
 
-type T = ReturnType<typeof convexTest>;
 
 const NOTE_BRIEF = "0199a000-0000-7000-8000-00000000000a";
 const NOTE_OLD = "0199a000-0000-7000-8000-00000000000b";
@@ -183,23 +182,7 @@ describe("the workspace object renders the access rules Convex pushes, the same 
     object.access.put(before.access);
     expect(checkParity(object, before).audiences.member).toMatchObject({ equal: true });
 
-    // A move is refused unless the tree serves (`treeServesNow`) and every file it renames is keyed (`unkeyed`): a
-    // ready tree on built paths, with each file at its key, as production has it.
-    await w.t.run(async (ctx) => {
-      await ctx.db.insert("nodeTrees", { workspaceId: w.ws, status: "ready", dirty: false, files: 4, paths: "built" });
-      const files = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", w.ws)).collect();
-      for (const row of files) {
-        if (row.kind === "file" && row.noteId !== undefined) await ctx.db.patch(row._id, { storageKey: `notes/${row.noteId}.md` });
-      }
-    });
-    const moved = await w.t.mutation(internal.functions.nodeRowMoves.rowMove, {
-      workspaceId: w.ws,
-      from: "plans",
-      to: "strategy",
-      privacyEtag: before.member.etag,
-      now: Date.now(),
-    });
-    expect(moved).toMatchObject({ ok: true });
+    await moveRows(w.t, w.ws, "plans", "strategy");
 
     // The object takes the moved rows with a newer clock, then the set Convex now holds.
     await object.rows.put(await liveRowsOf(w, 2));

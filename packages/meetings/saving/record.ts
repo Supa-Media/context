@@ -3,6 +3,7 @@ import { parseCheckpoint, type MeetingCheckpoint } from "./checkpoint";
 import { parseDestination, type MeetingDestination } from "./destination";
 import { ERRORS } from "../src/protocol.js";
 import type { MeetingSession, TranscriptSegment } from "../src/protocol.js";
+import { parseRemoval, type Removal } from "./removal";
 import { hasNothingCaptured } from "./state";
 import { MEETING_WRITE_SENTENCES } from "./sentences";
 
@@ -53,7 +54,7 @@ export interface MeetingAck {
 }
 
 
-export interface MeetingRecord {
+export interface MeetingRecord extends Removal {
   /** Bumped when this shape changes; a record from another version is discarded. */
   version: 1;
   workspaceId: string;
@@ -64,8 +65,6 @@ export interface MeetingRecord {
   savedChunks?: string[];
   /** Device-only queue handle. Never part of MeetingSession or a sync request. */
   localQueue?: string;
-  /** A confirmed discard awaiting device cleanup. Never sync or replay. */
-  discarding?: true;
   acked: MeetingAck;
   /**
    * Where this meeting is going, or `null` when nobody was asked.
@@ -450,6 +449,23 @@ export function markSyncFailed(
   return { ...record, attempts, lastError: message };
 }
 
+/**
+ * What stands between a meeting and its next send, given what it holds now.
+ *
+ * "Nothing was captured" is true only while nothing is: a meeting that could not be sent before anybody spoke is
+ * parked with it, and its first word or typed note lifts it. Left standing it hides Retry and keeps the drain away,
+ * so the words would never be sent.
+ */
+export function standingRefusal(
+  record: Pick<MeetingRecord, "session" | "attempts" | "rejection" | "lastError">,
+): Pick<MeetingRecord, "attempts" | "rejection" | "lastError"> {
+  const { session, attempts, rejection, lastError } = record;
+  if (rejection?.code === "NOTHING_CAPTURED" && !hasNothingCaptured(session)) {
+    return { attempts: 0, rejection: undefined, lastError: undefined };
+  }
+  return { attempts, rejection, lastError };
+}
+
 export function markSyncRejected(
   record: MeetingRecord,
   rejection: { code: string; message: string },
@@ -469,7 +485,7 @@ export function markSyncRejected(
  * **"Unchanged" includes the destination, and that leaves a wedge on this side
  * of the gateway.** A team-tier connection naming a folder its tier may not
  * write is refused 403, and the gateway treats that as deterministic:
- * `releaseClaim` in `apps/mcp/src/meetings/ingest.js` gives the reserved path
+ * `releaseClaim` in `packages/meetings/server/finalize.js` gives the reserved path
  * back so that "the next finalize claims one from whatever folder it names —
  * the default, when the client sends none".
  *
@@ -571,7 +587,7 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
       is what it was.
     */
     destination: parseDestination(record.destination),
-    ...(record.discarding === true && { discarding: true as const }),
+    ...parseRemoval(record),
     ...(typeof record.localQueue === "string" && /^rec_[a-f0-9]{32}$/.test(record.localQueue)
       ? { localQueue: record.localQueue } : {}),
     ...(Array.isArray(record.savedChunks) ? {
@@ -649,6 +665,10 @@ function restoredSyncState(
     rejection.message.includes("outbox.json")
   ) {
     return { rejection: undefined, lastError: rejection.message, attempts: 0 };
+  }
+  if (rejection?.code === "NOTHING_CAPTURED" && isSession(record.session) && !hasNothingCaptured(record.session)) {
+    // Parked by a build that never lifted it: see `standingRefusal`.
+    return { rejection: undefined, lastError: undefined, attempts: 0 };
   }
   return {
     rejection,

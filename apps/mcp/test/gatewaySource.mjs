@@ -14,11 +14,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
-/** Every `.js` module under `src/`, as `{ path, text }` with a `/`-separated path. */
-export function gatewaySourceFiles(dir = SRC) {
+/** Every `.js` module of the gateway: `src/`, and the part of each app that runs in its objects. `{ path, text }`, the path `/`-separated from `src/`. */
+export function gatewaySourceFiles(dir = null) {
+  if (dir === null) return gatewayFolders().flatMap((folder) => gatewaySourceFiles(fileURLToPath(new URL(`../../../${folder}/`, import.meta.url))));
   const out = [];
   for (const entry of readdirSync(dir).sort()) {
     const full = join(dir, entry);

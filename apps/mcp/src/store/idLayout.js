@@ -502,7 +502,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
     } catch (error) {
-      await discard(key);
+      // `mayHaveLanded`: nobody knows whether the row was made, so its bytes stay; with no row they are never read.
+      if (error?.mayHaveLanded !== true) await discard(key);
       throw error;
     }
     if (answer?.adopted === true) return Object.assign(result, { noteId });

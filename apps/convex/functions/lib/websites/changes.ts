@@ -57,15 +57,10 @@ function touches(
         foldPath(operation.path.replace(/^\/+/, "")) === PRIVACY_KEY
       );
     case "removeEncryption":
-    case "delete":
     case "pluginDelete":
     case "sheetAppend":
       return isWebsitePath(operation.path);
-    case "move":
-    case "copy":
     case "pluginRename":
-      return isWebsitePath(operation.from) || isWebsitePath(operation.to);
-    case "restoreTrash":
       return isWebsitePath(operation.from) || isWebsitePath(operation.to);
     case "importVault":
       return operation.files.some((file) => isWebsitePath(file.path));
@@ -80,11 +75,6 @@ function touches(
       return operation.sources.some((source) => isWebsitePath(source.path));
     case "contextMoveFinish":
       return isWebsitePath(operation.from);
-    case "archive":
-    case "trash":
-    case "duplicate":
-      // Their destinations are result-driven and handled by `moved` above.
-      return isWebsitePath(operation.path);
     case "form":
       // The response note is named inside the form block and is not repeated
       // in the operation shape. Rebuilding is the safe bounded answer.
@@ -110,12 +100,8 @@ export function websiteNarrowingPaths(
   if (operationTouchesWebsite(operation, result, root)) return [];
   if (result.kind === "moved") return [result.from, result.to];
   switch (operation.kind) {
-    case "delete":
     case "pluginDelete":
-    case "archive":
-    case "trash":
       return [operation.path];
-    case "move":
     case "pluginRename":
       return [operation.from, operation.to];
     case "contextMoveDelete":

@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { asUser } from "./fixtures.helpers";
 import { FORM_BLOCK, RESPONSES, bodyOf, fixture, rewriteForm } from "./keyedFixture.forms.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";

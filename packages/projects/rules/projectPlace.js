@@ -3,7 +3,7 @@
  * 2026-12-07, scoped in @supa `projects/stable-project-ids`).
  *
  * A project's id is `<PREFIX>-<n>`: `n` is the identity, handed out once by the workspace's own counter
- * (`projects/object/projectIdFacts.js`), and the prefix is the workspace's name in capitals, a label only, so a lookup
+ * (`packages/projects/object/projectIdFacts.js`), and the prefix is the workspace's name in capitals, a label only, so a lookup
  * matches the number under any prefix the workspace has had. It lives as one `id:` line in the front matter of the
  * project's own note, so it moves with the project into a sub-project or the archive, and leaves with an export.
  *
@@ -53,6 +53,9 @@ export function projectRoots(extra = []) {
   for (const root of extra) if (typeof root === "string" && root.replace(/\/+$/, "") !== "") roots.add(root.replace(/\/+$/, ""));
   return [...roots];
 }
+
+/** Every folder a project's note can sit under (`projectPlace`): the projects folders, here and in the archive. */
+export const projectFolders = (roots) => roots.flatMap((root) => [root, `${ARCHIVE}/${root}`]);
 
 /**
  * Where `path` sits as a project's note, or null when it can hold no project's id:

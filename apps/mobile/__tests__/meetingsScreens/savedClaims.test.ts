@@ -542,7 +542,7 @@ describe("`saved` is said only when there is a path to print", () => {
       neither the default nor the one the person picked. See
       `IngestAck.folderRejected` in `packages/meetings/src/protocol.js`, whose
       own description said only the first case, and `folderFlag` in
-      `apps/mcp/src/meetings/ingest.js`, which has always set both.
+      `packages/meetings/server/wire.js`, which has always set both.
 
       SABOTAGE: put "so this is the default folder" back into
       `FOLDER_REJECTED_NOTICE`. MEASURED: this line fails.

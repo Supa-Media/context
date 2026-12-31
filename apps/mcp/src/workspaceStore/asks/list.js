@@ -47,15 +47,8 @@ const DAY_MS = 86_400_000;
 const READ_MESSAGES = 10;
 /** The most of an ask's own words a fact carries. */
 const MAX_ASKED = 600;
-const PROJECT_ID = /\b[A-Z][A-Z0-9-]{0,40}-[1-9]\d{0,6}\b/g;
-const PROJECT_FOLDER = /(?:^|[\s([`"'<])((?:[\w-]+\/)?projects\/[\w-]+)(?=\/|[\s)\]`"'>|.,;:]|$)/g;
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
-
-/** The project notes some words name: their ids, and the folders of `projects/<name>`. */
-function namedIn(words) {
-  return { ids: new Set(words.match(PROJECT_ID) ?? []), folders: new Set([...words.matchAll(PROJECT_FOLDER)].map((match) => match[1])) };
-}
 
 /** One mail ask's thread, as this reader may see it, or null. */
 function threadOf(store, judge, ask) {
@@ -77,15 +70,15 @@ export function hasLeft(store, noteId, from) {
   }
 }
 
-/** The projects named on a page of asks, looked up once for all of them: `(named) => [{ id, path, title, status, finished }]`. */
-function projectsFor(store, judge, names, notes) {
+/** The work named on a page of asks (`apps/objectApps.js` `named`), looked up once for all of them: `(named) => [{ id, path, title, status, finished }]`. */
+function worksFor(store, judge, names, notes) {
   const sees = (path) => judge.sees({ path });
-  const wanted = names.filter((named) => named !== null);
   if (typeof store.facts?.props !== "function") return () => [];
   const byId = new Map();
-  if (wanted.some((named) => named.ids.size > 0)) for (const { id, path } of store.facts.projectList?.({ index: "serve", sheets: false }, sees).projects ?? []) byId.set(id, path);
-  const pathsOf = (named) => [...new Set([...[...named.ids].flatMap((id) => byId.get(id) ?? []), ...[...named.folders].map((folder) => `${folder}/about.md`)])];
-  const paths = [...new Set(wanted.flatMap(pathsOf))];
+  const ids = [...new Set(names.flatMap((named) => named.ids))];
+  if (ids.length > 0) for (const { id, path } of store.apps.places(ids, sees).found) byId.set(id, path);
+  const pathsOf = (named) => [...new Set([...named.ids.flatMap((id) => byId.get(id) ?? []), ...named.notes])];
+  const paths = [...new Set(names.flatMap(pathsOf))];
   const held = new Map();
   if (paths.length > 0) {
     for (const { path, props } of store.facts.props({ paths: paths.slice(0, 1_000) }, sees).props) {
@@ -93,7 +86,7 @@ function projectsFor(store, judge, names, notes) {
       try {
         read = JSON.parse(props ?? "null");
       } catch {
-        // A note whose facts can't be read is no project to say anything of.
+        // Nothing is said of a note whose facts can't be read.
       }
       const own = read?.properties ?? null;
       if (own === null || own.status === undefined) continue;
@@ -119,13 +112,14 @@ function wordsOf(said) {
 /** Each ask with its facts. Every note a fact came from is added to `notes`, which the gateway judges again. */
 function withFacts(store, judge, answer, now, person) {
   const asks = SECTIONS.flatMap((section) => answer[section]);
+  const named = (words) => store.apps?.named(words) ?? { ids: [], notes: [] };
   const read = asks.map((ask) => {
     const thread = threadOf(store, judge, ask);
     if (thread?.copy) answer.notes[thread.copy] = thread.copy;
     const said = thread === null ? [] : all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES));
-    return { thread, said, named: namedIn([ask.topic ?? "", ask.note, ...said.map((row) => row.text)].join("\n")) };
+    return { thread, said, named: named([ask.topic ?? "", ask.note, ...said.map((row) => row.text)].join("\n")) };
   });
-  const workOf = projectsFor(store, judge, read.map((each) => each.named), answer.notes);
+  const workOf = worksFor(store, judge, read.map((each) => each.named), answer.notes);
   asks.forEach((ask, n) => {
     const { thread, said, named } = read[n];
     ask.facts = {

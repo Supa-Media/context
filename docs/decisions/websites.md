@@ -80,10 +80,8 @@ at its old key.
 
 Where the tree is not there yet (its first copy is still running) the scan
 stops at the tree's own "still loading" (`TREE_LOADING`) and nothing is
-published, so a Publish never reads as an empty site. Where a move started or
-was undone under the scan, and the move reaches a folder the scan walked, the
-scan fails as incomplete and the person is told to try again
-(`lib/websites/movingScan.ts`). A partial listing is never evidence that a
+published, so a Publish never reads as an empty site. A move is one step in the
+workspace's object, so no scan sees half of one. A partial listing is never evidence that a
 page is gone.
 
 A file another tool writes straight into the bucket is not listed until the
@@ -93,6 +91,8 @@ outside the app writing into the bucket is picked up, and it is why the
 five-minute bound on a served copy (see "Edits wait for Publish") is the only
 thing that limits such a page's visibility between sweeps. A row whose facts
 lag its note is read first ([lagging-facts](./websites/lagging-facts.md)).
+Where the notes live in the workspace object, all of this is asked of it:
+[object-sites](./websites/object-sites.md).
 
 The serving side does **not** fall back to a moved page's old key. A page a
 queued move carries away is off its old address at once, as it is after a move

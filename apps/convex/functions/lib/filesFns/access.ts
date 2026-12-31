@@ -15,8 +15,6 @@ import type { Scope } from "../privacy";
 import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
-import { flagOnFor } from "../featureFlags";
-import { COPY_INTO_SHARED_FLAG } from "../fileOps/refusals";
 import { grantedNamesFor } from "../grantedNames";
 import { guestNamesIn } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
@@ -40,10 +38,6 @@ export function treeChangeOf(operation: FileOperation): TreeChange | null {
         : null;
     case "createFolder":
       return { paths: [operation.path], narrows: false };
-    case "copy":
-      return { paths: [operation.to], narrows: false };
-    case "duplicate":
-      return { paths: [operation.path], narrows: false };
     case "importVault":
       return { paths: operation.files.map((file) => file.path), narrows: false };
     case "contextMoveImport":
@@ -54,20 +48,14 @@ export function treeChangeOf(operation: FileOperation): TreeChange | null {
             : operation.objects.map((object) => object.destination),
         narrows: false,
       };
-    case "move":
-    case "restoreTrash":
     // An Obsidian plugin's rename and delete are a move and a delete too: the
     // tree they never told went on drawing the old name, and every name check
     // asks the tree now.
     case "pluginRename":
       return { paths: [operation.from, operation.to], narrows: true, gone: [operation.from] };
-    case "delete":
     case "removeNewFolder":
     case "pluginDelete":
       return { paths: [operation.path], narrows: true, gone: [operation.path] };
-    case "archive":
-    case "trash":
-      return { paths: [operation.path], narrows: true };
     case "contextMoveDelete": {
       const paths = operation.sources.map((source) => source.path);
       return { paths, narrows: true, gone: paths };
@@ -90,11 +78,6 @@ export function treeChangeOfResult(operation: FileOperation, result: unknown): T
   const landed = result as { kind?: unknown; path?: unknown } | null | undefined;
   if (operation.kind === "addBuiltInFolder" && landed?.kind === "folderCreated" && typeof landed.path === "string") {
     return { paths: [landed.path], narrows: false };
-  }
-  // The tidy moved things around inside Archive (`tidyArchive`), and its answer names the Archive.
-  const tidied = result as { kind?: unknown; from?: unknown; paths?: unknown } | null | undefined;
-  if (operation.kind === "archiveTidy" && tidied?.kind === "moved" && typeof tidied.from === "string" && tidied.from !== "") {
-    return Array.isArray(tidied.paths) && tidied.paths.length > 0 ? { paths: [tidied.from], narrows: true } : null;
   }
   return null;
 }
@@ -190,8 +173,6 @@ export interface FileAccessArgs {
    * other call still needs the role, and a member is refused as before.
    */
   memberWrite?: MemberWrite;
-  /** Ask whether they may copy into a folder shared by a list (`files.copy-into-shared`). */
-  copying?: boolean;
 }
 
 /**
@@ -208,17 +189,11 @@ export async function resolveFileAccess(
   scope: Scope;
   grantedNames: string[];
   actorName: string | null;
-  copiesIntoShared?: boolean;
-  workspaceSlug?: string;
 }> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
-  // A copied project's new ID starts with the workspace's name (`attachCopiedTexts.ts`).
-  const slug = args.copying === true ? (await ctx.db.get(args.workspaceId))?.slug : undefined;
   return {
     role,
     scope,
-    ...(args.copying === true ? { copiesIntoShared: await flagOnFor(ctx, args.actorUserId, COPY_INTO_SHARED_FLAG) } : {}),
-    ...(slug === undefined ? {} : { workspaceSlug: slug }),
     grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.
@@ -302,17 +277,15 @@ export function indexChangeOf(
     case "removeEncryption":
     case "sheetAppend":
       return { written: [operation.path], gone: [] };
-    case "move":
-    case "restoreTrash":
-      return { written: [operation.to], gone: [operation.from], ...movedBy(result) };
-    case "copy":
-      return { written: [operation.to], gone: [] };
-    case "archive":
-    case "trash":
-      return { written: [], gone: [operation.path], ...movedBy(result) };
-    case "delete":
     case "removeNewFolder":
+    case "pluginDelete":
       return { written: [], gone: [operation.path] };
+    case "pluginRename":
+      return { written: [], gone: [], moved: [[operation.from, operation.to]] };
+    case "contextMoveDelete": {
+      const taken = result as { deleted?: string[] } | null | undefined;
+      return (taken?.deleted?.length ?? 0) > 0 ? { written: [], gone: taken!.deleted! } : null;
+    }
     case "form":
     case "addBuiltInFolder": {
       // The note these wrote is decided inside them: a form's response file, a folder's about.md.
@@ -325,15 +298,3 @@ export function indexChangeOf(
   }
 }
 
-/**
- * Where a move's result says it went, for fast search to follow
- * (`search/d1/follow.js`): a note re-projected at its new path, a folder
- * renamed in place. A queued folder move has not moved the bucket yet, so it
- * is marked and nothing is followed until its copy lands.
- */
-function movedBy(result: unknown): { moved?: [string, string][]; queued?: boolean } {
-  const moved = result as { kind?: unknown; from?: unknown; to?: unknown; queued?: unknown } | null | undefined;
-  if (!moved || moved.kind !== "moved" || typeof moved.from !== "string" || typeof moved.to !== "string") return {};
-  if (moved.queued !== undefined) return { queued: true };
-  return { moved: [[moved.from, moved.to]] };
-}

@@ -35,14 +35,16 @@ import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
+import { deviceActionsLater } from "../device/deviceCodeEntry";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
-export function useFileActions(deps: FileActionsDeps) {
+function useCloudFileActions(deps: FileActionsDeps) {
   const { options, folderIcons } = deps;
   const { moved: iconMoved } = folderIcons;
 
   const workspaceId = options.workspaceId as Id<"workspaces"> | null;
+  const onDevice = options.device !== undefined;
   // What follows a file to its new path: its folder's icon, and the phone's ‹.
   const moved = useCallback(
     (from: string, to: string) => {
@@ -95,12 +97,12 @@ export function useFileActions(deps: FileActionsDeps) {
     file is `null`, and the editor shows the named gap.
   */
   useEffect(() => {
-    if (workspaceId === null) return undefined;
+    if (workspaceId === null || onDevice) return undefined;
     return setMockReader(async (path) => {
       const note = await readNote({ workspaceId, path }).catch(() => null);
       return note !== null && typeof note.text === "string" && note.encrypted !== true ? note.text : null;
     });
-  }, [readNote, workspaceId]);
+  }, [onDevice, readNote, workspaceId]);
   // The workspace search is read-only. The palette handles a failed request
   // using its device copy, without forwarding the query to another service.
   const searchContext = useCallback(
@@ -173,84 +175,71 @@ export function useFileActions(deps: FileActionsDeps) {
     screen in step without a second read. A failed call moves nothing and
     rethrows, as the bare action does.
   */
-  // Moves, archives, trash and restore go to the workspace's object, and to Convex where it leaves them (`useObjectMoves`).
+  // Moves, archives, trash and restore are made in the workspace's object (`useObjectMoves`).
   // Each file operation is addressed to its workspace by name, where that is the workspace on screen.
   const slugOf = useCallback((id: string) => (id === workspaceId ? slug : null), [workspaceId, slug]);
   // What the gateway added for the person to the last change's answer: `useRunOperation` shows it and takes it away.
   const saidRef = useRef<string | null>(null);
   const onSaid = useCallback((line: string) => { saidRef.current = line; }, []);
   const objectMoves = useObjectMoves(slugOf, onSaid);
-  const moveEntryAction = useAction(api.functions.files.moveEntry);
-  const moveEntry = useCallback<typeof moveEntryAction>(
-    async (args) => {
+  const moveEntry = useCallback(
+    async (args: { workspaceId: Id<"workspaces">; from: string; to: string; expectedEtag?: string; followHeading?: boolean }) => {
       const result =
         await objectMoves.move(args.workspaceId, {
           from: args.from,
           to: args.to,
           ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
           ...(args.followHeading === true ? { followHeading: true } : {}),
-        }, () => moveEntryAction(args));
+        });
       moved(args.from, args.to);
       return result;
     },
-    [moveEntryAction, moved, objectMoves],
+    [moved, objectMoves],
   );
   const startContextMoveAction = useAction(api.functions.contextMoves.startContextMove);
   const resumeContextMoveAction = useAction(api.functions.contextMoves.resumeContextMove);
   const dismissContextMoveMutation = useMutation(api.functions.contextMoves.dismissContextMove);
-  // Copy and Duplicate of a note go to the gateway too, which makes the copy and the object adopts it; a folder, or
-  // anything else the gateway leaves to Convex, takes the action.
-  const copyEntryAction = useAction(api.functions.files.copyEntry);
-  const copyEntry = useCallback<typeof copyEntryAction>(
-    (args) => objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }, () => copyEntryAction(args)),
-    [copyEntryAction, objectMoves],
+  // The gateway makes a copy, of a note, a file or a folder, and the object adopts each new row.
+  const copyEntry = useCallback(
+    (args: { workspaceId: Id<"workspaces">; from: string; to: string }) => objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }),
+    [objectMoves],
   );
-  const duplicateEntryAction = useAction(api.functions.files.duplicateEntry);
-  const duplicateEntry = useCallback<typeof duplicateEntryAction>(
-    (args) => objectMoves.duplicate(args.workspaceId, { path: args.path }, () => duplicateEntryAction(args)),
-    [duplicateEntryAction, objectMoves],
+  const duplicateEntry = useCallback(
+    (args: { workspaceId: Id<"workspaces">; path: string }) => objectMoves.duplicate(args.workspaceId, { path: args.path }),
+    [objectMoves],
   );
   // Archive, trash and restore are moves too: the answer says where the folder went.
-  const archiveEntryAction = useAction(api.functions.files.archiveEntry);
-  const archiveEntry = useCallback<typeof archiveEntryAction>(
-    async (args) => {
+  const archiveEntry = useCallback(
+    async (args: { workspaceId: Id<"workspaces">; path: string; expectedEtag?: string }) => {
       const result = await objectMoves.archive(args.workspaceId, {
         path: args.path,
         ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-      }, () => archiveEntryAction(args));
+      });
       moved(args.path, result.to);
       return result;
     },
-    [archiveEntryAction, moved, objectMoves],
+    [moved, objectMoves],
   );
-  /*
-    Trash and restore go to the workspace's object through the gateway, and to
-    the Convex action when it does not serve the workspace, or when the gateway
-    cannot answer. A refusal from the gateway is thrown as the
-    action's own refusal, so it is not retried against Convex.
-  */
-  const trashEntryAction = useAction(api.functions.files.trashEntry);
-  const trashEntry = useCallback<typeof trashEntryAction>(
-    async (args) => {
+  const trashEntry = useCallback(
+    async (args: { workspaceId: Id<"workspaces">; path: string; expectedEtag?: string }) => {
       const result =
         await objectMoves.trash(args.workspaceId, {
           path: args.path,
           ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-        }, () => trashEntryAction(args));
+        });
       moved(args.path, result.to);
       return result;
     },
-    [moved, objectMoves, trashEntryAction],
+    [moved, objectMoves],
   );
-  const restoreTrashEntryAction = useAction(api.functions.files.restoreTrashEntry);
-  const restoreTrashEntry = useCallback<typeof restoreTrashEntryAction>(
-    async (args) => {
+  const restoreTrashEntry = useCallback(
+    async (args: { workspaceId: Id<"workspaces">; from: string; to: string }) => {
       const result =
-        await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to }, () => restoreTrashEntryAction(args));
+        await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to });
       moved(args.from, args.to);
       return result;
     },
-    [moved, objectMoves, restoreTrashEntryAction],
+    [moved, objectMoves],
   );
   // A note's visibility goes to the object through the gateway when the flag is on, and to the Convex action otherwise
   // or when the object does not decide (`objectNoteVisibility.ts`); a refusal from the object is thrown, not retried.
@@ -271,7 +260,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
+    workspaceId, moved, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImage, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
@@ -279,7 +268,26 @@ export function useFileActions(deps: FileActionsDeps) {
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,
     setNoteGroupAction, setFolderGroupAction, setDirectoryVisibility,
     updateStorageLayoutAction,
+    /** Opens a file that is not text, and says what became of it. Only a workspace on a Mac can, so far. */
+    openFile: undefined as ((path: string) => Promise<string>) | undefined,
   };
 }
 
-export type FileActionsValues = ReturnType<typeof useFileActions>;
+export type FileActionsValues = ReturnType<typeof useCloudFileActions>;
+
+/** The same actions, answered by the Mac app for a workspace hosted on this Mac (`device/deviceActions.ts`). */
+export function useFileActions(deps: FileActionsDeps): FileActionsValues {
+  const cloud = useCloudFileActions(deps);
+  const { device, isOwner } = deps.options;
+  const { moved, workspaceId } = cloud;
+  const local = useMemo(
+    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true)),
+    [device, isOwner, moved, workspaceId],
+  );
+  // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.
+  useEffect(() => {
+    if (local === null || workspaceId === null) return undefined;
+    return setMockReader(async (path) => (await local.readNote({ workspaceId, path }).catch(() => null))?.text ?? null);
+  }, [local, workspaceId]);
+  return local === null ? cloud : { ...cloud, ...local };
+}

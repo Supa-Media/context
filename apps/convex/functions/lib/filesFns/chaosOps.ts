@@ -21,8 +21,7 @@
  */
 
 import { folderNumbers, liveSummary, liveTotals, scoreKeys } from "../../../../mcp/src/chaos/live.js";
-import { logicalPath as queuedLogicalPath } from "../nodes/movePaths";
-import { servedKeys, servedMoves } from "../nodes/manifestStore";
+import { servedKeys } from "../nodes/manifestStore";
 import { chaosWord } from "../../../../mcp/src/chaos/rubric.js";
 import type { Clearance } from "../clearance";
 import { canSee } from "../privacy";
@@ -86,10 +85,7 @@ export async function liveChaosScoreOf(
   const state = await loadPrivacyState(served);
   if (state.invalid) return null;
   const keys = await servedKeys(served);
-  // The facts name notes by bucket key; the keys are drawn through pending moves.
-  const moves = servedMoves(served);
-  const extras = new Map<string, { lines: number | null; exempt: boolean; review: boolean }>();
-  for (const [path, extra] of found) extras.set(moves.length === 0 ? path : (queuedLogicalPath(path, moves) as string), extra);
+  const extras = new Map<string, { lines: number | null; exempt: boolean; review: boolean }>(found);
   const visibleToTeam = (path: string) => canSee(path, "team", state.rules, state.overrides);
   // An owner's count leaves out a sealed folder, as their listing does (`live.js` `scoreKeys`).
   const folders = scoreKeys(keys, extras, visibleToTeam, (path: string) => canSee(path, "private", state.rules, state.overrides));

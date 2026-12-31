@@ -2,24 +2,23 @@
  * `startObjectMove` (`src/tools/moves/objectMove.js`): an AI client's move made in the workspace's object for a
  * workspace whose notes live there. Proven here: the object is asked with the caller's identity from
  * `store.objectReading` (never from the arguments), no expected etag is sent when none was given, each refusal
- * code is worded as an error, every "leave it to the control plane" case returns null without moving, a folder
+ * code is worded as an error, a workspace its object does not serve returns null without moving, a folder
  * move is worded with its object count, and the forwarding ledger and folder icons follow behind the answer
- * (awaited when the host gives no `defer`). The two callers in `queuedFolder.js` take the object's answer when it
- * has one and fall through to the control plane (`startQueuedMove`) only on `DEFER`.
+ * (awaited when the host gives no `defer`). The two callers in `keyedMoves.js` take the object's answer and never ask
+ * the control plane.
  *
  * Sabotage, each confirmed to fail a case here:
- *  - drop the check that the caller's scope is this session's, or the `canWrite` check, and a fallback case fails;
+ *  - send the scope the call asked for, or the `canWrite` check, and a caller case fails;
  *  - send no groups, and the identity case fails;
  *  - word `HIDDEN` as anything but "not found", and the refusal case fails;
- *  - answer `DEFER` with an error, and the fallback and keyed-caller cases fail;
+ *  - answer an unknown code with null, and the try-again case fails;
  *  - drop the forwarding record, and the behind-the-answer cases fail.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startObjectMove } from "../src/tools/moves/objectMove.js";
-import { startKeyedNoteMove, startQueuedFolderMove } from "../src/tools/moves/queuedFolder.js";
+import { startKeyedNoteMove, startKeyedFolderMove } from "../src/tools/moves/keyedMoves.js";
 import { toolArchiveNote } from "../src/tools/moves/archive.js";
-import { ControlPlaneError } from "../src/controlPlane/client.js";
 import { toolMoveKeyedFolder } from "../src/tools/moves/keyedFolder.js";
 import { withServedTree } from "./servedTree.mjs";
 
@@ -183,30 +182,38 @@ test("ARCHIVE_STAYS is an error worded 'that folder stays where it is'", async (
   assert.equal(result.content[0].text, "that folder stays where it is");
 });
 
-test("DEFER falls back to the control plane (null, nothing moved here)", async () => {
-  const { store, sent } = objectStore({ ok: false, code: "DEFER" });
-  assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
-  assert.equal(sent.length, 1);
+test("a move the object cannot decide just now, or answers with a code nobody knows, is refused as one to try again", async () => {
+  for (const code of ["NOT_READY", "UNKEYED", "SOMETHING"]) {
+    const { store, sent, queued, logged } = objectStore({ ok: false, code });
+    const result = await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE);
+    assert.equal(result.isError, true, code);
+    assert.match(result.content[0].text, /^unavailable: .*nothing was moved; try again/, code);
+    assert.equal(sent.length, 1, code);
+    assert.deepEqual(queued, [], code);
+    assert.deepEqual(logged.map((line) => [line.event, line.fields.code]), [["workspace_object_move_refused", code]]);
+  }
 });
 
-test("UNKEYED falls back to the control plane (null)", async () => {
-  const { store } = objectStore({ ok: false, code: "UNKEYED" });
-  assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
-});
-
-test("NOT_READY falls back to the control plane (null)", async () => {
-  const { store } = objectStore({ ok: false, code: "NOT_READY" });
-  assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
-});
-
-test("a write.move that throws falls back (null) and logs only the error class", async () => {
+test("a write.move that throws is answered as unconfirmed, and logs only the error class", async () => {
   const error = new TypeError("boom with a/secret.md in it");
   const { store, logged } = objectStore(error);
-  assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
+  const result = await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE);
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /^could not confirm the move: .*may already have moved/);
   assert.equal(logged.length, 1);
   assert.equal(logged[0].event, "workspace_object_move_failed");
   assert.equal(logged[0].fields.error, "TypeError");
   assert.equal(JSON.stringify(logged[0].fields).includes("secret"), false);
+});
+
+test("a caller held to team by the call is judged as team, and one asking for more than its session gets the session's scope", async () => {
+  const owner = objectStore({ ok: true, files: [] });
+  owner.store.objectReading.scope = "private";
+  await startObjectMove(owner.store, "team", "a/x.md", "b/x.md", undefined, NOTE);
+  assert.equal(owner.sent[0].scope, "team");
+  const member = objectStore({ ok: true, files: [] });
+  await startObjectMove(member.store, "private", "a/x.md", "b/x.md", undefined, NOTE);
+  assert.equal(member.sent[0].scope, "team");
 });
 
 test("a home other than object falls back (null) without asking the object", async () => {
@@ -234,12 +241,6 @@ test("no object reading at all falls back (null)", async () => {
   const { store, sent } = objectStore({ ok: true, files: [] });
   delete store.objectReading;
   assert.equal(await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE), null);
-  assert.equal(sent.length, 0);
-});
-
-test("a scope argument that differs from the reading's scope falls back and never calls write.move", async () => {
-  const { store, sent } = objectStore({ ok: true, files: [] });
-  assert.equal(await startObjectMove(store, "private", "a/x.md", "b/x.md", undefined, NOTE), null);
   assert.equal(sent.length, 0);
 });
 
@@ -279,6 +280,14 @@ test("without store.defer the forwarding file exists as soon as the call returns
   assert.ok((await forwarding.text()).includes("a/x.md"));
 });
 
+// Sabotage: record `pairs` alone and an old link into Archive leads nowhere.
+test("what the Archive moved along with a folder is forwarded too, and never named in the answer", async () => {
+  const { store } = objectStore({ ok: true, files: [], twins: [{ from: "archive/a", to: "archive/b", kind: "folder" }] });
+  const result = await startObjectMove(store, "team", "a", "b", undefined, FOLDER);
+  assert.ok((await (await store.get(".context/forwarding.json")).text()).includes("archive/a"));
+  assert.equal(JSON.stringify(result).includes("archive"), false);
+});
+
 test("startKeyedNoteMove takes an ok object answer and never asks the control plane", async () => {
   const { store, queued } = objectStore({ ok: true, files: [{ from: "a/x.md", to: "b/x.md" }] });
   const result = await startKeyedNoteMove(store, "team", "a/x.md", "b/x.md", undefined, PRIVACY);
@@ -287,41 +296,12 @@ test("startKeyedNoteMove takes an ok object answer and never asks the control pl
   assert.deepEqual(queued, []);
 });
 
-test("startKeyedNoteMove on DEFER asks the control plane once, with no etag", async () => {
-  const { store, queued } = objectStore({ ok: false, code: "DEFER" });
-  await startKeyedNoteMove(store, "team", "a/x.md", "b/x.md", undefined, PRIVACY);
-  assert.equal(queued.length, 1);
-  assert.deepEqual(queued[0], ["a/x.md", "b/x.md", undefined]);
-});
-
-test("a control-plane move the gateway stopped waiting on is answered as one that may still finish, not as a failure", async () => {
-  const { store } = objectStore({ ok: false, code: "DEFER" });
-  store.startQueuedMove = async () => {
-    throw new ControlPlaneError("timed out");
-  };
-  const result = await startKeyedNoteMove(store, "team", "a/x.md", "b/x.md", undefined, PRIVACY);
-  assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /may still finish; check whether b\/x\.md exists/);
-  store.startQueuedMove = async () => {
-    throw new ControlPlaneError("request failed");
-  };
-  const failed = await startKeyedNoteMove(store, "team", "a/x.md", "b/x.md", undefined, PRIVACY);
-  assert.match(failed.content[0].text, /could not start the move right now/);
-});
-
-test("startQueuedFolderMove takes an ok object answer and never asks the control plane", async () => {
+test("startKeyedFolderMove takes an ok object answer and never asks the control plane", async () => {
   const { store, queued } = objectStore({ ok: true, files: [{ from: "a/x.md", to: "b/x.md" }] });
-  const result = await startQueuedFolderMove(store, "team", "a", "b", PRIVACY);
+  const result = await startKeyedFolderMove(store, "team", "a", "b", PRIVACY);
   assert.notEqual(result.isError, true);
   assert.ok(result.content[0].text.startsWith("moved folder: a/ → b/ (1 objects)"), result.content[0].text);
   assert.deepEqual(queued, []);
-});
-
-test("startQueuedFolderMove on DEFER asks the control plane once", async () => {
-  const { store, queued } = objectStore({ ok: false, code: "DEFER" });
-  await startQueuedFolderMove(store, "team", "a", "b", PRIVACY);
-  assert.equal(queued.length, 1);
-  assert.deepEqual(queued[0], ["a", "b", undefined]);
 });
 
 /* -- archive_note through the object (`toolArchiveNote` on an object-served workspace) ------------------------------ */
@@ -395,18 +375,6 @@ test("archive through the object: NOT_FOUND is answered as not found, one move s
   assert.equal(result.content[0].text, "not found");
   assert.equal(sent.length, 1);
   assert.deepEqual(queued, []);
-});
-
-test("archive through the object: DEFER falls through to the control plane, which is asked once, and the object once", async () => {
-  const { store, sent, queued } = await archiveStore({ ok: false, code: "DEFER" });
-  // The fall-through checks the destination against the tree's names (`destinationRefusal`), so the tree must answer.
-  store.treeListing = { taken: async () => ({ files: [], folders: [] }) };
-  const result = await toolArchiveNote(store, "team", ARCHIVE_RULES, new Map(), "1-projects/a.md", "e1");
-  assert.notEqual(result, undefined);
-  assert.equal(queued.length, 1, JSON.stringify(result));
-  assert.deepEqual(queued[0], ["1-projects/a.md", "4-archive/1-projects/a.md", "e1"]);
-  // The fall-through does not ask the object the same move a second time (`objectAsked`).
-  assert.equal(sent.length, 1);
 });
 
 test("archive through the object: a team archive without expected_etag is refused before the object is asked", async () => {
@@ -505,89 +473,20 @@ test("each step after the object's answer is timed on its own, so a slow move sa
   for (const name of ["move_announce", "move_record", "move_behind"]) assert.ok(timed.includes(name), `${name} in ${timed}`);
 });
 
-/* -- a folder's check left until the object passes the move on (`keyedFolder.js`'s full twin check) --------------- */
-
-test("startQueuedFolderMove asks beforeControlPlane only on DEFER, and a refusal there asks the control plane nothing", async () => {
-  const deferred = objectStore({ ok: false, code: "DEFER" });
-  let asked = 0;
-  const refused = await startQueuedFolderMove(deferred.store, "team", "a", "b", PRIVACY, {
-    beforeControlPlane: async () => {
-      asked += 1;
-      return "Plans is already here";
-    },
-  });
-  assert.equal(asked, 1);
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /Plans is already here/);
-  assert.deepEqual(deferred.queued, []);
-
-  const moved = objectStore({ ok: true, files: [{ from: "a/x.md", to: "b/x.md" }] });
-  asked = 0;
-  const answer = await startQueuedFolderMove(moved.store, "team", "a", "b", PRIVACY, {
-    beforeControlPlane: async () => {
-      asked += 1;
-      return "never";
-    },
-  });
-  assert.notEqual(answer.isError, true);
-  assert.equal(asked, 0);
-  assert.deepEqual(moved.queued, []);
-});
-
-test("a keyed folder move the object makes lists only the top level for twins; one it defers is judged in full first", async () => {
-  const rules = [{ prefix: "Projects", vis: "team" }, { prefix: "old", vis: "team" }];
-  const seed = async (store) => {
-    for (const key of ["Projects/Plans/Sub/a.md", "old/x.md"]) await store.put(key, "# x\n");
-    withServedTree(store);
-    const listed = [];
-    const list = store.list.bind(store);
-    store.list = async (options = {}) => {
-      listed.push(options.prefix ?? "");
-      return list(options);
-    };
-    return listed;
-  };
-
-  // Moved in the object: only the top level is looked at, never the destination's own folder ("Projects/Plans/").
-  const moved = objectStore({ ok: true, files: [{ from: "old/x.md", to: "Projects/Plans/sub/x.md" }] });
-  const listed = await seed(moved.store);
-  const answer = await toolMoveKeyedFolder(moved.store, "team", rules, new Map(), "old", "Projects/Plans/sub", false);
-  assert.notEqual(answer.isError, true, answer.content[0].text);
-  assert.ok(!listed.includes("Projects/Plans/"), JSON.stringify(listed));
-
-  // Deferred: the twin by case below the root is refused before the control plane is asked.
-  const deferred = objectStore({ ok: false, code: "DEFER" });
-  await seed(deferred.store);
-  const refused = await toolMoveKeyedFolder(deferred.store, "team", rules, new Map(), "old", "Projects/Plans/sub", false);
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /Sub is already here/);
-  assert.deepEqual(deferred.queued, []);
-});
-
-test("a keyed folder move the object makes inside one top-level folder lists nothing first; one it defers still does", async () => {
+test("a keyed folder move lists nothing first: the object judges the names itself", async () => {
   const rules = [{ prefix: "archive", vis: "team" }];
-  const seed = async (store) => {
-    for (const key of ["archive/inbox/old/x.md", "archive/inbox/New/y.md"]) await store.put(key, "# x\n");
-    withServedTree(store);
-    const listed = [];
-    const list = store.list.bind(store);
-    store.list = async (options = {}) => {
-      listed.push(options.prefix ?? "");
-      return list(options);
-    };
-    return listed;
+  const { store } = objectStore({ ok: true, files: [{ from: "archive/inbox/old/x.md", to: "archive/inbox/later/x.md" }] });
+  for (const key of ["archive/inbox/old/x.md", "archive/inbox/New/y.md"]) await store.put(key, "# x\n");
+  withServedTree(store);
+  const listed = [];
+  const list = store.list.bind(store);
+  store.list = async (options = {}) => {
+    listed.push(options.prefix ?? "");
+    return list(options);
   };
-  const moved = objectStore({ ok: true, files: [{ from: "archive/inbox/old/x.md", to: "archive/inbox/later/x.md" }] });
-  const listed = await seed(moved.store);
-  const answer = await toolMoveKeyedFolder(moved.store, "team", rules, new Map(), "archive/inbox/old", "archive/inbox/later", false);
+  const answer = await toolMoveKeyedFolder(store, "team", rules, new Map(), "archive/inbox/old", "archive/inbox/later", false);
   assert.notEqual(answer.isError, true, answer.content[0].text);
   assert.deepEqual(listed, []);
-
-  const deferred = objectStore({ ok: false, code: "DEFER" });
-  await seed(deferred.store);
-  const refused = await toolMoveKeyedFolder(deferred.store, "team", rules, new Map(), "archive/inbox/old", "archive/inbox/new", false);
-  assert.match(refused.content[0].text, /New is already here/);
-  assert.deepEqual(deferred.queued, []);
 });
 
 test("an object move records the object's own time and its durable-write wait beside the call's trip", async () => {

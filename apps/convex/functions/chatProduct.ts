@@ -115,7 +115,7 @@ export const applyChatConnectionBinding = internalMutation({
         // still holds, so a later edit to that constant would rewrite a year
         // of somebody's conversations at new keys — and an exception they had
         // set on one of those days (`note_overrides` names one exact path)
-        // would not follow, the way `remapPrivacy` makes it follow a move.
+        // would not follow, the way a move carries it.
         /*
           This account's own folder, since 2026-09-18 — two Google accounts
           used to write one file between them, which no folder rule in

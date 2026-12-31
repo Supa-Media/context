@@ -38,7 +38,7 @@ export function PageActions({ app, meeting, wide, onCopy, onGone }: PageActionsP
       <MoreMenu items={items} label="Meeting actions" touch={!wide} onSelect={choose} testID="meeting-actions" />
       {!asking ? null : (
         <Dialog title={typed ? "Discard these notes?" : "Discard this recording?"} onClose={() => setAsking(false)} testID="meeting-discard-ask">
-          <Text variant="body">{typed ? "The typed notes will be deleted. This cannot be undone." : "The recording, the transcript and what you typed will be deleted. This cannot be undone."}</Text>
+          <Text variant="body">{typed ? "The typed notes will be deleted. This cannot be undone." : `The recording and what you typed will be deleted. This cannot be undone. ${meeting.continuing === null ? "A note already saved moves to the trash." : "The note it was being added to stays as it is."}`}</Text>
           <DialogActions>
             <Button kind="quiet" label="Cancel" onPress={() => setAsking(false)} testID="meeting-discard-no" />
             <Button kind="primary" tone="danger" label="Discard" onPress={() => void discard()} testID="meeting-discard-yes" />

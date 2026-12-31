@@ -68,9 +68,10 @@ export async function rowVersion(store, path, expected) {
 
 /**
  * After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it
- * changed. `archived` records a note's move as an archive; `moves` are the moves a merge into Archive was made of.
+ * changed. `archived` records a note's move as an archive; `moves` are the moves a merge into Archive was made of,
+ * and `twins` the Archive's own that went with it.
  */
-export async function followMove(store, session, { client, from, to, files, heading, archived = false, moves }) {
+export async function followMove(store, session, { client, from, to, files, heading, archived = false, moves, twins }) {
   const kind = files.length === 1 && files[0].from === from ? "note" : "folder";
   const failed = (step) => (error) => {
     // The error's class only: a message can quote a path, and logs never carry note names.
@@ -88,7 +89,7 @@ export async function followMove(store, session, { client, from, to, files, head
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {
     action: moves !== undefined ? "move_notes" : kind === "folder" ? "move_folder" : archived ? "archive_note" : "move_note",
-    kind, privacy, pairs, files,
+    kind, privacy, pairs, files, twins,
     // Members are told of a move only where they could see it at both ends, and everything in it: `pairs` too, since a
     // merge names each folder it moved, and an empty one is in no `files`.
     details: { team_visible: privacy !== null && teamSees(before, [from, ...[...pairs, ...files].map((one) => one.from)]) && teamSees(state, [to, ...[...pairs, ...files].map((one) => one.to)]),

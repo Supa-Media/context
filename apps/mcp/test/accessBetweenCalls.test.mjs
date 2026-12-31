@@ -42,7 +42,7 @@ for (const [what, from, to, note] of [
   for (const now of [250, 400]) {
     test(`a rename of ${what} between the calls of a push is left to the control plane (${now < 300 ? "clock behind" : "clock ahead"})`, async () => {
       const o = await between();
-      assert.deepEqual(await ask(o, "ws.write.move", rename(from, to), now), { ok: false, code: "DEFER" });
+      assert.deepEqual(await ask(o, "ws.write.move", rename(from, to), now), { ok: false, code: "NOT_READY" });
       assert.notEqual(o.store.rows.byPath(from), null, "nothing moved");
       assert.equal(o.seen(from), "private");
       // Its set lands: the object decides again.
@@ -57,7 +57,7 @@ test("a batch of moves between the calls of a push is left to the control plane,
   const o = await between();
   const { scope, groups, userId } = rename();
   const moves = [["areas/plan.md", "areas/offer.md"], ["areas/inner", "areas/later"]].map(([from, to]) => ({ from, to }));
-  assert.deepEqual(await ask(o, "ws.write.moveMany", { moves, scope, groups, userId }), { ok: false, code: "DEFER", index: 0, moved: 0 });
+  assert.deepEqual(await ask(o, "ws.write.moveMany", { moves, scope, groups, userId }), { ok: false, code: "NOT_READY", index: 0, moved: 0 });
   for (const { from, to } of moves) {
     assert.notEqual(o.store.rows.byPath(from), null, from);
     assert.equal(o.store.rows.byPath(to), null, to);
@@ -70,7 +70,7 @@ test("a rename back between the calls of a push is left to the control plane", a
   await o.rename("areas/plan.md", "areas/offer.md", 200);
   const there = [OPEN, { ...HELD, path: "areas/offer.md" }];
   await o.push(300, { rows: there, at: Date.now() + 5000, alone: true });
-  assert.deepEqual(await ask(o, "ws.write.move", rename("areas/offer.md", "areas/plan.md")), { ok: false, code: "DEFER" });
+  assert.deepEqual(await ask(o, "ws.write.move", rename("areas/offer.md", "areas/plan.md")), { ok: false, code: "NOT_READY" });
   assert.equal(o.seen("areas/offer.md"), "private");
   await o.push(300, { rows: there, at: Date.now() + 5000 });
   assert.equal((await ask(o, "ws.write.move", rename("areas/offer.md", "areas/plan.md"))).ok, true);

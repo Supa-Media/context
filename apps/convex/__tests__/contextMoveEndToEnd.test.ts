@@ -26,7 +26,7 @@
  *    duplicate, and a duplicate reads as success from the destination alone.
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, drainScheduled, type TestConvex } from "./fixtures.helpers";
@@ -39,6 +39,8 @@ import {
 } from "./contextMove.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
+
+vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
 
 // Durable lifecycle writes add real SigV4/crypto requests per note. Keep this
 // multi-batch integration test bounded without the unit-suite 5-second ceiling.

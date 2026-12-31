@@ -1,14 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type {
-  FileOperation,
-  OperationResult,
-} from "../functions/lib/filesFns/operationTypes";
+import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import {
   operationMayRestrictWebsite,
   operationTouchesWebsite,
   websiteNarrowingPaths,
 } from "../functions/lib/websites/changes";
-import { MOVING_SCAN_MESSAGE, assertScanSawMoves } from "../functions/lib/websites/movingScan";
 
 const written: OperationResult = {
   kind: "written",
@@ -29,16 +25,16 @@ describe("website derivative invalidation", () => {
       touches({ kind: "write", path: "website/index.md", text: "page" }),
     ).toBe(true);
     expect(
-      touches({ kind: "move", from: "notes/page.md", to: "website/page.md" }),
+      touches({ kind: "pluginRename", from: "notes/page.md", to: "website/page.md", expectedEtag: "e" }),
     ).toBe(true);
     expect(
-      touches({ kind: "move", from: "website/page.md", to: "notes/page.md" }),
+      touches({ kind: "pluginRename", from: "website/page.md", to: "notes/page.md", expectedEtag: "e" }),
     ).toBe(true);
     expect(
       touches({
-        kind: "delete",
+        kind: "pluginDelete",
         path: "/website/page.md",
-        confirmation: "page",
+        expectedEtag: "e",
       }),
     ).toBe(true);
   });
@@ -63,7 +59,7 @@ describe("website derivative invalidation", () => {
     ).toBe(true);
     expect(
       operationMayRestrictWebsite(
-        { kind: "delete", path: "website/index.md", confirmation: "index.md" },
+        { kind: "pluginDelete", path: "website/index.md", expectedEtag: "e" },
         { kind: "deleted", paths: ["website/index.md"] },
       ),
     ).toBe(true);
@@ -100,7 +96,7 @@ describe("website derivative invalidation", () => {
   test("uses landed paths when an operation reports a move", () => {
     expect(
       touches(
-        { kind: "duplicate", path: "notes/page.md" },
+        { kind: "pluginRename", from: "notes/page.md", to: "notes/other.md", expectedEtag: "e" },
         {
           kind: "moved",
           from: "notes/page.md",
@@ -131,49 +127,16 @@ describe("changes outside website/ that may narrow a site", () => {
   const moved = { kind: "moved", from: "features", to: "capabilities" } as OperationResult;
 
   test("names the paths of moves and deletes (privacy changes come through the rows, not an operation)", () => {
-    expect(websiteNarrowingPaths({ kind: "move", from: "features", to: "capabilities" }, moved)).toEqual([
+    expect(websiteNarrowingPaths({ kind: "pluginRename", from: "features", to: "capabilities", expectedEtag: "e" }, moved)).toEqual([
       "features",
       "capabilities",
     ]);
     expect(
-      websiteNarrowingPaths({ kind: "delete", path: "features/forms.md", confirmation: "forms" }, written),
+      websiteNarrowingPaths({ kind: "pluginDelete", path: "features/forms.md", expectedEtag: "e" }, written),
     ).toEqual(["features/forms.md"]);
   });
 
   test("names nothing for a write, or for what operationTouchesWebsite already answers", () => {
     expect(websiteNarrowingPaths({ kind: "write", path: "features/forms.md", text: "x" }, written)).toEqual([]);
-  });
-});
-
-/*
-  SABOTAGE: dropping the `known.has` half of `assertScanSawMoves` fails
-  "a move that began under the scan"; dropping `!drawn` fails the first case.
-*/
-describe("a website scan and the moves pending around it", () => {
-  const blog = { from: "website/blog", to: "website/posts" };
-  const elsewhere = { from: "2-areas/old", to: "2-areas/new" };
-  const listed = (drawn: boolean) => [
-    { folder: "website", drawn },
-    { folder: "features", drawn },
-  ];
-
-  test("a listing that did not draw a move reaching the site fails the scan", () => {
-    expect(() => assertScanSawMoves(listed(false), [blog], [blog])).toThrow(MOVING_SCAN_MESSAGE);
-    expect(() => assertScanSawMoves(listed(true), [blog], [blog])).not.toThrow();
-  });
-
-  test("a move that began, or turned round, under the scan fails it", () => {
-    expect(() => assertScanSawMoves(listed(true), [], [blog])).toThrow(MOVING_SCAN_MESSAGE);
-    const undone = { from: blog.to, to: blog.from };
-    expect(() => assertScanSawMoves(listed(true), [blog], [undone])).toThrow(MOVING_SCAN_MESSAGE);
-    // Into a folder a page names counts as well.
-    expect(() => assertScanSawMoves(listed(true), [], [{ from: "drafts", to: "features/drafts" }])).toThrow(
-      MOVING_SCAN_MESSAGE,
-    );
-  });
-
-  test("a move that finished under the scan, or one nowhere near the site, does not", () => {
-    expect(() => assertScanSawMoves(listed(true), [blog], [])).not.toThrow();
-    expect(() => assertScanSawMoves(listed(false), [elsewhere], [elsewhere])).not.toThrow();
   });
 });

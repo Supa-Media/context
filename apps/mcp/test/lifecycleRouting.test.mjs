@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { currentSteps, lifecycleAsksWatch, lifecycleSteps, waitsOn } from "../src/projects/object/lifecycleAsks.js";
+import { currentSteps, lifecycleAsksWatch, lifecycleSteps, waitsOn } from "../src/projects/objectRules.js";
 
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 

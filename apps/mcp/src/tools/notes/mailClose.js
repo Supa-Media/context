@@ -14,7 +14,7 @@
  *
  * Only a connection bound as a bot closes, and only that bot's own items (`mail/boundBot.js`), in a note it may read.
  *
- * A pinned lifecycle step (`CONTEXT_LIFECYCLE_PINNED = "on"`, `projects/object/lifecycleAsks.js`) is never closed: the
+ * A pinned lifecycle step (`CONTEXT_LIFECYCLE_PINNED = "on"`, `packages/projects/object/lifecycleAsks.js`) is never closed: the
  * close is refused, naming the step and what clears it. Only the sheet moving the step to done, or an approval in its
  * approved column, clears it.
  */

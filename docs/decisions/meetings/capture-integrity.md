@@ -48,7 +48,7 @@ turns out to have content is simply not read, because `hasNothingCaptured`
 decided the outcome before the reason was ever looked at.
 
 **Where each surface stops it, and why it is not the same layer twice.** The
-gateway (`apps/mcp/src/meetings/ingest.js`, `finalizeSession`) is the one
+gateway (`packages/meetings/server/finalize.js`, `finalizeSession`) is the one
 choke point for the desktop app's HTTP path and is authoritative regardless of
 what any client does or fails to do — a future client that never learns this
 rule still cannot write an empty note. The phone's Convex path

@@ -16,6 +16,7 @@ import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { serveAsksList } from "../src/workspaceStore/asks/list.js";
 import { serveAsksLeave, withLooks } from "../src/workspaceStore/asks/looks.js";
 import { docAskKey } from "../src/workspaceStore/docAskLines.js";
+import { projectPlaces, projectsNamed } from "../src/projects/objectRules.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailReader } from "../src/workspaceStore/mailRows/reader.js";
@@ -52,7 +53,7 @@ async function office() {
   const facts = workspaceFacts(space.sql, space.objects);
   facts.projectIdNext({ label: "fair" });
   const mailRows = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
-  const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows, facts, mailBots: mailBots(space.sql), areaRoutines: { bots: { cards: () => CARDS } } };
+  const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows, facts, mailBots: mailBots(space.sql), areaRoutines: { bots: { cards: () => CARDS } }, apps: { named: projectsNamed, places: projectPlaces(facts) } };
   const owed = obligations(space.sql);
   for (const { id, at: opened } of space.threads(idOf(1)).map((row) => ({ id: row.id.split(":")[1], at: row.since ?? row.last_at }))) owed.open({ source: "mail", noteId: idOf(1), thread: id, position: "pos-1", owedBy: "acct-ada", at: opened });
   const judge = { sees: ({ path }) => path !== HIDDEN };

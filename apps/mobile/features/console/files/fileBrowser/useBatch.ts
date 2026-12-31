@@ -20,7 +20,7 @@ import { findEntry, namesIn } from "../tree";
 import { announceDid } from "../../map/live/announce";
 import { countOf, folderLabel } from "./copy";
 import { moveToFreeName } from "./moveToFreeName";
-import type { BatchStep } from "./types";
+import { cloudWorkspace, type BatchStep, type FileBrowserOptions } from "./types";
 import type { QueuedOp } from "../../../offline/offlineNotes/contract";
 import type { PendingWrite } from "../../../offline/outbox";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,6 +36,7 @@ import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 import { slideAway } from "../crossedOut";
 
 type BatchDeps =
+  & { options: FileBrowserOptions }
   & Pick<
     FileActionsValues,
     | "archiveEntry"
@@ -64,6 +65,7 @@ export function useBatch(deps: BatchDeps) {
     moveEntry, moveResult, offlineRef, queueWords, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
+  const cloudId = cloudWorkspace(deps.options);
 
   /* ------------------------------------------------------------------ */
   /*                    the multi-selection, as one operation             */
@@ -291,7 +293,7 @@ export function useBatch(deps: BatchDeps) {
             name: folderLabel(baseName(step.from)),
             work: async () => {
               const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
-              announceDid(workspaceId ?? null, { kind: "move", from: step.from, to });
+              announceDid(cloudId, { kind: "move", from: step.from, to });
               return {
                 touched: [step.from, to],
                 undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
