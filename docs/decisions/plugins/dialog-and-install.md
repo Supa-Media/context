@@ -196,6 +196,10 @@ the last two replacing assertions that are quoted where they used to be.
 
 ## One panel, one box, and the registry is still a deliberate press
 
+**(Changed 2026-12-30.)** The Context block left this panel for a page of its
+own, [Settings › Apps](../app-and-console/app-removal.md#the-apps-page-in-settings).
+What follows about the vault block stands.
+
 The two halves are one screen: a search box, a three-way filter (All ·
 Context · Obsidian), then the Context block and the vault block, drawn from the
 same card vocabulary. Context first, because it is the half that is definitely

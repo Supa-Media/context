@@ -60,7 +60,6 @@ import type { ManagedInstallsView } from "../features/console/plugins/managedIns
 import type { GrantActions, GrantsView, PluginGrant } from "../features/console/plugins/grants";
 import type { BrowseView } from "../features/console/plugins/lifecycle";
 import type { RuntimeState, RuntimeView } from "../features/console/plugins/runtime";
-import type { ContextPluginsView } from "../features/console/plugins/contextPlugins";
 import type { ConsolePlugin, PluginVerdict, PluginsView } from "../features/console/plugins/plugins";
 
 const NO_INSTALLS: ManagedInstallsView = {
@@ -70,12 +69,6 @@ const NO_INSTALLS: ManagedInstallsView = {
   read: async () => {},
 };
 
-const NO_CONTEXT_PLUGINS: ContextPluginsView = {
-  state: "ready",
-  plugins: [],
-  settingsError: null,
-  canManage: false,
-};
 
 /** Enough of the grant actions to make the console one that *could* approve. */
 const CAN_GRANT: GrantActions = {
@@ -170,7 +163,6 @@ function panel({
         scheme: "dark",
         children: createElement(PluginsPanel, {
           view,
-          contextPlugins: NO_CONTEXT_PLUGINS,
           installs: NO_INSTALLS,
           grants,
           browse: BROWSE,

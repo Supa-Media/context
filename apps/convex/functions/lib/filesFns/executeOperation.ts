@@ -185,6 +185,7 @@ export async function executeOperation(
       case "pluginManagedList":
       case "contextPlugins":
       case "contextPluginSet":
+      case "contextAppKeep":
       case "pluginManagedInstall":
       case "pluginManagedUninstall":
       case "pluginManagedFence":

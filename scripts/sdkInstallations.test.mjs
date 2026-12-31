@@ -54,6 +54,18 @@ test("the manifest bounds declarative upgrades and checks surface references", (
   assert.ok(Object.isFrozen(app.ui.surfaces[0]) && Object.isFrozen(app.migrations[0].bind));
 });
 
+test("an app starts on unless it says it starts off, and only `true` says so", () => {
+  const { ui } = input();
+  const quiet = defineApp({ ...input(), ui: { ...ui, startsOff: true } });
+  assert.equal(quiet.ui.startsOff, true);
+  assert.deepEqual(settingsFor(quiet).map(row => row.defaultEnabled), [false]);
+  assert.deepEqual(settingsFor(defineApp(input())).map(row => row.defaultEnabled), [true]);
+  // Its tools have no start of their own: they are off with the app and come on with it.
+  const tools = { ...quiet, actions: [{ id: "count", mcp: { tool: "count" } }], ui: { ...quiet.ui, tools: { description: "Count.", offMeans: "None." } } };
+  assert.deepEqual(settingsFor(tools).map(row => row.defaultEnabled), [false, true]);
+  for (const startsOff of [false, null, "yes", undefined]) assert.throws(() => defineApp({ ...input(), ui: { ...ui, startsOff } }), /startsOff/);
+});
+
 test("one declaration registers folder, detail and settings with no tool row for a read-only UI", () => {
   const app = defineApp(input());
   const registry = registerUI([app]);

@@ -10,6 +10,9 @@ import { TEX_PAGE_PATHS } from "../apps/mcp/src/http/texPage/serve.js";
 import { TEX_COMPUTER_PATHS } from "../apps/mcp/src/http/texComputer.js";
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
+import { bundledApps } from "../apps/mcp/src/apps/catalog.js";
+import { appReadName } from "../packages/sdk/appId.js";
+import { validateArguments } from "../apps/mcp/src/toolArguments.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
 import * as data from "../packages/sdk/data.js";
@@ -33,6 +36,12 @@ export const sdkBindings = [
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
   ...["mailLater", "mailArchive", "mailBringBack"].map(symbol => ({ ...sdk[symbol], client: [consoleRoot + "agentMail/live/liveApi.ts", symbol, "call"] })),
 ];
+// Reads only an app's screens ask for (`agent` in its manifest), and the file that asks.
+export const appReads = {
+  "app:projects.unreached": consoleRoot + "files/folderPage/appHost/unreachedSteps.ts",
+};
+export const declaredReads = new Map(bundledApps.flatMap(({ manifest }) => manifest.actions.filter(action => action.agent)
+  .map(action => [appReadName(manifest.id, action.id), { app: manifest.id, action: action.id, agent: action.agent }])));
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.
 const existingHandoff = "route:/machines/app/answer";
@@ -49,7 +58,7 @@ for (const capability of capabilities.CAPABILITIES) {
 }
 
 export function inventory(definitions = tools) {
-  const ids = routes.map(path => "route:" + path);
+  const ids = [...routes.map(path => "route:" + path), ...declaredReads.keys()];
   if (FETCH_ACTIONS.some(row => row.action === "list" && row.args.includes("query"))) ids.push("fetch.list");
   for (const name of ["note", "notes"]) {
     if (FETCH_ACTIONS.some(row => row.action === name)) ids.push("fetch." + name);
@@ -95,7 +104,7 @@ function unique(values, kind) {
   return seen;
 }
 
-export function inspectSdk({ entries = inventory(), previous = legacy, bindings = sdkBindings } = {}) {
+export function inspectSdk({ entries = inventory(), previous = legacy, bindings = sdkBindings, reads = appReads, declared = declaredReads } = {}) {
   const current = unique(entries, "entry");
   const old = unique(legacy, "legacy entry");
   const ids = unique(bindings.map(b => b.id), "SDK id");
@@ -165,6 +174,14 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     }
     if (old.has(operation)) throw Error("remove migrated legacy entry: " + operation);
   }
+  for (const [id, file] of Object.entries(reads)) {
+    const { app, action, agent } = declared.get(id) ?? {};
+    if (!app || !current.has(id)) throw Error("missing app read " + id);
+    const tool = tools.find(({ name }) => name === agent.tool);
+    if (!tool || validateArguments(tool.inputSchema, agent.args)) throw Error("missing agent call for " + id);
+    if (!callsSdk(file, readFileSync(file, "utf8"), "readApp", "call", { app, action })) throw Error("missing SDK client for " + id);
+    paired.add(id).add("route:" + sdk.readApp.path);
+  }
   for (const id of current) {
     if (!old.has(id) && !paired.has(id) && !(id === existingHandoff && human.has(id))) throw Error("unregistered SDK entry: " + id);
   }
@@ -175,12 +192,13 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     if (!file || exported?.id !== id || exported.mcp !== operation.mcp ||
         !["apply", "request", "call"].includes(method) || typeof exported[method] !== "function" || !callsSdk(file, readFileSync(file, "utf8"), symbol, method)) throw Error("missing SDK client for " + id);
   }
-  return { sdk: [...ids], human: [...human].map(([key, why]) => key + " — " + why), legacy: [...old].sort() };
+  return { sdk: [...ids, ...Object.keys(reads)], human: [...human].map(([key, why]) => key + " — " + why), legacy: [...old].sort() };
 }
 
 // Require an actual invocation of the named import at the registered site.
+// `named` are the words the call's second argument has to spell out.
 // A parity test still has to show that the result reaches the right handler.
-export function callsSdk(path, source, symbol, method) {
+export function callsSdk(path, source, symbol, method, named = {}) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
   const imported = file.statements.some(n => ts.isImportDeclaration(n) &&
     (n.moduleSpecifier.text === "@context/sdk" ||
@@ -188,7 +206,10 @@ export function callsSdk(path, source, symbol, method) {
       (n.moduleSpecifier.text === "@context/sdk/operations" && Object.hasOwn(operations, symbol) && operations[symbol] === sdk[symbol])) &&
     !n.importClause?.isTypeOnly && n.importClause?.namedBindings?.elements?.some(spec =>
       !spec.isTypeOnly && !spec.propertyName && spec.name.text === symbol));
+  const spells = (n, key, value) => ts.isObjectLiteralExpression(n ?? file) && n.properties.some(p =>
+    ts.isPropertyAssignment(p) && p.name.getText(file) === key && ts.isStringLiteralLike(p.initializer) && p.initializer.text === value);
   const visit = n => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) &&
+    Object.entries(named).every(([key, value]) => spells(n.arguments[1], key, value)) &&
     ts.isIdentifier(n.expression.expression) && n.expression.expression.text === symbol && n.expression.name.text === method
     || ts.forEachChild(n, visit);
   return Boolean(imported && visit(file));

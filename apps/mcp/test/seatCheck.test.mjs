@@ -23,7 +23,7 @@ import { readSeatCheck, toolSeatCheck } from "../src/tools/notes/seatCheck.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
-import { currentSteps, lifecycleSteps, unblockNote } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, lifecycleSteps, unblockNote } from "../src/projects/object/lifecycleAsks.js";
 import { withServedTree } from "./servedTree.mjs";
 
 const HEAD = "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text,state:text,by:text,at:text,link:text";

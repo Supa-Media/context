@@ -27,7 +27,7 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { ownedProjects } from "../src/projects/object/ownedProjects.js";
 import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, noNewRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");

@@ -1,6 +1,6 @@
 /**
  * Stable project ids, given by the gateway (`docs/decisions/app-and-console/project-ids.md`; `projectPaths.js` says which note holds
- * one, `workspaceStore/projectIdFacts.js` keeps the counter).
+ * one, `projects/object/projectIdFacts.js` keeps the counter).
  *
  *  - **A save** (`projectIdForWrite`, from `write_note`): a project's note saved with no id gets the next one in the
  *    same save; a save that drops or changes the id of a note that had one gets the stored id back, since the number is
@@ -103,7 +103,7 @@ async function nextProjectNumbers(store, count) {
 
 /**
  * The note of the project whose id names the same number as `asked`, asked under any prefix, among this workspace's own
- * ids (its labels, `workspaceStore/projectIdFacts.js`), or null: when `asked` is no id,
+ * ids (its labels, `projects/object/projectIdFacts.js`), or null: when `asked` is no id,
  * the object does not answer, or no project (or more than one) the caller may see holds it.
  */
 export async function projectPathForId(store, asked) {

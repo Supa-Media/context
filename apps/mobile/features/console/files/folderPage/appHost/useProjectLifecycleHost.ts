@@ -2,7 +2,7 @@
  * What a project's panel is handed to read and change its lifecycle.csv (`LifecycleStatus.tsx`), for
  * everyone (Dev2, 2026-12-07): the file read and saved as the app saves any note, and the viewer's own
  * names and handle to match an approver by, and the gateway's names with no inbox (SUPA-201,
- * `lifecycleNoInbox.ts`) where the open workspace has a gateway to ask. Undefined with no workspace open.
+ * `unreachedSteps.ts`) where the open workspace has a gateway to ask. Undefined with no workspace open.
  */
 
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -13,7 +13,8 @@ import { MCP_ENDPOINT } from "../../../placeholderData";
 import { selectedContext } from "../../../types";
 import { useReadNote } from "../../useReadNote";
 import { useWriteNote } from "../../useWriteNote";
-import { askNoInbox, lifecycleUnknownUrl } from "../projects/lifecycleNoInbox";
+import { appReadOrigin, appReadSend } from "./appReadSend";
+import { askUnreached } from "./unreachedSteps";
 import type { SheetHost } from "@context/sdk/folder";
 
 export function useProjectLifecycleHost(
@@ -27,7 +28,7 @@ export function useProjectLifecycleHost(
   const mint = useConsoleGrant();
   const current = data === null ? null : selectedContext(data);
   // Only the session's own workspace is asked (the gateway refuses another), and never in a demo.
-  const url = current === null || data?.demo === true || current.id !== workspaceId ? null : lifecycleUnknownUrl(MCP_ENDPOINT, current.slug);
+  const origin = current === null || data?.demo === true || current.id !== workspaceId ? null : appReadOrigin(MCP_ENDPOINT, current.slug);
   return useMemo(() => {
     if (workspaceId == null) return undefined;
     const id = workspaceId as Id<"workspaces">;
@@ -40,12 +41,12 @@ export function useProjectLifecycleHost(
         write: (path, text, expectedEtag) => writeNote({ workspaceId: id, path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
       },
       me,
-      ...(url === null
+      ...(origin === null
         ? {}
         : {
             noInbox: (path: string) =>
-              askNoInbox({ url, workspaceId, path, token: async (refresh) => (await mint({ workspaceId: id }, refresh)).accessToken }),
+              askUnreached(appReadSend({ origin, workspaceId, token: async (refresh) => (await mint({ workspaceId: id }, refresh)).accessToken }), path),
           }),
     };
-  }, [workspaceId, readNote, writeNote, visitor, members, url, mint]);
+  }, [workspaceId, readNote, writeNote, visitor, members, origin, mint]);
 }
