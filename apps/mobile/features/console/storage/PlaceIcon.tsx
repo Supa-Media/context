@@ -1,8 +1,7 @@
-import { useRef } from "react";
 import { View } from "react-native";
 
 import { Icon } from "../../design/components/Icon";
-import { useHoverTitle } from "../../design/useHoverTitle";
+import { hoverName } from "../../design/hoverNames";
 
 /**
  * Where a workspace lives, as a picture: a cloud, or a laptop for one on a Mac (Dev2, 2026-12-31: "could just be
@@ -10,10 +9,8 @@ import { useHoverTitle } from "../../design/useHoverTitle";
  * them to a screen reader.
  */
 export function PlaceIcon({ local, words }: { local: boolean; words: string }) {
-  const ref = useRef<View>(null);
-  useHoverTitle(ref, words);
   return (
-    <View ref={ref} collapsable={false}>
+    <View {...hoverName(words)}>
       <Icon name={local ? "laptop" : "cloud"} size={16} />
     </View>
   );

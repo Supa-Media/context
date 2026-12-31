@@ -269,7 +269,7 @@ describe("where each workspace lives", () => {
     expect(row("cabin").textContent).toBe("@cabin");
     expect(row("supa").getAttribute("aria-label")).toBe("@supa, Context Cloud");
     expect(row("cabin").getAttribute("aria-label")).toBe("@cabin, which has changed, On your Mac");
-    expect(icon("cabin")!.parentElement!.title).toBe("On your Mac");
+    expect(icon("cabin")!.parentElement!.dataset.hoverName).toBe("On your Mac");
   });
 
   test("is not drawn while every one is in the cloud", () => {

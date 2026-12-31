@@ -50,7 +50,7 @@ import { NO_GATEWAY, standInForTex } from "./phoneShellTex";
  * `meeting=now` opens its page, `meeting=all` the table of them: where a note would be on a computer, a page of its own
  * on a phone. `side=meetings` opens the right panel on Meetings.
  * `host=cloud|here|awake|asleep|away` says where the crew's workspace lives (SUPA-544): in the cloud beside one on a Mac, on
- * this Mac, or on a Mac that is awake, asleep or not known about.
+ * this Mac, or on a Mac that is awake, asleep or not known about. `host=many` is the cloud with a long list of workspaces.
  * `mail=again` is `none`, asked for again a second after it opened, with no answer to that.
  */
 const WORKSPACE = "harbor-crew";
@@ -123,16 +123,19 @@ function useHarbor(note: string | null): ConsoleData {
   });
 }
 
+const MANY = ["town-choir", "book-club", "garden-plot", "allotment-society-newsletter-team", "field-notes", "press-room", "river-walks", "school-run"];
+
 /** `host=`: the same workspace, living somewhere else. */
 function hostedAt(host: string | undefined, data: ConsoleData): ConsoleData {
   if (host === undefined) return data;
-  const local = host !== "cloud";
-  const drawn = host === "here" || host === "awake" || host === "cloud";
+  const local = host !== "cloud" && host !== "many";
+  const drawn = host === "here" || host === "awake" || !local;
   return {
     ...data,
     contexts: [
       ...data.contexts.map((context) => (local && context.id === WORKSPACE ? { ...context, hosting: "local" as const } : context)),
       { id: "cabin", slug: "cabin-plans", displayName: "Cabin plans", role: "member", kind: "shared", status: "ok", hosting: "local" },
+      ...(host === "many" ? MANY.map((slug) => ({ id: slug, slug, displayName: slug, role: "member" as const, kind: "shared" as const, status: "ok" as const })) : []),
     ],
     storage: local ? null : data.storage,
     ...(host === "awake" || host === "asleep" ? { macHost: { state: host, name: "Dana’s MacBook Pro", lastSeenAt: Date.now() - 3_600_000, retry: () => {} } } : {}),

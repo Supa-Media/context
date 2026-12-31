@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { PressRow } from "../design/components/Button";
+import { CutText } from "../design/components/CutText";
 import { Text } from "../design/components/Text";
 import { MARGIN } from "../design/components/popoverPlacement";
 import { leading, radii, space, touchType } from "../design/tokens";
@@ -164,9 +165,8 @@ export function AccountCard({
                 {section.quiet === true && index > 0 ? <View aria-hidden style={styles.rule} /> : null}
                 {section.rows.map((row) => {
                   const words = (
-                    <Text
+                    <CutText
                       variant="rowTitle"
-                      numberOfLines={1}
                       style={[
                         styles.label,
                         touch ? styles.labelTouch : null,
@@ -176,7 +176,7 @@ export function AccountCard({
                       ]}
                     >
                       {row.label}
-                    </Text>
+                    </CutText>
                   );
                   const named =
                     row.checked === true ? (
