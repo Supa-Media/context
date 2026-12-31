@@ -61,7 +61,8 @@ fn context(shell: &Shell) -> tauri::Result<Submenu<Wry>> {
             app,
             "save-kept",
             "Save Notes Kept on This Computer…",
-            None,
+            // On Linux this menu is hidden: its shortcut works there, and the tray has it too.
+            cfg!(target_os = "linux").then_some("CmdOrCtrl+Shift+S"),
         )?)
         .separator()
     } else {

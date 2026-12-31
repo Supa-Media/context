@@ -263,11 +263,13 @@ export async function bindFakeStorage(
  * differ) is a staff alarm no test is about.
  */
 const LATER_MS = 10_000;
-// Rounds a drain may take: keyed workspaces chain more passes than path-keyed ones did (a write's
-// fact fill, a scan's next page), so a slow runner needs more than the 50 a bound used to allow.
-const DRAIN_ROUNDS = 500;
+// How long a drain may take. A clock and not a count of rounds: a round is a millisecond, so on a busy runner 500 of
+// them were over before one slow job was, and main went red twice on Dec 31, 2026 (`routinesSync.test.ts`).
+const DRAIN_MS = 15_000;
 export async function drainScheduled(t: TestConvex): Promise<void> {
-  for (let attempt = 0; attempt < DRAIN_ROUNDS; attempt += 1) {
+  // `performance`, because a test may hold `Date` still.
+  const end = performance.now() + DRAIN_MS;
+  while (performance.now() < end) {
     const jobs = await t.run((ctx) =>
       ctx.db.system.query("_scheduled_functions").collect(),
     );

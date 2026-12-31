@@ -51,3 +51,7 @@ switch and linux hosting".
   sleeps is not something to decide for somebody. It holds only while a workspace of the signed-in account is kept
   here and the computer is on mains power (`app/src/awake.rs`), through `caffeinate` or `systemd-inhibit`. A closed lid
   still sleeps, and the row says so.
+- **Saving the notes kept here** is in the tray menu on Linux, and on Ctrl+Shift+S, because the application menu is
+  hidden there.
+- **A Linux computer with no keyring** keeps the app's sign-in in memory only, as before: after a restart its notes wait
+  for the owner to connect it again. A server has no window to do that in, and is the runner's job, not this app's.

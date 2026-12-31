@@ -3,7 +3,7 @@
 //! Asleep, a computer can't answer the owner's phone, their AI apps or the people a workspace is shared with. Only
 //! while it is plugged in and keeps one: a laptop on battery sleeps as it always has. A closed lid still sleeps.
 use crate::{device, shell::Shell};
-use context_machine_host::{Computer, ThisComputer};
+use context_machine_host::{Computer, Hold, ThisComputer};
 use serde_json::{json, Value};
 use std::{
     sync::{
@@ -36,11 +36,11 @@ pub fn changed(shell: &Shell) {
 }
 
 fn keep(computer: &impl Computer, wanted: impl Fn() -> bool, heard: &Receiver<()>, look: Duration) {
-    let mut held = None;
+    let mut held: Option<Box<dyn Hold>> = None;
     loop {
         if !(wanted() && computer.on_mains()) {
             held = None;
-        } else if held.is_none() {
+        } else if !held.as_mut().is_some_and(|hold| hold.holds()) {
             held = computer.hold_awake();
         }
         if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = heard.recv_timeout(look) {
@@ -72,11 +72,21 @@ mod tests {
     struct Fake {
         mains: AtomicBool,
         holds: Arc<AtomicUsize>,
+        taken: AtomicUsize,
+        ended: Arc<AtomicBool>,
     }
-    struct Hold(Arc<AtomicUsize>);
-    impl Drop for Hold {
+    struct Held {
+        holds: Arc<AtomicUsize>,
+        ended: Arc<AtomicBool>,
+    }
+    impl Hold for Held {
+        fn holds(&mut self) -> bool {
+            !self.ended.swap(false, SeqCst)
+        }
+    }
+    impl Drop for Held {
         fn drop(&mut self) {
-            self.0.fetch_sub(1, SeqCst);
+            self.holds.fetch_sub(1, SeqCst);
         }
     }
     struct Handle(Arc<Fake>);
@@ -87,9 +97,13 @@ mod tests {
         fn on_mains(&self) -> bool {
             self.0.mains.load(SeqCst)
         }
-        fn hold_awake(&self) -> Option<Box<dyn Send>> {
+        fn hold_awake(&self) -> Option<Box<dyn Hold>> {
             self.0.holds.fetch_add(1, SeqCst);
-            Some(Box::new(Hold(self.0.holds.clone())))
+            self.0.taken.fetch_add(1, SeqCst);
+            Some(Box::new(Held {
+                holds: self.0.holds.clone(),
+                ended: self.0.ended.clone(),
+            }))
         }
     }
 
@@ -124,6 +138,15 @@ mod tests {
         settles(true, true, 1);
         settles(false, true, 0);
         settles(true, true, 1);
+        // The program that held it ended by itself: the next look holds it again.
+        assert_eq!(fake.taken.load(SeqCst), 2);
+        fake.ended.store(true, SeqCst);
+        tell.send(()).unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while fake.taken.load(SeqCst) != 3 {
+            assert!(std::time::Instant::now() < end, "held again");
+            std::thread::sleep(Duration::from_millis(2));
+        }
         drop(tell);
         thread.join().unwrap();
         assert_eq!(fake.holds.load(SeqCst), 0);
