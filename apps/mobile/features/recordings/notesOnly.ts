@@ -39,7 +39,7 @@ export function notesOnlyRecorder(platform: "ios" | "android" | "web"): AppRecor
       unavailableReason:
         platform === "web"
           ? BROWSER_CANNOT
-          : "Audio capture isn't switched on in this build, so this is a typed session. Your notes still land in your bucket.",
+          : "This app can't record here. You can still type notes.",
     },
     get state() {
       return state;

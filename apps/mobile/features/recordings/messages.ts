@@ -5,16 +5,16 @@
  */
 
 export const MIC_DENIED =
-  "Context needs microphone access to hear this meeting. This one is a typed session; your notes still land in your bucket.";
+  "Context needs microphone access to hear this meeting. You can still type notes.";
 
 export const MIC_LOST =
-  "The microphone is no longer available, so the rest of this meeting is typed. Your notes still land in your bucket.";
+  "The microphone is no longer available, so the rest of this meeting is typed.";
 
 export const INTERRUPTED =
   "Something else took the microphone. Typing still works, and capture picks up when it is free.";
 
 export const NO_TRANSCRIBER =
-  "This meeting is not being transcribed — the app could not reach transcription. Your notes still land in your bucket.";
+  "This meeting is not being transcribed. You can still type notes.";
 
 /** One clip did not go, and it is kept. Said only while the cloud may have it later. */
 export const NOT_YET = "Not transcribed yet. The audio is saved and will be sent later.";
@@ -38,7 +38,7 @@ export const NO_SESSION_ID =
  * rather than by returning and going on minting the first meeting's chunk ids.
  */
 export const ALREADY_RECORDING =
-  "This device is already recording another meeting. End that one first — your notes here are still kept.";
+  "This device is already recording another meeting. End that one first.";
 
 export const TAB_ONLY =
   "This browser couldn't save audio. Keep this tab open until the transcript is ready.";
