@@ -1,7 +1,7 @@
 // Test-only entry point. No production config references it.
 import worker, { LiveTicket, PresenceRoom } from "../../src/index.js";
 import { storeForBinding } from "../../src/store/factory.js";
-import { listFolder, readFile, writeFile, trashPath, restoreTrashedPath } from "../../../convex/functions/lib/fileOps";
+import { readFile, writeFile, trashPath, restoreTrashedPath } from "../../../convex/functions/lib/fileOps";
 export { LiveTicket, PresenceRoom };
 export default {
   async fetch(request: Request, env: any, ctx: any) {
@@ -34,7 +34,6 @@ export default {
       let value: any;
       switch(name) {
         case "mintConsoleGrant": value = { accessToken:`cat_local_verification_token_${user}` }; break;
-        case "listFiles": value = await listFolder(store, { path:args.path, clearance }); break;
         case "readNote": value = await readFile(store, { path:args.path, clearance }); break;
         case "readRaw": { const object = await store.get(args.path); value = object ? {text:await object.text(),etag:object.etag} : null; break; }
         case "readRawPhysical": {
@@ -53,7 +52,6 @@ export default {
         case "restoreNote":
           if(user !== "ana") throw Object.assign(new Error("owner only fixture action"),{code:"FORBIDDEN"});
           value = await restoreTrashedPath(store,{...args,clearance}); break;
-        case "notePaths": value = { paths:["1-projects/verify.md","1-projects/empty.md","1-projects/second.md"], truncated:false }; break;
         default: throw new Error(`Unhandled local action ${name}`);
       }
       return new Response(JSON.stringify(value),{headers});

@@ -13,6 +13,7 @@ import {
   share,
 } from "./fixtures.helpers";
 import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                         what the offline mirror is fed                     */
@@ -29,10 +30,10 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
   test("an owner's manifest and a member's differ by exactly the private half", async () => {
     const f = await fixture();
     await share(f);
-    const owner = await asUser(f.t, f.owner).action(api.functions.files.syncManifest, {
+    const owner = await walkAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
     });
-    const member = await asUser(f.t, f.reader).action(api.functions.files.syncManifest, {
+    const member = await walkAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
     });
 
@@ -68,7 +69,7 @@ describe("the offline mirror sees exactly what its reader may", { timeout: 60_00
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const manifest = await as.action(api.functions.files.syncManifest, { workspaceId: f.workspaceId });
+    const manifest = await walkAs(as, { workspaceId: f.workspaceId });
     for (const entry of manifest.entries) {
       const read = await readNoteAs(as, {
         workspaceId: f.workspaceId,
@@ -200,9 +201,7 @@ describe("a member cannot recover a hidden path out of the audit trail", { timeo
    */
   test("the member's own listing of that folder is empty", async () => {
     const f = await attackFixture();
-    const listing = await asUser(f.t, f.reader).action(
-      api.functions.files.listFiles,
-      { workspaceId: f.workspaceId, path: "2-areas" },
+    const listing = await listFolderAs(asUser(f.t, f.reader), { workspaceId: f.workspaceId, path: "2-areas" },
     );
     expect(listing.entries).toEqual([]);
   });

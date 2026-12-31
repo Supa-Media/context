@@ -493,7 +493,7 @@ export function useListings(deps: ListingsDeps) {
     a meeting, an import — pushed over the Convex connection the console
     already holds (`functions/treeSignals.ts`). It carries a timestamp and
     nothing else, filtered to the audiences this person belongs to, so a new
-    value means only "walk again": the walk is `syncManifest`, and what it
+    value means only "walk again": the walk is the gateway's list (`gatewayTree.ts`), and what it
     commits is what redraws the tree above. The first value is not a change —
     the entry effect already asked for a walk — so only a value that differs
     from one this context already answered is.
@@ -545,7 +545,7 @@ export function useListings(deps: ListingsDeps) {
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
-        if (!cancelled && isCurrent()) setIndexedPaths(found.pathChunks?.flat() ?? found.paths);
+        if (!cancelled && isCurrent()) setIndexedPaths(found.paths);
       } catch {
         if (!cancelled && isCurrent()) setIndexedPaths([]);
         // Best-effort: a failed or refused fetch leaves link resolution at
@@ -569,7 +569,7 @@ export function useListings(deps: ListingsDeps) {
         cancel: (handle) => clearTimeout(handle),
       });
       if (!isCurrent()) return null;
-      if (read.kind === "value") return read.value.pathChunks?.flat() ?? read.value.paths;
+      if (read.kind === "value") return read.value.paths;
       // The server can't list the notes while a rename settles, and says to try again (SUPA-341). Anything else is its answer.
       if (delay === null || read.kind === "timeout" || toFileError(read.error).code !== "STORAGE_FAILED") return null;
       await new Promise((resolve) => setTimeout(resolve, delay));

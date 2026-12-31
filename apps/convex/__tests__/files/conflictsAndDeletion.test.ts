@@ -16,6 +16,7 @@ import {
 } from "./fixtures.helpers";
 import { bodyAtPath, etagAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                  conflicts                                 */
@@ -286,7 +287,7 @@ describe("note content never lands in the control plane", () => {
       workspaceId: f.workspaceId,
       path: "1-projects/moved-sensitive.md",
     });
-    await as.action(api.functions.files.listFiles, {
+    await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects",
     });
@@ -398,7 +399,7 @@ describe("note content never lands in the control plane", () => {
    */
   test("no bucket credential reaches the caller", async () => {
     const f = await fixture();
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "",
     });

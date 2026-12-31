@@ -122,7 +122,7 @@ export {
   storeCustomEmoji,
 } from "./fileOps/emoji";
 export type { CustomEmoji } from "./fileOps/emoji";
-export { notePathIndex, notePathsAnswer, maintainSearchIndex, indexChangedNotes } from "./fileOps/search";
+export { maintainSearchIndex, indexChangedNotes } from "./fileOps/search";
 export { workspaceGraph } from "./fileOps/graph";
 export type { WorkspaceGraphResult } from "./fileOps/graph";
 export type { SearchHit } from "./fileOps/searchHit";

@@ -30,7 +30,7 @@ import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
 import { renderAccess } from "./lib/nodes/rowAccess";
 import { visibilityOf, type Visibility } from "./lib/privacy";
-import { exportAccessStateOf } from "./lib/nodes/exportAccessRows";
+import { exportLineValidator, labelledLines, settingValidator } from "./lib/nodes/exportAccessRows";
 import { privacyEtagOf } from "./lib/nodes/readerRules";
 import { nodeAt } from "./lib/nodes/paths";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
@@ -102,30 +102,11 @@ export const privacyEtagNow = internalQuery({
   handler: async (ctx, { workspaceId }): Promise<string | null> => await privacyEtagOf(ctx, workspaceId),
 });
 
-/**
- * The access state an archive is made from (`lib/filesFns/exportAccess.ts`), in rows mode. `null` in any
- * other mode, so the archive is made exactly as it was before rows existed.
- */
+/** An archive's settings with each grant named (`lib/filesFns/exportAccess.ts`), for the caller it already judged. */
 export const exportAccessState = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(
-    v.null(),
-    v.object({
-      rules: v.array(v.object({ prefix: v.string(), vis: v.string() })),
-      overrides: v.array(v.array(v.string())),
-      lines: v.array(
-        v.object({
-          path: v.string(),
-          kind: v.union(v.literal("file"), v.literal("folder")),
-          base: v.optional(v.union(v.literal("private"), v.literal("team"))),
-          grants: v.array(v.string()),
-        }),
-      ),
-    }),
-  ),
-  handler: async (ctx, { workspaceId }) => {
-    return await exportAccessStateOf(ctx, workspaceId);
-  },
+  args: { lines: v.array(settingValidator) },
+  returns: v.array(exportLineValidator),
+  handler: async (ctx, { lines }) => await labelledLines(ctx, lines),
 });
 
 /**

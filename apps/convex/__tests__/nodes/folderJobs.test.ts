@@ -1,15 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { canonicalJobPath, folderJobsOf, roleForNewFolder } from "../../functions/lib/nodes/folderJobs";
 import { followedPath } from "../../functions/lib/nodes/settingsFollow";
-import { listed, start } from "./moveFixture.helpers";
+import { start } from "./moveFixture.helpers";
 import { NOTE_ID, keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";
 import type { Fixture } from "./moveFixture.helpers";
 import { OWNER } from "./moveFixture.helpers";
 import { memoryStore } from "../storeStub.helpers";
 import type { FileStore } from "../../functions/lib/fileOps/store";
 import { assertNotProtectedFolder } from "../../functions/lib/fileOps/nameTwins";
+import { listFolderAs } from "../listing.helpers";
 
 // Built-in folders keep their job through a rename or a move (owner, 2026-10-18,
 // `docs/decisions/app-and-console/folder-jobs.md`).
@@ -147,7 +148,7 @@ describe("folder jobs on rows", () => {
   test("the root listing carries each folder's job, and a renamed one keeps its place", async () => {
     const f = await keyedFixture();
     await start(f, "1-projects", "Zebra work");
-    const listing = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "" });
+    const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const folders = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder");
     expect(folders.map((entry: { name: string; role?: string }) => [entry.name, entry.role])).toEqual([
       ["Zebra work", "projects"],
@@ -163,7 +164,7 @@ describe("folder jobs on rows", () => {
       folders: ["3-resources", "1-projects"],
     });
     expect(written).toBe(2);
-    const listing = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "" });
+    const listing = await listFolderAs(f.owner, { workspaceId: f.ws, path: "" });
     const names = listing!.entries.filter((entry: { kind: string }) => entry.kind === "folder").map((entry: { name: string }) => entry.name);
     expect(names).toEqual(["3-resources", "1-projects"]);
     // A folder that is not directly under the parent is not ordered there.

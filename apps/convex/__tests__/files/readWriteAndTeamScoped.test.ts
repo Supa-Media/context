@@ -12,6 +12,7 @@ import {
 } from "./fixtures.helpers";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                   roles                                    */
@@ -21,7 +22,7 @@ describe("read access and write access are different grants", { timeout: 60_000 
   test("a read-only member may list and read what is shared", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.reader).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
       path: "1-projects",
     });
@@ -255,7 +256,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
   test("a member does not see a private folder at all", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.reader).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.reader), {
       workspaceId: f.workspaceId,
       path: "",
     });
@@ -297,11 +298,11 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     const f = await fixture();
     await share(f);
     const as = asUser(f.t, f.reader);
-    const hidden = await as.action(api.functions.files.listFiles, {
+    const hidden = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "2-areas",
     });
-    const absent = await as.action(api.functions.files.listFiles, {
+    const absent = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "9-imaginary",
     });
@@ -340,7 +341,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     // folder having stopped existing.
     expect(
       (
-        await owner.action(api.functions.files.listFiles, {
+        await listFolderAs(owner, {
           workspaceId: f.workspaceId,
           path: "1-projects/secret-client",
         })
@@ -348,11 +349,11 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     ).toEqual(["brief.md"]);
 
     const as = asUser(f.t, f.reader);
-    const hidden = await as.action(api.functions.files.listFiles, {
+    const hidden = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/secret-client",
     });
-    const absent = await as.action(api.functions.files.listFiles, {
+    const absent = await listFolderAs(as, {
       workspaceId: f.workspaceId,
       path: "1-projects/never-existed",
     });
@@ -379,7 +380,7 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
   test("the owner still sees everything", async () => {
     const f = await fixture();
     await share(f);
-    const listing = await asUser(f.t, f.owner).action(api.functions.files.listFiles, {
+    const listing = await listFolderAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "2-areas",
     });

@@ -15,7 +15,7 @@
 import { seedTreeRows } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { convexTest } from "convex-test";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
@@ -31,6 +31,7 @@ import { PRIVACY_KEY } from "../../functions/lib/privacy";
 import { memoryStore } from "../storeStub.helpers";
 import { translateMirror } from "../seededRules.helpers";
 import { withSession } from "../session.helpers";
+import { listFolderAs, walkAs } from "../listing.helpers";
 
 const makeTest = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeTest>;
@@ -136,23 +137,19 @@ async function treeRead(f: Fixture, scope: "team" | "private", operation: Record
   });
 }
 
-function flat(answer: { paths?: string[] | null; pathChunks?: string[][] }): string[] {
-  return answer.pathChunks !== undefined ? answer.pathChunks.flat() : (answer.paths ?? []);
-}
-
 describe("rows mode: a member's readers judge by the rows", () => {
   test("the note list does not name a note the rows hold back", async () => {
     const f = await rowsWithPlanPrivate();
-    const listed = await f.bob.action(api.functions.files.notePaths, { workspaceId: f.ws });
-    expect(flat(listed)).not.toContain("1-projects/plan.md");
-    expect(flat(listed)).toContain("2-areas/mine.md");
+    const listed = (await walkAs(f.bob, { workspaceId: f.ws })).entries.map((entry) => entry.path);
+    expect(listed).not.toContain("1-projects/plan.md");
+    expect(listed).toContain("2-areas/mine.md");
   });
 
   test("a folder listing does not show it to a member, and shows it to the owner", async () => {
     const f = await rowsWithPlanPrivate();
-    const member = await f.bob.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "1-projects" });
+    const member = await listFolderAs(f.bob, { workspaceId: f.ws, path: "1-projects" });
     expect((member?.entries ?? []).map((entry) => entry.path)).not.toContain("1-projects/plan.md");
-    const owner = await f.owner.query(api.functions.nodesListing.listFolder, { workspaceId: f.ws, path: "1-projects" });
+    const owner = await listFolderAs(f.owner, { workspaceId: f.ws, path: "1-projects" });
     expect((owner?.entries ?? []).map((entry) => entry.path)).toContain("1-projects/plan.md");
   });
 
@@ -188,7 +185,7 @@ describe("rows mode: a member's readers judge by the rows", () => {
   });
 });
 
-describe("the remaining readers: facts, feed and inbox titles", () => {
+describe("the remaining readers: facts and inbox titles", () => {
   test("the facts' visible-notes check leaves a row-private note out for a member", async () => {
     const f = await rowsWithPlanPrivate();
     const visible = await f.t.query(internal.functions.nodeFacts.visibleNotes, {
@@ -199,20 +196,6 @@ describe("the remaining readers: facts, feed and inbox titles", () => {
     });
     expect(JSON.stringify(visible)).not.toContain("1-projects/plan.md");
     expect(JSON.stringify(visible)).toContain("2-areas/mine.md");
-  });
-
-  test("the feed's rules version moves when a row's access does, so a reader is never told the old rules", async () => {
-    const f = await rowsWithPlanPrivate();
-    const before = await f.t.query(internal.functions.nodesFeed.walkStart, { workspaceId: f.ws, now: Date.now() });
-    await f.t.mutation(internal.functions.nodesAccess.setAccess, {
-      workspaceId: f.ws,
-      path: "2-areas/mine.md",
-      base: "private",
-      actor: { userId: f.ids.owner, role: "owner" },
-    });
-    const after = await f.t.query(internal.functions.nodesFeed.walkStart, { workspaceId: f.ws, now: Date.now() });
-    expect(before?.privacy).toBeTruthy();
-    expect(after?.privacy).not.toBe(before?.privacy);
   });
 
   test("a shared note's title is judged by the rows' rules, which hold the row-private note back", async () => {

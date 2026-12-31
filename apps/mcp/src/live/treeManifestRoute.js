@@ -7,9 +7,9 @@
  * one object call answers up to ten thousand names, judged in the object.
  *
  * The answer is `syncManifest`'s shape (`ManifestPage`, `apps/mobile/features/offline/mirrorSync.ts`): entries with
- * what the tree draws, the folders the walk passed, a cursor that is the last path handed out. What this route does
- * not serve answers 409 `not_object`, and the app asks the control plane as before: a workspace whose notes are not
- * in its object yet, one behind on a change, a reader the object cannot judge.
+ * what the tree draws, the folders the walk passed, a cursor that is the last path handed out. There is no other reader
+ * (`off-convex`, SUPA-93): an object that cannot answer now, one behind on a change say, is 503 `unavailable`, and the
+ * app keeps what it shows and asks again.
  *
  * Who may see each name is judged twice, as `folderNotesRoute.js` judges it: by the object, which names only what the
  * reader may see, and here again with the rules the gateway holds (`canSee` for a note, `folderVisibleAtScope` for a
@@ -31,7 +31,6 @@ import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { folderPathOf, folderVisibleAtScope, withheldListing } from "../workspaceStore/listing.js";
-import { HOMES } from "../workspaceStore/api.js";
 import { MARKER } from "../workspaceStore/treeChanges.js";
 
 export const TREE_MANIFEST_PATH = "/files/tree";
@@ -41,7 +40,7 @@ const MAX_PATH = 1024;
 const FIELDS = new Set(["cursor", "since", "paths"]);
 const VISIBILITY = (value) => typeof value === "string" && value !== "";
 
-const notServed = () => json({ error: "not_object" }, 409);
+const unavailable = () => json({ error: "unavailable" }, 503);
 
 /** One answer's line: which kind it was and why, in codes and counts, never a path. */
 const logged = (answer, reason, { workspaceId }, counts = {}) => console.log(JSON.stringify({ event: "tree_answer", answer, reason, workspaceId, ...counts }));
@@ -132,23 +131,16 @@ export async function handleTreeManifest(request, store, session) {
   const since = body.since === undefined || body.since === null ? null : body.since;
   if (since !== null && (cursor !== null || typeof since !== "string" || !MARKER.test(since))) return json({ error: "invalid_request" }, 400);
 
-  // Only an explicit legacy binding authorizes the old reader. A generic
-  // not_object can also mean a revocation is pending or the home is unknown.
-  const reading = store?.objectReading;
-  if (paths && reading?.behind === false && (reading.home === HOMES.BUCKET || reading.home === HOMES.DUAL)) {
-    return json({ error: "legacy_tree" }, 409);
-  }
-  const reader = objectReader(reading ?? {});
-  if (reader === null || typeof reader.client.rows?.tree !== "function") return notServed();
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client.rows?.tree !== "function") return unavailable();
   const { client, judged, settledBehind } = reader;
 
   const [privacy, page] = await Promise.all([
     loadPrivacyState(store),
     client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(cursor === null && since === null && !paths ? { mark: true } : {}), ...judged }).catch(() => null),
   ]);
-  if (privacy.error) return json({ error: "unavailable" }, 503);
-  if (page === null) return json({ error: "unavailable" }, 503);
-  if (settledBehind(page)) return since === null ? notServed() : wholeList("behind", reader);
+  if (privacy.error || page === null) return unavailable();
+  if (settledBehind(page)) return since === null ? unavailable() : wholeList("behind", reader);
   const { rules, overrides } = privacy;
   const names = session.grantedGroups;
   const clearance = { scope: session.scope, names };
@@ -156,8 +148,8 @@ export async function handleTreeManifest(request, store, session) {
   const seesFolder = (path) => folderVisibleAtScope(path, clearance, rules, overrides);
   if (since !== null) return changesAnswer(page, sees, seesFolder, reader);
 
-  if (page?.served !== true || !Array.isArray(page.entries) || !Array.isArray(page.folders)) return notServed();
-  if (page.cursor !== null && typeof page.cursor !== "string") return notServed();
+  if (page?.served !== true || !Array.isArray(page.entries) || !Array.isArray(page.folders)) return unavailable();
+  if (page.cursor !== null && typeof page.cursor !== "string") return unavailable();
   const entries = [];
   let refused = 0;
   for (const entry of page.entries) {
@@ -190,44 +182,40 @@ export async function handleTreeManifest(request, store, session) {
 
 // The same authenticated transport, but only one level. The socket and the
 // initial load now ask the same object, even when the socket is still opening.
-async function oneFolder(folder, store, session) {
-  if (store?.objectReading?.behind) return json({ error: "unavailable" }, 503);
+async function oneFolder(asked, store, session) {
   const reader = objectReader(store?.objectReading ?? {});
-  if (!reader?.client.rows?.tree) return notServed();
+  if (!reader?.client.rows?.tree) return unavailable();
   const { judged, client, settledBehind } = reader;
   const denied = () => json({ error: "forbidden" }, 403);
-  const busy = () => json({ error: "unavailable" }, 503);
-  // Pinned readers use their separate guest rules via the existing reader.
-  if (judged.audience === "guest") return notServed();
-  if (judged.audience !== "member" || judged.setupRead || judged.seatRun) return denied();
-  if (!judged.userId) return notServed();
+  // A guest (a reader of the pinned workspace) is judged by the guest's own rules, held here and in the object.
+  if (judged.audience === "chat" || judged.setupRead || judged.seatRun) return denied();
+  if (judged.audience === "member" && !judged.userId) return denied();
   const [privacy, page] = await Promise.all([
     loadPrivacyState(store).catch(() => null),
-    client.rows.tree({ ...judged, folder }).catch(() => null),
+    client.rows.tree({ ...judged, folder: asked }).catch(() => null),
   ]);
   if (page?.denied) return denied();
-  if (!page || page.error || settledBehind(page) || !privacy || privacy.error) return busy();
-  // Only an explicit handoff or a recognizable pre-folder tree can
-  // delegate. Malformed replies do not authorize another reader.
-  if (page.served === false && !("listing" in page)) return notServed();
-  if (page.served !== true) return busy();
-  if (!("listing" in page) && Array.isArray(page.entries) && Array.isArray(page.folders) &&
-      (page.cursor === null || typeof page.cursor === "string")) return notServed();
-  if (!page.listing) return busy();
+  if (!page || page.error || settledBehind(page) || !privacy || privacy.error) return unavailable();
+  if (page.served !== true || !page.listing) return unavailable();
   const { listing } = page;
-  if (listing.path !== folder || !listing.manifestUsable || !Array.isArray(listing.entries)) return busy();
+  // A built-in folder asked for by its default name is answered as the folder doing that job, and says so.
+  const carried = page.carriedFrom === undefined ? null : page.carriedFrom;
+  if (carried !== null && (carried !== asked || folderPathOf(listing.path) !== listing.path)) return unavailable();
+  const folder = carried === null ? asked : listing.path;
+  if (listing.path !== folder || !listing.manifestUsable || !Array.isArray(listing.entries)) return unavailable();
   const { rules, overrides } = privacy;
   const clearance = { scope: session.scope, names: session.grantedGroups };
   const visible = path => folderVisibleAtScope(path, clearance, rules, overrides);
   // Revealing which guessed paths exist would itself disclose a private folder.
+  if (carried !== null && !visible(folder)) return unavailable();
   if (folder && !visible(folder)) {
     return json({ kind: "listing", ...withheldListing(folder, clearance, rules, overrides) });
   }
   const prefix = folder ? folder + "/" : "";
   for (const row of listing.entries) {
-    if (!row || typeof row.name !== "string" || !row.name || row.name.includes("/") || row.path !== prefix + row.name) return busy();
+    if (!row || typeof row.name !== "string" || !row.name || row.name.includes("/") || row.path !== prefix + row.name) return unavailable();
     if (row.kind === "folder" ? !visible(row.path) :
         row.kind !== "file" || !canSee(row.path, session.scope, rules, overrides, session.grantedGroups)) return denied();
   }
-  return json({ kind: "listing", ...listing });
+  return json({ kind: "listing", ...listing, ...(carried === null ? {} : { carriedFrom: carried }) });
 }

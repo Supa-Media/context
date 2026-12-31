@@ -150,6 +150,10 @@ a note), `nodes/nodesListing.test.ts` (parity and Pause change nothing),
 `apps/mobile/__tests__/treeLoadingNotice.test.ts` and
 `apps/mobile/__tests__/serverLists.test.ts`.
 
+**Superseded, 2026-12-31:** `nodesListing.listFolder`, `nodesFeed` and `syncTreeChanges`, described below, are
+deleted. The app lists folders and catches up from the gateway alone
+([app-reads-through-gateway](../storage-and-credentials/app-reads-through-gateway.md)).
+
 **Phase 2, as built (2026-10-12).** The console's sidebar and folder pages
 read folders from `nodesListing.listFolder`, a live query, so a change made
 anywhere redraws every open tab that shows the folder. Four rules hold it:
@@ -450,7 +454,7 @@ writes nothing. Four rules hold it:
   longer stops it (2026-10-13). Where it does not reach, the device walks
   the rows, never the bucket.
 
-`nodesFeed.head` is a live query each device subscribes to
+`nodesFeed.head` was a live query each device subscribes to
 (`useNodeFeed.ts`). It moves when a change this reader may hear of lands, or
 the rules change, and the device then catches up through `syncTreeChanges`,
 which asks `nodesFeed.changes`; where the feed does not reach, the device

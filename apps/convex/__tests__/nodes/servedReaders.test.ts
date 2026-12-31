@@ -20,7 +20,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { clearanceOf, type Clearance } from "../../functions/lib/clearance";
 import { type FileStore, listFolder } from "../../functions/lib/fileOps";
-import { notePathIndex } from "../../functions/lib/fileOps/search";
 import { workspaceGraph } from "../../functions/lib/fileOps/graph";
 import { attachLinkTable, convexLinkRows, type LinkTable } from "../../functions/lib/nodes/linkTable";
 import { folderNotesFromNodes, type PropSource } from "../../functions/lib/filesFns/folderNotes";
@@ -181,25 +180,6 @@ describe("one folder, and the folder picker", () => {
     }
   });
 
-});
-
-describe("link completion", () => {
-  test("from the rows, exact now, and filtered by the caller's clearance", async () => {
-    const bucket = await workspace();
-    // No search index at all: the docmap could not answer.
-    const served = await servedOf(bucket);
-    const owner = await notePathIndex(served, OWNER);
-    expect(owner?.paths).toContain("1-projects/pay.md");
-    expect(owner?.paths).not.toContain("3-resources/picture.png");
-    expect(owner?.paths.some((path) => path.includes("/.hidden/"))).toBe(false);
-    const team = await notePathIndex(served, TEAM);
-    expect(team?.paths).toContain("1-projects/alpha/overview.md");
-    expect(team?.paths).not.toContain("1-projects/pay.md");
-    expect(team?.paths).not.toContain("1-projects/private/plan.md");
-    expect(team?.paths).not.toContain("3-resources/r05.md");
-    // The bucket store still reads the index, which this bucket has none of.
-    expect(await notePathIndex(bucket, OWNER)).toBeNull();
-  });
 });
 
 /** Every page of a List read from the rows, as the app pages it. */

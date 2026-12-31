@@ -10,9 +10,8 @@
  * - a one-folder `list` (the console's listing, a shared folder link, a share
  *   card, the routines scan, an Obsidian plugin's vault listing);
  * - a `source: "tree"` `manifest` (a tab's Home, pins, recents and quick
- *   switcher, a List's folder walk, the desktop and phone apps' sync);
- * - `notePaths` (link completion, quick open), 
- *   `workspaceGraph` (the map), `visiblePaths` (the map's moves panel);
+ *   switcher, a List's folder walk);
+ * - `workspaceGraph` (the map), `visiblePaths` (the map's moves panel);
  * - `folderNotes` (Lists and Boards) and `chaosScore`.
  *
  * Each runs over `servedStoreOrNotServed`: the rows for every listing, the
@@ -49,7 +48,7 @@ import { attachLinkTable, convexLinkTable } from "./linkTable";
 import { notServed, servedStoreOrNotServed } from "./treeGate";
 import { NODE_PRIVACY_KEY } from "./table";
 
-const TREE_READS = new Set(["list", "notePaths", "workspaceGraph", "visiblePaths", "folderNotes", "chaosScore"]);
+const TREE_READS = new Set(["list", "workspaceGraph", "visiblePaths", "folderNotes", "chaosScore"]);
 
 /** Whether the tree answers this operation, with no bucket credential opened. */
 export function isTreeRead(operation: { kind: string }): boolean {
@@ -115,18 +114,8 @@ async function oneFolder(ctx: ActionCtx, args: ReadArgs): Promise<OperationResul
   throw await notServed(ctx, args.workspaceId);
 }
 
-/**
- * One page of a whole-tree walk. The first page says where a catch-up from
- * the tree's change log starts (`nodesFeed.ts`), read before the rows: a move
- * or a rules change landing in between leaves the copy judged by the older
- * version, which walks again, rather than claiming a version the rows were
- * not read under.
- */
+/** One page of a whole-tree walk. */
 async function manifestPage(ctx: ActionCtx, args: ReadArgs, clearance: Clearance): Promise<OperationResult> {
-  const first = args.operation.cursor === undefined;
-  const start = first
-    ? await ctx.runQuery(internal.functions.nodesFeed.walkStart, { workspaceId: args.workspaceId, now: Date.now() }).catch(() => null)
-    : null;
   const served = await servedStoreOrNotServed(ctx, args.workspaceId, audienceOfNames(args.grantedNames), "tree:manifest");
   const result = await run(served, clearance, args.operation, args.workspaceId);
   // `privacy.md` is the rules the tree holds, not a note, and no bucket layout
@@ -134,7 +123,7 @@ async function manifestPage(ctx: ActionCtx, args: ReadArgs, clearance: Clearance
   const page = result.kind === "manifest"
     ? { ...result, entries: result.entries.filter((entry) => entry.path !== NODE_PRIVACY_KEY) }
     : result;
-  return { ...page, source: "nodes", ...(start === null ? {} : start) } as OperationResult;
+  return { ...page, source: "nodes" } as OperationResult;
 }
 
 /**

@@ -165,6 +165,33 @@ test("ws.share.list answers nulls when no access set is held", { skip }, async (
   assert.deepEqual((await object.call("ws.share.list", { path: "a.md" })).body, { served: true, row: { kind: "file" }, own: null, inherited: null });
 });
 
+test("ws.share.settings names every live row with a setting, and the sealed chat homes, never who wrote a grant", { skip }, async () => {
+  const object = objectWith();
+  assert.deepEqual((await object.call("ws.share.settings")).body, { served: false }, "no access set is held yet");
+  object.store.rows.put([
+    { id: "f1", noteId: ID(1), path: "clients", kind: "folder", at: 10 },
+    { id: "r1", noteId: ID(2), path: "clients/plan.md", kind: "file", at: 10 },
+    { id: "r2", noteId: ID(3), path: "clients/gone.md", kind: "file", at: 10 },
+  ]);
+  object.store.access.put(
+    setOf([
+      { token: ID(1), kind: "folder", path: "clients", base: "team", grantees: [] },
+      { token: ID(2), kind: "file", path: "clients/plan.md", base: "private", grantees: [{ kind: "user", id: "user-u1", role: "view", grantedBy: "user-u2", grantedAt: 5 }] },
+      { token: ID(3), kind: "file", path: "clients/gone.md", base: "private", grantees: [] },
+    ]),
+  );
+  object.store.rows.remove(["r2"], 20);
+  assert.deepEqual((await object.call("ws.share.settings")).body, {
+    served: true,
+    rows: [
+      { noteId: ID(1), kind: "folder", path: "clients", base: "team", grantees: [] },
+      { noteId: ID(2), kind: "file", path: "clients/plan.md", base: "private", grantees: [{ kind: "user", id: "user-u1", role: "view" }] },
+      { noteId: "sealed-chats", kind: "folder", sealed: true, path: "tex/groups", base: null, grantees: [] },
+    ],
+  });
+  assert.deepEqual((await objectWith("bucket").call("ws.share.settings")).body, { served: false });
+});
+
 test("shareCall answers null for any other op, and refuses a bad path", { skip }, async () => {
   const object = objectWith();
   assert.equal(shareCall(object.store, "ws.access.state", {}), null);

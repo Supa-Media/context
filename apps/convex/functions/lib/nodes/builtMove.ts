@@ -11,7 +11,7 @@
  * follow, and the change log names each one at both names. A bigger folder is not read at all:
  *  - the caller judges what is beneath it from the rules beneath it (`builtJudge.ts`);
  *  - its links and link facts follow in the background, a page at a time (`folderLinks.ts`);
- *  - the change log writes nothing, and a device walks after it (`folderMoves`, in the feed token);
+ *  - the change log writes nothing;
  *  - a file beneath still read at its path refuses it, as in a small one, found by key (`unkeyedBeneath`).
  */
 
@@ -57,15 +57,6 @@ export interface BuiltMoveArgs {
   before: Rules;
   /** The rules members' pins are judged by as they follow (`followMovesForMembers`). */
   mirror: Parameters<typeof followMovesForMembers>[3];
-}
-
-/** Bump the count of folder moves a device's feed token carries (`nodesFeed.ts`). */
-export async function countFolderMove(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
-  const tree = await ctx.db
-    .query("nodeTrees")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  if (tree !== null) await ctx.db.patch(tree._id, { folderMoves: (tree.folderMoves ?? 0) + 1 });
 }
 
 /** Whether a gone row at a destination can be removed: one with rows beneath it stays, beside the live row. */
@@ -175,11 +166,8 @@ export async function applyBuiltMove(ctx: MutationCtx, args: BuiltMoveArgs): Pro
     ? listed.rows.filter((row) => row.kind === "file").map((row) => ({ from: row.path, to: `${to}${row.path.slice(from.length)}` }))
     : [];
   if (listed.whole) await followMovedFiles(ctx, ws, files, trash, args.before);
-  else {
-    await countFolderMove(ctx, ws);
-    // A trash leaves links where they were, for Restore.
-    if (!trash) await queueFolderLinks(ctx, ws, root._id, from, now);
-  }
+  // A trash leaves links where they were, for Restore.
+  else if (!trash) await queueFolderLinks(ctx, ws, root._id, from, now);
 
   await retireEmptied(ctx, ws, oldParent, now);
   // Pins and recents follow a move; a trashed note keeps them at its name, for Restore to find.

@@ -23,6 +23,7 @@ import {
   writeAs,
   type Pair,
 } from "./contextMove.helpers";
+import { listFolderAs } from "./listing.helpers";
 
 async function move(p: Pair, from: string, to: string) {
   const { moveId } = await asUser(p.t, p.mover).action(api.functions.contextMoves.startContextMove, {
@@ -80,7 +81,7 @@ describe.each([
     const first = await liveFileAt(p.t, p.to, "work/acme/note-000.md");
     expect(bodyOfRow(p.destination, first)).toBe("# 0\n");
     // The notes were private where they came from, so they land private in a team folder.
-    const seen = await asUser(p.t, member).query(api.functions.nodesListing.listFolder, { workspaceId: p.to, path: "work/acme" });
+    const seen = await listFolderAs(asUser(p.t, member), { workspaceId: p.to, path: "work/acme" });
     expect(seen?.entries ?? []).toEqual([]);
     expect(await liveFilesUnder(p.t, p.from, "1-projects/acme/")).toEqual([]);
     expect(await liveFileAt(p.t, p.from, "1-projects/README.md")).not.toBeNull();

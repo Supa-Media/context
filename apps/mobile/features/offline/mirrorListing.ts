@@ -188,14 +188,13 @@ function sameList(workspaceId: string, scope: CacheScope, listedAt: number): Con
 /**
  * How long a copy may go on catching up before it is walked whole again. A
  * catch-up tells a member of a key that left only when its writer said who
- * could see it (`treeChanges.ts` on the server), so a walk now and then is
+ * could see it (`treeChanges.js` in the gateway), so a walk now and then is
  * what clears anything else that left.
  */
 export const FULL_WALK_MS = 60 * 60_000;
 
 /**
- * The same, for a copy catching up from the Convex tree's change log
- * (`nodesFeed.ts`). Every row that leaves there records who could see it, so
+ * The same, for a copy catching up from the workspace object. Every row that leaves there records who could see it, so
  * a member is told of everything they could see leave, and the walk is only
  * a backstop.
  */

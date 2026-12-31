@@ -14,6 +14,7 @@ import {
   share,
 } from "./fixtures.helpers";
 import { readNoteAs } from "../readNoteAs.helpers";
+import { listFolderAs } from "../listing.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              no bucket connected                           */
@@ -25,7 +26,7 @@ describe("a context with no bucket says so", () => {
     const owner = await createUser(t, "owner@example.invalid");
     const workspaceId = await createWorkspace(t, owner, "unbound");
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.files.listFiles, { workspaceId, path: "" }),
+      listFolderAs(asUser(t, owner), { workspaceId, path: "" }),
     );
     expect(errorCode(error)).toBe("STORAGE_NOT_CONNECTED");
   });

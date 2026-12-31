@@ -30,7 +30,7 @@ Still through Convex's `runFileOperation`:
   meeting notes (`meetings/convexGateway.ts`);
 - **reads outside the editor**, `files.readNote` and `files.readNotes` (both gone since 2026-12-31): the everywhere bar, the note actions sheet,
   the map's peek and follow, folder lists, the admin AI notes, meetings, and the offline mirror's batch reads;
-- **the mirror's listing and catch-up**, `files.syncManifest` and `nodesFeed.changes`;
+- **the mirror's listing and catch-up**, `files.syncManifest` and `nodesFeed.changes` (both gone since 2026-12-31);
 - archive, new folder, visibility and group setters, pictures, plugins, the vault import and the activity list;
 - **jobs the control plane runs itself**, about 75 files: websites (about 20), forms, shares and share cards, link
   previews and repairs, Google sync, routines, search upkeep, plugins, faces, emoji and exports.

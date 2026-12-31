@@ -143,13 +143,8 @@ describe("which notes a folder download is about", () => {
   });
 });
 
-describe("what goes in the archive in rows mode", () => {
+describe("what goes in the archive", () => {
   const note = (path: string) => ({ path, bytes: new TextEncoder().encode(`body of ${path}`) });
-
-  test("file mode adds nothing: the archive is the notes, as it was before rows", () => {
-    const notes = [note("1-projects/a.md")];
-    expect(archiveEntries(notes, null)).toEqual(notes);
-  });
 
   test("rows mode adds access.md at the top, and the notes beside it", () => {
     const entries = archiveEntries([note("1-projects/a.md")], "# Access\n\n- 1-projects/ — team\n");

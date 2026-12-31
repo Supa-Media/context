@@ -5,7 +5,7 @@ import type { OpenNote, Visibility } from "../console/files/types";
 
 /** What the mirror's sync (`mirrorSync.ts`) is given, asks for and reports. Types only. */
 
-/** One `syncManifest` entry. Mirrors `ManifestEntry` in `apps/convex/functions/lib/fileOps.ts`. */
+/** One file of the list, as the gateway answers it (`apps/mcp/src/live/treeManifestRoute.js`). */
 export interface ManifestEntry {
   path: string;
   etag?: string;
@@ -17,7 +17,7 @@ export interface ManifestEntry {
   readOnly: boolean;
 }
 
-/** One `syncManifest` folder. Mirrors `ManifestFolder` in `lib/fileOps.ts`. */
+/** One folder of the list. */
 export interface ManifestFolder {
   path: string;
   visibility: Visibility;
@@ -77,7 +77,7 @@ export interface MirrorSyncDeps {
   store: MirrorStore;
   /** Must reject rather than hang — the caller wraps the Convex action in a timeout. */
   manifest: (workspaceId: string, cursor: string | undefined, known?: string) => Promise<ManifestPage>;
-  /** What changed since a cursor (`syncTreeChanges`). Absent: every run walks. Must reject rather than hang. */
+  /** What changed since a cursor (`gatewayTree.ts`). Absent: every run walks. Must reject rather than hang. */
   changes?: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) => Promise<ChangesPage>;
   /** What changed was not all learned (the object busy, no network): the marker stands, and is to be asked with again soon. */
   onUnanswered?: (workspaceId: string) => void;

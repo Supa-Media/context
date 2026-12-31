@@ -8,18 +8,6 @@
 import { v } from "convex/values";
 
 /**
- * `null` means the search index has nothing to answer link resolution from
- * yet — not "this bucket has no notes". See `notePathIndex` in
- * `lib/fileOps.ts`.
- */
-export const notePathsValidator = v.object({
-  kind: v.literal("notePaths"),
-  paths: v.union(v.array(v.string()), v.null()),
-  /** Every path, in chunks, when there are too many for `paths`. See `notePathsAnswer`. */
-  pathChunks: v.optional(v.array(v.array(v.string()))),
-});
-
-/**
  * The console map's graph for one workspace: every note the caller may see
  * and the links between them, each end already visible. See `workspaceGraph`
  * in `lib/fileOps/graph.ts` and `docs/decisions/search.md`.

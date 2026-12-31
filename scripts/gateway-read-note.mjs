@@ -1,6 +1,7 @@
 /**
- * One note read as the app reads it, for the preview seed and the live staging checks: a console grant minted with the
- * persona's own sign-in, then the gateway's `POST /files/read`. The control plane reads no note (SUPA-93, 2026-12-31).
+ * One note read, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
+ * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read` or `/files/tree`. The
+ * control plane reads and lists nothing (SUPA-93, 2026-12-31).
  *
  * A refusal throws an error with `data.code`, as a Convex refusal does: `FILE_NOT_FOUND` for a note that is missing or
  * held back, and the minting's own code for a workspace the persona is not in. No origin or token is ever in a message.
@@ -14,10 +15,34 @@ const INSTANCE = `read-${crypto.randomUUID()}`;
 /** Tries for an answer that says nothing about the note (a gateway just deployed, a store just made). */
 const TRIES = 4;
 
-/** `read(client, {workspaceId, path})` over the gateway at `origin`, one grant kept per client and workspace. */
-export function gatewayNoteReader(origin, { fetchImpl = (...args) => fetch(...args), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+/** One grant kept per client and workspace, whichever reader below asked for it. */
+const grants = new WeakMap();
+
+/** `read(client, {workspaceId, path})` over the gateway at `origin`. */
+export function gatewayNoteReader(origin, options) {
+  const ask = gatewayAsker(origin, options);
+  return async (client, { workspaceId, path }) => await ask(client, workspaceId, "/files/read", { path });
+}
+
+/** `folder(client, {workspaceId, path})`: one folder's entries. `paths(client, {workspaceId})`: every note's path. */
+export function gatewayLister(origin, options) {
+  const ask = gatewayAsker(origin, options);
+  return {
+    folder: async (client, { workspaceId, path }) => (await ask(client, workspaceId, "/files/tree", { folder: path })).entries,
+    paths: async (client, { workspaceId }) => {
+      const paths = [];
+      for (let cursor; cursor !== null; ) {
+        const page = await ask(client, workspaceId, "/files/tree", { paths: "notes", ...(cursor === undefined ? {} : { cursor }) });
+        paths.push(...page.paths);
+        cursor = page.cursor ?? null;
+      }
+      return paths;
+    },
+  };
+}
+
+function gatewayAsker(origin, { fetchImpl = (...args) => fetch(...args), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   if (typeof origin !== "string" || !origin.startsWith("https://")) throw new Error("The gateway's origin must be an https address.");
-  const grants = new WeakMap();
   const tokenFor = async (client, workspaceId, fresh) => {
     if (!grants.has(client)) grants.set(client, new Map());
     const held = grants.get(client).get(workspaceId);
@@ -34,7 +59,7 @@ export function gatewayNoteReader(origin, { fetchImpl = (...args) => fetch(...ar
     const own = all.find((one) => one.pinned !== true);
     return pin && own ? { grantFor: own.workspaceId, prefix: `/@${pin.slug}` } : null;
   };
-  return async (client, { workspaceId, path }) => {
+  return async (client, workspaceId, route, body) => {
     let status = 0;
     let at = { grantFor: workspaceId, prefix: "" };
     try {
@@ -47,10 +72,10 @@ export function gatewayNoteReader(origin, { fetchImpl = (...args) => fetch(...ar
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       if (attempt > 0) await pause(1_000 * attempt);
       const token = await tokenFor(client, at.grantFor, status === 401);
-      const response = await fetchImpl(`${new URL(origin).origin}${at.prefix}/files/read`, {
+      const response = await fetchImpl(`${new URL(origin).origin}${at.prefix}${route}`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ path }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),
       }).catch(() => null);
       status = response?.status ?? 0;
@@ -58,6 +83,6 @@ export function gatewayNoteReader(origin, { fetchImpl = (...args) => fetch(...ar
       if (CODES[status]) break;
     }
     const code = CODES[status] ?? "STORAGE_UNAVAILABLE";
-    throw Object.assign(new Error(`The gateway did not read the note (${code}, HTTP ${status}).`), { data: { code } });
+    throw Object.assign(new Error(`The gateway did not answer ${route} (${code}, HTTP ${status}).`), { data: { code } });
   };
 }

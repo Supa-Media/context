@@ -38,7 +38,7 @@ import { isOnlineOnly, keepsBody, loadDownloadChoices, onDownloadChoiceChange } 
 import { useReachability } from "./reachability";
 import { openStore } from "./store";
 import { readForMirror } from "./mirrorReads";
-import { changesByRoad, manifestGatewayFirst } from "./gatewayTree";
+import { changesSince, treePage } from "./gatewayTree";
 import { visibilityTierForRole, type VisibilityTier } from "../console/visibility";
 
 /**
@@ -76,16 +76,12 @@ import { visibilityTierForRole, type VisibilityTier } from "../console/visibilit
 
 /** Five minutes while the app is in front of somebody. */
 export const MIRROR_INTERVAL_MS = 5 * 60 * 1000;
-/** A manifest page is one walk of up to a thousand keys per store page. */
-export const MANIFEST_TIMEOUT_MS = 60_000;
-/** The least time between two walks of one context's tree in a browser tab. */
-export const SERVER_TREE_FLOOR_MS = 15_000;
 /**
- * The same, when the Convex tree answered (`nodes`): the folders on screen are
- * live already, so the walk only keeps Home and the switcher current, and a
- * walk per hint of a busy workspace would read its whole tree every second.
+ * The least time between two walks of one context's tree in a browser tab: the folders on screen are live already, so
+ * the walk only keeps Home and the switcher current, and a walk per hint of a busy workspace would read its whole tree
+ * every second.
  */
-export const NODES_TREE_FLOOR_MS = 10_000;
+export const SERVER_TREE_FLOOR_MS = 10_000;
 /**
  * The least time between two walks a browser tab makes only because the tree signal said something changed
  * (`RefreshRequest.background`): the folders on screen are live already, so this walk keeps Home, pins and recents
@@ -97,27 +93,11 @@ export const TREE_SIGNAL_FLOOR_MS = 5 * 60 * 1000;
 export const READ_TIMEOUT_MS = 60_000;
 
 export interface MirrorActions {
-  syncManifest: (args: {
-    workspaceId: string;
-    cursor?: string;
-    source?: "tree";
-  }) => Promise<ManifestPage & { source?: "tree" | "bucket" | "nodes" }>;
   readNotes: (args: { workspaceId: string; paths: string[]; plain?: boolean }) => Promise<{ results: BatchRead[] }>;
-  /**
-   * A browser tab's tree page from the workspace's object, through the gateway
-   * (`gatewayTree.ts`); `null` hands the page to `syncManifest`. Absent: every
-   * tab walks the control plane.
-   */
-  gatewayTree?: (args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>;
-  /** What changed since the object's marker (`changesThroughGateway`). Rejects when it could not say. Absent: the whole list. */
-  gatewayChanges?: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
-  /** What changed since a cursor; absent, every sync walks the whole tree. */
-  syncTreeChanges?: (args: {
-    workspaceId: string;
-    since: number;
-    after: string;
-    privacy: string;
-  }) => Promise<ChangesPage>;
+  /** A page of the workspace's tree from its object, through the gateway (`gatewayTree.ts`); `null` where it gave none. */
+  gatewayTree: (args: { workspaceId: string; cursor?: string; known?: string }) => Promise<ManifestPage | null>;
+  /** What changed since the object's marker (`changesThroughGateway`). Rejects when it could not say. */
+  gatewayChanges: (args: { workspaceId: string; marker: string }) => Promise<ChangesPage>;
 }
 
 /** A promise that rejects after `ms`, so a hung action becomes a failed one. */
@@ -151,7 +131,6 @@ export function useMirrorSync(options: {
 
   const actionsRef = useRef(options.actions);
   /** Which road the device walk of each context is on (`engine` `manifest`): its cursors are that road's alone. */
-  const deviceWalkVia = useRef(new Map<string, "gateway" | "convex">());
   actionsRef.current = options.actions;
   const onSyncedRef = useRef(options.onSynced);
   onSyncedRef.current = options.onSynced;
@@ -246,38 +225,12 @@ export function useMirrorSync(options: {
         needed: (workspaceId) => neededEtags(kv, workspaceId),
         keepsBody,
         onlineOnly: isOnlineOnly,
-        // The workspace's object first, through the gateway, as a tab's walk
-        // asks (`gatewayTree.ts`): one call judged there, instead of the control
-        // plane reading the same object a thousand rows a call (@supa,
-        // 2026-12-16: device walks were most of its tree reads). Then the
-        // Convex tree's rows; the bucket is never walked, and a workspace the
-        // tree does not serve is refused instead (decided by the owner,
-        // 2026-10-13).
+        // The workspace's object, through the gateway (`gatewayTree.ts`): one call judged there, and nothing behind it.
         manifest: (workspaceId, cursor, known) =>
-          manifestGatewayFirst({
-            workspaceId,
-            cursor,
-            ...(known === undefined ? {} : { known }),
-            via: deviceWalkVia.current,
-            gateway: actionsRef.current.gatewayTree,
-            control: (asked) =>
-              withTimeout(
-                actionsRef.current.syncManifest({ workspaceId, source: "tree", ...(asked === undefined ? {} : { cursor: asked }) }),
-                MANIFEST_TIMEOUT_MS,
-              ),
-          }),
+          treePage({ workspaceId, cursor, ...(known === undefined ? {} : { known }), gateway: actionsRef.current.gatewayTree }),
         // Only what changed since the last walk, while that walk is fresh
-        // (`mirrorListing.ts`): a sync that costs one page, not the tree. Asked
-        // only of the road that gave the cursor (`changesByRoad`).
-        changes: (workspaceId, cursor) => {
-          const { gatewayChanges, syncTreeChanges } = actionsRef.current;
-          return changesByRoad({
-            workspaceId,
-            cursor,
-            gateway: gatewayChanges,
-            control: syncTreeChanges && ((args) => withTimeout(syncTreeChanges(args), MANIFEST_TIMEOUT_MS)),
-          });
-        },
+        // (`mirrorListing.ts`): a sync that costs one page, not the tree.
+        changes: (workspaceId, cursor) => changesSince({ workspaceId, cursor, gateway: actionsRef.current.gatewayChanges }),
         onUnanswered: (workspaceId) => {
           if (mine() && mounted.current) passesRef.current?.unanswered(workspaceId);
         },
@@ -440,7 +393,6 @@ export function useMirrorSync(options: {
   */
   const refreshing = useRef(new Map<string, boolean>());
   const walkedAt = useRef(new Map<string, number>());
-  const walkedFrom = useRef(new Map<string, string | undefined>());
   // Contexts somebody asked to see now, and how to wake a tab walk held for the tree signal's floor.
   const wantedNow = useRef(new Set<string>());
   const wakeHeld = useRef(new Map<string, () => void>());
@@ -480,38 +432,11 @@ export function useMirrorSync(options: {
   const serverDeps = useCallback(
     (): Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "epoch"> => {
       const epoch = epochRef.current;
-      const via = new Map<string, "gateway" | "convex">();
       return {
         epoch,
         mine: () => epoch === currentEpoch(),
         now: () => Date.now(),
-        // The workspace's object first, through the gateway (`gatewayTree.ts`):
-        // one call judged there, not the control plane reading it a thousand
-        // rows at a time (@supa, 2026-12-16). Then the Convex tree's rows
-        // (`lib/nodes/treeReads.ts`), never the bucket; the answer says where
-        // it came from, and that sets how soon to walk again.
-        manifest: async (workspaceId, cursor) => {
-          const page = await manifestGatewayFirst({
-            workspaceId,
-            cursor,
-            via,
-            gateway: actionsRef.current.gatewayTree,
-            control: async (asked) => {
-              const controlPage = await withTimeout(
-                actionsRef.current.syncManifest({
-                  workspaceId,
-                  source: "tree",
-                  ...(asked === undefined ? {} : { cursor: asked }),
-                }),
-                MANIFEST_TIMEOUT_MS,
-              );
-              walkedFrom.current.set(workspaceId, controlPage.source);
-              return controlPage;
-            },
-          });
-          if (via.get(workspaceId) === "gateway") walkedFrom.current.set(workspaceId, "nodes");
-          return page;
-        },
+        manifest: (workspaceId, cursor) => treePage({ workspaceId, cursor, gateway: actionsRef.current.gatewayTree }),
       };
     },
     [],
@@ -545,9 +470,8 @@ export function useMirrorSync(options: {
             // Only the tree signal asking: the folders on screen are live, so wait the longer floor, unless somebody
             // asks meanwhile (`wakeHeld`), and then the usual one.
             for (;;) {
-              const from = walkedFrom.current.get(workspaceId);
               const now = wantedNow.current.has(workspaceId);
-              const floor = !now ? signalFloor : from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
+              const floor = now ? SERVER_TREE_FLOOR_MS : signalFloor;
               const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
               if (wait <= 0) break;
               const woken = await new Promise<boolean>((resolve) => {
@@ -573,12 +497,9 @@ export function useMirrorSync(options: {
               publishMirrorListed(workspaceId);
             };
             // Only what changed, when this session has walked the whole list and still holds the object's marker for it.
-            const { gatewayChanges } = actionsRef.current;
-            if (gatewayChanges !== undefined) {
-              const changes = (marker: string) => gatewayChanges({ workspaceId, marker });
-              const answer = await askTreeChanges({ scope, workspaceId, epoch, changes, mine, now: clock, onTree });
-              if (answer !== "walk") return answer;
-            }
+            const changes = (marker: string) => actionsRef.current.gatewayChanges({ workspaceId, marker });
+            const answer = await askTreeChanges({ scope, workspaceId, epoch, changes, mine, now: clock, onTree });
+            if (answer !== "walk") return answer;
             await walkServerTree({
               manifest: (cursor) => deps.manifest(workspaceId, cursor),
               mine,
