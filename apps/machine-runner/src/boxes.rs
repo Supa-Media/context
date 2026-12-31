@@ -59,6 +59,10 @@ const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const CONVERSATIONS: &[&str] = &[".claude", ".codex"];
 /// Podman's own stop, should this runner die: a little after the run's deadline.
 const GRACE_S: u64 = 60;
+/// What a resume is told when the last run's files are still there: the conversation is kept, not lost, and the next
+/// resume tries the delete again.
+pub const UNCLEARED: &str =
+    "cleanupFailed: this conversation's last files could not be deleted; it is kept, resume it again";
 
 /// This program, inside a box.
 pub const RUNNER: &str = "/context-machine";
@@ -188,7 +192,8 @@ fn note_of(state: &State, session: &str) -> Option<PathBuf> {
 fn home_of(state: &State, session: &str) -> Option<PathBuf> {
     let name = std::fs::read_to_string(note_of(state, session)?).ok()?;
     let home = homes(state).join(crate::protocol::valid_id(&name).then_some(name)?);
-    home.join("home").is_dir().then_some(home)
+    // `kept` alone is a clearing cut short: the conversation is in it, and the next one finishes from there.
+    (home.join("home").is_dir() || home.join("kept").is_dir()).then_some(home)
 }
 
 /// The folders a box is using now: a conversation is carried on by one box at a time.
@@ -244,7 +249,8 @@ async fn end_box(name: &str) {
 
 impl Boxed {
     /// Makes the run's folder, or finds the one its conversation is in. `Ok(None)` when that
-    /// conversation is not here, or is going on in another box.
+    /// conversation is not here, or is going on in another box; an error of `UNCLEARED` when its
+    /// last run's files would not be deleted.
     pub fn open(
         state: &State,
         a: &Assign,
@@ -260,8 +266,8 @@ impl Boxed {
         };
         // After a crash the last box's other files are still there, links and all.
         if a.resume_session.is_some() && !only_the_conversation(&folder) {
-            eprintln!("a conversation can't go on: its last run's files could not be deleted");
-            return Ok(None);
+            eprintln!("a conversation can't go on yet: its last run's files could not be deleted");
+            return Err(io::Error::other(UNCLEARED));
         }
         for part in ["", "home", "tmp"] {
             make_private_dir(&folder.join(part)).map_err(io::Error::other)?;

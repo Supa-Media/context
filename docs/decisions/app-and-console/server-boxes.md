@@ -53,6 +53,8 @@ bots; what differs is `service install --system --server`, which root writes in 
   and only public repositories can be cloned.
 - **Only the conversation stays, for a week**, for the box that carries it on, one at a time. Everything else a run
   wrote is deleted as it ends. Work is kept where other people can see it: in Context or on a branch.
+  If a resume can't delete what the last box left, it is refused as `cleanupFailed`, not as a lost conversation: the
+  conversation is kept, and each new resume tries the delete again (2026-12-26).
   When the server leaves Context, every box is ended and then every conversation deleted, in the bots' account
   (`logins::sessions::forget`, `tests/fake/server.rs`).
 - **No box, no work.** Without the kernel's limits, the call list or the image, the server stays offline. It never falls

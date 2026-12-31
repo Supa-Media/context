@@ -158,6 +158,8 @@ pub async fn run(
         match Boxed::open(&ctx.state, &a, &ctx.runner_exe, crate::machine::now_ms()) {
             Ok(Some(b)) => boxed = Some(b),
             Ok(None) => return fail("sessionGone", &record),
+            // The result keeps the session, so the same one can be asked for again.
+            Err(e) if e.to_string() == boxes::UNCLEARED => return fail(boxes::UNCLEARED, &record),
             Err(_) => return fail("workdir", &record),
         }
         Place {

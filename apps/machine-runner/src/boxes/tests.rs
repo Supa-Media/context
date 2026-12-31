@@ -390,3 +390,74 @@ fn a_build_that_keeps_failing_is_tried_less_and_less_often() {
     let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 99].map(|failed| until_next_try(failed).as_secs() / 60);
     assert_eq!(minutes, [1, 1, 2, 4, 8, 16, 32, 60, 60]);
 }
+
+// Seen in review: a resume whose delete failed once was told the conversation was gone, for good.
+#[tokio::test]
+async fn a_resume_that_can_not_clear_says_so_and_tries_again_next_time() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let (d, state) = state();
+    let one = opened(&state, json!({ "runId": "run_1" }));
+    let folder = one.folder.clone();
+    std::fs::create_dir_all(folder.join("home/.claude/projects")).unwrap();
+    std::fs::write(folder.join("home/.claude/projects/said"), "hello").unwrap();
+    one.keep("s-1");
+    drop(one);
+    let podman = d.path().join("podman");
+    std::fs::write(&podman, "#!/bin/sh\nexit 0\n").unwrap();
+    mode(&podman, 0o755);
+    // Waits for the dropped box to let its folder go.
+    while Using::take(&folder).is_none() {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    STAND_IN.with(|s| *s.borrow_mut() = Some(podman));
+    mode(&folder, 0o500);
+    if std::fs::create_dir(folder.join("root")).is_ok() {
+        // Root may write anywhere, so nothing is ever left for it.
+        STAND_IN.with(|s| *s.borrow_mut() = None);
+        return;
+    }
+    let (out, _sent) = tokio::sync::mpsc::channel(8);
+    let mut told = vec![];
+    for run_id in ["run_3", "run_4"] {
+        let a = assign(json!({ "runId": run_id, "resumeSession": "s-1" }));
+        let ctx = crate::run::RunContext {
+            state: state.clone(),
+            allowed_commands: vec![],
+            machine_name: "server".into(),
+            runner_exe: std::env::current_exe().unwrap(),
+            out: out.clone(),
+            hidden: vec![],
+            logins: None,
+            boxes: true,
+        };
+        let (_input, inputs) = tokio::sync::mpsc::channel(1);
+        let (spent, _spent) = tokio::sync::mpsc::channel(1);
+        let result = crate::run::run(ctx, a, state.dir.clone(), inputs, spent).await;
+        told.push((result.error, result.session));
+    }
+    mode(&folder, 0o700);
+    STAND_IN.with(|s| *s.borrow_mut() = None);
+
+    let failed = (Some(UNCLEARED.to_string()), Some("s-1".to_string()));
+    assert_eq!(told, [failed.clone(), failed]);
+    let next = opened(&state, json!({ "runId": "run_5", "resumeSession": "s-1" }));
+    let said = std::fs::read_to_string(next.folder.join("home/.claude/projects/said"));
+    assert_eq!(said.unwrap(), "hello");
+}
+
+// A clearing that stopped between setting the conversation aside and putting it back.
+#[test]
+fn a_conversation_set_aside_is_still_found_and_put_back() {
+    let (_d, state) = state();
+    let folder = homes(&state).join("run_1");
+    std::fs::create_dir_all(folder.join("kept/.claude/projects")).unwrap();
+    std::fs::write(folder.join("kept/.claude/projects/said"), "hello").unwrap();
+    make_private_dir(&homes(&state).join("sessions")).unwrap();
+    std::fs::write(note_of(&state, "s-1").unwrap(), "run_1").unwrap();
+    let next = opened(&state, json!({ "runId": "run_2", "resumeSession": "s-1" }));
+    let said = std::fs::read_to_string(next.folder.join("home/.claude/projects/said"));
+    assert_eq!(said.unwrap(), "hello");
+}
