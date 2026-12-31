@@ -1,5 +1,6 @@
 import { FlowButton } from "../../../flow/Flow";
 import { RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
+import { EXPERIMENTAL } from "./experimental";
 import { HostingFoot, WayOut } from "./HostingFoot";
 import type { HostingConnection } from "../useHostingConnection";
 
@@ -28,6 +29,7 @@ export function ConnectMacPage({ handle, email, connection, onLeave }: {
         <SettingsRow
           icon="device"
           title="This computer"
+          tag={EXPERIMENTAL}
           wrap
           tone={failed ? "blocked" : "waiting"}
           value={state === "failed" ? "Couldn’t check the connection" : failed ? "Couldn’t connect with that account" : state === "connecting" ? "Finish connecting in your browser" : state === "checking" ? "Checking" : "Not connected yet"}

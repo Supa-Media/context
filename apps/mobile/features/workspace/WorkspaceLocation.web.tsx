@@ -8,11 +8,12 @@ import { fonts, leading, pointerType as t, space } from "../design/tokens";
 import { homeColors } from "../design/tokens/landingColors";
 import { FlowTop } from "../flow/Flow";
 import type { LocationProps } from "./locationProps";
+import { EXPERIMENTAL } from "../console/storage/hosting/experimental";
 import { locationInk } from "./workspaceInk";
 
 const places = [
   { id: "cloud", name: "Context Cloud", detail: "Open it from any device, any time." },
-  { id: "mac", name: "This computer", detail: "Works offline. Other devices reach it while it’s awake." },
+  { id: "mac", name: "This computer", detail: "Works offline. Other devices reach it while it’s awake.", tag: EXPERIMENTAL },
 ] as const;
 
 const question = "Where should it live?";

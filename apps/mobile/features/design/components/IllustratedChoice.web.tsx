@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { useColors } from "../theme";
 import { fonts, pointerType as t, radii, space } from "../tokens";
 import { Card } from "./Card";
+import { TapeTag } from "./TapeTag";
 import { SketchBox } from "./sketch/SketchBox";
 import { useTurnedOn } from "../useEased";
 
@@ -16,7 +17,7 @@ const css = `
 
 type IllustratedChoiceProps<T extends string> = {
   label: string;
-  options: readonly { id: T; name: string; detail: string }[];
+  options: readonly { id: T; name: string; detail: string; /** One word taped beside the name. */ tag?: string }[];
   value: T;
   disabled?: boolean;
   testID: string;
@@ -33,7 +34,7 @@ export function IllustratedChoice<T extends string>({
   return (
     <div className="illustrated-choice" role="radiogroup" aria-label={label} style={{ color: c.accent }}>
       <style>{css}</style>
-      {options.map(({ name, detail, id }) => {
+      {options.map(({ name, detail, id, tag }) => {
         const selected = id === value;
         const uniqueId = `choice-${group}-${id}`;
         const borderColor = selected ? c.accent : c.lineStrong;
@@ -43,7 +44,7 @@ export function IllustratedChoice<T extends string>({
               type="radio"
               name={group}
               value={id}
-              aria-label={name}
+              aria-label={tag === undefined ? name : `${name}, ${tag.toLowerCase()}`}
               aria-describedby={`${uniqueId}-detail`}
               data-testid={`${testID}-${id}`}
               disabled={disabled}
@@ -53,7 +54,10 @@ export function IllustratedChoice<T extends string>({
             <Card style={{ padding: 0, overflow: "hidden", borderColor, borderWidth: selected ? 2 : 1 }}>
               {illustration(id, selected, uniqueId)}
               <div style={{ padding: space.x6, color: c.text }}>
-                <PickedName name={name} picked={selected} />
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: space.x5, rowGap: space.x1 }}>
+                  <PickedName name={name} picked={selected} />
+                  {tag === undefined ? null : <TapeTag word={tag} seed={name} />}
+                </div>
                 <div id={`${uniqueId}-detail`} style={{ color: c.muted, fontSize: t.body, marginTop: space.x2, lineHeight: 1.45 }}>{detail}</div>
               </div>
             </Card>

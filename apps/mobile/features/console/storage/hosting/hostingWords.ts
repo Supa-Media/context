@@ -1,5 +1,6 @@
 import { formatBytes } from "../../settings/panels/premium";
 import { formatCount } from "../../format";
+import { EXPERIMENTAL } from "./experimental";
 import type { HostingMovePlan, HostingMoveState, HostingPlace } from "../hostingMove";
 import type { StatusTone } from "../../../design/components/StatusWords";
 
@@ -22,7 +23,7 @@ export function moveLabel(plan: HostingMovePlan, on?: string): string {
   return plan.to === "mac" ? `Move to ${placeName("mac", on)}` : "Move to the cloud";
 }
 
-export interface ReviewRow { icon: "device" | "drive" | "phone" | "people" | "plugin" | "cloud"; title: string; value: string }
+export interface ReviewRow { icon: "device" | "drive" | "phone" | "people" | "plugin" | "cloud"; title: string; tag?: string; value: string }
 
 /** What is different afterwards, for the person deciding. */
 export function changes(plan: HostingMovePlan, on?: string): ReviewRow[] {
@@ -32,8 +33,8 @@ export function changes(plan: HostingMovePlan, on?: string): ReviewRow[] {
   if (plan.to === "mac") {
     return [
       on === undefined
-        ? { icon: "device", title: "On this computer", value: "Opens and saves with no internet." }
-        : { icon: "drive", title: `On ${on}`, value: "The notes are kept there. Nobody has to be signed in on it." },
+        ? { icon: "device", title: "On this computer", tag: EXPERIMENTAL, value: "Opens and saves with no internet." }
+        : { icon: "drive", title: `On ${on}`, tag: EXPERIMENTAL, value: "The notes are kept there. Nobody has to be signed in on it." },
       { icon: "phone", title: on === undefined ? "Your other devices and AI apps" : "Your devices and AI apps", value: `Work while ${computer} is ${on === undefined ? "awake" : "on"} and online.` },
       ...people(`Keep opening and changing what’s shared with them, while ${computer} is ${on === undefined ? "awake" : "on"} and online.`),
       { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup, with the history and sharing." },

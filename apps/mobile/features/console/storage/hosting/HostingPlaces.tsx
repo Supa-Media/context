@@ -3,6 +3,7 @@ import { Switch } from "../../../design/components/Switch";
 import { RowButton, SettingsGroup, SettingsRow } from "../../settings/rows/SettingsRow";
 import { relativeTime } from "../../format";
 import { opensLocalNotes } from "../../files/device/localNotesDoor";
+import { EXPERIMENTAL } from "./experimental";
 import { placeName } from "./hostingWords";
 import type { HostingMove, HostingPlace } from "../hostingMove";
 import { LocalHostingRow } from "../LocalHostingRow";
@@ -74,6 +75,7 @@ function InCloud({ handle, owner, shared, macApp, move, onMove }: HostingPlacesP
             <SettingsRow
               icon="device"
               title="This computer"
+              tag={EXPERIMENTAL}
               wrap
               value={move.plan === undefined ? "Update the Context app to move it here." : "Works offline. Other devices reach it while it’s awake."}
               control={move.plan === undefined ? null : <MoveHere to="this computer" onPress={() => onMove("mac")} />}
@@ -84,6 +86,7 @@ function InCloud({ handle, owner, shared, macApp, move, onMove }: HostingPlacesP
               key={server.id}
               icon="drive"
               title={server.name}
+              tag={EXPERIMENTAL}
               wrap
               tone={server.online ? undefined : "waiting"}
               value={server.online ? "Works while it’s on and online." : "Offline. Turn it on to move there."}
@@ -94,6 +97,7 @@ function InCloud({ handle, owner, shared, macApp, move, onMove }: HostingPlacesP
           <SettingsRow
             icon="device"
             title={macApp ? "Another computer" : "Your computer"}
+            tag={EXPERIMENTAL}
             wrap
             value={macApp ? "Open the Context app on that computer, then come back to this page there." : "Open the Context app on your computer, then come back to this page there."}
           />
@@ -114,7 +118,7 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
   return (
     <>
       <Lives handle={handle}>
-        <SettingsRow icon="device" title="This computer" tone="ok" value="On. Opens and saves with no internet." />
+        <SettingsRow icon="device" title="This computer" tag={EXPERIMENTAL} tone="ok" value="On. Opens and saves with no internet." />
         {connection === null || connection.state === "checking" ? null : (
           <SettingsRow
             icon="phone"
@@ -176,6 +180,7 @@ function OnAnotherMac({ workspaceId, handle, owner, macApp, move, host, now, onM
         <SettingsRow
           icon={server === undefined ? "device" : "drive"}
           title={server?.name ?? capital(macName(host, owner))}
+          tag={EXPERIMENTAL}
           wrap
           tone={awake ? "ok" : host?.state === "asleep" || host?.state === "unreachable" ? "waiting" : undefined}
           value={awake ? "Awake" : words.detail}
