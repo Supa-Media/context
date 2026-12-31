@@ -196,8 +196,12 @@ row that was already installed, and it got installed again.
 `listManagedInstalls` answers the cheap question for a listing and one small
 pointer per install: no manifest, no bundle, no stylesheet, no verdict. It is
 Context's own directory rather than `.obsidian/`, so the "another program's
-files" argument does not apply either. The console reads it on mount, like
-`useContextPlugins` and unlike `usePlugins`.
+files" argument does not apply either. The console reads it automatically
+when Settings first opens for an owner in the selected workspace (SUPA-93).
+The Settings list needs this answer to decide whether to offer Plugins.
+Ordinary browsing skips that file operation. Switching workspaces or losing
+ownership invalidates the answer. An install or removal still refreshes it.
+Built-in settings stay available on mount for Projects navigation.
 
 It deliberately cannot say whether any of them runs. That is the scan's answer
 and stays behind the press, because it is the expensive half and the half a

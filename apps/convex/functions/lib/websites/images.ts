@@ -15,13 +15,8 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { publishedImageLeaves, type ResolvedWebsitePage } from "@context/shared";
 import { PUBLICATION_CLEARANCE } from "./publication";
-
-/** How many different pictures one answer carries. */
-export const MAX_PUBLISHED_IMAGES = 24;
-/** One picture's bytes; a bigger one is left out. A pasted screenshot fits. */
-export const MAX_PUBLISHED_IMAGE_BYTES = 2 * 1024 * 1024;
-/** All pictures in one answer together, the homepage's whole site included. */
-export const MAX_PUBLISHED_IMAGES_TOTAL = 4 * 1024 * 1024;
+import { MAX_PUBLISHED_IMAGES } from "../fileOps/publishedImages";
+export { MAX_PUBLISHED_IMAGES, MAX_PUBLISHED_IMAGE_BYTES, MAX_PUBLISHED_IMAGES_TOTAL } from "../fileOps/publishedImages";
 
 const PICTURE_TYPES = new Map([
   ["png", "image/png"],
@@ -47,30 +42,18 @@ export async function readPublishedImages(
 ): Promise<Record<string, string>> {
   const leaves = [...new Set(markdowns.flatMap(publishedImageLeaves))].slice(0, MAX_PUBLISHED_IMAGES);
   if (leaves.length === 0) return {};
-  const pictures = await Promise.all(
-    leaves.map((leaf) =>
-      ctx
-        .runAction(internal.functions.files.runFileOperation, {
-          workspaceId,
-          ...PUBLICATION_CLEARANCE,
-          operation: { kind: "readImage" as const, leaf },
-        })
-        .catch(() => null),
-    ),
-  );
+  const response = await ctx.runAction(internal.functions.files.runFileOperation, {
+    workspaceId,
+    ...PUBLICATION_CLEARANCE,
+    operation: { kind: "readPublishedImages", leaves },
+  }).catch(() => null);
+  if (response?.kind !== "publishedImages") return {};
   const images: Record<string, string> = {};
-  let total = 0;
-  leaves.forEach((leaf, index) => {
-    const picture = pictures[index];
-    // The type comes from the extension, as `readNoteImage` takes it: the store
-    // is not obliged to hand one back.
+  for (const { leaf, bytes } of response.pictures) {
+    if (!leaves.includes(leaf)) continue;
     const type = PICTURE_TYPES.get(leaf.slice(leaf.lastIndexOf(".") + 1).toLowerCase());
-    if (picture?.kind !== "image" || type === undefined) return;
-    const size = picture.bytes.byteLength;
-    if (size > MAX_PUBLISHED_IMAGE_BYTES || total + size > MAX_PUBLISHED_IMAGES_TOTAL) return;
-    total += size;
-    images[leaf] = `data:${type};base64,${base64(new Uint8Array(picture.bytes))}`;
-  });
+    if (type) images[leaf] = `data:${type};base64,${base64(new Uint8Array(bytes))}`;
+  }
   return images;
 }
 
