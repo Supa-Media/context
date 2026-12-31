@@ -15,6 +15,7 @@ import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost } from "./site";
 import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { finishedPageResponse } from "./finishedPage"; // a public page, drawn here
+import { countVisit } from "./siteVisits";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { withPageAhead } from "./pageAhead";
@@ -327,6 +328,7 @@ async function respond(
         if (page === "missing" && shortLinkSlugIn(decision.routePath) === null) {
           return notFoundResponse();
         }
+        if (page === "published") countVisit(env.SITE_VISITS, request, ask, "platform");
         const finished = page === "published" && designed ? await finishedPageResponse(request, ask, origin, ctx, { revision, stands }, "platform") : null;
         if (finished !== null) return finished;
         const shell = await respond({ kind: "proxy", upstream: "expo", path: decision.path }, request, env, ctx);

@@ -21,6 +21,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Usage is counted, never logged
 - [Product analytics records outcomes and named interactions](./observability/product-analytics.md) (2026-10-21)
 - [Visits are sorted into people, signed in, unclear and known bots](./observability/product-analytics.md#visits-are-sorted-into-people-signed-in-unclear-and-known-bots-2026-12-22) (2026-12-22)
+- [Visits to hosted sites are counted by the router, per site and page](./observability/site-visits.md) (2026-12-31)
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)

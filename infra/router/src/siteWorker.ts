@@ -25,6 +25,7 @@ import { isSitePictureRequest, sitePictureResponse } from "./sitePictures";
 import { askPublishedCleanSite } from "./cleanUrls";
 import { isSitePageRequest, SITE_REVISION_PATH, sitePageResponse, siteRevisionResponse, wantsCheck, type SitePageAsk } from "./sitePages";
 import { finishedPageResponse } from "./finishedPage";
+import { countVisit } from "./siteVisits";
 import { isPageFrameRequest, pageFrameResponse } from "./pageFrame";
 
 const RESOLVE_TIMEOUT_MS = 1_500;
@@ -189,11 +190,14 @@ function pageAsk(decision: RouteDecision, url: URL, binding: SiteBinding | null)
   return { handle: binding.handle, routePath, legacySlug: routePath === "/" ? binding.homeSlug : null };
 }
 
-async function finishedSitePage(request: Request, ask: SitePageAsk, convexOrigin: string | null, ctx: ExecutionContext): Promise<Response | null> {
+async function finishedSitePage(request: Request, ask: SitePageAsk, env: Env, ctx: ExecutionContext): Promise<Response | null> {
+  const convexOrigin = readOrigin(env.CONVEX_ORIGIN);
   if (convexOrigin === null) return null;
   // An address the app draws is known from the site's rows, so nothing waits for its page before the app is sent.
   const { page, revision, designed, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, (await wantsCheck(ask)) ? "finished" : null);
-  if (page !== "published" || !designed) return null;
+  if (page !== "published") return null;
+  countVisit(env.SITE_VISITS, request, ask, "own");
+  if (!designed) return null;
   return await finishedPageResponse(request, ask, convexOrigin, ctx, { revision, stands }, "own");
 }
 
@@ -247,7 +251,7 @@ export async function siteResponse(
   }
 
   const ask = pageAsk(decision, url, binding);
-  const finished = ask === null ? null : await finishedSitePage(request, ask, readOrigin(env.CONVEX_ORIGIN), ctx);
+  const finished = ask === null ? null : await finishedSitePage(request, ask, env, ctx);
   const app = finished ?? (await respond(decision, request, env, ctx));
   const response = finished !== null || ask === null ? app : withPageAhead(app, ask);
   const headers = new Headers(response.headers);

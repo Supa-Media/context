@@ -84,6 +84,9 @@
   // (`src/messagesThreads.ts`). A self-hosted deploy without it drops this
   // line, and the view then says it has ended.
   "services": [{ "binding": "TEXTS", "service": "context-agent" }],
+  // One point per hosted page opened (`src/siteVisits.ts`): the site's name, the page's address and the host, never
+  // who. Leave it out when self-hosting: without it nothing is counted.
+  "analytics_engine_datasets": [{ "binding": "SITE_VISITS", "dataset": "site_visits" }],
   "observability": {
     "enabled": true
   },
@@ -99,6 +102,7 @@
       "workers_dev": true,
       // Self-serve dev sign-in behind Cloudflare Access (`src/devSignIn.ts`). Never in production's vars.
       "vars": { "DEV_SIGN_IN": "on" },
+      "analytics_engine_datasets": [{ "binding": "SITE_VISITS", "dataset": "site_visits_staging" }],
       // Staging only: /texts-simulator goes to the texting assistant's
       // simulator (Tex's worker/simulator.ts). Production has no binding,
       // so the path is an ordinary app 404 there.
@@ -124,6 +128,7 @@
     // rendered copy is the only thing that goes out. Assets match staging and production.
     "preview": {
       "name": "context-router-__PREVIEW__",
+      "analytics_engine_datasets": [{ "binding": "SITE_VISITS", "dataset": "site_visits_preview" }],
       "workers_dev": true,
       // The note reader reads through this preview's own gateway: unset, it is production's, which refuses the preview.
       "vars": { "DEV_SIGN_IN": "on", "MCP_ENDPOINT": "https://context-mcp-__PREVIEW__.__WORKERS_DEV__/mcp" },

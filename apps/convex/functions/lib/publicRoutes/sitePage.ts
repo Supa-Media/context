@@ -25,7 +25,7 @@ import { siteIconHandler } from "../websites/siteIcon";
 import { noteStillPublishes } from "../websites/treeFacts";
 
 /** Under the router's limit for this ask (`SITE_NOTE_CHECK_TIMEOUT_MS`), so a slow note costs `stands` and never the rest of the answer. */
-const STANDS_LIMIT_MS = 1_200;
+const STANDS_LIMIT_MS = 2_000;
 
 /**
  * With a `routePath`, also whether the site has that page for anyone to open

@@ -92,6 +92,8 @@ export const usageAnalyticsValidator = v.union(
     outcomes: v.optional(v.array(outcome)),
     /** `null` when PostHog could not count it; the rest of the page still stands. */
     audience: v.optional(v.union(audience, v.null())),
+    /** Hosted sites by visits, most first, counted by the router (`websites/siteVisits.ts`); `null` when nobody can say. */
+    hosted: v.optional(v.union(v.array(v.object({ site: v.string(), visits: v.number(), topPage: v.string() })), v.null())),
   }),
 );
 
