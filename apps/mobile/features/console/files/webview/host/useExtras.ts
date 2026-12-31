@@ -15,7 +15,7 @@ import { wireListSource, type ExtrasSink } from "./extras";
 type FolderLists = LiveEditorProps["folderLists"];
 
 /** The list half of the sink, read off `current()` for the reason every sink in `LiveEditor` is. */
-export function listSink(current: () => FolderLists): Required<Omit<ExtrasSink, "onThreadAt">> {
+export function listSink(current: () => FolderLists): Required<Omit<ExtrasSink, "onThreadAt" | "onSelection">> {
   return {
     onLoadList: async (folder, subfolders) => {
       const source = await current()?.load(folder, subfolders);

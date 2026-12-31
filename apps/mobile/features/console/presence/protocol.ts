@@ -68,8 +68,8 @@ export interface PresenceMember {
    *
    * Said by the room, which knows whose grant each socket holds; never worked
    * out here from a name, since two people can share one. Still a member for
-   * the election (it saves like any other), but never drawn: a caret with your
-   * own name, parked where you last typed, reads as a stranger in your note.
+   * the election (it saves like any other), but drawn only while you
+   * type there: a caret with your own name, parked where you last typed, reads as a stranger in your note.
    */
   isYou: boolean;
   /**
