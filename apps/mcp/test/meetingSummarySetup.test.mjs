@@ -16,7 +16,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { MEETING_SUMMARIES_SETUP_PATH, parseSummarySetup, readSummarySetup } from "../src/meetings/summarySetup.js";
-import { summaryPrompts } from "../src/meetings/summarize.js";
+import { draftSummary, summaryPrompts } from "../src/meetings/summarize.js";
+import { modelConfig } from "../src/models/client.js";
 import { PINNED_CONTEXT_NAME } from "../src/orient/globalNote.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../src/privacy/engine.js";
 
@@ -90,4 +91,22 @@ test("a note the pin's rules hold back is not read", async () => {
   const rules = [{ prefix: "ai", vis: "private" }];
   const held = reach({ [MEETING_SUMMARIES_SETUP_PATH]: NOTE }, { rules });
   assert.equal(await readSummarySetup(held.reach), null);
+});
+
+test("a benchmark outside this repository can still run the write and the check", async () => {
+  const systems = [];
+  const fetchImpl = async (_url, init) => {
+    systems.push(JSON.stringify(JSON.parse(init.body).system));
+    const input = { summary: ["They agreed on the budget."], decisions: [], tables: [], chart: null, action_items: [], open_questions: [] };
+    const content = [{ type: "tool_use", id: "toolu_1", name: "write_meeting_summary", input }];
+    return new Response(JSON.stringify({ content, stop_reason: "tool_use", usage: { input_tokens: 9, output_tokens: 2 } }), { headers: { "content-type": "application/json" } });
+  };
+  const config = modelConfig({ AI_GATEWAY_ACCOUNT_ID: "0".repeat(32), AI_GATEWAY_ID: "bench", AI_GATEWAY_TOKEN: "not-a-real-token-0000" });
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const prompts = summaryPrompts(await parseSummarySetup(NOTE));
+  const output = await draftSummary("## Transcript\n\n**[00:00:01] Mara** \u2014 The budget is fine.", { today: "2026-10-08" }, config, { fetchImpl }, usage, prompts);
+  assert.match(JSON.stringify(output), /agreed on the budget/);
+  assert.match(systems[0], /WRITE-WORDS/);
+  assert.match(systems[1], /CHECK-WORDS/);
+  assert.deepEqual([systems.length, usage.input, usage.output], [2, 18, 4]);
 });
