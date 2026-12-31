@@ -109,15 +109,15 @@ export async function open(slot,build,state){
     if(url.hostname.endsWith(".example-fileops.test"))return await bucket(request);
     return new Response("Offline dev workspace",{status:403});
   };
+  const baseOrigin="http://127.0.0.1:"+(slot==="dev-1"?49101:49102);
   const mf=new Miniflare(convertV4MiniflareOptions({
     resourcePersistencePath:join(state,slot),isolatedResourcePersistencePath:join(state,slot),
     workers:[{name:slot,modules,compatibilityDate:"2026-08-01",compatibilityFlags:["nodejs_compat"],
       outboundService:outbound,
-      bindings:{SLOT:slot,CONTROL_PLANE_URL:"https://control.invalid",CONTROL_PLANE_SECRET:"d".repeat(40),GATEWAY_SECRET:"d".repeat(64),APP_ORIGIN:"http://127.0.0.1:"+(slot==="dev-1"?49101:49102)},
+      bindings:{SLOT:slot,CONTROL_PLANE_URL:"https://control.invalid",CONTROL_PLANE_SECRET:"d".repeat(40),GATEWAY_SECRET:"d".repeat(64),APP_ORIGIN:baseOrigin,PUBLIC_ORIGIN:baseOrigin,ALLOWED_ORIGINS:baseOrigin},
       durableObjects:{WORKSPACE_STORE:{className:"WorkspaceStore",useSQLite:true},LIVE_TICKET:{className:"LiveTicket"}}
     }]
   }));
-  const baseOrigin="http://127.0.0.1:"+(slot==="dev-1"?49101:49102);
   const dispatch=(path,init={})=>mf.dispatchFetch(baseOrigin+(path.startsWith("/")?path:"/"+path),init);
   const handleUpgrade=async(req,socket,head,path)=>{
     try{
