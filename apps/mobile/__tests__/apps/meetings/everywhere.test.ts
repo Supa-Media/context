@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 jest.mock("expo-router", () => ({ useFocusEffect: () => {}, useRouter: () => ({ push: () => {} }), useLocalSearchParams: () => ({}), useGlobalSearchParams: () => ({}), usePathname: () => "/" }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
-import { act, createElement as h, type ReactElement } from "react";
+import { act, createElement as h, Fragment, useState, type ReactElement } from "react";
 import { NextMeetingCard, NotSavedNotice, RecordingPill } from "@context/meetings/screens";
 import { publishRecorderSplit } from "../../../features/meetings/capture";
 import { meetings } from "../../../features/meetings/controller";
@@ -52,6 +52,34 @@ test("the pill is up while a meeting records, whatever page is up, and leads bac
 
 test.each<["bar" | "floating" | "tight", string]>([["bar", "1:01:01Recording"], ["floating", "1:01:01"], ["tight", "1:01:01"]])("past an hour, %s says %s", async (place, says) => {
   expect((await open(pill(place), device([record({ state: "recording", recordedMs: 3_661_000 })]))).box.textContent).toBe(says);
+});
+
+test("two clocks opened at different moments say the same second, and go on", async () => {
+  const clocks = () => [...document.body.querySelectorAll('[data-testid="recording-pill-clock"]')].map((each) => each.textContent);
+  const Second = () => {
+    const [up, setUp] = useState(false);
+    later = () => setUp(true);
+    return h(Fragment, null, pill("bar"), up ? pill("bar") : null);
+  };
+  let later = nothing;
+  await open(h(Second), device([record({ state: "recording" }, { runningSince: new Date(NOW).toISOString() })]));
+  act(() => void jest.advanceTimersByTime(700));
+  act(later);
+  expect(clocks()).toEqual(["18:00", "18:00"]);
+  act(() => void jest.advanceTimersByTime(300));
+  expect(clocks()).toEqual(["18:01", "18:01"]);
+  act(() => void jest.advanceTimersByTime(4_000));
+  expect(clocks()).toEqual(["18:05", "18:05"]);
+});
+
+test("typed notes say nothing of sound waiting to be sent", async () => {
+  const says = async (more: object) => {
+    await open(pill("bar"), device([record({ state: "recording", transcription: "cloud" } as never)], { audio: { [ID]: { waiting: 3, kept: 3 } } as never, ...more }));
+    return named("recording-pill")!.getAttribute("aria-label");
+  };
+  expect(await says({})).toContain("3 pieces of audio waiting");
+  expect(await says({ typedOnly: true })).toBe("Crew meeting, typed notes, 18:00. Open the meeting.");
+  expect(await says({ captureError: "The microphone stopped." })).not.toContain("waiting");
 });
 
 test("with no room, the pill says the time and still says the rest aloud", async () => {

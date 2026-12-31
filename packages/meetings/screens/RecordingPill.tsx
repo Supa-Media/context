@@ -24,10 +24,10 @@ export interface RecordingPillProps {
 
 export function RecordingPill(props: RecordingPillProps) {
   const live = useMeetings(props.app.state, (state) => state.live());
-  return live === null ? null : <Pill {...props} meeting={live} />;
+  return live === null ? null : <Running {...props} meeting={live} />;
 }
 
-function Pill({ app, hear, place, onOpen, meeting, testID = "recording-pill" }: RecordingPillProps & { meeting: MeetingView }) {
+function Running({ app, hear, place, onOpen, meeting, testID = "recording-pill" }: RecordingPillProps & { meeting: MeetingView }) {
   const styles = useThemedStyles(makeStyles);
   const { glassKey } = useShadows();
   const elapsed = app.state.elapsedMs(meeting.id, useNow(1000));

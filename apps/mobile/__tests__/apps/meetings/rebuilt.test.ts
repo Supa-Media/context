@@ -166,7 +166,7 @@ const inOldWords = (html: string) => html
 /** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
 const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").replaceAll(/class="([^"]*)"/g, (_all, names: string) => `class="${names.split(" ").sort().join(" ")}"`).split("\n");
 
-const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"], [data-testid="recording-pill"], [data-testid="stranded-bar-open"]';
+const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"], [data-testid="stranded-bar-open"]';
 /** Where each row leads. */
 function opened(parts: readonly Element[]): string[] {
   mockWent.length = 0;
