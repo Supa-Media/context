@@ -3,17 +3,18 @@
  */
 
 /**
- * A rebuilt Projects page is drawn only for whoever has its switch on, and the old one is never drawn on the way there.
+ * A rebuilt Projects page is drawn unless its switch is turned off, and the old one is never drawn on the way there.
  *
- * Sabotage: read the switch with `useFlagWhereConnected` in `eitherPage.tsx` and "never the old one first" fails.
+ * Sabotage: read the switch with `useFlagOnceKnown` in `eitherPage.tsx` and "before the answer" fails.
  */
 import { afterEach, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let mockFlags: readonly string[] | null = null;
+let mockFlags: readonly string[] | null | undefined = null;
 jest.mock("convex/react", () => ({
   ...(jest.requireActual("convex/react") as object),
+  useConvexAuth: () => ({ isAuthenticated: mockFlags !== null, isLoading: false }),
   useConvex: () => (mockFlags === null ? undefined : { watchQuery: () => ({ localQueryResult: () => mockFlags, onUpdate: () => () => undefined }) }),
 }));
 
@@ -40,10 +41,16 @@ afterEach(() => {
   rebuiltPages.forced = null;
 });
 
-test("the old page, signed out or without the switch", () => {
-  expect(draw()).toEqual(new Set(["old"]));
+test("the old page once the switch is turned off", () => {
   mockFlags = ["mail.in-notes"];
-  expect(draw()).toEqual(new Set(["old"]));
+  draw();
+  expect(drawn.at(-1)).toBe("old");
+});
+
+test("the rebuilt page signed out, and before the answer or with none", () => {
+  expect(draw()).toEqual(new Set(["rebuilt"]));
+  mockFlags = undefined;
+  expect(draw()).toEqual(new Set(["rebuilt"]));
 });
 
 test("the rebuilt page with the switch, and never the old one first", () => {
@@ -51,6 +58,6 @@ test("the rebuilt page with the switch, and never the old one first", () => {
   expect(draw()).toEqual(new Set(["rebuilt"]));
 });
 
-test("the switch is for staff until the pages are compared in use", () => {
-  expect(FLAGS[REBUILT_PAGES_FLAG]).toMatchObject({ staff: true, defaultOn: false });
+test("the switch is on for everyone until the old pages go", () => {
+  expect(FLAGS[REBUILT_PAGES_FLAG]).toMatchObject({ defaultOn: true });
 });
