@@ -183,7 +183,7 @@ describe("signed-in reads from the authoritative object", () => {
   const workspaceId = "test" as Id<"workspaces">;
   const actorUserId = "viewer" as Id<"users">;
   const key = "notes/01905000-0000-7000-8000-000000000001.md";
-  const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read", refreshOnMiss: false } };
+  const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read" } };
   const readiness = { notesHome: "object" as const, notesBackfilledAt: 1 };
   function fixture(answer: unknown, moving = false, behind = false, args = fields) {
     const calls: unknown[] = [];
@@ -242,7 +242,7 @@ describe("signed-in reads from the authoritative object", () => {
 
   test("a guest never claims the caller's member identity, and a chat requires its own names", async () => {
     const guest = fixture({ rows: [{ path: "a.md", found: false }] }, false, false, {
-      ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany", refreshOnMiss: false },
+      ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany" },
     });
     await guest.lookupRead(["a.md"]);
     expect(guest.calls).toEqual([{ paths: ["a.md"], scope: "team", audience: "guest", groups: ["@#reads-as-guest"] }]);

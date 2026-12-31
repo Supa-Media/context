@@ -39,7 +39,7 @@ export type ConsoleIdLayoutHooks = {
 type ReadRoute = {
   routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
-  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string; refreshOnMiss?: boolean } };
+  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
   moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 

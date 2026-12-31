@@ -25,10 +25,6 @@ beforeEach(() => {
   process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
 });
 
-// Exercise explicit legacy rebuilds independently of the production default.
-beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
-afterEach(() => { vi.unstubAllEnvs(); });
-
 afterEach(async () => {
   for (const t of deployments.splice(0)) {
     await t.run(async (ctx) => {

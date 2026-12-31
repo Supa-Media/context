@@ -23,10 +23,6 @@ import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from 
 const ADMIN = "staff@example.invalid";
 const deployments: TestConvex[] = [];
 
-// Exercise explicit legacy rebuilds independently of the production default.
-beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
-afterEach(() => { vi.unstubAllEnvs(); });
-
 afterEach(async () => {
   for (const t of deployments.splice(0)) {
     await t.run(async (ctx) => {
