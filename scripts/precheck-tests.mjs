@@ -274,8 +274,8 @@ export const listsFolders = (text) =>
   /(\brequire\(|\bfrom\s)\s*["'`]@supa-media\/testing["'`/]/.test(text);
 export const scansApp = (text) => listsFolders(text) && /["'`/](features|app)["'`/]/.test(text);
 
-/** The app's own source: what its screens and routes are made of. A deleted file counts. */
-const APP_SOURCE = new RegExp(`^${MOBILE}/(features|app)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
+/** The app's own source: what its screens and routes are made of, an app package's screens included. A deleted file counts. */
+const APP_SOURCE = new RegExp(`^(${MOBILE}/(features|app)|packages/[^/]+/screens)/.*\\.(ts|tsx|js|jsx|mjs|cjs)$`);
 
 /** Every file under the mobile tests' folder, as repository paths. */
 export function mobileTestFiles(root) {

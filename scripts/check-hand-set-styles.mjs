@@ -47,7 +47,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASELINE = join(ROOT, "scripts/hand-set-styles-baseline.json");
-const ROOTS = ["apps/mobile/features", "apps/mobile/app"];
+const ROOTS = ["apps/mobile/features", "apps/mobile/app", "packages/projects/screens"];
 const TOKEN_DIR = "apps/mobile/features/design/tokens/";
 const TOKEN_FILE = "apps/mobile/features/design/tokens.ts";
 const SOURCE = /\.(?:ts|tsx|js)$/;

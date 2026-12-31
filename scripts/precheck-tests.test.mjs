@@ -444,6 +444,7 @@ test("scanTests: a change to the app's source runs every test that scans it, wha
   assert.ok(picked.includes("apps/mobile/__tests__/supa-framework.test.js"));
   assert.ok(picked.length >= 25, `${picked.length} tests scan the app`);
   assert.deepEqual(scanTests(REPO, ["apps/mobile/app/_layout.tsx"]), picked);
+  assert.deepEqual(scanTests(REPO, ["packages/projects/screens/Checks.tsx"]), picked);
   assert.deepEqual(scanTests(REPO, ["apps/mcp/src/index.js", "docs/staging.md", "apps/mobile/package.json", palette]), []);
   const { run } = rankAndCap(picked, [page], 0, picked);
   assert.deepEqual(run, picked);

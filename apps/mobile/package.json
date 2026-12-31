@@ -6,7 +6,7 @@
   "scripts": {
     "start": "expo start",
     "dev": "expo start",
-    "lint": "eslint .",
+    "lint": "eslint . && cd ../.. && ESLINT_USE_FLAT_CONFIG=true apps/mobile/node_modules/.bin/eslint -c apps/mobile/eslint.config.js packages/projects/screens",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "speech-assets": "node ../../scripts/build-meeting-speech.mjs",

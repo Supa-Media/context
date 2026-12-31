@@ -17,8 +17,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
 const APPS = ["meetings", "projects"];
 // The only places that may name an app: one list for the server, one for the
-// phone and web app, which also has to declare the packages it lists.
-const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/plugins/bundledApps.ts", "apps/mobile/package.json"];
+// phone and web app (its screens apart, so they load with the page), which also has to declare the packages it lists.
+const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/plugins/bundledApps.ts",
+  "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/package.json"];
 // What an app may import besides its own files.
 const FOR_APPS = ["sdk", "shared"];
 // Files of an app that still import something else. Only shrinks.

@@ -2,9 +2,10 @@
  * The console reaches the Projects screens only through the SDK's folder contract, and they import nothing of the
  * console's (`docs/decisions/app-and-console/app-screens.md`), so a page of theirs can be replaced on its own.
  *
- * Sabotage, confirmed: `./projects/RankedList` imported in `FolderPage.tsx`, or `../pageCache` in `RankedList.tsx`.
+ * Sabotage, confirmed: `./projects/RankedList` imported in `FolderPage.tsx`, or `../pageCache` in `RankedList.tsx`, or
+ * `ProjectChecks` exported from `bundledApps.ts`.
  */
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -38,4 +39,21 @@ test("the Projects screens import only the SDK, shared helpers, their own packag
       .map((name) => `${file} imports ${name}`),
   );
   expect(outside).toEqual([]);
+});
+
+test("what the console reads of its apps when it opens loads no screen", () => {
+  const loaded: string[] = [];
+  jest.isolateModules(() => {
+    for (const name of ["@context/projects/screens", "@context/sdk/screens", "@context/sdk/folder/parts"]) {
+      jest.doMock(name, () => {
+        loaded.push(name);
+        return {};
+      });
+    }
+    expect((require("../features/console/plugins/appViews") as typeof import("../features/console/plugins/appViews")).projectAppId).toBeTruthy();
+    expect(loaded).toEqual([]);
+    // The stand-ins do hear a screen being loaded.
+    require("../features/console/plugins/bundledScreens");
+    expect(loaded).toContain("@context/projects/screens");
+  });
 });

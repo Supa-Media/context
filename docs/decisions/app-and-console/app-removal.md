@@ -60,7 +60,9 @@ date the gateway, the console and the SDK itself all failed to build without
 - **One place per side names an app.** The server registers apps in
   `apps/mcp/src/apps/bindings/`, and the phone and web app in one list,
   `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
-  declared in `apps/mobile/package.json`. Those files are not on the shrinking
+  declared in `apps/mobile/package.json`. The list's screens are beside it in
+  `bundledScreens.ts`: the console reads the list when it opens, and one file
+  would load every app's screens then. Those files are not on the shrinking
   list, because registering an app is their job. They hold wiring and no rules
   of any app.
 - **Every app is on the list from the start, before it moves.** Meetings is
