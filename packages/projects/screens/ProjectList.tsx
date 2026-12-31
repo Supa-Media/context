@@ -3,7 +3,7 @@
  * Each group's head is the Board's own (`GroupHead`); each project is a `ListProject`.
  *
  * - A project dropped on a group's head, or into an empty group, takes that priority, status, owner or area
- *   (`dropPlans.ts`).
+ *   (`dropPlans.ts`). On another project's row it takes that row's priority; by the rest the page says to use the head.
  * - The List draws by its own width, not the page's, since an open panel takes some of it (`densityOf`).
  */
 
@@ -12,7 +12,7 @@ import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
 import { ListGroup, Menu, nextSort, radii, space, TableHead, Text, TextLink, useColors, useThemedStyles, type Anchor, type Colors, type Sorted } from "@context/sdk/screens";
 import type { Face, FileEntry, FolderItem, FolderListSource, OwnerWords } from "@context/sdk/folder";
 import { GroupHead, useColumnDrop } from "@context/sdk/folder/parts";
-import { planGroupDrop, runGroupDrop } from "./logic/dropPlans";
+import { keyOf, planGroupDrop, runGroupDrop } from "./logic/dropPlans";
 import { filterProjects, inQuick, NO_FILTER, quickCounts, type ProjectFilter, type ProjectGroup, type ProjectGroupBy, type ProjectQuick } from "./logic/projectFilters";
 import { densityOf, listGroups, NARROW_BELOW, RANKED_COLUMNS, sortedItems, writeOf } from "./logic/projectList";
 import { prUrl, type PrWritten } from "./logic/prState";
@@ -101,8 +101,9 @@ export function ProjectList(props: ProjectListProps) {
     },
   };
 
-  const drop = (path: string, group: ProjectGroup<FolderItem>, spot: { onHeader: true } | { groupEmpty: true }) =>
-    runGroupDrop(planGroupDrop({ by, items, dragged: path, group: group.key, ...spot, write: writeOf(group, by) }, isDone), { write, say: props.say ?? null });
+  const drop = (path: string, group: ProjectGroup<FolderItem>, spot: { onHeader: true } | { groupEmpty: true } | { onRow: FolderItem }) =>
+    // A row says its own priority: a phone's "Other" group holds several.
+    runGroupDrop(planGroupDrop({ by, items, dragged: path, group: "onRow" in spot && by === "priority" ? keyOf(spot.onRow, by, isDone) : group.key, ...spot, write: writeOf(group, by) }, isDone), { write, say: props.say ?? null });
 
   const rowsOf = (group: ProjectGroup<FolderItem>) =>
     sortedItems(group.items, wide ? sorted : null, now).map((item) => (
@@ -113,6 +114,7 @@ export function ProjectList(props: ProjectListProps) {
         row={rowAt.get(item.path)}
         done={isDone(item.status)}
         open={props.openPath === item.path}
+        onDrop={(path) => drop(path, group, { onRow: item })}
       />
     ));
 
