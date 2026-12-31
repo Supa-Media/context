@@ -5,6 +5,7 @@ import type { RecordingSDK, TranscriptSegment, AudioChunk } from "@context/recor
 import type { RecordingScope } from "@context/recordings/storage";
 
 export type { RecordingScope };
+export { isMicrophoneRefused } from "@context/recordings/microphone";
 export type { Recording, RecordingSession, RecordingOptions, RecordingEvent, TranscriptSegment } from "@context/recordings";
 
 export interface Recordings extends RecordingSDK {

@@ -9,6 +9,7 @@ import { linkWav, speechHost } from "./expo/apple";
 import { configureAudioSession } from "./expo/audioSession";
 import { createDevice, type DeviceState } from "./expo/device";
 import { readRange } from "./expo/recordingFiles";
+import { microphoneRefused } from "./microphone";
 import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "./wav";
 
 export type { RecordingScope } from "./storage";
@@ -64,7 +65,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
     async open(recording, sink) {
       if (recording.sources.length !== 1 || recording.sources[0] !== "microphone") throw Error("Microphone required");
       if (!(await getRecordingPermissionsAsync()).granted && !(await requestRecordingPermissionsAsync()).granted) {
-        throw Error("Microphone permission required");
+        throw microphoneRefused();
       }
       if (!await configureAudioSession(ios ? "ios" : "android")) scope.onInput?.("background");
       await store.begin(recording);

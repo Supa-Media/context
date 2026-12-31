@@ -3,6 +3,7 @@ import type { AudioChunk, Recording, RecordingHost, SavedAudio, Source } from ".
 import { openSlice, stopAndCollect, toBase64 } from "./blob";
 import { buildGraph, shareSystemAudio, rmsDbfs, type AudioGraph } from "./capabilities";
 import { livePreview } from "./livePreview";
+import { microphoneRefused } from "./microphone";
 import { listenForCheckpoints } from "./checkpoint";
 import { browserSpeechSupported, recognizeAudio, warmBrowserSpeech } from "./browserSpeech";
 import { preloadSpeechAssets, scheduleSpeechPreload, speechAssetsReady } from "./preload";
@@ -175,11 +176,15 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
         if (shared) streams.push(shared);
         else if ((mix && !scope?.attachment) || sources.includes("system")) throw Error("No shared audio");
         mic = mix || sources.includes("microphone")
-          ? await navigator.mediaDevices.getUserMedia({ audio: true }) : null;
+          ? await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => { throw microphoneRefused(); }) : null;
         if (mic) streams.push(mic);
         for (const stream of streams) {
           for (const track of stream.getAudioTracks()) track.onended = () => sink.warning("input-lost");
         }
+        // The system took the input, as for a call. The recorder keeps running and hears silence until it is back.
+        for (const track of mic?.getAudioTracks() ?? []) track.addEventListener("mute", () => {
+          if (!released && slices.length) scope?.onInput?.("interrupted");
+        });
         for (const source of sources) {
           const stream = source === "system" ? shared! : mic!;
           const graph = await buildGraph(stream, mix ? shared : null);

@@ -1,4 +1,4 @@
-import { createRecordings, type RecordingSession, type RecordingScope } from "@context/sdk/recordings";
+import { createRecordings, isMicrophoneRefused, type RecordingSession, type RecordingScope } from "@context/sdk/recordings";
 import { chunkIdFor, segmentIdFor } from "@context/recordings/chunks";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { currentAccount } from "../../offline/account";
@@ -16,7 +16,7 @@ import { browserName } from "./browser";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "./callAudioMemory";
 import { IOS_BACKGROUND_UNAVAILABLE } from "./phoneAudio/messages";
 import {
-  ALREADY_RECORDING, CALL_AUDIO_ROOM, MIC_LOST, NO_SESSION_ID, NO_TRANSCRIBER, SYSTEM_AUDIO_UNSHARED,
+  ALREADY_RECORDING, CALL_AUDIO_ROOM, INTERRUPTED, MIC_DENIED, MIC_LOST, NO_SESSION_ID, NO_TRANSCRIBER, SYSTEM_AUDIO_UNSHARED,
   TAB_ONLY, callAudioSkipped,
 } from "./audioWeb/messages";
 
@@ -110,7 +110,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
       } else if (issue === "unshared") {
         if (service.capabilities.systemAudioNeedsPicker) noteCallAudioShare(false);
         report({ recoverable: true, kind: "call-audio-missing", message: SYSTEM_AUDIO_UNSHARED });
-      } else report({ recoverable: true, message: message ?? MIC_LOST });
+      } else report({ recoverable: true, message: message ?? INTERRUPTED });
     },
   };
   const service = await createRecordings(scope);
@@ -174,7 +174,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
         take = session;
       } catch (error) {
         if (request.cancelled || !scope.isCurrent()) return;
-        throw error;
+        throw isMicrophoneRefused(error) ? Error(MIC_DENIED) : error;
       } finally {
         if (!take) offConsent?.();
         opening = undefined;
