@@ -8,7 +8,7 @@ import type {
   Started, TranscriptLine, TranscriptSegment,
 } from "./protocol";
 import type { MeetingRecord } from "./record";
-import { continuationFromNote, continuationFromRecord, destinationForNote, mayResume, meetingIdOf, recordedSoFarMs } from "./resume";
+import { continuationFromNote, continuationFromRecord, destinationForNote, mayResume, meetingIdOf, recentMeetingToResume, recordedSoFarMs } from "./resume";
 import { hasNothingCaptured, isLive, UNTITLED_MEETING } from "./session";
 
 /**
@@ -40,7 +40,6 @@ function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: Read
   const { session } = record;
   const running = isLive(session.state) && record.rejection === undefined;
   const landing = record.discarding || running ? null : meetingLanding(record);
-  const counts = snapshot.audio[session.id];
   return {
     id: session.id,
     meetingId: meetingIdOf(record),
@@ -52,7 +51,7 @@ function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: Read
     endedAt: session.endedAt,
     recordedMs: recordedSoFarMs(record),
     offsetMs: record.continues?.offsetMs ?? 0,
-    continued: record.continues !== undefined,
+    continuing: record.continues?.path ?? null,
     people: session.attendees.map(({ name, email, self }) => ({ name, email: email ?? null, self: self === true })),
     source: session.source.kind,
     callUrl: session.source.url ?? null,
@@ -65,7 +64,6 @@ function viewOf(record: MeetingRecord, snapshot: MeetingsSnapshot, noticed: Read
     needsNotice: noticed.has(session.id),
     tried: record.attempts > 0,
     interrupted: record.interrupted === true,
-    sound: { waiting: counts?.waiting ?? 0, kept: counts?.kept ?? 0 },
   };
 }
 
@@ -83,6 +81,7 @@ function steady<T>(): (next: T) => T {
   return (next) => (last !== null && same(last.value, next) ? last.value : (last = { value: next }).value);
 }
 
+const NO_SOUND = { waiting: 0, kept: 0 } as const;
 const NO_LINES: readonly TranscriptLine[] = [];
 const DISCARDED = (record: MeetingRecord) => record.discarding === true;
 
@@ -94,6 +93,7 @@ function stateOver(controller: MeetingsController): MeetingsState {
   const device = steady<DeviceView>();
   const notices = steady<LiveNotices>();
   const lines = new Map<string, { said: readonly TranscriptSegment[]; made: readonly TranscriptLine[] }>();
+  const sounds = new Map<string, { waiting: number; kept: number }>();
   let note: { path: string; markdown: string; found: ReturnType<typeof continuationFromNote> } | null = null;
 
   /** Work the views out once for each snapshot, keeping every one that still says the same. */
@@ -109,6 +109,7 @@ function stateOver(controller: MeetingsController): MeetingsState {
     }
     views = next;
     for (const id of lines.keys()) if (!next.has(id)) lines.delete(id);
+    for (const id of sounds.keys()) if (!next.has(id)) sounds.delete(id);
     read = snapshot;
     return snapshot;
   };
@@ -155,6 +156,20 @@ function stateOver(controller: MeetingsController): MeetingsState {
     },
     meetings: () => list(current().records.map((each) => views.get(each.session.id)!)),
     meeting,
+    recent: (now) => {
+      const { records, live, canContinue } = current();
+      const found = recentMeetingToResume({ records, live, canContinue, now });
+      return found === null ? null : meeting(found.session.id);
+    },
+    sound: (id) => {
+      const counts = current().audio[id];
+      if (counts === undefined || !views.has(id)) return NO_SOUND;
+      const before = sounds.get(id);
+      if (before !== undefined && before.waiting === counts.waiting && before.kept === counts.kept) return before;
+      const next = { waiting: counts.waiting, kept: counts.kept };
+      sounds.set(id, next);
+      return next;
+    },
     unsaved: () => unsaved(current().records.map((each) => views.get(each.session.id)!).filter((each) => each.needsNotice)),
     transcript: (id) => {
       current();
@@ -225,7 +240,7 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
         const id = await begin();
         if (controller.held !== generation) return no("not-ready");
         // Discarded before the recorder answered: there is no such meeting to show.
-        return id === null || find(id) === undefined ? no("not-now") : { ok: true, id };
+        return gone(id) ? no("not-now") : { ok: true, id };
       } catch (error) {
         if (controller.held !== generation) return no("not-ready");
         const now = controller.getSnapshot().live;
@@ -254,6 +269,10 @@ function actionsOver(controller: MeetingsController): MeetingsActions {
       return no("failed");
     }
     return find(id)?.session.state === to ? OK : no("failed");
+  };
+  const gone = (id: string | null): id is null => {
+    const record = id === null ? undefined : find(id);
+    return record === undefined || DISCARDED(record);
   };
   const find = (id: string) => controller.getSnapshot().records.find((each) => each.session.id === id);
 

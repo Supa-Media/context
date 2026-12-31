@@ -70,8 +70,8 @@ export interface MeetingView {
   readonly recordedMs: number;
   /** What the meeting held before this part. Add it to a transcript line's time. */
   readonly offsetMs: number;
-  /** This is a later part, added to a note that keeps its own title. */
-  readonly continued: boolean;
+  /** For a later part, the note it is being added to, which keeps its own title. `notePath` stays null until it lands. */
+  readonly continuing: string | null;
   readonly people: readonly MeetingPerson[];
   /** `zoom`, `meet`, `in-person`, `unknown` and the rest of the protocol's kinds. */
   readonly source: string;
@@ -91,8 +91,6 @@ export interface MeetingView {
   readonly tried: boolean;
   /** The device stopped while it was recording, so its end may be missing. */
   readonly interrupted: boolean;
-  /** Pieces of sound on this device: still to become words, and all that is kept. */
-  readonly sound: { readonly waiting: number; readonly kept: number };
 }
 
 export interface TranscriptLine {
@@ -149,9 +147,16 @@ export interface MeetingsState {
   notices(): LiveNotices;
   /** The meeting that is recording or paused, until its recorder has stopped. */
   live(): MeetingView | null;
-  /** Everything on this device, newest first. Parts of one meeting are separate rows; `meetingId` groups them. */
+  /** Everything on this device, newest first. For one row a meeting, take the first view with each `meetingId`. */
   meetings(): readonly MeetingView[];
   meeting(id: string): MeetingView | null;
+  /** The meeting that just stopped, while it is still worth offering to resume. Null once it is not. */
+  recent(now: number): MeetingView | null;
+  /**
+   * Pieces of sound on this device: still to become words, and all that is kept. Its own read, because it changes with
+   * every piece and a list of meetings should not be drawn again for each.
+   */
+  sound(id: string): { readonly waiting: number; readonly kept: number };
   /** The meetings the "not saved" notice should name. */
   unsaved(): readonly MeetingView[];
   transcript(id: string): readonly TranscriptLine[];
@@ -193,7 +198,8 @@ export interface StartMeeting {
 }
 
 /**
- * None of these throws, and each answers once the device has done its part.
+ * None of these throws, and each answers once the device has done its part. Call `start`, `resumeMeeting` and
+ * `shareCallAudio` inside the press itself: a browser only opens its share prompt from one.
  *
  * `ok` is about the press, never about the note: a meeting can end well and still fail to save, which its `phase` and
  * `outcome` say. Asking for consent, and explaining a browser's share prompt, come before `start` and are not its job.

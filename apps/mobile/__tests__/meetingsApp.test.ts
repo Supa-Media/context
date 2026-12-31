@@ -108,7 +108,14 @@ describe("what a screen reads", () => {
     app.controller.set({ ...app.controller.snapshot, audio: { [id]: { kept: 2, waiting: 1 } } });
     app.controller.refreshAudio = () => {};
     await app.actions.end();
-    expect(app.state.meeting(id)).toMatchObject({ phase: "transcribing", sound: { kept: 2, waiting: 1 }, notePath: null });
+    expect(app.state.meeting(id)).toMatchObject({ phase: "transcribing", notePath: null });
+    const before = [app.state.sound(id), app.state.meetings()];
+    expect(before[0]).toEqual({ kept: 2, waiting: 1 });
+    app.controller.set({ ...app.controller.snapshot, audio: { [id]: { ...app.controller.snapshot.audio[id]! } } });
+    expect(app.state.sound(id)).toBe(before[0]);
+    app.controller.set({ ...app.controller.snapshot, audio: { [id]: { ...app.controller.snapshot.audio[id]!, kept: 3, waiting: 2 } } });
+    expect(app.state.sound(id)).toEqual({ kept: 3, waiting: 2 });
+    expect(app.state.meetings()).toBe(before[1]);
   });
 
   test("a refused microphone is a started meeting that says why", async () => {
@@ -233,12 +240,14 @@ describe("what a press answers", () => {
     const { notePath } = app.state.meeting(first)!;
     const note = { workspace: "@example", path: notePath!, markdown: notes.notes.get(notePath!)!.text };
     expect(app.state.canResume({ id: first })).toBe(true);
+    expect(app.state.recent(app.clock.now())).toBe(app.state.meeting(first));
+    expect(app.state.recent(app.clock.now() + 3 * 60 * 60_000)).toBeNull();
     expect(app.state.canResume({ note })).toBe(true);
     expect(app.state.canResume({ note: { ...note, markdown: "# Not a meeting" } })).toBe(false);
 
     const part = await app.actions.resumeMeeting({ note });
     if (!part.ok) throw Error(part.why);
-    expect(app.state.meeting(part.id)).toMatchObject({ continued: true, meetingId: first, offsetMs: 60_000, title: "Interview" });
+    expect(app.state.meeting(part.id)).toMatchObject({ continuing: notePath, notePath: null, meetingId: first, offsetMs: 60_000, title: "Interview" });
     expect(app.actions.setTitle(part.id, "Renamed")).toBe(false);
     expect(app.state.canResume({ id: first })).toBe(false);
     expect(await app.actions.resumeMeeting({ id: first })).toEqual({ ok: false, why: "already-recording", id: part.id });
@@ -287,6 +296,18 @@ describe("what a press answers", () => {
       expect(app.state.live()?.title).toBe("two");
       expect(await first).toEqual(leave === "end" ? { ok: true, id } : { ok: false, why: "not-now" });
     }
+  });
+
+  test("a meeting still being thrown away when its microphone answers is not a started one", async () => {
+    const app = await opened();
+    const answer = prompted(app.recorder);
+    const first = app.actions.start();
+    const stop = app.recorder.holdStop();
+    const going = app.actions.discard(app.state.live()!.id);
+    answer();
+    expect(await first).toEqual({ ok: false, why: "not-now" });
+    stop();
+    expect(await going).toEqual({ ok: true });
   });
 
   test("signing out while the microphone was being asked for is not a started meeting", async () => {
