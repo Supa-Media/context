@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";

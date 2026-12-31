@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
-import { projectPlaces, projectsNamed } from "../src/projects/object/projectsNamed.js";
+import { projectPlaces, projectsNamed } from "../src/projects/objectRules.js";
 import { finishedWork } from "../src/workspaceStore/asks/finishedWork.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 

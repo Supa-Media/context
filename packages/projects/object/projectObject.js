@@ -1,5 +1,5 @@
 /**
- * What Projects does inside a workspace object (`../../apps/objectApps.js`): a project's holder, its lifecycle steps in the
+ * What Projects does inside a workspace object (`apps/mcp/src/apps/objectApps.js`): a project's holder, its lifecycle steps in the
  * inboxes of whoever they wait on, and the projects that stood still, were finished or wait on a full bot.
  */
 
@@ -15,12 +15,12 @@ import { projectsNamed, projectPlaces } from "./projectsNamed.js";
 import { projectStallWatch } from "./projectStalls.js";
 import { shareWorkHere } from "./shareWork.js";
 import { stepMarks } from "./stepMarks.js";
-import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
+import botFolders from "../../shared/src/botFolders.cjs";
 
 /** The stall alerts read the list at most this often. */
 const STALLS_GAP_MS = 60_000;
 
-/** `host` is what the object hands an app (`../../apps/objectHost.js`). `app` is that, with the parts of Projects beside it. */
+/** `host` is what the object hands an app (`apps/mcp/src/apps/objectHost.js`). `app` is that, with the parts of Projects beside it. */
 function start(host) {
   const app = { ...host };
   const { env, arm, bots, inbox, orgCore, sees, tell, db, rows, noteText, isMail, facts, areasRoot, props, people } = host;

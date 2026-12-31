@@ -1,5 +1,5 @@
 /**
- * A workspace's project ids, answered by its own object (`docs/decisions/app-and-console/project-ids.md`; `projects/projectPaths.js`
+ * A workspace's project ids, answered by its own object (`docs/decisions/app-and-console/project-ids.md`; `rules/projectPlace.js`
  * says which note holds one).
  *
  * The counter lives here, in the object's SQLite, because the object is the one place every save to the workspace
@@ -50,9 +50,11 @@
 
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
-import { areaKey } from "../../../../../packages/shared/src/plainWords.cjs";
+import { areaKey } from "../../shared/src/plainWords.cjs";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectFolders, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
+import { placeIsProject, projectFolders, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../rules/projectPlace.js";
+import { frontNoteOf } from "../../shared/src/frontNotes.cjs";
+import { isProjectId, projectIdLabel } from "../../shared/src/workspaceIds.cjs";
 
 import { projectsOff } from "./projectsOff.js";
 const MAX_ROOTS = 8;

@@ -4,7 +4,7 @@ import { workspaceNotes } from "../apps/workspaceNotes.js";
 import { notesAs } from "../apps/callerNotes.js";
 import { recordLifecycleActivity } from "../../../../packages/projects/lifecycleActivity.js";
 import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
-import { projectOfLifecycle } from "./object/lifecycleAsks.js";
+import { projectOfLifecycle } from "../../../../packages/projects/object/lifecycleAsks.js";
 import { assigneeOf, isFinished } from "../../../../packages/projects/rules/ownedProjects.js";
 import { unreachedNames } from "./assigneeInbox.js";
 import { keepLifecycleComments, lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";

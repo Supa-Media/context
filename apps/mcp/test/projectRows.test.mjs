@@ -1,4 +1,4 @@
-// The projects table (src/projects/object/projectRows.js, projectColumns.js, projectRowsCheck.js; SUPA-474,
+// The projects table (packages/projects/object/projectRows.js, projectColumns.js, projectRowsCheck.js; SUPA-474,
 // docs/decisions/app-and-console/one-projects-table.md): one row a project, never an old one, judged live for each reader.
 //
 // Sabotage record, each confirmed to fail a case here (2026-12-26):
@@ -20,10 +20,10 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
-import { projectRowsCheck } from "../src/projects/object/projectRowsCheck.js";
-import { FILL_ROWS } from "../src/projects/object/projectRows.js";
+import { projectRowsCheck } from "../src/projects/objectRules.js";
+import { FILL_ROWS } from "../src/projects/objectRules.js";
 import { projectColumns } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
 

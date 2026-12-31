@@ -45,6 +45,7 @@
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { gatewayFolders } from "./gatewayFolders.mjs";
 import { join } from "node:path";
 import { stripComments } from "./check-gateway-imports.mjs";
 
@@ -60,7 +61,7 @@ import { stripComments } from "./check-gateway-imports.mjs";
 export const EXIT_PATHS = [
   "apps/convex/functions/controlPlane.ts",
   "apps/convex/functions/lib/controlPlane",
-  "apps/mcp/src",
+  ...gatewayFolders(),
 ];
 
 /**

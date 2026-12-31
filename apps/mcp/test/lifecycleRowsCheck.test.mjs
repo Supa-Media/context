@@ -1,6 +1,6 @@
 /**
  * Projects' `lifecycle.csv` as a file it declares, kept as rows beside today's own reading of it
- * (`src/projects/object/lifecycleRowsCheck.js`), through the real object. Fake values only.
+ * (`packages/projects/object/lifecycleRowsCheck.js`), through the real object. Fake values only.
  *
  * Sabotage: drop `sheetsBehind` from `ws.lifecycle.stale`, or `sheetRead` from `ws.lifecycle.saved` → the sweep test
  * fails; leave a column out of `compareRows` → the difference test does.
@@ -11,8 +11,8 @@ import { test } from "node:test";
 import { readDeclared, sheetSaveProblem } from "../../../packages/sdk/sheets.js";
 import { checkDeclaredSheet } from "../src/apps/sheetCheck.js";
 import { sheetCatalog } from "../src/apps/sheetCatalog.js";
-import { compareRows as compare } from "../src/projects/object/lifecycleRowsCheck.js";
-import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
+import { compareRows as compare } from "../src/projects/objectRules.js";
+import { lifecycleSteps } from "../src/projects/objectRules.js";
 import { objectOf } from "./texBotsWorld.mjs";
 
 const SHEET = "projects/a/lifecycle.csv";

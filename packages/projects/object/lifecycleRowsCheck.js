@@ -5,8 +5,8 @@
  *
  * Counted by what differs, never by what a cell says: the log names a note's ID, columns and numbers.
  */
-import { reviewEvidence } from "../../../../../packages/shared/src/lifecycleGraph.cjs";
-import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+import { reviewEvidence } from "../../shared/src/lifecycleGraph.cjs";
+import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";
 import { drawnRows, drawnSheet } from "./projectSheets.js";
 
 /** What today's tables keep of a cell that may hold a check's receipt (`drawnSheet`). */

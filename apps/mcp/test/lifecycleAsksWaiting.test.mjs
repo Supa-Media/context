@@ -1,10 +1,10 @@
-// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`src/projects/object/lifecycleAsks.js`).
+// Lifecycle asks, part 2: waiting_on, bootstrap, stale and close rules, and the sender of a step ask (`packages/projects/object/lifecycleAsks.js`).
 // Split from lifecycleAsks.test.mjs to stay under the 700-line review threshold. Same fake values and helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/objectRules.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";

@@ -95,7 +95,6 @@ mobile:
   - 'apps/mcp/src/vault/pay.js'
   - 'apps/mcp/src/vault/sharedHosts.js'
   - 'apps/mcp/src/workspacePath.js'
-  - 'apps/mcp/src/projects/object/projectSheets.js'
   - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
   - 'infra/email-worker/src/note.ts'
   - 'infra/router/src/agentFront.ts'

@@ -1,5 +1,5 @@
 // An `assignee:` line naming a person reaches that person's assistant (SUPA-254 slice 1,
-// `src/projects/object/assigneeRoutes.js`). Fake values only.
+// `packages/projects/object/assigneeRoutes.js`). Fake values only.
 //
 // Sabotage: drop `inbox()?.add?.(...)` → "a person assignee reaches the assistant" fails; drop the receipt in `sync` →
 // "moving the line ends the ask" fails; drop `|| !enabled()` → "the switch off" fails; drop `isBot(name)` → "a bot
@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appDb } from "../src/apps/objectDb.js";
-import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/projects/object/assigneeRoutes.js";
+import { assigneeLine, assigneeRoutesWatch, assigneeRoutingOn } from "../src/projects/objectRules.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
 let DatabaseSync = null;

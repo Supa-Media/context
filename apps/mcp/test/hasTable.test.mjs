@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { gatewayFolders } from "../../../scripts/gatewayFolders.mjs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,9 +44,9 @@ test("answers as the schema does, through every way a table comes and goes", () 
 });
 
 test("no gateway code looks a table up by name in the schema", () => {
-  const files = readdirSync(join(MCP, "src"), { recursive: true }).filter((file) => file.endsWith(".js"));
+  const files = gatewayFolders().flatMap((folder) => readdirSync(join(MCP, "../..", folder), { recursive: true }).filter((file) => file.endsWith(".js")).map((file) => join(folder, file)));
   assert.ok(files.length > 500, "the source was found");
-  const lookups = files.filter((file) => /sqlite_master WHERE type = 'table' AND name =/.test(readFileSync(join(MCP, "src", file), "utf8")));
+  const lookups = files.filter((file) => /sqlite_master WHERE type = 'table' AND name =/.test(readFileSync(join(MCP, "../..", file), "utf8")));
   assert.deepEqual(lookups, [], "use hasTable (workspaceStore/hasTable.js)");
 });
 

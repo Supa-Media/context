@@ -36,11 +36,11 @@
  * app's own read is judged as any read is.
  */
 
-import { reviewEvidence } from "../../../../../packages/shared/src/lifecycleGraph.cjs";
-import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
-import { isEncryptedNote } from "../../encryption/format.js";
+import { reviewEvidence } from "../../shared/src/lifecycleGraph.cjs";
+import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";
+import { LIFECYCLE_FILE } from "../rules/lifecycleSteps.js";
 
-export const LIFECYCLE_FILE = "lifecycle.csv";
+export { LIFECYCLE_FILE };
 /** The notes that speak for their folder (`lists/grammar.js` `FRONT_NOTES`, which the app's List reads too). */
 export const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
 /** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */
@@ -113,7 +113,7 @@ export function drawnRows(rows) {
 }
 
 /** @param {{db: object, now?: () => number}} options */
-export function projectSheets({ db, now = Date.now }) {
+export function projectSheets({ db, isSealed, now = Date.now }) {
   let made = false;
   /** `(noteIds, withRows) => Map`: the sheets the row index keeps whole (`sheetIndex.js` `whole`), or null while it is off. */
   let rowIndex = null;
@@ -166,7 +166,7 @@ export function projectSheets({ db, now = Date.now }) {
       }
       const at = typeof row.etag === "string" ? row.etag : null;
       if (at === null || (typeof etag === "string" && etag !== "" && etag !== at)) return { kept: false, why: "behind" };
-      const locked = sealed === true || isEncryptedNote(text);
+      const locked = sealed === true || isSealed(text);
       const blank = !locked && text.trim() === "";
       let steps = null;
       if (!locked && !blank) {

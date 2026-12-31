@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COPIES, appContracts, staleContracts, writeContracts } from "./app-contracts.mjs";
+import { BINDINGS, REMOVALS, removeApp } from "./without-app.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -59,4 +60,14 @@ test("the contract offers an app's actions, and loses exactly those with the app
   const left = names(actionsOf(bare));
   assert.deepEqual(whole.filter((name) => !left.includes(name)), ["write.open_project", "write.seat_check", "manage.project_ids"]);
   assert.ok(left.length > 50);
+});
+
+test("taking the app out of a checkout writes the contract without it", (t) => {
+  const root = fixture(t);
+  const { projects } = REMOVALS;
+  for (const part of [BINDINGS, "apps/mobile/package.json", ...Object.keys(projects.registers)]) cpSync(join(ROOT, part), join(root, part), { recursive: true });
+  for (const folder of projects.folders) mkdirSync(join(root, folder), { recursive: true });
+  removeApp(root, "projects");
+  assert.deepEqual(staleContracts(root), []);
+  assert.deepEqual(Object.keys(appContracts(root)), ["index.cjs"]);
 });
