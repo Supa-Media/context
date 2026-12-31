@@ -6,6 +6,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { rowNamesHeld } from "./rowNames.helpers";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Client = any;
@@ -14,7 +15,8 @@ async function clearanceOf(as: Client, workspaceId: Id<"workspaces">) {
   const actorUserId = (await as.query(async (ctx: Client) => await getAuthUserId(ctx))) as Id<"users"> | null;
   if (actorUserId === null) throw new Error("Nobody is signed in on this test client.");
   const { scope, grantedNames } = await as.query(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "member" });
-  return { workspaceId, actorUserId, scope, grantedNames };
+  const held = (await as.query(async (ctx: Client) => await rowNamesHeld(ctx, workspaceId, actorUserId))) as string[];
+  return { workspaceId, actorUserId, scope, grantedNames: [...grantedNames, ...held] };
 }
 
 export async function readNoteAs(as: Client, args: { workspaceId: Id<"workspaces">; path: string }) {

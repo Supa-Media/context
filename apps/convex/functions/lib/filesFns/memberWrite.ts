@@ -5,16 +5,18 @@
  * Only a body write comes here (`writeNote`). Everything else still needs the
  * `editor` role, and a member is refused on every other path, so this is the
  * one door a member gets. The decision is `canEditPath` over the workspace's
- * own rows (`lib/nodes/governingRow.ts`), read through the same grant names
- * the barrier gets.
+ * own rows (`lib/nodes/governingRow.ts`).
  */
 
 import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
-import { grantedNamesFor } from "../grantedNames";
 import { accessRowsOf } from "../nodes/accessRows";
-import { governingRowOf } from "../nodes/governingRow";
-import { editNameFor } from "../nodes/rowAccess";
+import { canEditPath } from "../nodes/governingRow";
+import type { Caller } from "../nodes/rowAccess";
+import { ownedConfirmedEmailsOf } from "../signInEmails";
+
+/** The most group rows of one person read at once, as `lib/grantedNames.ts` bounds them. */
+const MAX_GROUPS_SCANNED = 100;
 
 /** What the caller is writing, as far as a member's grant is concerned. */
 export interface MemberWrite {
@@ -49,8 +51,20 @@ export async function memberMayWrite(
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId))
     .unique();
   if (membership === null || membership.role !== "member") return false;
-  const governing = governingRowOf(await accessRowsOf(ctx, workspaceId), write.path);
-  if (governing === null) return false;
-  // Grant names are stored without their leading `@` (`grantedNamesFor`).
-  return (await grantedNamesFor(ctx, workspaceId, userId)).includes(editNameFor(governing.noteId).slice(1));
+  return canEditPath(await accessRowsOf(ctx, workspaceId), await callerOf(ctx, workspaceId, userId), write.path);
+}
+
+/** Who a grant on a row may name this member as: themselves, a group of theirs here, or an address only they hold. */
+async function callerOf(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id<"users">): Promise<Caller> {
+  const groups = await ctx.db
+    .query("workspaceGroupMembers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(MAX_GROUPS_SCANNED);
+  return {
+    userId,
+    groupIds: groups.filter((row) => row.workspaceId === workspaceId).map((row) => row.groupId),
+    emails: await ownedConfirmedEmailsOf(ctx, userId),
+    member: true,
+    account: true,
+  };
 }

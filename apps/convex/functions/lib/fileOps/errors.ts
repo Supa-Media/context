@@ -18,6 +18,8 @@ export type FileErrorCode =
   | "COPY_NOT_ALLOWED"
   /** Its mover, who isn't an owner, would lose what they move. */
   | "MOVE_NOT_ALLOWED"
+  /** They see it, and were not named to edit it (`mayChange.ts`). */
+  | "VIEW_ONLY"
   /** It would open to somebody new, and its mover may only view the folder it is in. */
   | "MOVE_VIEW_ONLY"
   | "CONFLICT"

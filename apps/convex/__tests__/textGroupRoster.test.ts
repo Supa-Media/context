@@ -41,9 +41,9 @@ import { nodeAt } from "../functions/lib/nodes/paths";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { nameOutsider } from "../functions/lib/textGroupGuestSync";
 import { clearGuests } from "../functions/lib/textGroupGuests";
-import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
 import { addMember, asUser, captureError, createUser, createWorkspace, errorCode, seedTreeRows } from "./fixtures.helpers";
-import { migrate, pinnedWorld, sessionEntry, type PinnedWorld } from "./pinnedReaders.helpers";
+import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
+import { rowNamesHeld } from "./rowNames.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -753,22 +753,18 @@ describe("a kept number", () => {
 });
 
 describe("the home's notes", () => {
-  test("the home's notes follow the names on it, in the app and by an AI connection", async () => {
+  test("the home's notes follow the names on it, for somebody shared with and for a member", async () => {
     const w = await world();
     const path = `${w.home}/flights.md`;
     await seedTreeRows(w.t, w.pinned, [path]);
-    const own = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "cy")).unique())!._id);
-    // A home's names reach an AI connection of a member of the workspace homes are kept in: Cy is one, Bo is not.
+    // Somebody in the workspace homes are kept in holds a home's names as its member: Cy is one, Bo is not.
     await addMember(w.t, w.pinned, w.cy, "member", w.staff);
-    const connection = token("roster_cy");
-    await registerClient(w.t, "mcp_client_roster");
-    await seedConnectedClient(w.t, { workspaceId: own, userId: w.cy, clientId: "mcp_client_roster", accessToken: connection, scopes: ["context:read", "context:write"] });
     // What every read and every save of a shared note asks first (`shares.ts`).
     const may = async (userId: Id<"users">) => (await w.t.query(internal.functions.shares.authorizeGrantRead, { userId, workspaceId: w.pinned, path }))?.canEdit;
     const read = () => asUser(w.t, w.bo).action(api.functions.shares.readGrantedNote, { workspaceId: w.pinned, path });
     const save = () => asUser(w.t, w.bo).action(api.functions.shares.writeGrantedNote, { workspaceId: w.pinned, path, text: "# Flights\n\nchanged\n", expectedEtag: "the-version-they-opened" });
     const home = await w.t.run(async (ctx) => (await nodeAt(ctx.db, w.pinned, w.home))!.noteId);
-    const reaches = async () => ((await sessionEntry(w, connection))?.grantedNames ?? []).some((name) => name.startsWith(`#${home}`));
+    const reaches = async () => (await w.t.run((ctx) => rowNamesHeld(ctx, w.pinned, w.cy))).some((name) => name.startsWith(`#${home}`));
 
     expect(await may(w.bo)).toBe(true);
     expect(await reaches()).toBe(true);

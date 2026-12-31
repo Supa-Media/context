@@ -31,6 +31,7 @@ import { canSee } from "./lib/privacy";
 import { isIdKey } from "../../mcp/src/privacy/engine.js";
 import { eraseAtOf, rulesAsTrashed, stampFolderOf, stampTimeOf } from "./lib/trash/bin";
 import { touchesChatHomes } from "./lib/nodes/sealedChats";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 const answerValidator = v.union(
   v.null(),
@@ -108,7 +109,7 @@ export const readTrashedNote = action({
   returns: v.object({ path: v.string(), text: v.string(), encrypted: v.boolean() }),
   handler: async (ctx, { workspaceId, path }): Promise<{ path: string; text: string; encrypted: boolean }> => {
     const actorUserId = await callerId(ctx);
-    const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    const { scope, grantedNames } = await fileAccessOf(ctx, {
       actorUserId,
       workspaceId,
       minimum: "member",

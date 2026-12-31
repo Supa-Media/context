@@ -38,6 +38,7 @@ import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import { getMembership } from "./lib/workspaceAuth";
 import { callerId, personalNameFor } from "./lib/filesFns/access";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /**
  * The widest range one call may ask for: the map's longest replay is a week.
@@ -317,7 +318,7 @@ async function visibleIn(
   paths: string[],
 ): Promise<Set<string>> {
   try {
-    const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    const { scope, grantedNames } = await fileAccessOf(ctx, {
       actorUserId,
       workspaceId,
       minimum: "member",

@@ -43,6 +43,7 @@ import { callerId } from "./lib/filesFns/access";
 import type { FileOperation as Operation, OperationResult } from "./lib/filesFns/operationTypes";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { notFound as fileNotFound } from "./lib/fileOps/errors";
+import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Where a Slackmojis search goes. */
 export const SLACKMOJIS_SEARCH_URL = "https://slackmojis.com/emojis/search.json";
@@ -60,7 +61,7 @@ async function run(
   operation: Operation,
 ): Promise<OperationResult> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId,
     minimum,

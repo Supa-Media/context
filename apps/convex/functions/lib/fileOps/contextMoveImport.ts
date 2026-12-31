@@ -15,6 +15,7 @@ import {
 import { type Clearance } from "../clearance";
 import type { FileStore } from "./store";
 import { type FileErrorCode, FileOpError, notFound } from "./errors";
+import { assertMayChange } from "./mayChange";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { folderVisibleAtScope } from "./listing";
@@ -120,6 +121,7 @@ export async function prepareContextMoveLanding<T extends { destination: string;
     state.rules,
     state.overrides,
   );
+  for (const { destination } of planned) assertMayChange(destination, options.clearance, state);
 
   /*
     ASKED OF WHAT THE DESTINATION WILL RESOLVE THIS PATH TO, NOT OF WHAT ITS

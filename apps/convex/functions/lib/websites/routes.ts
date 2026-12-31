@@ -29,6 +29,7 @@ import {
   keepPublishedRelease,
   type AbsentCopies,
 } from "./history";
+import { fileAccessOf } from "../filesFns/fileAccess";
 
 const MAX_WEBSITE_ROUTES = 500;
 
@@ -508,9 +509,7 @@ export async function refreshRouteStatusesHandler(
   args: { workspaceId: Id<"workspaces"> },
 ): Promise<WebsiteRouteStatus[]> {
   const actorUserId = await callerId(ctx);
-  const access = await ctx.runQuery(
-    internal.functions.files.authorizeFileAccess,
-    {
+  const access = await fileAccessOf(ctx, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "member",

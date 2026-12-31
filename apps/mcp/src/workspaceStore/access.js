@@ -144,17 +144,17 @@ export function canonicalJson(value) {
 /**
  * A table's digest: `{count, sha}`, `sha` the sha256 (lowercase hex) of the canonical JSON of its live rows sorted by
  * key, each row as its `check*Row` returns it without `at` and `lastUsedAt` (when, not what), and `scopes` and `groups`
- * sorted. Both sides compute it with this function, so the parity check compares like with like.
+ * sorted. A reach row's `rowNames` are left out too: the control plane sends none now (2026-12-31), and a row kept from
+ * before still has them. Both sides compute it with this function, so the parity check compares like with like.
  */
 export async function accessDigest(table, rows) {
   const keyOf = ROW_KEYS[table];
   if (keyOf === undefined) throw new TypeError("not an access table");
   const sorted = [...rows]
-    .map(({ at, lastUsedAt, signIn, signInEnds, ...row }) => ({
+    .map(({ at, lastUsedAt, signIn, signInEnds, rowNames, ...row }) => ({
       ...row,
       ...(Array.isArray(row.scopes) ? { scopes: [...row.scopes].sort() } : {}),
       ...(Array.isArray(row.groups) ? { groups: [...row.groups].sort() } : {}),
-      ...(Array.isArray(row.rowNames) ? { rowNames: [...row.rowNames].sort() } : {}),
     })).sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
   const bytes = new TextEncoder().encode(canonicalJson(sorted));
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));

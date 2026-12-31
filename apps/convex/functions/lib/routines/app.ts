@@ -11,6 +11,7 @@ import { callerId, personalNameFor } from "../filesFns/access";
 import { requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { isTimeZone, namesNoPlace, scheduleFromNote } from "./model";
 import { refreshTexting } from "../textingRefresh";
+import { fileAccessOf } from "../filesFns/fileAccess";
 
 export type RoutineView = {
   cadence: { unit: "minute" | "hour" | "day" | "week" | "month" | "once"; every: number };
@@ -142,7 +143,7 @@ export async function routineRunsHandler(
   args: { workspaceId: Id<"workspaces">; path: string },
 ): Promise<RoutineRunView[]> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { scope, grantedNames } = await fileAccessOf(ctx, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "member",

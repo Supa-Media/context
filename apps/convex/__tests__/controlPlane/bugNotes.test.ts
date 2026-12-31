@@ -31,7 +31,7 @@
  *     pinned workspace has moved, a folder open to the members alone takes a
  *     report" fails: judged as a member, the members' folder reads as open.
  *  6. `accessNamesFor` holding `members` for any caller. → not caught here,
- *     since `grantedNamesFor` gives a non-member no names before it looks;
+ *     since the object gives a non-member no names before it looks;
  *     "a members grant reaches a real member, never a guest or someone
  *     outside" in `nodes/rowAccess.test.ts` fails instead.
  *  7. `fileBugNote` sharing inside its own try again. → "a grant that throws
@@ -53,7 +53,7 @@ import type { Id } from "../../_generated/dataModel";
 import { fileBugNote } from "../../functions/bugNotes";
 import { filedAsBugNote } from "../../functions/lib/gatewayRoutes/feedback";
 import { bugFolder, bugNotePath, renderBugNote } from "../../functions/lib/feedback/bugNote";
-import { grantedNamesFor } from "../../functions/lib/grantedNames";
+import { rowNamesHeld } from "../rowNames.helpers";
 import { PRIVACY_KEY } from "../../functions/lib/privacy";
 // A workspace laid out before the numbers were dropped (2026-10-21): its folders keep them.
 import { LEGACY_PARA_FOLDERS } from "../../functions/lib/scaffold";
@@ -353,7 +353,7 @@ describe("bug reports by text, as notes in the pinned context", () => {
     await addMember(t, pinned, late, "member", staff);
 
     const sees = async (userId: Id<"users">) => {
-      const names = await t.run((ctx) => grantedNamesFor(ctx, pinned, userId));
+      const names = await t.run((ctx) => rowNamesHeld(ctx, pinned, userId));
       const seen = await t.action(internal.functions.files.runFileOperation, {
         workspaceId: pinned,
         scope: "team",
