@@ -106,4 +106,6 @@ test("a browser that gave up is asked again, or left for the Mac app", async () 
   const { words } = await at(app({ callAudio }), { device: device([], { capture: ASKS_TO_SHARE }), press: ["meetings-call-audio-try-again", "meetings-call-audio-mac-app"] });
   expect(did).toEqual(["again", "mac app"]);
   expect(words()).toContain("isn't working in this browser");
+  const named = await at(app({ callAudio: { ...callAudio, givenUp: { browser: "Chrome", meetings: 3 } } }), { device: device([], { capture: ASKS_TO_SHARE }) });
+  expect(named.words()).toMatch(/isn't working in Chrome[^]*The last 3 meetings/);
 });
