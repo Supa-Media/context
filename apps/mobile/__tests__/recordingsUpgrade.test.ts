@@ -23,17 +23,23 @@ jest.mock("expo-file-system", () => ({
   File: mockFile, Directory: mockDirectory,
   Paths: { get cache() { return new mockDirectory("file:///cache"); }, get document() { return new mockDirectory("file:///documents"); } },
 }));
+jest.mock("convex/react", () => ({}));
+jest.mock("../features/recordings/appRecorder", () => ({}));
+jest.mock("../features/recordings/useTranscriptionConsent", () => ({}));
 jest.mock("../features/recordings/appleSpeech", () => ({ linkWav: () => false, speechHost: () => null }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const phone = require("../features/recordings/spoolDevice.ts") as typeof import("../features/recordings/spoolDevice");
 const web = require("../features/recordings/spoolDevice.web.ts") as typeof import("../features/recordings/spoolDevice.web");
 const { setAudioSpool } = require("../features/recordings/spool") as typeof import("../features/recordings/spool");
-const { drainSpooledAudio, resetSpoolDrain, restoreSpooledAudio, spooledAudioCounts } =
-  require("../features/recordings/spoolDrain") as typeof import("../features/recordings/spoolDrain");
+const { resetSpoolDrain } = require("../features/recordings/spoolDrain") as typeof import("../features/recordings/spoolDrain");
+const { recordingsFor } = require("../features/recordings/recordingsFor") as typeof import("../features/recordings/recordingsFor");
 const { setTranscriber, setTranscriptionConsent } = require("../features/recordings/transcriber") as typeof import("../features/recordings/transcriber");
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/** As Meetings is offered it. Audio from before apps had their own is Meetings'. */
+const { unsent } = recordingsFor("meetings");
 
 const MEETING = `mtg_${"a".repeat(20)}`;
 const FOLDER = `file:///documents/meeting-audio/${MEETING}`;
@@ -123,8 +129,8 @@ afterEach(() => {
 async function run(place: { open(): void }) {
   resetSpoolDrain();
   place.open();
-  await restoreSpooledAudio(new Set());
-  return drainSpooledAudio({
+  await unsent.restore(new Set());
+  return unsent.send({
     owns: () => true,
     mine: () => true,
     saved: (_, chunkId) => landed.has(chunkId),
@@ -159,7 +165,7 @@ describe.each(["phone", "web"] as const)("unsent audio from an older version (%s
     setTranscriptionConsent(null);
     await run(place);
     expect(sent).toEqual([]);
-    expect(spooledAudioCounts()).toEqual({ [MEETING]: { kept: 2, waiting: 2 } });
+    expect(unsent.counts()).toEqual({ [MEETING]: { kept: 2, waiting: 2 } });
     setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
     await run(place);
     expect(sent).toHaveLength(2);
@@ -172,7 +178,7 @@ describe.each(["phone", "web"] as const)("unsent audio from an older version (%s
     setCurrentAccount("bob");
     await run(place);
     expect(sent).toEqual([]);
-    expect(spooledAudioCounts()).toEqual({});
+    expect(unsent.counts()).toEqual({});
     setCurrentAccount("alice");
     await run(place);
     expect(sent).toHaveLength(2);

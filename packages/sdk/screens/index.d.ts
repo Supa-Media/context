@@ -363,6 +363,52 @@ export function Banner(props: {
   style?: StyleProp<ViewStyle>;
 }): ReactElement;
 
+// ---- Settings ----
+// The host draws the settings page and its title. An app draws the groups on it.
+
+/** A bold name over rows, with a line between each two. */
+export function SettingsGroup(props: { title?: string; aside?: string; children: ReactNode; testID?: string }): ReactElement;
+/** One setting: its name, its value in a line, and one control. What must be read before a choice goes in a `RowDetail`. */
+export function SettingsRow(props: {
+  title: string;
+  /** The setting as it stands ("3 people"), never a sentence about it. */
+  value?: string | null;
+  icon?: "bell" | "bug" | "device" | "folder";
+  /** Another company's mark, in place of the icon. */
+  logo?: "google";
+  /** A `RowButton`, a `Switch` or a `PickMenu`. */
+  control?: ReactNode;
+  /** For a value that must be read whole. */
+  wrap?: boolean;
+  testID?: string;
+  valueTestID?: string;
+}): ReactElement;
+/** A row's button, at the one width that lines a column of them up. */
+export function RowButton(props: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  expanded?: boolean;
+  disabled?: boolean;
+  testID?: string;
+}): ReactElement;
+/** What a row opens under itself. */
+export function RowDetail(props: { children: ReactNode; testID?: string }): ReactElement;
+/** Words to read before a choice, in a `RowDetail`. */
+export function RowNote(props: { children: ReactNode; testID?: string }): ReactElement;
+/** Why something did not work, under its row. */
+export function RowProblem(props: { children: ReactNode; testID?: string }): ReactElement;
+/** One of a few, picked from a menu under the button. */
+export function PickMenu<Key extends string>(props: {
+  label: string;
+  options: readonly { key: Key; label: string }[];
+  selected?: Key | null;
+  onPick: (key: Key) => void;
+  accessibilityLabel: string;
+  disabled?: boolean;
+  testID: string;
+}): ReactElement;
+
 // ---- Lists and tables ----
 
 /** The size of a face or picture that leads a row. */

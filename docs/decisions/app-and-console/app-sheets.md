@@ -13,6 +13,8 @@ comments or privacy is a note. An app has no table of its own for either.
   with the indexes' (`packages/sdk/installation.js`), so changing one takes a step.
 - **Only in the app's own folders.** Anybody may have a `beds.csv` that has nothing to do with the app. The app says which
   paths are its own (`apps/mcp/src/apps/bindings/sheets.js`), and a file of that name anywhere else saves as any CSV does.
+- **A column may keep a part of its cell** (`keeps`): the number after a word, or the text before a bracketed mark
+  that ends the cell. The file holds all of it, and the row index never sees the rest.
 - **One reader.** `packages/sdk/sheets.js` says which rows a file holds and what is wrong with the rest. The gateway
   checks a save with it and the workspace object indexes rows with it, so a row refused in one is never read in the other.
 - **A save is refused only for what it made wrong.** A mistake that was there before, or a column the file never had, stops
@@ -61,7 +63,8 @@ try all of it with made-up apps.
 
 Projects 0.3.0 declares `lifecycle.csv` (`packages/projects/lifecycleSheet.js`). Both shapes in use fit it, so no file is
 rewritten: only `id` and `step` are required, and every column but `state` may go as a file moves from one to the other.
-`evidence` and `check_run` aren't declared, since a check's receipt is never kept in the object.
+`evidence` and `check_run` may hold a check's receipt, which is never kept in the object, so the rows get a part of each
+(`keeps`): the text before the receipt, and how many checks failed.
 
 Projects still answers from its own tables. Each time a sheet is handed over, its steps as read today are held against the
 index's rows (`apps/mcp/src/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
