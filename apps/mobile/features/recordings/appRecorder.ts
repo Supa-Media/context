@@ -15,9 +15,12 @@ import { talkTimeline } from "./talkTimeline";
 import { browserName } from "./browser";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "./callAudioMemory";
 import {
-  ALREADY_RECORDING, CALL_AUDIO_ROOM, INTERRUPTED, IOS_BACKGROUND_UNAVAILABLE, MIC_DENIED, MIC_LOST, NO_SESSION_ID, NO_TRANSCRIBER, SYSTEM_AUDIO_UNSHARED,
-  TAB_ONLY, callAudioSkipped,
+  ALREADY_RECORDING, BROWSER_CANNOT, CALL_AUDIO_ROOM, INTERRUPTED, IOS_BACKGROUND_UNAVAILABLE, MIC_DENIED, MIC_LOST, NO_SESSION_ID, NO_SPEECH,
+  NO_TRANSCRIBER, NOT_YET, SYSTEM_AUDIO_ENDED, SYSTEM_AUDIO_UNSHARED, TAB_ONLY, callAudioSkipped,
 } from "./messages";
+
+/** How long nobody has to speak before the recorder says it is quiet. */
+const QUIET_MS = 20_000;
 
 // The controller owns the note and its offline receipts. Device selection,
 // capture, recognition, and session controls belong to the recording SDK.
@@ -41,6 +44,30 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
   let withdrawal: Promise<void> | undefined;
   let detach: (() => void) | undefined;
   const talk = talkTimeline();
+  /** Whether the call's sound is in this recording, so that losing it is told apart from never having it. */
+  let shared = false;
+  /** Whether the microphone is somebody else's. That line stays up until it is back, whatever the clips do. */
+  let taken = false;
+  let quietMs = 0;
+  /** Not while paused or ending: the page keeps the last line as why an empty meeting is empty. */
+  let listening = false;
+  /** The line about words that is up, so it can be taken down once it stops being true. */
+  let said: string | null = null;
+  function sayOfWords(message: string) {
+    if (!listening || taken || said === message) return;
+    said = message;
+    report({ recoverable: true, message });
+  }
+  function takeDown() {
+    if (said === null) return;
+    report({ recoverable: true, kind: "capture-back", message: said });
+    said = null;
+  }
+  function hush() {
+    listening = false;
+    quietMs = 0;
+    takeDown();
+  }
   const consent = String(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
   const scope: RecordingScope = {
     ownerId: account ?? visitorId!, workspaceId,
@@ -59,6 +86,10 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
         offsetMs: chunk.startMs, durationMs: chunk.endMs - chunk.startMs, mimeType: chunk.mimeType,
       });
       if (!result.segments.length && !(result.refusedSegments > 0)) throw Error(NO_TRANSCRIBER);
+      if (!result.segments.length) {
+        quietMs += chunk.endMs - chunk.startMs;
+        if (quietMs >= QUIET_MS && options?.sessionId === chunk.recordingId) sayOfWords(NO_SPEECH);
+      }
       return result.segments.map((row, index) => ({
         // Convex leaves holes where the engine returned blank rows.
         ordinal: row.id.startsWith(chunkId + "-") && /^\d+$/.test(row.id.slice(chunkId.length + 1))
@@ -103,14 +134,26 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
       talk.note(atMs, you, call);
     },
     onInput(issue, message) {
-      if (issue === "shared") { noteCallAudioShare(true); return; }
-      if (issue === "back") { report({ recoverable: true, kind: "capture-back", message: INTERRUPTED }); return; }
+      if (issue === "shared") { shared = true; noteCallAudioShare(true); return; }
+      if (issue === "back") {
+        taken = false;
+        report({ recoverable: true, kind: "capture-back", message: INTERRUPTED });
+        return;
+      }
       if (issue === "background") {
         report({ recoverable: true, kind: "background-unavailable", message: IOS_BACKGROUND_UNAVAILABLE });
       } else if (issue === "unshared") {
-        if (service.capabilities.systemAudioNeedsPicker) noteCallAudioShare(false);
-        report({ recoverable: true, kind: "call-audio-missing", message: SYSTEM_AUDIO_UNSHARED });
-      } else report({ recoverable: true, message: message ?? INTERRUPTED });
+        // A share that ended was given, so it says nothing about what this browser will give next time.
+        const ended = shared;
+        shared = false;
+        if (!ended && service.capabilities.systemAudioNeedsPicker) noteCallAudioShare(false);
+        report({ recoverable: true, kind: "call-audio-missing", message: ended ? SYSTEM_AUDIO_ENDED : SYSTEM_AUDIO_UNSHARED });
+      } else {
+        // The Mac's own notices come through here too, and nothing says when those are over.
+        if (message === undefined) taken = true;
+        said = null;
+        report({ recoverable: true, message: message ?? INTERRUPTED });
+      }
     },
   };
   const service = await createRecordings(scope);
@@ -124,7 +167,8 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
     },
     capability: { audio, systemAudio: caps.systemAudio, systemAudioNeedsPicker: caps.systemAudioNeedsPicker,
       transcribesAt: !audio ? "nowhere" : caps.localSpeech ? "device" : "cloud",
-      unavailableReason: audio ? null : MIC_LOST },
+      // Only a browser keeps its own audio and may have no recorder: a phone always has one, and the Mac keeps its own.
+      unavailableReason: audio ? null : caps.retainAudio ? BROWSER_CANNOT : MIC_LOST },
     get state() { return state; },
     onSegment(listener) { segments.add(listener); return () => segments.delete(listener); },
     onError(listener) { errors.add(listener); return () => errors.delete(listener); },
@@ -136,6 +180,9 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
       take = undefined;
       options = input;
       held = 0;
+      shared = taken = false;
+      quietMs = 0;
+      said = null;
       talk.clear();
       const wants = caps.systemAudio && input.systemAudio;
       const skipped = wants && caps.systemAudioNeedsPicker && callAudioGivenUp(readCallAudioMemory());
@@ -151,6 +198,7 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
       offConsent = cloud ? onTranscriptionConsentChange(() => {
         if (cloudTranscriptionAllowed() || withdrawn) return;
         withdrawn = true;
+        hush();
         offConsent?.();
         // Lost connectivity or an unmounted consent query is not a deletion request.
         erase = consentWithdrawn();
@@ -180,11 +228,17 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
         opening = undefined;
       }
       state = "recording";
+      listening = !withdrawn;
       if (skipped) report({ recoverable: true, kind: "call-audio-skipped", message: callAudioSkipped(browserName()) });
       else if (!wants && caps.systemAudioNeedsPicker) report({ recoverable: true, kind: "call-audio-room", message: CALL_AUDIO_ROOM });
       detach = take.subscribe(event => {
         if (event.type === "partial" && scope.isCurrent() && state === "recording") {
           publishPreview(event.recordingId, event.text);
+        }
+        // A quiet clip is saved too, with no words in it.
+        if (event.type === "saved") {
+          if (event.segments.length) quietMs = 0;
+          if (event.segments.length || said === NOT_YET) takeDown();
         }
         if (event.type !== "warning") return;
         const lost = event.reason === "input-lost";
@@ -192,17 +246,28 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
           // A shared tab can outlive the microphone. Keep the indicator up until
           // both sources have been stopped, even when the last write fails.
           const closing = take;
+          hush();
           const stopped = () => {
             if (take === closing && state !== "stopped") report({ recoverable: false, message: MIC_LOST });
           };
           void closing.stop().then(stopped, () => { held = 1; stopped(); });
           return;
         }
+        // Without the cloud, or in the signed-out demo, nothing sends it later.
+        if (event.reason === "model" && cloud && !visitor) { sayOfWords(NOT_YET); return; }
+        said = null;
         report({ recoverable: true, message: event.reason === "storage" ? TAB_ONLY : NO_TRANSCRIBER });
       });
     },
-    async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; publishPreview(take.id, ""); } },
-    async resume() { if (take && state === "paused") { await take.resume(); state = "recording"; } },
+    async pause() {
+      if (!take || state !== "recording") return;
+      const before = listening;
+      hush();
+      try { await take.pause(); } catch (error) { listening = before; throw error; }
+      state = "paused";
+      publishPreview(take.id, "");
+    },
+    async resume() { if (take && state === "paused") { await take.resume(); state = "recording"; listening = true; } },
     async stop() {
       if (opening) {
         opening.cancelled = true;
@@ -210,6 +275,7 @@ export async function appRecorder(workspaceId: string, visitorId?: string): Prom
         return;
       }
       if (!take || state === "stopped") return;
+      hush();
       try {
         if (withdrawal) return await withdrawal;
         const result = await take.stop();

@@ -280,7 +280,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/drawings/src/serialize.js": "c74e404824ad97aadfc6d4a7a5cfe63eb25ab63e567a10a2af2f93b0ac1e85f0",
   "packages/recordings/blob.ts": "d0493fdceb960a76ad78fec3322c1af9fa67fd5f2abf5ba62a1963c76fa1da88",
   "packages/recordings/browser.ts": "bac528ccf51188c3ff7843ab75b2b0d43a399b64783b60666797dc0e1d5a99ea",
-  "packages/recordings/browserHost.ts": "c746fd4e231b8353c38e585da2c69159b6ee18a46ba47eb5a1a69587b0fbb7ca",
+  "packages/recordings/browserHost.ts": "ce22c39180b4901fdd7419aea6d96eb6d127e8c20cfd088d07317c66970191d8",
   "packages/recordings/browserSpeech.ts": "18987083b9b3125e35e3eac6f92534ed99a11faa6ee8bccfcfc85e89d749a53c",
   "packages/recordings/browserSpool.ts": "9933820897ef32b6811214a566b0472a11c18358d7e875659724ee692a50a779",
   "packages/recordings/browserStorage.ts": "10df510f11602acfecc21d61ce24281eb5a2f2d6a2041f8edf7f0d6fece50c50",

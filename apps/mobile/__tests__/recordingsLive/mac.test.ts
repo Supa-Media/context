@@ -130,6 +130,13 @@ test("what the Mac says about its microphone is said in its words, and recording
   await advance(50);
   expect(errors).toEqual([expect.objectContaining({ recoverable: true, message: "The microphone changed." })]);
   expect(recorder.state).toBe("recording");
+  // The Mac repeats what is up with every push. It is said again only after it went away.
+  const push = (notice: string | null) => host.emitCaptureState({ state: "recording", capturing: true, notice } as never);
+  push("The microphone changed.");
+  expect(errors).toHaveLength(1);
+  push(null);
+  push("The microphone changed.");
+  expect(errors).toHaveLength(2);
   await recorder.stop();
 });
 

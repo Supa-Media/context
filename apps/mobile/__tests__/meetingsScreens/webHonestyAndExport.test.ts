@@ -84,7 +84,7 @@ describe("web-target honesty", () => {
     });
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("This browser can't hear the meeting");
+    expect(mounted.container.textContent).toContain("This browser can't record meetings.");
     expect(mounted.container.textContent).not.toContain("Transcribing");
     // The notepad is still the screen, which is the whole point of degrading
     // rather than refusing.

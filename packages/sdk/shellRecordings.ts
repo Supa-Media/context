@@ -172,6 +172,7 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         }, 250);
         off.push(() => clearInterval(timer));
       }
+      let noticed: string | undefined;
       try {
         off.push(bridge.onSegment(row => {
           if (!valid() || !row.id.startsWith(native + "-")) return;
@@ -186,7 +187,10 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         }));
         off.push(bridge.onCaptureState(update => {
           if (!valid() || closing) return;
-          if (update.notice) scope.onInput?.("interrupted", update.notice);
+          // Every push carries the notice that is up, so it is said when it changes and not each time.
+          const notice = update.notice ?? undefined;
+          if (notice && notice !== noticed) scope.onInput?.("interrupted", notice);
+          noticed = notice;
           if (update.fault || (started && update.state === "stopped")) {
             emit({ type: "warning", recordingId: id, reason: "input-lost" });
             if (!update.capturing) state({ capture: "interrupted" });
@@ -203,7 +207,7 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
             (local && opened.transcribesAt !== "device")) throw Error(opened.notice ?? "Desktop capture unavailable");
         stream(opened.mic, opened.systemAudio);
         if (system && !opened.systemAudio) scope.onInput?.("unshared");
-        if (opened.notice) scope.onInput?.("interrupted", opened.notice);
+        if (opened.notice && opened.notice !== noticed) scope.onInput?.("interrupted", noticed = opened.notice);
       } catch (error) {
         if (started) await bridge.stopCapture().catch(() => {});
         else if (queue) await documents.remove(id).catch(() => {});

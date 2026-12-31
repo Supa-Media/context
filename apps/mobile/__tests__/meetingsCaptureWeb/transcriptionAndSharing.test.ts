@@ -263,7 +263,7 @@ describe("the whole call, where a browser can ask for it", () => {
     expect(recorder.state).toBe("recording");
     expect(errors).toHaveLength(1);
     expect(errors[0].recoverable).toBe(true);
-    expect(errors[0].message).toMatch(/only your voice is being recorded/i);
+    expect(errors[0].message).toMatch(/your voice is still being recorded/i);
     expect(CAPTURE_MESSAGES).toContain(errors[0].message);
     await recorder.stop();
   });
