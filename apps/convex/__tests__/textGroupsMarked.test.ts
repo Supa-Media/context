@@ -79,7 +79,7 @@ describe("a group chat's turn and the workspace's object", () => {
   });
 
   /** The route, with the control plane stubbed: which mutations it ran, in order. */
-  async function routeRuns(marked: string[], { narrows = true, fails }: { narrows?: boolean; fails?: Error } = {}): Promise<string[]> {
+  async function routeRuns(marked: string[], { narrows = true, fails, roster }: { narrows?: boolean; fails?: Error; roster?: unknown } = {}): Promise<string[]> {
     const ran: string[] = [];
     const ctx = {
       runQuery: async (ref: Parameters<typeof getFunctionName>[0], args: { groupKey?: string }) => {
@@ -101,7 +101,7 @@ describe("a group chat's turn and the workspace's object", () => {
         return { status: "refused" };
       },
     };
-    const response = await agentTextsGroupHandler(ctx as never, { line: LINE, groupId: GROUP, sender: ADA, participants: [ADA, LINE] });
+    const response = await agentTextsGroupHandler(ctx as never, { line: LINE, groupId: GROUP, ...(roster === undefined ? { sender: ADA, participants: [ADA, LINE] } : { roster }) });
     expect(await response.json()).toEqual({ status: "refused" });
     return ran;
   }
@@ -110,6 +110,13 @@ describe("a group chat's turn and the workspace's object", () => {
 
   test("a turn that narrows nothing runs once, with no mark and no wait", async () => {
     expect(await routeRuns(["ws-guest", "ws-pinned"], { narrows: false })).toEqual([TRIED]);
+  });
+
+  test("the list Tex sends by itself is tried the same way, and marked when it takes somebody off", async () => {
+    for (const roster of [{ listed: [ADA], readAt: 5 }, { gone: [{ address: ADA, at: 5 }] }]) {
+      expect(await routeRuns(["ws-pinned"], { roster })).toEqual([TRIED, "functions/workspaceObjectMarks:open", "functions/textGroups:applyGroupTurn"]);
+      expect(await routeRuns(["ws-pinned"], { roster, narrows: false })).toEqual([TRIED]);
+    }
   });
 
   test("any other failure of the first try is the turn's own: it is never run again", async () => {

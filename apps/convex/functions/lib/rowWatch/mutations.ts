@@ -16,7 +16,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import { ConvexError } from "convex/values";
 import { NEEDS_MARK } from "./markRules";
-import { watchDb, type WorkspaceChange } from "./watch";
+import { watchDb, type RowWatch, type WorkspaceChange } from "./watch";
 import { flushAccessWrites } from "../accessHandOff/flush";
 
 /** The most rows one outbox entry names; a mutation that changes more is pushed whole (`all`). */
@@ -106,6 +106,11 @@ function definedAt(): string {
  */
 type WatchOptions = { writeBehind: WriteBehind; mirror?: boolean; refusable?: boolean };
 
+/** Whether anything a mutation wrote may take something from somebody: a tree or access row, or a place in a group. */
+function mayNarrow(watch: RowWatch): boolean {
+  return [...watch.changes.values()].some((change) => change.narrows) || watch.accessWrites.some((write) => write.table === "workspaceGroupMembers" && write.op === "before");
+}
+
 function watched<T>(definition: T, options: WatchOptions = { writeBehind: false }): T {
   const source = definedAt();
   const def = (typeof definition === "function" ? { handler: definition as Handler } : definition) as AnyDefinition;
@@ -116,7 +121,7 @@ function watched<T>(definition: T, options: WatchOptions = { writeBehind: false 
       const watch = watchDb(ctx.db);
       const result = await handler({ ...ctx, db: watch.db }, args);
       // Asked to run without a mark: a write that may narrow undoes the whole mutation, and the caller runs it marked.
-      if (options.refusable === true && (args as { unlessNarrows?: boolean }).unlessNarrows === true && [...watch.changes.values()].some((change) => change.narrows)) {
+      if (options.refusable === true && (args as { unlessNarrows?: boolean }).unlessNarrows === true && mayNarrow(watch)) {
         throw new ConvexError({ code: NEEDS_MARK });
       }
       if (options.mirror !== true) await flushRowChanges(ctx, watch.changes, source);
