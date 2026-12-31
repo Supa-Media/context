@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { createFolder, removeNewFolder, writeFile } from "../../functions/lib/fileOps";
+import { createFolder, FileOpError, removeNewFolder, writeFile } from "../../functions/lib/fileOps";
 import { NOW, capture, shareProjects } from "./fixtures.helpers";
 import { keyedBucket, liveRowsUnder, PARA_SEEDS, textAt } from "./keyedFixture.fileops1.helpers";
 import { attachObjectMoves, objectOnRowsOf } from "../objectOnRows.helpers";
@@ -50,6 +50,21 @@ describe("undoing a new folder", () => {
     expect(error.message).toBe("hiring has something in it now, so it was kept.");
     expect(await textAt(f, "2-areas/hiring/about.md")).toBe("");
     expect(await textAt(f, "2-areas/hiring/plan.md")).toBe("# Plan\n");
+  });
+
+  // Sabotage: drop `plannedFiles` and the object trashes the folder with a note filed after the check.
+  test("a note filed while it is being undone keeps the folder", async () => {
+    const f = await keyedBucket(PARA_SEEDS);
+    await createFolder(f.store, { path: "2-areas/hiring", clearance: owner, now: NOW });
+    const asked: unknown[] = [];
+    const trash = async (ask: unknown) => {
+      asked.push(ask);
+      throw new FileOpError("CONFLICT", "it changed");
+    };
+    Object.defineProperty(f.store, "objectMoves", { value: { trash }, enumerable: false });
+    const error = await capture(() => removeNewFolder(f.store, { path: "2-areas/hiring", clearance: owner }));
+    expect(asked).toMatchObject([{ path: "2-areas/hiring", plannedFiles: ["2-areas/hiring/about.md"] }]);
+    expect(error.code).toBe("FOLDER_NOT_EMPTY");
   });
 
   test("a note the caller cannot see still keeps it", async () => {

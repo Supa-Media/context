@@ -106,17 +106,14 @@ export function attachObjectMoves(
 /**
  * Keeps notes about to land from another workspace private: each path is closed in the object before its note is
  * written there, and the note's row takes that when it is born (`writePending` in
- * `apps/mcp/src/workspaceStore/accessWrite.js`). A name already taken is left as it is, since the landing refuses it.
+ * `apps/mcp/src/workspaceStore/accessWrite.js`). A name already taken, in any capitals, keeps its own access
+ * (`newOnly`), since the landing refuses it.
  * Fails closed: a note that cannot be kept private is not landed at all.
  */
-async function keepPrivate(client: Pick<WorkspaceObjectClient, "write" | "rows">, paths: readonly string[]): Promise<void> {
-  const held = (await client.rows.names({ paths: [...paths], canWrite: true })) as { served?: boolean; files?: string[]; folders?: string[] };
-  if (held.served !== true) throw new Error(NOT_NOW);
-  const taken = new Set([...(held.files ?? []), ...(held.folders ?? [])]);
+async function keepPrivate(client: Pick<WorkspaceObjectClient, "write">, paths: readonly string[]): Promise<void> {
   for (const path of paths) {
-    if (taken.has(path)) continue;
-    const answer = (await client.write.access({ path, kind: "file", base: "private", actor: { role: "owner" } })) as Answer;
-    if (answer.ok !== true && answer.code !== "MIRROR_PENDING") {
+    const answer = (await client.write.access({ path, kind: "file", base: "private", newOnly: true, actor: { role: "owner" } })) as Answer;
+    if (answer.ok !== true && answer.code !== "MIRROR_PENDING" && answer.code !== "TAKEN") {
       throw new FileOpError("PRIVACY_MANIFEST_BUSY", "The notes could not be kept private where they are going, so nothing was moved. Try again.");
     }
   }

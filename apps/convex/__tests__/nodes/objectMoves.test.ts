@@ -137,6 +137,18 @@ describe("on a real object", { timeout: 60_000 }, () => {
     return { ...w, audits, as, run, save, settle, names };
   }
 
+  /** The team reads `1-projects`, and what is needed to land notes there and ask what the team sees. */
+  function landings(w: Awaited<ReturnType<typeof ready>>) {
+    const held = w.stores.get(`workspace:${w.workspaceId}`) as never as { rows: never; access: never };
+    const opened = runWriteOp(held as never, WRITE_OPS["ws.write.access"], { workspaceId: w.workspaceId, path: "1-projects", kind: "folder", base: "team", workspaceKind: "shared", actor: { role: "owner" } } as never);
+    expect(opened).toMatchObject({ answer: { ok: true } });
+    const teamSees = (path: string) => judgeFor(held.rows, { scope: "team", groups: [] } as never, null, held.access).sees({ path } as never);
+    expect(teamSees("1-projects/plan.md")).toBe(true);
+    const note = (destination: string, sourceVisibility: string) =>
+      ({ source: `a/${destination}`, destination, bytes: new TextEncoder().encode("# N\n").buffer, etag: "e", sourceVisibility });
+    return { teamSees, note, land: (...objects: unknown[]) => w.run({ kind: "contextMoveImport", objects }) };
+  }
+
   test("a plugin's rename and delete move the note in the object, at the version it was read at", async () => {
     const w = await ready();
     const etag = await w.save("1-projects/draft.md", "# Draft\n");
@@ -179,14 +191,8 @@ describe("on a real object", { timeout: 60_000 }, () => {
   // Sabotage: drop `narrowArrivals` and the team reads the note.
   test("a private note that lands in a folder the team reads stays private, and a name in use keeps its own access", async () => {
     const w = await ready();
-    const held = w.stores.get(`workspace:${w.workspaceId}`) as never as { rows: never; access: never };
-    const opened = runWriteOp(held as never, WRITE_OPS["ws.write.access"], { workspaceId: w.workspaceId, path: "1-projects", kind: "folder", base: "team", workspaceKind: "shared", actor: { role: "owner" } } as never);
-    expect(opened).toMatchObject({ answer: { ok: true } });
-    const teamSees = (path: string) => judgeFor(held.rows, { scope: "team", groups: [] } as never, null, held.access).sees({ path } as never);
-    expect(teamSees("1-projects/plan.md")).toBe(true);
-    const note = (name: string, sourceVisibility: string) =>
-      ({ source: `a/${name}`, destination: `1-projects/${name}`, bytes: new TextEncoder().encode("# N\n").buffer, etag: "e", sourceVisibility });
-    const land = (...objects: unknown[]) => w.run({ kind: "contextMoveImport", objects });
+    const { teamSees, land, note: at } = landings(w);
+    const note = (name: string, sourceVisibility: string) => at(`1-projects/${name}`, sourceVisibility);
     // One batch, then the next at once: nothing waits for the control plane to hear of the first.
     expect(await land(note("secret.md", "private"), note("open.md", "team"))).toMatchObject({ failure: null });
     expect(await land(note("sub/deep.md", "private"))).toMatchObject({ failure: null });
@@ -194,6 +200,69 @@ describe("on a real object", { timeout: 60_000 }, () => {
     await w.settle();
     expect(w.names("1-projects/")).toEqual(["1-projects/open.md", "1-projects/plan.md", "1-projects/secret.md", "1-projects/sub/deep.md"]);
     expect(["secret.md", "sub/deep.md", "open.md", "plan.md"].map((name) => teamSees(`1-projects/${name}`))).toEqual([false, false, true, true]);
+  });
+
+  // Sabotage: drop `newOnly` and the note already there is closed to the team.
+  test("a private note bound for a name in use in other capitals leaves the note there as open as it was", async () => {
+    const w = await ready();
+    const { teamSees, land, note } = landings(w);
+    expect(await land(note("1-projects/Plan.md", "private"))).toMatchObject({ landed: [], failure: { code: "DESTINATION_EXISTS" } });
+    expect(teamSees("1-projects/plan.md")).toBe(true);
+    expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
+  });
+
+  // Sabotage: drop `contextMoveImport` from the job lens and both are refused as "updating", on every try.
+  test("a landing under a built-in folder's default name is made, and reported, in the folder doing that job", async () => {
+    const w = await ready();
+    const { teamSees, land, note } = landings(w);
+    expect(await land(note("projects/open.md", "team"), note("projects/secret.md", "private"))).toMatchObject({
+      landed: [{ destination: "1-projects/open.md" }, { destination: "1-projects/secret.md" }],
+      failure: null,
+    });
+    expect([teamSees("1-projects/open.md"), teamSees("1-projects/secret.md")]).toEqual([true, false]);
+    expect(w.names("projects/")).toEqual([]);
+  });
+
+  // Sabotage: ask once only, and the row stands with its text deleted from under it.
+  test("a landing whose answer is lost is asked again, and lands once with its text", async () => {
+    const w = await ready();
+    const { land, note } = landings(w);
+    const through = globalThis.fetch;
+    let lost = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await through(input as never, init);
+      // The adoption is the only call that names a note's id and its tier.
+      const sent = init?.body && typeof init.body !== "string" ? new TextDecoder().decode(new Uint8Array(init.body as ArrayBuffer)) : "";
+      if (lost === 0 && sent.includes('"noteId"') && sent.includes('"tier"')) {
+        lost += 1;
+        throw new TypeError("connection dropped");
+      }
+      return answer;
+    });
+    expect(await land(note("1-projects/new.md", "team"))).toMatchObject({ landed: [{ destination: "1-projects/new.md" }], failure: null });
+    expect(lost).toBe(1);
+    await w.settle();
+    expect(await w.run({ kind: "read", path: "1-projects/new.md" })).toMatchObject({ text: "# N\n" });
+  });
+
+  test("a plugin renames and deletes through its own door, as the person running it", async () => {
+    const w = await ready();
+    const etag = await w.save("1-projects/draft.md", "# Draft\n");
+    const at = ".obsidian/plugins/tidy";
+    w.backend.seed(`${at}/manifest.json`, JSON.stringify({ id: "tidy", name: "Tidy", version: "1.0.0" }));
+    w.backend.seed(`${at}/main.js`, 'const { Plugin } = require("obsidian"); class Tidy extends Plugin {}');
+    const { workspaceId } = w;
+    const plugins = api.functions.obsidianPlugins;
+    const found = await w.as.action(api.functions.files.listObsidianPlugins, { workspaceId });
+    const bundle = { workspaceId, pluginId: "tidy", bundleFingerprint: found.plugins[0].bundleFingerprint! };
+    await w.as.action(plugins.approvePlugin, { ...bundle, capabilities: ["vault:read", "vault:rename", "vault:delete"], networkHosts: [] });
+    const { runtimeToken } = await w.as.action(plugins.loadPluginBundle, bundle);
+    const ask = (requestId: string, operation: Record<string, unknown>) =>
+      w.as.action(plugins.executePluginRequest, { runtimeToken, request: { version: 1, requestId, operation } } as never);
+    expect(await ask("r1", { kind: "vault.rename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: etag })).toMatchObject({ ok: true, result: { kind: "moved" } });
+    expect(w.names("1-projects/")).toEqual(["1-projects/final.md", "1-projects/plan.md"]);
+    expect(await ask("d1", { kind: "vault.delete", path: "1-projects/final.md", expectedEtag: etag })).toMatchObject({ ok: true });
+    expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
   });
 
   test("undoing a new folder puts it in the trash, and one holding anything else is kept", async () => {

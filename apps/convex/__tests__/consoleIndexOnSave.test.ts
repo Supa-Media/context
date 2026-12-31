@@ -49,6 +49,12 @@ describe("indexing on save", () => {
       gone: ["2-areas/older"],
     });
   });
+
+  test("a plugin's rename and delete, and a note leaving for another workspace, are followed", () => {
+    expect(indexChangeOf({ kind: "pluginDelete", path: "a.md", expectedEtag: "e" })).toMatchObject({ written: [], gone: ["a.md"] });
+    expect(indexChangeOf({ kind: "pluginRename", from: "a.md", to: "b.md", expectedEtag: "e" })).toMatchObject({ moved: [["a.md", "b.md"]] });
+    expect(indexChangeOf({ kind: "contextMoveDelete", sources: [{ path: "a.md", etag: "e" }] }, { kind: "contextMoveRemoved", deleted: ["a.md"], conflicts: [] } as never)).toMatchObject({ gone: ["a.md"] });
+  });
 });
 
 /*

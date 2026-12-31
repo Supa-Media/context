@@ -224,7 +224,9 @@ does its keyed half through its own credential barrier:
   which requires every workspace keyed, so moves there go through the batches.
 - **A private note lands private.** Its path is closed in the destination's object before its bytes are written there
   (`keepPrivate` in `lib/nodes/objectMoves.ts`), and the row, made in the object too, takes that as its own
-  (`adoptLanding` in `lib/noteIds/consoleLayer.ts`). A path that cannot be closed stops the move before anything lands.
+  (`adoptLanding` in `lib/noteIds/consoleLayer.ts`). A path that cannot be closed stops the move before anything lands,
+  and a name in use, in any capitals, keeps the access it had (`newOnly`). The adoption is asked again when no answer
+  came: read as failed, its text was deleted from under a row that had been made.
   Asked of the control plane's rows, whose copy had stopped, the note landed readable by the destination's team; a row
   made there and pushed left the object behind, so the next note of the batch was refused. "a private note that lands
   in a folder the team reads stays private" in `objectMoves.test.ts` fails for either.

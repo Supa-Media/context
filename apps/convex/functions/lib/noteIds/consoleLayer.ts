@@ -105,20 +105,21 @@ type Adopt = ConsoleIdLayoutHooks["adopt"];
 
 /**
  * A landed note's row, made in the object at once: made in Convex and pushed, the object would be behind until the push
- * landed, and refuse the next note of the same batch. A built-in folder's default name goes to the folder doing that
- * job, and is an ordinary new folder where none does. Anything else the object will not take stops the landing.
+ * landed, and refuse the next note of the same batch. The path was carried to the folder doing a built-in folder's job
+ * before anything was planned (`../filesFns/jobLens.ts`), so a default name still here is an ordinary new folder.
+ * Asked again when no answer came: the object answers the same adoption twice the same way. Anything the object will
+ * not take stops the landing.
  */
 async function adoptLanding(ctx: ActionCtx, workspaceId: Id<"workspaces">, note: Parameters<Adopt>[0] & { tier?: string }): ReturnType<Adopt> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "file:contextMoveImport" });
   if (client === null) throw new Error("the workspace object cannot be reached");
   const workspaceKind = await ctx.runQuery(internal.functions.vaultPeople.workspaceKind, { workspaceId });
-  const ask = async (fields: Record<string, unknown>) =>
-    (await client.write.adopt({ ...note, tier: note.tier ?? "private", workspaceKind, ...fields })) as { adopted?: boolean; reason?: string };
+  const ask = async (fields: Record<string, unknown>) => {
+    const once = async () => (await client.write.adopt({ ...note, tier: note.tier ?? "private", workspaceKind, noTwin: true, ...fields })) as { adopted?: boolean; reason?: string };
+    return await once().catch(() => once().catch((error) => { throw Object.assign(new Error("no answer about the landed note"), { mayHaveLanded: true, cause: error }); }));
+  };
   let answer = await ask({});
-  if (answer.reason === "job_folder") {
-    const [path] = await objectCarry(ctx, workspaceId, [note.path]);
-    answer = await ask(path === note.path ? { firstLayout: true } : { path });
-  }
+  if (answer.reason === "job_folder" && (await objectCarry(ctx, workspaceId, [note.path]))[0] === note.path) answer = await ask({ firstLayout: true });
   if (answer.adopted === true) return { adopted: true, taken: null };
   if (answer.reason === "taken") return { adopted: false, taken: null };
   console.warn(JSON.stringify({ event: "landing_adopt_refused", workspaceId, reason: answer.reason ?? null }));

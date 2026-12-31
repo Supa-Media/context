@@ -221,3 +221,32 @@ test("PENDING_FULL past the cap, and nothing is written", async () => {
   assert.equal(store.access.set().version, before);
   assert.equal(mirror.count(), 0);
 });
+
+// Sabotage: drop `newOnly` in `writeAccess` and the note already there is closed to its team.
+test("a path closed for a note still to land never touches the note that has the name, in any capitals", async () => {
+  const { store } = await ready();
+  await write(store, { path: NEW_PATH, base: "team", actor: OWNER }, 9);
+  await adopt(store, "team", 10);
+  const before = store.access.set();
+  for (const path of [NEW_PATH, "projects/NEW.md"]) {
+    const answer = await write(store, { path, kind: "file", base: "private", newOnly: true, actor: OWNER }, 11);
+    assert.deepEqual(answer.body, { ok: false, code: "TAKEN" });
+  }
+  assert.deepEqual(store.access.set(), before);
+});
+
+// Sabotage: answer `taken` to the second ask and a landing whose first answer was lost deletes its own text.
+test("the same adoption asked twice is answered the same way, once made; a twin's name is refused to a landing", async () => {
+  const { store, mirror } = await ready();
+  assert.equal((await adopt(store, "team", 10)).body.adopted, true);
+  const sent = queued(mirror).length;
+  assert.equal((await adopt(store, "team", 11)).body.adopted, true);
+  assert.equal(queued(mirror).length, sent);
+  const other = "0190aaaa-0000-7000-8000-0000000000c2";
+  const ask = async (path, noteId = other) =>
+    await (await serveWrites(store, "ws.write.adopt", { workspaceId: WS, path, noteId, key: idKeyFor(noteId, path), etag: "e-2", at: 12, tier: "team", noTwin: true }, 12)).json();
+  assert.equal((await ask(NEW_PATH)).reason, "taken");
+  assert.equal((await ask("projects/NEW.md")).reason, "taken");
+  assert.equal((await ask("projects/sub/other.md")).adopted, true);
+  assert.equal((await ask("projects/SUB/third.md", "0190aaaa-0000-7000-8000-0000000000c3")).reason, "taken");
+});

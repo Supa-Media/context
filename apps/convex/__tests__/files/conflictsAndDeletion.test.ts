@@ -94,12 +94,6 @@ describe("a stale save is a conflict, never a silent overwrite", () => {
     expect(body).toContain("Agent edit");
   });
 
-  /*
-    The offline queue's rename, move and delete: each sent with the version it
-    was asked about, through the same actions an online press uses.
-    `offlineFileOps.test.ts` has the rules; this is that they reach the client.
-  */
-
   test("a backend that ignores If-Match still reports it, and the write says how it was checked", async () => {
     const f = await fixture({ ignoreIfMatch: true, conditionalWrite: false });
     const as = asUser(f.t, f.owner);

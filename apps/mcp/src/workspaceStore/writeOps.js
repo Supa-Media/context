@@ -88,7 +88,8 @@ const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf(
  * own id key. Only the plain case is taken; every other answers DEFER and the control plane adopts it as before:
  *  - the key is the id key for the path (a Tex home's key is the control plane's), and the path is not plumbing;
  *  - its folder is a live folder here (standing up folders, and a built-in folder's default name, are not done here);
- *  - nothing live holds the path, and no live row holds the note id (a name taken is the control plane's to name);
+ *  - nothing live holds the path, and no live row holds the note id (a name taken is the control plane's to name), but
+ *    for this same note, whose adoption is being asked again;
  *  - the note is no wider here than the writer asked (`tier`): a note meant to be private is adopted only where the
  *    rules held here already make it private, and not only for as long as a record stands (`apartRows.js`), so no reader
  *    of the object sees it before its narrowing lands.
@@ -125,7 +126,11 @@ function adopt(ctx, body) {
   // `firstLayout`: a new workspace's own first folders (`lib/scaffold/inObject.ts`), which are what will do those jobs.
   if (parent !== "" && folder === null && typeof ctx.sql?.exec !== "function") return deferred("no_sql");
   if (parent !== "" && folder === null && body.firstLayout !== true && reroutedByJob(ctx, path)) return deferred("job_folder");
-  if (ctx.lookupLive(path) !== null) return deferred("taken");
+  const there = ctx.lookupLive(path);
+  // The same adoption asked twice, its first answer lost: the row is this note's already.
+  if (there !== null && there.storageKey === key) return { answer: { ok: true, adopted: true, at: ctx.now }, change: null, narrows: false };
+  // `noTwin`: a landing from another workspace makes no second name that differs from one here only in capitals.
+  if (there !== null || (body.noTwin === true && hasTwin(ctx, path))) return deferred("taken");
   if (ctx.rows.byNoteId(noteId) !== null) return deferred("note_id_held");
   const held = ctx.rows.rules("member");
   if (held === null) return deferred("no_rules");
@@ -153,6 +158,16 @@ function adopt(ctx, body) {
   const folders = stood.folders.map((made) => ({ id: made.id, noteId: made.noteId, path: made.path, role: made.role, at: made.at }));
   const tree = { op: "tree", record: { moves: [], folders, removed: [], trash: false }, objectAt: Math.max(...folders.map((made) => made.at)) };
   return { answer: { ok: true, adopted: true, at: row.at }, changes: [tree, adopted], narrows: false };
+}
+
+/** Whether `path`, or a folder it sits in, is a live name here in other capitals. */
+function hasTwin(ctx, path) {
+  const parts = path.split("/");
+  return parts.some((_, index) => {
+    const at = parts.slice(0, index + 1).join("/");
+    const held = ctx.rows.byFoldedPath?.(at) ?? null;
+    return held !== null && held.path !== at && ctx.lookupLive(at) === null;
+  });
 }
 
 /** Whether Convex would read `path` through a built-in folder's job (`lookupMiss.js` asks the same of a read). */
