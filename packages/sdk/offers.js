@@ -88,11 +88,18 @@ export function currentName(offered, id) {
 /** What `after` takes back of what `before` promised, one sentence each. */
 export function brokenPromises(before, after) {
   const broken = [];
-  for (const [id, { was = [] }] of Object.entries(before.actions)) {
+  for (const [id, { permission, was = [] }] of Object.entries(before.actions)) {
+    const now = currentName(after, id);
     for (const name of [id, ...was]) {
-      if (currentName(after, name) === undefined) {
+      const found = currentName(after, name);
+      if (found === undefined) {
         broken.push(`${name} is offered to other apps and is gone. If it has a new name, keep this one: was: ["${name}"].`);
+      } else if (found !== now) {
+        broken.push(`${name} was another name for ${id} and is now ${found}. Give the new action a name nobody has had.`);
       }
+    }
+    if (now !== undefined && permission === "notes.read" && after.actions[now].permission !== "notes.read") {
+      broken.push(`${now} was for every reader and now needs notes.write, so it would disappear for some. Offer a new action beside it.`);
     }
   }
   for (const [folder, { columns }] of Object.entries(before.folders)) {

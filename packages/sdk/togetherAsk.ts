@@ -60,7 +60,8 @@ export const INVALID = "";
 /** A question as text, the same for the same question, or null where there is nothing to ask. */
 export function questionKey(input: NoteQueryInput): string | null {
   // A note with no ID asks for nothing. Left out, the filter would match every row instead.
-  if (Object.values(input.where ?? {}).some((value) => value === undefined || value === null)) return null;
+  const none = (value: unknown) => value === undefined || value === null;
+  if (Object.values(input.where ?? {}).some((value) => none(value) || (typeof value === "object" && Object.values(value).some(none)))) return null;
   try {
     const { folder, query } = queryNotes.request(input);
     return JSON.stringify({ ...query, folder });

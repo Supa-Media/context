@@ -144,8 +144,10 @@ describe("missing looks the same every time", () => {
 
   test("a note with no ID matches no rows, never all of them", async () => {
     const { host, asked, onFault } = garden();
-    const { at } = await draw(host, createElement(RecipePage, { note: { path: "recipes/soup.md" } }));
+    const { at, show } = await draw(host, createElement(RecipePage, { note: { path: "recipes/soup.md" } }));
     expect(at.textContent).toBe(SOUP + LINK + BUTTON);
+    await show(host, createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: { eq: undefined } }, select: ["title"], limit: 1, children: () => "rows" }));
+    expect(at.textContent).toBe("");
     expect(asked).toEqual([]);
     expect(onFault).not.toHaveBeenCalled();
   });

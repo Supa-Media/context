@@ -76,6 +76,15 @@ test("a renamed action is refused until it keeps its old name, for good", () => 
   assert.deepEqual(brokenPromises(kept, offeredBy([offers({ ...PLANT, id: "garden.bed", was: ["garden.make_bed", "garden.plant"] })])), []);
 });
 
+test("an old name never comes to mean another action, and an action never asks for more", () => {
+  const kept = offeredBy([offers({ ...PLANT, id: "garden.make_bed", was: ["garden.plant"] })]);
+  assert.match(brokenPromises(kept, offeredBy([offers({ ...PLANT, id: "garden.make_bed" }, PLANT)])).join(), /garden\.plant was another name for garden\.make_bed/);
+  assert.deepEqual(brokenPromises(kept, offeredBy([offers({ ...PLANT, was: ["garden.make_bed"] })])), []);
+  const read = offeredBy([offers({ ...PLANT, permission: "notes.read" })]);
+  assert.match(brokenPromises(read, offeredBy([offers(PLANT)])).join(), /garden\.plant .*needs notes\.write/);
+  assert.deepEqual(brokenPromises(offeredBy([offers(PLANT)]), read), []);
+});
+
 test("an offered folder or column is never taken back, renamed or retyped, and new ones are welcome", () => {
   const before = offeredBy([offers(BEDS)]);
   const after = columns => offeredBy([offers({ folder: "beds", columns })]);
@@ -99,7 +108,8 @@ test("what a screen shows from others is read from its source", () => {
   assert.deepEqual(read('import { IfRows, IfAction, IfFolder } from "@context/sdk/together"; const a = <IfRows folder="beds" select={["title"]} limit={3}>{() => <IfAction id={"garden.plant"} from={n} otherwise={<IfFolder folder="recipes">x</IfFolder>} />}</IfRows>;'),
     { shown: ["beds", "garden.plant", "recipes"], unclear: [] });
   for (const code of ["<IfAction id={name} from={n} />", "<IfAction {...all} />", 'import { IfAction as Button } from "@context/sdk/together";',
-    "createElement(IfAction, { id })", "const Mine = IfRows;"]) assert.equal(read(code).unclear.length, 1, code);
+    "createElement(IfAction, { id })", "const Mine = IfRows;",
+    'const a = <T.IfRows folder="beds" />;', 'const a = <P.IfAction id="garden.plant" from={n} />;', 'const a = <IfAction id="garden.plant" {...all} />;', "const P = make.createParts(list);"]) assert.equal(read(code).unclear.length, 1, code);
 });
 
 test("an app that shows something unlisted, or lists something it doesn't show, is told", () => {

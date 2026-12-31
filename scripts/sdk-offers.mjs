@@ -15,7 +15,9 @@ export const LIST = "packages/sdk/offered.json";
 export const APPS = bundledApps.map(({ manifest }) => manifest);
 export const listText = (apps = APPS) => JSON.stringify(offeredBy(apps), null, 2) + "\n";
 
+// The parts, and what makes a set of them for another list, which only a test needs.
 const PARTS = { IfAction: "id", IfFolder: "folder", IfRows: "folder" };
+const named = text => text === "createParts" || Object.hasOwn(PARTS, text);
 
 /** What a file shows from other apps, each as its manifest should say it, and every place that can't be told from reading it. */
 export function shownIn(file, source) {
@@ -27,12 +29,16 @@ export function shownIn(file, source) {
     if (ts.isJsxOpeningLikeElement(node)) {
       const wanted = Object.hasOwn(PARTS, node.tagName.getText(tree)) ? PARTS[node.tagName.getText(tree)] : null;
       if (wanted) {
+        // A spread after the name could replace it.
+        const spread = node.attributes.properties.some(ts.isJsxSpreadAttribute);
         const given = node.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.getText(tree) === wanted)?.initializer;
         const value = given && ts.isJsxExpression(given) ? given.expression : given;
-        if (value && ts.isStringLiteralLike(value)) shown.add(value.text);
+        if (!spread && value && ts.isStringLiteralLike(value)) shown.add(value.text);
         else unclear.push(at(node));
       }
-    } else if (ts.isIdentifier(node) && Object.hasOwn(PARTS, node.text) &&
+      // `T.IfRows` says its part here and nowhere else.
+      else if (ts.isPropertyAccessExpression(node.tagName)) visit(node.tagName);
+    } else if (ts.isIdentifier(node) && named(node.text) &&
         !ts.isJsxClosingElement(node.parent) && !(ts.isImportSpecifier(node.parent) && !node.parent.propertyName)) {
       // Renamed, passed on or called: it would show something this can't see.
       unclear.push(at(node));
