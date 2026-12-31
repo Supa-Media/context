@@ -16,6 +16,18 @@ const PLANTS = {
   ],
 };
 const sheetSaveProblem = (...save) => problemOf(...save, "Garden");
+/**
+ * Processor time since the call, not time on the clock: a busy runner made a clock's second fail work of 0.15 s
+ * (2026-12-31). Read badly, each of these texts costs at least five seconds, so two tells them apart.
+ */
+const QUICK_MS = 2_000;
+const cpu = () => {
+  const from = process.cpuUsage();
+  return () => {
+    const { user, system } = process.cpuUsage(from);
+    return (user + system) / 1_000;
+  };
+};
 const HEAD = "id,plant,state,sown on:date,count,my notes\n";
 const GOOD = `${HEAD}a,Leek,sown,2026-03-01,4,by the wall\nb,Kale,Grown,,,\n`;
 
@@ -151,10 +163,10 @@ test("a row that had no ID before is never given one: it was no row to the app",
   // A new row beside it still gets its own, wherever the old one stands now and however many commas end it.
   assert.equal(give(`${HEAD},Pea,,,,\na,Leek,sown,,,\nb,Kale,sown,,,\n,Spring beds\n`), `${HEAD}n1,Pea,,,,\na,Leek,sown,,,\nb,Kale,sown,,,\n,Spring beds\n`);
   assert.match(give(`${before},Spring beds,,,,\n`), /\n,Spring beds[^]*\nn1,Spring beds/);
-  const wide = `id,plant\n,${",".repeat(40_000)}x\n`;
-  const started = performance.now();
+  const wide = `id,plant\n,${",".repeat(90_000)}x\n`;
+  const spent = cpu();
   withRowIds(PLANTS, wide, wide);
-  assert.ok(performance.now() - started < 1_000, "a wide row costs no more than its width");
+  assert.ok(spent() < QUICK_MS, "a wide row costs no more than its width");
   const renamed = before.replace("Spring beds", "Summer beds");
   assert.equal(give(renamed), renamed);
   assert.equal(sheetSaveProblem(PLANTS, before, renamed), null);
@@ -169,9 +181,9 @@ test("a column may keep a part of its cell: the number after a word, or what sta
   assert.deepEqual(["Grew well [seen: key abc]", "[seen: key abc]", "Grew [seen: key] well", "Grew well", "Grew [seen: twice]"].map((value) => read(before, value)), ["Grew well", "", "Grew [seen: key] well", "Grew well", "Grew [seen: twice]"]);
   // The save is checked on the whole cell, and lands as it is.
   assert.equal(sheetSaveProblem(noted(lost), null, "id,plant,state,sown_on,count,tag\na,Leek,sown,,,key abc\n"), null);
-  const started = performance.now();
+  const spent = cpu();
   for (const keeps of [lost, before]) read(keeps, "lost [seen: key ".repeat(40_000) + "]");
-  assert.ok(performance.now() - started < 1_000);
+  assert.ok(spent() < QUICK_MS);
   garden([noted(lost)]);
   for (const refused of [{}, { numberAfter: "" }, { numberAfter: "a", before: ["b"] }, { before: [] }, { before: "b" }, { after: "a" }, null, "lost"]) assert.throws(() => garden([noted(refused)]), /Invalid app manifest/);
   for (const more of [{ lookup: true }, { type: "number" }, { values: ["a"] }, { required: true }]) assert.throws(() => garden([noted(lost, more)]), /Invalid app manifest/);
@@ -223,29 +235,29 @@ test("a header's own spelling doesn't cost a new row its ID, and is kept", () =>
 
 test("a cell made to be slow is read as quickly as any other", () => {
   for (const cell of [`a${" (".repeat(200_000)}`, `a${" ".repeat(400_000)}b`, `a${" (".repeat(200_000)})`]) {
-    const started = performance.now();
+    const spent = cpu();
     assert.match(readDeclared(PLANTS, `${HEAD}a,Leek,"${cell}",,,\n`).bad[0]?.why ?? "", /isn't one of/);
-    assert.ok(performance.now() - started < 1_000);
+    assert.ok(spent() < QUICK_MS);
   }
 });
 
 test("a small file with a very wide header is left unread, like any too large, and never fills the memory", () => {
   const wide = `id,plant${",".repeat(20_000)}\n${"1,a\n".repeat(2_000)}`;
-  const started = performance.now();
+  const spent = cpu();
   assert.equal(readDeclared(PLANTS, wide).whole, false);
   assert.equal(withRowIds(PLANTS, null, wide), wide);
   assert.deepEqual([sheetSaveProblem(PLANTS, GOOD, wide), sheetSaveProblem(PLANTS, wide, GOOD)], [null, null]);
-  assert.ok(performance.now() - started < 1_000);
+  assert.ok(spent() < QUICK_MS);
   assert.equal(readDeclared(PLANTS, `id,plant${",".repeat(40)}\n${"1,a\n".repeat(2_000)}`).whole, true);
 });
 
 test("a file too large in bytes, lines or cells is left alone before anything is made of it", () => {
   for (const large of ["\n".repeat(1_000_000), "x\n".repeat(500_000), `id,plant\n${'"\n"\n'.repeat(200_000)}`, `${HEAD}a,"${"words, and more\n".repeat(200_000)}",,,,\n`]) {
-    const started = performance.now();
+    const spent = cpu();
     assert.equal(readDeclared(PLANTS, large).whole, false);
     assert.equal(withRowIds(PLANTS, null, large), large);
     assert.deepEqual([sheetSaveProblem(PLANTS, large, GOOD), sheetSaveProblem(PLANTS, GOOD, large)], [null, null]);
-    assert.ok(performance.now() - started < 500);
+    assert.ok(spent() < QUICK_MS);
   }
 });
 
