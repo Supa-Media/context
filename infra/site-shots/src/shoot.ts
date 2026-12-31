@@ -240,7 +240,7 @@ const SETTLE_SOURCE = "new Promise((resolve) => setTimeout(resolve, 600))";
 
 /**
  * Scrolls to the first heading holding these words, else the innermost element or picture that does, waits for the
- * pictures then on screen (a lazy one loads only once it is near), and answers how much of the page is still below.
+ * pictures then on screen (a lazy one loads only once it is near; a second and a half at most, for each width), and answers how much of the page is still below.
  * -1 when nothing on the page says them.
  */
 export const sectionSource = (section: string) => `(async () => {
@@ -252,7 +252,9 @@ export const sectionSource = (section: string) => `(async () => {
   let found = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((el) => shown(el) && says(el));
   if (!found) {
     const all = [...root.querySelectorAll("*")].filter((el) => shown(el) && says(el));
-    found = all.find((el) => !all.some((other) => other !== el && el.contains(other)));
+    const inner = all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+    // A menu says the same words as the part it leads to.
+    found = inner.find((el) => !el.closest('nav, header, a[href*="#"]')) || inner[0];
   }
   if (!found) return -1;
   found.style.scrollMarginTop = "80px";
@@ -260,9 +262,10 @@ export const sectionSource = (section: string) => `(async () => {
   go();
   const near = () => [...root.querySelectorAll("img")].filter((img) => {
     const box = img.getBoundingClientRect();
-    return box.bottom > 0 && box.top < window.innerHeight && !img.complete;
+    // One to the side in a row that swipes never starts loading, so it is not waited for.
+    return box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth && !img.complete;
   });
-  for (let tries = 0; tries < 20 && (tries < 3 || near().length > 0); tries += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+  for (let tries = 0; tries < 7 && (tries < 3 || near().length > 0); tries += 1) await new Promise((resolve) => setTimeout(resolve, 200));
   go();
   const boxes = [document.scrollingElement || document.documentElement];
   for (let el = found.parentElement; el; el = el.parentElement) if (["auto", "scroll"].includes(getComputedStyle(el).overflowY)) boxes.push(el);

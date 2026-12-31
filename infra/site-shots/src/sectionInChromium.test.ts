@@ -27,4 +27,16 @@ describe.skipIf(!process.env.READING_IN_CHROMIUM)("a section's picture in Chromi
     expect(await page.evaluate(sectionSource("nowhere"))).toBe(-1);
     await page.close();
   }, 20_000);
+
+  it("never waits for the pictures to the side of a row that swipes, and takes the part over the menu's link to it", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 2000 } });
+    const slides = Array.from({ length: 12 }, (_, i) => `<img loading="lazy" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=#${i}" width="390" height="400" style="flex:none">`).join("");
+    await page.setContent(`<body style="margin:0"><nav><a href="#p">Our photos</a></nav><div style="height:6000px"></div><div id="p">Our photos</div>
+      <div style="display:flex;overflow-x:auto">${slides}</div><div style="height:4000px"></div></body>`);
+    const started = Date.now();
+    await page.evaluate(sectionSource("Our photos"));
+    expect(Date.now() - started).toBeLessThan(1_200);
+    expect(Math.abs((await page.evaluate<number>(`document.querySelector("#p").getBoundingClientRect().top`)) - 80)).toBeLessThan(2);
+    await page.close();
+  }, 20_000);
 });
