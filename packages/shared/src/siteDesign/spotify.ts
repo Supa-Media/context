@@ -3,16 +3,23 @@
  * (`docs/decisions/websites/spotify-player.md`).
  *
  * A person pastes the code Spotify's Share menu gives. Nothing of it is passed
- * through: the kind, the id, the dark theme and one of Spotify's heights are
- * read out of it, and the frame is written again from those.
+ * through: the kind, the id, the dark theme and the height are read out of it,
+ * and the frame is written again from those.
  */
 
 const PLAYER =
   /^https:\/\/open\.spotify\.com\/embed\/(track|album|artist|playlist|episode|show)\/([A-Za-z0-9]{22})(\/video)?\/?(?:\?([A-Za-z0-9_=&.%-]{0,300}))?$/;
 
-/** The heights Spotify draws a player at: one row, compact, and the full list. */
-const HEIGHTS = new Set(["80", "152", "232", "351", "352", "380"]);
-const FULL_HEIGHT = "352";
+/** One row, Spotify's shortest player, up to a list of about a dozen songs. */
+const MIN_HEIGHT = 80;
+const MAX_HEIGHT = 1000;
+const DEFAULT_HEIGHT = "352";
+
+/** The height as whole pixels between the two bounds, or Spotify's own when it is not a plain number. */
+function playerHeight(height: string | undefined): string {
+  if (height === undefined || !/^[0-9]{1,6}$/.test(height)) return DEFAULT_HEIGHT;
+  return String(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Number(height))));
+}
 
 export interface SpotifyPlayer {
   src: string;
@@ -26,7 +33,7 @@ export function spotifyPlayer(src: string, height?: string): SpotifyPlayer | nul
   const dark = (match[4] ?? "").split("&").includes("theme=0");
   return {
     src: `https://open.spotify.com/embed/${match[1]}/${match[2]}${match[3] ?? ""}${dark ? "?theme=0" : ""}`,
-    height: height !== undefined && HEIGHTS.has(height) ? height : FULL_HEIGHT,
+    height: playerHeight(height),
   };
 }
 
