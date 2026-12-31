@@ -12,6 +12,8 @@ import {
   type Unsynced,
 } from "./durable";
 import { collaborationTransport } from "./transport";
+import { KEEP_EARLY_TYPING_FLAG } from "./earlyTyping";
+import { useFlagOnceKnown } from "../../flags/useFlag";
 
 export interface UseCollaborationOptions {
   workspaceId: string | null;
@@ -82,8 +84,11 @@ export const SYNC_REFUSED =
 /** What the note's foot says about its sync, or nothing where the save state says it all. */
 function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "unsynced" | "refusal">): string | undefined {
   if (state.refusal !== undefined) return state.refusal;
+  if (state.unsynced === "unstored") return statusMessage("error");
   if (state.unsynced === "revoked") return statusMessage("revoked");
+  if (state.unsynced === "discarded") return "You can no longer change this note. Your early typing was not kept.";
   if (state.unsynced === "refused" && state.status !== "storing") return SYNC_REFUSED;
+  if (state.unsynced === "error") return "Saved on this device; sync failed, so keep this note open until it recovers.";
   // An offline draft typed here is not one to review: it says where it is, like any edit.
   return state.recovery === undefined || state.recovery.offline === true
     ? statusMessage(state.status)
@@ -93,6 +98,11 @@ function syncMessage(state: Pick<DurableCollaboration, "status" | "recovery" | "
 /** Bind one note to the durable gateway protocol; presence remains a UI overlay. */
 export function useCollaboration(options: UseCollaborationOptions): DurableCollaboration | undefined {
   const mint = useConsoleGrant();
+  const keepEarlyTyping = useFlagOnceKnown(KEEP_EARLY_TYPING_FLAG) === true;
+  // Read only when a controller is built: a flag answer or flip later is applied to the live controller in place, so
+  // the note is never torn down and rebuilt under somebody's typing.
+  const keepEarlyTypingRef = useRef(keepEarlyTyping);
+  keepEarlyTypingRef.current = keepEarlyTyping;
   const controller = useRef<DurableCollaborationController | null>(null);
   const callbacks = useRef(options);
   callbacks.current = options;
@@ -185,6 +195,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       return grant.accessToken;
     });
     let next: DurableCollaborationController;
+    const earlyTyping = keepEarlyTypingRef.current;
     next = new DurableCollaborationController({
       workspaceId,
       path,
@@ -197,6 +208,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
         : { text: "", etag: null },
       legacyDraft: options.legacyDraft?.(),
       ...(unshared.current === path ? { draftWaitMs: 0 } : {}),
+      ...(earlyTyping ? { dropEarlyDraftOnRevoked: true } : {}),
       transport,
       online: () => !knownOffline(),
       canWrite: () => callbacks.current.editable,
@@ -273,6 +285,13 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     // The note identity is the resource. Text and callbacks are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, options.endpoint, mint, documentGeneration, options.scope, options.workspaceId, restarts]);
+
+  // A flag that answers or flips after this note opened changes only what the live controller takes; it is never
+  // rebuilt for it (`keepEarlyTyping` is deliberately not a dependency of the controller effect above).
+  useEffect(() => {
+    if (keepEarlyTyping) controller.current?.enableEarlyTyping();
+    else controller.current?.disableEarlyTyping();
+  }, [keepEarlyTyping]);
 
   /*
     The rename itself: held while it is on its way, so nothing is sent to a

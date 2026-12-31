@@ -25,6 +25,8 @@ export interface ClosedNotesDeps {
   /** Whether this session still owns the device; checked before every note. */
   mine: () => boolean;
   online: () => boolean;
+  /** Whether `notes.keep-early-typing` is on, so a stored early draft is discarded on a 401/403 refusal. */
+  dropEarlyDraftOnRevoked?: boolean;
   /** How long one note may take before it is left for the next reconnection. */
   settleMs?: number;
 }
@@ -112,6 +114,7 @@ async function sendOne(
       else if (GAVE_UP.has(state.status)) finish("left");
     },
     online: deps.online,
+    ...(deps.dropEarlyDraftOnRevoked === true ? { dropEarlyDraftOnRevoked: true } : {}),
     background: true,
   });
   const release = sendInBackground(key, async () => {

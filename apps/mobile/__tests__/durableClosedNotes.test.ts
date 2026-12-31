@@ -9,6 +9,7 @@
  */
 import { describe, expect, test } from "@jest/globals";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
+import { scopedKeyFor } from "../features/offline/keys";
 import { createSharedDoc } from "../features/console/presence/sharedDoc";
 import { DurableCollaborationController, type CollaborationResponse, type CollaborationTransport } from "../features/console/collaboration/durable";
 import { sendClosedNotes } from "../features/console/collaboration/closedNotes";
@@ -180,5 +181,40 @@ describe("typing left in a closed shared note", () => {
     });
     expect(report).toEqual({ sent: 0, left: 1 });
     expect((await record(store)).recovery).toEqual(expect.objectContaining({ desired: "hello world", offline: true }));
+  });
+
+  test("early typing left in a closed note is discarded on a 401/403 and never sent when access returns", async () => {
+    const store = memoryStore();
+    const key = scopedKeyFor("collaboration", "private", "workspace", "notes/a.md");
+    await store.set(key, JSON.stringify({
+      version: 1, documentId: "doc-1", etag: BASE, snapshot: "", pending: [],
+      recovery: { baseline: "hello", desired: "hello early words", baseEtag: BASE, offline: true, early: true },
+    }));
+    const refusedBodies: Body[] = [];
+    const refused = await sendClosedNotes(store, {
+      transport: transportTo(async (body) => {
+        refusedBodies.push(body);
+        throw new Error("403");
+      }),
+      mine: () => true,
+      online: () => true,
+      dropEarlyDraftOnRevoked: true,
+    });
+    expect(refused).toEqual({ sent: 0, left: 1 });
+    expect(refusedBodies).toHaveLength(1);
+    const kept = JSON.parse((await store.get(key))!) as { recovery?: unknown };
+    expect(kept.recovery).toBeUndefined();
+    expect(JSON.stringify(kept)).not.toContain("early words");
+
+    const remote = gateway();
+    const report = await sendClosedNotes(store, {
+      transport: transportTo(remote.request),
+      mine: () => true,
+      online: () => true,
+      dropEarlyDraftOnRevoked: true,
+    });
+    expect(report).toEqual({ sent: 0, left: 0 });
+    expect(remote.bodies).toEqual([]);
+    expect(remote.server.markdown()).toBe("hello");
   });
 });

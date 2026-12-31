@@ -1,6 +1,8 @@
 import * as Y from "yjs";
 import { fromBase64 } from "../presence/sharedDoc";
-import { documentIdOf, holdsDocument, keepsEveryWord, type Recovery } from "./offlineDraft";
+import type { KeyValueStore } from "../../offline/memory";
+import { documentIdOf, holdsDocument, keptOver, keepsEveryWord, typedOver, type Recovery } from "./offlineDraft";
+import { goOnFrom } from "./unseenWords";
 
 /** What this device keeps for one shared note: its document, the updates not confirmed yet, and any offline draft. */
 export interface Persisted {
@@ -15,6 +17,18 @@ export interface Persisted {
    * document still reads as this text, the batch is not sent again automatically; a new local edit clears it.
    */
   refusedPending?: { text: string; sentence: string };
+}
+
+/**
+ * Reads the stored record for one note. A store with `getOrThrow` tells a failed read apart from an absent key;
+ * a store that only has `get` reports its failures by rejecting while `null` means the key is absent.
+ */
+export async function readStoredRecord(key: string, store: KeyValueStore): Promise<{ raw: string | null; failed: boolean }> {
+  try {
+    return { raw: await (store.getOrThrow ?? store.get).call(store, key), failed: false };
+  } catch {
+    return { raw: null, failed: true };
+  }
 }
 
 export function validRecord(value: unknown): value is Persisted {
@@ -33,6 +47,51 @@ export function validRecord(value: unknown): value is Persisted {
 
 export function emptyRecord(): Persisted {
   return { version: 1, documentId: null, etag: null, snapshot: "", pending: [] };
+}
+
+/** The draft text stored on the device, or `null` when the record holds no draft or could not be read. */
+export function storedDraftText(raw: string | null): string | null {
+  if (raw === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return validRecord(parsed) && parsed.recovery !== undefined ? parsed.recovery.desired : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lay a draft held before the first read over the device record once it is read.
+ * `kept` is the record's own draft before the held typing is merged into it.
+ */
+export function layHeldOverStored(raw: string | null, held: Persisted): {
+  record: Persisted;
+  kept: Recovery | undefined;
+  late: { from: string; text: string } | null;
+  clearEarly: boolean;
+} {
+  let record = held;
+  if (raw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (validRecord(parsed)) record = keptOver(parsed, held);
+    } catch {
+      // A malformed local record is ignored; the old draft/cache remains.
+    }
+  }
+  const kept = record.recovery;
+  let late: { from: string; text: string } | null = null;
+  let clearEarly = false;
+  if (held.recovery !== undefined && kept !== held.recovery) {
+    const typed = typedOver(held.recovery);
+    if (typed !== null && kept !== undefined) record = { ...record, recovery: goOnFrom(kept, typed) };
+    else if (typed !== null && held.recovery.early === true) {
+      // Kept as early typing against the editor's opened base; the read-first response anchors the replacement.
+      record = { ...record, recovery: held.recovery };
+    } else late = typed;
+    if (kept !== undefined && kept.early !== true) clearEarly = true; // stored draft wins or merges: keep its refusal rule
+  }
+  return { record, kept, late, clearEarly };
 }
 
 /** A note as the server has it now, at a path this device holds a record for. */
@@ -64,7 +123,15 @@ export function recordAfter(previous: Persisted, shown: string, now: NoteNow, ty
     ...emptyRecord(),
     documentId: now.documentId,
     etag: now.etag,
-    ...(carry ? { recovery: { baseline: now.text, desired: shown, baseEtag: now.etag, ...(typeOn ? { offline: true as const } : {}) } } : {}),
+    ...(carry ? {
+      recovery: {
+        baseline: now.text,
+        desired: shown,
+        baseEtag: now.etag,
+        ...(typeOn ? { offline: true as const } : {}),
+        ...(previous.recovery?.early === true ? { early: true as const } : {}),
+      },
+    } : {}),
   };
 }
 
