@@ -37,9 +37,9 @@ function placeOf(record: MeetingRecord): keyof MeetingsWaiting | null {
     if (session.transcript.every(({ id }) => held.has(id))) return null;
     return record.rejection === undefined ? "working" : "stuck";
   }
-  // The Mac app has this one in its own queue, which goes on without this.
-  if (session.state === "empty" || record.handedOver) return null;
+  if (session.state === "empty") return null;
   // Refused with nothing to try again: only a meeting that captured nothing is, and it holds nothing to lose.
   if (record.rejection !== undefined) return hasNothingCaptured(session) ? null : "stuck";
+  // One the Mac app holds in its own queue too: when that queue can't send it, only asking again finds out and saves it.
   return "working";
 }

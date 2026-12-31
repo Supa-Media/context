@@ -321,7 +321,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
       */
       throw new MeetingGatewayError(
         ERRORS.invalid,
-        "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
+        "This meeting is addressed to a workspace this app cannot reach, so it is being kept here.",
       );
     }
 

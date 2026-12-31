@@ -38,6 +38,7 @@ describe("saving keeps running", () => {
     ["while the note is being finished", record({ state: "finalizing" })],
     ["when the server took the ending and hasn't named the note", record({ state: "finalizing" }, sent)],
     ["after a failed try that will be made again", record({ state: "finalizing" }, { attempts: 2, lastError: "offline" })],
+    ["while the Mac app holds it, since its queue may never send it", record({ state: "finalizing" }, { handedOver: true })],
     ["while a finished note still lacks words", record({ state: "complete", ...note })],
     ["while a discarded meeting is being removed", record({ state: "complete", ...note }, { ...sent, discarding: true })],
   ])("%s", (_name, one) => expect(place(one)).toBe("working"));
@@ -64,6 +65,5 @@ describe("nothing waits", () => {
     ["for a finished meeting that was renamed", record({ state: "complete", ...note, title: "New name" }, sent)],
     ["for an empty one", record({ state: "empty", transcript: [] })],
     ["for one that captured nothing and was refused", record({ state: "finalizing", transcript: [] }, refused("NOTHING_CAPTURED"))],
-    ["for one the Mac app has in its own queue", record({ state: "finalizing" }, { handedOver: true })],
   ])("%s", (_name, one) => expect(place(one)).toBeNull());
 });
