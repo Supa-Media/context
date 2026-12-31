@@ -83,6 +83,13 @@ export function useNoteAddress(
 
   useEffect(() => {
     if (undecided) return;
+    /*
+      An address written here and only now in the URL is what this hook said, never somebody's instruction. The
+      selection may have moved on meanwhile: a refused delete opens its note again, and the "nothing open" written on
+      the press, landing after it, closed that note.
+    */
+    const written = asked.current;
+    if (written !== null && note !== written.from && note === written.to && seen.current !== null) seen.current = { ...seen.current, note };
     const step = nextAddressStep({
       contextId,
       selectedContextId,

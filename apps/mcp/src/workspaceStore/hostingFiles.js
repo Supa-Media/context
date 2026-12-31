@@ -93,7 +93,7 @@ export async function fileFiled(store, actor, workspaceId, { server, id, path, k
       if (made?.adopted === false || made?.ok === false) return refuse(typeof made.reason === "string" ? made.reason.toUpperCase() : "REFUSED");
       // One whoever reads its folder already read on the Mac is not, as a note is not.
       if (placed !== true && teamReads()(path)) {
-        const closed = run("ws.write.noteVisibility", { path, visibility: "private", actor: { userId: actor, role: "owner" } });
+        const closed = run("ws.write.sharing", { path, kind: "file", visibility: "private", actor: { userId: actor, role: "owner" } });
         if (closed.ok !== true) {
           run("ws.write.trash", { path });
           return refuse("PRIVATE");

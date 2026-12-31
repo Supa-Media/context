@@ -4,6 +4,9 @@
  * `/gateway/privacy` op `resolveHandles`. Resolved exactly as `setGrantees.ts` `resolveEntry` resolves a handle: a
  * name, never an address; a group of this workspace, or a user who exists. Anything else is `null`.
  *
+ * `users` are account ids an owner puts on a list: each is answered under itself, and only if they are a member of
+ * this workspace. Anyone else is named by handle or email, so an id is never an oracle.
+ *
  * Read only. Whether a handle is held was never a secret (`names.checkNameAvailable` answers it to any signed-in
  * person), and a user is answered by id only, never by name or address.
  */
@@ -31,9 +34,9 @@ async function isMember(ctx: QueryCtx, workspaceId: Id<"workspaces">, userId: Id
 }
 
 export const resolve = internalQuery({
-  args: { workspaceId: v.id("workspaces"), handles: v.array(v.string()), membersOnly: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), handles: v.array(v.string()), users: v.optional(v.array(v.string())), membersOnly: v.optional(v.boolean()) },
   returns: v.array(v.object({ handle: v.string(), grantee: resolvedValidator })),
-  handler: async (ctx, { workspaceId, handles, membersOnly = false }) => {
+  handler: async (ctx, { workspaceId, handles, users = [], membersOnly = false }) => {
     const cache = new Map<string, Grant | null>();
     const out: Array<{ handle: string; grantee: { kind: "user" | "group"; id: string } | null }> = [];
     for (const handle of handles.slice(0, MAX_HANDLES)) {
@@ -50,6 +53,11 @@ export const resolve = internalQuery({
       // A name can outlive its account: a deleted person is nobody.
       else if ((await ctx.db.get(grant.userId)) === null) out.push({ handle, grantee: null });
       else out.push({ handle, grantee: { kind: "user", id: grant.userId } });
+    }
+    for (const id of users.slice(0, MAX_HANDLES)) {
+      const userId = ctx.db.normalizeId("users", id);
+      const member = userId !== null && (await isMember(ctx, workspaceId, userId)) && (await ctx.db.get(userId)) !== null;
+      out.push({ handle: id, grantee: member ? { kind: "user", id: userId } : null });
     }
     return out;
   },

@@ -1,5 +1,5 @@
 // One rule for a row's tier, whoever sets it (`set_visibility`, `set_folder_visibility`, `write_note`, the app):
-// `ws.write.access` with `tier` (`src/workspaceStore/accessWrite.js`) beside `ws.write.noteVisibility`, then the tools
+// `ws.write.access` with `tier` (`src/workspaceStore/accessWrite.js`) beside `ws.write.sharing`, then the tools
 // themselves read back through every route. Every name and id is made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { keepRules, writeAccess } from "../src/workspaceStore/accessWrite.js";
 import { workspaceClient, workspaceStub } from "../src/workspaceStore/api.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { writeNoteVisibility } from "../src/workspaceStore/noteVisibility.js";
+import { writeSharing } from "../src/workspaceStore/sharingWrite.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { fakeAi, namespace } from "./benchObjects.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -65,8 +65,8 @@ for (const [label, grantees] of Object.entries(LISTS)) {
         for (const visibility of ["private", "team"]) {
           const app = object({ folder, base, grantees });
           const tool = object({ folder, base, grantees });
-          const answer = writeNoteVisibility({ ...app.ctx, now: 20 }, { path: "projects/plan.md", visibility, actor: OWNER }).answer;
-          assert.ok(answer.ok || answer.code === "DEFER");
+          const answer = writeSharing({ ...app.ctx, now: 20 }, { path: "projects/plan.md", kind: "file", visibility, actor: OWNER }).answer;
+          assert.equal(answer.ok, true);
           // The gateway sends `inherit` where the folder gives the tier already.
           assert.equal(tool.tier(visibility, { base: visibility === folder ? "inherit" : visibility }).ok, true);
           assert.deepEqual(tool.row(), app.row(), `${folder}/${base} to ${visibility}`);
@@ -130,12 +130,11 @@ test("an editor's tier changes no list", () => {
   assert.deepEqual(named.row(), { base: "private", list: ["user:ada:view"] });
 });
 
-test("where every account may be let in, an owner's team is the control plane's", () => {
+test("where every account may be let in, an owner's team is its members alone", () => {
   for (const folder of ["team", "private"]) {
     const at = object({ folder, base: "team", grantees: [ACCOUNTS, user("ada")], accounts: true });
-    const before = at.row();
-    assert.equal(at.tier("team", { base: folder === "team" ? "inherit" : "team" }).code, "NOT_READY");
-    assert.deepEqual(at.row(), before);
+    assert.equal(at.tier("team", { base: folder === "team" ? "inherit" : "team" }).ok, true);
+    assert.deepEqual(at.row(), { base: "team", list: ["user:ada:view"] });
     assert.equal(at.tier("private").ok, true);
     assert.deepEqual(at.row(), { base: "private", list: ["user:ada:view"] });
   }

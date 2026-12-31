@@ -88,6 +88,8 @@ export const READ_OPS = Object.freeze(
     "ws.botspend.check",
     "ws.shares.digest",
     "ws.grants.view",
+    "ws.grants.list",
+    "person.shared.find",
     "ws.invites.find",
     "ws.opens.of",
     "ws.mac.state",

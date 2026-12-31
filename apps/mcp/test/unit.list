@@ -404,3 +404,5 @@ test/macPeople.test.mjs
 test/hostingMove.test.mjs
 test/hostingFiles.test.mjs
 test/fileCopyFolder.test.mjs
+test/sharingOp.test.mjs
+test/grantNews.test.mjs
