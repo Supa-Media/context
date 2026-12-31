@@ -26,6 +26,7 @@ export const meetingsPresentation = {
       { id: "meeting", view: "meeting" },
       { id: "note", view: "note" },
       { id: "over", view: "over" },
+      { id: "settings", view: "settings" },
     ],
   },
 };
