@@ -5,7 +5,8 @@
  * own code"; `@supa` SUPA-494). The rules and how to run it are in `resources/engineering/code-guide.md` in @supa.
  *
  *   Self-review: pass at 1a2b3c4, 2 rounds
- *   Self-review: pass at 1a2b3c4, 4 rounds (CTO, <link to the CTO's words>)    past three rounds the CTO decides
+ *
+ * There is no limit on the rounds (Dev2, 2026-12-31): only a serious finding holds a change, however many it took.
  *
  * The same self-review covers every path, including access controls (SUPA-509).
  * The check puts that commit on the main this head is built on, as git would, and fails when the result
@@ -31,7 +32,6 @@ import { isRevertSubject } from "./revert-red-main.mjs";
 const ITSELF = "scripts/pr-self-review.mjs";
 /** How long a pull request opened before the rule may still merge without the line. */
 const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
-export const MAX_ROUNDS = 3;
 
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
@@ -53,13 +53,10 @@ function lineOf(body, label) {
 export function readSelfReview(body) {
   const line = lineOf(body, "self-review");
   if (line === undefined) return { problem: 'the description has no "Self-review:" line' };
-  const read = /^self-review:\s*pass at ([0-9a-f]{7,40}),\s*(\d+) rounds?\b(.*)$/i.exec(line);
+  const read = /^self-review:\s*pass at ([0-9a-f]{7,40}),\s*(\d+) rounds?\b/i.exec(line);
   if (!read) return { problem: `"${line.slice(0, 80)}" is not "Self-review: pass at <commit>, <n> rounds"` };
   const rounds = Number(read[2]);
   if (rounds < 1) return { problem: "a self-review takes at least one round" };
-  if (rounds > MAX_ROUNDS && !/\bCTO\b.*https:\/\/\S+/i.test(read[3])) {
-    return { problem: `${rounds} rounds is over the limit of ${MAX_ROUNDS}: split the change, or add "(CTO, <link>)" with the CTO's decision` };
-  }
   return { sha: read[1].toLowerCase(), rounds };
 }
 
