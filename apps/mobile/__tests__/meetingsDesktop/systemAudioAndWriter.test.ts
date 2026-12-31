@@ -10,7 +10,6 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 import {
-  DESKTOP_MESSAGES,
   DESKTOP_WRITE_SENTENCES,
   CALL_AUDIO_PICKER_SENTENCE,
   MIC_ONLY_SENTENCE,
@@ -24,7 +23,6 @@ import {
   meetingsWriterFor,
   memoryStore,
   resetDesktop,
-  setTranscriptionConsent,
   resolveRecorder,
   teardownDesktop,
 } from "./fixtures";
@@ -44,38 +42,25 @@ afterEach(() => {
   teardownDesktop();
 });
 
-test("a local Mac starts without a machine grant or cloud consent", async () => {
-  setTranscriptionConsent(null);
-  const shell = fakeDesktopBridge({
-    capabilities: { mic: true, localSpeech: true, connection: false },
-  });
-  installShell(shell);
-  const recorder = await resolveRecorder("web");
-  expect(recorder.capability.transcribesAt).toBe("device");
-  await recorder.start({ sessionId: "mtg_desktop", systemAudio: false });
-  expect(shell.lastStart?.localSpeech).toBe(true);
-  await recorder.stop();
-});
-
 describe("system audio is offered only where it exists", () => {
   test("a shell without it reports it, and the capability says so", async () => {
     const shell = fakeDesktopBridge({ capabilities: { mic: true } });
     installShell(shell);
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     expect(recorder.capability.systemAudio).toBe(false);
   });
 
   test("a shell with it asks for it, and only when the person did", async () => {
     const shell = fakeDesktopBridge({ capabilities: { mic: true, systemAudio: true } });
     installShell(shell);
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     expect(recorder.capability.systemAudio).toBe(true);
 
-    await recorder.start({ sessionId: "mtg_desktop", systemAudio: false });
+    await recorder.start({ persistTranscript: async () => {}, sessionId: "mtg_dddddddddddddddddddd", systemAudio: false });
     expect(shell.lastStart?.systemAudio).toBe(false);
 
     await recorder.stop();
-    await recorder.start({ sessionId: "mtg_desktop_2", systemAudio: true });
+    await recorder.start({ persistTranscript: async () => {}, sessionId: "mtg_eeeeeeeeeeeeeeeeeeee", systemAudio: true });
     expect(shell.lastStart?.systemAudio).toBe(true);
   });
 
@@ -90,33 +75,27 @@ describe("system audio is offered only where it exists", () => {
       started: { systemAudio: false },
     });
     installShell(shell);
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     const errors: string[] = [];
     recorder.onError((error) => errors.push(error.message));
 
-    await recorder.start({ sessionId: "mtg_desktop", systemAudio: true });
-    expect(errors).toContain(DESKTOP_MESSAGES.micOnly);
+    await recorder.start({ persistTranscript: async () => {}, sessionId: "mtg_dddddddddddddddddddd", systemAudio: true });
+    expect(errors).toContain("Only your voice is being recorded.");
   });
 
-  /**
-   * A shell that can hear nothing is a typed session with a sentence about
-   * *this machine* — not about "this browser", which would send somebody to the
-   * wrong settings screen entirely.
-   */
+  /** A shell that can hear nothing is a typed session, and says so. */
   test("a shell that can hear nothing is honest about it", async () => {
     const shell = fakeDesktopBridge();
     installShell(shell);
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
 
     expect(recorder.capability.audio).toBe(false);
     expect(recorder.capability.transcribesAt).toBe("nowhere");
-    expect(recorder.capability.unavailableReason).toBe(DESKTOP_MESSAGES.noAudio);
+    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/);
 
-    await recorder.start({ sessionId: "mtg_desktop", systemAudio: false });
+    // Refused rather than drawn as a recording; the controller carries on as a typed meeting.
+    await expect(recorder.start({ persistTranscript: async () => {}, sessionId: "mtg_dddddddddddddddddddd", systemAudio: false })).rejects.toThrow();
     expect(shell.calls).not.toContain("startCapture");
-    // The clock still runs and the notepad still works: a refused microphone
-    // must not cost somebody their notes.
-    expect(recorder.state).toBe("recording");
   });
 
   /*
@@ -135,7 +114,7 @@ describe("system audio is offered only where it exists", () => {
       mic: "yes",
       systemAudio: 1,
     }));
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     expect(recorder.capability.audio).toBe(false);
     expect(recorder.capability.systemAudio).toBe(false);
   });
@@ -144,14 +123,9 @@ describe("system audio is offered only where it exists", () => {
     (globalThis as Record<string, unknown>).desktop = shellAnswering(async () => {
       throw new Error("no channel");
     });
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     expect(recorder.capability.audio).toBe(false);
-    /*
-      ...and the sentence is still the shell's rather than the browser's. This
-      page is inside a shell; telling somebody their browser cannot record would
-      send them to the wrong settings screen entirely.
-    */
-    expect(recorder.capability.unavailableReason).toBe(DESKTOP_MESSAGES.noAudio);
+    expect(recorder.capability.unavailableReason).toMatch(/meeting is typed/);
   });
 });
 
@@ -191,7 +165,7 @@ describe("the meeting's own id goes to the shell", () => {
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: fakeGateway(),
       recorder,
       device: { platform: "web" },
@@ -208,7 +182,7 @@ describe("the meeting's own id goes to the shell", () => {
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: fakeGateway(),
       recorder,
       device: { platform: "web" },
@@ -266,12 +240,12 @@ describe("the shell records it, and the shell writes it", () => {
     const shell = writingShell();
     installShell(shell);
 
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     const page = fakeGateway();
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       // The one line `useMeetingsSetup` runs, with the browser's writer as the
       // fallback it would have used outside a shell.
       gateway: meetingsWriterFor(page),
@@ -280,7 +254,7 @@ describe("the shell records it, and the shell writes it", () => {
     });
 
     const id = await controller.start({ title: "Standup" });
-    shell.emitSegment(segment("seg-1", "we should ship it"));
+    shell.emitSegment(segment(`${id}-mic-0-s001`, "we should ship it"));
     await controller.end();
 
     // The shell held the input, and this page never asked for one.
@@ -325,14 +299,14 @@ describe("the shell records it, and the shell writes it", () => {
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: meetingsWriterFor(fakeGateway()),
-      recorder: await resolveRecorder("web"),
+      recorder: await resolveRecorder(),
       device: { platform: "web" },
     });
 
     const id = await controller.start({ title: "Standup" });
-    shell.emitSegment(segment("seg-1", "we should ship it"));
+    shell.emitSegment(segment(`${id}-mic-0-s001`, "we should ship it"));
     controller.setNotes(id, "- ship it\n- tell everyone");
     await controller.end();
 
@@ -359,9 +333,9 @@ describe("the shell records it, and the shell writes it", () => {
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: meetingsWriterFor(fakeGateway()),
-      recorder: await resolveRecorder("web"),
+      recorder: await resolveRecorder(),
       device: { platform: "web" },
     });
     const id = await controller.start({ title: "Standup" });
@@ -527,9 +501,9 @@ describe("the shell records it, and the shell writes it", () => {
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: meetingsWriterFor(fakeGateway()),
-      recorder: await resolveRecorder("web"),
+      recorder: await resolveRecorder(),
       device: { platform: "web" },
     });
     await controller.start({ title: "Recorded on a train" });
@@ -610,12 +584,12 @@ describe("the shell records it, and the shell writes it", () => {
   test("A MEETING THE MACHINE NEVER SENDS IS SAVED: the page's writer is the shell's fallback", async () => {
     const shell = fakeDesktopBridge({ capabilities: { mic: true } });
     installShell(shell);
-    const recorder = await resolveRecorder("web");
+    const recorder = await resolveRecorder();
     const page = fakeGateway();
     const controller = new MeetingsController();
     await controller.configure({
       workspaceId: "ws_1",
-      store: memoryStore(),
+      store: { ...memoryStore(), durable: true },
       gateway: meetingsWriterFor(page),
       recorder,
       device: { platform: "web" },

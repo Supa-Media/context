@@ -16,9 +16,6 @@ import {
 
 /**
  * THE RECORDER PEOPLE USE IN A BROWSER, end to end: `appRecorder` over `@context/recordings`' browser driver.
- *
- * `__tests__/meetingsCaptureWeb/captureLifecycle`, `sendPath` and `transcriptionAndSharing` test
- * `capture/audio.web.ts`, which no app build reaches any more.
  */
 
 const MEETING = `mtg_${"a".repeat(20)}`;
@@ -208,6 +205,23 @@ describe("the microphone and the shared tab", () => {
     expect(live()).toEqual([]);
     expect(recorder.state).toBe("stopped");
     expect(recorder.heldPieces?.()).toBe(1);
+  });
+
+  test("a clip that cannot be put together mid-meeting costs its own words, and recording goes on", async () => {
+    const { recorder, start, rows } = await open();
+    await start();
+    webState.blobConstructionFails = true;
+    await advance(4_000);
+    webState.blobConstructionFails = false;
+    expect(recorder.state).toBe("recording");
+    expect(live()).toContain("audio");
+    await advance(4_000);
+    // As above: the meeting is not closed as if all of it were heard.
+    const ended = recorder.stop().then(() => "ended", () => "refused");
+    await advance(100);
+    expect(await ended).toBe("refused");
+    expect(live()).toEqual([]);
+    expect(rows.map((row) => row.startMs)).toContain(4_000);
   });
 
   test("End cannot be undone", async () => {

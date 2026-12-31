@@ -24,6 +24,12 @@ export const mockPhone = {
   onScreen: true,
   /** This build is refused background audio, so a meeting records only while on the screen. */
   foregroundOnly: false,
+  /** The phone refuses every audio session, so nothing may be opened. */
+  noSession: false,
+  /** A recorder told to stop answers with an error instead. */
+  wontClose: false,
+  /** Every audio session asked for, in order. */
+  sessions: [] as Record<string, unknown>[],
   /** `null` is a phone with no speech recognition of its own; a function answers for one clip. */
   speech: null as (() => Promise<string>) | null,
   devices: [] as MockMicrophone[],
@@ -68,7 +74,7 @@ export class MockMicrophone {
   private believes: "prepared" | "recording" | "paused" = "prepared";
   private readonly listeners = new Set<(status: { hasError: boolean }) => void>();
 
-  constructor() {
+  constructor(readonly options: Record<string, unknown> = {}) {
     const id = String(++MockMicrophone.made).padStart(36, "0");
     this.uri = mockPhone.os === "android"
       ? `file:///cache/Audio/recording-${id}.m4a` : `file:///cache/ExpoAudio/recording-${id}.wav`;
@@ -115,7 +121,11 @@ export class MockMicrophone {
     // A hard link is another name for the same file, so it grows too.
     for (const [name, body] of [...mockDisk]) if (body === before) mockDisk.set(name, grown);
   }
-  async stop() { this.flush(); this.open = false; }
+  async stop() {
+    this.flush();
+    this.open = false;
+    if (mockPhone.wontClose) throw Error("The recorder would not stop.");
+  }
   release() { this.released = true; }
   /**
    * The recorder fails while it is running, which is the only loss `expo-audio` reports.
@@ -187,7 +197,9 @@ export const mockDirectory = class MockDirectory {
 export const mockAudioModule = {
   RecordingPresets: { HIGH_QUALITY: {} },
   AudioModule: { AudioRecorder: MockMicrophone },
-  setAudioModeAsync: async (mode: { allowsBackgroundRecording?: boolean }) => {
+  setAudioModeAsync: async (mode: Record<string, unknown>) => {
+    mockPhone.sessions.push(mode);
+    if (mockPhone.noSession) throw Error("No audio session");
     if (mockPhone.foregroundOnly && mode.allowsBackgroundRecording) throw Error("No background audio");
   },
   getRecordingPermissionsAsync: async () => {
@@ -217,7 +229,7 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, noSession: false, wontClose: false, sessions: [], speech: null, devices: [] });
 }
 
 /** `AudioModule.swift`, `handleInterruptionBegan`. */

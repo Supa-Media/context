@@ -187,7 +187,7 @@ describe("where a chunk goes", () => {
     expect(chunk!.key).toBe(`file:///documents/meeting-audio/${ONE}/2_40000_20000.wav`);
     expect(chunk!.chunkId).toBe(chunkIdFor(ONE, 2));
     expect(chunk!.mimeType).toBe(WAV);
-    // Never the cache, which the OS may empty and `audio.ts` sweeps.
+    // Never the cache, which the OS may empty.
     expect([...mockFiles.keys()].every((uri) => uri.startsWith("file:///documents/"))).toBe(true);
   });
 

@@ -18,9 +18,9 @@ import { useColors } from "../design/theme";
  * `skipped`, `room`, `cannot` (a browser that can never share sound),
  * `primer` (the first-time note) or `settings` (the Settings › Meetings row
  * for a browser that stopped being asked). The controller's snapshot is set
- * directly: nothing records, nothing syncs. The sentences are copies of
- * `features/recordings/messages.ts` and `capture/desktop.ts`, which nothing
- * above `capture/` may import.
+ * directly: nothing records, nothing syncs. The sentences are copies: nothing
+ * outside recording may import its words. `ended` and `desktop` are not said by
+ * the recorder today; they show how a longer warning fits.
  */
 const WARNINGS: Record<string, string> = {
   unshared: "Only your voice is being recorded.",

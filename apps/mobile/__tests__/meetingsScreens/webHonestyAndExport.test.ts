@@ -69,8 +69,8 @@ describe("web-target honesty", () => {
       The web build must not crash on a missing native capability and must not
       draw a transcript chip over silence.
 
-      `createRecorder` in a browser now returns a real recorder
-      (`capture/audio.web.ts`, `getUserMedia` + `MediaRecorder`), and
+      a browser now gets a real recorder
+      (`recordings/appRecorder.ts`, `getUserMedia` + `MediaRecorder`), and
       `notesOnlyRecorder("web")` is what it falls back to when the browser has
       no `MediaRecorder`, no `mediaDevices`, or a `Blob` whose bytes cannot be
       read — an old embedded webview, or a page served over plain HTTP. That

@@ -402,8 +402,8 @@ export function isMeetingId(value) {
  * records against a gateway the session key **is the meeting id**:
  * `segmentId(sessionId, index)` in the desktop's transcriber,
  * `chunkIdFor(`${sessionId}-${channel}`, index)` fed through `segmentIdFor` on
- * the cloud path, and `chunkIdFor(sessionId, index)` in the phone's two
- * recorders (`capture/audio.ts`, `capture/audio.web.ts`). So the id carries, in
+ * the cloud path, and `chunkIdFor(sessionId, index)` in the app's
+ * recorder (`features/recordings/appRecorder.ts`). So the id carries, in
  * its own first token, the answer to "whose words are these" — independently
  * of whatever envelope is wrapped around the batch.
  *

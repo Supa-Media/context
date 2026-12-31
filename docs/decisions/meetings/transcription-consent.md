@@ -192,7 +192,7 @@ only in the app) sends audio to an AI provider from a client that never asked.
 `apps/convex/__tests__/meetingTranscribe/consent.test.ts`,
 `apps/mcp/test/meetings/transcribing.test.mjs` ("without a yes to cloud
 transcription, a chunk is refused as forbidden"), `apps/mcp/test/agentAttachments.test.mjs`,
-and `apps/mobile/__tests__/meetingsCapture/consent.test.ts` fail.
+and `apps/mobile/__tests__/recordingsLive/` ("no consent, no microphone") fail.
 
 ### Other AI processing, and its consent status
 

@@ -26,9 +26,9 @@ export interface DeviceState {
 }
 
 /**
- * Opening, starting and putting back the microphone. Moved out of
- * `audio.ts` whole; `onStatus` is handed in because what a failure means is
- * `interruptions.ts`'s question, not the device's.
+ * Opening, starting and putting back the microphone. `onStatus` is
+ * handed in because what a failure means is `expo.ts`'s question, not the
+ * device's.
  */
 export function createDevice(
   rec: DeviceState,
