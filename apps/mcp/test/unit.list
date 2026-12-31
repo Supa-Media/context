@@ -1,4 +1,6 @@
 test/moveLog.test.mjs
+test/moveLogSealed.test.mjs
+test/moveLogSealedPending.test.mjs
 test/moveLinksOrders1.test.mjs
 test/moveLinksOrders2.test.mjs
 test/moveLinksOrders3.test.mjs
@@ -847,6 +849,8 @@ test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/recordAnswer.test.mjs
+test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs

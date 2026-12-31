@@ -274,6 +274,20 @@ test("an object that cannot be reached for the save leaves it to the engine here
 
 const rowEtag = (store) => store.sql.exec("SELECT etag FROM ws_rows WHERE path = ? AND gone = 0", PATH).toArray()[0]?.etag ?? null;
 
+test("a replaced write whose read-back is missing hands no body back but keeps its version metadata", async () => {
+  const { engineStore } = await import("../src/workspaceStore/collabReplace.js");
+  const objects = {
+    async put() { return { etag: "e-landed", size: 7, replaced: true }; },
+    get() { return null; },
+    head() { return null; },
+  };
+  const engine = engineStore(objects, { path: PATH, key: KEY, noteId: NOTE_ID });
+  const written = await engine.store.put(PATH, "rewritten");
+  assert.equal(written?.etag, "e-landed");
+  assert.deepEqual(engine.writes, [], "the unreadable pre-rewrite body is not handed back");
+  assert.deepEqual(engine.versions.filter((entry) => entry.key === KEY), [{ key: KEY, etag: "e-landed", size: 7 }]);
+});
+
 test("a save that brings its record has the new version on its row and queued for the mirror, in the same call", async () => {
   const { routed, store, calls, saved } = await started();
   const answer = await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nThird words.\n", record: { at: 5 } });

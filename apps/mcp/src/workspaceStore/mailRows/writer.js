@@ -48,6 +48,8 @@ export const MAX_NOTE_BYTES = 8 * 1024 * 1024;
 const OWNER = "private";
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const keyOf = (noteId) => `notes/${noteId}.md`;
+/** Files a folder may hold for a change to it to be judged by them alone (`treeChanged`). */
+const SMALL_FOLDER = 20;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const rankOf = (path) => {
   const [, year, month] = /^archive\/mail-(\d{4})-(\d{2})\//.exec(path) ?? [null, "0", "0"];
@@ -401,10 +403,16 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
       let wide = !Array.isArray(change?.paths);
       for (const path of wide ? [] : change.paths) {
         const row = rows.byPath(path);
-        if (row?.kind === "folder") wide = true;
+        if (row?.kind === "folder") {
+          // What went with a small folder is what it holds now. A new project's folder made every mail note in the
+          // workspace be looked up, about 6,500 rows (2026-12-31).
+          const inside = rows.filesUnder(`${path}/`, null, SMALL_FOLDER + 1);
+          if (inside.length > SMALL_FOLDER) wide = true;
+          else for (const held of inside) if (typeof held.noteId === "string") ids.add(held.noteId);
+        }
         else if (typeof row?.noteId === "string") ids.add(row.noteId);
       }
-      // A folder moved: every mail note whose path is not the one kept for it.
+      // A larger folder moved: every mail note whose path is not the one kept for it.
       if (wide) for (const row of all(sql.exec("SELECT n.note_id AS id FROM ws_mail_sources n JOIN ws_rows r ON r.note_id = n.note_id WHERE r.gone = 0 AND r.kind = 'file' AND r.path IS NOT n.path"))) ids.add(row.id);
       for (const noteId of ids) {
         try {

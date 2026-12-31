@@ -280,7 +280,7 @@ export const recordGoogleForwardSyncPass = internalMutation({
         v.object({ outcome: v.literal("failed") }),
       ),
     ),
-    /** The window repair's days this pass rebuilt (`gmailDayRepair.ts`); only a finished pass sends them. */
+    /** The owed days (`gmail.repairDays`) this pass rebuilt; only a finished pass sends them. */
     repairedDays: v.optional(v.array(v.string())),
     days: passDaysValidator,
     errorCode: v.optional(v.string()),

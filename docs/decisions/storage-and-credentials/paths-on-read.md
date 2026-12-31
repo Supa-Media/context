@@ -70,11 +70,9 @@ folder may be before its move is paged or refused.
   read or move carries it again. A path head made for another note id is never
   taken. An id-less one (made before heads recorded ids) is, and `load.js`
   proves it is this note's (`adoptUnstampedHead`) before using it.
-- **The backfill** (`fileHeadsByNote`, run per workspace by
-  `functions/collaborationFiling.ts` from a half-hour cron) lists the bucket's
-  path heads a page at a time and files each the same way, recording its
-  position so a stopped pass resumes. The `Collaboration filing` workflow
-  reports production's totals as counts.
+- **The backfill** (`fileHeadsByNote`, run per workspace; finished, its job
+  removed 2026-12-31) listed the bucket's path heads a page at a time and
+  filed each the same way.
 - **A document records its note** (`documents/<documentId>/note.json`). An
   editor that typed at the old name before it heard of a move sends its update
   there with its document id; the collaboration route finds that note's
@@ -103,9 +101,7 @@ move carry each note's history and strands an offline editor whenever the
 carry fails. `packages/collaboration/test/noteHeads.mjs` fails for each part
 (the move, the first-read filing, another note's head, the stale-name rename,
 the erase, the backfill), `apps/mcp/test/collaborationByNoteId.test.mjs` for
-the route's forward and its `canSee`, and
-`apps/convex/__tests__/collaborationFiling.test.ts` for the backfill's lease,
-position and report.
+the route's forward and its `canSee`.
 
 ## Links follow a move in the background
 
@@ -192,8 +188,7 @@ lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
 
 ## Every row's parent and name are its path
 
-*Stage 3, built 2026-10-25* (`apps/convex/functions/treeParents.ts`,
-`functions/lib/nodes/parentCheck.ts`).
+*Stage 3, built 2026-10-25; its check has no cron any more and was removed 2026-12-31.*
 
 - Stage 4 builds a row's path from its parent and its name, so before then
   every live row of every keyed workspace must already say, through them,
@@ -220,10 +215,7 @@ lease and attempts, `inboundLinks.test.ts` for a looked-up pass that lists,
 
 What a "simplification" would cost: building paths from parents before this
 is done shows a note at a path it is not at, or not at all, and a move then
-moves the wrong rows. `apps/convex/__tests__/nodes/treeParents.test.ts` fails
-for a walk marked done after a repair, a duplicate path pointed at as if it
-were right, an orphan pointed at a gone folder, and two chains on one
-workspace.
+moves the wrong rows.
 
 ## Paths built from parents: the switch
 
@@ -323,8 +315,8 @@ twice to its newest name.
 
 ## The flip
 
-*Stage 4d, built 2026-10-25* (`apps/convex/functions/treeFlips.ts`,
-`functions/lib/nodes/flipCheck.ts`).
+*Stage 4d, built 2026-10-25; its walk has no cron any more and was removed
+2026-12-31.*
 
 - A keyed workspace builds its paths from parents once a walk of its rows,
   in stored-path order a page at a time, finds every live row at the path
@@ -352,5 +344,3 @@ What a "simplification" would cost: flipping on the parent check alone
 trusts a check that never asked whether the tree finds the row it checked,
 so one of two live rows at a name vanishes; flipping with a move in flight
 leaves its last pages at the old name.
-`apps/convex/__tests__/nodes/treeFlips.test.ts` fails for a flip after a
-mismatch, after two live rows at a name, and with a row move in flight.

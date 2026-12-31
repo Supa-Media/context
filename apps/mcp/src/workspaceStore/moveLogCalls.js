@@ -34,7 +34,7 @@ export const isLinkCall = (op) => OPS.has(op);
 export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now }) {
   const waitingMoves = () => store().mirror?.unseenMoves(EVER) ?? [];
   const coming = () => (store()?.marks?.count() ?? 0) > 0;
-  const numbers = linkNumbers(sql, { coming });
+  const numbers = linkNumbers(sql, { coming, store });
   const sweep = linkSweep(sql, {
     objects: { head: (key) => store().objects.head(key), get: (key, options) => store().objects.get(key, options) },
     numbers,
@@ -42,6 +42,7 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     // Only changes on their way to or from the control plane: kept `stopped` words (`refusedAccess.js`) never drain while the copy is stopped.
     busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER, { coming: true }) ?? []).length > 0,
     now,
+    rules: () => store().rows.rules("member"),
   });
   let kept = false;
   const links = {
@@ -57,7 +58,7 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     /** Whether a save would be judged by places or rules about to change: the object's own access changes already count here. */
     busy: () => coming() || waitingMoves().length > 0,
     beforePut: (key, bytes, old) => {
-      if (kept) numbers.beforePut(key, bytes, old);
+      if (kept) return numbers.beforePut(key, bytes, old);
     },
     removed: (key) => {
       if (kept && KEY.test(key)) sweep.forget(key);
@@ -102,7 +103,16 @@ export async function serveMoveLinks(store, op, fields) {
   if (op === "ws.links.waiting") {
     const skip = Array.isArray(fields.skip) ? fields.skip.filter((key) => typeof key === "string") : [];
     if (fields.since !== undefined) numbersIn(fields, "since");
-    return { served: true, ...sweep.waiting({ skip, since: fields.since ?? null, of: fields.of === undefined ? null : pathsIn(fields.of) }) };
+    return {
+      served: true,
+      ...sweep.waiting({
+        skip,
+        since: fields.since ?? null,
+        of: fields.of === undefined ? null : pathsIn(fields.of),
+        ...(fields.withRows === false ? { withRows: false } : {}),
+        ...(fields.lineage === undefined ? {} : { lineage: pathsIn(fields.lineage) }),
+      }),
+    };
   }
   if (op === "ws.links.live") {
     numbersIn(fields, "at");

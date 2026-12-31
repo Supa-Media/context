@@ -66,7 +66,7 @@ export async function repairLinks(
   if (links !== null && followed !== null) {
     const { notes, links: moved, failed: waiting, behind } = followed;
     if (behind) return { kind: "linksRepaired", notes, links: moved, capped: false, failed: [], behind: true };
-    const save = saveNames(links, now, onRewritten);
+    const save = saveNames(links, now, onRewritten, { clearance, rules: () => loadPrivacyState(store) });
     const rewrite = async (renames: ReadonlyMap<string, string>, paths: boolean) =>
       await rewriteReferences(store, { clearance, state: await loadPrivacyState(store), renames, only, inbound: { queued: paths ? (queued ?? null) : null, names: { save, paths } } });
     const early = await rewrite(await now.beforeLog(links), true);

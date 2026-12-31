@@ -10,8 +10,8 @@
 
 import { describe, expect, test } from "vitest";
 
-import { api, internal } from "../_generated/api";
-import { asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
+import { api } from "../_generated/api";
+import { asUser, createUser, setupTest } from "./fixtures.helpers";
 
 const read = api.functions.mapLook.myMapLook;
 const set = api.functions.mapLook.setMyMapLook;
@@ -126,30 +126,4 @@ describe("leaving", () => {
     await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await t.run((ctx) => ctx.db.query("mapLookPreferences").collect())).toEqual([]);
   });
-});
-
-describe("the owner reading one person's look by username", () => {
-  test("a username is the person's personal workspace slug, and it reads their look alone", async () => {
-    const t = setupTest();
-    const nora = await createUser(t, "nora@example.invalid");
-    await createWorkspace(t, nora, "nora");
-    const at = await asUser(t, nora).mutation(set, { look: { board: "graph", dotSize: 1.2 } });
-    const byName = internal.functions.mapLook.lookOfUsername;
-    expect(await t.query(byName, { username: "@Nora" })).toEqual({ found: "look", look: { board: "graph", dotSize: 1.2 }, updatedAt: at });
-  });
-
-  test("an unknown name, a shared workspace's slug and a person with no look each say which", async () => {
-    const t = setupTest();
-    const nora = await createUser(t, "nora@example.invalid");
-    await createWorkspace(t, nora, "nora");
-    await createWorkspace(t, nora, "team-notes", { kind: "shared" });
-    await asUser(t, nora).mutation(set, { look: { board: "graph" } });
-    const ada = await createUser(t, "ada@example.invalid");
-    await createWorkspace(t, ada, "ada");
-    const byName = internal.functions.mapLook.lookOfUsername;
-    expect(await t.query(byName, { username: "nobody" })).toEqual({ found: "no such name" });
-    expect(await t.query(byName, { username: "team-notes" })).toEqual({ found: "not a person" });
-    expect(await t.query(byName, { username: "ada" })).toEqual({ found: "no look saved" });
-  });
-
 });

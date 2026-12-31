@@ -1,6 +1,6 @@
 /**
  * COPY AND DUPLICATE IN A GROUP CHAT'S FOLDER, whose notes are kept in the chat's own object: the gateway's Tex door is
- * in front of real object storage, as in `chatNotesMove.test.ts`, so the copy is really written there. Every value is
+ * in front of real object storage, so the copy is really written there. Every value is
  * fake.
  */
 import { createRequire } from "node:module";

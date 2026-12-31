@@ -15,10 +15,12 @@
  * every other one counts as written now.
  */
 
-import { recordToWire, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
-import { indexableText } from "../encryption/format.js";
-import { LIVE_NOTES_AT, ROW_KEY, rowsPast, setState, stateOf } from "./moveLog.js";
-import { forgetRecord, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
+import { readerReaches, recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
+import { indexableText, isEncryptedNote } from "../encryption/format.js";
+import { LIVE_NOTES_AT, ROW_KEY, pruneRuleVis, rowsLineage, rowsPast, ruleVisAt, setState, stateOf } from "./moveLog.js";
+import { canSee, effectiveVisibility } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
+import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -63,7 +65,7 @@ function loggedMove(sql, from, dest) {
  * `sql` and `objects` are the object's; `current()` reads its link index up to date and says whether it is; `busy()`
  * says whether a move or an access change is on its way to or from the control plane.
  */
-export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now }) {
+export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now, rules = () => null }) {
   let retryAt = 0;
 
   const waits = (record, seq) => {
@@ -144,10 +146,11 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     const rows = all(sql.exec("SELECT COUNT(*) AS n FROM ws_move_log"))[0].n;
     // Keep what the log held, so a repair can still tell a logged move it emptied from one made before the log began.
     // full-scan-ok: moves the whole log to its emptied history, once each time the log empties.
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map, legacy) SELECT seq, src, dst, lost, at, vis, rv, vis_map, legacy FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at, vis, rv, vis_map, legacy) SELECT seq, src, dst, 1, at, NULL, NULL, NULL, 0 FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
+    // Pending dirty rows stay pending: their seq now lives in ws_move_old, and refreshDirtyVis settles them there.
     // Bound the emptied history: older than the log's own week, or past twice its row cap. Once a row is let go,
     // a move missing from the history is unknown, and the repair falls back to the queue time against the start.
     const hi = Number(all(sql.exec("SELECT MAX(seq) AS hi FROM ws_move_old"))[0]?.hi ?? 0);
@@ -157,6 +160,8 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       if (expired !== undefined) sql.exec("DELETE FROM ws_move_old WHERE at < ?", now() - LOG_KEPT_MS);
       setState(sql, "history", 0);
     }
+    // full-scan-ok: once each time the log empties; keeps rule history its retained move rows can still ask about.
+    pruneRuleVis(sql);
     setState(sql, "base", seq);
     setState(sql, "settled", seq);
     setState(sql, "early", 0);
@@ -184,11 +189,14 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
      * each note, read at once. The page that finds nothing left empties the log.
      *
      * `moved` is every move past `since` (all the log keeps, without one), read before it is emptied, so a repair that asks
-     * again and again misses none. `of` asks for the notes at these paths instead, waiting or not, and empties nothing.
+     * again and again misses none. `of` asks for the notes at these paths instead, waiting or not, and empties nothing;
+     * `withRows: false` answers without rows (the names pass asks for its targets first), and `lineage` names the paths
+     * whose move history to return beside the asked notes' own, bounded with `rowsCut: true` when the walk is cut.
      */
-    waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null } = {}) {
+    waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null, withRows = true, lineage = [] } = {}) {
       if (busy() || !current()) return { behind: true };
       const found = of === null ? scan(Math.max(1, Math.min(PAGE_NOTES, limit)), new Set(skip)) : { notes: notesAt(of), more: false, done: false };
+      const rulesVersion = rules()?.accessVersion ?? null;
       const stamp = { tip: stateOf(sql, "seq"), base: stateOf(sql, "base"), losses: stateOf(sql, "losses"), started: stateOf(sql, "startedAt") };
       const moved = rowsPast(sql, since ?? stamp.base);
       if (found.done && holdsRows()) empty(false);
@@ -202,7 +210,17 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         oldest = Math.min(oldest, record.saved, ...[...record.links.values()].filter((state) => !state.mark).map((state) => state.since));
         notes.push({ key, path, etag: objects.head(key).etag, rev: record.rev, record: recordToWire(record), text });
       }
-      return { ...stamp, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
+      // full-scan-ok: rule visibility changes are small and travel with a repair page so it can judge at a note's move.
+      const ruleVis = all(sql.exec("SELECT kind, path, rv, vis, active FROM ws_rule_vis"));
+      if (of !== null) {
+        if (withRows === false) return { ...stamp, rulesVersion, ruleVis, rows: [], rowsOmitted: true, moved, notes, more: found.more };
+        // The names pass asks for the note and the paths its links name: only rows carrying those, bounded and cut-marked.
+        const asked = notes.length === 0 ? [] : [...new Set([...notes.map((note) => note.path), ...lineage])];
+        const picked = asked.length === 0 ? { rows: [] } : rowsLineage(sql, asked);
+        return { ...stamp, rulesVersion, ruleVis, rows: picked.rows, ...(picked.cut === true ? { rowsCut: true } : {}), moved, notes, more: found.more };
+      }
+      const rows = notes.length === 0 ? [] : rowsPast(sql, oldest);
+      return { ...stamp, rulesVersion, ruleVis, rows, moved, notes, more: found.more };
     },
 
     /**
@@ -259,8 +277,26 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       }
       const found = scan(SLICE_NOTES);
       const tip = stateOf(sql, "seq");
+      const heldRules = rules();
+      const parsed = heldRules === null ? null : parsedRules(heldRules);
       for (const { key, path, record } of found.notes) {
-        const { record: next } = settleNote({ place: path, note: record, text: indexableText(textOf(key)), replay: numbers.replayNow(), tip, live: isLive, rewrite: false });
+        const raw = textOf(key);
+        const reach = (target, seen) => {
+          if (parsed === null) return false;
+          if (!canSee(target, "private", parsed.rules, parsed.overrides, null)) return false;
+          const reader = effectiveVisibility(path, parsed.rules, parsed.overrides);
+          return readerReaches(reader, effectiveVisibility(target, parsed.rules, parsed.overrides), seen);
+        };
+        const next = isEncryptedNote(raw)
+          ? movedSince(sql, key, record.saved)
+            ? sealedRecord(tip)
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since, Infinity, true), reach, {
+              place: path,
+              replay: numbers.replayNow(),
+              ruleAt: (target, rv) => ruleVisAt(sql, target, rv),
+              rulesVersion: heldRules?.accessVersion ?? null,
+            })
+          : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) }).record;
         writeRecord(sql, key, next);
       }
       if (found.done) empty(true);
