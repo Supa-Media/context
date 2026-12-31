@@ -1,4 +1,5 @@
 import type { MoveWorkspace, MoveWorkspaceReply } from "@context/desktop-bridge";
+import { forgetWhichMac } from "../files/device/localNotesDoor";
 import type { HostingMovePlan, HostingMoveState, HostingPlace } from "./hostingMove";
 
 /**
@@ -57,6 +58,8 @@ export function hostingMoveRun(workspaceId: string, first: MoveDoors): HostingMo
   let begun = false;
   const listeners = new Set<() => void>();
   const say = (next: HostingMoveState) => {
+    // What this Mac said it holds was said before the move.
+    if (next.kind === "done") forgetWhichMac(workspaceId);
     state = next;
     for (const listener of listeners) listener();
   };

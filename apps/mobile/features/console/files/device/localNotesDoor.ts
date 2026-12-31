@@ -25,8 +25,11 @@ export function heardFrom(workspaceId: string, here: boolean): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** The workspace is in the cloud now, so whichever Mac held it no longer does. */
-export const forgetWhichMac = (workspaceId: string): void => void holds.delete(workspaceId);
+/** The workspace moved, so what this Mac said of it before is no longer known: it is asked again. */
+export function forgetWhichMac(workspaceId: string): void {
+  if (!holds.delete(workspaceId)) return;
+  for (const listener of [...listeners]) listener();
+}
 
 /** `undefined` while this Mac hasn't been asked. */
 export const heldHere = (workspaceId: string): boolean | undefined => holds.get(workspaceId);

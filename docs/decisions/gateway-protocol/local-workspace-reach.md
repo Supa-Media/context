@@ -71,6 +71,15 @@ no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command i
 A picture or another file crosses in pieces of 512 KB (`file_read`, `file_piece`, `file_keep`), so a big one is many small
 commands; keeping one needs write access, and the Mac checks its hash.
 
+**Other people's files follow their notes.** A file in a folder opens for whoever its folder or its own setting lets in. A
+picture inside a note has no setting: it opens for whoever may read a note that names it, as in the cloud. An editor's
+bytes arrive in a folder of their own (`arrivals`), so nobody learns by a hash that this Mac holds a file, or gets one by
+knowing its hash, and other bytes are never kept under a name in use (`engine/src/people.rs`,
+`an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others`).
+
+**Between the switch and the copy's place** this Mac answers 503, not `not_here`: the workspace is on its way to it, and a
+console told "somewhere else" would go on using the relay.
+
 A note's version is `<row id>-<version>`. A write opens the note by the id in its version, so it can't land on another
 note that has taken the path since. A whole save over an existing note needs that version.
 

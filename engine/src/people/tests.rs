@@ -3,6 +3,7 @@ use crate::{
     device::Device,
     moves::{etag, Item},
 };
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 /// A workspace that came from the cloud: `team` open to everybody, `few` to a list, `mine` to nobody.
 struct World {
@@ -309,4 +310,137 @@ fn a_workspace_nobody_placed_is_closed_and_one_on_its_way_changes_for_nobody() {
     let save = json!({"op":"save","id":"open","expected":1,"markdown":"x"});
     assert_eq!(code(w.ask(&rules(2, false), save)), "conflict");
     assert!(w.reads(&rules(1, false), &json!("open")));
+}
+
+/// As another device sends one: every piece, then where it goes.
+fn sends(w: &mut World, rules: &Rules, bytes: &[u8], place: Value) -> Result<Value> {
+    let sum = files::hash(bytes);
+    let data = STANDARD.encode(bytes);
+    w.ask(
+        rules,
+        json!({"op":"file_piece","hash":sum,"size":bytes.len(),"at":0,"data":data}),
+    )?;
+    let mut keep = place;
+    keep["op"] = json!("file_keep");
+    keep["hash"] = json!(sum);
+    keep["size"] = json!(bytes.len());
+    w.ask(rules, keep)
+}
+
+fn own_file(w: &mut World, bytes: &[u8], place: Value) -> Value {
+    let sum = files::hash(bytes);
+    let data = STANDARD.encode(bytes);
+    w.own(json!({"op":"file_piece","hash":sum,"size":bytes.len(),"at":0,"data":data}));
+    let mut keep = place;
+    keep["op"] = json!("file_keep");
+    keep["hash"] = json!(sum);
+    keep["size"] = json!(bytes.len());
+    w.own(keep)
+}
+
+#[test]
+fn a_file_opens_where_its_folder_or_a_note_naming_it_does() {
+    let mut w = world();
+    let (member, listed) = (rules(1, false), rules(1, true));
+    let shut = own_file(&mut w, b"shut", json!({"parent":"team","name":"shut.pdf"}));
+    let read = |id: &Value| json!({"op":"file_read","id":id});
+    // Its owner put it in an open folder and has not shared it.
+    assert_eq!(code(w.ask(&member, read(&shut["id"]))), "not_found");
+    w.share(json!({"id":shut["id"],"open":true,"team":true}));
+    let got = w.ask(&member, read(&shut["id"])).unwrap();
+    assert_eq!(got["data"], STANDARD.encode("shut"));
+    let few = own_file(&mut w, b"few", json!({"parent":"few","name":"few.pdf"}));
+    w.share(json!({"id":few["id"],"open":true,"team":false}));
+    assert_eq!(code(w.ask(&member, read(&few["id"]))), "not_found");
+    assert!(w.ask(&listed, read(&few["id"])).is_ok());
+
+    let picture = |name: &str| json!({"op":"file_read","attachment":name});
+    own_file(
+        &mut w,
+        b"pasted",
+        json!({"attachment":"paste-aabbccdd.png"}),
+    );
+    assert_eq!(
+        code(w.ask(&member, picture("paste-aabbccdd.png"))),
+        "not_found"
+    );
+    let secret = w.own(json!({"op":"read","id":"secret"}));
+    w.own(json!({"op":"save","id":"secret","expected":secret["node"]["version"],"markdown":"![[paste-aabbccdd.png]]"}));
+    // Named only in a note that is closed to them: the same answer as one that isn't there.
+    assert_eq!(
+        code(w.ask(&member, picture("paste-aabbccdd.png"))),
+        "not_found"
+    );
+    assert_eq!(code(w.ask(&member, picture("paste-gone.png"))), "not_found");
+    let open = w.own(json!({"op":"read","id":"open"}));
+    let saved = w.own(json!({"op":"save","id":"open","expected":open["node"]["version"],"markdown":"![[paste-aabbccdd.png.bak]] x-paste-aabbccdd.png"}));
+    // Part of a longer name names something else.
+    assert_eq!(
+        code(w.ask(&member, picture("paste-aabbccdd.png"))),
+        "not_found"
+    );
+    w.own(json!({"op":"save","id":"open","expected":saved["version"],"markdown":"![[paste-aabbccdd.png|480]]"}));
+    assert!(w.ask(&member, picture("paste-aabbccdd.png")).is_ok());
+}
+
+#[test]
+fn an_editor_keeps_files_where_they_may_edit_and_learns_nothing_of_others() {
+    let mut w = world();
+    let (viewer, editor) = (rules(1, false), rules(2, false));
+    assert_eq!(
+        code(sends(
+            &mut w,
+            &viewer,
+            b"x",
+            json!({"parent":"team","name":"x.pdf"})
+        )),
+        "forbidden"
+    );
+    let made = sends(
+        &mut w,
+        &editor,
+        b"one",
+        json!({"parent":"team","name":"one.pdf"}),
+    )
+    .unwrap();
+    assert_eq!(
+        (&made["team"], &made["editable"]),
+        (&json!(true), &json!(true))
+    );
+    assert!(w
+        .ask(&viewer, json!({"op":"file_read","id":made["id"]}))
+        .is_ok());
+    let over = json!({"id":made["id"],"expected":1});
+    assert_eq!(
+        sends(&mut w, &editor, b"two", over.clone()).unwrap()["version"],
+        2
+    );
+    assert_eq!(code(sends(&mut w, &editor, b"three", over)), "conflict");
+    for (place, why) in [
+        (json!({"name":"top.pdf"}), "forbidden"),
+        (json!({"parent":"mine","name":"a.pdf"}), "forbidden"),
+        (json!({"parent":"few","name":"a.pdf"}), "not_found"),
+        (json!({"id":"secret","expected":1}), "not_found"),
+        (json!({"id":"open","expected":1}), "invalid"),
+    ] {
+        assert_eq!(code(sends(&mut w, &editor, b"four", place)), why);
+    }
+
+    // Bytes only its owner has: neither said to be here, nor handed over to somebody who knows their hash.
+    let hidden = own_file(&mut w, b"hidden", json!({"parent":"mine","name":"h.pdf"}));
+    let sum = files::hash(b"hidden");
+    let probe = json!({"op":"file_piece","hash":sum,"size":6,"at":0,"data":STANDARD.encode("h")});
+    assert_eq!(w.ask(&editor, probe).unwrap()["have"], 1);
+    let steal = json!({"op":"file_keep","hash":sum,"size":6,"parent":"team","name":"stolen.pdf"});
+    assert_eq!(code(w.ask(&editor, steal)), "not_found");
+    assert_eq!(
+        code(w.ask(&editor, json!({"op":"file_read","id":hidden["id"]}))),
+        "not_found"
+    );
+
+    // Other bytes never go under a name a note already uses.
+    let pasted = json!({"attachment":"paste-aabbccdd.png"});
+    sends(&mut w, &editor, b"pasted", pasted.clone()).unwrap();
+    sends(&mut w, &editor, b"pasted", pasted.clone()).unwrap();
+    assert_eq!(code(sends(&mut w, &editor, b"other", pasted)), "conflict");
 }

@@ -5,9 +5,14 @@ import { createRoot } from "react-dom/client";
 import type { MoveWorkspaceReply, MoveWorkspaceRequest } from "@context/desktop-bridge";
 import type { HostingMove } from "../features/console/storage/hostingMove";
 import { hostingMoveRun } from "../features/console/storage/hostingMoveRun";
+import { forgetWhichMac } from "../features/console/files/device/localNotesDoor";
 import { useHostingMove } from "../features/console/storage/useHostingMove";
 import type { ConsoleData } from "../features/console/types";
 
+jest.mock("../features/console/files/device/localNotesDoor", () => {
+  const door = jest.requireActual<typeof import("../features/console/files/device/localNotesDoor")>("../features/console/files/device/localNotesDoor");
+  return { ...door, forgetWhichMac: jest.fn(door.forgetWhichMac) };
+});
 const mockMint = jest.fn(async (_input: unknown) => ({ accessToken: "console-only" }));
 let mockBridge: Record<string, unknown> | null = null;
 jest.mock("@context/desktop-bridge", () => ({
@@ -77,6 +82,8 @@ test("a move is reviewed, copied, approved once and done", async () => {
   expect(seen).toEqual(["planning", "review", "copying 0/0", "copying 1/2", "copying 2/2", "switching 2/2", "done"]);
   expect(approve).toHaveBeenCalledTimes(1);
   expect(app.asked.filter((one) => "approval" in one)).toEqual([{ action: "step", to: "mac", approval: YES }]);
+  // This Mac may have said, just before, that the workspace was not here.
+  expect(forgetWhichMac).toHaveBeenCalledWith("ws_one");
   run.close();
   expect(run.get()).toEqual({ kind: "idle" });
 });

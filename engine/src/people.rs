@@ -7,7 +7,11 @@
 //! A setting says who a place is open to, and this Mac says what may be read by it. A note is `placed` under the
 //! folder it arrived in, was shared in, or was put in by somebody who was already let in there. One its owner made or
 //! moved here is not, so it stays closed to everybody else until the owner shares it or the folder it is in.
-use crate::{body, index, record, tree, Command, Engine, Error, Node, Result, Role};
+use crate::{
+    body,
+    files::{self, Into as Place},
+    index, record, tree, Command, Engine, Error, Node, Result, Role,
+};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -73,6 +77,33 @@ enum Asked {
     Trash {
         id: String,
         expected: i64,
+    },
+}
+
+/// The same person's word on files. Their bytes are beside the database, so these are not one transaction with it.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum AskedFile {
+    FileRead {
+        id: Option<String>,
+        attachment: Option<String>,
+        #[serde(default)]
+        at: u64,
+    },
+    FilePiece {
+        hash: String,
+        size: u64,
+        at: u64,
+        data: String,
+    },
+    FileKeep {
+        hash: String,
+        size: u64,
+        parent: Option<String>,
+        name: Option<String>,
+        id: Option<String>,
+        expected: Option<i64>,
+        attachment: Option<String>,
     },
 }
 
@@ -212,6 +243,41 @@ impl<'a> Seen<'a> {
         Ok(held)
     }
 
+    /// Whose it is, what they put in this folder: the audience that lets them edit there.
+    fn makes_in(&self, folder: &str) -> Result<&str> {
+        if !self.shown(folder) {
+            return Err(Error::NotFound);
+        }
+        match self.reach(folder) {
+            Some(held) if held.level >= EDIT => Ok(held.audience),
+            _ => Err(Error::Forbidden),
+        }
+    }
+
+    fn edits_somewhere(&self) -> Result<()> {
+        let edits = |id: &String| self.reach(id).is_some_and(|held| held.level >= EDIT);
+        if self.rows.keys().any(edits) {
+            return Ok(());
+        }
+        Err(Error::Forbidden)
+    }
+
+    /// Whether a note they may read names this attachment, as the cloud asks before it opens one.
+    fn names(&self, db: &Connection, attachment: &str) -> Result<bool> {
+        let part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+        let named = |text: &str| {
+            text.match_indices(attachment).any(|(at, _)| {
+                !text[..at].ends_with(part) && !text[at + attachment.len()..].starts_with(part)
+            })
+        };
+        for (id, row) in &self.rows {
+            if row.kind == "note" && self.reach(id).is_some() && named(&body(db, id, None)?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn shown(&self, id: &str) -> bool {
         self.reach(id).is_some() || self.way.contains(id)
     }
@@ -274,6 +340,14 @@ impl<'a> Seen<'a> {
 impl Engine {
     /// One command from somebody the workspace object let in, by the settings it sent.
     pub fn execute_for(&mut self, rules: &Rules, request: Value) -> Result<Value> {
+        if request["op"]
+            .as_str()
+            .is_some_and(|op| op.starts_with("file_"))
+        {
+            let asked = serde_json::from_value(request)
+                .map_err(|_| Error::Invalid("Invalid command".into()))?;
+            return self.file_for(rules, asked);
+        }
         let asked: Asked = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
         let reads = matches!(
@@ -291,6 +365,104 @@ impl Engine {
         let answer = answer(&tx, rules, asked)?;
         tx.commit()?;
         Ok(answer)
+    }
+
+    fn file_for(&mut self, rules: &Rules, asked: AskedFile) -> Result<Value> {
+        if self.still && !matches!(asked, AskedFile::FileRead { .. }) {
+            return Err(Error::Conflict("this workspace is moving".into()));
+        }
+        match asked {
+            AskedFile::FileRead { id, attachment, at } => {
+                let seen = Seen::new(&self.db, rules)?;
+                let found = match (id, attachment) {
+                    (Some(id), None) => {
+                        seen.open(&id)?;
+                        files::current(&self.db, &id)?
+                    }
+                    // It has no setting of its own: it opens for whoever may read a note that names it.
+                    (None, Some(name)) => {
+                        let found = files::attachment(&self.db, &name)?;
+                        if !seen.names(&self.db, &name)? {
+                            return Err(Error::NotFound);
+                        }
+                        found
+                    }
+                    _ => return Err(Error::Invalid("name one file".into())),
+                };
+                self.file_slice(&found, at)
+            }
+            AskedFile::FilePiece {
+                hash,
+                size,
+                at,
+                data,
+            } => {
+                Seen::new(&self.db, rules)?.edits_somewhere()?;
+                self.arrivals().take(&hash, size, at, &data)
+            }
+            AskedFile::FileKeep {
+                hash,
+                size,
+                parent,
+                name,
+                id,
+                expected,
+                attachment,
+            } => {
+                let into = match (name, id, expected, attachment) {
+                    (Some(name), None, None, None) => Place::New { parent, name },
+                    (None, Some(id), Some(expected), None) if parent.is_none() => {
+                        Place::Over { id, expected }
+                    }
+                    (None, None, None, Some(name)) if parent.is_none() => Place::Attachment(name),
+                    _ => return Err(Error::Invalid("say where one file goes".into())),
+                };
+                let mut private = true;
+                let mut goes = |db: &Connection| -> Result<()> {
+                    let seen = Seen::new(db, rules)?;
+                    match &into {
+                        Place::New { parent, .. } => {
+                            let up = parent.as_ref().ok_or(Error::Forbidden)?;
+                            private = seen.makes_in(up)? != TEAM;
+                        }
+                        Place::Over { id, .. } => {
+                            seen.editable(id)?;
+                        }
+                        Place::Attachment(name) => {
+                            seen.edits_somewhere()?;
+                            // Names come from the bytes. Other bytes under one would change somebody's note.
+                            match files::attachment(db, name) {
+                                Ok((held, _)) if held != hash => {
+                                    return Err(Error::Conflict("the name is taken".into()))
+                                }
+                                Ok(_) | Err(Error::NotFound) => {}
+                                Err(e) => return Err(e),
+                            }
+                        }
+                    }
+                    Ok(())
+                };
+                goes(&self.db)?;
+                // Only what this door was sent: bytes that are here for somebody else are never said to be.
+                self.keep_arrived(&hash, size)?;
+                let tx = self
+                    .db
+                    .transaction_with_behavior(TransactionBehavior::Immediate)?;
+                goes(&tx)?;
+                let kept = files::put(&tx, &hash, size, into, private)?;
+                let answer = match kept["id"].as_str() {
+                    Some(id) => {
+                        if kept["version"] == 1 {
+                            place(&tx, id, false)?;
+                        }
+                        Seen::new(&tx, rules)?.node(id)?
+                    }
+                    None => kept,
+                };
+                tx.commit()?;
+                Ok(answer)
+            }
+        }
     }
 
     /// The owner shared a place or closed it. What is in it follows, but for what has a setting of its own.
@@ -407,13 +579,7 @@ fn answer(db: &Connection, rules: &Rules, asked: Asked) -> Result<Value> {
         } => {
             // The top of a workspace is its owner's.
             let up = parent.ok_or(Error::Forbidden)?;
-            if !seen.shown(&up) {
-                return Err(Error::NotFound);
-            }
-            let team = match seen.reach(&up) {
-                Some(held) if held.level >= EDIT => held.audience == TEAM,
-                _ => return Err(Error::Forbidden),
-            };
+            let team = seen.makes_in(&up)? == TEAM;
             if kind == "folder" && markdown.is_some() {
                 return Err(Error::Invalid("folders cannot hold Markdown".into()));
             }

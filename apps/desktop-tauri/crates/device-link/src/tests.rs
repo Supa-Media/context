@@ -85,6 +85,19 @@ fn local_notes_answer_only_the_signed_in_accounts_hosted_workspace() {
         ask("ws_b", json!({"op":"list"})),
         json!({"ok":false,"status":404,"error":"not_here"})
     );
+    // On its way here, the cloud having switched perhaps: not yet, which is not the same as somewhere else.
+    {
+        let mut held = device.lock().unwrap();
+        held.reserve("ws_b").unwrap();
+        drop(held.moving("ws_b").unwrap());
+        held.ask_arriving("ws_b", true).unwrap();
+    }
+    assert_eq!(
+        ask("ws_b", json!({"op":"list"})),
+        json!({"ok":false,"status":503})
+    );
+    device.lock().unwrap().ask_arriving("ws_b", false).unwrap();
+    assert_eq!(ask("ws_b", json!({"op":"list"}))["error"], "not_here");
     for (id, command) in [
         ("ws_a", json!({"op":"read","id":"gone"})),
         ("ws_a", json!({"op":"reindex"})),

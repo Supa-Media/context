@@ -195,6 +195,14 @@ impl Blobs {
         Ok(have)
     }
 
+    /// A piece as it is written in a command.
+    pub fn take(&self, hash: &str, size: u64, at: u64, data: &str) -> Result<Value> {
+        let bytes = STANDARD
+            .decode(data)
+            .map_err(|_| Error::Invalid("invalid file piece".into()))?;
+        Ok(json!({"have":self.piece(hash, size, at, &bytes)?}))
+    }
+
     fn slice(&self, hash: &str, at: u64, most: u64) -> Result<Vec<u8>> {
         let path = self.path(hash)?;
         plain_size(&path)?.ok_or(Error::NotFound)?;
@@ -302,7 +310,7 @@ pub(crate) fn versions(db: &Connection, id: &str) -> Result<Vec<(i64, String)>> 
         .collect::<rusqlite::Result<_>>()?)
 }
 
-fn attachment(db: &Connection, name: &str) -> Result<(String, u64)> {
+pub(crate) fn attachment(db: &Connection, name: &str) -> Result<(String, u64)> {
     db.query_row(
         "SELECT hash,size FROM attachments WHERE name=?1",
         [name],
@@ -343,6 +351,40 @@ pub(crate) enum Into {
     Attachment(String),
 }
 
+/// Names bytes that are here already. A new file is private to its owner unless said otherwise.
+pub(crate) fn put(
+    db: &Connection,
+    hash: &str,
+    size: u64,
+    into: Into,
+    private: bool,
+) -> Result<Value> {
+    Ok(match into {
+        Into::Attachment(name) => {
+            attach(db, &name, hash, size)?;
+            json!({"attachment":name})
+        }
+        Into::New { parent, name } => {
+            let node = tree::insert(db, parent.as_deref(), &name, "file", private)?;
+            record(db, &node, hash, size)?;
+            json!(node)
+        }
+        Into::Over { id, expected } => {
+            let mut node = tree::get(db, &id, Role::Owner)?;
+            if node.kind != "file" {
+                return Err(Error::Invalid("expected a file".into()));
+            }
+            if node.version != expected {
+                return Err(Error::Conflict("stale version".into()));
+            }
+            db.execute("UPDATE nodes SET version=version+1 WHERE id=?1", [&id])?;
+            node.version += 1;
+            record(db, &node, hash, size)?;
+            json!(node)
+        }
+    })
+}
+
 impl Engine {
     /// One piece of a file in the tree, or of an attachment, which only the owner reads: it has no access of its own.
     pub(crate) fn file_read(
@@ -361,18 +403,36 @@ impl Engine {
             (None, Some(_)) => return Err(Error::Forbidden),
             _ => return Err(Error::Invalid("name one file".into())),
         };
-        let bytes = self.blobs.slice(&hash, at, PIECE)?;
-        if at > size || bytes.len() as u64 != PIECE.min(size - at) {
+        self.file_slice(&(hash, size), at)
+    }
+
+    pub(crate) fn file_slice(&self, (hash, size): &(String, u64), at: u64) -> Result<Value> {
+        let bytes = self.blobs.slice(hash, at, PIECE)?;
+        if at > *size || bytes.len() as u64 != PIECE.min(size - at) {
             return Err(Error::Invalid("the file here is damaged".into()));
         }
         Ok(json!({"hash":hash,"size":size,"at":at,"data":STANDARD.encode(bytes)}))
     }
 
+    /// Where other people's files arrive, apart from the workspace's own: whether this Mac already holds some bytes
+    /// is not theirs to learn, and knowing a file's hash is not having the file.
+    pub(crate) fn arrivals(&self) -> Blobs {
+        Blobs(self.blobs.0.with_file_name("arrivals"))
+    }
+
+    /// A whole file that arrived there becomes one the workspace may name.
+    pub(crate) fn keep_arrived(&self, hash: &str, size: u64) -> Result<()> {
+        let arrivals = self.arrivals();
+        if !arrivals.holds(hash, size)? {
+            return Err(Error::NotFound);
+        }
+        self.blobs.add(&arrivals.whole(hash)?)?;
+        fs::remove_file(arrivals.path(hash)?)?;
+        Ok(())
+    }
+
     pub(crate) fn file_piece(&self, hash: &str, size: u64, at: u64, data: &str) -> Result<Value> {
-        let bytes = STANDARD
-            .decode(data)
-            .map_err(|_| Error::Invalid("invalid file piece".into()))?;
-        Ok(json!({"have":self.blobs.piece(hash, size, at, &bytes)?}))
+        self.blobs.take(hash, size, at, data)
     }
 
     pub(crate) fn file_keep(&mut self, hash: &str, size: u64, into: Into) -> Result<Value> {
@@ -382,30 +442,7 @@ impl Engine {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let answer = match into {
-            Into::Attachment(name) => {
-                attach(&tx, &name, hash, size)?;
-                json!({"attachment":name})
-            }
-            Into::New { parent, name } => {
-                let node = tree::insert(&tx, parent.as_deref(), &name, "file", true)?;
-                record(&tx, &node, hash, size)?;
-                json!(node)
-            }
-            Into::Over { id, expected } => {
-                let mut node = tree::get(&tx, &id, Role::Owner)?;
-                if node.kind != "file" {
-                    return Err(Error::Invalid("expected a file".into()));
-                }
-                if node.version != expected {
-                    return Err(Error::Conflict("stale version".into()));
-                }
-                tx.execute("UPDATE nodes SET version=version+1 WHERE id=?1", [&id])?;
-                node.version += 1;
-                record(&tx, &node, hash, size)?;
-                json!(node)
-            }
-        };
+        let answer = put(&tx, hash, size, into, true)?;
         tx.commit()?;
         Ok(answer)
     }

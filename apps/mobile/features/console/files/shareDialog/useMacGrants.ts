@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listOf, type Directory, type MacAccess } from "../device/macSharing";
+import { deviceCode } from "../device/deviceCodeEntry";
+import type { Directory, MacAccess } from "../device/macSharing";
+import type { GrantList } from "./grants";
 import type { MacSharingDoor } from "../fileBrowser/useMacSharing";
 import type { GrantWrite } from "./grants";
 import type { ShareGrants } from "./useShareGrants";
 
 /** `useShareGrants` for a workspace on a Mac: nothing here reaches the control plane. `undefined` while loading, `null` when it can't be read. */
 export function useMacGrants(door: MacSharingDoor, path: string, directory: Directory): ShareGrants | null | undefined {
-  const [held, setHeld] = useState<{ path: string; now: MacAccess | null }>();
+  const [held, setHeld] = useState<{ path: string; now: MacAccess | null; listOf?: (now: MacAccess, directory: Directory) => GrantList }>();
   const [saving, setSaving] = useState(false);
   const latest = useRef({ door, path });
   latest.current = { door, path };
 
   const read = useCallback(async () => {
-    const now = await door.read(path).catch(() => null);
+    const [now, code] = await Promise.all([door.read(path), deviceCode()]).catch(() => [null, undefined] as const);
     // An answer for a place no longer on screen is nobody's.
-    if (latest.current.door === door && latest.current.path === path) setHeld({ path, now });
+    if (latest.current.door === door && latest.current.path === path) setHeld({ path, now, listOf: code?.listOf });
   }, [door, path]);
   useEffect(() => void read(), [read]);
 
@@ -33,5 +35,5 @@ export function useMacGrants(door: MacSharingDoor, path: string, directory: Dire
     [directory, door, path, read],
   );
   if (held?.path !== path) return undefined;
-  return held.now === null ? null : { list: listOf(held.now, directory), save, saving, onMac: true };
+  return held.now === null || held.listOf === undefined ? null : { list: held.listOf(held.now, directory), save, saving, onMac: true };
 }

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { macSharing, saveList, type Directory, type MacAccess } from "../device/macSharing";
+import { deviceCode } from "../device/deviceCodeEntry";
+import type { Directory, MacAccess } from "../device/macSharing";
 import type { GrantWrite } from "../shareDialog/grants";
 import type { FileBrowserOptions } from "./types";
 import type { RunOperationValues } from "./useRunOperation";
@@ -16,7 +17,10 @@ type MacSharingDeps = { options: FileBrowserOptions } & Pick<RunOperationValues,
 export function useMacSharing({ options, run }: MacSharingDeps): { macSharing: MacSharingDoor | undefined } {
   const { device, isOwner, workspaceId } = options;
   const sharing = useMemo(
-    () => (device === undefined || isOwner !== true || workspaceId === null ? undefined : macSharing(workspaceId, device)),
+    () => (device === undefined || isOwner !== true || workspaceId === null ? undefined : async () => {
+      const code = await deviceCode();
+      return { ...code.macSharing(workspaceId, device), code };
+    }),
     [device, isOwner, workspaceId],
   );
   const save = useCallback(
@@ -24,12 +28,13 @@ export function useMacSharing({ options, run }: MacSharingDeps): { macSharing: M
       let said: string | null = "That didn’t save. Check your connection and try again.";
       // Through `run`, so the tree draws who reads it now. What went wrong is said in the dialog, never behind it.
       await run(async () => {
-        said = await saveList(sharing!, path, write, expected, directory);
+        const at = await sharing!();
+        said = await at.code.saveList(at, path, write, expected, directory);
         return said === null ? { touched: [path], cascadeFrom: path } : { touched: [] };
       }, undefined, undefined, { doing: "share" });
       return said;
     },
     [run, sharing],
   );
-  return useMemo(() => ({ macSharing: sharing === undefined ? undefined : { read: sharing.read, save } }), [save, sharing]);
+  return useMemo(() => ({ macSharing: sharing === undefined ? undefined : { read: async (path: string) => (await sharing()).read(path), save } }), [save, sharing]);
 }

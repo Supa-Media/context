@@ -36,7 +36,7 @@ import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
-import { deviceActions } from "../device/deviceActions";
+import { deviceActionsLater } from "../device/deviceCodeEntry";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
@@ -327,7 +327,7 @@ export function useFileActions(deps: FileActionsDeps): FileActionsValues {
   const { device, isOwner } = deps.options;
   const { moved, workspaceId } = cloud;
   const local = useMemo(
-    () => (device === undefined || workspaceId === null ? null : deviceActions(workspaceId, device, moved, isOwner === true)),
+    () => (device === undefined || workspaceId === null ? null : deviceActionsLater(workspaceId, device, moved, isOwner === true)),
     [device, isOwner, moved, workspaceId],
   );
   // The live mocks of a note, read where the note is; the cloud's own reader stands aside above.

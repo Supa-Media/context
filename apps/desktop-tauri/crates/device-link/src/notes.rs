@@ -97,12 +97,14 @@ fn answer(
 }
 
 /// Said only when everything kept here could be read: a workspace that is here
-/// and damaged is not one that lives somewhere else.
+/// and damaged is not one that lives somewhere else. Neither is one whose move
+/// here was asked for: the cloud may have switched before the copy is published.
 fn missing(device: &Device, id: &str) -> bool {
-    device.catalog().is_ok_and(|catalog| {
-        catalog["unavailable"] == 0
-            && catalog["spaces"]
-                .as_array()
-                .is_some_and(|spaces| spaces.iter().all(|space| space["id"] != id))
-    })
+    matches!(device.asked(id), Ok(None))
+        && device.catalog().is_ok_and(|catalog| {
+            catalog["unavailable"] == 0
+                && catalog["spaces"]
+                    .as_array()
+                    .is_some_and(|spaces| spaces.iter().all(|space| space["id"] != id))
+        })
 }

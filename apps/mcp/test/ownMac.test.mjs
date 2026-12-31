@@ -119,8 +119,15 @@ test("a file crosses in pieces, each inside one command, and only for the owner 
     keep, { ...keep, name: "a", id: made.id, expected: 1 }, { ...keep, id: made.id }, { ...keep, attachment: "a/b.png" }, { ...keep, attachment: "a.png", name: "b" },
   ]) assert.equal((await w.app(command)).status, 400, JSON.stringify(command).slice(0, 90));
   assert.equal(w.mac.asked.length, before);
-  assert.equal((await w.app({ op: "file_read", attachment: "paste-1.png" }, "partner")).status, 503);
-  assert.equal((await w.app({ op: "file_read", attachment: "paste-1.png" }, "member")).status, 403);
+  // Nothing here is open to anybody else yet, and no note they may read names the picture.
+  for (const who of ["member", "editor", "partner"]) {
+    for (const which of [{ attachment: "paste-1.png" }, { id: made.id }]) {
+      assert.equal((await w.app({ op: "file_read", ...which }, who)).status, 404, who);
+    }
+    assert.equal((await w.app(piece(0), who)).status, 403, who);
+    assert.equal((await w.app({ ...keep, attachment: "paste-1.png" }, who)).status, 403, who);
+    assert.equal((await w.app({ ...keep, name: "mine.mov" }, who)).status, 403, who);
+  }
 });
 
 test("commands that could destroy a note or say more than they mean are refused before the Mac", async () => {

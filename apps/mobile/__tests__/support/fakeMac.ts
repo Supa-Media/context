@@ -161,8 +161,8 @@ function inMemory() {
 
   /** `placed` is the folder a row was let in under. Unset, it is its owner's alone. */
   const reach = (rules: Rules, id: string): [number, string, string?] | null => {
-    const row = rows.get(id)!;
-    if (row.placed === undefined || row.placed !== row.parent) return null;
+    const row = rows.get(id);
+    if (row?.placed === undefined || row.placed !== row.parent) return null;
     const held = rules.set[id];
     if (held !== undefined) return held[0] > 0 ? [...held, id] : null;
     if (row.parent !== null) return reach(rules, row.parent);
@@ -185,6 +185,16 @@ function inMemory() {
       const from = command.op === "move" ? reach(rules, row!.id) : null;
       if (from !== null && from[2] !== row!.id && from[2] !== to[2] && !(from[1] === "team" && to[1] === "team")) return no(403);
     }
+    if (command.op === "file_read" && row !== undefined && reach(rules, row.id) === null) return no(404);
+    if (command.op === "file_read" && row === undefined &&
+      ![...rows.values()].some((note) => note.kind === "note" && reach(rules, note.id) !== null && note.markdown.includes(command.attachment!))) return no(404);
+    if (command.op === "file_piece" || (command.op === "file_keep" && command.attachment !== undefined)) {
+      if (![...rows.keys()].some((id) => reach(rules, id)?.[0] === 2)) return no(403);
+      const held = command.attachment === undefined ? undefined : attachments.get(command.attachment);
+      return held !== undefined && held !== command.hash ? no(409) : answer(command);
+    }
+    if (command.op === "file_read") return answer(command);
+    if (command.op === "file_keep" && reach(rules, row?.id ?? up ?? "")?.[0] !== 2) return no(403);
     if (command.op === "trash") {
       if (command.expected !== row!.version) return no(409);
       const trash = [...rows.values()].find((held) => held.parent === null && held.name === "trash")?.id
@@ -194,7 +204,7 @@ function inMemory() {
     const reply = answer(command);
     if (!reply.ok) return reply;
     const value = reply.value as ReturnType<typeof node> & { node?: ReturnType<typeof node> };
-    if (command.op === "create" || command.op === "move") rows.get(value.id)!.placed = up;
+    if (command.op === "create" || command.op === "move" || (command.op === "file_keep" && row === undefined)) rows.get(value.id)!.placed = up;
     if (Array.isArray(value)) return { ok: true, value: value.filter(({ id }) => (command.op === "query" ? reach(rules, id) !== null : shown(rules, id))).map(told) };
     if (command.op === "find") return { ok: true, value: value !== null && shown(rules, value.id) ? told(value) : null };
     if (command.op === "read") return { ok: true, value: { ...value, node: told(value.node!) } };

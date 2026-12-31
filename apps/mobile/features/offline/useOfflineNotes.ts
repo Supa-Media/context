@@ -10,7 +10,8 @@ import {
   type Draft,
 } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
-import { takeOtherSide, type NotesSide } from "./otherSide";
+import type { NotesSide } from "./otherSide";
+import { takeOtherSide } from "./otherSideEntry";
 import { openStore } from "./store";
 import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { maySend, unfiledCounts } from "./filed";
