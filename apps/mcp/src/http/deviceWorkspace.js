@@ -1,7 +1,11 @@
 /**
  * A device workspace is an opt-in live session from a Mac. The existing shared
  * workspace provides the membership boundary only. It keeps no device notes.
- * The desktop connects with its OAuth grant. A named reader can also use MCP when explicitly allowed.
+ * The desktop connects with its OAuth grant, and only the desktop shell's own
+ * registered client may list the audience or dial a host socket: any owner
+ * grant can carry `context:write context:private`, so the scopes alone do not
+ * prove the caller is the Mac app that holds local consent. A named reader can
+ * also use MCP when explicitly allowed.
  * No bearer, URL, command or answer is logged or stored on the object.
  */
 import { serveDeviceMcp } from "../mcp/device.js";
@@ -92,12 +96,17 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     if (!(error instanceof SessionRefusal)) return offline();
     return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error, path === mcp ? "/device" : "");
   }
-  const { actorUserId: actor, actorClientId: client, grantScopes: scopes, grantId, expiresAt } = session;
+  const { actorUserId: actor, actorClientId: client, clientDesktopShell: desktopShell, grantScopes: scopes, grantId, expiresAt } = session;
   if (session.room || session.texChatId || session.helper || session.seatRun || !validId(actor)) return forbidden();
   // Dynamic desktop registrations have no fixed client id. Never trust the
   // self-declared application name. Reserved bot/job grants cannot host.
   if (hosting) {
-    if (!client?.startsWith("mcp_") || !scopes.includes(SCOPE_WRITE) || !scopes.includes(SCOPE_PRIVATE)) return forbidden();
+    // Hosting is the Mac app's capability, not a scope any owner-approved AI
+    // client may borrow. `clientDesktopShell` is the control plane's verdict
+    // on the registered client behind this grant: the desktop shell's software
+    // id or name and only loopback redirects (`isDesktopShellClient`). Scopes
+    // alone would admit every third-party client the owner granted write + private.
+    if (!client?.startsWith("mcp_") || desktopShell !== true || !scopes.includes(SCOPE_WRITE) || !scopes.includes(SCOPE_PRIVATE)) return forbidden();
   } else if (!scopes.includes(SCOPE_READ) || (path === mcp ? !client?.startsWith("mcp_") : client !== "context_console")) return forbidden();
   const workspaces = session.workspaces.filter((w) => validId(w.workspaceId) && w.kind === "shared" && !w.setupOnly && !w.homeOnly && !w.people &&
     ["member", "editor", "owner"].includes(w.role));

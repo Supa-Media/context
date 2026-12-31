@@ -237,6 +237,15 @@ export function normalizeSession(raw) {
       surprise because every other field decides something.
     */
     clientName: typeof raw.clientName === "string" && raw.clientName ? raw.clientName : null,
+    /*
+      The control plane's word that the registered client behind this grant is
+      the desktop shell allowed to host a local workspace (`isDesktopShellClient`
+      in `apps/convex/functions/lib/machineGrant.ts`: the shell's software id
+      or name and only loopback redirects). Only `true` counts; absent, false
+      or anything else leaves it off, and the device-workspace host endpoints
+      refuse such a session — so an older control plane fails closed.
+    */
+    ...(raw.clientDesktopShell === true ? { clientDesktopShell: true } : {}),
     // The acting person's feature flags (`flags.js`). It turns code on and never widens what anyone may see, so an odd
     // value is dropped to none rather than refused: off is the answer for anything unsure.
     flags: flagsOf(raw.flags),

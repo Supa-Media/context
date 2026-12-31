@@ -384,6 +384,10 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
     grantId: connection.grantId,
     clientId: connection.clientId,
     clientName: connection.clientName,
+    // The control plane's verdict on the registered client (copied as
+    // `machine`): the desktop shell may host a local workspace; any other
+    // client — an AI client the owner approved with write + private — may not.
+    ...(connection.machine === true ? { clientDesktopShell: true } : {}),
     actorUserId,
     scopes: connection.scopes,
     workspaces: [own, ...others, ...pinned.slice(0, 1)].map(entry),
