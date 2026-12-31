@@ -58,27 +58,33 @@ function typedLine(body) {
   );
 }
 
-const PICTURE = /!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]/g;
+/** A picture, or the editor's alignment comment beside one. Bounded, so a long line of `![` costs nothing. */
+const PICTURE = /!\[\[[^[\]]{1,500}\]\]|!\[[^[\]]{0,500}\]\([^()]{1,500}\)/g;
+const ALIGNED = /<!-- context:[^<>]{0,100}-->/g;
 
 /**
  * How a page's pictures in a row come out, as a line, or "" when it has none (2026-12-31: asked for "a grid of these
- * photos", Tex wrote them one after another and said they were added; nothing told it they would only stack). Pictures
- * in a row are one `<figure class="images">` (`apps/mobile/features/site/website/designHtml.ts`).
+ * photos", Tex wrote them one after another and said they were added; nothing told it they would only stack). A line
+ * of pictures is one `<figure class="images">` and each line its own (`parseImageLine`, `designHtml.ts`), so only
+ * pictures on one line can be a grid.
  */
 function rowLine(body) {
-  let most = 0;
-  let row = 0;
+  let fenced = false;
+  let run = { pictures: 0, lines: 0 };
+  let most = run;
   for (const line of String(body ?? "").split("\n")) {
-    const pictures = line.match(PICTURE)?.length ?? 0;
-    const alone = pictures > 0 && line.replace(PICTURE, "").replace(/^\s*(?:[-*+]|\d+\.)?\s*/, "").trim() === "";
-    row = alone ? row + pictures : 0;
-    most = Math.max(most, row);
+    if (line.trimStart().startsWith("```")) fenced = !fenced;
+    else if (line.trim() === "") continue;
+    const pictures = fenced ? 0 : (line.match(PICTURE)?.length ?? 0);
+    const alone = pictures > 0 && line.replace(PICTURE, "").replace(ALIGNED, "").trim() === "";
+    run = alone ? { pictures: run.pictures + pictures, lines: run.lines + 1 } : { pictures: 0, lines: 0 };
+    if (run.pictures > most.pictures) most = run;
   }
-  if (most < 2) return "";
-  return (
-    `. ${most} pictures in a row are one <figure class="images"> on a page with a layout, a grid only if its stylesheet says so, e.g. ` +
-    "`figure.images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }`; if they asked for a grid, add that or say it isn't one yet"
-  );
+  if (most.pictures < 2) return "";
+  const css = "`figure.images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }`";
+  const now = most.lines === 1 ? "share one line, so they are one <figure class=\"images\">" : "follow each other on separate lines, so each line is its own <figure class=\"images\">, stacked";
+  const how = most.lines === 1 ? `the page's layout needs a stylesheet with ${css}` : `put them all on ONE line with spaces between, and give the page's layout a stylesheet with ${css}`;
+  return `. ${most.pictures} pictures ${now}. For a grid, ${how}; if they asked for one, do that or say it isn't one yet`;
 }
 
 /** One line for a save under `website/`, or null for any other note. */

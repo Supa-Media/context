@@ -42,10 +42,11 @@ guide had never said where words go. Now it does, and saving a layout that holds
 (`websiteSaveLine.js`). The save still goes through: a form's page is exempt, and
 a site's frame keeps its logo and footer.
 
-A page's save says one more thing (2026-12-31): two or more pictures in a row
-are drawn as one `<figure class="images">`, so they stack unless a stylesheet
-makes that a grid. A person asked for a grid of photos that day, got a stack,
-and nobody told them, because nothing had told the agent.
+A page's save says one more thing (2026-12-31): each line of pictures is drawn as
+its own `<figure class="images">`, so pictures on separate lines stack whatever
+the stylesheet says. A grid needs them all on one line and a stylesheet that lays
+that figure out. A person asked for a grid of photos that day, got a stack, and
+nobody told them, because nothing had told the agent.
 
 ## Templates are a handful of fields and one loop
 

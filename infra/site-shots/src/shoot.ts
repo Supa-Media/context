@@ -25,8 +25,9 @@ export const MAX_SHOT_HEIGHT = 5_000;
  * seconds: on 2026-12-31 three widths loaded one after another took 19 to 39, and it asked again and again.
  */
 export const LOAD_TIMEOUT_MS = 10_000;
-/** How long a page that is still blank by then has left to draw something. */
+/** How long a page that has loaded may take to draw something, and one that ran out of time to load. */
 const DRAWN_TIMEOUT_MS = 8_000;
+const SLOW_DRAWN_TIMEOUT_MS = 1_000;
 /** A site draws into `.ctx-site`; the default look into the app's own page. */
 const DRAWN = ".ctx-site, main, h1";
 
@@ -276,7 +277,7 @@ async function open(browser: BrowserLike, url: string, size: SizeName): Promise<
         throw error;
       },
     );
-    const drawn = await page.waitForSelector(DRAWN, { timeout: DRAWN_TIMEOUT_MS }).then(
+    const drawn = await page.waitForSelector(DRAWN, { timeout: slow === null ? DRAWN_TIMEOUT_MS : SLOW_DRAWN_TIMEOUT_MS }).then(
       () => true,
       () => false,
     );
