@@ -24,6 +24,7 @@ jest.mock("../features/meetings/page/MeetingPage", () => ({ MeetingPage: functio
 jest.mock("../features/meetings/table/MeetingsTable", () => ({ MeetingsTable: function MeetingsTable() {} }));
 jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen: function MeetingsListScreen() {} }));
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
+jest.mock("../features/tex/page/TexPageScreen", () => ({ TexPageScreen: function TexPageScreen() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
 jest.mock("../features/workspace/CreateWorkspaceScreen", () => ({ CreateWorkspaceScreen: function CreateWorkspaceScreen() {} }));
@@ -63,6 +64,8 @@ import * as MeetingsTableModule from "../features/meetings/table/MeetingsTable";
 import * as MeetingsListScreenModule from "../features/meetings/MeetingsListScreen";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
+import * as TexPageScreenEntry from "../features/tex/page/TexPageScreenEntry";
+import * as TexPageScreenModule from "../features/tex/page/TexPageScreen";
 import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverlayEntry";
 import * as AgentSetupOverlayModule from "../features/agentSetup/AgentSetupOverlay";
 import * as ComponentSheetEntry from "../features/kitSheet/ComponentSheetEntry";
@@ -131,6 +134,7 @@ describe("code split entries with the flag off", () => {
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
     expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
+    expect(TexPageScreenEntry.TexPageScreen).toBe(TexPageScreenModule.TexPageScreen);
   });
 
   it("hands a meeting the same page and tables as before", () => {

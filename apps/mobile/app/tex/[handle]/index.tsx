@@ -1,4 +1,4 @@
-import { TexPageScreen } from "../../../features/tex/page/TexPageScreen";
+import { TexPageScreen } from "../../../features/tex/page/TexPageScreenEntry";
 
 /**
  * `/tex/@<handle>`: the person's Tex page: what Tex is thinking and doing for

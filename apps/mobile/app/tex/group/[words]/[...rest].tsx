@@ -1,4 +1,4 @@
-import { TexPageScreen } from "../../../../features/tex/page/TexPageScreen";
+import { TexPageScreen } from "../../../../features/tex/page/TexPageScreenEntry";
 
 /**
  * `/tex/group/<words>/<view>` and `/tex/group/<words>/job/<id>`: a sub-page of

@@ -34,3 +34,5 @@ export { liveSender } from "../agentMail/live/mailSender";
 export { PhoneTools } from "../phoneShell/PhoneTools";
 // The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
 export { MailPage } from "../mailPage/MailPage";
+// The Tex page, which only its own addresses open (`../../tex/page/TexPageScreenEntry.tsx`).
+export { TexPageScreen } from "../../tex/page/TexPageScreen";

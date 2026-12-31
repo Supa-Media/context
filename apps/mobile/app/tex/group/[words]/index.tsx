@@ -1,4 +1,4 @@
-import { TexPageScreen } from "../../../../features/tex/page/TexPageScreen";
+import { TexPageScreen } from "../../../../features/tex/page/TexPageScreenEntry";
 
 /**
  * `/tex/group/<words>`: a group chat's Tex page, addressed by its home's words
