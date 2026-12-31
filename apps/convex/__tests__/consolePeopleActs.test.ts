@@ -168,9 +168,10 @@ describe("open mail inboxes", () => {
     const kaylaSpace = await t.run((ctx) =>
       ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", kayla)).first(),
     );
-    await asUser(t, kayla).mutation(api.functions.ingestion.updateIngestionSettings, {
-      workspaceId: kaylaSpace!.workspaceId,
-      allowAnySender: true,
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("ingestionSettings").withIndex("by_workspace", (q) => q.eq("workspaceId", kaylaSpace!.workspaceId)).unique();
+      if (row !== null) await ctx.db.patch(row._id, { allowAnySender: true });
+      else await ctx.db.insert("ingestionSettings", { workspaceId: kaylaSpace!.workspaceId, allowAnySender: true, allowedSenders: ["kayla@home.example"], updatedAt: 1 } as never);
     });
     expect(await as.query(api.functions.consolePeople.openInboxes, {})).toEqual([
       { userId: kayla, workspaceSlug: "kayla" },

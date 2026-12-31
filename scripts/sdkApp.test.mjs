@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 import { defineApp, noteViewQuery } from "../packages/sdk/app.js";
+import { settingsFor } from "../packages/sdk/ui.js";
 import { queryNotes } from "../packages/sdk/queryNotes.js";
 
 const manifest = () => ({
@@ -11,6 +12,13 @@ const manifest = () => ({
   indexes: [{ id: "by_owner", version: 1, fields: ["title", "owner"] }],
   actions: [{ id: "list_ids", mcp: { tool: "project_ids" }, permission: "notes.read" }],
   views: [{ id: "list" }],
+});
+
+test("an action stays offered while its app is off only when it says true", () => {
+  const said = value => ({ ...manifest(), actions: [{ ...manifest().actions[0], whenOff: value }] });
+  assert.equal(defineApp(said(true)).actions[0].whenOff, true);
+  assert.ok(!Object.hasOwn(defineApp(manifest()).actions[0], "whenOff"));
+  for (const value of [false, undefined, "yes", 1]) assert.throws(() => defineApp(said(value)), /whenOff/);
 });
 
 test("defineApp takes a deeply immutable, serializable snapshot and leaves the caller's data alone", () => {
@@ -62,6 +70,23 @@ test("note views resolve declared projections without requiring a matching view 
   for (const id of ["help", "by_owner", "missing", "constructor", null, undefined]) {
     assert.throws(() => noteViewQuery(app, id), TypeError);
   }
+});
+
+test("an action only an app's screens ask for is a read that names the agent's call", () => {
+  const read = { id: "unreached", permission: "notes.read", agent: { tool: "orient", args: { about: "health" } } };
+  const input = { ...manifest(), permissions: ["notes.read", "notes.write"], actions: [read] };
+  const app = defineApp(input);
+  assert.deepEqual(app.actions, [read]);
+  assert.ok(Object.isFrozen(app.actions[0].agent) && Object.isFrozen(app.actions[0].agent.args));
+  const refuses = (change, why) => assert.throws(() => defineApp({ ...input, actions: [{ ...read, ...change }] }), TypeError, why);
+  refuses({ permission: "notes.write" }, "it may never write");
+  refuses({ mcp: { tool: "unreached" } }, "a tool and a screen's read at once");
+  for (const agent of [undefined, null, {}, "orient", { tool: "orient" }, { tool: "", args: {} }, { tool: "orient", args: null },
+    { tool: "orient", args: { about: 3 } }, { tool: "orient", args: ["health"] }, { tool: "orient", args: {}, more: 1 }]) refuses({ agent }, JSON.stringify(agent));
+  assert.throws(() => defineApp({ ...input, actions: [{ id: "unreached", permission: "notes.read" }] }), TypeError);
+  // With no tool of its own an app has one switch and no words about tools.
+  const ui = { description: "Shown.", offMeans: "Hidden.", surfaces: [] };
+  assert.deepEqual(settingsFor(defineApp({ ...input, ui })).map(row => [row.id, row.surfaces, row.tools]), [["app-team_work", ["Console"], []]]);
 });
 
 test("an indexed view requires a declared index and notes.read", () => {

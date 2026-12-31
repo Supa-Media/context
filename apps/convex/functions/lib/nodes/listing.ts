@@ -17,7 +17,7 @@ import type { Clearance } from "../clearance";
 import { folderVisibleAtScope, listFolder, type FolderListing } from "../fileOps/listing";
 import { requireFolderPath } from "../fileOps/paths";
 import type { FileStore } from "../fileOps/store";
-import { mirrorFile, readMirror } from "./privacyMirror";
+import { mirrorFile } from "./privacyMirror";
 import { readerView } from "./readerRules";
 import { audienceOfNames } from "../pinnedReaders";
 import { childrenThroughMoves } from "./moveOverlay";
@@ -32,8 +32,6 @@ import {
 } from "@context/shared/src/folderRoles.cjs";
 import { nodeAt, nodePaths, treeRowOf } from "./paths";
 import { effectiveSort, isListingSort, type ListingSort } from "@context/shared/src/listingSort.cjs";
-
-export { readMirror };
 
 /**
  * Rows of one folder a listing reads before calling itself short. A folder
@@ -138,8 +136,8 @@ export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspa
 
 /**
  * Whether the workspace's notes and rows are read from its workspace object (`workspaceObjectHomes.home` is
- * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is the one the off-Convex project
- * stops writing (`files.tree-copy-stopped`, SUPA-93): a reader left on it would list a stale folder once it stops.
+ * `object`), so Convex's `nodes` copy is not what a reader should list. That copy is no longer written
+ * (SUPA-93): a reader left on it would list a stale folder.
  */
 export async function objectHomeNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
   const record = await db

@@ -12,6 +12,23 @@ export type WorkspaceIndex = IndexBase & Readonly<{
   include: readonly "lifecycle"[];
 }>;
 
+export type SheetColumn = Readonly<{
+  /** Lower case, underscores for spaces: `estimate min` in a file is `estimate_min` here. */
+  name: string;
+  type: "text" | "number" | "usd" | "date" | "person" | "select" | "multiselect" | "checkbox" | "link";
+  required?: true;
+  /** The only values it takes, lower case. */
+  values?: readonly string[];
+  /** Each value may carry its reason: `skipped (not needed)`. */
+  reasons?: true;
+  /** A file may lose it, as it moves between shapes the app reads. Never with `required`. */
+  removable?: true;
+  /** Found fast. At most four a sheet. */
+  lookup?: true;
+}>;
+/** A CSV file the app uses. `key` names the column that is a row's ID. Read with `sheets.js`. */
+export type AppSheet = Readonly<{ id: string; version: number; file: string; key: string; columns: readonly SheetColumn[] }>;
+
 /** `from: null` adds the index. `to: null` retires it. */
 export type IndexChange = Readonly<{ id: string; from: number | null; to: number | null }>;
 /** One consecutive schema step. It names views to bind, index changes, or both. */
@@ -19,6 +36,24 @@ export type AppMigration = Readonly<{ from: number; to: number }> & (
   | Readonly<{ bind: readonly string[]; indexes?: readonly IndexChange[] }>
   | Readonly<{ bind?: never; indexes: readonly IndexChange[] }>
 );
+
+/** An action connected assistants call as a tool. */
+export type AppTool = Readonly<{
+  id: string;
+  mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
+  permission: AppPermission;
+  /** Still offered while the app is switched off. Leave it out: only a step other work waits on needs it. */
+  whenOff?: true;
+  agent?: never;
+}>;
+/** A read only the app's screens ask for, through `readApp`. `agent` is the tool call that gives an agent the same answer. */
+export type AppRead = Readonly<{
+  id: string;
+  agent: Readonly<{ tool: string; args: Readonly<Record<string, string>> }>;
+  permission: "notes.read";
+  mcp?: never;
+  whenOff?: never;
+}>;
 
 export type AppManifest<View extends string = string> = Readonly<{
   id: string;
@@ -36,12 +71,9 @@ export type AppManifest<View extends string = string> = Readonly<{
   migrations?: readonly AppMigration[];
   permissions: readonly AppPermission[];
   indexes: readonly (WorkspaceIndex | (IndexBase & { readonly scope?: never }))[];
+  sheets?: readonly AppSheet[];
   hooks?: readonly ("checkSave" | "prepareSave" | "sheetSaved" | "appSaved" | "toolSaved" | "noteCopied")[];
-  actions: readonly Readonly<{
-    id: string;
-    mcp: Readonly<{ tool: string; family?: "write" | "manage"; carrier?: "write_note"; tier?: "private" }>;
-    permission: AppPermission;
-  }>[];
+  actions: readonly (AppTool | AppRead)[];
   views: readonly Readonly<{ id: View; index?: string }>[];
 }>;
 

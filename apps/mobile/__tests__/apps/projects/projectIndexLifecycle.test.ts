@@ -200,7 +200,7 @@ describe("where the index has no answer, the sheet is read as before", () => {
     await settle();
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(page.statuses.at(-1)).toBe("verifying");
-    expect(readBody).toHaveBeenCalledWith(SHEET);
+    expect(readBody).toHaveBeenCalledWith(SHEET, expect.objectContaining({ priority: "page" }));
   });
 
   test("a sheet saved but not handed over yet: the change's answer leaves it out, and the row reads the edit", async () => {
@@ -214,7 +214,7 @@ describe("where the index has no answer, the sheet is read as before", () => {
     await settle();
     expect(page.cards).toEqual({ "areas/ops": "own done" });
     expect(page.statuses.at(-1)).toBe("verifying");
-    expect(readBody).toHaveBeenCalledWith(SHEET);
+    expect(readBody).toHaveBeenCalledWith(SHEET, expect.objectContaining({ priority: "page" }));
   });
 
   test("a change whose index read fails", async () => {

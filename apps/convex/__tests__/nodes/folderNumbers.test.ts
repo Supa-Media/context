@@ -24,7 +24,7 @@ import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { runMoveOperation } from "../../functions/lib/nodes/moveBarrier";
-import { dropFolderNumbersIn } from "../../functions/lib/nodes/folderNumbers";
+import { dropFolderNumbersIn, errorWords } from "../../functions/lib/nodes/folderNumbers";
 import { fixture, type Fixture } from "./moveFixture.helpers";
 import { keyedFixture, liveAt, rowOf } from "./keyedFixture.helpers";
 import { parentRows } from "./treeRows.helpers";
@@ -305,5 +305,17 @@ describe("the run leaves a workspace whose notes live in its object alone", () =
     expect(counts.left).toEqual({ object: 1 });
     expect(counts.wouldRename).toBe(2);
     expect(await liveAt(f, "1-projects")).toBe(true);
+  });
+
+  test("an error's words lose their paths and quoted text", () => {
+    const words = errorWords(
+      new Error(
+        'Uncaught Error: no row at "0-inbox/secret.md" in 1-projects/plan.md at handler (../functions/x.ts:3:1)',
+      ),
+    );
+    expect(words).not.toContain("secret");
+    expect(words).not.toContain("plan.md");
+    expect(words).not.toContain("functions/x.ts");
+    expect(words).toContain("Uncaught Error: no row at");
   });
 });

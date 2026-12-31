@@ -8,11 +8,11 @@
  * object holds for the reader's audience, so none of those reads opens `nodes`, `nodeAccess`, `nodeAccessState` or
  * `nodeTrees`. Privacy is still decided by the unchanged callers with `canSee`, over this mirror.
  *
- * It answers `null`, and the caller reads Convex's rows as before, where it cannot be the whole answer: the workspace
- * is not on its object, the gateway is unreachable from this deployment, a waiting push may narrow what a reader
+ * It answers `null` where it cannot be the whole answer. The caller then reads Convex's rows for a workspace that is
+ * not on its object, and answers not served for one that is (`copyStale`). That is: the workspace is not on its object, the gateway is unreachable from this deployment, a waiting push may narrow what a reader
  * sees, replace the tree, or clear the binding (`workspaceObjectPush.treeReadsWait`), a chunked move is being drawn
  * over Convex's rows (`nodeRowMoves.drawn`, folded there and nowhere else), or the object is behind (a mark is open:
- * a narrowing Convex already took may not have landed, and Convex's rows are the newer). A content edit still
+ * a narrowing Convex already took may not have landed). A content edit still
  * waiting in the outbox is read here: the object holds the notes, and a scan of every node document for that edit
  * was most of `nodes.listLive`. A page that finds the object behind part way through a walk fails the walk rather
  * than mix the two.
@@ -28,7 +28,7 @@ import { rowsEtag } from "./readerRules";
 import type { Audience } from "./rowAccess";
 import type { NodeRow, PrivacyMirror } from "./table";
 
-type HeldRules = { folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
+type HeldRules = { etag?: string; accessVersion?: number; folders: { prefix: string; visibility: string }[]; notes: { path: string; visibility: string }[] };
 type FilesAnswer = {
   supportsLevel?: boolean;
   served?: boolean;
@@ -78,7 +78,21 @@ function nodeRowOf(row: NonNullable<FilesAnswer["rows"]>[number]): NodeRow {
 }
 
 /** `caller`: the door label this read is counted under (`tree` by default), so which reader walks the tree shows by name. */
-type Options = { client?: WorkspaceObjectClient | null; caller?: string };
+type Options = {
+  client?: WorkspaceObjectClient | null;
+  caller?: string;
+  /**
+   * The read is a writer's own, of names inside its operation (`treeNames.ts`). A write that may narrow opens a mark in
+   * the object first (`lib/rowWatch/objectFirst.ts`), so the object is `behind` for as long as the writer works: refusing
+   * it then refused every such write. The writer judges each name by the rules its operation loaded, never by these.
+   */
+  writing?: boolean;
+  /**
+   * Only the rules are read, so a chunked move being drawn over Convex's rows does not matter: the object's rules speak
+   * of the object's own rows. Refusing them for it would refuse the very request that resumes a stalled move.
+   */
+  rulesOnly?: boolean;
+};
 
 /**
  * The object's client where it may answer this workspace's tree reads now, or `null` where Convex's rows must (see the
@@ -108,8 +122,22 @@ export async function objectTreeClient(
   if (waits.status === "rejected") throw waits.reason;
   if (waits.value) return null;
   if (moves.status === "rejected") throw moves.reason;
-  if (moves.value.length > 0) return null;
+  if (moves.value.length > 0 && options.rulesOnly !== true) return null;
   return client;
+}
+
+/** The rules the object holds for an audience, or `null` where it cannot say now (see the header): never Convex's in their place. */
+export async function objectRules(ctx: ActionCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<Required<HeldRules> | null> {
+  const client = await objectTreeClient(ctx, workspaceId, { caller: "rules", rulesOnly: true });
+  if (client === null) return null;
+  let answer: FilesAnswer;
+  try {
+    answer = (await client.rows.files({ limit: 1, audience, rulesOnly: true })) as FilesAnswer;
+  } catch {
+    return null;
+  }
+  if (answer?.behind === true || !wellFormed(answer)) return null;
+  return answer.rules as Required<HeldRules>;
 }
 
 /** The object's tree as a served store, or `null` where Convex's rows must answer (see the header). */
@@ -122,28 +150,30 @@ export async function objectServedStore(
 ): Promise<FileStore | null> {
   const client = await objectTreeClient(ctx, workspaceId, options);
   if (client === null) return null;
+  const writing = options.writing === true ? { writing: true } : {};
   let first: FilesAnswer;
   try {
-    first = (await client.rows.files({ limit: 1, audience, rulesOnly: true })) as FilesAnswer;
+    first = (await client.rows.files({ limit: 1, audience, rulesOnly: true, ...writing })) as FilesAnswer;
   } catch {
     return null;
   }
-  if (first?.behind === true || !wellFormed(first)) return null;
+  if ((first?.behind === true && options.writing !== true) || !wellFormed(first)) return null;
   const mirror = mirrorOfHeld(first.rules as HeldRules);
   const page: NodePage = async (after, limit, root) => {
     const answer = (await client.rows.files({
       limit,
       audience,
       compact: true,
+      ...writing,
       ...(after === undefined ? {} : { after }),
       ...(root === undefined ? {} : { root }),
     })) as FilesAnswer;
-    if (answer?.behind === true || !wellFormed(answer)) throw new ObjectTreeBehind();
+    if ((answer?.behind === true && options.writing !== true) || !wellFormed(answer)) throw new ObjectTreeBehind();
     return { rows: answer.rows.map(nodeRowOf), cursor: answer.cursor ?? null };
   };
   const level: NodePage = async (after, limit, prefix = "") => {
-    const answer = (await client.rows.level({ prefix, after, limit })) as FilesAnswer;
-    if (answer?.served !== true || answer.behind || !Array.isArray(answer.rows)) throw new ObjectTreeBehind();
+    const answer = (await client.rows.level({ prefix, after, limit, ...writing })) as FilesAnswer;
+    if (answer?.served !== true || (answer.behind === true && options.writing !== true) || !Array.isArray(answer.rows)) throw new ObjectTreeBehind();
     return { rows: answer.rows.map(nodeRowOf), cursor: answer.cursor ?? null };
   };
   return nodesPagedStore(base, page, mirror, [], first.supportsLevel ? level : undefined);

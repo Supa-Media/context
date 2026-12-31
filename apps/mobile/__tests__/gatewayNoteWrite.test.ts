@@ -147,6 +147,17 @@ describe("one save", () => {
     });
   });
 
+  test("a value an app's own CSV file can't hold is refused in its words, and is not resent", async () => {
+    const message = "nothing was written: row 1, state: \"eaten\" isn't one of sown, grown.";
+    const refused = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "SHEET_VALUE", message } }]));
+    const send = queuedWriteSender((async () => refused()) as never);
+    expect(await send("ws1", { path: "areas/beds.csv", text: "id,state\na,eaten\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "SHEET_VALUE",
+      message,
+    });
+  });
+
   test("an answer this build cannot read is never taken as one", () => {
     expect(readWritten({ ...WRITTEN, etag: "" })).toBeNull();
     expect(readWritten({ ...WRITTEN, conflictCheck: "none" })).toBeNull();
@@ -185,9 +196,19 @@ describe("the app's save, gateway first", () => {
     expect([convex.length, sent[0].url]).toEqual([0, URL_]);
   });
 
-  test("a sheet goes straight to the control plane, which is the only one that saves it", async () => {
-    const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
-    await write({ workspaceId: "ws1", path: "areas/plan.csv", text: "name\n", expectedEtag: "e1" } as never);
+  test("a sheet is saved by the gateway too, and one it hands back goes to the control plane", async () => {
+    const sheet = { workspaceId: "ws1", path: "areas/plan.csv", text: "name\n", expectedEtag: "e1" };
+    const served = writer({ slug: "alice", answers: [{ status: 200, body: { ...WRITTEN, path: sheet.path } }] });
+    await served.write(sheet as never);
+    expect([served.convex.length, served.sent.length]).toEqual([0, 1]);
+    const back = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
+    await back.write(sheet as never);
+    expect([back.convex.length, back.sent.length]).toEqual([1, 1]);
+  });
+
+  test("a picture goes straight to the control plane, which is the only one that saves it", async () => {
+    const { write, convex, sent } = writer({ slug: "alice", answers: [] });
+    await write({ workspaceId: "ws1", path: "areas/plan.png", text: "x", expectedEtag: "e1" } as never);
     expect([convex.length, sent.length]).toEqual([1, 0]);
   });
 

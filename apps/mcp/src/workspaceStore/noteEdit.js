@@ -11,7 +11,7 @@ import { isEncryptedNote } from "../encryption/format.js";
 /** How far above an edit is looked at, and characters compared at a time. */
 const STRIDE = 16_384;
 /** Bytes read to see whether a note's front matter says it is sealed. */
-const HEAD_BYTES = 65_536;
+export const HEAD_BYTES = 65_536;
 const NEWLINE = 10;
 const decode = (bytes) => new TextDecoder().decode(bytes);
 

@@ -128,7 +128,7 @@ of a diagram.
 That is what makes the failure behaviour safe, and the failure behaviour is
 uniform: absent, empty, malformed, contradictory, versioned from the future, or
 a backend that threw — none of them turns anything off. Since 2026-12-31 an app
-may start off (`startsOff` in its presentation), so the two cases are told
+may start off (`startsOff` in its presentation; Projects does), so the two cases are told
 apart. A file that is missing or empty means nobody decided, and each plugin
 takes its default. A file that can't be read is marked `unreadable`, and
 everything is on until it can be: falling back to a default of off would hide an

@@ -17,12 +17,10 @@
  * live root folder has exactly that name, and another folder does the job; so
  * a folder somebody really called `projects` is always the one written.
  *
- * Off Convex (SUPA-93): once Convex's copy of the tree has stopped for a
- * workspace on its object, the carry is the object's (`ws.facts.rows`, ask
+ * For a workspace on its object the carry is the object's (`ws.facts.rows`, ask
  * `jobs`: the same `folderJobs` over the object's own folder rows, read through
- * `jobPath`). An object that cannot answer then refuses the operation as a
- * retryable conflict: the stale copy could name a folder renamed since, and an
- * uncarried `inbox/...` write is the twin the guard refuses.
+ * `jobPath`). An object that cannot answer refuses the operation as a retryable
+ * conflict: an uncarried `inbox/...` write is the twin the guard refuses.
  */
 
 import { type FolderJobs, jobOfName, jobPath } from "@context/shared/src/folderRoles.cjs";
@@ -97,7 +95,7 @@ export async function jobLens(
   return carried(operation, (path) => map.get(path) ?? path);
 }
 
-/** Refused when the object cannot say which folder does each job, once Convex's copy has stopped. */
+/** Refused when the object cannot say which folder does each job. */
 export const JOBS_NOT_SERVED = "This workspace's folders are still catching up. Try again in a moment.";
 
 function wellFormedJobs(answer: unknown): answer is FolderJobs & { served: true } {
@@ -108,7 +106,7 @@ function wellFormedJobs(answer: unknown): answer is FolderJobs & { served: true 
 
 /**
  * Each path carried by the object's word on which folder does each job (`jobPath` over its unfiltered `jobs` answer),
- * for a workspace whose Convex copy has stopped. `client` is for tests; by default the console's door to the object.
+ * for a workspace on its object. `client` is for tests; by default the console's door to the object.
  */
 export async function objectCarry(
   ctx: ActionCtx,

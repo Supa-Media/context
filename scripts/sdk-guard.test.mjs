@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, asksThroughSdk, callsSdk } from "./sdk-guard.mjs";
+import { inspectSdk, inventory, sdkBindings, appReads, declaredReads, legacy, directCalls, additions, asksThroughSdk, callsSdk } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
   const report = inspectSdk();
@@ -28,6 +28,23 @@ test("unregistered routes, operations and loss of a binding break the gate", () 
   assert.throws(() => inspectSdk({ entries: inventory().filter(x => x !== "tool:write_note.properties") }), /missing/);
   const [edit, ...rest] = sdkBindings;
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, agent: { ...edit.agent, name: "fake" } }, ...rest] }), /MCP/);
+});
+
+test("a read only an app's screens ask for needs a real agent call and a screen that asks for that read", () => {
+  assert.ok(inspectSdk().sdk.includes("app:projects.unreached"));
+  assert.throws(() => inspectSdk({ reads: {} }), /unregistered SDK entry: (app:projects\.unreached|route:\/files\/app-action)/);
+  assert.throws(() => inspectSdk({ entries: [...inventory(), "app:projects.other"] }), /unregistered SDK entry: app:projects\.other/);
+  assert.throws(() => inspectSdk({ reads: { ...appReads, "app:projects.gone": appReads["app:projects.unreached"] } }), /missing app read/);
+  assert.throws(() => inspectSdk({ reads: { "app:projects.unreached": "apps/mobile/features/console/files/listBlock/writeProperty.ts" } }), /missing SDK client/);
+  const id = "app:projects.unreached";
+  const declaring = change => new Map([[id, { ...declaredReads.get(id), ...change }]]);
+  assert.throws(() => inspectSdk({ declared: declaring({ agent: { tool: "gone", args: {} } }) }), /missing agent call/);
+  assert.throws(() => inspectSdk({ declared: declaring({ agent: { tool: "orient", args: { nonsense: "health" } } }) }), /missing agent call/);
+  assert.throws(() => inspectSdk({ declared: declaring({ action: "another" }) }), /missing SDK client/);
+  const uses = call => callsSdk("app.ts", 'import { readApp } from "@context/sdk/operations"; ' + call, "readApp", "call", { app: "a", action: "b" });
+  assert.equal(uses('readApp.call(send, { app: "a", action: "b", args: {} })'), true);
+  assert.equal(uses('readApp.call(send, { app: "a", action: "c" })'), false);
+  assert.equal(uses('readApp.call(send)'), false);
 });
 
 test("adding an unmediated client call in an old file is detected, including a second call", () => {
@@ -93,7 +110,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "mail.later", "mail.archive", "mail.bring_back"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "notes.read", "notes.readMany", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart", "mail.later", "mail.archive", "mail.bring_back", "app:projects.unreached"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {

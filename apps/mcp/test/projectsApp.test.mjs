@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { projectsApp } from "../../../packages/projects/manifest.js";
 import { contextPluginById } from "../src/plugins/catalog.js";
 import { ENABLEMENT_KEY, setPluginEnabled } from "../src/plugins/enablement.js";
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
 import { toolsForSession } from "../src/tools/advertised.js";
 import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { callToolForSession } from "../src/tools/session.js";
@@ -11,8 +12,10 @@ import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
 
 const owner = { scope: "private", workspaceId: "w", role: "owner", actorUserId: "a", grantId: "g",
   scopes: ["context:read", "context:write", "context:private"] };
+const actionTools = projectsApp.actions.filter(a => a.mcp);
+/** A workspace that chose Projects on. */
 function workspace() {
-  let settings;
+  let settings = projectsOnFile();
   const store = {
     env: {},
     async get(key) {
@@ -28,9 +31,30 @@ function workspace() {
   return store;
 }
 
+test("a connection that reaches several workspaces still lists the tools when nobody chose in its own", async () => {
+  const listed = async (session, store) => [
+    (await toolsForSession(session, store, { shape: "all" })).some((t) => t.name === "project_ids"),
+    (await chatgptTools(session, store)).some((t) => t.name === "open_project"),
+  ];
+  const several = { ...owner, workspaces: [{ workspaceId: "w", slug: "ada", role: "owner" }, { workspaceId: "v", slug: "orbit", role: "editor" }] };
+  const store = workspace();
+  await store.put(ENABLEMENT_KEY, "");
+  assert.deepEqual(await listed(owner, store), [false, false]);
+  assert.deepEqual(await listed({ ...several, workspaces: several.workspaces.slice(0, 1) }, store), [false, false]);
+  assert.deepEqual(await listed(several, store), [true, true]);
+  // Listed, and still judged by the workspace the call names.
+  assert.match((await callToolForSession({ name: "manage", arguments: { action: "project_ids", args: { dry_run: true } } }, store, several)).content[0].text, /turned off/);
+  // Turned off by somebody, the app or its tools alone: gone from the list.
+  for (const id of ["context-app-projects", "context-projects"]) {
+    await store.put(ENABLEMENT_KEY, projectsOnFile());
+    await setPluginEnabled(store, id, false);
+    assert.deepEqual(await listed(several, store), [false, false]);
+  }
+});
+
 test("Projects contributes a dedicated tool and a write action without claiming the host's note writer", async () => {
   const id = "context-" + projectsApp.id;
-  assert.deepEqual(contextPluginById(id)?.context.tools, projectsApp.actions.map(a => a.mcp.tool));
+  assert.deepEqual(contextPluginById(id)?.context.tools, actionTools.filter(a => !a.whenOff).map(a => a.mcp.tool));
   const store = workspace();
   for (const enabled of [true, false, true]) {
     await setPluginEnabled(store, id, enabled);
@@ -41,11 +65,40 @@ test("Projects contributes a dedicated tool and a write action without claiming 
     assert.equal(Object.hasOwn(fields, "open_project"), enabled);
     assert.equal((await chatgptTools(owner, store)).some(t => t.name === "open_project"), enabled);
     const manual = await toolsManual(store, "private");
-    for (const action of projectsApp.actions) assert.equal(manual.includes(" - " + action.mcp.tool + " —"), enabled);
+    for (const action of actionTools) assert.equal(manual.includes(" - " + action.mcp.tool + " —"), enabled || action.whenOff === true);
     assert.ok((await toolsForSession(owner, workspace(), { shape: "all" })).some(t => t.name === "project_ids"));
   }
   const read = await toolsForSession({ ...owner, scopes: ["context:read"] }, store, { shape: "all" });
   assert.ok(!read.some(t => ["project_ids", "write_note"].includes(t.name)));
+});
+
+test("only a seat's check stays while its app is off, and it widens nothing", async () => {
+  const { bundledApps } = await import("../src/apps/catalog.js");
+  const { registerApps, appTool } = await import("../src/apps/tools.js");
+  // Every such action is named here, so adding one is a decision somebody reads.
+  assert.deepEqual(bundledApps.flatMap(app => app.manifest.actions.filter(a => a.whenOff).map(a => a.mcp.tool)), ["seat_check"]);
+  const check = { action: "seat_check", args: { op: "start", project: "gate", step: "code-check", version: "projects/gate/brief.md" } };
+  const store = workspace();
+  const { get } = store;
+  store.get = async key => (key.startsWith("projects/") ? null : get(key));
+  const said = async (session) => (await callToolForSession({ name: "write", arguments: check }, store, session)).content[0].text;
+  const reader = { ...owner, scopes: ["context:read"] };
+  const answers = [];
+  for (const enabled of [true, false]) {
+    await setPluginEnabled(store, "context-projects", enabled);
+    await setPluginEnabled(store, "context-app-projects", enabled);
+    const fields = (await toolsForSession(owner, store, { shape: "all" })).find(t => t.name === "write_note").inputSchema.properties;
+    assert.ok(fields.seat_check, `offered with Projects ${enabled ? "on" : "off"}`);
+    assert.ok(!(await toolsForSession(reader, store, { shape: "all" })).some(t => t.name === "write_note"));
+    answers.push([await said(owner), await said(reader)]);
+  }
+  assert.deepEqual(answers[0], answers[1], "the same answer, and the same refusal, on and off");
+  assert.match(answers[0][0], /^not found/);
+  assert.doesNotMatch(answers[0][1], /^not found/);
+  // Taken out of the build, the action goes with it.
+  const without = registerApps([]);
+  assert.deepEqual([without.nestedFields("write_note"), without.appTool("write_note", { seat_check: {} })], [{}, null]);
+  assert.equal(appTool("write_note", { seat_check: {} }).app, "projects");
 });
 
 test("cached legacy, manage and write calls are checked against the workspace on every invocation", async () => {
@@ -75,7 +128,7 @@ test("each shipped action resolves to a unique MCP schema and the same server bi
     assert.throws(() => registerApps([app, app]), /Duplicate app/);
     assert.throws(() => registerApps([{ ...app, bindings: {} }]), /Unbound/);
     assert.throws(() => registerApps([app, { ...app, manifest: { ...app.manifest, id: "another" } }]), /Duplicate app tool/);
-    for (const action of app.manifest.actions) {
+    for (const action of app.manifest.actions.filter(a => a.mcp)) {
       const name = action.mcp.tool;
       const [entry, ...others] = Object.values(ACTIONS).map(family => family[name]).filter(Boolean);
       assert.ok(entry, name);

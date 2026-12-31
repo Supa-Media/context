@@ -15,10 +15,7 @@
  *
  *  - dropping `experimental` from the catalogue, or the guard that reads it —
  *    the row comes back for everybody;
- *  - `pluginsInUse` reading `enabled` rather than `enabled !== defaultEnabled`
- *    on the built-ins, which is true for every context alive and hides
- *    nothing;
- *  - the same function answering `true` on a `loading`, `failed` or `idle`
+ *  - `pluginsInUse` answering `true` on a `loading`, `failed` or `idle`
  *    view, which puts the row back the first time a bucket has a bad minute;
  *  - `settingsSectionsFor` defaulting an unnamed experimental section to
  *    shown, which is the fail-open direction;
@@ -38,30 +35,13 @@ import {
   SETTINGS_SECTIONS,
 } from "../features/console/settings/sections";
 import { pluginsInUse, showPluginsSection } from "../features/console/plugins/experiment";
-import type { ContextPlugin, ContextPluginsView } from "../features/console/plugins/contextPlugins";
+import type { GrantsView } from "../features/console/plugins/grants";
 import type { ManagedInstallsView } from "../features/console/plugins/managedInstalls";
 import type { ConsolePlugin, PluginsView } from "../features/console/plugins/plugins";
 
 /* -------------------------------------------------------------------------- */
 /*                                  fixtures                                  */
 /* -------------------------------------------------------------------------- */
-
-/** A built-in as it ships: on, because that is its default. Nobody chose this. */
-function builtin(overrides: Partial<ContextPlugin> = {}): ContextPlugin {
-  return {
-    id: "context-forms",
-    name: "Markdown forms",
-    description: "A form block collects answers into a sister note.",
-    version: "1.0.0",
-    author: "Context",
-    enabled: true,
-    defaultEnabled: true,
-    tools: ["submit_form"],
-    surfaces: ["Notes"],
-    offMeans: "No new answers are taken.",
-    ...overrides,
-  };
-}
 
 function vaultPlugin(): ConsolePlugin {
   return {
@@ -79,13 +59,8 @@ function vaultPlugin(): ConsolePlugin {
 /** A context that has never been near the section: defaults, and nothing else. */
 const UNTOUCHED: Parameters<typeof pluginsInUse>[0] = {
   plugins: { state: "idle" },
-  contextPlugins: {
-    state: "ready",
-    canManage: true,
-    settingsError: null,
-    plugins: [builtin(), builtin({ id: "context-images", name: "Images" })],
-  },
   pluginInstalls: { state: "ready", installs: [], truncated: false, read: async () => {} },
+  pluginGrants: { grants: [], loading: false, egress: false },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -93,12 +68,7 @@ const UNTOUCHED: Parameters<typeof pluginsInUse>[0] = {
 /* -------------------------------------------------------------------------- */
 
 describe("a context that has never touched a plugin", () => {
-  test("is not using plugins, however many built-ins are switched on", () => {
-    /*
-      The trap this is here for. All five built-ins ship enabled, so a check
-      on `enabled` alone is true for every context that exists and the
-      deprecation hides the row from nobody.
-    */
+  test("is not using plugins; the built-ins are on the Apps page", () => {
     expect(pluginsInUse(UNTOUCHED)).toBe(false);
   });
 
@@ -113,33 +83,6 @@ describe("a context that has never touched a plugin", () => {
 });
 
 describe("a context that is already using plugins keeps the screen", () => {
-  test("a built-in somebody switched off", () => {
-    // `enabled !== defaultEnabled` in the other direction too: a built-in that
-    // ships off and was turned on is the same evidence that somebody chose.
-    expect(
-      pluginsInUse({
-        ...UNTOUCHED,
-        contextPlugins: {
-          state: "ready",
-          canManage: true,
-          settingsError: null,
-          plugins: [builtin({ enabled: false }), builtin({ id: "context-images" })],
-        },
-      }),
-    ).toBe(true);
-    expect(
-      pluginsInUse({
-        ...UNTOUCHED,
-        contextPlugins: {
-          state: "ready",
-          canManage: true,
-          settingsError: null,
-          plugins: [builtin({ enabled: true, defaultEnabled: false })],
-        },
-      }),
-    ).toBe(true);
-  });
-
   test("something Context installed into the bucket", () => {
     expect(
       pluginsInUse({
@@ -152,6 +95,11 @@ describe("a context that is already using plugins keeps the screen", () => {
         },
       }),
     ).toBe(true);
+  });
+
+  test("a plugin somebody allowed to run, before any scan", () => {
+    const grants = [{ pluginId: "templater-obsidian" }] as unknown as GrantsView["grants"];
+    expect(pluginsInUse({ ...UNTOUCHED, pluginGrants: { grants, loading: false, egress: false } })).toBe(true);
   });
 
   test("a vault plugin the scan found", () => {
@@ -220,14 +168,6 @@ describe("a read that did not answer is not evidence of anything", () => {
     [
       "the scan has not been asked for",
       { ...UNTOUCHED, plugins: { state: "idle" } },
-    ],
-    [
-      "the built-ins are still loading",
-      { ...UNTOUCHED, contextPlugins: { state: "loading" } },
-    ],
-    [
-      "the built-ins failed",
-      { ...UNTOUCHED, contextPlugins: { state: "failed", reason: "no answer" } },
     ],
     [
       "the installs failed",
@@ -338,12 +278,12 @@ describe("the guard defaults closed", () => {
 
 /*
   Compile-time only: the fixtures above are hand-written views, and a change to
-  any of these three unions should fail here rather than silently making this
+  either of these unions should fail here rather than silently making this
   file's evidence stale.
 */
 const _views: {
   plugins: PluginsView;
-  contextPlugins: ContextPluginsView;
   pluginInstalls: ManagedInstallsView;
+  pluginGrants: GrantsView;
 } = UNTOUCHED;
 void _views;

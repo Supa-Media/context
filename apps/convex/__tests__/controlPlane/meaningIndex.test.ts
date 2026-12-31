@@ -1,26 +1,11 @@
 /**
- * /gateway/binding — the meaning index beside the binding.
+ * /gateway/binding: the owner's switch for search by meaning, and nothing of the old Vectorize index.
  *
- * Search by meaning's sibling of `searchIndex` (`searchIndex.test.ts` argues
- * the route and the two-factor bound; this file asserts the same bound holds
- * for the new payload). The gateway writes a note's passages into the index it
- * is handed, so the properties are the same three: the index is the workspace
- * the grant resolved to and never one the caller named, nothing is handed out
- * until the index takes writes, and off stops handing it out at once.
- *
- * ## Sabotage record
- *
- * Run as temporary local edits and reverted.
- *
- *   `writeTargetForWorkspace` dropping its status check and
- *     reporting every row `ready`                               → "a half-built or switched-off index is handed nothing" fails
- *     (returning the raw `provisioning` instead is refused by the query's
- *     return validator, which the route's `.catch` reads as absent: two guards)
- *   `writeTargetForWorkspace` ignoring `enabled`                → the same test fails
- *   `getStorageBinding` dropping the `meaningIndex` sibling     → "the gateway reads it out of the real response" fails
+ * A workspace's object answers search by meaning from its own index, so all the gateway needs from here is whether the
+ * owner has it on (`meaningOn`). An index left over from before is never named to it, and no credential for one rides.
  */
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { FAKE_D1, TEST_GATEWAY_SECRET, gatewayPost, seedAppSecret, type TestConvex } from "../fixtures.helpers";
 import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
@@ -59,24 +44,7 @@ async function bindingText(t: TestConvex, expectedWorkspaceId: Id<"workspaces"> 
 }
 
 describe("/gateway/binding — the meaning index", () => {
-  test("an index that takes writes rides beside the binding", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await configureD1(t);
-    await seedMeaningIndex(t, aliceWs, { status: "backfilling", indexName: "context-meaning-alice" });
-
-    const body = await bodyOf(await gatewayPost(t, "/gateway/binding", { accessToken: ACCESS_A, expectedWorkspaceId: aliceWs }));
-    expect((body.binding as { bucket: string }).bucket).toBe("tenant-a");
-    expect(body.meaningIndex).toEqual({
-      indexName: "context-meaning-alice",
-      accountId: FAKE_D1.accountId,
-      apiToken: FAKE_D1.apiToken,
-      state: "backfilling",
-    });
-    // Fast search is off for alice; turning meaning on must not hand that out.
-    expect(body.searchIndex).toBeUndefined();
-  });
-
-  test("a half-built or switched-off index is handed nothing", async () => {
+  test("an old index is never handed out, whatever its state", async () => {
     const { t, aliceWs } = await twoConnectedTenants();
     await configureD1(t);
     await seedMeaningIndex(t, aliceWs, { status: "provisioning", indexName: "context-meaning-alice" });
@@ -86,6 +54,8 @@ describe("/gateway/binding — the meaning index", () => {
       { status: "releasing", enabled: false },
       { status: "ready", enabled: false },
       { status: "ready", indexName: null },
+      { status: "ready" },
+      { status: "backfilling" },
     ];
     for (const state of states) {
       await t.run(async (ctx) => {
@@ -173,7 +143,7 @@ describe("/gateway/binding — the meaning index", () => {
     expect(store.meaningIndex).toBeNull();
   });
 
-  test("a caller cannot obtain another tenant's meaning index by naming it", async () => {
+  test("a caller cannot read another tenant's switch or index by naming it", async () => {
     const { t, aliceWs, bobWs } = await twoConnectedTenants();
     await configureD1(t);
     await seedMeaningIndex(t, aliceWs, { indexName: "context-meaning-alice" });
@@ -184,41 +154,14 @@ describe("/gateway/binding — the meaning index", () => {
     expect(text).not.toContain("context-meaning-bob");
     expect(text).not.toContain(FAKE_D1.apiToken);
 
-    // Non-vacuity: alice's own call gets alice's own index.
-    const own = JSON.parse(await bindingText(t, aliceWs)) as { meaningIndex?: { indexName: string } };
-    expect(own.meaningIndex?.indexName).toBe("context-meaning-alice");
+    // Non-vacuity: alice's own call gets alice's own switch.
+    const own = JSON.parse(await bindingText(t, aliceWs)) as { meaningOn?: boolean };
+    expect(own.meaningOn).toBe(true);
   });
 
-  test("the gateway reads it out of the response this route really sends", async () => {
-    const { t, aliceWs } = await twoConnectedTenants();
-    await configureD1(t);
-    await seedMeaningIndex(t, aliceWs, { indexName: "context-meaning-contract" });
-    const wire = await bindingText(t, aliceWs);
-
-    const { createControlPlane } = await import("../../../mcp/src/controlPlane.js");
-    const { storeForSession } = await import("../../../mcp/src/session.js");
-    const controlPlane = createControlPlane(
-      { CONTROL_PLANE_URL: "https://control-plane.test", GATEWAY_SECRET: TEST_GATEWAY_SECRET },
-      { fetchImpl: async () => new Response(wire, { status: 200, headers: { "Content-Type": "application/json" } }) },
-    );
-    const store = (await storeForSession({ workspaceId: aliceWs, accessToken: ACCESS_A }, {}, controlPlane)) as unknown as {
-      bucket: string;
-      meaningIndex: { indexName: string; state: string } | null;
-    };
-    expect(store.meaningIndex?.indexName).toBe("context-meaning-contract");
-    expect(store.meaningIndex?.state).toBe("ready");
-    expect(store.bucket).toBe("tenant-a");
-    // Non-enumerable, like `searchIndex`: one `{...store}` must not carry the token.
-    expect(JSON.stringify({ ...store })).not.toContain(FAKE_D1.apiToken);
-  });
 });
 
-// Only the explicit legacy rebuild path can hand out a Vectorize target.
-beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
-afterEach(() => { vi.unstubAllEnvs(); });
-
 test("normal bindings retain the owner preference without a stale Vectorize target", async () => {
-  vi.stubEnv("CONVEX_VECTORIZE_REBUILD", undefined);
   const { t, aliceWs } = await twoConnectedTenants();
   await configureD1(t);
   await seedMeaningIndex(t, aliceWs, { status: "ready" });

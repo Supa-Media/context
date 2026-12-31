@@ -6,7 +6,10 @@
  * contract fails the typecheck here, before an app's screen meets it.
  */
 import { BackButton } from "../design/components/BackButton";
+import { Banner } from "../design/components/Banner";
 import { Button } from "../design/components/Button";
+import { CloseButton } from "../design/components/CloseButton";
+import { Dialog, DialogActions } from "../design/components/Dialog";
 import { EmptyState } from "../design/components/EmptyState";
 import { FocusRing } from "../design/components/FocusRing";
 import { Icon } from "../design/components/Icon";
@@ -20,21 +23,28 @@ import { PressRow } from "../design/components/PressRow";
 import { ProgressRing } from "../design/components/ProgressRing";
 import { SideScroll } from "../design/components/SideScroll";
 import { StatusWords } from "../design/components/StatusWords";
-import { columnBox, nextSort, TABLE_ROW, TableHead } from "../design/components/Table";
+import { Switch } from "../design/components/Switch";
+import { columnBox, nextSort, TABLE_ROW, TableHead, TableRow } from "../design/components/Table";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SwipeChoice } from "../design/components/sketch/SwipeChoice";
 import { useColors, useThemedStyles } from "../design/theme";
-import { areasType, layout, pointerType, radii, space } from "../design/tokens";
+import { areasType, fonts, layout, pointerType, radii, space } from "../design/tokens";
 import { useHoverTitle } from "../design/useHoverTitle";
 
 export {
   areasType,
   BackButton,
+  Banner,
   Button,
+  CloseButton,
   columnBox,
+  Dialog,
+  DialogActions,
   EmptyState,
   FocusRing,
+  fonts,
   Icon,
   layout,
   ListGroup,
@@ -54,14 +64,17 @@ export {
   space,
   StatusWords,
   SwipeChoice,
+  Switch,
   TABLE_ROW,
   TableHead,
+  TableRow,
   Text,
   TextField,
   TextLink,
   useColors,
   useHoverTitle,
   useThemedStyles,
+  ViewSwitch,
 };
 
 type Fits<Host extends Contract, Contract> = Host;

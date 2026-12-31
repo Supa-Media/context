@@ -4,13 +4,13 @@
  * answer (`ws.grants.view`) instead of Convex's copy. Proves: not on its object, the object is never asked and
  * Convex answers; on it, a grant the object refuses is refused though Convex's copy still names it (the read
  * action too); the object's view is what the grant is (path, names, edit, a folder's visible children); an object that
- * declines leaves it to Convex, unless the copy has stopped, when it refuses and Convex's rows are never read; the
+ * declines refuses it, and Convex's rows are never read; the
  * reader's confirmed addresses and blocks travel to the object; a locator that could name nothing asks nobody; and an
  * object that cannot be reached fails the read rather than answering from the copy.
  *
  * Sabotage, each confirmed to fail here: `grantJudgeOf` ignoring the home (the not-on-its-object test fails), `resolveGrant`
  * falling back to Convex on `view: null` (both "took back" tests fail), and falling back to Convex on `served: false`
- * after the stop (the stopped-copy test fails).
+ * (the stopped-copy test fails).
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -19,7 +19,7 @@ import type { ActionCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
 import { resolveGrant } from "../../functions/lib/grants/fromObject";
 import { captureError, errorCode, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
-import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { putOnObject } from "../treeCopyStop.helpers";
 import { attachEmail, grantUser, noteIdOf, PLAN, readByNoteId, TEAM_NOTE, world, type World } from "./outsider.helpers";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -135,14 +135,6 @@ describe("for an object-home workspace: the object judges", () => {
     expect(asked[1].body).toMatchObject({ list: true });
   });
 
-  test("an object that declines leaves it to Convex", async () => {
-    const { w, noteId } = await onObject();
-    answer = { served: false };
-    const { ctx } = actionCtx(w);
-    expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).toEqual(CONVEX_SAYS(noteId));
-    expect(asked).toHaveLength(1);
-  });
-
   test("the reader's confirmed addresses and everyone they blocked go to the object", async () => {
     const { w, noteId } = await onObject();
     await attachEmail(w.t, w.kola, "kola-second@example.invalid");
@@ -174,11 +166,10 @@ describe("for an object-home workspace: the object judges", () => {
   });
 });
 
-describe("once the copy has stopped, the object alone", () => {
+describe("the object alone", () => {
   test("the object is asked, and its declining refuses: Convex's rows are never read", async () => {
     const { w, noteId } = await granted();
     await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
     answer = { served: false };
     const { ctx, queries } = actionCtx(w);
     expect(await resolveGrant(ctx, w.kola, { workspaceId: w.ws, noteId })).toBeNull();
@@ -189,7 +180,6 @@ describe("once the copy has stopped, the object alone", () => {
   test("and its view opens the grant", async () => {
     const { w, noteId } = await granted();
     await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
     answer = { served: true, view: { path: PLAN, kind: "file", noteId, names: [`@#${noteId}`], mayEdit: false } };
     const { ctx } = actionCtx(w);
     expect(await resolveGrant(ctx, w.kola as Id<"users">, { workspaceId: w.ws, noteId })).toEqual(CONVEX_SAYS(noteId));

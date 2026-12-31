@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import { botsFolder, botsFolderOfBot } from "./seat";
 
 /**
@@ -32,8 +33,9 @@ export function useBotsFolderNotes(source: FolderListSource | undefined, root: s
       .then((found) => {
         if (current) setRead({ source, root, notes: found.notes });
       })
-      .catch(() => {
-        if (current) setRead({ source, root, notes: [] });
+      .catch((error: unknown) => {
+        if (!current || isReadCancelled(error)) return;
+        setRead({ source, root, notes: [] });
       });
     return () => {
       current = false;

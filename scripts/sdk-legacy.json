@@ -45,7 +45,6 @@
   "route:/files/copy",
   "route:/files/data-sync",
   "route:/files/duplicate",
-  "route:/files/lifecycle-unknown",
   "route:/files/move",
   "route:/files/org-live",
   "route:/files/position-mail",

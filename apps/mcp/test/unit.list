@@ -1,4 +1,6 @@
 test/moveLog.test.mjs
+test/moveLogSealed.test.mjs
+test/moveLogSealedPending.test.mjs
 test/moveLinksOrders1.test.mjs
 test/moveLinksOrders2.test.mjs
 test/moveLinksOrders3.test.mjs
@@ -71,7 +73,6 @@ test/logicalDelete.test.mjs
 test/logicalDeleteListing.test.mjs
 test/managedEncryption.test.mjs
 test/emailSendAs.test.mjs
-test/meaningCatchup.test.mjs
 test/meaningSearch.test.mjs
 test/meaningFromObjectGate.test.mjs
 test/searchWordsRevamp.test.mjs
@@ -459,8 +460,8 @@ test/projectIds.test.mjs
 test/projectsApp.test.mjs
 test/projectSaveHooks.test.mjs
 test/projectsInstallLife.test.mjs
+test/withoutProjects.test.mjs
 test/projectsTurnedOff.test.mjs
-test/keepAppOn.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -468,7 +469,7 @@ test/lifecycleOnCreate.test.mjs
 test/lifecycleAsks.test.mjs
 test/lifecycleAsksWaiting.test.mjs
 test/lifecycleRouting.test.mjs
-test/lifecycleUnknownRoute.test.mjs
+test/appActionRoute.test.mjs
 test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
 test/workspaceIndex.test.mjs
@@ -483,6 +484,7 @@ test/noteQuery.test.mjs
 test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
+test/sheetWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
 test/runModel.test.mjs
 test/runModelWorker.test.mjs
@@ -774,6 +776,7 @@ test/dependencyReplay.test.mjs
 test/routingMetrics.test.mjs
 test/routingReplay.test.mjs
 test/appFolders.test.mjs
+test/declaredSheets.test.mjs
 test/hostSaveStage.test.mjs
 test/appNotes.test.mjs
 test/approvalPolicy.test.mjs
@@ -848,6 +851,8 @@ test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/recordAnswer.test.mjs
+test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs
@@ -975,7 +980,6 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
-test/mirrorRecovery.test.mjs
 test/botHarnessSharedLogins.test.mjs
 test/objectApps.test.mjs
 test/objectAsks.test.mjs

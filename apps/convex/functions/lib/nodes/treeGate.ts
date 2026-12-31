@@ -39,8 +39,10 @@ export async function servedStoreOrNotServed(
   workspaceId: Id<"workspaces">,
   audience: Audience = "member",
   caller = "tree:gate",
+  /** The read is inside the caller's own write (`objectTreeStore.ts` `writing`). */
+  writing = false,
 ): Promise<FileStore> {
-  const served = await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience, caller);
+  const served = await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience, caller, writing);
   if (served !== null) return served;
   throw await notServed(ctx, workspaceId);
 }

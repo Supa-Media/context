@@ -169,27 +169,6 @@ export const markFeedbackSent = internalMutation({
   },
 });
 
-/**
- * The person heard back about a report: stamp when, once. The first reply is the one the 2-day replies metric
- * measures, so a later reply never moves it, and a report still sending, or one nobody has, answers false.
- * Called by whatever delivered the reply to the reporter, after it reached them; never from a client.
- */
-export const markFeedbackAnswered = internalMutation({
-  args: { eventId: v.string(), at: v.optional(v.number()) },
-  returns: v.boolean(),
-  handler: async (ctx, { eventId, at }) => {
-    const row = await ctx.db
-      .query("feedbackReceipts")
-      .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
-      .first();
-    if (row === null || row.state !== "sent") return false;
-    if (row.answeredAt !== undefined) return true;
-    const when = at ?? Date.now();
-    await ctx.db.patch(row._id, { answeredAt: Math.max(when, row.createdAt) });
-    return true;
-  },
-});
-
 /** Staff queue the team's reply to one report (`lib/feedback/answers.ts`); null for anyone else. */
 export const queueReportAnswer = internalMutation({
   args: { hashedAccessToken: v.string(), reference: v.string(), message: v.string() },

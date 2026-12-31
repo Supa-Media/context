@@ -246,7 +246,7 @@ workspaces we aren't adding that").
   read. The console already showed these folders without their numbers
   (`withoutSortPrefix`), so nothing a person sees changes.
 - **Existing workspaces** are renamed once by `functions/folderNumbers:run`
-  from the `Folder names without numbers` workflow (`dry_run` first), as the
+  (by hand; its workflow was removed 2026-12-31), as the
   console's rename at the owner's clearance: rows, ids, rules and jobs are
   kept, Archive twins and the settings naming the folder follow. A folder
   whose plain name a sibling already has is left alone and counted, an

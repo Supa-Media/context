@@ -88,6 +88,7 @@ describe("the order and the grouping", () => {
       "activity",
       "storage",
       "website",
+      "workspaceApps",
     ]);
     expect(
       settingsSectionsFor("personal", { premium: true })
@@ -99,7 +100,7 @@ describe("the order and the grouping", () => {
     );
     expect(
       settingsSectionsFor("personal", { invitations: true }).map((section) => section.key),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
   });
 
   test("every section sits under a heading somebody can answer", () => {

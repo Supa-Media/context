@@ -5,16 +5,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
 import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
-import { COPY_STOPPED_MS, flushMirror } from "../src/workspaceStore/mirrorFlush.js";
+import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+
+/** A change the control plane keeps a record of, so it is sent. */
+const change = (n) => ({ op: "tree", record: { moves: [], audit: { action: "move", note: `note-${n}.md` } }, objectAt: n });
 
 /** A store with a queue of `changes` (`[workspaceId, n]`), and a log that keeps every line. */
 function harness(changes) {
   const { sql } = durableSqlite();
   workspaceRows(sql);
+  workspaceAccess(sql);
   const store = { mirror: mirrorOutbox(sql) };
-  const seqs = changes.map(([workspaceId, n]) => store.mirror.enqueue(workspaceId, { op: "wrote", record: { path: `note-${n}.md`, etag: `e${n}` }, objectAt: n }, n));
+  const seqs = changes.map(([workspaceId, n]) => store.mirror.enqueue(workspaceId, change(n), n));
   const lines = [];
   const log = (event, fields) => lines.push({ event, ...fields });
   return { store, seqs, lines, log };
@@ -30,9 +35,9 @@ test("what the mirror applied or skipped leaves the queue; a skip is counted and
   assert.deepEqual(result, { done: true });
   assert.equal(store.mirror.count(), 0);
   assert.deepEqual(sent, [{ workspaceId: "ws_a", changes: [
-    { seq: seqs[0], op: "wrote", record: { path: "note-1.md", etag: "e1" }, objectAt: 1 },
-    { seq: seqs[1], op: "wrote", record: { path: "note-2.md", etag: "e2" }, objectAt: 2 },
-    { seq: seqs[2], op: "wrote", record: { path: "note-3.md", etag: "e3" }, objectAt: 3 },
+    { seq: seqs[0], ...change(1) },
+    { seq: seqs[1], ...change(2) },
+    { seq: seqs[2], ...change(3) },
   ] }]);
   assert.equal(store.mirror.stats().skipped, 1);
   assert.deepEqual(lines, [{ event: "workspace_mirror_skipped", seq: seqs[2], reason: "older" }]);
@@ -126,98 +131,62 @@ test("a queue longer than one batch is drained in batches of 100 until it is emp
   assert.deepEqual(sizes, [100, 50]);
 });
 
-/** A control plane with its copy stopped or not, keeping what it was sent. */
-function controlPlane() {
-  const plane = { stopped: true, sent: [] };
-  plane.send = async (_workspaceId, changes) => {
-    const seqs = changes.map((change) => change.seq);
-    plane.sent.push(seqs);
-    return plane.stopped ? { applied: [], skipped: seqs.map((seq) => ({ seq, reason: "stopped" })) } : { applied: seqs, skipped: [] };
-  };
-  return plane;
-}
-
 const queue = (store, change, workspaceId = "ws_a") => store.mirror.enqueue(workspaceId, change, 1);
 const wrote = { op: "wrote", record: { path: "a.md" }, objectAt: 1 };
 
-/** A store whose control plane has just said `stopped` to one change, at 1 000. */
-async function afterStopped() {
-  const { store, lines, log } = harness([["ws_a", 1]]);
-  store.skipStoppedMirror = true;
-  const plane = controlPlane();
-  await flushMirror(store, plane.send, log, () => 1_000);
-  return { store, plane, lines, log };
+/** An empty queue, and a control plane that answers every change `stopped`, keeping what it was sent. */
+function held() {
+  const { store, lines, log } = harness([]);
+  const sent = [];
+  const send = async (_workspaceId, changes) => {
+    sent.push(changes.map((change) => change.seq));
+    return { applied: [], skipped: changes.map((change) => ({ seq: change.seq, reason: "stopped" })) };
+  };
+  return { store, sent, send, lines, log };
 }
 
-test("after a stopped answer the next change is not sent, and leaves the queue as a skipped one does", async () => {
-  const { store, plane, lines, log } = await afterStopped();
+test("a change the control plane keeps no record for is not sent, and leaves the queue as a skipped one does", async () => {
+  const { store, sent, send, lines, log } = held();
   queue(store, wrote);
-  assert.deepEqual(await flushMirror(store, plane.send, log, () => 2_000), { done: true });
-  assert.equal(plane.sent.length, 1);
+  assert.deepEqual(await flushMirror(store, send, log), { done: true });
+  assert.deepEqual(sent, []);
   assert.equal(store.mirror.count(), 0);
-  assert.equal(store.mirror.stats().skipped, 2);
-  assert.deepEqual(lines.at(-1), { event: "workspace_mirror_held", changes: 1 });
+  assert.equal(store.mirror.stats().skipped, 1);
+  assert.deepEqual(lines, [{ event: "workspace_mirror_held", changes: 1 }]);
 });
 
-test("a stopped copy is still sent what it writes a record for, and only that", async () => {
-  const { store, plane } = await afterStopped();
+test("what the control plane writes a record for is sent, and only that", async () => {
+  const { store, sent, send } = held();
   queue(store, wrote);
   const audited = queue(store, { op: "tree", record: { moves: [], audit: { action: "trash" } }, objectAt: 1 });
   queue(store, { op: "tree", record: { moves: [] }, objectAt: 1 });
-  const visibility = queue(store, { op: "access", record: { rows: [], audit: {} }, objectAt: 1 });
+  const moved = queue(store, { op: "tree", record: { moves: [{ id: "a", kind: "file", from: "a.md", to: "b.md" }] }, objectAt: 1 });
+  const visibility = queue(store, { op: "access", record: { kind: "file", rowId: "r", path: "a.md", audit: {} }, objectAt: 1 });
   queue(store, { op: "access", record: { rows: [] }, objectAt: 1 });
+  for (const op of ["adopt", "accessPending", "narrowBases"]) queue(store, { op, record: { rows: [], noteId: "n", path: "n.md", kind: "file", base: null }, objectAt: 1 });
   const dropped = queue(store, { op: "dropGrantee", record: { kind: "user", id: "u" }, objectAt: 1 });
-  queue(store, { op: "wrote", record: { path: "b" }, objectAt: 1 });
-  await flushMirror(store, plane.send, () => {}, () => 2_000);
-  assert.deepEqual(plane.sent[1], [audited, visibility, dropped]);
+  const unknown = queue(store, { op: "later", record: {}, objectAt: 1 });
+  queue(store, wrote);
+  await flushMirror(store, send, () => {});
+  assert.deepEqual(sent, [[audited, moved, visibility, dropped, unknown]]);
   assert.equal(store.mirror.count(), 0);
 });
 
-test("a stopped answer is believed for a while only: then changes are sent again, and an applied one ends it", async () => {
-  const { store, plane } = await afterStopped();
-  plane.stopped = false;
-  queue(store, wrote);
-  await flushMirror(store, plane.send, () => {}, () => 1_000 + COPY_STOPPED_MS - 1);
-  assert.equal(plane.sent.length, 1);
-  const probe = queue(store, wrote);
-  await flushMirror(store, plane.send, () => {}, () => 1_000 + COPY_STOPPED_MS);
-  assert.deepEqual(plane.sent[1], [probe]);
-  const next = queue(store, wrote);
-  await flushMirror(store, plane.send, () => {}, () => 1_001 + COPY_STOPPED_MS);
-  assert.deepEqual(plane.sent[2], [next]);
-});
-
-test("one workspace's stopped copy holds nothing back for another", async () => {
-  const { store, plane } = await afterStopped();
-  const other = queue(store, wrote, "ws_b");
-  await flushMirror(store, plane.send, () => {}, () => 2_000);
-  assert.deepEqual(plane.sent[1], [other]);
-});
-
-test("by default even a stopped copy receives every change", async () => {
-  const { store } = harness([["ws_a", 1]]);
-  const plane = controlPlane();
-  await flushMirror(store, plane.send, () => {}, () => 1_000);
-  const next = queue(store, wrote);
-  await flushMirror(store, plane.send, () => {}, () => 2_000);
-  assert.deepEqual(plane.sent[1], [next]);
-});
-
-test("a held move is kept for a push in flight", async () => {
-  const { store, plane } = await afterStopped();
+test("a move the control plane leaves to this object is kept for a push in flight", async () => {
+  const { store, sent, send } = held();
   const moves = [{ id: "a", kind: "file", from: "before.md", to: "after.md" }];
   queue(store, { op: "tree", record: { moves }, objectAt: 1 });
-  await flushMirror(store, plane.send, () => {}, () => 20_000);
-  assert.equal(plane.sent.length, 1);
+  await flushMirror(store, send, () => {}, () => 20_000);
+  assert.equal(sent.length, 1);
   assert.deepEqual(store.mirror.unseenMoves(19_000), moves);
 });
 
 test("nothing held back is settled ahead of an earlier change that was sent and not answered", async () => {
-  const { store } = await afterStopped();
+  const { store } = held();
   queue(store, wrote);
   const audited = queue(store, { op: "dropGrantee", record: { kind: "user", id: "u" }, objectAt: 1 });
   const after = queue(store, wrote);
-  const result = await flushMirror(store, async () => ({ applied: [], skipped: [], stopped: true }), () => {}, () => 2_000);
+  const result = await flushMirror(store, async () => ({ applied: [], skipped: [], stopped: true }), () => {});
   assert.deepEqual(result, { done: false });
   assert.deepEqual(store.mirror.pending().map((item) => item.seq), [audited, after]);
 });

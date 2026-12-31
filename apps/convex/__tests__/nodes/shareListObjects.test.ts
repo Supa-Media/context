@@ -19,7 +19,7 @@ import { convexTest } from "convex-test";
 import { modules } from "../../test.setup";
 import { asUser, addMember, createWorkspace } from "../fixtures.helpers";
 import { turnOnFlagFor } from "../featureFlags.helpers";
-import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
+import { putOnObject } from "../treeCopyStop.helpers";
 import { parentRows } from "./treeRows.helpers";
 
 const objectState = vi.hoisted(() => ({
@@ -122,7 +122,6 @@ describe("the share list from the workspace object", () => {
     await setRow(w, PLAN, "private", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
     expect((await list(w, w.owner, PLAN))?.grantees).toHaveLength(1);
     await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
     expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
     expect(await list(w, w.owner, PLAN)).toBeNull();
   });

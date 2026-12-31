@@ -16,7 +16,6 @@ import {
   deletedValidator,
   fileValidator,
   folderCreatedValidator,
-  folderPathsValidator,
   imageValidator,
   imageWrittenValidator,
   emojiImageValidator,
@@ -39,7 +38,6 @@ import {
   writtenValidator,
 } from "./validators";
 import {
-  contextAppKeptValidator,
   contextPluginsValidator,
   pluginBundleValidator,
   pluginInventoryValidator,
@@ -52,16 +50,13 @@ import {
   formNotifyReadValidator,
   formResultValidator,
   googleForwardSyncValidator,
-  googleSyncRunValidator,
 } from "./syncAndFormValidators";
 import {
   indexMaintainedValidator,
   indexProjectedValidator,
-  meaningProjectedValidator,
   notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
-  searchResultsValidator,
 } from "./searchValidators";
 
 export const operationResultValidator = v.union(
@@ -145,7 +140,6 @@ export const operationResultValidator = v.union(
   writtenValidator,
   movedValidator,
   deletedValidator,
-  folderPathsValidator,
   contextMoveExportedValidator,
   contextMoveLandedValidator,
   contextMoveRemovedValidator,
@@ -162,7 +156,6 @@ export const operationResultValidator = v.union(
   emojiRemovedValidator,
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
-  contextAppKeptValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -170,14 +163,11 @@ export const operationResultValidator = v.union(
   formNotifyReadValidator,
   vaultImportResultValidator,
   vaultClearResultValidator,
-  searchResultsValidator,
   notePathsValidator,
   workspaceGraphValidator,
   visiblePathsValidator,
   indexMaintainedValidator,
   indexProjectedValidator,
-  meaningProjectedValidator,
-  googleSyncRunValidator,
   googleForwardSyncValidator,
   formResultValidator,
   activityValidator,
@@ -227,28 +217,6 @@ export const operationValidator = v.union(
     releaseId: v.string(),
     pageIds: v.optional(v.array(v.string())),
   }),
-  v.object({
-    kind: v.literal("search"),
-    query: v.string(),
-    prefix: v.optional(v.string()),
-    /**
-     * How far down the ranked list this answer reads. Absent is ten, the
-     * palette's depth; the search page's later pages ask for more. Clamped by
-     * `pageDepth` below this, at `MAX_RESULTS` — the rank the ranker stops at.
-     */
-    limit: v.optional(v.number()),
-    /**
-     * Whether a miss may buy one bucket listing and ask again. Absent is true,
-     * which is what a single-context search has always done. The fan-out sets
-     * it false; `searchNotes` carries the arithmetic for why.
-     */
-    refreshOnMiss: v.optional(v.boolean()),
-    /**
-     * Half of a search, for a palette that draws the words before meaning
-     * joins (the search tune-up, 2026-10-27). Absent is both, merged.
-     */
-    half: v.optional(v.union(v.literal("words"), v.literal("meaning"))),
-  }),
   /**
    * Every note path this scope may see, for the editor's link resolution.
    * See `notePathIndex` in `lib/fileOps.ts` and "L1" in
@@ -296,8 +264,6 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("projectIndex"), passes: v.optional(v.number()) }),
   /** Remove a `ready` database's rows for notes that are gone; scheduled only, like `projectIndex`. */
   v.object({ kind: v.literal("pruneIndex"), passes: v.optional(v.number()) }),
-  /** A search-by-meaning catch-up pass; scheduled only, like `projectIndex`. */
-  v.object({ kind: v.literal("projectMeaning"), passes: v.optional(v.number()) }),
   /** The Convex tree's facts fill (`lib/nodes/run.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesFactFill"), passes: v.optional(v.number()) }),
   v.object({ kind: v.literal("nodesMoveStart"), from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()) }),
@@ -310,7 +276,6 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("folderNotes"), folder: v.string(), subfolders: v.boolean(), cursor: v.optional(v.string()) }),
   /** The chaos score for this reader (`chaosOps.ts`). */
   v.object({ kind: v.literal("chaosScore"), folder: v.optional(v.string()) }),
-  v.object({ kind: v.literal("googleGmailBackfill"), runId: v.id("googleSyncRuns") }),
   /**
    * Advance one connected Google account from its own cursor. Scheduled by
    * `googleSync.sweepDueGoogleSyncs` (unscheduled since 2026-10-21) and by
@@ -388,8 +353,6 @@ export const operationValidator = v.union(
     pluginId: v.string(),
     enabled: v.boolean(),
   }),
-  // Records "on" for an app a workspace already uses (`apps/mcp/src/apps/keepOn.js`). Sent by `scripts/keep-app-on.mjs` only.
-  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("pluginManagedInstall"),
     pluginId: v.string(),
@@ -454,12 +417,6 @@ export const operationValidator = v.union(
     cross-context move from needing a second credential barrier that holds two
     customers' plaintext secrets at once.
   */
-  /**
-   * Every folder this caller can see, for the "move into another context"
-   * picker. Read-only, `member` and above, and its own operation rather than a
-   * shape of `list` because it walks the whole bucket rather than one folder.
-   */
-  v.object({ kind: v.literal("folderPaths") }),
   v.object({
     kind: v.literal("contextMoveExport"),
     from: v.string(),

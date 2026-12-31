@@ -86,33 +86,6 @@ export async function refreshSnapshot(ctx: MutationCtx, workspaceId: Id<"workspa
   return version;
 }
 
-/** `path` is `under`, or sits beneath it. */
-function atOrUnder(path: string, under: string): boolean {
-  return path === under || path.startsWith(`${under}/`);
-}
-
-/**
- * `refreshSnapshot` after a tree move that may have touched no access row: when the stored snapshot holds no row at
- * or beneath any of `paths` (a move's `from` and `to`), the rows the scan would read again are the ones it holds, at
- * the same paths, so the version is bumped without the scan (which reads every row with a setting and every grant in
- * the workspace: the largest read a mirrored move made, Convex usage 2026-11-28). Otherwise, or with no snapshot
- * stored, it is `refreshSnapshot`.
- */
-export async function refreshSnapshotAfterMove(ctx: MutationCtx, workspaceId: Id<"workspaces">, paths: string[]): Promise<number> {
-  const state = await ctx.db
-    .query("nodeAccessState")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  const snapshot = state?.snapshot;
-  if (state === null || snapshot === undefined || snapshot.some((entry) => paths.some((path) => atOrUnder(entry.path, path)))) {
-    return await refreshSnapshot(ctx, workspaceId);
-  }
-  const version = state.version + 1;
-  await ctx.db.patch(state._id, { version });
-  await putAccessVersion(ctx, workspaceId, version);
-  return version;
-}
-
 /** The small version row, kept equal to `nodeAccessState.version` so a version read does not load the snapshot. */
 export async function putAccessVersion(ctx: MutationCtx, workspaceId: Id<"workspaces">, version: number): Promise<void> {
   const row = await ctx.db

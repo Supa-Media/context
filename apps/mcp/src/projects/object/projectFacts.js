@@ -25,15 +25,15 @@ export const projectFacts = Object.freeze({
   ops: projectOps,
   sheetSaved: projectSheetKept,
   start(parts) {
-    const { sql, jobs } = parts;
+    const { db, jobs } = parts;
     const root = () => jobs().projects ?? "projects";
     // Each lifecycle sheet's steps at the version handed over, for the Projects List.
-    const sheets = projectSheets({ sql });
+    const sheets = projectSheets({ db });
     return {
-      index: projectIndex({ sql, sheets, root }),
+      index: projectIndex({ db, sheets, root }),
       sources: { sheets },
       serve(index) {
-        const table = projectRows({ sql, index, sheets, root });
+        const table = projectRows({ db, index, sheets, root });
         const asks = projectIdAsks({ ...parts, index, sheets, table, root });
         return {
           // `[name, id]` of each project folder a bot's run named (`runUse.js`), wherever it is kept now.
@@ -41,6 +41,8 @@ export const projectFacts = Object.freeze({
             const pages = new Map(slugs.flatMap((slug) => ["", "archive/"].flatMap((at) => ["", "backlog/"].map((in_) => [`${at}${root()}/${in_}${slug}/about.md`, slug]))));
             return (asks.projectRowsFor({ paths: [...pages.keys()] }, () => true) ?? []).map(({ path, id }) => [pages.get(path), id]);
           },
+          // Whether a gateway built without Projects ran here since this was last asked.
+          projectsReturned: index.returned,
           // A lifecycle sheet's open steps changed (`lifecycleAsks.js`): the project beside it is read again.
           projectStepsNoted: sheetNoted(index),
           // A lifecycle sheet's save handed over (`serve.js`): its steps kept at the etag it wrote.

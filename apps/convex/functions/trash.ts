@@ -144,10 +144,8 @@ export const emptyDue = internalMutation({
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
       if (copies.keyedAt === undefined) continue;
-      // Off Convex (SUPA-93): what is due is read from Convex's copy of the tree (`stampFolders`). Once that copy has
-      // stopped for a workspace on its object, a folder restored there may still look trashed here, and one trashed
-      // since is not seen. Nothing is decided on that word: the workspace is handed on, and the erase asks the object
-      // what is due (`ws.trash.due`, `lib/trash/objectErase.ts`).
+      // A workspace on its object is handed on: the erase asks the object what is due (`ws.trash.due`,
+      // `lib/trash/objectErase.ts`).
       if (!(await copyStale(ctx, copies.workspaceId)) && !(await owesErasing(ctx, copies.workspaceId, now))) continue;
       await ctx.scheduler.runAfter(0, internal.functions.trashEmptying.eraseWorkspace, { workspaceId: copies.workspaceId });
     }

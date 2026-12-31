@@ -234,6 +234,9 @@ export interface ContinueInput {
   destination: MeetingDestination | null;
 }
 
+/** What `start` throws when another tab of this browser holds the microphone. */
+export const RECORDING_ELSEWHERE = "A meeting is recording in another tab.";
+
 /** How long typing waits before it is written to the device. */
 export const PERSIST_DEBOUNCE_MS = 800;
 

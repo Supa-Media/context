@@ -8,6 +8,7 @@
 // fails; drop the `inbox` check from `src/projects/saveHooks.js` → "the write tool refuses" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
@@ -84,7 +85,7 @@ function world(properties) {
   const now = () => Date.parse("2026-12-16T20:00:00.000Z");
   const states = askStates(sql, { bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", now });
   const save = (text, path) => {
     if (rows.byPath(path) === null) sql.exec("INSERT INTO ws_rows (note_id, path, etag) VALUES (?, ?, 'e1')", `n-${path}`, path);
     return watch.saved({ path, text });

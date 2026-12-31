@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
@@ -12,6 +12,7 @@ import { announceBucketWrite } from "../console/files/bucketWrites";
 import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
+import { createFolderReadQueue, ReadCancelled } from "../console/files/folderReadQueue";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
@@ -53,6 +54,39 @@ import { useReadNotes } from "../console/files/useReadNotes";
 /** How long a folder page waits on the gateway, with nothing behind it to ask instead. */
 const FOLDER_PAGE_TIMEOUT_MS = 25_000;
 
+/** The SUPA-528 off switch: on only when the person's live flags include `app.folder-read-queue`. */
+const FOLDER_READ_QUEUE_FLAG = "app.folder-read-queue";
+
+interface FlagWatch {
+  localQueryResult?: () => unknown;
+  onUpdate?: (listener: () => void) => () => void;
+}
+
+function useFolderReadQueueOn(client: unknown): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const watchable = client as { watchQuery?: (ref: unknown, args: Record<string, never>) => FlagWatch } | undefined;
+    if (typeof watchable?.watchQuery !== "function") return;
+    try {
+      const watch = watchable.watchQuery(api.functions.featureFlags.myFlags, {});
+      const read = () => {
+        try {
+          const flags = watch.localQueryResult?.();
+          setOn(Array.isArray(flags) && flags.includes(FOLDER_READ_QUEUE_FLAG));
+        } catch {
+          setOn(false);
+        }
+      };
+      read();
+      const stop = watch.onUpdate?.(read);
+      return () => stop?.();
+    } catch {
+      setOn(false);
+    }
+  }, [client]);
+  return on;
+}
+
 export function useFolderLists(
   workspaceId: string | null | undefined,
   role: string | undefined,
@@ -75,9 +109,11 @@ export function useFolderLists(
   mintGrant.current = grant;
   const canEdit = capabilitiesForRole(role).canEdit;
   const convex = useConvex();
+  const queueOn = useFolderReadQueueOn(convex);
   return useMemo(() => {
     if (workspaceId == null || tier === "unknown") return undefined;
     const id = workspaceId as Id<"workspaces">;
+    const queue = createFolderReadQueue({ enabled: queueOn });
     const gatewayToken = async (refresh: false | { rejected: string }) => (await mintGrant.current({ workspaceId: id }, refresh)).accessToken;
     const source = folderListSource({
       workspaceId,
@@ -87,27 +123,53 @@ export function useFolderLists(
       needed: (workspace) => neededEtags(openStore(), workspace),
       online: () => !offline.current,
       deviceFirst: deviceFirst(),
+      queue,
       io: {
-        readNote: (path) => withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS),
+        readNote: (path, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
+          return withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS);
+        },
         // A page's description and its front notes, the gateway first too; the control plane for what it hands back.
-        peekNote: async (path) => {
+        peekNote: async (path, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
           const url = noteReadUrl(MCP_ENDPOINT, null);
-          return url === null ? null : (await folderGateway()).peekNoteThroughGateway({ url, token: gatewayToken, path });
+          return url === null ? null : (await folderGateway()).peekNoteThroughGateway({
+            url,
+            token: gatewayToken,
+            path,
+            ...(signal === undefined ? {} : { signal }),
+          });
         },
-        frontNotes: async (folders) => {
+        frontNotes: async (folders, options) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
-          return url === null ? null : (await folderGateway()).frontNotesThroughGateway({ url, token: gatewayToken, folders });
+          if (url === null) return null;
+          const shared = options?.queue ?? queue;
+          return (await folderGateway()).frontNotesThroughGateway({
+            url,
+            token: gatewayToken,
+            folders,
+            queue: shared,
+            ...(options?.priority === undefined ? {} : { priority: options.priority }),
+            ...(options?.epoch === undefined ? {} : { epoch: options.epoch }),
+            ...(options?.signal === undefined ? {} : { signal: options.signal }),
+          });
         },
-        aboutNotes: async (folder) => {
+        aboutNotes: async (folder, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
           const url = folderNotesUrl(MCP_ENDPOINT);
-          return url === null ? null : (await folderGateway()).aboutNotesThroughGateway({ url, token: gatewayToken, folder });
+          return url === null ? null : (await folderGateway()).aboutNotesThroughGateway({
+            url,
+            token: gatewayToken,
+            folder,
+            ...(signal === undefined ? {} : { signal }),
+          });
         },
         // The gateway, read in the workspace's object (`gatewayFolderNotes.ts`). The control plane only for what the
         // gateway hands back, a workspace whose notes are not in its object yet, or where there is no grant to ask the
         // gateway with (a person's hourly grants ran out): a slow or failed gateway is never
         // asked again through the control plane, which reaches the same object (Dev2, 2026-12-16, @supa: a page that
         // timed out at 8 seconds asked it twice, through Convex the second time).
-        folderNotes: async (folder, subfolders, cursor, depth) => {
+        folderNotes: async (folder, subfolders, cursor, depth, signal) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
           const gateway = url === null ? null : await folderGateway();
           const answer =
@@ -125,7 +187,9 @@ export function useFolderLists(
                   // The Projects page asks for the index's answer beside this (`loadProjects`); any other folder's sheets come whole.
                   indexed: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
+                  ...(signal === undefined ? {} : { signal }),
                 });
+          if (signal?.aborted === true) throw new ReadCancelled();
           if (answer === null) throw new Error("folder_notes_unavailable");
           if ("page" in answer) return answer.page;
           const whole = await withTimeout(
@@ -170,11 +234,27 @@ export function useFolderLists(
     };
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
-    const loadProjects = async () => (offline.current ? null : (await folderGateway()).projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
+    const loadProjects = async () =>
+      offline.current
+        ? null
+        : queue.run(
+            `projects:${workspaceId}`,
+            { priority: "page", epoch: source.changeEpoch?.() ?? 0 },
+            (signal) => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({
+              mcpEndpoint: MCP_ENDPOINT,
+              token: gatewayToken,
+              signal,
+            })),
+          );
     const isOffline = () => offline.current;
-    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
+    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input, signal) => {
       if (isOffline()) throw new Error("offline");
-      return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+      if (signal?.aborted === true) throw new ReadCancelled();
+      return (await folderGateway()).queryNotesThroughGateway({
+        mcpEndpoint: MCP_ENDPOINT,
+        token: gatewayToken,
+        ...(signal === undefined ? {} : { signal }),
+      }, input);
     };
     if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, isOffline };
     return {
@@ -209,5 +289,5 @@ export function useFolderLists(
           })
         )?.value ?? null,
     };
-  }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex]);
+  }, [workspaceId, tier, canEdit, readNote, readNoteImage, readNotes, folderNotes, writeNote, convex, queueOn]);
 }

@@ -15,18 +15,20 @@
  */
 
 import type { FolderListSource } from "../../listBlock/model";
+import type { FolderReadOptions } from "../../folderReadQueue";
 import { preloadWords, readAhead } from "../preloadProjects";
 import { areaTree } from "./seat";
 import { metricFolders, readReadings } from "./useReadings";
 
-export function preloadAreas(source: FolderListSource | undefined, root: string): void {
+export function preloadAreas(source: FolderListSource | undefined, root: string, options?: FolderReadOptions): void {
   if (source === undefined || root === "") return;
   const readBody = source.readBody;
-  void readAhead(source, root)
+  const pass: FolderReadOptions = options ?? { priority: "readAhead" };
+  void readAhead(source, root, pass)
     .then((read) =>
       Promise.all([
-        readBody === undefined ? undefined : readReadings(readBody, metricFolders(areaTree(root, root, read.notes))),
-        preloadWords(source, root, read),
+        readBody === undefined ? undefined : readReadings(readBody, metricFolders(areaTree(root, root, read.notes)), pass),
+        preloadWords(source, root, read, pass),
       ]),
     )
     .catch(() => {});

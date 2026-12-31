@@ -4,7 +4,7 @@
  *
  *   - **A project never waits on another bot, and never moves to one** (Seyi, 2026-12-27: "most bots should be able to
  *     complete their work even if other bots are paused"). A block on another bot is refused: its holder keeps the
- *     project and has a fresh subagent stand in for that bot's seat (`tools/notes/seatCheck.js`). Waiting on a date or a
+ *     project and has a fresh subagent stand in for that bot's seat (`packages/projects/seatCheck.js`). Waiting on a date or a
  *     check is still a block: nobody could go on.
  *   - **Waiting on a person who has a mailbox is a handoff** (Seyi, 2026-12-26: "if its a person, why isnt the person the assignee
  *     and therefore in that persons mail"). The project is given to them, which asks them (`assigneeRoutes.js`), and it
@@ -19,7 +19,6 @@
 
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { seatsFromNotes } from "../../workspaceStore/orgChart.js";
 import { namesIn } from "../../workspaceStore/lineNames.js";
 import { personNamed } from "../../workspaceStore/personNamed.js";
 
@@ -56,28 +55,28 @@ export function botNamed(words, { bots, seats = () => [] }) {
  * The bot a handle names when no person here has that name ("@steve-jobs"), or null. Without this, a bot refused a block on
  * another bot wrote it as a person and the block stood (2026-12-26). Null too when the people here can't be read.
  */
-function botByHandle(store, words) {
+function botByHandle(app, words) {
   const [name] = namesIn(words);
-  if (!String(words).trim().startsWith("@") || name === undefined || typeof store.areasRootNow !== "function" || !store.areasRootNow()) return null;
-  if (personNamed({ facts: store.facts, rows: store.rows, areasRoot: store.areasRootNow }, name) !== null) return null;
-  return botNamed(name, { bots: store.areaRoutines?.bots });
+  if (!String(words).trim().startsWith("@") || name === undefined || !app.areasRoot()) return null;
+  if (personNamed({ facts: app.facts, rows: app.rows, areasRoot: app.areasRoot }, name) !== null) return null;
+  return botNamed(name, { bots: app.bots() });
 }
 
 /** The person with a mailbox `words` name, by handle, card or the position they hold, as `@handle`, or null. */
-export function reachedPerson(store, words, seats) {
+export function reachedPerson(app, words, seats) {
   const [name] = namesIn(words);
-  if (name === undefined || typeof store.areasRootNow !== "function") return null;
+  if (name === undefined) return null;
   const wanted = mailJoinName(name);
   const seat = seats().find((each) => each.kind === "human" && each.handle && [each.id, each.name, each.title].some((said) => typeof said === "string" && mailJoinName(said) === wanted));
-  const person = personNamed({ facts: store.facts, rows: store.rows, areasRoot: store.areasRootNow }, seat?.handle ?? name);
-  return person !== null && store.lifecycleAsks?.unreached?.([person]).length === 0 ? person : null;
+  const person = personNamed({ facts: app.facts, rows: app.rows, areasRoot: app.areasRoot }, seat?.handle ?? name);
+  return person !== null && app.lifecycleAsks?.unreached?.([person]).length === 0 ? person : null;
 }
 
 /** Who a holder's block on its own project waits on, another bot or a person (`@handle`), or null when the block may stand. */
-export function refusedFor(store, bot, on) {
-  if (store.projectHandoff !== true) return null;
-  const seats = () => seatsFromNotes(store.sql);
-  const next = botNamed(on, { bots: store.areaRoutines?.bots, seats }) ?? botByHandle(store, on);
-  if (next === null) return reachedPerson(store, on, seats);
+export function refusedFor(app, bot, on) {
+  if (app.projectHandoff !== true) return null;
+  const seats = () => app.db.seats();
+  const next = botNamed(on, { bots: app.bots(), seats }) ?? botByHandle(app, on);
+  if (next === null) return reachedPerson(app, on, seats);
   return next === mailJoinName(bot) ? null : next;
 }

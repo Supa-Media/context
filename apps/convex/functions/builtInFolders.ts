@@ -33,7 +33,7 @@ import { decideJobChange, isRefusal, surveyFolders } from "./lib/nodes/folderJob
 import type { Visibility } from "./lib/privacy";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { objectHomeNow } from "./lib/nodes/listing";
-import { copyStale, markTreeCopyStale } from "./lib/nodes/treeCopyStop";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 import { nodeAt } from "./lib/nodes/paths";
 
 /** Add the folder for `role` ("clients", "teams", "products", or a main role) under its fixed name. */
@@ -76,16 +76,9 @@ export const survey = internalQuery({
 
 /** Gives `job` to `path`, or takes it away (`path` null), in one transaction (`decideJobChange`). INTERNAL. */
 export const writeJob = internalMutation({
-  args: { workspaceId: v.id("workspaces"), job: v.string(), path: v.union(v.string(), v.null()), objectOnly: v.optional(v.literal(true)) },
+  args: { workspaceId: v.id("workspaces"), job: v.string(), path: v.union(v.string(), v.null()) },
   returns: v.union(v.null(), v.object({ code: v.string(), message: v.string() })),
-  handler: async (ctx, { workspaceId, job, path, objectOnly }) => {
-    // This operation has no mirrored change. Record the stopped copy before
-    // the object writes, so even a lost response cannot expose the old job.
-    if (objectOnly) {
-      if (!await objectHomeNow(ctx.db, workspaceId) || !await copyStale(ctx, workspaceId)) throw retryJob();
-      await markTreeCopyStale(ctx, workspaceId);
-      return null;
-    }
+  handler: async (ctx, { workspaceId, job, path }) => {
     // Recheck inside the transaction in case ownership changed during the action.
     if (await copyStale(ctx, workspaceId)) throw retryJob();
     const rowAt = async (at: string) => {
@@ -226,7 +219,6 @@ export async function giveJob(ctx: ActionCtx, workspaceId: Id<"workspaces">, cle
   if (!Array.isArray(copy)) {
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "folderJob" });
     if (!client) throw retryJob();
-    await ctx.runMutation(internal.functions.builtInFolders.writeJob, { workspaceId, job, path, objectOnly: true });
     const answer = await client.write.folderJob({ job, path, scope: clearance.scope, groups: [...clearance.names], userId })
       .catch(() => null) as { ok?: boolean; code?: string; message?: string } | null;
     if (answer?.ok !== true) {

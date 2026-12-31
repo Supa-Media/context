@@ -41,45 +41,4 @@ describe("retireSetupWidget", () => {
     expect(await retiredFor(t, owner, "atlas")).toBe(false);
   });
 
-  test("putting it away is on the account, for that member only", async () => {
-    const { t, owner, member, workspaceId } = await fixture();
-    await asUser(t, owner).mutation(api.functions.workspaces.retireSetupWidget, { workspaceId });
-    expect(await retiredFor(t, owner, "atlas")).toBe(true);
-    expect(await retiredFor(t, member, "atlas")).toBe(false);
-  });
-
-  test("a second press does not move the stamp", async () => {
-    const { t, owner, workspaceId } = await fixture();
-    const as = asUser(t, owner);
-    await as.mutation(api.functions.workspaces.retireSetupWidget, { workspaceId });
-    const stamp = async () =>
-      t.run(async (ctx) => {
-        const row = await ctx.db
-          .query("workspaceMembers")
-          .withIndex("by_workspace_user", (q) =>
-            q.eq("workspaceId", workspaceId).eq("userId", owner),
-          )
-          .unique();
-        return row?.setupRetiredAt;
-      });
-    const first = await stamp();
-    expect(first).toBeTypeOf("number");
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    await as.mutation(api.functions.workspaces.retireSetupWidget, { workspaceId });
-    expect(await stamp()).toBe(first);
-  });
-
-  test("somebody who is not a member is refused, and nothing is written", async () => {
-    const { t, stranger, workspaceId } = await fixture();
-    await expect(
-      asUser(t, stranger).mutation(api.functions.workspaces.retireSetupWidget, { workspaceId }),
-    ).rejects.toThrow();
-    const rows = await t.run((ctx) =>
-      ctx.db
-        .query("workspaceMembers")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-        .collect(),
-    );
-    expect(rows.every((row) => row.setupRetiredAt === undefined)).toBe(true);
-  });
 });

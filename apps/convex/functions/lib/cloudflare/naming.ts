@@ -13,32 +13,6 @@ export const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
 export const CLOUDFLARE_TOKEN_DASHBOARD = "https://dash.cloudflare.com/profile/api-tokens";
 
 /**
- * The permission group the minted S3 key carries, **by name**.
- *
- * Only the read group's id is published, so the write group's id has to be
- * resolved at runtime — see `resolvePermissionGroupId`. Cloudflare's own docs
- * warn that `name` is cosmetic and ids are the stable identifier, which is
- * precisely why hardcoding an id we read off a support page would be worse: a
- * wrong id is a token with the wrong powers, and a token with *more* powers
- * than this is a token we promised the customer we would not leave behind.
- *
- * **Confirmed byte-exact on 2026-08-27** against the payload Cloudflare's own
- * token-creation screen generates for an R2-Buckets-scoped policy: it renders
- * `Workers R2 Storage Bucket Item Read` and `Workers R2 Storage Bucket Item
- * Write`. This matters more than it looks, because `resolvePermissionGroupId`
- * matches on `group.name === …` and a miss throws *after* a bucket already
- * exists in the customer's account.
- *
- * Two near misses to not "correct" this into. The account-wide groups are
- * spelled `Workers R2 Storage Write` / `Read` — a different, broader
- * permission that does not go with a bucket-scoped resource selector. And the
- * published permissions reference lists **no** Bucket Item group at all, so its
- * absence there is not evidence: that page is not exhaustive.
- */
-export const R2_BUCKET_WRITE_PERMISSION_GROUP =
-  "Workers R2 Storage Bucket Item Write";
-
-/**
  * Jurisdictions R2 offers. `default` is ordinary; `eu` and `fedramp` place data
  * under a specific regulatory regime and change *both* the S3 endpoint and the
  * resource selector a token is scoped with, which is why it is one value
@@ -60,9 +34,6 @@ export function r2Endpoint(
   const infix = jurisdiction === "default" ? "" : `${jurisdiction}.`;
   return `https://${accountId}.${infix}r2.cloudflarestorage.com`;
 }
-
-/** R2's S3 API takes `auto`; there is no region to choose. */
-export const R2_REGION = "auto";
 
 /**
  * How long a freshly minted R2 credential is allowed to take to start working.
@@ -154,70 +125,9 @@ export function bucketNameProblem(name: string): string | null {
   return null;
 }
 
-/**
- * A bucket name derived from a workspace slug.
- *
- * Slugs and bucket names have nearly the same charset, so this is mostly a
- * safety net for the ends and the length. It is a *suggestion*: the person
- * types over it, and `bucketNameProblem` is what actually decides.
- */
-export function suggestBucketName(slug: string): string {
-  const cleaned = slug
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 55);
-  const base = cleaned.length === 0 ? "context" : cleaned;
-  // Padded rather than rejected: a two-character slug is a legal workspace name
-  // and an illegal bucket name, and the person should get a usable default
-  // rather than an error on a field they did not fill in.
-  const padded = base.length < 3 ? `${base}-context` : base;
-  return padded.slice(0, 63).replace(/-+$/, "");
-}
-
 /** The name the minted token carries in the customer's dashboard. */
 export function scopedTokenName(bucket: string): string {
   return `Context — ${bucket}`.slice(0, 64);
-}
-
-/**
- * The Cloudflare dashboard deep link that pre-fills an API token form.
- *
- * **This is a form pre-fill, not an OAuth flow.** There is no redirect, no
- * callback and no code exchange: the person lands on their own dashboard with
- * the permissions ticked, creates the token, and copies the value back into our
- * form by hand. Anything that reads like "connect with Cloudflare" in a UI built
- * on this is a lie about what is happening.
- *
- * Two consequences, both of which the caller has to live with:
- *  - We cannot learn the account id from it. `GET /user/tokens/verify` does not
- *    return one and `GET /accounts` documents Global-API-Key auth only, so the
- *    account id is a second field the person fills in. (`GET /memberships`
- *    would answer it, but its permission has no published template key, so it
- *    cannot be pre-ticked here.)
- *  - The permissions are only as complete as the published template keys. See
- *    open question 3 in the module docstring.
- */
-export function apiTokenTemplateUrl(options: {
-  name: string;
-  /**
-   * Template keys to pre-tick. Defaults to R2 edit, the only one published.
-   * A verified key for "Account API Tokens Write" belongs here — as data, not
-   * as a guess in the default.
-   */
-  templateKeys?: ReadonlyArray<{ key: string; type: string }>;
-}): string {
-  const keys = options.templateKeys ?? [{ key: "workers_r2", type: "edit" }];
-  const query = new URLSearchParams({
-    permissionGroupKeys: JSON.stringify(keys),
-    // Account-owned tokens are chosen on the form; `*` leaves the account
-    // picker open rather than naming one we have not been told about.
-    accountId: "*",
-    zoneId: "all",
-    name: options.name,
-  });
-  return `${CLOUDFLARE_TOKEN_DASHBOARD}?${query.toString()}`;
 }
 
 /**

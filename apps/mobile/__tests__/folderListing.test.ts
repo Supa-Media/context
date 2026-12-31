@@ -6,7 +6,7 @@ import { listOneFolder } from "../features/console/files/fileBrowser/folderListi
  * Where the file browser asks for one folder (`features/console/files/fileBrowser/folderListing.ts`).
  *
  * A workspace whose object serves its tree never reads Convex's `nodes` copy for a listing: that copy stops being
- * written when `files.tree-copy-stopped` turns on (off-Convex project), and a listing read from it would be stale.
+ * written for a workspace on its object (off-Convex project), and a listing read from it would be stale.
  *
  * Sabotage: drop the `objectServes` branch, and "object serves" below fails because the tree query is asked.
  */

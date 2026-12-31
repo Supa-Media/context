@@ -61,7 +61,7 @@ import { toConvexError } from "./lib/adminFns/errors";
 import { COUNT_CEILING, usageReportHandler, usageReportValidator, type CountedTotal, type MetricSeries } from "./lib/adminFns/usage";
 import { ROSTER_LIMIT, censusReportHandler } from "./lib/adminFns/census";
 import { censusReportValidator } from "./lib/adminFns/censusShape";
-import { jevUsageReportHandler, jevUsageReportValidator, setJevSwitchHandler } from "./lib/jev/admin";
+import { setJevSwitchHandler } from "./lib/jev/admin";
 import {
   applySecretHandler,
   deleteSecretHandler,
@@ -256,22 +256,6 @@ export const searchReport = query({
 });
 
 // -- Jev smarts -----------------------------------------------------------
-
-/**
- * Jev usage and estimated cost per feature, with each kill switch's state.
- * Counts only: no question, answer, path or workspace name. See
- * `lib/jev/README.md`.
- */
-export const jevUsageReport = query({
-  args: { days: v.optional(v.number()) },
-  returns: jevUsageReportValidator,
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx).catch((error: unknown) => {
-      throw toConvexError(error);
-    });
-    return await jevUsageReportHandler(ctx, args);
-  },
-});
 
 /**
  * The kill switch: one feature, or `"*"` for every Jev feature at once.

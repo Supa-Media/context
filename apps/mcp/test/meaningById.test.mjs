@@ -5,25 +5,21 @@
  * A note's passages are filed under its note id, so a move or a rename keeps
  * them: only the path and tier riding as metadata change, rewritten from the
  * vectors the index already holds. Before this, every move deleted a note's
- * passages and embedded it again, and a moved folder's notes waited for the
- * catch-up to re-embed every one of them.
+ * passages and embedded it again, and a moved folder's notes waited to
+ * be embedded again, every one of them.
  *
  * Cloudflare and Workers AI are fakes that record what they were sent.
  *
  * Sabotage record (temporary local edits, reverted):
- *   `meaningKeyOf` returning the path              → "a note's passage ids…", "a moved note with no passages…" and "a map of paths…" fail
+ *   `meaningKeyOf` returning the path              → "a note's passage ids…" and "a moved note with no passages…" fail
  *   the gateway move embedding instead of re-pathing → "a moved note keeps its passages…" fails
- *   `repathPassages` keeping the old path           → "a moved note keeps its passages…" and "the catch-up re-paths…" fail
- *   the path key deleted before the id is embedded  → "a map of paths…" and "a note changed since the path map…" fail
- *   adoption embedding instead of copying            → "a map of paths moves over to ids without a gap…" fails
- *   ids deleted from a cut-short listing            → "an id a cut-short listing did not reach is kept" fails
+ *   `repathPassages` keeping the old path           → "a moved note keeps its passages…" fails
  *   the served listing dropping `noteId`            → "the tree's listing carries each row's note id" fails
  */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
-import { MEANING_STATE_KEY, meaningPass } from "../src/search/meaning/catchup.js";
 import { meaningIdsFor, meaningKeyOf, repathPassages } from "../src/search/meaning/project.js";
 import { attachMeaningIndex, writeMeaningNote } from "../src/search/meaning/store.js";
 import { followChangeAfterResponse } from "../src/search/writeProjection.js";
@@ -166,161 +162,6 @@ test("re-pathing reads past the first twenty passages only for a note that has t
   for (let chunk = 0; chunk < 22; chunk += 1) {
     assert.deepEqual(index.held.get(ids[chunk]).metadata, { path: "new.md", noteId: ALPHA, chunk, tier: "private" });
   }
-});
-
-function passStore(files = {}) {
-  const objects = new Map(Object.entries(files));
-  return {
-    objects,
-    reads: [],
-    async get(key) {
-      this.reads.push(key);
-      return objects.has(key) ? { text: async () => objects.get(key) } : null;
-    },
-    async put(key, body) {
-      objects.set(key, body);
-      return { etag: "e" };
-    },
-  };
-}
-
-const stateOf = (store) => JSON.parse(store.objects.get(MEANING_STATE_KEY));
-const team = () => "team";
-
-test("the catch-up re-paths a renamed note from its stored vectors", async () => {
-  const store = passStore({
-    "b/two.md": "# One\n\nwords",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
-  });
-  const index = fakeVectorize();
-  const [id] = await meaningIdsFor(ALPHA);
-  index.held.set(id, { id, values: vector(), metadata: { path: "a/one.md", noteId: ALPHA, chunk: 0, tier: "team" } });
-  const { createMeaningClient } = await import("../src/search/meaning/client.js");
-  const embeds = [];
-  const pass = await withFetch(index, () =>
-    meaningPass(store, {
-      client: createMeaningClient(DESCRIPTOR),
-      embed: async (texts) => {
-        embeds.push(texts);
-        return texts.map(() => vector());
-      },
-      census: new Map([[ALPHA, "v1"]]),
-      pathOf: () => "b/two.md",
-      visibilityOf: team,
-      generation: "g1",
-    }),
-  );
-  assert.deepEqual({ embedded: pass.embedded, repathed: pass.repathed, ready: pass.ready }, { embedded: 0, repathed: 1, ready: true });
-  assert.equal(embeds.length, 0);
-  assert.equal(store.reads.includes("b/two.md"), false, "nothing read for a rename");
-  assert.equal(index.held.get(id).metadata.path, "b/two.md");
-  assert.deepEqual(stateOf(store).paths, { [ALPHA]: "b/two.md" });
-});
-
-test("a map of paths moves over to ids without a gap, and without the model", async () => {
-  const store = passStore({
-    "a/one.md": "# One\n\nwords",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { "a/one.md": "v1" } }),
-  });
-  const index = fakeVectorize();
-  const [oldId] = await meaningIdsFor("a/one.md");
-  const [newId] = await meaningIdsFor(ALPHA);
-  index.held.set(oldId, { id: oldId, values: vector(0.25), metadata: { path: "a/one.md", chunk: 0, tier: "team" } });
-  const { createMeaningClient } = await import("../src/search/meaning/client.js");
-  const embeds = [];
-  const pass = await withFetch(index, () =>
-    meaningPass(store, {
-      client: createMeaningClient(DESCRIPTOR),
-      embed: async (texts) => {
-        embeds.push(texts);
-        return texts.map(() => vector());
-      },
-      census: new Map([[ALPHA, "v1"]]),
-      pathOf: () => "a/one.md",
-      visibilityOf: team,
-      generation: "g1",
-    }),
-  );
-  assert.deepEqual({ embedded: pass.embedded, repathed: pass.repathed, ready: pass.ready }, { embedded: 0, repathed: 1, ready: true });
-  assert.equal(embeds.length, 0, "copied from the path's passages");
-  assert.deepEqual(index.held.get(newId).values, vector(0.25));
-  assert.deepEqual(index.held.get(newId).metadata, { path: "a/one.md", noteId: ALPHA, chunk: 0, tier: "team" });
-  assert.equal(index.held.has(oldId), false, "the path's passages go once the copy has landed");
-  // The copy is sent before the delete, so the note is never missing.
-  const sent = index.requests.map((request) => request.path);
-  assert.ok(sent.indexOf("upsert") < sent.indexOf("delete_by_ids"));
-  assert.deepEqual(stateOf(store).notes, { [ALPHA]: "v1" });
-});
-
-test("a note changed since the path map is embedded under its id, and the path's passages go after", async () => {
-  const store = passStore({
-    "a/one.md": "# One\n\nnew words",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { "a/one.md": "v1" } }),
-  });
-  const index = fakeVectorize();
-  const [oldId] = await meaningIdsFor("a/one.md");
-  const [newId] = await meaningIdsFor(ALPHA);
-  index.held.set(oldId, { id: oldId, values: vector(), metadata: { path: "a/one.md", chunk: 0, tier: "team" } });
-  const { createMeaningClient } = await import("../src/search/meaning/client.js");
-  const options = {
-    client: createMeaningClient(DESCRIPTOR),
-    embed: async (texts) => texts.map(() => vector()),
-    census: new Map([[ALPHA, "v2"]]),
-    pathOf: () => "a/one.md",
-    visibilityOf: team,
-    generation: "g1",
-  };
-
-  const first = await withFetch(index, () => meaningPass(store, options));
-  assert.equal(first.embedded, 1);
-  assert.ok(index.held.has(oldId), "the path's passages stay until the id's have landed");
-  assert.ok(index.held.has(newId));
-  assert.equal(first.ready, false, "the path key is still owed its delete");
-
-  const second = await withFetch(index, () => meaningPass(store, options));
-  assert.deepEqual({ embedded: second.embedded, deleted: second.deleted, ready: second.ready }, { embedded: 0, deleted: 1, ready: true });
-  assert.equal(index.held.has(oldId), false);
-  assert.deepEqual(stateOf(store).notes, { [ALPHA]: "v2" });
-});
-
-test("an id a cut-short listing did not reach is kept", async () => {
-  const store = passStore({
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
-  });
-  const deletes = [];
-  const client = {
-    async upsert(vectors) {
-      return vectors.length;
-    },
-    async deleteByIds(ids) {
-      deletes.push(...ids);
-      return ids.length;
-    },
-    async existingIds() {
-      return new Set();
-    },
-    async getByIds() {
-      return [];
-    },
-  };
-  const cut = await meaningPass(store, {
-    client,
-    embed: async (texts) => texts.map(() => vector()),
-    census: new Map(),
-    visibilityOf: team,
-    generation: "g1",
-    indexPending: 1,
-  });
-  assert.equal(cut.deleted, 0);
-  assert.deepEqual(deletes, []);
-  const whole = await meaningPass(store, {
-    client,
-    embed: async (texts) => texts.map(() => vector()),
-    census: new Map(),
-    visibilityOf: team,
-    generation: "g1",
-  });
-  assert.equal(whole.deleted, 1);
 });
 
 test("the tree's listing carries each row's note id", async () => {

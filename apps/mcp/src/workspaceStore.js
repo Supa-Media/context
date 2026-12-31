@@ -229,7 +229,7 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
-      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
+      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old) ?? undefined,
       // The note index reads a changed or deleted key again, marked in this same write (`workspaceStore/noteIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);
@@ -361,7 +361,6 @@ export class WorkspaceStore {
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
       transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
       mirror: mirrorOutbox(sql),
-      skipStoppedMirror: this.env?.CONTEXT_SKIP_STOPPED_MIRROR === "on",
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
       // Register durable recovery before the writer waits for storage (serveWrites.js).
@@ -443,7 +442,7 @@ export class WorkspaceStore {
         acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
         // Whether the bots' server takes work, looked at every five minutes (`workspaceStore/serverWatch.js`).
         serverwatch: { wake: () => store.serverWatch?.wake() ?? null },
-      }, store),
+      }),
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
@@ -854,7 +853,7 @@ export class WorkspaceStore {
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
-    await store.apps.run(store, runIfDue);
+    await store.apps.run(runIfDue);
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());

@@ -199,7 +199,8 @@ export async function runProtocolBasicsChecks() {
   // 77 with `asks`, the asks waiting on someone with facts to sort them by (`tools/asks.js`).
   // 78 with `mail_pins`, the chats a person pinned in Agent Mail (`tools/mailPins.js`).
   // 79 with `convert_pages`, the owner's pass that turns pages into notes (`tools/convertPages.js`).
-  check("79 tools listed", fullTools.result?.tools.length === 79);
+  // `project_ids` is not among them here: Projects starts off, and nobody has chosen in this workspace.
+  check("78 tools listed, all but the one Projects adds", fullTools.result?.tools.length === 78);
   check(
     "Folder lists have an explicit read-only server evaluator",
     fullTools.result?.tools?.find((tool) => tool.name === "evaluate_lists")?.annotations?.readOnlyHint === true,
@@ -311,7 +312,7 @@ export async function runProtocolBasicsChecks() {
   const listWithFormsOff = await fullListFor("priv-token");
   check(
     "a Context plugin turned off takes its tools out of the listing",
-    listWithFormsOff.length === 75 &&
+    listWithFormsOff.length === 74 &&
       listWithFormsOff.some((tool) => tool.name === "submit_form") === false
   );
   check(
@@ -340,7 +341,7 @@ export async function runProtocolBasicsChecks() {
     "a call to a switched-off tool is refused by name, with the way to undo it",
     refusedForm?.isError === true &&
       refusedForm.content?.[0]?.text?.includes("Markdown forms") === true &&
-      refusedForm.content[0].text.includes("Plugins") &&
+      refusedForm.content[0].text.includes("Settings → Apps") &&
       lacks(refusedForm.content[0].text, "unknown tool")
   );
   // The same switch, reached through v2: `write` with the `vote` action is
@@ -364,18 +365,18 @@ export async function runProtocolBasicsChecks() {
     "turning a plugin off changes nothing about what a note read is allowed to see",
     succeeded(await call("priv-token", "read_note", { path: "index.md" }))
   );
-  // A file nobody can parse means the defaults, and the defaults are on. The
+  // A file nobody can parse turns nothing off, not even an app that starts off. The
   // opposite failure — a typo in a preferences file taking a workspace's tools
   // away — is the one this fallback exists to prevent.
   await contextStore.put(enablementKey, "{ half a file");
   check(
-    "a settings file that does not parse leaves every tool where it was",
+    "a settings file that does not parse turns nothing off, Projects included",
     (await fullListFor("priv-token")).length === 79
   );
   await contextStore.delete(enablementKey);
   check(
-    "and removing the file restores the full listing",
-    (await fullListFor("priv-token")).length === 79
+    "and removing the file restores the listing nobody has changed",
+    (await fullListFor("priv-token")).length === 78
   );
   check("set_visibility tool is discoverable", fullTools.result?.tools.some((tool) => tool.name === "set_visibility"));
   check(

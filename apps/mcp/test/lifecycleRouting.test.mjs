@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appDb } from "../src/apps/objectDb.js";
 import { currentSteps, lifecycleAsksWatch, lifecycleSteps, waitsOn } from "../src/projects/object/lifecycleAsks.js";
 
 import { botInbox } from "../src/workspaceStore/botInbox.js";
@@ -69,7 +70,7 @@ test("saving failed verification retires approval asks and sends the builder the
   const rows = { byPath: () => row, byNoteId: () => row };
   const inbox = botInbox(sql, { rows });
   const cards = new Map(["lead", "builder", "reviewer", "waiting", "delegate"].map((slug) => [slug, { slug }]));
-  const watch = lifecycleAsksWatch(sql, {
+  const watch = lifecycleAsksWatch(appDb(sql), {
     rows,
     inbox: () => inbox,
     bots: () => ({ cardOfMail: (mail) => cards.get(mail) }),

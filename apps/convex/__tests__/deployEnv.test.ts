@@ -74,9 +74,6 @@ const SET_ELSEWHERE: Record<string, string> = {
     "optional key for one-time code hashes (`lib/oneTimeCodes.ts`); absent falls back to " +
     "JWT_PRIVATE_KEY, which is set once by hand like JWKS. Set by hand too, never by a deploy: " +
     "changing it invalidates every outstanding code",
-  INGESTION_RECEIVER:
-    "flipped by hand once, when Email Routing is actually pointed at the Worker — " +
-    "a deploy must not be able to turn ingestion live",
   CONTEXT_PRICING:
     "absent is free (owner, 2026-10-20); pricing comes back only when someone sets it to `on` " +
     "by hand, so a deploy must never be able to start charging",
@@ -86,14 +83,6 @@ const SET_ELSEWHERE: Record<string, string> = {
   FREE_MANAGED_STORAGE:
     "an emergency brake set by hand to exactly `disabled`; normal production is on when " +
     "the managed account is configured, and a deploy must not silently disable existing signup",
-  CONVEX_VECTORIZE_REBUILD:
-    "manual recovery only (SUPA-93). Absent stops legacy semantic indexing. A deploy must never enable a paid rebuild.",
-  MEANING_SEARCH_ROLLOUT:
-    "an emergency brake set by hand to exactly `disabled`; search by meaning reaches every " +
-    "workspace by default, and a deploy must not silently stop that rollout",
-  FAST_SEARCH_ROLLOUT:
-    "an emergency brake set by hand to exactly `disabled`; fast search reaches every " +
-    "workspace by default, and a deploy must not silently stop that rollout",
   FEEDBACK_INTAKE:
     "an emergency brake set by hand to exactly `disabled`; intake is on whenever " +
     "FEEDBACK_SENTRY_DSN is set, and a deploy must not silently stop reports",
@@ -103,9 +92,6 @@ const SET_ELSEWHERE: Record<string, string> = {
   TEX_NAME_FIRST_SETUP:
     "set by hand (`lib/textSetup/nameFirst.ts`); absent, only staging and previews answer that the about-you comes " +
     "before Gmail, so a deploy must not switch what production's ready answer says",
-  SPLICED_SCAN_FULL:
-    "set by hand only after the splice scan's full scope is signed off (`functions/splicedScan.ts`); absent, " +
-    "the scan reads activity files only, so a deploy must never widen it",
   PHONE_CHECK_EXEMPT_EMAILS:
     "test inboxes set by hand on a deployment whose sign-in tests use them; absent exempts " +
     "nobody, which is the safe default",
@@ -197,10 +183,6 @@ describe("the deploy pushes what the control plane reads", () => {
       .filter((name) => !synced.has(name) && SET_ELSEWHERE[name] === undefined)
       .sort();
     expect(unaccounted).toEqual([]);
-  });
-
-  it("never enables the retired semantic indexer on deploy", () => {
-    expect(workflowSyncList().has("CONVEX_VECTORIZE_REBUILD")).toBe(false);
   });
 
   it("keeps the exemptions honest", () => {

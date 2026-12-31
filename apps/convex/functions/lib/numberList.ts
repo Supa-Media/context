@@ -6,7 +6,7 @@
  * identity and the Worker. A number gets on it by a code texted to Tex (`textLinks.ts`, `textSetup.ts`) or by the code
  * the app's phone sign-in texted (`users.phone` with `phoneVerificationTime`, which the sign-in system keeps on the
  * account for itself). This module keeps the second in step: every place that confirms or clears an account's
- * sign-in number calls `syncSignInNumber`, and `backfill` puts the numbers confirmed before this on the list.
+ * sign-in number calls `syncSignInNumber`.
  *
  * Rules, each kept here and nowhere else:
  *  - One number, one account: a number already on the list for someone else stays theirs (the texted link wins,
@@ -15,7 +15,7 @@
  *    never a row the person made by texting a code.
  *  - Only a number the person proved with a code goes on: one staff typed in the console (`adminFns/people.ts`) signs
  *    in only with a code to that phone, but a text from it would be answered as the account, so it is never added
- *    (`add: false`), and the backfill skips one staff set that no code confirmed since.
+ *    (`add: false`).
  *  - Turning Tex off sticks: someone who texted STOP or unlinked (`textingStops`) is not put back until they link
  *    again by code.
  */

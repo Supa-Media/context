@@ -3,14 +3,17 @@
 // off. An app may start off; its tools then follow it, so they come on with it.
 export function settingsFor({ id, name, version, actions, ui }) {
   if (!ui) throw new TypeError("Missing app settings");
+  const tools = actions.filter(action => action.mcp);
+  // What the tools switch turns off: an action kept while the app is off isn't one of them.
+  const switched = tools.filter(action => !action.whenOff);
   const settings = [{
     id: "app-" + id, name, version, description: ui.description, offMeans: ui.offMeans,
-    surfaces: actions.length ? ["Console", "Connected assistants"] : ["Console"], tools: [],
+    surfaces: tools.length ? ["Console", "Connected assistants"] : ["Console"], tools: [],
     defaultEnabled: ui.startsOff !== true,
   }];
-  if (actions.length) settings.push({
+  if (switched.length) settings.push({
     id, name: name + " tools", version, description: ui.tools.description, offMeans: ui.tools.offMeans,
-    surfaces: ["Connected assistants"], tools: actions.map(action => action.mcp.tool),
+    surfaces: ["Connected assistants"], tools: switched.map(action => action.mcp.tool),
     defaultEnabled: true,
   });
   return settings;

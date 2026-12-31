@@ -7,6 +7,19 @@ export { noteProperties } from "./properties.js";
 export { queryNotes } from "./queryNotes.js";
 export { readNote, readNotes } from "./noteReads.js";
 
+/**
+ * A read an installed app declares for its own screens (`agent` in its manifest). The host's `send` names the open
+ * workspace and answers the read's own JSON, or null when it can't be had. The gateway checks the app is on.
+ */
+export const readApp = Object.freeze({
+  path: "/files/app-action",
+  request({ app, action, args = {} }) {
+    if (!named(app) || !named(action) || args === null || typeof args !== "object" || Array.isArray(args)) throw new TypeError("Expected an app, its action and arguments");
+    return { app, action, args };
+  },
+  call: (send, input) => send(readApp.path, readApp.request(input)),
+});
+
 /** The host supplies a signed-in /app/bots/run transport. The gateway checks authority. */
 function botControl(op) {
   const request = ({ bot, version, all, keepInstructions }) => {

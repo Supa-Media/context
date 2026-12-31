@@ -13,8 +13,9 @@ look like the console.
   around it. A host that supplies nothing fails with a sentence.
 - **A control goes in only when it fits a second app.** On this date the Areas
   and Meetings screens were typechecked against the contract, and what both
-  asked for was added. Dialogs, switches and notices are left for the first app
-  that moves and needs them.
+  asked for was added. Dialogs, switches, notices and table rows came with
+  Meetings, the first app that needed them (SUPA-543, 2026-12-31); a control
+  only Meetings would use stays in its package.
 - **Nothing in the controls' contract names an app's fields, statuses or words.**
 
 Copying the design system into the SDK was the other choice. It would have moved
@@ -30,8 +31,8 @@ names from the Projects screens. They now call one contract in three parts,
 `packages/sdk/folder/app.d.ts`, wired in `appReads.ts`, `appItems.ts` and
 `appViews.ts` in `folderPage/appHost/`. The only console files that name the
 Projects package are `bundledApps.ts` and `bundledScreens.ts` in `plugins/`. One
-request of Projects' is still the console's own file
-(`folderPage/projects/lifecycleNoInbox.ts`), until it is an SDK action.
+read of Projects' own is asked by the host that supplies the sheet
+(`appHost/unreachedSteps.ts`), through the SDK's `readApp`.
 
 Projects' screens live in `packages/projects/screens`. They were moved there as
 they were, into `screens/old`, and are rebuilt on `@context/sdk/screens` one page

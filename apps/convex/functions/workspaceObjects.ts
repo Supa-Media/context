@@ -50,7 +50,6 @@ import { failureOf, withRetries } from "./lib/workspaceObjects/failures";
 import { addRevisionCounts, emptyRevisionCounts, revisionsPage, type RevisionCounts } from "./lib/workspaceObjects/revisions";
 import { consoleWorkspaceClient, type WorkspaceObjectClient } from "./lib/workspaceObjects/door";
 import { convexVisible, noteRows, objectRowOf, rowsDigest, type ObjectRow, type ReaderRules } from "./lib/workspaceObjects/rows";
-import { inventoryOnly, inventoryPage } from "./lib/workspaceObjects/mirrorInventory";
 import { probesFor } from "./lib/workspaceObjects/probes";
 import { cutoverDecision } from "./lib/workspaceObjects/cutover";
 import type { NotesHome } from "./workspaceObjectsRows";
@@ -131,14 +130,15 @@ async function pushRows(
   const at = Date.now();
   const rows = await convexRows(ctx, workspaceId, at);
   const rules = await convexRules(ctx, workspaceId);
-  // Never replace authoritative rows or delete an object-only note from a stopped copy.
+  // Never replace authoritative rows or delete an object-only note once the object has the home.
   const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
   const expectedHome = mode === "replace" ? "dual" : "object";
-  if (!record || record.home !== expectedHome || record.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
+  if (!record || record.home !== expectedHome) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
-  if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode });
+  const rulesVersion = rules.member.accessVersion;
+  if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode, rulesVersion });
   for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
-    await client.rows.snapshot({ epoch, expectedHome, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode });
+    await client.rows.snapshot({ epoch, expectedHome, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode, rulesVersion });
   }
   // A merge only adds and updates: a row Convex no longer has (trashed, deleted) is removed at the same clock, so a
   // narrowing taken just before the flip lands too, while a row the object wrote itself since (a newer clock) stays.
@@ -152,7 +152,7 @@ async function pushRows(
       if (typeof page.after !== "string") break;
       after = page.after;
     }
-    for (let start = 0; start < stale.length; start += SNAPSHOT_CHUNK) await client.rows.remove(stale.slice(start, start + SNAPSHOT_CHUNK), at);
+    for (let start = 0; start < stale.length; start += SNAPSHOT_CHUNK) await client.rows.remove(stale.slice(start, start + SNAPSHOT_CHUNK), at, rulesVersion);
   }
   await client.rules.put(rules.member, "member");
   await client.rules.put(rules.guest, "guest");
@@ -248,17 +248,6 @@ export const setHome = internalAction({
   args: { workspaceId: v.id("workspaces"), home: homeValidator, force: v.optional(v.boolean()) },
   returns: v.object({ ok: v.boolean(), reason: v.optional(v.string()) }),
   handler: async (ctx, { workspaceId, home, force }) => await setHomeFor(ctx, workspaceId, home, force === true),
-});
-
-/** The switch by handle, for the "Workspace objects home" workflow. */
-export const setHomeBySlug = internalAction({
-  args: { slug: v.string(), home: homeValidator, force: v.optional(v.boolean()) },
-  returns: v.object({ ok: v.boolean(), reason: v.optional(v.string()) }),
-  handler: async (ctx, { slug, home, force }): Promise<{ ok: boolean; reason?: string }> => {
-    const workspaceId: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.workspaceObjectsRows.workspaceBySlug, { slug });
-    if (workspaceId === null) return { ok: false, reason: "NO_WORKSPACE" };
-    return await setHomeFor(ctx, workspaceId, home, force === true);
-  },
 });
 
 /** One page of the backfill. Counts only. `dryRun` writes nothing, the switch included. */
@@ -457,39 +446,6 @@ export const backfill = internalAction({
   },
 });
 
-/** Every `dual` workspace's rows and rules pushed whole where the object's copy is not Convex's. From the cron. */
-export const syncRows = internalAction({
-  args: {},
-  returns: v.object({ checked: v.number(), pushed: v.number(), unreachable: v.number() }),
-  handler: async (ctx) => {
-    const counts = { checked: 0, pushed: 0, unreachable: 0 };
-    for (const workspaceId of await ctx.runQuery(internal.functions.workspaceObjectsRows.atHome, { home: "dual" })) {
-      counts.checked += 1;
-      const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "workspaceObjects" });
-      if (client === null) {
-        counts.unreachable += 1;
-        continue;
-      }
-      try {
-        const [rows, rules, held, heldRules] = await Promise.all([
-          convexRows(ctx, workspaceId, 0),
-          convexRules(ctx, workspaceId),
-          client.rows.digest() as Promise<{ rows: number; sha256: string }>,
-          client.rules.get("member") as Promise<{ rules: HeldRules | null }>,
-        ]);
-        const digest = await rowsDigest(rows);
-        if (digest.sha256 === held.sha256 && heldRules.rules?.accessVersion === rules.member.accessVersion) continue;
-        await pushRows(ctx, workspaceId, client, "replace");
-        counts.pushed += 1;
-      } catch (error) {
-        counts.unreachable += 1;
-        console.warn(JSON.stringify({ event: "workspace_rows_sync_failed", workspaceId, ...failureOf(error) }));
-      }
-    }
-    return counts;
-  },
-});
-
 /** Two renderings of the rules, compared as the object holds them. */
 const sameRules = (left: HeldRules | null | undefined, right: HeldRules | null | undefined) =>
   left !== null && left !== undefined && right !== null && right !== undefined &&
@@ -540,7 +496,6 @@ async function visibilityParity(
 }
 
 const parityCounts = v.object({
-  inventory: v.optional(v.record(v.string(), v.number())),
   workspaces: v.number(),
   clean: v.number(),
   differing: v.number(),
@@ -598,9 +553,9 @@ async function treeParity(ctx: ActionCtx, workspaceId: Id<"workspaces">, client:
 
 /** One page of the parity check over every workspace that is not `bucket` (or one, by handle). Counts only. */
 export const parity = internalAction({
-  args: { cursor: v.optional(v.string()), only: v.optional(v.string()), switchClean: v.optional(v.boolean()), inventoryOnly: v.optional(v.boolean()), inventoryAll: v.optional(v.literal(true)) },
+  args: { cursor: v.optional(v.string()), only: v.optional(v.string()), switchClean: v.optional(v.boolean()) },
   returns: parityCounts,
-  handler: async (ctx, { cursor, only, switchClean, inventoryOnly: inspect, inventoryAll }) => {
+  handler: async (ctx, { cursor, only, switchClean }) => {
     const counts = {
       workspaces: 0,
       clean: 0,
@@ -615,8 +570,6 @@ export const parity = internalAction({
       why: {} as Record<string, number>,
       shapes: {} as Record<string, number>,
     };
-    if (inventoryAll) return { ...counts, ...await inventoryPage(ctx, { cursor, only, switchClean, inspect }) };
-    if (inspect) return { ...counts, ...await inventoryOnly(ctx, { cursor, only, switchClean }), cursor: "", done: true };
     const state = await startState(ctx, cursor, only);
     if (state === "NO_WORKSPACE") return { ...counts, refused: "NO_WORKSPACE", cursor: "", done: true };
     const started = Date.now();

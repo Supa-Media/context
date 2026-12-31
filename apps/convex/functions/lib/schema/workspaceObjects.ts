@@ -17,7 +17,7 @@ export const workspaceObjectTables = {
     home: v.union(v.literal("bucket"), v.literal("dual"), v.literal("object")),
     /** When `home` was last set. */
     since: v.number(),
-    /** First stopped tree/access mirror. Remains set until verified recovery, independent of flag and membership. */
+    /** Unused since Convex keeps no copy of a workspace on its object; older records still hold it. */
     treeCopyStoppedAt: v.optional(v.number()),
     /** When every body and the rows were last copied whole. */
     backfilledAt: v.optional(v.number()),

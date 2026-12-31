@@ -70,13 +70,4 @@ describe("a context with a search database", () => {
     expect(d1.paths()).toEqual([]);
   }, 30_000);
 
-  test("a console search over a filling database schedules no bucket-index pass", async () => {
-    const { t, workspaceId, owner } = await opted({ status: "backfilling", notes: 3 });
-    await copyTree(t, workspaceId);
-    await drainScheduled(t);
-    const found = await asUser(t, owner).action(api.functions.files.searchContext, { workspaceId, query: "quokkaplan" });
-    expect(found.indexIncomplete).toBe(true);
-    const passes = (await queued(t, "runFileOperation")).filter((job) => job.args[0]?.operation?.kind === "maintainIndex");
-    expect(passes).toHaveLength(0);
-  }, 30_000);
 });

@@ -16,6 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { workTasks } from "../src/orient/workList.js";
+import { appDb } from "../src/apps/objectDb.js";
 import { ownedProjects, triageAsk } from "../src/projects/object/ownedProjects.js";
 import { roomNow } from "../src/projects/object/projectRoom.js";
 import { CHAIN_MS, projectStallWatch } from "../src/projects/object/projectStalls.js";
@@ -90,8 +91,8 @@ test("the workspace's own list: the open lifecycle step is named, and room count
   sql.exec("INSERT INTO ws_lifecycle_asks VALUES ('projects/backlog/p/about.md', 'x', 'wrong', 'x', 1, NULL), ('projects/backlog/p/lifecycle.csv', 'code', 'Build it', 'Builder', 1, NULL)");
   const props = { "projects/backlog/p/about.md": { status: "backlog" }, "projects/q/about.md": { status: "in progress", assignee: "Builder" }, "projects/hidden/about.md": { status: "in progress", assignee: "Builder" } };
   const byName = (name) => (mailOf(name) === null ? null : { ...CARDS[mailOf(name)], slug: mailOf(name), props: { ...CARDS[mailOf(name)].props, mail_name: mailOf(name) } });
-  const watch = projectStallWatch(sql, {
-    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, objects: { get: () => null },
+  const watch = projectStallWatch(appDb(sql), {
+    rows: { filesUnder: () => Object.keys(props).map((path, i) => ({ path, noteId: `n${i}` })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props[path] }) })) }) },
     bots: () => ({ cardOf: byName, cardOfMail: byName }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
     ladderNow: () => () => LADDER, seats: () => [{ id: "pos-1", title: "Engineer", kind: "bot", actor: "builder" }], now: () => T0,
@@ -109,8 +110,8 @@ test("the chain of owners and the chart are read once in five minutes, not once 
   const reads = { ladder: 0, seats: 0 };
   let first = "lead";
   const card = (name) => (mailOf(name) === null ? null : { ...CARDS[mailOf(name)], slug: mailOf(name), props: { ...CARDS[mailOf(name)].props, mail_name: mailOf(name) } });
-  const watch = projectStallWatch(durableSqlite().sql, {
-    rows: { filesUnder: () => ["a", "b"].map((name) => ({ path: `projects/${name}/about.md`, noteId: name })), byNoteId: () => null }, objects: { get: () => null },
+  const watch = projectStallWatch(appDb(durableSqlite().sql), {
+    rows: { filesUnder: () => ["a", "b"].map((name) => ({ path: `projects/${name}/about.md`, noteId: name })), byNoteId: () => null }, noteText: () => null,
     facts: { props: ({ paths }) => ({ props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: { status: "backlog" } }) })) }) },
     bots: () => ({ cardOf: card, cardOfMail: card }), inbox: () => null, sees: () => true, tell() {}, projectsRoot: () => "projects", areasRoot: () => "areas",
     ladderNow: () => { reads.ladder++; const held = first; return () => [held]; }, seats: () => (reads.seats++, []), now: () => T0,

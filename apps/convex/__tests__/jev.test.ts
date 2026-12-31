@@ -18,7 +18,7 @@ import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { type JevCtx, withJev } from "../functions/lib/jev/client";
 import { JEV_FEATURES } from "../functions/lib/jev/features";
-import { DEFAULT_USD_PER_MTOK, costMicroUsd, disabledByEnv, utcDay, writingCostMicroUsd } from "../functions/lib/jev/meter";
+import { costMicroUsd, disabledByEnv, utcDay, writingCostMicroUsd } from "../functions/lib/jev/meter";
 import type { JevTransport } from "../functions/lib/jev/worker";
 import { type TestConvex, asUser, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
@@ -249,37 +249,6 @@ describe("withJev", () => {
       expect(await jev!.decide(REQUEST)).toBeNull();
     });
     expect(sent).toHaveLength(1);
-  });
-});
-
-describe("the admin report and switch", () => {
-  test("only staff may read usage or flip a switch", async () => {
-    const t = setupTest();
-    process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
-    const stranger = await createUser(t, "stranger@example.invalid");
-    await expect(asUser(t, stranger).query(api.functions.admin.jevUsageReport, {})).rejects.toThrow();
-    await expect(asUser(t, stranger).mutation(api.functions.admin.setJevSwitch, { feature: "*", off: true })).rejects.toThrow();
-    await expect(t.mutation(api.functions.admin.setJevSwitch, { feature: "*", off: true })).rejects.toThrow();
-  });
-
-  test("staff see calls and cost per feature, and can switch everything off", async () => {
-    const t = setupTest();
-    process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
-    const staff = await createUser(t, ADMIN);
-    const { workspaceId } = await payingWorkspace(t);
-    await asUser(t, staff).mutation(api.functions.admin.setJevSwitch, { feature: "ownerSuggest", off: false });
-    await t.mutation(internal.functions.jev.recordUsage, { feature: "ownerSuggest", workspaceId, calls: 10, failed: 1, refused: 2, questions: 30, tokens: 1_000_000, ms: 500 });
-    const report = await asUser(t, staff).query(api.functions.admin.jevUsageReport, { days: 7 });
-    expect(report.usdPerMtok).toBe(DEFAULT_USD_PER_MTOK);
-    const owners = report.features.find((row) => row.feature === "ownerSuggest")!;
-    expect(owners).toMatchObject({ on: true, workspaces: 1, calls: 10, failed: 1, refused: 2, tokens: 1_000_000 });
-    expect(owners.costUsd).toBeCloseTo(DEFAULT_USD_PER_MTOK);
-
-    await asUser(t, staff).mutation(api.functions.admin.setJevSwitch, { feature: "*", off: true });
-    const after = await asUser(t, staff).query(api.functions.admin.jevUsageReport, {});
-    expect(after.allOff).toBe(true);
-    expect(after.features.every((row) => !row.on)).toBe(true);
-    await expect(asUser(t, staff).mutation(api.functions.admin.setJevSwitch, { feature: "nope", off: true })).rejects.toThrow();
   });
 });
 

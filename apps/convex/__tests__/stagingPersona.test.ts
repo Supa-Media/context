@@ -55,7 +55,6 @@ describe("the staging texting secret", () => {
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_STAGING_PERSONA", PERSONA);
     expect(await post("/agent-texts/jobs/person", { userId: "user_someone" }, STAGING_SECRET)).toBe(403);
-    expect(await post("/agent-texts/lab-export", { table: "texOldLine", cursor: null }, STAGING_SECRET)).toBe(403);
     expect(await post("/agent-texts/phones", { phones: ["+12025550123"] }, STAGING_SECRET)).toBe(403);
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", "");
     expect(await post("/agent-texts/jobs/person", { userId: "user_persona" }, STAGING_SECRET)).toBe(401);
@@ -453,7 +452,7 @@ describe("named developers on the staging texting door", () => {
     await forbidden("/agent-texts/session", { phone: DEV_PHONE, to: OTHER_PHONE });
     await forbidden("/agent-texts/session", { phone: DEV_PHONE, userId: other });
     // Routes that link, invite, unlink, set up or share never open to a developer's phone.
-    for (const path of ["/agent-texts/link", "/agent-texts/invite", "/agent-texts/unlink", "/agent-texts/setup", "/agent-texts/gmail", "/agent-texts/style"]) {
+    for (const path of ["/agent-texts/link", "/agent-texts/invite", "/agent-texts/unlink", "/agent-texts/setup", "/agent-texts/gmail"]) {
       await forbidden(path, { phone: DEV_PHONE });
     }
   });
@@ -573,7 +572,7 @@ describe("the simulator's fictional group on the staging door", () => {
     }
   });
 
-  test("the simulator's group row is marked staging and purgeable; a real chat's row is not touched", async () => {
+  test("the simulator's group row is marked staging; a real chat's row is not touched", async () => {
     const t = setupTest();
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
@@ -593,10 +592,6 @@ describe("the simulator's fictional group on the staging door", () => {
     expect(logged.join("\n")).not.toContain(PERSONA_PHONE);
     const rows = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
     expect(rows.filter((row) => row.staging === true)).toHaveLength(1);
-    const { internal } = await import("../_generated/api");
-    expect(await t.mutation(internal.functions.textGroupsStaging.purge, {})).toEqual({ removed: 1, more: false });
-    const left = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
-    expect(left.map((row) => row.groupKey)).toEqual(["f".repeat(64)]);
   });
 });
 

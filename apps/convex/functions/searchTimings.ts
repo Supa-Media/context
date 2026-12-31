@@ -42,12 +42,11 @@
  * pin that shape, and there is no field a query could be put in.
  */
 
-import { getAuthUserId } from "./lib/signedIn";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { internalMutation, mutation } from "./lib/rowWatch/mutations";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import {
   searchAnsweredByValidator,
   searchRefreshValidator,
@@ -57,7 +56,6 @@ import {
 } from "./lib/schema/searchTimings";
 import { clampSearchMs } from "./lib/searchTiming";
 import { isActorId, isHitId, validHits } from "./lib/searchTimingIds";
-import { getMembership } from "./lib/workspaceAuth";
 
 /** How long a row is kept. Long enough to compare weeks, no longer. */
 export const SEARCH_TIMING_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -67,18 +65,10 @@ export const SEARCH_PAIR_RETENTION_MS = 15 * 60 * 1000;
 export const AGAIN_WINDOW_MS = 60 * 1000;
 /** An open of a search's results counts only this long after the search. */
 export const OPEN_WINDOW_MS = 10 * 60 * 1000;
-/** Positions a search's results can be opened at; anything past it is one bucket. */
-export const MAX_OPEN_POSITION = 50;
 
 const MAX_OPEN_CANDIDATES = 50;
 /** Rows per page of either sweep. A full page reschedules the sweep. */
 const SWEEP_PAGE = 1000;
-
-/** A position from a client, held to 1..50. A non-number is the first place. */
-export function clampOpenPosition(position: number): number {
-  if (!Number.isFinite(position)) return 1;
-  return Math.min(MAX_OPEN_POSITION, Math.max(1, Math.round(position)));
-}
 
 /** A gateway row whose pairing data is still live at `now`. */
 function paired(row: Doc<"searchTimings">, now: number): boolean {
@@ -189,90 +179,6 @@ export const record = internalMutation({
       await insertTiming(ctx, { ...row, workspaceId: args.workspaceId, ms: clampSearchMs(row.ms), at: Date.now() });
     }
     return null;
-  },
-});
-
-const screenResult = v.object({
-  ok: v.boolean(),
-  row: v.union(v.id("searchTimings"), v.null()),
-});
-
-/**
- * What a person waited in the app, reported by their device after the answer
- * landed. It is also the app's quality row: `who: "app"`, with no actor. The
- * device keeps the row's id and pairs its own open and re-search by that id
- * (`reportOpen`, `reportAgain`); nothing here identifies the user.
- *
- * Only a member of the workspace may report for it, and a refusal answers
- * `{ok: false, row: null}` rather than throwing: this runs behind a search that
- * already worked, and nothing about a timing is worth an error on somebody's
- * screen. The number is the device's own, so it is clamped rather than trusted.
- */
-export const reportScreen = mutation({
-  args: { workspaceId: v.id("workspaces"), ms: v.number(), found: v.boolean() },
-  returns: screenResult,
-  handler: async (ctx, args) => {
-    const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
-    if (userId === null) return { ok: false, row: null };
-    if ((await getMembership(ctx, args.workspaceId, userId)) === null) return { ok: false, row: null };
-    const row = await insertTiming(ctx, {
-      workspaceId: args.workspaceId,
-      surface: "screen",
-      found: args.found,
-      ms: clampSearchMs(args.ms),
-      at: Date.now(),
-      who: "app",
-    });
-    return { ok: true, row };
-  },
-});
-
-/** The app's own rows, looked up by id and checked for the caller's membership of their workspace. */
-async function appRowFor(ctx: MutationCtx, row: Id<"searchTimings">): Promise<Doc<"searchTimings"> | null> {
-  const found = await ctx.db.get(row);
-  if (found === null || found.who !== "app") return null;
-  const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
-  if (userId === null) return null;
-  if ((await getMembership(ctx, found.workspaceId, userId)) === null) return null;
-  return found;
-}
-
-/**
- * The app's tap on a result: the 1-based place of the first result a person
- * opened in the search that `row` names. Only the first open counts, and only
- * within 10 minutes of the search. A member of that row's workspace only;
- * `false` on refusal, never an error.
- */
-export const reportOpen = mutation({
-  args: { row: v.id("searchTimings"), position: v.number() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const found = await appRowFor(ctx, args.row);
-    if (found === null || found.opened !== undefined) return false;
-    if (Date.now() - found.at > OPEN_WINDOW_MS) return false;
-    await ctx.db.patch(found._id, { opened: clampOpenPosition(args.position) });
-    return true;
-  },
-});
-
-/**
- * The app's search that `row` names was followed by another within 60 s with
- * nothing opened: the device calls this on the earlier row when the new search
- * starts, with `refined` when the new query only extends or trims the old one.
- * Same membership rule as `reportOpen`; `false` on refusal.
- */
-export const reportAgain = mutation({
-  args: { row: v.id("searchTimings"), refined: v.optional(v.boolean()) },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const found = await appRowFor(ctx, args.row);
-    if (found === null || found.opened !== undefined || found.again !== undefined) return false;
-    if (Date.now() - found.at > AGAIN_WINDOW_MS) return false;
-    // `refined`: the next search only extended or trimmed this one's query (the device compares them; the query
-    // never leaves it), so this was one search still being typed. It leaves the quality counts and keeps its timing.
-    if (args.refined === true) await ctx.db.patch(found._id, { who: undefined, pairUntil: undefined });
-    else await ctx.db.patch(found._id, { again: true });
-    return true;
   },
 });
 
