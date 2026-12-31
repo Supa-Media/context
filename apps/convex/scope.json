@@ -51,6 +51,7 @@
     "emailRecoveryCodes": ["by_user"],
     "emojiMeaningSets": ["by_set"],
     "emojiMeanings": ["by_set_char","by_vector"],
+    "fastSearchRollout": [],
     "featureFlagGroups": ["by_flag","by_flag_group","by_group"],
     "featureFlagPeople": ["by_flag","by_flag_user","by_user"],
     "featureFlags": ["by_flag"],

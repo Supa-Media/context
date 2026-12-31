@@ -325,6 +325,21 @@ export const platformTables = {
     .index("by_status_pruned", ["status", "prunedAt"]),
 
   /**
+   * RETIRED 2026-12-31 (SUPA-93): the cursor of the old "on for everyone" walk
+   * (`fastSearchFns/rollout.ts`, removed). Nothing reads or writes it.
+   *
+   * Kept defined because Convex refuses a deploy whose schema drops a table
+   * that still has rows, and the 15-minute walk inserted its single row on
+   * every deployment it ran on. A follow-up deletes that row and then this
+   * table, its `scope.json` entry and its indexes.
+   */
+  fastSearchRollout: defineTable({
+    cursor: v.union(v.string(), v.null()),
+    laps: v.number(),
+    updatedAt: v.number(),
+  }),
+
+  /**
    * What staff did on the platform, as opposed to what a member did in a
    * context.
    *
