@@ -9,3 +9,4 @@ export { QUEUED_ON_THIS_MACHINE, MEETING_RECORD_VERSION, emptyAck, metadataFinge
 export { MEETING_WRITE_SENTENCES } from "./sentences";
 export { hasNothingCaptured, isLive } from "./state";
 export { wouldBeLost, unsavedMeetings, type StoredMeetings } from "./unsaved";
+export { meetingsWaiting, type MeetingsWaiting } from "./waiting";

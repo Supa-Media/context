@@ -78,7 +78,7 @@ and `emptyReason` readable back, so the console shows "Nothing was captured:
 `<reason>`" and offers Record again — `apps/mobile/features/meetings/
 page/MeetingOutcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
-bucket yet, sent as soon as your context answers", which would be a promise
+workspace yet, sent as soon as your workspace answers", which would be a promise
 this session can never keep.
 
 **Nothing is deleted, because there is nothing of a recording left to delete.**

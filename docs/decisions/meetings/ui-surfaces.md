@@ -170,7 +170,7 @@ reading. The bar now lands them on the meeting, after the end resolves so
 `/meetings/:id` draws the note screen rather than flashing the live one, and not
 at all when that meeting is already underneath. This is stronger than any list
 entry: the thing they just made is in front of them, and it *says what state it
-is in* — `MeetingNoteScreen` draws "Not in your bucket yet" whenever `notePath`
+is in* — `MeetingNoteScreen` draws "Not in your workspace yet" whenever `notePath`
 is `null`, which was the ordinary outcome for as long as
 nothing here could reach the bucket and is now the outcome for a meeting the
 queue has not landed, and it never draws a tick over a note nobody wrote. That half was

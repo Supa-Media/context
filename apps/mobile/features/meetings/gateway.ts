@@ -321,7 +321,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
       */
       throw new MeetingGatewayError(
         ERRORS.invalid,
-        "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
+        "This meeting is addressed to a workspace this app cannot reach, so it is being kept here.",
       );
     }
 
@@ -329,7 +329,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
     if (authorization === null) {
       throw new MeetingGatewayError(
         ERRORS.forbidden,
-        "This device is not connected to your context yet, so the meeting is being kept here.",
+        "This device is not connected to your workspace yet, so the meeting is being kept here.",
       );
     }
 
@@ -471,11 +471,11 @@ function codeForStatus(status: number): string {
 
 function defaultMessageFor(code: string): string {
   if (code === ERRORS.forbidden) {
-    return "Your context would not accept this meeting from this device.";
+    return "Your workspace would not take this meeting from this device.";
   }
   if (code === ERRORS.conflict) return "Something else wrote to that note first.";
-  if (code === ERRORS.unavailable) return "Your context could not be reached.";
-  return "Your context could not read that meeting.";
+  if (code === ERRORS.unavailable) return "Your workspace could not be reached.";
+  return "Your workspace could not read that meeting.";
 }
 
 function messageOf(error: unknown): string {
