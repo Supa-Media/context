@@ -27,6 +27,27 @@ Convex overage cut.
 - **`files.app-reads-in-objects` is launched**: the flag is deleted and `useReadNote` and `useReadNotes` are
   gateway-first for every person. Rollback is one revert.
 
+## No read goes to Convex (2026-12-31)
+
+Dev2, 2026-12-30: "take an Axe to convex except for auth ... we dont even need to fall back to convex". Convex's
+`files.readNote` and `files.readNotes` are deleted, and the app has no second reader.
+
+- **What the object's one call leaves, the gateway reads from the request's own store**
+  (`apps/mcp/src/live/storedNoteRead.js`): a sheet or another file opened as text, a Tex note, a workspace whose object
+  does not serve it yet and, for an open alone, a renamed note's old address. The address is followed only after it has
+  missed, and the reader is judged again where it lands.
+- **A note held back and one that is missing are both 404 `not_found`** (in a batch, a `FILE_NOT_FOUND` error), at one
+  cost. 409 `not_object` is gone from both routes.
+- **A grant the app cannot mint is that failure**: a network error opens the device's copy, a person who is not a
+  member is told so. A grant the gateway refuses twice is `STORAGE_UNSAFE`, which never closes an open note.
+- **A person's open of a Shopify source's sheet** is logged by the gateway under `.context/sheet-opens/`.
+- An installed app from before this asks Convex only for what an old gateway answered 409; with the 409s gone it asks
+  for nothing there.
+
+Putting a second reader back is how the app once closed a note under the person typing in it
+([collaboration](../collaboration.md)). The checks are the cases named below, and "a renamed note's old address opens it
+where it is now, and only for a reader who may see it there".
+
 ## What a "simplification" would cost
 
 Reading the batch with `start: true` starts an editing history for every note the offline copy touches. Answering a

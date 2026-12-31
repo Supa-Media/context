@@ -13,6 +13,7 @@ import {
   fixture,
   share,
 } from "./fixtures.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              no bucket connected                           */
@@ -57,7 +58,7 @@ describe("visibility is a clearance decision, and clearance belongs to the owner
     // And the private note behind that folder stays unreadable: the attack's
     // payoff, not just its mechanism, is what must be absent.
     const read = await captureError(() =>
-      asUser(f.t, f.editor).action(api.functions.files.readNote, {
+      readNoteAs(asUser(f.t, f.editor), {
         workspaceId: f.workspaceId,
         path: "2-areas/shared.md",
       }),
@@ -110,7 +111,7 @@ describe("visibility is a clearance decision, and clearance belongs to the owner
 describe("reading a pasted image", () => {
   /** Put `text` at `path`, passing the etag the note already has. */
   async function rewrite(f: Fixture, path: string, text: string): Promise<void> {
-    const existing = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const existing = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path,
     });

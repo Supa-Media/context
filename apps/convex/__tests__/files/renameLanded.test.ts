@@ -34,6 +34,7 @@ import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { memoryS3, type MemoryS3 } from "../storeStub.helpers";
 import { FAKE_STORAGE, asUser, copyTree, createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
 import { bodyAtPath, keyAtPath } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 interface Fixture {
   t: TestConvex;
@@ -101,7 +102,7 @@ describe("a rename from the app", { timeout: 60_000 }, () => {
   test("of an open note, with its heading following, loads its document twice: to read it and to write it", async () => {
     const f = await fixture();
     // Opened first, as a note renamed from its own page is: its document exists.
-    const opened = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/plan.md" });
+    const opened = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: "1-projects/plan.md" });
     expect(opened.etag).toMatch(/^c2\./);
     const key = await keyAtPath(f, "1-projects/plan.md");
     const head = `.context/collaboration/v1/heads/${key!.replace(/\.md$/, "")}.json`;
@@ -118,7 +119,7 @@ describe("a rename from the app", { timeout: 60_000 }, () => {
     expect(loads).toBe(2);
     expect(await bodyAtPath(f, "1-projects/plan-2.md")).toBe("# plan-2\n\nThe body.\n");
     // The version handed back is the one a read of the new name hands out.
-    const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
+    const read = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
     expect(moved.etag).toBe(read.etag);
   });
 
@@ -137,7 +138,7 @@ describe("a rename from the app", { timeout: 60_000 }, () => {
     expect(await bodyAtPath(f, "1-projects/plan-2.md")).toBe("# plan-2\n\nThe body.\n");
 
     // The first open starts the document from the Markdown as the rename left it, and a save through it merges.
-    const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
+    const read = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
     expect(read.etag).toMatch(/^c2\./);
     expect(read.text).toBe("# plan-2\n\nThe body.\n");
     const saved = await asUser(f.t, f.owner).action(api.functions.files.writeNote, {
@@ -157,7 +158,7 @@ describe("a rename from the app", { timeout: 60_000 }, () => {
       from: "1-projects/plan.md",
       to: "1-projects/plan-2.md",
     });
-    const read = await asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
+    const read = await readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: "1-projects/plan-2.md" });
     expect(moved.etag).toBe(read.etag);
     expect(read.text).toBe("# Plan\n\nThe body.\n");
   });

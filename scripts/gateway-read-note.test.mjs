@@ -1,0 +1,39 @@
+// The preview seed's and staging checks' note read (`gateway-read-note.mjs`).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { gatewayNoteReader } from "./gateway-read-note.mjs";
+
+function world(statuses) {
+  const sent = [];
+  let minted = 0;
+  const client = { action: async () => ({ accessToken: `t${(minted += 1)}`, expiresAt: Date.now() + 300_000 }) };
+  const read = gatewayNoteReader("https://gateway.test/mcp", {
+    pause: async () => {},
+    fetchImpl: async (url, init) => {
+      sent.push([url, init.headers.authorization, JSON.parse(init.body)]);
+      const status = statuses.shift();
+      return { status, json: async () => ({ text: "# Plan\n" }) };
+    },
+  });
+  return { client, read, sent, minted: () => minted };
+}
+
+test("reads through the gateway with the persona's own grant, minted once", async () => {
+  const w = world([200, 200]);
+  assert.equal((await w.read(w.client, { workspaceId: "ws1", path: "index.md" })).text, "# Plan\n");
+  await w.read(w.client, { workspaceId: "ws1", path: "b.md" });
+  assert.deepEqual(w.sent[0], ["https://gateway.test/files/read", "Bearer t1", { path: "index.md" }]);
+  assert.equal(w.minted(), 1);
+});
+
+test("a refused grant is minted again, a busy gateway asked again, and a missing note said at once", async () => {
+  const w = world([401, 503, 404]);
+  await assert.rejects(w.read(w.client, { workspaceId: "ws1", path: "a.md" }), (error) => error.data.code === "FILE_NOT_FOUND");
+  assert.deepEqual(w.sent.map((one) => one[1]), ["Bearer t1", "Bearer t2", "Bearer t2"]);
+});
+
+test("a gateway that never answers is not a missing note", async () => {
+  const w = world([503, 503, 503, 503, 503]);
+  await assert.rejects(w.read(w.client, { workspaceId: "ws1", path: "a.md" }), (error) => error.data.code === "STORAGE_UNAVAILABLE");
+  assert.equal(w.sent.length, 4);
+});

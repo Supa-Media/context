@@ -1,6 +1,6 @@
 /**
- * Reading a context from the console: a folder listing, one note, a page of
- * the offline mirror's manifest, a batch of notes, and the activity file. Any
+ * Reading a context from the console: a folder listing, a page of
+ * the offline mirror's manifest, and the activity file (notes are read through the gateway). Any
  * member may call these, and sees what their clearance allows.
  *
  * Handler bodies of functions `functions/files.ts` registers, moved verbatim;
@@ -11,10 +11,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { ActivityEntry } from "../activity";
-import { FileOpError, READ_BATCH_PATHS } from "../fileOps";
 import { callerId } from "./access";
-import { logShopifySheetRead } from "./shopifySheetReads";
-import { toConvexError } from "./operationErrors";
 import type { OperationResult } from "./operationTypes";
 
 export async function listFilesHandler(
@@ -39,43 +36,10 @@ export async function listFilesHandler(
   return result as Extract<OperationResult, { kind: "listing" }>;
 }
 
-export async function readNoteHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    path: string;
-  },
-): Promise<Extract<OperationResult, { kind: "file" }>> {
-  const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "member",
-  });
-  const result = await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    scope,
-    grantedNames,
-    /*
-      A link into the console outlives the path it names. Somebody pastes
-      `?note=2-areas/apps/x.md` into a thread, the folder is renamed to
-      `5-areas`, and the address in the thread is the only copy of it left —
-      no rewrite reaches a chat message. `onMiss` follows the bucket's
-      forwarding ledger once the live path has already missed, so a note
-      that exists where it says wins, and only a dead address is forwarded.
-    */
-    operation: { kind: "read", path: args.path, forward: "onMiss" },
-  });
-  // A Shopify source's sheet, opened by this person, is kept in the audit trail (`shopifySheetReads.ts`).
-  if (result.kind === "file") await logShopifySheetRead(ctx, { workspaceId: args.workspaceId, actorUserId, path: result.path });
-  return result as Extract<OperationResult, { kind: "file" }>;
-}
-
 /**
  * One page of everything this caller may see in a context, with versions —
  * what the offline mirror is built and reconciled from. Any member may call
- * it, and gets exactly what `listFiles` and `readNote` would show them: the
+ * it, and gets exactly what `listFiles` would show them: the
  * same clearance, through the same `canSee`. No note is read to produce it.
  *
  * Pass `cursor` back to continue; `cursor: null` means the walk is done, and
@@ -112,47 +76,6 @@ export async function syncManifestHandler(
     },
   });
   return result as Extract<OperationResult, { kind: "manifest" }>;
-}
-
-/**
- * Several notes' markdown at once, for the offline mirror to fill itself. Any
- * member may read what their scope can see — per path, exactly as `readNote`
- * decides it, and a refused path does not fail the batch.
- *
- * At most `READ_BATCH_PATHS` paths; past `READ_BATCH_BYTES` of note text the
- * remaining paths come back `deferred`, to be asked for again.
- */
-export async function readNotesHandler(
-  ctx: ActionCtx,
-  args: {
-    workspaceId: Id<"workspaces">;
-    paths: string[];
-    /** The Markdown as stored, without opening collaboration documents: what a folder List reads. */
-    plain?: boolean;
-  },
-): Promise<Extract<OperationResult, { kind: "notes" }>> {
-  const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
-    actorUserId,
-    workspaceId: args.workspaceId,
-    minimum: "member",
-  });
-  // Refused before the barrier rather than inside it, so a request that can
-  // never succeed does not open the bucket's credential to find that out.
-  // `readFiles` refuses it again, for any other caller.
-  if (args.paths.length > READ_BATCH_PATHS) {
-    throw toConvexError(
-      new FileOpError("BATCH_TOO_LARGE", `Read at most ${READ_BATCH_PATHS} notes at a time.`),
-    );
-  }
-  const result = await ctx.runAction(internal.functions.files.runFileOperation, {
-    workspaceId: args.workspaceId,
-    actorUserId,
-    scope,
-    grantedNames,
-    operation: { kind: "readMany", paths: args.paths, ...(args.plain === true ? { plain: true } : {}) },
-  });
-  return result as Extract<OperationResult, { kind: "notes" }>;
 }
 
 /**

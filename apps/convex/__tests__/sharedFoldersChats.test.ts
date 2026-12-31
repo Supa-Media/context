@@ -14,6 +14,7 @@ import { serveTexStore } from "../../mcp/src/texStore/wire.js";
 import { ensureChatHome } from "../functions/lib/textGroupHome";
 import { addMember, asUser, createUser, drainScheduled, errorCode, gatewayPost, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 import { GUIDE, migrate, pinnedWorld, SECRET } from "./pinnedReaders.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 const GATEWAY = "https://gateway.example.invalid";
@@ -91,7 +92,7 @@ async function chatWorld() {
     return answer;
   };
   const read = async (who: Id<"users">, path: string) =>
-    await as(who).action(api.functions.files.readNote, { workspaceId: w.pinned, path }).then((note) => note.text, (error) => errorCode(error) ?? String(error));
+    await readNoteAs(as(who), { workspaceId: w.pinned, path }).then((note) => note.text, (error) => errorCode(error) ?? String(error));
   return { ...w, bo, cy, home, other, as, copy, read };
 }
 

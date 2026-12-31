@@ -30,6 +30,7 @@ import { pair as pairOf, type Pair } from "./contextMove.helpers";
 import type { MemoryS3 } from "./storeStub.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -131,7 +132,7 @@ describe.each([
   test("moves a collaboratively edited note whose Markdown the move's own read finishes", async () => {
     const p = await keyedPair(mover);
     const owner = asUser(p.t, p.mover);
-    const read = await owner.action(api.functions.files.readNote, { workspaceId: p.from, path: NOTE });
+    const read = await readNoteAs(owner, { workspaceId: p.from, path: NOTE });
     await owner.action(api.functions.files.writeNote, {
       workspaceId: p.from,
       path: NOTE,

@@ -34,6 +34,9 @@ import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { deleteRunAccounts, reasonOf } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 import { needsAdmission } from "./staging-signup-channels.mjs";
+import { gatewayNoteReader } from "./gateway-read-note.mjs";
+
+const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
 const AGENTMAIL = "https://api.agentmail.to/v0";
 const APP = "https://staging.context.lc";
@@ -155,7 +158,7 @@ async function freshWorkspace(role, touchPath) {
 
 async function read(convex, workspaceId, path) {
   try {
-    return await convex.action(ref("functions/files:readNote"), { workspaceId, path });
+    return await readGatewayNote(convex, { workspaceId, path });
   } catch (error) {
     if (error?.data?.code === "FILE_NOT_FOUND") return null;
     throw error;

@@ -11,6 +11,7 @@ import {
   errorShape,
 } from "./fixtures.helpers";
 import { bodyAtPath, noteBodies } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                                   roles                                    */
@@ -26,7 +27,7 @@ describe("read access and write access are different grants", { timeout: 60_000 
     });
     expect(listing.entries.map((entry) => entry.name)).toContain("shared.md");
     expect(
-      await asUser(f.t, f.reader).action(api.functions.files.readNote, {
+      await readNoteAs(asUser(f.t, f.reader), {
         workspaceId: f.workspaceId,
         path: "1-projects/shared.md",
       }),
@@ -267,13 +268,13 @@ describe("a team-scoped caller cannot read, list, or infer a private note", { ti
     const as = asUser(f.t, f.reader);
 
     const hidden = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/private-note.md",
       }),
     );
     const absent = await captureError(() =>
-      as.action(api.functions.files.readNote, {
+      readNoteAs(as, {
         workspaceId: f.workspaceId,
         path: "2-areas/no-such-note.md",
       }),

@@ -80,12 +80,10 @@ import {
 } from "./lib/activity";
 import {
   activityEntryValidator,
-  fileValidator,
   folderCreatedValidator,
   listingValidator,
   manifestValidator,
   movedValidator,
-  notesValidator,
   storageMigrationResultValidator,
   vaultImportJobStatusValidator,
   visibilityResultValidator,
@@ -144,8 +142,6 @@ import {
 import {
   listActivityHandler,
   listFilesHandler,
-  readNoteHandler,
-  readNotesHandler,
   syncManifestHandler,
 } from "./lib/filesFns/noteReads";
 import {
@@ -191,8 +187,8 @@ export { DELETE_CONFIRMATION };
  *
  * **The `minimum` is what makes this safe, and it is worth being explicit about
  * why.** Every caller states the least role its operation needs, and the ones
- * that ask for `member` are exactly the reads: `listFiles`, `readNote`,
- * `syncManifest`, `readNotes`, `notePaths` and `workspaceGraph`.
+ * that ask for `member` are exactly the reads: `listFiles`,
+ * `syncManifest`, `notePaths` and `workspaceGraph`.
  * Everything that changes a byte asks for `editor` or `owner` and therefore
  * goes to `requireWorkspaceRole`, which knows nothing about the pin and throws
  * `WORKSPACE_NOT_FOUND` for somebody with no row — so a pinned reader is
@@ -354,25 +350,11 @@ export const listManagedPlugins = action({
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "pluginManagedInstalls" }>> => await listManagedPluginsHandler(ctx, args),
 });
 
-/** One note's markdown. Any member may read what their scope can see. */
-export const readNote = action({
-  args: { workspaceId: v.id("workspaces"), path: v.string() },
-  returns: fileValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "file" }>> => await readNoteHandler(ctx, args),
-});
-
 /** See `syncManifestHandler` in `lib/filesFns/noteReads.ts`. */
 export const syncManifest = action({
   args: { workspaceId: v.id("workspaces"), cursor: v.optional(v.string()), folder: v.optional(v.string()), source: v.optional(v.literal("tree")) },
   returns: manifestValidator,
   handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "manifest" }>> => await syncManifestHandler(ctx, args),
-});
-
-/** See `readNotesHandler` in `lib/filesFns/noteReads.ts`. */
-export const readNotes = action({
-  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()), plain: v.optional(v.boolean()) },
-  returns: notesValidator,
-  handler: async (ctx, args): Promise<Extract<OperationResult, { kind: "notes" }>> => await readNotesHandler(ctx, args),
 });
 
 /** See `notePathsHandler` in `lib/filesFns/search.ts`. */

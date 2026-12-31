@@ -616,8 +616,9 @@ one call. Where the object does not hold the note whole, the gateway runs the en
 commit that failed on the way is run again from the gateway, which is safe because a Yjs update applied twice is the
 same document; a replacement is not, and is left to the editor's own retry.
 
-Still to move: the mirror's batch read (`files.readNotes`) and whole-note saves of notes outside the live session
-(`files.writeNote`) still go to the control plane.
+**Since 2026-12-31 the gateway answers every read** (SUPA-93; Dev2: "we dont even need to fall back to convex"), and
+`files.readNote` and `files.readNotes` are gone
+([app-reads-through-gateway](./storage-and-credentials/app-reads-through-gateway.md#no-read-goes-to-convex-2026-12-31)).
 
 Since 2026-12-24 the open also asks again, four times over about fifteen seconds, while the page shows it is loading
 (`fileBrowser/retryRead.ts`). An open that asked once left a note blank after a two-second busy spell. With no note open the

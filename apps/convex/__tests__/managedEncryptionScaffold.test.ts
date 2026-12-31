@@ -29,6 +29,7 @@ import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { asUser, drainScheduled } from "./fixtures.helpers";
 import { fixture, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
 import { emptyKeyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 resetAfterEach();
 
@@ -65,7 +66,7 @@ describe("a layout applied to a sealed bucket", () => {
       expect(isSealed(backend.bytesOf(key)), `${key} was written in the clear`).toBe(true);
     }
 
-    const note = await asUser(t, staff).action(api.functions.files.readNote, {
+    const note = await readNoteAs(asUser(t, staff), {
       workspaceId: ours,
       path: "index.md",
     });
