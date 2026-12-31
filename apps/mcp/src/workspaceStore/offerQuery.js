@@ -21,7 +21,7 @@ export function offerQuery({ index, catalog, queryNotes }) {
       return { ...await queryNotes({ candidates, query: asked.query, stamp, repeat }, sees), matched: candidates.map(({ path }) => path) };
     };
     try {
-      return await read(index.valued(null, asked.field, asked.value) );
+      return await read(index.valued(null, asked.field, asked.value));
     } catch (error) {
       if (error instanceof ReadLimit) return { served: true, error: error.message };
       throw error;
