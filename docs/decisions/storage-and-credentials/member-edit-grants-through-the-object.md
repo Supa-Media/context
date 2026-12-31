@@ -54,7 +54,7 @@ refuse a current one. The object holds the rows that still move, so it answers t
 - Letting a member through the route gate without the object's per-path answer would open every write the route
   handles; the header rule and `INSUFFICIENT_ROLE` refusal are checked through the real worker in
   `memberWriteRoute.test.mjs`.
-- Treating an unknown group or address fact as a match would grant edit to the wrong member; `memberEditGrant.test.mjs`
+- Treating an unknown group or address fact as a match would grant edit to the wrong member; `rowNames.test.mjs`
   fails on the unresolved fact.
 - Judging by rendered rules alone would lose the governing row's note id on a team-based row with a list; the object
   check walks judged rows, as `grantView.js` does.
@@ -63,5 +63,5 @@ refuse a current one. The object holds the rows that still move, so it answers t
   `memberWriteRoute.test.mjs` on the `activity.md` and locked-sheet cases.
 - Checking the grant only before the engine runs lets a revocation or narrowing mark that lands during the save write;
   `memberWriteRoute.test.mjs` fails on the grant revoked after the door answered (note and sheet), the mark opened
-  after the door answered, and the member save the object did not serve, and `memberEditGrant.test.mjs` on the open
+  after the door answered, and the member save the object did not serve, and `rowNames.test.mjs` on the open
   mark, unsettled access and sealed chat homes.
