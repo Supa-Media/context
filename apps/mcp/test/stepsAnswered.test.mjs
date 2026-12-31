@@ -197,6 +197,24 @@ test("a finished project taken up again asks whom it asked before, at the next s
   assert.ok(steps.rests.length < steps.queued.length, "the finished one asked nobody meanwhile");
 });
 
+test("a project kept as one note is told as its note now says, finished and taken up again", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
+  const w = await both(t);
+  const C = "projects/c.lifecycle.csv";
+  const status = async (now, day) => {
+    await w.put(17, "projects/c.md", `---\nstatus: ${now}\nassignee: Aide\nupdated: 2026-12-0${day}\n---\n`);
+    await w.settle();
+    for (const path of w.lifecycleAsks.stale()) await w.save(path, GRAPH, "c1");
+    assert.deepEqual(w.lifecycleAsks.stale(), []);
+    return w.kept("ws_bot_asks").filter((row) => row.kind === "doc" && row.note === C).map((row) => `${row.bot} ${row.thread_key}`).sort();
+  };
+  await status("in progress", 7);
+  await w.save(C, GRAPH, "c1");
+  const open = await status("in progress", 7);
+  assert.equal(open.length, 2);
+  assert.deepEqual([await status("done", 8), await status("in progress", 9)], [[], open]);
+});
+
 test("a delegate taken away and given back is asked again, and a header the rows read otherwise is handed over once", async (t) => {
   t.mock.method(Date, "now", () => Date.parse("2026-12-07T15:00:00Z"));
   const w = await both(t);

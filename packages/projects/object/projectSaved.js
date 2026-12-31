@@ -22,7 +22,10 @@ function holderSaved(app, path, noteId, { written, hand = null }) {
 
 /** A note's text changed, once its row says where it is. */
 export function aboutSaved(app, { noteId, path }, { saver = null, own = false } = {}) {
-  if (!path.endsWith("/about.md")) return;
+  if (!path.endsWith("/about.md")) {
+    app.lifecycleAsks.noteSaved(path);
+    return;
+  }
   app.lifecycleAsks.treeChanged({ paths: [path] });
   // Not `own`: from the app, by the person themselves, not through an AI client of theirs (`noteSavers.js`).
   holderSaved(app, path, noteId, { written: true, hand: own === true ? null : saver });
