@@ -49,6 +49,7 @@
 
 import { askOf, stepRouting } from "./stepRouting.js";
 import { saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
 import areaBots from "../../shared/src/areaBots.cjs";
@@ -90,6 +91,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   const { inboxOf, senderOf, sinceOf } = routing;
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
+  // Whether a sheet's rows answer in place of this app's tables, and what it kept for itself beside them does.
+  const on = () => sheets !== null && enabled() && fromRows() === true;
+  const read = sheetsRead({ db, on });
   // Backfill human step requests and typed runner tasks from open sheets.
   const modeNow = () => `routing-v6:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
@@ -111,7 +115,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     let retired = false;
     if (project === null && typeof path === "string" && isLifecycleSheetPath(path)) {
       const gone = rows.byPath?.(path)?.noteId;
-      if (typeof gone === "string" && all(db.exec("SELECT 1 FROM ws_lifecycle_files WHERE note_id = ?", gone)).length > 0) {
+      if (typeof gone === "string" && read.of(gone) !== undefined) {
         project = { project: "", path };
         retired = true;
       }
@@ -204,14 +208,12 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     for (const { step, name } of unknown.slice(0, 20)) {
       db.exec("INSERT OR IGNORE INTO ws_lifecycle_unknown (note_id, step, name, path, step_name) VALUES (?, ?, ?, ?, ?)", noteId, step.id, name.slice(0, 80), project.path, step.step.slice(0, 120));
     }
-    db.exec(
-      "INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, at = excluded.at, mode = excluded.mode",
-      noteId,
-      project.path,
-      typeof row?.etag === "string" ? row.etag : null,
+    read.kept(noteId, {
+      path: project.path,
+      etag: typeof row?.etag === "string" ? row.etag : null,
+      mode: retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
       at,
-      retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
-    );
+    });
     remember(noteId, asks);
     behind.delete(noteId);
     stepsHere.changed(noteId);
@@ -244,10 +246,13 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       sweepDue = true;
     },
     parked: (path) => lifecycleProjectParked(propsAt, path), rules: modeNow, now });
-  const answered = stepsAnswered({ db, rows, steps: stepsHere, on: () => sheets !== null && enabled() && fromRows() === true });
+  const answered = stepsAnswered({ db, rows, steps: stepsHere, on, behind: read.behind });
 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: remember, resting: () => {
+  const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
+    remember(noteId);
+    read.carry(noteId);
+  }, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
   }, rules: modeNow, enabled, now });
@@ -280,7 +285,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
         if (!row?.noteId) continue;
         stepsHere.changed(row.noteId);
         if (!about) continue;
-        const held = all(db.exec("SELECT mode FROM ws_lifecycle_files WHERE note_id = ?", row.noteId))[0];
+        const held = read.of(row.noteId);
         if (held !== undefined) pauseIfParked(sheet, held);
       }
     },
@@ -295,15 +300,14 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       const modeAtStart = modeNow();
       if (!sweepDue && sweptMode === modeAtStart) return [];
       // A gateway without Projects lets a bot's queue drop or close these rows like any other, so every sheet is read again.
-      // full-scan-ok: one row a sheet, once after such a gateway ran.
-      if (returned()) db.exec("UPDATE ws_lifecycle_files SET mode = '' WHERE mode LIKE 'routing-%'");
+      if (returned()) read.again();
       let sheetsHere = [];
       try {
         sheetsHere = files();
       } catch {
         return [];
       }
-      const seen = new Map(all(db.exec("SELECT note_id, etag, mode FROM ws_lifecycle_files")).map((each) => [each.note_id, each]));
+      const seen = read.all();
       const mode = modeNow();
       // Once a sweep: finding the projects root lists every folder (`facts.jobs`), so once a sheet read every folder
       // once per sheet (2026-12-16: about 110k rows a sweep on @supa).

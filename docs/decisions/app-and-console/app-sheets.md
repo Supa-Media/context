@@ -96,8 +96,12 @@ else keeps its start), nor whom the save before asked, in what state and due whe
 one. Context keeps that for an app: whom a note asked at its last save, since when, and a few words of the app's own that only it reads
 (`workspaceStore/lastAsked.js`). It is written at each save, and by the look for sheets not saved since. It is not on the bots'
 queue, where an ask is handed over, merged and closed with no save. The table answers for a sheet whose last save isn't kept yet, and
-the look counts where the two differ (`last`). After going back to a
-gateway older than this record and forward again, let one look finish before `"steps"`: that gateway saves the table alone.
+the look counts where the two differ (`last`).
+Which save of a sheet was last read, and under which rules, is kept the same way and compared the same way (`read`):
+`workspaceStore/lastRead.js`, `sheetsRead.js` in Projects. A sweep holds it against the sheet's row to find a save it has not seen.
+Where the record and the table differ, a gateway from before the record wrote the table, so the table's asks are taken and the sheet is
+read again. The same text saved again there, or a project parked and taken up again, leaves the two alike: after such a rollback,
+let one look finish before `"steps"`.
 
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. It is `"on"` in production, which reads only the
