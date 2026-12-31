@@ -646,4 +646,5 @@ describe("an archive merge carrying hidden rows", () => {
     expect(canSee("9-archive/1-projects/pack/sub (2)/h0.md", "team", judged.rules, judged.overrides, new Set())).toBe(false);
     expect(await liveAt(f, "9-archive/1-projects/pack/sub (2)/h0.md")).toBe(true);
   });
+
 });
