@@ -228,8 +228,9 @@ test("the real object: its cards, projects and runner give the manager the row, 
   assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
   const ran = [];
   await store.apps.run(store, async (kind, failed, work) => void ran.push([kind, failed, typeof work]));
-  assert.ok(ran.some(([kind, failed]) => kind === "sharework" && failed === "share_work_failed"), "the alarm runs it");
-  assert.ok(Object.hasOwn(store.due.held(), "sharework"), "and asks when it is due");
+  // `objectApps.test.mjs` proves the alarm runs what is registered.
+  assert.ok(ran.some(([kind, failed]) => kind === "sharework" && failed === "share_work_failed"), "it is registered as a job");
+  assert.ok(Object.hasOwn(store.due.held(), "sharework"), "and the object asks when it is due");
 });
 
 test("a busy bot's projects are left with it unless the switch is on", async () => {

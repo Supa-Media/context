@@ -111,3 +111,30 @@ test("the object works with no app registered: it saves, moves, runs its alarm a
   assert.deepEqual(events.filter((event) => /failed/.test(event ?? "")), [], "nothing broke quietly");
   assert.ok(!Object.hasOwn(store.due.held(), "sharework"), "no app's job is on the list");
 });
+
+test("the real object tells a registered app of a save and a move, and its alarm runs a job only when due", async () => {
+  const heard = [];
+  let dueAt = null;
+  const app = {
+    id: "fake",
+    jobs: { fakejob: { failed: "fake_failed", wake: () => dueAt, run: () => { heard.push("ran"); dueAt = null; } } },
+    start: () => ({ noted: (key) => heard.push(["noted", key]), saved: (note) => heard.push(["saved", note]), treeChanged: (change) => heard.push(["moved", change]) }),
+  };
+  const { object, store, put, settle } = await objectOf("ws_fake", { apps: [app] });
+  store.rows.put([{ id: "g-0", path: "a", kind: "folder", at: 1 }]);
+  const noteId = await put(20, "a/one.md", "One.\n");
+  heard.length = 0;
+  store.onTreeChange({ paths: ["a/one.md"] });
+  assert.deepEqual(heard, [["moved", { paths: ["a/one.md"] }]]);
+  heard.length = 0;
+  await store.objects.put(`notes/${noteId}.md`, "Two.\n");
+  assert.deepEqual(heard, [["noted", `notes/${noteId}.md`], ["saved", { noteId, path: "a/one.md" }]]);
+  heard.length = 0;
+  await object.runAlarm();
+  assert.deepEqual(heard, [], "not due, not run");
+  dueAt = 1;
+  store.due.touch("fakejob");
+  await object.runAlarm();
+  await settle();
+  assert.deepEqual(heard, ["ran"]);
+});
