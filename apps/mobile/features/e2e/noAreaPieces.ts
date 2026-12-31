@@ -9,6 +9,7 @@ export const AreaRoutinesFixture = nothing;
 export const drawRebuiltAreas = (_on: boolean) => {};
 export const AddArea = nothing;
 export const MetricPicker = nothing;
+export const MetricPickerFixture = nothing;
 export const PanelMail = nothing;
 export const RoutineEditor = nothing;
 export const headlineOf = (..._line: unknown[]): Headline | null => null;

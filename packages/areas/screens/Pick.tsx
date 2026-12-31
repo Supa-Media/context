@@ -21,7 +21,7 @@ export function Pick({ label, says, choices, picked, compact, besideField = fals
         <Button
           label={says}
           kind="quiet"
-          size={compact ? "lg" : "sm"}
+          size={compact ? "lg" : besideField ? "md" : "sm"}
           {...(besideField ? { style: styles.filling } : {})}
           trailing={<Icon name="chevronDown" size={12} />}
           accessibilityLabel={`${label}: ${says}`}

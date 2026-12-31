@@ -3,6 +3,7 @@ export { AreaMailFixture } from "./AreaMailFixture";
 export { AreaRoutinesFixture } from "./AreaRoutinesFixture";
 export { AddArea } from "../../console/files/folderPage/areas/AreasView";
 export { MetricPicker } from "../../console/files/folderPage/areas/MetricPicker";
+export { MetricPickerFixture } from "./MetricPickerFixture";
 export { PanelMail } from "../../console/files/folderPage/areas/PanelMail";
 export { RoutineEditor } from "../../console/files/folderPage/areas/RoutineEditor";
 export { headlineOf } from "../../console/files/folderPage/areas/headline";

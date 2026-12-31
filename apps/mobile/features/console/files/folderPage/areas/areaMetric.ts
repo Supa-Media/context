@@ -187,13 +187,13 @@ export function targetHint(mode: TargetMode, value: string): string {
   return words === null ? "With no target, the value is drawn without a colour." : `Green when the latest value is ${words}.`;
 }
 
-/** The seat edit Save writes: the picked metric first, by its note's name, with its target; the rest of the seat as it was. */
-export function pickedEdit(seat: Seat, name: string, mode: TargetMode, value: string): SeatEdit {
+/** The seat edit Save writes: the picked metric first, by its note's name, with its target (`line` when it is written already); the rest of the seat as it was. */
+export function pickedEdit(seat: Seat, name: string, mode: TargetMode, value: string, line: string | null = targetWords(mode, value)): SeatEdit {
   return {
     owner: seat.ownOwner,
     delegate: seat.delegate,
     modes: seat.modes,
-    metrics: [{ name: name.trim(), target: targetWords(mode, value) }, ...seat.metrics.slice(1)],
+    metrics: [{ name: name.trim(), target: line }, ...seat.metrics.slice(1)],
     approvals: seat.approvals,
   };
 }

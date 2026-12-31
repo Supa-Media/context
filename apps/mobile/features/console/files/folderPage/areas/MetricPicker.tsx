@@ -47,8 +47,8 @@ export interface MetricPickerProps {
   onNewMetric?: () => void;
   /** Connect a source; absent for someone who may not. */
   onConnect?: () => void;
-  /** Writes the seat line; resolves null once saved, or why not. */
-  onSave: (option: MetricOption, mode: TargetMode, value: string) => Promise<string | null>;
+  /** Writes the seat line; resolves null once saved, or why not. `target`, when given, is the goal's line as it is written. */
+  onSave: (option: MetricOption, mode: TargetMode, value: string, target?: string | null) => Promise<string | null>;
   onClose: () => void;
 }
 
