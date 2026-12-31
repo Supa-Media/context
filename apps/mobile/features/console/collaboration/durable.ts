@@ -9,7 +9,7 @@ import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
-import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
+import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable, refusalOf } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 
 export { textEdits } from "./textEdits";
@@ -65,6 +65,8 @@ export class DurableCollaborationController {
   private leased: string | null = null;
   /** Whether the last answer was sync turning requests away; see `isSyncRefused`. */
   private refused = false;
+  /** The server's sentence for a refusal it will not take (a delegate seat). */
+  private refusal: string | null = null;
   private readonly unseen = new UnseenWords();
   /** Typed before this device's record was read, which then won over what the editor held: put in once ready. */
   private late: { from: string; text: string } | null = null;
@@ -101,6 +103,7 @@ export class DurableCollaborationController {
       revision: this.doc.snapshot(),
       drafting: this.drafting(),
       ...this.unsynced(),
+      ...(this.refusal === null ? {} : { refusal: this.refusal }),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
       onUpdate: (documentId, update) => this.applyLocalUpdate(documentId, update),
       shared: this.doc,
@@ -480,6 +483,7 @@ export class DurableCollaborationController {
 
   private emit(status: DurableStatus, legacyAdopted?: { path: string; text: string; baseEtag: string }): void {
     const effective = this.persistFailed && status !== "revoked" ? "error" : status;
+    if (effective !== "error") this.refusal = null;
     this.statusState = effective;
     this.options.onState({
       status: effective,
@@ -490,6 +494,7 @@ export class DurableCollaborationController {
       drafting: this.drafting(),
       text: this.shownText(),
       ...this.unsynced(),
+      ...(this.refusal === null ? {} : { refusal: this.refusal }),
       ...(legacyAdopted === undefined ? {} : { legacyAdopted }),
       ...(this.record.recovery === undefined ? {} : { recovery: this.record.recovery }),
     });
@@ -510,6 +515,7 @@ export class DurableCollaborationController {
         // The in-memory queue remains authoritative. The UI stays local/error
         // rather than claiming a restart can recover data that could not fit.
         this.persistFailed = true;
+        this.refusal = null;
         this.emit("error");
         return false;
       }
@@ -535,6 +541,13 @@ export class DurableCollaborationController {
     if (documentId === null || recovery.baseEtag === undefined || recovery.baseEtag === null) {
       // There is no retained server base to compare against. Keep the desired
       // text visible and durable for a later explicit migration decision.
+      this.emit("error");
+      return;
+    }
+    // The server refused these exact words (a delegate seat): repairs and reloads must not send them again. The
+    // sentence stays on screen and the draft stays local until the person corrects the line.
+    if (recovery.sent === undefined && recovery.refused !== undefined && recovery.desired === recovery.refused.text) {
+      this.refusal = recovery.refused.sentence;
       this.emit("error");
       return;
     }
@@ -596,12 +609,23 @@ export class DurableCollaborationController {
         : adopted.offline === true ? undefined : { path: this.options.path, text, baseEtag: expectedBaseEtag });
       this.scheduleFlush();
     } catch (error) {
-      // Turned down, so the server does not hold it: the newest words go next.
-      if (isTurnedDown(error) && this.record.recovery !== undefined) this.record.recovery = { ...this.record.recovery, sent: undefined };
+      const refusal = refusalOf(error);
+      // Turned down, so the server does not hold it: the newest words go next. A refusal (a delegate seat) is the
+      // same for these exact words: clear `sent` and remember what was refused, so no repair or reload resends it
+      // while the draft still says it.
+      if ((isTurnedDown(error) || refusal !== null) && this.record.recovery !== undefined) {
+        const current = this.record.recovery;
+        this.record.recovery = refusal !== null
+          ? { ...current, sent: undefined, refused: { text, sentence: refusal.sentence } }
+          : { ...current, sent: undefined, refused: undefined };
+        await this.persist();
+      }
       // A draft kept for an earlier note at this path names that note's
       // document, and the gateway refuses it; see whether the note was replaced.
       if (error instanceof Error && error.message === "409" && (await this.adoptIfReplaced())) return;
-      if (isRevoked(error)) this.emit("revoked");
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) this.emit("error");
+      else if (isRevoked(error)) this.emit("revoked");
       else if (isUnavailable(error)) this.emit("unavailable");
       else if (isRetryable(error) || this.refused) this.emit("offline");
       else this.emit("error");
@@ -648,6 +672,8 @@ export class DurableCollaborationController {
 
   private localUpdate(update: Uint8Array): void {
     if (this.stopped || !this.readyState) return;
+    // A new local edit is the person's corrected words: the refused batch may go again, merged with it.
+    this.record.refusedPending = undefined;
     this.record.pending.push({ id: this.id(), update: toBase64(update) });
     const persisted = this.persist();
     this.emit("storing");
@@ -744,11 +770,21 @@ export class DurableCollaborationController {
       this.options.onText(this.doc.markdown());
       this.putInLate();
       if (!(await this.persist())) return;
+      // A batch the server refused (a delegate seat) is not sent again by a repair or a reload: only a new local
+      // edit clears the mark and sends the merged words.
+      if (this.refusedPendingNow()) {
+        this.refusal = this.record.refusedPending?.sentence ?? this.refusal;
+        this.emit("error");
+        return;
+      }
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved");
       this.scheduleFlush();
     } catch (error) {
       this.armDraft(true);
-      if (isRevoked(error)) this.emit("revoked");
+      const refusal = refusalOf(error);
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) this.emit("error");
+      else if (isRevoked(error)) this.emit("revoked");
       else if (isUnavailable(error)) this.emit("unavailable");
       else this.emit(this.record.pending.length > 0 || isRetryable(error) || this.refused ? "offline" : "error");
     }
@@ -756,6 +792,8 @@ export class DurableCollaborationController {
 
   private async flush(): Promise<void> {
     if (this.flushing || this.stopped || this.held || this.record.pending.length === 0 || this.statusState === "revoked" || this.options.canWrite?.() === false) return;
+    // The server refused these exact words (a delegate seat): only a new local edit sends again.
+    if (this.refusedPendingNow()) return;
     if (this.options.online?.() === false) {
       this.emit("offline");
       return;
@@ -800,6 +838,7 @@ export class DurableCollaborationController {
         return;
       }
       this.record.pending = this.record.pending.filter((one) => !batch.some((sent) => sent.id === one.id));
+      this.record.refusedPending = undefined;
       this.record.documentId = response.documentId;
       if (response.update) this.applyServer(response.update);
       this.record.etag = response.etag;
@@ -814,7 +853,15 @@ export class DurableCollaborationController {
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved");
       if (this.record.pending.length > 0) this.scheduleFlush();
     } catch (error) {
-      this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
+      const refusal = refusalOf(error);
+      this.refusal = refusal === null ? null : refusal.sentence;
+      if (refusal !== null) {
+        this.record.refusedPending = { text: this.doc.markdown(), sentence: refusal.sentence };
+        await this.persist();
+        this.emit("error");
+      } else {
+        this.emit(isRevoked(error) ? "revoked" : isUnavailable(error) ? "unavailable" : isRetryable(error) || this.refused ? "offline" : "error");
+      }
       if (isRetryable(error)) this.scheduleFlush(1500);
     } finally {
       this.flushing = false;
@@ -903,6 +950,11 @@ export class DurableCollaborationController {
 
   private isRevokedState(): boolean {
     return this.statusState === "revoked";
+  }
+
+  /** Whether pending local edits wait on the server's refusal: only a new local edit (or a successful save) clears it. */
+  private refusedPendingNow(): boolean {
+    return this.record.refusedPending !== undefined && this.record.pending.length > 0;
   }
 
   private scheduleRepair(): void {

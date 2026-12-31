@@ -412,6 +412,7 @@ export async function executeOperation(
           text: operation.text,
           expectedEtag: operation.expectedEtag,
           clearance,
+          actorName: actor?.name ?? null,
         });
         /*
           No form seeding on this path, and that is not an omission. Removing a

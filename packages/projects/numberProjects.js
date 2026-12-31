@@ -19,11 +19,8 @@
 import { setNoteProperty } from "../sdk/setProperty.js";
 import { isNotePath } from "../shared/src/fileKinds.cjs";
 import { normalizePath } from "../shared/src/texContract/notePath.cjs";
+import { validAfter } from "./pass.js";
 import { PROJECT_ID_KEY, projectIdIn } from "./rules/projectPlace.js";
-
-/** Whether `after` is where a pass may go on: left out, or one a pass answered. */
-export const validAfter = after => after === undefined ||
-  (typeof after === "string" && /^[1-9]\d{0,3}\.[0-9a-f]{64}$/.test(after));
 
 const NOT_YOURS = "Not run: only the owner can number the projects across a context, from a connection with full access.";
 

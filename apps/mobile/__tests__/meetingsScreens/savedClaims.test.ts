@@ -115,7 +115,7 @@ describe("`saved` is said only when there is a path to print", () => {
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(said(mounted.container)).not.toMatch(/^Saved/);
-    expect(mounted.container.textContent).toContain("Not in your bucket yet");
+    expect(mounted.container.textContent).toContain("Not in your workspace yet");
     // And the person's own words are on the screen, which is the point of
     // showing them: they can see what survived.
     expect(mounted.container.textContent).toContain("typed underground");
@@ -125,7 +125,7 @@ describe("`saved` is said only when there is a path to print", () => {
   /*
     A session that captured nothing is not "not saved yet" — nothing is coming.
     `session.notePath === null` is true of both, and this is the check that
-    keeps the false promise ("sent as soon as your context answers") off a
+    keeps the false promise ("sent as soon as your workspace answers") off a
     meeting that will never be sent.
   */
   test("a session that captured nothing says so, and offers a way to try again", async () => {
@@ -138,7 +138,7 @@ describe("`saved` is said only when there is a path to print", () => {
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(said(mounted.container)).not.toMatch(/^Saved/);
-    expect(mounted.container.textContent).not.toContain("Not in your bucket yet");
+    expect(mounted.container.textContent).not.toContain("Not in your workspace yet");
     expect(mounted.container.textContent).toContain("Nothing was recorded and no notes were typed.");
     expect(mounted.container.textContent).toContain("Record again");
     mounted.unmount();
@@ -148,7 +148,7 @@ describe("`saved` is said only when there is a path to print", () => {
     Nor is a `failed` session "not saved yet", and it is the sharper case of
     the two: recovery's own `fail` is what puts a meeting there, and nothing
     queues a finalize for a session that is not `finalizing`. So the screen
-    that told somebody it would be "sent as soon as your context answers" was
+    that told somebody it would be "sent as soon as your workspace answers" was
     promising a send no code path was going to make.
   */
   test("a meeting recovery gave up on says it was not filed, and offers Retry", async () => {
@@ -180,7 +180,7 @@ describe("`saved` is said only when there is a path to print", () => {
     });
 
     const mounted = mount(createElement(OnPage, { meetingId: id }));
-    expect(mounted.container.textContent).not.toContain("Not in your bucket yet");
+    expect(mounted.container.textContent).not.toContain("Not in your workspace yet");
     expect(said(mounted.container)).not.toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain("Not filed");
     expect(mounted.container.textContent).toContain("Try again");
@@ -528,7 +528,7 @@ describe("`saved` is said only when there is a path to print", () => {
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(said(mounted.container)).toMatch(/^Saved/);
     expect(mounted.container.textContent).toContain(
-      "did not file this meeting in the folder you chose",
+      "could not go in the folder you chose",
     );
     // And never the folder it refused: the ack carries no copy of it, so
     // neither can the screen.

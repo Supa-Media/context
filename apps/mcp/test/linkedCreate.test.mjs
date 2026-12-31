@@ -407,6 +407,19 @@ test("access taken away between two sends: the second is refused before anything
   assert.notEqual(again.body.code, "LINKED_REPEAT");
 }));
 
+test("a link's new note at another person's card path is refused as SEAT_READ_ONLY, and nothing is made", { skip }, withBucket(async () => {
+  const w = await world();
+  w.env.CONTEXT_DELEGATE_SEAT = "on";
+  w.object.store.seatSetting = () => "on";
+  w.object.store.areasRootNow = () => "areas";
+  const card = '---\nkind: person\nholder: "@bob"\ndelegate: Rex\n---\n\n# Bob\n';
+  const refused = await save(w, { path: "areas/people/bob.md", text: card, pressedAt: PRESS });
+  assert.equal(refused.status, 403, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, "SEAT_READ_ONLY", JSON.stringify(refused.body));
+  assert.match(refused.body.message, /only @bob may change it/);
+  assert.equal(liveAt(w, "areas/people/bob.md").length, 0);
+}));
+
 test("a workspace that was deleted keeps no connection, so a waiting press makes nothing", { skip }, withBucket(async () => {
   const w = await world();
   await workspaceClient(w.env, PWID).access.connections.put([

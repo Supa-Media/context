@@ -35,6 +35,7 @@ import { StrandedBar } from "../../../features/meetings/host/StrandedBar";
 import { useShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { close, draw } from "./draw";
 import { lines } from "./lines";
+import { said as spoken, saidNow } from "./redrawn";
 import { device, ID, NOTE, NOW, over, planned, record } from "./madeUp";
 import { SCREENS } from "./states";
 
@@ -64,9 +65,9 @@ async function read(part: ReactElement, on: ReturnType<typeof device>, around: A
   mockQuery = around.settings ? { settings: "home" } : {};
   mockWent.length = 0;
   const { box } = await draw({ ...SCREENS[0]!, draw: () => h(Fragment, null, h(Rest, around), part) }, { name: "", device: on, says: [] }, around.wide ? "computer" : "phone");
-  const page = lines([box]);
+  const [page, words] = [lines([box]), spoken([box])];
   for (const id of press) act(() => box.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
-  return { page, up: box.textContent !== "", went: [...mockWent] };
+  return { page, spoken: words, up: box.textContent !== "", went: [...mockWent] };
 }
 
 beforeEach(() => void jest.useFakeTimers({ now: NOW }));
@@ -124,8 +125,10 @@ test.each<[string, boolean, Around, ReturnType<typeof device>]>([
   ["while another records", false, {}, device([over("failed"), record({ state: "recording", id: OTHER })])],
   ["with nothing to say", false, {}, device([over("finalizing")])],
 ])("the notice is as today's %s", async (_name, up, around, on) => {
-  const before = await read(h(OldNotice, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
-  expect(await read(h(StrandedBar, { bottomInset: 34 }), on, around, ["stranded-bar-open"])).toEqual(before);
+  // Its look was changed on purpose (`redrawn.ts`).
+  const { page: _old, ...before } = await read(h(OldNotice, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
+  const { page: _new, ...after } = await read(h(StrandedBar, { bottomInset: 34 }), on, around, ["stranded-bar-open"]);
+  expect(after).toEqual({ ...before, spoken: saidNow(before.spoken) });
   expect(before.up).toBe(up);
   expect(before.went).toEqual(up ? [`push /meetings/${ID}`] : []);
 });

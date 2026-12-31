@@ -36,6 +36,7 @@
 import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
+import { SeatReadOnly } from "../workspaceStore/seatCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 import { ownSave } from "./ownSave.js";
 import { sweepOneDocument } from "./revisionSweep.js";
@@ -555,6 +556,8 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       const answer = await client.collab.create({ path, noteId, key, text, tier, at, ...(typeof contentType === "string" ? { contentType } : {}), ...(checks === true ? { checks: true } : {}), ...withWriter() });
       // A memo this writer may not make: refused, never put the long way (`workspaceStore/memoCheck.js`).
       if (answer?.reason === "mail_read_only") throw new MailReadOnly(answer.refused?.message);
+      // Another person's delegate seat (`workspaceStore/seatCheck.js`): its own refusal, never a memo's.
+      if (answer?.reason === "seat_read_only") throw new SeatReadOnly(answer.refused?.message);
       for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
         if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
         await mirror("put", write.key, () => store.put(write.key, write.body, typeof contentType === "string" ? { httpMetadata: { contentType } } : {}));

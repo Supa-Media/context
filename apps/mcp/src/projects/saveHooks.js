@@ -1,5 +1,6 @@
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
-import { phase } from "../mcp/phase.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { workspaceNotes } from "../apps/workspaceNotes.js";
 import { notesAs } from "../apps/callerNotes.js";
 import { recordLifecycleActivity } from "../../../../packages/projects/lifecycleActivity.js";
 import { inboxRules } from "../../../../packages/projects/rules/inbox.js";
@@ -30,15 +31,16 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
 // With Projects off a note keeps the ID it has, and none gets a new one. The
 // owner and the lifecycle follow from a new ID, so they stop with it.
 export async function prepareSave(store, { path, previous, content, as, mailbox, access, isOn }) {
+  const { timed } = workspaceNotes(store, projectsApp);
   const prepared = await prepareProjectSave(content, {
-    assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous, isOn)),
-    fillOwner: (asked, numbered) => phase(store, "write_project_fields", () =>
+    assignId: text => timed("write_project_id", () => projectIdForWrite(store, path, text, previous, isOn)),
+    fillOwner: (asked, numbered) => timed("write_project_fields", () =>
       newProjectFields(store, path, { before: previous, asked, content: numbered, as, mailbox })),
   });
   if (!prepared.startLifecycle) return { content: prepared.content };
   return {
     content: prepared.content,
-    afterCommit: ({ tier, sealed, content }) => phase(store, "write_lifecycle", () =>
+    afterCommit: ({ tier, sealed, content }) => timed("write_lifecycle", () =>
       newProjectLines(store, path, { ...access, tier, sealed, content })),
   };
 }

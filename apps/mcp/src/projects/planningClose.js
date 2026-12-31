@@ -16,10 +16,8 @@
  * either file. Nothing here can fail or slow the save it follows.
  */
 
-import { sandboxGateOf } from "../labSandbox/policy.js";
-import { DATE_QUIET_MS } from "../notes/dateStamp.js";
+import { sessionNotes } from "../apps/sessionNotes.js";
 import { normalizePath } from "../../../../packages/shared/src/texContract/notePath.cjs";
-import { readNoteForGateway } from "../tools/dispatch.js";
 import { currentSteps, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle } from "./object/lifecycleAsks.js";
 import { closePlanning, planningFactsReady, samePlanningFacts } from "./lifecycleOnCreate.js";
 import { projectRootsOf } from "./projectIds.js";
@@ -32,14 +30,6 @@ const reader = { lifecycleSteps, currentSteps, plainName };
 
 /** Whether the switch is on for this deployment. */
 export const planningClosesOn = (env) => env?.CONTEXT_PLANNING_CLOSES === "on";
-
-/** `{text, etag}` of a note or sheet this session may read, or null. */
-async function readAs(store, session, path) {
-  const read = await readNoteForGateway(store, session.scope, path);
-  const etag = /^etag: (\S+)/m.exec(read?.content?.[0]?.text ?? "")?.[1];
-  if (read?.isError || read?.opened?.path !== path || typeof read.opened.text !== "string" || !etag) return null;
-  return { text: read.opened.text, etag };
-}
 
 function said(store, fields) {
   try {
@@ -59,43 +49,31 @@ function folderOf(path) {
  * Close the planning row of the project in `folder` if the app's every rule holds (`packages/projects/planningClose.js`).
  * `stillCurrent(text)` false means a later save changed the facts and has its own turn.
  */
-async function closeIn(store, session, folder, { by, callTool, isOn = async () => true, stillCurrent = () => true, now = Date.now }) {
+async function closeIn(store, notes, folder, { by, isOn = async () => true, stillCurrent = () => true, now = Date.now }) {
   const about = `${folder}/${ABOUT_FILE}`;
   const path = `${folder}/${LIFECYCLE_FILE}`;
   const outcome = await closePlanning(about, {
     isProject: async () => projectOfLifecycle(path, await projectRootsOf(store)) !== null,
-    readSheet: () => readAs(store, session, path),
-    readNote: () => readAs(store, session, about),
+    readSheet: () => notes.read(path),
+    readNote: () => notes.read(about),
     reader,
     isOn,
     stillCurrent,
     now,
     save: async (rows, etag) => {
-      const saved = await callTool(
-        { name: "write_note", arguments: { path, rows, expected_etag: etag, summary: SUMMARY } },
-        store,
-        session,
-        { legacy: true, closesPlanning: true },
-      );
-      if (!saved?.isError) return "closed";
-      return /^conflict:/i.test(saved.content?.[0]?.text ?? "") ? "changed" : "refused";
+      const { saved, conflict } = await notes.save({ path, rows, etag, summary: SUMMARY });
+      return saved ? "closed" : conflict ? "changed" : "refused";
     },
   }).catch(() => "error");
   if (outcome !== "nothing") said(store, outcome === "closed" ? { by, outcome } : { by, outcome: "open", reason: outcome });
   return outcome;
 }
 
-/** Whether this store and session may run it at all: the switch is on, and this is no Lab test chat. */
-const runsHere = (store, session) => planningClosesOn(store?.env) && !session?.labSandbox && sandboxGateOf(store.env) === null;
-
-function behind(store, work) {
-  if (typeof store.defer !== "function") return false;
-  try {
-    store.defer(work);
-  } catch {
-    // A host that refuses waitUntil still has the work running.
-  }
-  return true;
+/** The saver's own notes, or null where it may not run at all: the switch is off, or this is a Lab test chat. */
+function saversNotes(store, session, callTool) {
+  if (!planningClosesOn(store?.env)) return null;
+  const notes = sessionNotes(store, session, callTool, { closesPlanning: true });
+  return notes.test ? null : notes;
 }
 
 /** `write_note` calls that change no text of the note or sheet at `path`. */
@@ -107,12 +85,13 @@ const NOT_A_SAVE = ["comment", "mail", "site", "upload"];
  * so it never sets this off again.
  */
 export async function closePlanningAfterTool(store, session, { name, args, result, options = {}, isOn }, callTool) {
-  if (name !== "write_note" || !result || result.isError || options.closesPlanning === true || !runsHere(store, session)) return;
+  if (name !== "write_note" || !result || result.isError || options.closesPlanning === true) return;
   if (NOT_A_SAVE.some((key) => args?.[key] !== undefined)) return;
   const folder = folderOf(normalizePath(args?.path));
-  if (folder === null) return;
-  const work = closeIn(store, session, folder, { by: "tool", callTool, isOn });
-  if (!behind(store, work)) await work;
+  const notes = folder === null ? null : saversNotes(store, session, callTool);
+  if (notes === null) return;
+  const work = closeIn(store, notes, folder, { by: "tool", isOn });
+  if (!notes.later(work)) await work;
 }
 
 /**
@@ -122,14 +101,16 @@ export async function closePlanningAfterTool(store, session, { name, args, resul
  * adds, change the note in the same pause and start no run of their own.
  * Returns the work's promise, for tests; null when there is nothing to do.
  */
-export function closePlanningAfterAppSave(store, session, path, text, callTool, { quietMs = DATE_QUIET_MS, isOn } = {}) {
-  if (typeof text !== "string" || !path.endsWith(`/${ABOUT_FILE}`) || !runsHere(store, session)) return null;
+export function closePlanningAfterAppSave(store, session, path, text, callTool, { quietMs, isOn } = {}) {
+  if (typeof text !== "string" || !path.endsWith(`/${ABOUT_FILE}`)) return null;
   // Most saves of a project's note leave a fact out or are no project at all: those never wait or read.
   if (!planningFactsReady(text)) return null;
+  const notes = saversNotes(store, session, callTool);
+  if (notes === null) return null;
   const stillCurrent = (now) => samePlanningFacts(now, text);
-  const work = new Promise((resolve) => setTimeout(resolve, quietMs)).then(() =>
-    closeIn(store, session, folderOf(path), { by: "app", callTool, isOn, stillCurrent }),
+  const work = new Promise((resolve) => setTimeout(resolve, quietMs ?? notes.quiet)).then(() =>
+    closeIn(store, notes, folderOf(path), { by: "app", isOn, stillCurrent }),
   );
-  behind(store, work);
+  notes.later(work);
   return work;
 }

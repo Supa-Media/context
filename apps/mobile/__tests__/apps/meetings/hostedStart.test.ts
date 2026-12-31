@@ -11,6 +11,8 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 jest.mock("../../../features/meetings/useMeetingFlow", () => ({
   ...jest.requireActual<object>("../../../features/meetings/useMeetingFlow"),
+  // Said in the words the rest of the product uses for it (`redrawn.ts`).
+  NO_WORKSPACE_REFUSAL: "A meeting is kept in your personal workspace, and you do not have one yet.",
   useMeetingFlow: (input: never) => (require("../../../features/meetings/host/useMeetingFlow") as { useMeetingFlow: (input: never) => unknown }).useMeetingFlow(input),
 }));
 const mockApproving = { up: 0, line: null as string | null };

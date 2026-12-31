@@ -12,7 +12,7 @@ import { renderPrivacyManifest } from "./seededRules.helpers";
 
 const PRESS = 1_790_000_000_000;
 
-function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0, listed = [] as string[], allowPut = false } = {}) {
+function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0, listed = [] as string[], allowPut = false, actorName = undefined as string | undefined } = {}) {
   const calls: Record<string, unknown>[] = [];
   const puts: string[] = [];
   const bodies = {
@@ -46,6 +46,7 @@ function built(answer: Record<string, unknown>, { home = "object", noteCap = nul
       },
     ),
     "user-1",
+    actorName,
   );
   // The names tree the credential barrier attaches, which the twin check lists (`fileOps/walk.ts` `namesListing`).
   Object.assign(store as object, { treeListing: { list: async () => ({ objects: listed.map((key) => ({ key, size: 1, etag: "e" })), delimitedPrefixes: [], truncated: false }) } });
@@ -105,6 +106,23 @@ describe("a link's new note through the control plane", () => {
     const fresh = built({ outcome: "twin" }, { listed: ["Plan.md"] });
     await expect(write(fresh.store)).rejects.toMatchObject({ code: "DESTINATION_EXISTS" });
     expect(fresh.puts).toEqual([]);
+  });
+
+  test("the object's SEAT_READ_ONLY refusal is answered as that refusal with its sentence, never as a memo", async () => {
+    const message = "refused: delegate on plan.md says who @ada's executive assistant and missed-asks bot are, and only @ada may change it. Leave that line as it is, then try again. Nothing was written.";
+    const { store, puts } = built({ outcome: "refused", code: "SEAT_READ_ONLY", message });
+    await expect(write(store)).rejects.toMatchObject({ code: "SEAT_READ_ONLY", message });
+    expect(puts).toEqual([]);
+  });
+
+  test("the signed-in person's @handle reaches the object's linked create, so their own seat change is judged as theirs", async () => {
+    const { store, calls } = built({ outcome: "created", etag: "e1" }, { actorName: "@ada" });
+    await expect(write(store, {
+      path: "2-areas/people/ada.md",
+      text: '---\nkind: person\nholder: "@ada"\ndelegate: Rex\n---\n\n# Ada\n',
+      actorName: "@ada",
+    })).resolves.toMatchObject({ path: "2-areas/people/ada.md", etag: "e1" });
+    expect(calls[0]).toMatchObject({ writer: { userId: "user-1", handle: "@ada" } });
   });
 
   test("at the free plan's cap the object is told, so a repeat still answers and a new note does not land", async () => {

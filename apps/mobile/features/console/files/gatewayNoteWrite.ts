@@ -148,7 +148,7 @@ export async function writeNoteThroughGateway(options: {
   };
   let token: string = await mint(false);
   if (typeof token !== "string" || token === "") throw notAuthenticated();
-  const namedRefusal = (body: Record<string, unknown>) => typeof body.code === "string" && typeof body.message === "string";
+  const namedRefusal = (body: Record<string, unknown>) => typeof body.code === "string" && body.code !== "";
   const scopeRefusal = (answer: { status: number; body: unknown }) => {
     if (answer.status !== 403) return false;
     const body = (answer.body ?? {}) as Record<string, unknown>;
@@ -191,13 +191,35 @@ export async function writeNoteThroughGateway(options: {
     throw new ConvexError({ code: "LINKED_REPEAT", message: "That note was already made." });
   }
   // A read-only memo the person may not post in (`mail/memo.js`): the control plane would refuse it the same way.
-  if (answer.status === 403 && fields.code === "MAIL_READ_ONLY" && typeof fields.message === "string") {
-    throw new ConvexError({ code: "MAIL_READ_ONLY", message: fields.message });
+  // Refused on the code alone: a message-less refusal still must never be handed to the control plane.
+  if (answer.status === 403 && fields.code === "MAIL_READ_ONLY") {
+    throw new ConvexError({
+      code: "MAIL_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: this mail is read-only (a memo), and only its area's owner or delegate can post here.",
+    });
   }
   // A position's record this person may not write (`positionMemorySave.js`, SUPA-235): refused, never handed to the
   // control plane, whose save does not read the org chart.
-  if (answer.status === 403 && fields.code === "POSITION_READ_ONLY" && typeof fields.message === "string") {
-    throw new ConvexError({ code: "POSITION_READ_ONLY", message: fields.message });
+  if (answer.status === 403 && fields.code === "POSITION_READ_ONLY") {
+    throw new ConvexError({
+      code: "POSITION_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: you may not change this position's records. Nothing was written.",
+    });
+  }
+  // Another person's delegate seat (`personSeat.js`, SUPA-194): refused here too, so the save is not sent on. The
+  // control plane's own save guards the seat as well (`lib/fileOps/personSeat.ts`); keeping the refusal here carries
+  // the gateway's exact sentence and code.
+  if (answer.status === 403 && fields.code === "SEAT_READ_ONLY") {
+    throw new ConvexError({
+      code: "SEAT_READ_ONLY",
+      message: typeof fields.message === "string" && fields.message !== ""
+        ? fields.message
+        : "refused: only a person may change their own delegate seat. Nothing was written.",
+    });
   }
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
@@ -217,9 +239,11 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 409 && fields.error === "not_object") return null;
   if (answer.status === 401) throw notAuthenticated();
   if (answer.status === 403) {
-    // A refusal the gateway names (`OWNER_ONLY`, a read-only memo, position, seat) keeps its own code and words;
-    // everything else was refreshed once above and is never a second save through the control plane.
-    if (typeof fields.code === "string" && typeof fields.message === "string") throw refusal(fields.code, fields.message);
+    // A refusal the gateway names (`OWNER_ONLY`, a read-only memo, position, seat, a member's grant) keeps its own
+    // code and words; everything else was refreshed once above and is never a second save through the control plane.
+    if (typeof fields.code === "string" && fields.code !== "") {
+      throw refusal(fields.code, typeof fields.message === "string" && fields.message !== "" ? fields.message : "You can't save this note here.");
+    }
     throw refusal("FORBIDDEN", "You can't save this note here.");
   }
   if (answer.status === 400) {

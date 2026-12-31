@@ -198,7 +198,9 @@ export interface MeetingRecord {
  * meeting an earlier build parked over this sentence and put it back.
  */
 export const QUEUED_ON_THIS_MACHINE =
-  "This meeting is queued on this machine and will be filed as soon as your context can be reached.";
+  "This meeting is queued on this machine and will be filed as soon as your workspace can be reached.";
+/** How that sentence began in every build: the ones that parked a meeting over it said "context" where this says "workspace". */
+const QUEUED_AS_EVER_SAID = "This meeting is queued on this machine and will be filed as soon as your ";
 
 export const MEETING_RECORD_VERSION = 1;
 
@@ -628,7 +630,7 @@ function restoredSyncState(
     rejection !== undefined &&
     rejection.code === "RETRIES_EXHAUSTED" &&
     typeof rejection.message === "string" &&
-    rejection.message.startsWith(QUEUED_ON_THIS_MACHINE)
+    rejection.message.startsWith(QUEUED_AS_EVER_SAID)
   ) {
     return { rejection: undefined, lastError: QUEUED_ON_THIS_MACHINE, handedOver: true };
   }
