@@ -1,7 +1,8 @@
 import * as Y from "yjs";
 import { fromBase64 } from "../presence/sharedDoc";
 import type { KeyValueStore } from "../../offline/memory";
-import { documentIdOf, holdsDocument, keepsEveryWord, type Recovery } from "./offlineDraft";
+import { documentIdOf, holdsDocument, keptOver, keepsEveryWord, typedOver, type Recovery } from "./offlineDraft";
+import { goOnFrom } from "./unseenWords";
 
 /** What this device keeps for one shared note: its document, the updates not confirmed yet, and any offline draft. */
 export interface Persisted {
@@ -41,6 +42,37 @@ export function validRecord(value: unknown): value is Persisted {
 
 export function emptyRecord(): Persisted {
   return { version: 1, documentId: null, etag: null, snapshot: "", pending: [] };
+}
+
+/**
+ * Lay a draft held before the first read over the device record once it is read.
+ * `kept` is the record's own draft before the held typing is merged into it.
+ */
+export function layHeldOverStored(raw: string | null, held: Persisted): {
+  record: Persisted;
+  kept: Recovery | undefined;
+  late: { from: string; text: string } | null;
+  clearEarly: boolean;
+} {
+  let record = held;
+  if (raw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (validRecord(parsed)) record = keptOver(parsed, held);
+    } catch {
+      // A malformed local record is ignored; the old draft/cache remains.
+    }
+  }
+  const kept = record.recovery;
+  let late: { from: string; text: string } | null = null;
+  let clearEarly = false;
+  if (held.recovery !== undefined && kept !== held.recovery) {
+    const typed = typedOver(held.recovery);
+    if (typed !== null && kept !== undefined) record = { ...record, recovery: goOnFrom(kept, typed) };
+    else late = typed;
+    if (kept !== undefined && kept.early !== true) clearEarly = true; // stored draft wins or merges: keep its refusal rule
+  }
+  return { record, kept, late, clearEarly };
 }
 
 /** A note as the server has it now, at a path this device holds a record for. */

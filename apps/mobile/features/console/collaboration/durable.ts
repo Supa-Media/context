@@ -3,14 +3,15 @@ import { scopedKeyFor } from "../../offline/keys";
 import { openStore } from "../../offline/store";
 import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presence/sharedDoc";
 import { applyTextDiff, applyTextEdits } from "./textEdits";
-import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver } from "./offlineDraft";
+import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, readStoredRecord, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, layHeldOverStored, readStoredRecord, recordAfter, supersededKey, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
-import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
+import { mergeTyping, UnseenWords } from "./unseenWords";
+import { applyLiveUpdate, applyNativeUpdate, applyVersionedSnapshot } from "./snapshotEdits";
 
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
@@ -56,6 +57,7 @@ export class DurableCollaborationController {
   private persistFailed = false;
   private reading: Promise<void> | null = null;
   private readAgain = false;
+  private loading: Promise<void> | null = null;
   private readonly liveListeners = new Set<(frame: LiveUpdate) => void>();
   /** Whether `start` has read the record this device kept; see `persist`. */
   private loaded = false;
@@ -249,20 +251,14 @@ export class DurableCollaborationController {
    */
   applyLocalUpdate(documentId: string, update: string): boolean {
     if (this.stopped || !this.readyState || this.statusState === "revoked") return false;
-    if (this.record.documentId === null || documentId !== this.record.documentId) {
-      this.emit("error");
-      return false;
-    }
-    try {
-      Y.applyUpdate(this.doc.doc, fromBase64(update), "native-local");
-      return true;
-    } catch {
-      this.emit("error");
-      return false;
-    }
+    if (this.record.documentId === null || documentId !== this.record.documentId) { this.emit("error"); return false; }
+    if (applyNativeUpdate(this.doc, update)) return true;
+    this.emit("error");
+    return false;
   }
 
   repairForHook(): void {
+    if (!this.loaded) { void this.load(); return; }
     if (this.record.recovery !== undefined) void this.replaceRecovery();
     else void this.readRemote();
   }
@@ -271,27 +267,21 @@ export class DurableCollaborationController {
   receiveLiveUpdate(documentId: string, update: string): boolean {
     if (this.stopped || !this.readyState || this.statusState === "revoked" ||
         this.statusState === "unavailable" || documentId !== this.record.documentId) return false;
-    try {
-      const bytes = fromBase64(update);
-      Y.decodeUpdate(bytes);
-      const before = this.doc.snapshot();
-      Y.applyUpdate(this.doc.doc, bytes, Symbol("live-remote"));
-      if (before === this.doc.snapshot()) return true;
-      // A writable peer can finish persisting an operation if its original
-      // author closes. The same Yjs identities make those retries idempotent.
-      // Read-only peers retain it but never publish it to the bucket.
-      this.record.pending.push({ id: this.id(), update });
-      const persisted = this.persist();
-      this.emit("storing");
-      this.options.onText(this.doc.markdown());
-      void persisted.then((ok) => {
-        if (ok && !this.stopped && this.statusState !== "revoked") this.emit("local");
-      });
-      this.scheduleFlush();
-      return true;
-    } catch {
-      return false;
-    }
+    const live = applyLiveUpdate(this.doc, update);
+    if (live === null) return false;
+    if (!live.changed) return true;
+    // A writable peer can finish persisting an operation if its original
+    // author closes. The same Yjs identities make those retries idempotent.
+    // Read-only peers retain it but never publish it to the bucket.
+    this.record.pending.push({ id: this.id(), update });
+    const persisted = this.persist();
+    this.emit("storing");
+    this.options.onText(this.doc.markdown());
+    void persisted.then((ok) => {
+      if (ok && !this.stopped && this.statusState !== "revoked") this.emit("local");
+    });
+    this.scheduleFlush();
+    return true;
   }
 
   subscribeLiveUpdates(listener: (frame: LiveUpdate) => void): () => void {
@@ -305,33 +295,41 @@ export class DurableCollaborationController {
       setLive(this.key, this.answered);
       await openNote(this.key);
     }
+    await this.load();
+  }
+
+  /** Read the device record and lay what is held over it; a failed read is retried by repair. */
+  private load(): Promise<void> {
+    if (this.stopped || this.loaded) {
+      if (this.stopped) this.markLoaded();
+      return Promise.resolve();
+    }
+    if (this.loading !== null) return this.loading;
+    this.loading = this.loadOnce().finally(() => { this.loading = null; });
+    return this.loading;
+  }
+
+  private async loadOnce(): Promise<void> {
     const held = this.record;
     const read = await readStoredRecord(this.key, this.store);
-    if (this.stopped) return;
+    if (this.stopped) { this.markLoaded(); return; }
     if (read.failed) { // Unread record: keep what is held in memory and report it, never overwrite or send over it.
+      this.markLoaded();
+      if (this.statusState === "revoked" || this.statusState === "unavailable") return;
       this.persistFailed = true;
       this.emit("error");
+      this.scheduleRepair();
       return;
     }
-    if (read.raw !== null) {
-      try {
-        const parsed: unknown = JSON.parse(read.raw);
-        if (validRecord(parsed)) this.record = keptOver(parsed, this.record);
-      } catch {
-        // A malformed local record is ignored; the old draft/cache remains.
-      }
-    }
-    const kept = this.record.recovery;
-    if (held.recovery !== undefined && kept !== held.recovery) {
-      const typed = typedOver(held.recovery);
-      if (typed !== null && kept !== undefined) this.record.recovery = goOnFrom(kept, typed);
-      else this.late = typed;
-      if (kept !== undefined && kept.early !== true) this.draftedEarly = false; // stored draft wins or merges: keep its refusal rule
-    }
+    if (this.statusState === "revoked" || this.statusState === "unavailable") { this.markLoaded(); return; }
+    const laid = layHeldOverStored(read.raw, held);
+    this.record = laid.record;
+    if (laid.late !== null) this.late = laid.late;
+    if (laid.clearEarly) this.draftedEarly = false;
     this.loaded = true;
     this.markLoaded();
     if (this.record.recovery !== undefined) {
-      if (this.record.recovery !== kept || kept === held.recovery) await this.persist();
+      if (this.record.recovery !== laid.kept || laid.kept === held.recovery) await this.persist();
       this.readyState = false;
       // An offline draft from an earlier visit goes on taking typing.
       this.armDraft(true);
@@ -436,7 +434,8 @@ export class DurableCollaborationController {
     const base = recovery.baseline;
     // Clear on the device before memory: if the write fails the stored draft stays, so report it as kept, not discarded.
     const cleared: Persisted = { ...this.record, recovery: undefined };
-    if (!(await this.persist(cleared, false)) || this.stopped) return;
+    if (this.loaded && !(await this.persist(cleared, false))) return;
+    if (this.stopped) return;
     this.record = cleared;
     this.late = null;
     this.draftedEarly = false;
@@ -599,7 +598,7 @@ export class DurableCollaborationController {
   private async replaceRecovery(): Promise<void> {
     const recovery = this.record.recovery;
     const documentId = this.record.documentId;
-    if (recovery === undefined) return;
+    if (recovery === undefined || !this.loaded) return;
     if (this.options.canWrite?.() === false) {
       // Kept, and not sent for somebody who may no longer write here; asked again by the repair.
       this.emit("local");
@@ -621,7 +620,12 @@ export class DurableCollaborationController {
       if (recovery.sent === undefined) {
         // On the device before it goes: a reload must send the same text again.
         this.record.recovery = { ...recovery, sent: text };
-        await this.persist();
+        if (!(await this.persist())) {
+          if (this.record.recovery !== undefined && this.record.recovery.sent === text) {
+            this.record.recovery = { ...this.record.recovery, sent: undefined };
+          }
+          return;
+        }
         if (this.stopped || this.isRevokedState()) return;
       }
       const response = await this.send({
@@ -706,19 +710,7 @@ export class DurableCollaborationController {
       return;
     }
     try {
-      const base = new Y.Doc();
-      Y.applyUpdate(base, fromBase64(baseSnapshot));
-      const baseText = base.getText("note").toString();
-      if (baseText === text) {
-        base.destroy();
-        return this.doc.snapshot();
-      }
-      const before = Y.encodeStateVector(base);
-      const target = base.getText("note");
-      applyTextDiff(target, baseText, text);
-      const delta = Y.encodeStateAsUpdate(base, before);
-      Y.applyUpdate(this.doc.doc, delta);
-      base.destroy();
+      applyVersionedSnapshot(this.doc, baseSnapshot, text);
       return this.doc.snapshot();
     } catch {
       this.emit("error");
@@ -759,6 +751,7 @@ export class DurableCollaborationController {
    * read answers every caller that arrived while one was already in flight.
    */
   private async readRemote(): Promise<void> {
+    if (!this.loaded) { await this.load(); return; }
     if (this.reading !== null) {
       this.readAgain = true;
       return this.reading;
@@ -925,6 +918,7 @@ export class DurableCollaborationController {
    * document they never belonged to.
    */
   private async adoptGeneration(response: NoteNow, typeOn = false): Promise<void> {
+    if (!this.loaded) return;
     const previous = this.record;
     const next = recordAfter(previous, previous.recovery?.desired ?? this.doc.markdown(), response, typeOn);
     try {
@@ -949,6 +943,7 @@ export class DurableCollaborationController {
   private readonly answered = async (note: NoteNow): Promise<void> => {
     await this.whenLoaded;
     if (!maySend(this.store)) return;
+    if (!this.loaded) return; // an unread record is adopted after a repair reads it
     // Synced, it hears of another note itself, and a read out since before then may be the older of the two.
     if (!this.stopped && this.statusState !== "saved" && isOfAnother(this.record, note.documentId)) await this.adoptGeneration(note, true);
   };
@@ -991,7 +986,7 @@ export class DurableCollaborationController {
   }
 
   private scheduleRepair(): void {
-    if (this.stopped || this.statusState === "revoked") return;
+    if (this.stopped || this.statusState === "revoked" || this.repairTimer !== null) return;
     this.repairTimer = setTimeout(() => {
       this.repairTimer = null;
       void this.readRemote().finally(() => this.scheduleRepair());
