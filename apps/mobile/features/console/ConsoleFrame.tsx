@@ -360,7 +360,7 @@ export function ConsoleFrame({
 
   const {
     meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting, meetingRoute, goToMeeting,
-    joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
+    meetingsOn, joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
   } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, meetingAt: params.meetingAt ?? null, whole, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true, approvalsOnPhone: shell.on });
 
   /**
@@ -424,7 +424,7 @@ export function ConsoleFrame({
       router.replace(phone ? contextHrefFrom(slug) : hrefFor(next));
     },
     // A phone has no right panel, so its Meetings is the list; elsewhere, the panel's tab.
-    onOpenMeetings: data.demo ? undefined : phone ? () => router.push(MEETINGS_ROUTE) : showMeetings,
+    onOpenMeetings: data.demo || !meetingsOn ? undefined : phone ? () => router.push(MEETINGS_ROUTE) : showMeetings,
     onOpenTex: data.demo ? undefined : () => router.push(TEX_ROUTE),
     onClaimContext: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
     onNewWorkspace: data.demo ? undefined : () => router.push(NEW_WORKSPACE_ROUTE),
@@ -467,7 +467,7 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onMenu: setAccountMenuOpen, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !whole, onNewMeeting: startMeeting, resume: resumeRow });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !whole, onNewMeeting: startMeeting, resume: resumeRow, meetingsOn });
   // An account's own surface, and a visitor has no account.
   const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   const openSettings = switcherProps.onOpenSettings ?? (() => {});

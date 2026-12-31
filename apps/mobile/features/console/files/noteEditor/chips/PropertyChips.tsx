@@ -36,6 +36,8 @@ import { useStatusList } from "./useStatusList";
 import { useNoteLine } from "../../../phoneShell/noteLine";
 import { TextLink } from "../../../../design/components/TextLink";
 import { NoteResume } from "../../../../meetings/page/noteRecording";
+import { useOptionalConsoleData } from "../../../ConsoleDataContext";
+import { useMeetingsOn } from "../../../plugins/meetingsOn";
 import { noteFacts } from "../../../../meetings/page/meetingFacts";
 
 const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
@@ -193,7 +195,10 @@ export function PropertyChips({
   const addable = writable && offers && !touch;
   const showAdd = addable && (fresh || revealed || open !== null);
   const facts = noteFacts(text, now);
-  const resume = useContext(NoteResume);
+  // Meetings off: its note is a file like any other, and nothing starts recording from it.
+  const meetingsOn = useMeetingsOn(useOptionalConsoleData());
+  const offered = useContext(NoteResume);
+  const resume = meetingsOn ? offered : null;
   const lastHidden = facts === null ? addable && !showAdd : !touch && !revealed;
   const carryOn = resume === null ? [] : ["link" in resume ? <Fragment key="resume">{resume.link}</Fragment> : resume.writing
     ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>

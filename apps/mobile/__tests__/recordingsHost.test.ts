@@ -143,6 +143,7 @@ describe("what may import what", () => {
       "features/meetings/gateway",
       "features/meetings/keys",
       "features/meetings/local",
+      "features/meetings/switchedOff",
       "features/meetings/unsaved",
     ]);
   });

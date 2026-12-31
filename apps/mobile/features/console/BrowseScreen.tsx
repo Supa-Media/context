@@ -12,6 +12,7 @@ import { legacyDraftFor } from "./collaboration/legacyDraft";
 import { isUnsaved } from "./files/editor";
 import { roomPathOf } from "./files/noteEditor/trashed";
 import { BrowsePane } from "./panes/BrowsePane";
+import { useMeetingsOn } from "./plugins/meetingsOn";
 import { useNoteRoom } from "./presence/useNoteRoom";
 import { useConsoleIcon } from "./useConsoleIcon";
 import { SETTINGS_HOME, type SettingsSectionKey } from "./settings/sections";
@@ -99,8 +100,10 @@ export function BrowseScreen({ data, slug, note, anchor }: {
     to `useNoteRoom`, because both need the console's grant and this route is
     never the landing page's demo. Visitors on the homepage have no gateway.
   */
+  const meetingsOn = useMeetingsOn(data);
   const summary = useMeetingSummary({
-    workspaceId: data.visitor === undefined ? cloudContextId : null,
+    // With Meetings off a meeting's note is a file like any other, and nothing rewrites it.
+    workspaceId: data.visitor === undefined && meetingsOn ? cloudContextId : null,
     endpoint: data.visitor === undefined ? data.endpoint : null,
     path: data.files.editor.path,
     text: presence?.collaboration?.text ?? data.files.editor.draft,

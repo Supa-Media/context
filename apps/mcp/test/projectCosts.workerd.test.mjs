@@ -76,8 +76,10 @@ const STEPS = {
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
   // The heaviest step of a first build too long for one call, without the walk of the notes that answers meanwhile.
-  // Twice: with every note's text still to read, then with its facts kept. A column offered as a filter halves a step.
-  "a step of a longer first build": { read: 30_000, written: 20_000, says: /^built in 7 steps, then in [24]$/ },
+  // Twice: with every note's text still to read, then with its facts kept. Each thing the index
+  // looks notes up by takes its share of a step: since Meetings registered, `type: meeting` and its offered `project` make
+  // the second 6 steps where it was 2, each about half the reads (24,100 rows to 11,200). One more offered column makes it 8.
+  "a step of a longer first build": { read: 30_000, written: 20_000, says: /^built in 7 steps, then in [68]$/ },
 };
 
 const WORKER = `

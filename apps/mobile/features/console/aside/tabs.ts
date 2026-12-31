@@ -66,7 +66,7 @@ export const DEFAULT_ASIDE_TAB: AsideTab = "meetings";
 /**
  * The tabs a console shows, in order.
  *
- * Meetings is always there. Activity, and Note with a note clicked, lead
+ * Meetings is there unless it is turned off. Activity, and Note with a note clicked, lead
  * while the live map is open. Tex is there only where the owner's chat is
  * open. Approvals is not a tab at all: the Tex chat answers them inline
  * (owner, 2026-11-19: "no approvals tab, just make the approvals happen right
@@ -80,7 +80,10 @@ export function visibleAsideTabs({
   vault = false,
   computers = false,
   area = false,
+  meetings = true,
 }: {
+  /** Meetings is on in this workspace (`../plugins/meetingsOn.ts`). */
+  meetings?: boolean;
   /** A page offers an area to show (`pageSide.tsx`). */
   area?: boolean;
   /** This console has a Tex chat to show: the owner of the personal workspace it has open. */
@@ -101,6 +104,7 @@ export function visibleAsideTabs({
     if (key === "vault") return vault;
     if (key === "computers") return computers;
     if (key === "area") return area;
+    if (key === "meetings") return meetings;
     return true;
   });
 }
@@ -126,6 +130,11 @@ export function visibleAsideTabs({
 export function asideTabFor(requested: string | null | undefined): AsideTab {
   const known = ASIDE_TABS.find((tab) => tab.key === requested);
   return known?.key ?? DEFAULT_ASIDE_TAB;
+}
+
+/** A tab for a panel whose chosen one has gone: the map's Activity, else Meetings, else the first there is. */
+export function asideFallback(tabs: readonly AsideTab[]): AsideTab | null {
+  return (["activity", "meetings"] as const).find((key) => tabs.includes(key)) ?? tabs[0] ?? null;
 }
 
 /**

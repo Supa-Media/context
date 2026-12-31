@@ -10,7 +10,9 @@ import { DomainViewOverride } from "../console/settings/panels/DomainPanel";
 import { TexSourceOverride } from "../console/settings/panels/TexHabits";
 import { WebsiteViewOverride } from "../console/settings/panels/WebsiteCard";
 import { HostingAnswersOverride } from "../console/storage/hosting/HostingSection";
+import { AppsWaitingOverride } from "../console/settings/panels/AppsPanel";
 import { hostingFixture } from "./hostingFixture";
+import { meetingsOffFixture } from "./meetingsOffFixture";
 import { SettingsOverlay } from "../console/settings/SettingsOverlay";
 import type { SettingsSectionKey } from "../console/settings/sections";
 import type { GoogleActions } from "../console/google/GoogleConnectionsCard";
@@ -27,19 +29,22 @@ import { useDemoConsoleData } from "../console/useDemoConsoleData";
  * signed-in owner sees it, so the whole of it can be checked against its
  * design in a browser. `state=shared` opens a shared workspace; `state=removals`
  * shows apps and Macs whose removal is on its way or failing, where every new
- * press fails; `state=hosting-…` has a workspace's hosting in one state (`hostingFixture.ts`). Everything is invented, nothing is sent, and a change goes nowhere.
+ * press fails; `state=hosting-…` has a workspace's hosting in one state (`hostingFixture.ts`);
+ * `state=meetings-off…` has Meetings off, with something still on the device or not (`meetingsOffFixture.ts`). Everything is invented, nothing is sent, and a change goes nowhere.
  */
 export function SettingsFixture({ at, state }: { at?: string; state?: string }) {
   const demo = useDemoConsoleData();
   const [section, setSection] = useState<SettingsSectionKey>((at as SettingsSectionKey | undefined) ?? "workspace");
   const [home, setHome] = useState(at === undefined);
-  const shared = state === "shared";
-  const { data, answers } = useMemo(() => {
+  const shared = state === "shared" || state === "meetings-off-own";
+  const { data, answers, waiting } = useMemo(() => {
     const owned = withRemovals(asOwner(demo, shared), state === "removals");
-    return hostingFixture(state, owned) ?? { data: owned, answers: null };
+    const off = meetingsOffFixture(state, owned);
+    return { ...(hostingFixture(state, owned) ?? { data: off?.data ?? owned, answers: null }), waiting: off?.waiting ?? null };
   }, [demo, shared, state]);
   return (
     <Signed client={state === "removals" ? REMOVALS_CLIENT : CLIENT}>
+      <AppsWaitingOverride.Provider value={waiting}>
       <HostingAnswersOverride.Provider value={answers}>
       <TexSourceOverride.Provider value={TEX}>
         <CustomEmojiContext.Provider value={EMOJI}>
@@ -64,6 +69,7 @@ export function SettingsFixture({ at, state }: { at?: string; state?: string }) 
         </CustomEmojiContext.Provider>
       </TexSourceOverride.Provider>
       </HostingAnswersOverride.Provider>
+      </AppsWaitingOverride.Provider>
     </Signed>
   );
 }
@@ -183,7 +189,7 @@ const ANSWERS: Record<string, unknown> = {
   "workspaces:listMyWorkspaces": [],
   "texStyle:myTexStyle": { picks: [{ id: "friendly", label: "Friendly" }] },
   "telemetry:myTelemetryPreferences": { crashReports: true, screenCounts: true, recordings: true, updatedAt: NOW },
-  "transcriptionConsent:myTranscriptionConsent": { allowed: true, answeredVersion: 1, currentVersion: 1 },
+  "transcriptionConsent:myTranscriptionConsent": { allowed: true, answeredVersion: 1, currentVersion: 1, dictation: { allowed: true, currentVersion: 1 } },
   "meetingPreferences:myMeetingPreferences": { calendarsOff: [], askBeforeMs: 60_000, updatedAt: NOW },
   "workspaceDomains:listWorkspaceDomains": { domains: [], offer: [{ domain: "work.example", email: "ada@work.example", status: "ok" }] },
   "oldCopies:summary": null,

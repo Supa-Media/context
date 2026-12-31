@@ -24,9 +24,10 @@ export function toolListMeetings(store, scope, rules, overrides, args = {}) {
 /** One workspace's notes, only those this caller may see: filtered before anything else is asked of them. */
 function placeOf(store, scope, rules, overrides) {
   return {
+    // The whole tree in one answer where it is held: read page by page, a large workspace would pass an app's limit of
+    // requests in one call (`apps/budget.js`).
     notes: async () =>
-      (await listAllKeys(store, ""))
-        .map(({ key }) => key)
+      (store.treeKeys ? await store.treeKeys() : (await listAllKeys(store, "")).map(({ key }) => key))
         .filter((key) => key.endsWith(".md") && !isPlumbing(key) && canSee(key, scope, rules, overrides)),
     facts: (paths) => factProps(store, paths),
   };

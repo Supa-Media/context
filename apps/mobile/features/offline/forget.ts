@@ -13,6 +13,7 @@ import { forgetSetupProgress, forgetSetupProgressFor } from "../agentSetup/useSe
 import { setupKeys, setupKeysForWorkspace } from "../agentSetup/progress";
 import { forgetPlace, placeKeys } from "../console/lastPlace";
 import { forgetAllMeetings } from "../meetings/local";
+import { forgetMeetingsOff } from "../meetings/switchedOff";
 import { forgetSpooledAudio } from "../recordings";
 import { meetingKeys } from "../meetings/keys";
 import type { OutboxCounts } from "./outbox";
@@ -265,6 +266,7 @@ function forgetInMemory(): void {
   forgetSavedMail();
   forgetMirrorStatus();
   forgetDownloadChoices();
+  forgetMeetingsOff();
   // The device search's in-memory copy of the same bodies (`mirrorSearch.ts`).
   forgetMirrorSearch();
   forgetMirrorLists();

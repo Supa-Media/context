@@ -45,7 +45,8 @@ export interface MeetingPageProps {
   /** Its note is written, and says everything there is to say: go to it, in this page's place. */
   readonly onNote: (note: NotePlace) => void;
   readonly onGone: () => void;
-  readonly onRecordAgain: () => void;
+  /** Null where nothing new is recorded. */
+  readonly onRecordAgain: (() => void) | null;
   /** Puts the whole meeting on the clipboard; false when it could not. */
   readonly onCopy: (id: string) => Promise<boolean>;
 }

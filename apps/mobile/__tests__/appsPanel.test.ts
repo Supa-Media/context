@@ -10,9 +10,9 @@
  *  4. What an app that is off still has on this device is named under it, and deleting it asks first.
  */
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AppsPanel } from "../features/console/settings/panels/AppsPanel";
+import { AppsPanel, AppsWaitingOverride } from "../features/console/settings/panels/AppsPanel";
 import type { WaitingOnDevice } from "../features/console/settings/panels/AppWaiting";
 import type { AppsWaiting } from "../features/console/plugins/appsWaiting";
 import { settingsPreview } from "../features/console/settings/previews";
@@ -48,7 +48,7 @@ function page(view: ContextPluginsView, waiting: AppsWaiting = {}) {
     act(() => root.unmount());
     host.remove();
   });
-  act(() => root.render(createElement(AppsPanel, { view, workspace: "fixture", forHere: () => true, waiting })));
+  act(() => root.render(createElement(AppsWaitingOverride.Provider, { value: waiting ?? null }, createElement(AppsPanel, { view, workspace: "fixture", forHere: () => true }))));
   const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const press = (id: string) => act(() => at(id)!.click());
   return { host, at, press, text: () => host.textContent ?? "" };
@@ -167,6 +167,7 @@ describe("something an app that is off still has on this device", () => {
   });
   const off = (over = {}) => ready({ plugins: [{ ...LEDGER, enabled: false }, LEDGER_TOOLS], ...over });
   const with_ = (...lines: WaitingOnDevice[]): AppsWaiting => ({ [LEDGER.id]: () => lines });
+  const focused = () => document.activeElement?.getAttribute("data-testid");
   const settle = () => act(async () => { await Promise.resolve(); });
 
   test("is said while the app is off, to a member too, and not while it is on or when nothing waits", () => {
@@ -189,6 +190,42 @@ describe("something an app that is off still has on this device", () => {
     press("app-waiting-delete-yes-kept");
     await settle();
     expect(deleted).toBe(1);
+  });
+
+  test("the keyboard keeps its place through the question and a failure", async () => {
+    const { press, at } = page(off(), with_(line({ send: { ...line().send!, run: async () => false } })));
+    press("app-waiting-delete-kept");
+    expect(focused()).toBe("app-waiting-delete-no-kept");
+    press("app-waiting-delete-no-kept");
+    expect(focused()).toBe("app-waiting-delete-kept");
+    act(() => at("app-waiting-send-kept")!.focus());
+    press("app-waiting-send-kept");
+    await settle();
+    expect(at("app-waiting-problem-kept")).not.toBeNull();
+    expect(focused()).toBe("app-waiting-send-kept");
+  });
+
+  test.each([["an owner's", true], ["a member's", false]])("when the line goes, %s keyboard stays by the app, unless it moved on", async (_who, canManage) => {
+    for (const moved of [false, true]) {
+      let lines: WaitingOnDevice[] = [];
+      let draw = () => {};
+      lines = [line({ send: { ...line().send!, run: async () => { await Promise.resolve(); lines = []; draw(); return true; } } })];
+      const { press, at, host } = page(off(canManage ? {} : { canManage: false, actions: undefined }), { [LEDGER.id]: () => {
+        const [, again] = useState(0);
+        draw = () => again((n) => n + 1);
+        return lines;
+      } });
+      act(() => at("app-waiting-send-kept")!.focus());
+      press("app-waiting-send-kept");
+      const elsewhere = document.body.appendChild(document.createElement("button"));
+      act(() => (moved ? elsewhere.focus() : (document.activeElement as HTMLElement).blur()));
+      await settle();
+      expect(at("app-waiting-kept")).toBeNull();
+      if (moved) expect(document.activeElement).toBe(elsewhere);
+      else if (canManage) expect(focused()).toBe(`app-switch-${LEDGER.id}`);
+      else expect(document.activeElement).toBe(host.querySelector('[role="group"][aria-label="Ledger"]'));
+      elsewhere.remove();
+    }
   });
 
   test("sending that doesn't work says it is still here", async () => {

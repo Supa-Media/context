@@ -20,7 +20,7 @@ import { changedSinceSeen, leaveArea, rememberBeforeArea, useAsideChoice } from 
 import { useFrame } from "../../app/AppFrame";
 import { useSideClosing } from "../../app/appFrame/SideRoom";
 import type { CalendarEvent } from "../../meetings/protocol";
-import { asideTabFor, visibleAsideTabs, type AsideTab } from "./tabs";
+import { asideFallback, asideTabFor, visibleAsideTabs, type AsideTab } from "./tabs";
 import { openPanelApp } from "./openPanel";
 
 /**
@@ -66,7 +66,10 @@ export function AsidePanel({
   texAt = null,
   onNewMeeting = null,
   resume = null,
+  meetings = true,
 }: {
+  /** Meetings is on here (`../plugins/meetingsOn.ts`). Off, its tab goes; a meeting that is running keeps the pill in the title bar. */
+  meetings?: boolean;
   /**
    * The open workspace's vault, for the Vault tab: its id. `null` with no
    * workspace open (the demo, a visitor, the landing page), and then there is
@@ -135,7 +138,7 @@ export function AsidePanel({
   const styles = useThemedStyles(makeStyles);
   const [chosen, setChosen] = useAsideChoice();
   const waiting = approvals?.items.length ?? 0;
-  // The tab somebody chose, if this console still shows it; else Meetings, which every console shows.
+  // The tab somebody chose, if this console still shows it.
   const wanted = asideTabFor(chosen);
   const map = useMapSide();
   const area = usePageSide();
@@ -151,9 +154,10 @@ export function AsidePanel({
       (`/tex/@handle/machines`) still list and set every computer.
     */
     computers: computers !== null,
+    meetings,
   });
-  // A chosen tab that has gone (the note closed, the map left) falls back to the map's Activity, else Meetings.
-  const showing: AsideTab = tabs.includes(wanted) ? wanted : tabs.includes("activity") ? "activity" : "meetings";
+  // A chosen tab that has gone (the note closed, the map left) falls back (`asideFallback`).
+  const showing: AsideTab | null = tabs.includes(wanted) ? wanted : asideFallback(tabs);
 
   /* Somebody asked for Meetings, from the + menu or the title bar. See `started`. */
   // Each takes the tab once, when it changes; a remount of the panel (folded strip to overlay) does not replay it.
@@ -284,7 +288,7 @@ export function AsidePanel({
           <View style={styles.body} testID="aside-computers">
             <ComputersTab {...computers} />
           </View>
-        ) : texShowing ? null : (
+        ) : texShowing || !meetings ? null : (
           <MeetingsTab
             onOpenNote={onOpenNote}
             onJoin={onJoin}
