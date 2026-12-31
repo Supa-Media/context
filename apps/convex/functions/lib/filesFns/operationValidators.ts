@@ -35,7 +35,7 @@ import {
   activityRecordedValidator,
   writtenValidator,
 } from "./validators";
-import { areaUseValidator } from "./areaUse";
+import { areaUseValidator, contextAppKeptValidator } from "./areaUse";
 import {
   contextPluginsValidator,
   pluginBundleValidator,
@@ -126,6 +126,7 @@ export const operationResultValidator = v.union(
   pluginInventoryValidator,
   pluginManagedInstallsValidator,
   areaUseValidator,
+  contextAppKeptValidator,
   contextPluginsValidator,
   pluginSettingsValidator,
   pluginManagedValidator,
@@ -305,7 +306,8 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("pluginInventory") }),
   v.object({ kind: v.literal("pluginManagedList") }),
   v.object({ kind: v.literal("contextPlugins") }),
-  v.object({ kind: v.literal("areaUse") }),
+  v.object({ kind: v.literal("areaUse"), keep: v.optional(v.union(v.literal("look"), v.literal("record"))) }),
+  v.object({ kind: v.literal("contextAppKeep"), appId: v.string(), dryRun: v.boolean() }),
   v.object({
     kind: v.literal("contextPluginSet"),
     pluginId: v.string(),

@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * How many workspaces use the Areas app, and how (SUPA-553): having an Areas folder is not using it, so an owner, a goal
+ * How many workspaces use the Areas app, and how, and "on" recorded for those that do (SUPA-553): having an Areas folder is not using it, so an owner, a goal
  * and a routine that came due for a bot are counted apart. Each workspace's object answers in numbers
  * (`apps/mcp/src/workspaceStore/areaUse.js`), so no note, name or path reaches this process.
  *
  * The run page of this public repository is read by anyone: only totals are printed, and the CLI's own words never are.
- * Read-only, and safe to run again.
+ * Nothing is written without `--record=N`, which counts first and refuses where the count is far from the N workspaces
+ * expected, or a workspace that isn't one of them has a routine, which would stop once Areas starts off. Then it records
+ * "on" where Areas is used or nothing is known, never over a choice a person made. Safe to run again.
  *
- *   cd apps/convex && CONVEX_DEPLOY_KEY=... node ../../scripts/area-use-census.mjs
+ *   cd apps/convex && CONVEX_DEPLOY_KEY=... node ../../scripts/area-use-census.mjs [--record=5]
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -20,16 +22,30 @@ export function idsOf(rows) {
   return [...new Set(ids)];
 }
 
-/** Workspaces with at least one of each. `unanswered` is one nothing is known about, `partly` one with an `about.md` that couldn't be read. */
-export function census(ids, call) {
-  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0 };
+/** The refusals a call can end in that say why, and nothing of a workspace. */
+const CODES = ["STORAGE_NOT_CONNECTED", "STORAGE_FAILED", "STORAGE_UNSAFE", "CONFLICT", "WORKSPACE_NOT_FOUND"];
+
+/**
+ * Workspaces with at least one of each. `unanswered` is one nothing is known about, by its reason in `why`, `partly` one
+ * with an `about.md` that couldn't be read. `quietRoutine` has routines and no other use. `toKeep` is used or not known.
+ */
+export function census(ids, call, keep = "look") {
+  const totals = { workspaces: ids.length, unanswered: 0, partly: 0, folder: 0, areas: 0, owner: 0, goalOrMetric: 0, routine: 0, routineDue30Days: 0, ownerGoalOrDue: 0, quietRoutine: 0, why: {}, switch: {}, toKeep: 0, recorded: 0, told: 0 };
+  const tally = (of, key) => { of[key] = (of[key] ?? 0) + 1; };
   for (const workspaceId of ids) {
     let use = null;
     try {
-      const answer = call("functions/files:runFileOperation", { workspaceId, scope: "private", operation: { kind: "areaUse" } });
-      if (answer?.kind === "areaUse") use = answer.use;
-    } catch {
-      // Counted below. The CLI's own words are not repeated.
+      const answer = call("functions/files:runFileOperation", { workspaceId, scope: "private", operation: { kind: "areaUse", keep } });
+      if (answer?.kind !== "areaUse" || !answer.keep) throw new Error("no answer");
+      use = answer.use;
+      if (!use) tally(totals.why, answer.why);
+      tally(totals.switch, answer.keep.was);
+      if (answer.keep.used !== "no") totals.toKeep += 1;
+      if (answer.keep.recorded) totals.recorded += 1;
+      if (answer.keep.told) totals.told += 1;
+    } catch (error) {
+      // The CLI's own words are not repeated, only which of these they held.
+      tally(totals.why, CODES.find((code) => String(error?.stderr ?? "").includes(code)) ?? "other");
     }
     if (!use) {
       totals.unanswered += 1;
@@ -43,19 +59,33 @@ export function census(ids, call) {
     if (use.routines > 0) totals.routine += 1;
     if (use.due > 0) totals.routineDue30Days += 1;
     if (use.owned > 0 || use.measured > 0 || use.due > 0) totals.ownerGoalOrDue += 1;
+    else if (use.routines > 0) totals.quietRoutine += 1;
   }
   return totals;
 }
 
-const npx = (args) => execFileSync("npx", args, { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 512 * 1024 * 1024 }).toString();
+/** Why recording "on" must not go ahead after this count, or null. */
+export function refusal(totals, expected) {
+  if (totals.quietRoutine > 0) return "a workspace that would go off has a routine";
+  return Math.abs(totals.ownerGoalOrDue - expected) > 2 ? "the count is far from the one expected" : null;
+}
+
+const npx = (args) => execFileSync("npx", args, { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 512 * 1024 * 1024 }).toString();
 const convex = (name, args) => JSON.parse(npx(["convex", "run", name, JSON.stringify(args)]));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const totals = census(idsOf(tableRows("workspaces", npx)), convex);
+    const flags = process.argv.slice(2);
+    const expected = /^--record=(\d{1,4})$/.exec(flags[0] ?? "")?.[1];
+    if (flags.length > (expected === undefined ? 0 : 1)) throw new Error("usage: area-use-census.mjs [--record=<workspaces expected>]");
+    const ids = idsOf(tableRows("workspaces", npx));
+    const totals = census(ids, convex);
     console.log(`area-use-census: ${JSON.stringify(totals)}`);
-    // The totals are short by these. Run it again, or look at why.
-    if (totals.unanswered > 0) process.exitCode = 1;
+    if (expected !== undefined) {
+      const why = refusal(totals, Number(expected));
+      if (why !== null) throw new Error(`nothing recorded: ${why}`);
+      console.log(`area-use-census, recorded: ${JSON.stringify(census(ids, convex, "record"))}`);
+    }
   } catch (error) {
     console.error(`area-use-census: ${error.message}`);
     process.exitCode = 1;

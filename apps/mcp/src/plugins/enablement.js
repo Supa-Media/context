@@ -263,6 +263,10 @@ export async function readEnablement(store) {
   };
 }
 
+/** One switch as `readEnablement` found it: a person's own choice, nobody's, or a file that can't be read. */
+export const switchFound = ({ decisions, error }, id) =>
+  error ? "unreadable" : decisions.disabled.includes(id) ? "off" : decisions.enabled.includes(id) ? "on" : "undecided";
+
 /**
  * Every built-in, with the switch resolved.
  *
@@ -301,11 +305,13 @@ export class EnablementConflict extends Error {}
  * lost *preference*, not lost content, which is the line `forms.md` draws when
  * it refuses a submission on the same stores.
  */
-export async function setPluginEnabled(store, id, enabled) {
+export async function setPluginEnabled(store, id, enabled, { undecidedOnly = false } = {}) {
   if (!contextPluginById(id)) throw new Error(`unknown Context plugin ${id}`);
   const state = await readEnablement(store);
   if (state.unreachable) throw new Error("this context's plugin settings could not be read");
   if (state.malformed) throw new Error("Repair plugin settings before changing them.");
+  // A person who chose since the caller looked keeps their choice.
+  if (undecidedOnly && switchFound(state, id) !== "undecided") return state.decisions;
   const parent = parentOfTools(id);
   if (parent && enabled && !pluginEnabled(contextPluginById(parent), state.decisions)) {
     throw new Error("Enable the app before turning on its tools.");
