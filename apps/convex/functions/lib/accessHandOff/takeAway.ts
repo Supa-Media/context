@@ -14,6 +14,7 @@
  * removed; only an `object` scope makes the deletion wait for the queue.
  */
 
+import type { ObjectIdentity } from "../workspaces/aliases";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf, type AccessHome } from "../accessObjects/home";
@@ -36,7 +37,7 @@ export type TakeAwayStep =
       userIds: string[];
       inviteIds: string[];
       /** Member rows to put first (a fold's account moved into, members leaving a group), with the workspace's name. */
-      puts?: { rows: Record<string, unknown>[]; workspace: { slug: string; kind: string; aliases?: string[] } };
+      puts?: { rows: Record<string, unknown>[]; workspace: ObjectIdentity };
     }
   | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[]; /** Try again until the object has held each: a mint may still be on its way there. */ mustHold?: true; /** Whose phones stop getting alerts: one sign-in's, or all of them. */ phones?: { signIn: string } | { all: true } };
 

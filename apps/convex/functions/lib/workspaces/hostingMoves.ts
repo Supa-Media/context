@@ -3,6 +3,7 @@ import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
+import { refreshCopies } from "../accessHandOff/refreshCopies";
 import { recordAudit } from "../audit";
 import { refreshSnapshot } from "../nodes/accessBackfill";
 import { cloudRoom, hasCloudCopy, requireRoomFor } from "./cloudRoom";
@@ -136,6 +137,8 @@ async function moveOrRefuse(
   }
   // The workspace's access version is part of every cached grant fingerprint.
   await refreshSnapshot(ctx, workspaceId);
+  // And of the copies the people's own objects sign them in from.
+  await refreshCopies(ctx, workspaceId, now);
   await recordAudit(ctx, {
     workspaceId, actorUserId: userId, actorClientId: client,
     action: hosting === "local" ? "workspace.moved_to_mac" : "workspace.moved_to_cloud",

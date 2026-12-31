@@ -15,6 +15,14 @@ owner could "reconnect it from their dashboard", which was never true.
   `manage` move and archive, in the usual shapes (`tools/localWorkspace.js`). Everything else says it isn't available
   there. Nothing is quietly skipped.
 
+**Every copy of who may reach a workspace says it is on a Mac** (2026-12-31). A person whose access is decided in their
+own object is signed in from the `reach` rows there, never from the control plane, and those rows first said nothing of
+it: the owner's phone and AI apps were told "no reachable storage", and the Mac's own dial was refused. So `reach` and
+the workspace object's record of itself carry `hosting: "local"`, and each switch sends both again
+(`lib/accessHandOff/refreshCopies.ts`). A Mac that dials before its sign-in's rows have caught up is told to try again
+(503), because a refusal stops it until its app restarts. Held by `apps/mcp/test/usernameAliases.test.mjs`,
+`apps/mcp/test/ownMac.test.mjs` and `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`.
+
 ## Who is let in
 
 **Two questions, answered in two places, on every request.** The cloud knows the people, so it says who somebody is and

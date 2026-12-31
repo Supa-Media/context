@@ -76,8 +76,10 @@ test("only the desktop app, for an owner, on a live grant, may be the Mac", asyn
     ["member", {}], ["editor", {}], ["stranger", {}],
     ["owner", { grant: { clientDesktopShell: false } }], ["owner", { grant: { clientId: "context_console" } }],
     ["owner", { grant: { scopes: ["context:read", "context:write"] } }], ["owner", { grant: { grantId: "grant_revoked" } }],
-    ["owner", { headers: { "x-workspace-id": "ws_cloud" } }],
   ]) assert.equal((await w.connect(who, extra)).status, 403, `${who} ${JSON.stringify(extra)}`);
+  // One its sign-in doesn't say is on a Mac yet: not opened, and told to try again, since a 403 stops the Mac asking.
+  assert.equal((await w.connect("owner", { headers: { "x-workspace-id": "ws_cloud" } })).status, 503);
+  assert.equal((await w.connect("member", { headers: { "x-workspace-id": "ws_cloud" } })).status, 403);
   assert.equal(w.sockets().length, 0);
   // A caller's own routing header is dropped on the way, and a Mac app that dials for one reader is told no.
   await w.connect("partner", { headers: { [DEVICE_HEADER]: JSON.stringify({ own: true, actor: "owner" }) } });

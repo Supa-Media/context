@@ -343,4 +343,15 @@ describe("sending every person's reach again", () => {
       expect(await outbox(t)).toEqual([{ workspaceId: ownerPersonal, tables: ["reach"] }]);
     }
   });
+
+  test("a resend tells the object of a workspace on a Mac that it is there, so the reach rows it writes say so", async () => {
+    const { t, shared: workspaceId } = await world();
+    await setHomes(t, workspaceId, { access: "object" });
+    await t.run((ctx) => ctx.db.patch(workspaceId, { localServerHash: "a".repeat(64) }));
+    const jobs = () => t.run(async (ctx) => (await ctx.db.query("accessTakeAways").collect()).map((job) => [job.kind, job.workspaceId]));
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: true });
+    expect(await jobs()).toEqual([]);
+    await t.mutation(internal.functions.accessReachResend.resend, { dryRun: false });
+    expect(await jobs()).toEqual([["rename", workspaceId]]);
+  });
 });

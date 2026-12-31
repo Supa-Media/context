@@ -8,6 +8,7 @@
  * also for a try that threw or never ran (`lib/accessHandOff/tries.ts`).
  */
 
+import type { ObjectIdentity } from "./lib/workspaces/aliases";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -30,7 +31,7 @@ const PER_CALL = 1000;
 
 /** The calls a take-away makes on one object: the gateway's own client (`apps/mcp/src/workspaceStore/api.js`). */
 export interface TakeAwayObject {
-  members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
+  members: { remove(userIds: string[], at: number): Promise<unknown>; put(rows: unknown[], extra: { workspace: ObjectIdentity }): Promise<unknown> };
   invites: { remove(ids: string[], at: number): Promise<unknown> };
   access: { connections: { revoke(grantId: string, at: number): Promise<unknown> }; phones: { signedOut(which: { signIn: string } | { all: true }): Promise<unknown> } };
 }

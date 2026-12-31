@@ -376,6 +376,8 @@ export function sessionFor(store, tokenHash, now = Date.now()) {
     ...(Array.isArray(row.aliases) && row.aliases.length > 0 ? { aliases: row.aliases } : {}),
     role: row.role,
     kind: row.kind,
+    // On its owner's Mac: without it the call opened a store that isn't there (2026-12-31).
+    ...(row.hosting === "local" ? { hosting: "local" } : {}),
     ...(namesOf(row).length > 0 ? { grantedNames: [...new Set(namesOf(row))] } : {}),
   });
   const others = reach.filter((row) => row !== own && !row.pinned).slice(0, MAX_SESSION_CONTEXTS - 1);

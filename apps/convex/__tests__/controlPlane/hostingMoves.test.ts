@@ -7,6 +7,8 @@ import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../../functions/lib/managedStorag
 import { api, internal } from "../../_generated/api";
 import { bornOnObject } from "../../functions/lib/noteIds/born";
 import { STORAGE_MOVER_ORIGIN_ENV_VAR } from "../../functions/lib/storageMover";
+import { renameSteps } from "../../functions/lib/accessHandOff/rename";
+import { reachOf } from "../../functions/lib/accessObjects/expected";
 import { hashToken } from "../../functions/lib/crypto";
 import { addMember, asUser, createWorkspace, gatewayPost, seedStorageBinding } from "../fixtures.helpers";
 import { ACCESS_A, ACCESS_B, bodyOf, registerClient, seedConnectedClient, token, twoConnectedTenants } from "./fixtures.helpers";
@@ -57,6 +59,32 @@ test("a workspace with notes moves to the Mac on one approval, its cloud copy cl
   // A lost reply asks again and hears the same; another Mac does not.
   expect(await toMac()).toMatchObject(moved);
   expect(await toMac({ serverId: otherMac })).toMatchObject({ ok: false });
+});
+
+test("every sign-in is told where it lives, on each switch: the people's own objects and the workspace's", async () => {
+  const { t, alice, bob, aliceWs, workspaceId, approve, toMac, toCloud } = await setup();
+  await addMember(t, workspaceId, bob, "editor");
+  await t.run(async (ctx) => {
+    const own = await ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+    await ctx.db.patch(own!._id, { access: "object" });
+    await ctx.db.insert("workspaceObjectHomes", { workspaceId: aliceWs, home: "bucket", since: 0, personAccess: "object" });
+  });
+  const told = () => t.run(async (ctx) => {
+    const reach = (await ctx.db.query("accessObjectOutbox").collect()).filter((entry) => entry.workspaceId === aliceWs && entry.tables.includes("reach"));
+    const [job] = (await ctx.db.query("accessTakeAways").collect()).filter((entry) => entry.workspaceId === workspaceId);
+    const [step] = job === undefined ? [] : await renameSteps(ctx, job);
+    const row = (await reachOf(ctx, alice, 1)).rows.find((entry) => entry.workspaceId === workspaceId);
+    for (const entry of reach) await ctx.db.delete(entry._id);
+    if (job !== undefined) await ctx.db.delete(job._id);
+    return { sent: reach.length, object: step?.scope === "workspace" ? step.puts?.workspace : undefined, row: row?.hosting };
+  });
+  await told();
+  await approve("mac");
+  await toMac();
+  expect(await told()).toEqual({ sent: 1, object: { slug: "move-example", kind: "shared", hosting: "local" }, row: "local" });
+  await approve("cloud");
+  await toCloud();
+  expect(await told()).toEqual({ sent: 1, object: { slug: "move-example", kind: "shared" }, row: undefined });
 });
 
 test("it comes back only from the Mac that holds it", async () => {

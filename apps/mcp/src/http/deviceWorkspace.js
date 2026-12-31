@@ -113,6 +113,9 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     const machine = request.headers.get("x-device-id");
     // Shares used to be dialled one reader at a time. A Mac app that still does is told no, and asks no more.
     if (request.headers.get("x-device-access") !== "own") return forbidden();
+    // The Mac was told yes a moment before this sign-in's list of workspaces was (`personRows.js` reach): a 403 would
+    // stop it asking until its app starts again, so it is told to try again.
+    if (row.hosting !== "local") return offline();
     const identity = ownIdentity(session, workspace);
     const share = request.headers.get("x-share-id");
     if (identity === null) return forbidden();

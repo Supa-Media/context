@@ -136,6 +136,24 @@ test("a renamed shared workspace's object writes its former names into each memb
   assert.equal((await resolveSession(bob.token, "band-new", controlPlane)).workspaceId, "wsTeam");
 });
 
+test("a session from a person's own object says which workspace is on a Mac, and a later member write keeps it", { skip }, async () => {
+  const { env, bob, controlPlane } = await twoPeople();
+  const hostingIn = async () => (await resolveSession(bob.token, null, controlPlane)).workspaces.find((row) => row.workspaceId === "wsLocal")?.hosting;
+  const row = { workspaceId: "wsLocal", slug: "studio", kind: "shared", role: "owner", groups: [] };
+  await bob.client.reach.put([{ ...row, hosting: "local", at: 10 }]);
+  assert.equal(await hostingIn(), "local");
+  const studio = workspaceClient(env, "wsLocal");
+  const member = { userId: "uBob", personalWorkspaceId: "pBob", role: "owner", groups: [] };
+  await studio.members.put([{ ...member, at: 20 }], { workspace: { slug: "studio", kind: "shared", hosting: "local" } });
+  // A write that names no workspace writes what the object was last told.
+  await studio.members.put([{ ...member, groups: ["crew"], at: 30 }]);
+  assert.equal(await hostingIn(), "local");
+  // Back in the cloud, nothing says so any more.
+  await studio.members.put([{ ...member, at: 40 }], { workspace: { slug: "studio", kind: "shared" } });
+  assert.equal(await hostingIn(), undefined);
+  assert.throws(() => checkReachRow({ ...row, at: 1, hosting: "cloud" }), AccessRowRefused);
+});
+
 test("malformed former names are refused, by the reach row and by the session payload", () => {
   const row = { workspaceId: "w1", slug: "new", kind: "personal", role: "owner", groups: [], at: 1 };
   assert.deepEqual(checkReachRow({ ...row, aliases: ["Old"] }).aliases, ["old"]);

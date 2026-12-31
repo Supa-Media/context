@@ -4,6 +4,7 @@
  * object is never copied into by the backfill (`accessObjects.ts` skips `object`), and reach is sent only when one of
  * its sources changes, so rows copied before the change hold no names until this runs. It queues the same outbox entry
  * a change would (`lib/accessHandOff/flush.ts`), so the push reads reach as Convex holds it then and writes it whole.
+ * One on its owner's Mac tells its object so too, since the reach rows that object writes carry it (2026-12-31).
  * Each workspace is sent who the groups and addresses on its rows are too (`lib/accessObjects/grantFacts.ts`).
  *
  * Run from the `Access reach resend` workflow, whose log is public: it answers counts and a cursor only. `dryRun`
@@ -13,6 +14,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { refreshCopies } from "./lib/accessHandOff/refreshCopies";
 import { accessHomeOf } from "./lib/accessObjects/home";
 
 /** Workspaces read per page. */
@@ -38,6 +40,7 @@ export const resend = internalMutation({
         facts += 1;
         tables.push("grantFacts");
       }
+      if (!dryRun && workspace.localServerHash) await refreshCopies(ctx, workspace._id, Date.now());
       if (dryRun || tables.length === 0) continue;
       await ctx.db.insert("accessObjectOutbox", { workspaceId: workspace._id, tables, at: Date.now() });
       await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId: workspace._id });
