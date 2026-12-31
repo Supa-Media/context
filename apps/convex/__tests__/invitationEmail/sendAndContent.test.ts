@@ -1,6 +1,6 @@
 import { withoutFixtureSessions } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { api } from "../../_generated/api";
 import {
   addMember,
   asUser,
@@ -15,9 +15,7 @@ import {
   INVITATIONS_SOURCE,
   FAKE_RESEND_KEY,
   FROM_ADDRESS,
-  captured,
-  mintingAuthStore,
-  withEnv,
+  captured, withEnv,
   SIGNIN_CODE_BYTES,
   SIGNIN_PROVIDER,
   scenario,

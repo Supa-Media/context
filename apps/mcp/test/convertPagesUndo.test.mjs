@@ -28,13 +28,13 @@ const REAL = { dry_run: false };
 const UNDO = { undo: true, dry_run: false };
 const LINKED = page("Lunch", `\nSee the [plan](/${DD}).\n`);
 
-/** Lunch converted by a rename the object deferred, then the note it links to moved, and its link repaired behind that. */
-async function deferred(text = LINKED) {
+/** Lunch converted, then the note it links to moved, and its link repaired behind that. */
+async function followed(text = LINKED) {
   const w = await world({ [LUNCH]: text, [DD]: "# Plan\n" });
-  w.deferRenames();
+  w.queueRepairs();
   const said = await w.convert(REAL);
   assert.equal(said.totals.pages, 1, said.text);
-  assert.equal(w.team.repairs.length, 1, "the rename went the control plane's way");
+  assert.equal(w.team.repairs.length, 1, "the rename queued a repair");
   assert.equal(await w.repair(), 0, "its own rename changes no link in it");
   const moved = await w.tool("nora", "move_note", { source: DD, destination: MOVED });
   assert.equal(moved.isError, false, moved.text);
@@ -43,8 +43,8 @@ async function deferred(text = LINKED) {
   return w;
 }
 
-test("undo puts back a note only a link repair changed, after a deferred rename", async () => {
-  const w = await deferred();
+test("undo puts back a note only a link repair changed", async () => {
+  const w = await followed();
   const undone = await w.convert(UNDO);
   assert.equal(undone.totals.pages, 1, undone.text);
   assert.equal(w.textAt(LUNCH), LINKED);
@@ -55,7 +55,7 @@ test("undo puts back a note only a link repair changed, after a deferred rename"
 });
 
 test("undo leaves a note a person edited alone, a repaired one too", async () => {
-  const w = await deferred();
+  const w = await followed();
   const repaired = w.textAt(noteAt(LUNCH));
   const edits = {
     "words added": `${repaired}\nLin is coming too.\n`,
@@ -83,7 +83,7 @@ test("undo puts back pages that link to each other, a page at a time, whichever 
   };
   for (const inbound of [true, false]) {
     const w = await world(texts);
-    if (!inbound) w.deferRenames();
+    if (!inbound) w.queueRepairs();
     assert.equal((await w.convert(REAL)).totals.pages, 2);
     const moves = inbound ? [DINNER, LUNCH].map((path) => ({ from: path, to: noteAt(path) })) : undefined;
     assert.ok((await w.repair(moves, { inbound })) > 0);

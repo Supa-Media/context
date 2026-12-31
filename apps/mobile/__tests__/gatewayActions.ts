@@ -2,9 +2,10 @@
  * The gateway for a test of the console's hooks: `import "./gatewayActions";` above the hook under test.
  *
  * These tests drive the file browser over actions they name (`actions["functions/files:readNote"]`), handed out by their
- * own `convex/react` mock. The app reads and lists notes through the gateway alone (SUPA-93), so this answers its requests from those
- * same actions, called with `{workspaceId, path}`, and each test stays about the browser and not about a transport. The
- * transport has its own tests: `useReadNote.test.ts`, `gatewayNoteRead.test.ts`.
+ * own `convex/react` mock. The app reads, lists, moves and trashes notes through the gateway alone (SUPA-93), so this answers its requests
+ * from those same actions, called with `{workspaceId, path}` (a move with `moveEntry`, `trashEntry`, `restoreTrashEntry`
+ * and `archiveEntry`), and each test stays about the browser and not about a transport. The
+ * transport has its own tests: `useReadNote.test.ts`, `gatewayNoteRead.test.ts`, `objectFileOps.test.ts`.
  */
 import { jest } from "@jest/globals";
 
@@ -44,3 +45,15 @@ jest.mock("../features/console/files/fileBrowser/visibleNotePaths", () => ({
     return found.paths;
   },
 }));
+
+jest.mock("../features/console/files/objectFileOps", () => {
+  const through = (name: string) => async (target: { workspaceId: string }, body: Record<string, unknown>) =>
+    (await mockAction(`functions/files:${name}`)({ workspaceId: target.workspaceId, ...body })) ?? {};
+  return {
+    ...(jest.requireActual("../features/console/files/objectFileOps") as object),
+    objectMove: through("moveEntry"),
+    objectTrash: through("trashEntry"),
+    objectRestore: through("restoreTrashEntry"),
+    objectArchive: through("archiveEntry"),
+  };
+});

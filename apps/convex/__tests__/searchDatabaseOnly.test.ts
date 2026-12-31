@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import { asUser, copyTree, drainScheduled } from "./fixtures.helpers";
+import { internal } from "../_generated/api";
+import { copyTree, drainScheduled } from "./fixtures.helpers";
 import { cancelPendingJobs, opted, project, queued } from "./searchBackfill.trigger.helpers";
 
 /**

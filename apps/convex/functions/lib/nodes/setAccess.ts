@@ -25,14 +25,12 @@ import { normalizeEmail } from "@context/shared";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
-import type { MoveRefusal } from "../fileOps/refusals";
-import { effectiveVisibility, visibilityOf } from "../privacy";
-import { moveOutcome } from "../../../../mcp/src/privacy/landing.js";
+import { effectiveVisibility } from "../privacy";
 import { putAccessVersion, refreshSnapshot } from "./accessBackfill";
 import { pinnedContextWorkspace } from "../pinnedContext";
 import { scanAccessRows } from "./accessRows";
 import { livePending, PENDING_MAX } from "./pendingAccess";
-import { renderAccess, type Grantee } from "./rowAccess";
+import { renderAccess } from "./rowAccess";
 import { recordRouteChangeAtHandler } from "../websites/routeChangeAt";
 import { treeAudiences } from "../treeAudiences";
 import { stampTreeAudiences } from "../../treeSignals";
@@ -433,46 +431,3 @@ async function writeRowAccess(ctx: MutationCtx, write: RowAccessWrite): Promise<
   return version;
 }
 
-/**
- * A note or folder moved from a narrower place into a folder open to the whole
- * team keeps its narrowing (`movePrivacy.ts`,
- * `carriedRules`): the moved row itself gets base `private`, which the file
- * carried as a private rule at the new name. Written at the old path, before the rows move,
- * so the move carries it; an undone move keeps it, which is only ever narrower.
- *
- * Nothing else is rewritten: a row with its own base keeps it, as the file
- * kept an explicit exception, and a child that inherits follows its parent.
- *
- * Each move in turn, in one transaction. The rows are read once and read again only after a move narrowed one, so each
- * is judged by the rules the moves before it left, without a scan of the workspace's rows per note (a batch of 20 read
- * them 20 times, 2026-10-26). What each does is `moveOutcome` (`apps/mcp/src/privacy/landing.js`): one its mover may
- * not make answers its code, with nothing written.
- */
-export async function narrowRowsForMoves(
-  ctx: MutationCtx,
-  workspaceId: Id<"workspaces">,
-  moves: readonly { from: string; to: string }[],
-  mover: { owner: boolean; names: ReadonlySet<string> },
-): Promise<MoveRefusal | null> {
-  let judged: (ReturnType<typeof renderAccess> & { lists: { token: string; grantees: Grantee[] }[] }) | null = null;
-  for (const { from, to } of moves) {
-    if (judged === null) {
-      const rows = await scanAccessRows(ctx, workspaceId);
-      judged = { ...renderAccess(rows, "member"), lists: rows.map((row) => ({ token: row.noteId, grantees: row.grantees })) };
-    }
-    const { rules, overrides, lists } = judged;
-    const was = effectiveVisibility(from, rules, overrides);
-    const there = visibilityOf(to, rules);
-    const outcome = moveOutcome(was, there, lists, mover);
-    if (outcome === null) continue;
-    const row = await nodeAt(ctx.db, workspaceId, from);
-    // Its own access goes with it, so nobody is refused it; one with a list and no base is still written down as private.
-    if (row === null || row.access?.base === "private" || (outcome !== "narrow" && was === `@#${row.noteId}`)) continue;
-    // The first row that needs it stops the rest, so nothing has been written.
-    if (outcome !== "narrow") return outcome;
-    await ctx.db.patch(row._id, { access: { base: "private" } });
-    await refreshSnapshot(ctx, workspaceId);
-    judged = null;
-  }
-  return null;
-}

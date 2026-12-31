@@ -24,6 +24,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { objectMoved } from "./rowEdits.helpers";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ACTIVITY_PATH, parseFile, renderFile } from "@context/shared/src/activity.cjs";
@@ -336,11 +337,7 @@ describe("a line follows its note", () => {
       path: "1-projects/week-one.md",
       text: BODY,
     });
-    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: "1-projects/week-one.md",
-      to: "1-projects/week-one-renamed.md",
-    });
+    await objectMoved(f.t, f.workspaceId, f.owner, "1-projects/week-one.md", "1-projects/week-one-renamed.md");
 
     const entries = await asUser(f.t, f.owner).action(
       api.functions.files.listActivity,

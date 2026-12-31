@@ -7,8 +7,8 @@
  * A new write action that takes the member path has to be added here on
  * purpose; the static check fails until it is.
  *
- * Sabotage (run by hand): pass `memberWrite` from `moveEntry` in
- * `lib/filesFns/entries.ts`: the "static" case and the "moveEntry" row fail.
+ * Sabotage (run by hand): pass `memberWrite` from `copyEntry` in
+ * `lib/filesFns/entries.ts`: the "static" case and the "copyEntry" row fail.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -49,11 +49,8 @@ async function giveReaderEdit(f: Fixture): Promise<void> {
 /** Every console write action a member could call, with arguments that name a note and folder they hold edit on. */
 const WRITE_ACTIONS: Array<{ name: keyof typeof api.functions.files; args: (f: Fixture) => Record<string, unknown> }> = [
   { name: "createDirectory", args: (f) => ({ workspaceId: f.workspaceId, path: `${FOLDER}/new-folder` }) },
-  { name: "moveEntry", args: (f) => ({ workspaceId: f.workspaceId, from: NOTE, to: "2-areas/moved.md" }) },
   { name: "copyEntry", args: (f) => ({ workspaceId: f.workspaceId, from: NOTE, to: "2-areas/copy.md" }) },
   { name: "duplicateEntry", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE }) },
-  { name: "archiveEntry", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE }) },
-  { name: "trashEntry", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE }) },
   { name: "removeNoteEncryption", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE, text: "# plain\n" }) },
   { name: "setNoteGroup", args: (f) => ({ workspaceId: f.workspaceId, path: NOTE, group: "anyone" }) },
   { name: "setFolderGroup", args: (f) => ({ workspaceId: f.workspaceId, path: FOLDER, group: "anyone" }) },

@@ -10,7 +10,6 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { parentRows } from "./nodes/treeRows.helpers";

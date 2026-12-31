@@ -23,15 +23,13 @@ import { refreshSnapshot, resolveHandle } from "./lib/nodes/accessBackfill";
 import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
-import type { MoveRefusal } from "./lib/fileOps/refusals";
-import { narrowRowsForMoves, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
+import { pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
 import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
 import { renderAccess } from "./lib/nodes/rowAccess";
 import { visibilityOf, type Visibility } from "./lib/privacy";
 import { exportLineValidator, labelledLines, settingValidator } from "./lib/nodes/exportAccessRows";
-import { privacyEtagOf } from "./lib/nodes/readerRules";
 import { nodeAt } from "./lib/nodes/paths";
 import { canonicalJobPath } from "./lib/nodes/folderJobs";
 
@@ -89,17 +87,6 @@ export const rowsMode = internalQuery({
   args: {},
   returns: v.boolean(),
   handler: async (): Promise<boolean> => true,
-});
-
-/**
- * The privacy etag a move is made under, as its guard (`rowMove`, `nodeMoves`) compares it: the rows'
- * version in rows mode (`readerMirror`), the mirror's in file mode. Movers hand this out at the start of a
- * move, after their own narrowing, so only a change that lands between the start and the move refuses it.
- */
-export const privacyEtagNow = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, { workspaceId }): Promise<string | null> => await privacyEtagOf(ctx, workspaceId),
 });
 
 /** An archive's settings with each grant named (`lib/filesFns/exportAccess.ts`), for the caller it already judged. */
@@ -310,27 +297,6 @@ async function positionOf(
   if (here) return (await pinReadersAreGuests(ctx.db)) ? { tier: "team", builtIn: null } : { tier: "private", builtIn: "members" };
   return args.members === true ? { tier: "private", builtIn: "members" } : { tier, builtIn: null };
 }
-
-const moveRefusalValidator = v.union(v.literal("MOVE_NOT_ALLOWED"), v.literal("MOVE_VIEW_ONLY"), v.null());
-
-/**
- * Before a move in rows mode: a folder that would widen into its new parent
- * keeps its narrowing on its own row (`narrowRowsForMoves`). The file rules'
- * carry is not written in rows mode, so this is the only narrowing a move makes.
- * The code when the caller may not make the move (`moveOutcome`): refused, with nothing written.
- */
-export const narrowMove = internalMutation({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string(), owner: v.boolean(), names: v.array(v.string()) },
-  returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, from, to, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, [{ from, to }], { owner, names: new Set(names) }),
-});
-
-/** `narrowMove` for every move of a batch in one transaction (`lib/nodes/rowMoveBatch.ts`). */
-export const narrowMoves = internalMutation({
-  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string() })), owner: v.boolean(), names: v.array(v.string()) },
-  returns: moveRefusalValidator,
-  handler: async (ctx, { workspaceId, moves, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, moves, { owner, names: new Set(names) }),
-});
 
 /**
  * Before a move from another workspace lands, in rows mode: each note whose landing tier is narrower than where it

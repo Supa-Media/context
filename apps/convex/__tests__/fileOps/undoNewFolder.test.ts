@@ -3,6 +3,7 @@ import { clearanceOf } from "../../functions/lib/clearance";
 import { createFolder, removeNewFolder, writeFile } from "../../functions/lib/fileOps";
 import { NOW, capture, shareProjects } from "./fixtures.helpers";
 import { keyedBucket, liveRowsUnder, PARA_SEEDS, textAt } from "./keyedFixture.fileops1.helpers";
+import { attachObjectMoves, objectOnRowsOf } from "../objectOnRows.helpers";
 import { setVisibility } from "../seededRules.helpers";
 
 /**
@@ -32,9 +33,11 @@ describe("undoing a new folder", () => {
   test("an untouched new folder goes away completely", async () => {
     const f = await keyedBucket(PARA_SEEDS);
     await createFolder(f.store, { path: "2-areas/hiring", clearance: owner, now: NOW });
+    objectOnRowsOf(f.t);
+    attachObjectMoves(null, { workspaceId: f.workspaceId }, f.store);
     const removed = await removeNewFolder(f.store, { path: "2-areas/hiring", clearance: owner });
-    // Keyed: the folder moves to the trash as rows (`rowTrash.ts`), and Restore brings it back.
-    expect(removed.paths).toEqual([expect.stringMatching(/^\.context\/trash\/[^/]+\/2-areas\/hiring$/)]);
+    // The folder moves to the trash in the workspace's object, and Restore brings it back.
+    expect(removed.paths).toEqual(["2-areas/hiring"]);
     expect(await liveRowsUnder(f, "2-areas/hiring")).toEqual([]);
   });
 

@@ -8,7 +8,7 @@
 import { describe, expect, test } from "vitest";
 import type { Id } from "../../_generated/dataModel";
 import { FAKE_D1, TEST_GATEWAY_SECRET, gatewayPost, seedAppSecret, type TestConvex } from "../fixtures.helpers";
-import { ACCESS_A, bodyOf, twoConnectedTenants } from "./fixtures.helpers";
+import { ACCESS_A, twoConnectedTenants } from "./fixtures.helpers";
 
 async function configureD1(t: TestConvex): Promise<void> {
   await seedAppSecret(t, "SEARCH_D1_API_TOKEN", FAKE_D1.apiToken);

@@ -1,36 +1,30 @@
 /**
- * Who may read, find, list and restore a note in the trash from the control plane (`lib/trash/bin.ts`
- * `rulesAsTrashed`), and the setting it comes back with (`lib/nodes/trashPin.ts`).
+ * Who may read, find and list a note in the trash from the control plane (`lib/trash/bin.ts`
+ * `rulesAsTrashed`).
  *
- * A trashed row is judged by the setting it took with it. With none of its own it is its owner's only, and takes a
- * private setting in the transaction that restores it.
+ * A trashed row is judged by the setting it took with it. With none of its own it is its owner's only.
  *
  * Sabotage, each confirmed to fail a case here:
  *  - `rulesAsTrashed` answering `live` where the trash holds no setting;
- *  - the text, or the restore, judged without `rulesAsTrashed`;
- *  - drop `pinRestored` from the row move, the built move, or the paged one;
- *  - pin a row that carries a setting of its own;
+ *  - the text judged without `rulesAsTrashed`;
  *  - drop the sealed rules from `rulesAsTrashed`.
  */
 
+import { trashRows } from "../rowEdits.helpers";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
-import { executeOperation } from "../../functions/lib/filesFns/executeOperation";
 import type { FileStore } from "../../functions/lib/fileOps";
 import { readTrashedText } from "../../functions/lib/fileOps/trashedReading";
-import { attachQueueMove } from "../../functions/lib/nodes/moveBarrier";
 import { nodeAt } from "../../functions/lib/nodes/paths";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { readerMirror, rulesForReaders } from "../../functions/lib/nodes/readerRules";
 import { PRIVACY_KEY, PrivacyOverrides, SEALED, canSee } from "../../functions/lib/privacy";
 import { rulesAsTrashed } from "../../functions/lib/trash/bin";
-import { bigFolder, keyedFixture, liveAt } from "../nodes/keyedFixture.helpers";
-import { OWNER, TEAM, listed, start, type Fixture } from "../nodes/moveFixture.helpers";
-import { storedPathsOnly } from "../nodes/treeRows.helpers";
+import { keyedFixture } from "../nodes/keyedFixture.helpers";
+import { OWNER, TEAM, start, type Fixture } from "../nodes/moveFixture.helpers";
 
 const NOTE = "1-projects/secret/codes.md";
 const FOLDER = "1-projects/secret";
-type Moved = { kind: "moved"; from: string; to: string };
 
 /** The store an operation is judged through: `privacy.md` answers with the rows' rules, as the barrier hands them. */
 async function rowsStore(f: Fixture): Promise<FileStore> {
@@ -44,19 +38,9 @@ async function rowsStore(f: Fixture): Promise<FileStore> {
   }) as FileStore;
 }
 
-async function operate(
-  f: Fixture,
-  operation: { kind: "trash"; path: string } | { kind: "restoreTrash"; from: string; to: string },
-  clearance = OWNER,
-): Promise<Moved> {
-  const store = await rowsStore(f);
-  attachQueueMove(f.ctx, { workspaceId: f.ws, scope: clearance.scope, operation: { kind: operation.kind } }, store, store);
-  return (await executeOperation(store, clearance, operation, Date.now())) as Moved;
-}
-
 /** Trash `path` as its owner does, with the trail the console writes. */
 async function trash(f: Fixture, path: string): Promise<string> {
-  const { to } = await operate(f, { kind: "trash", path });
+  const to = await trashRows(f.t, f.ws, path);
   await f.t.mutation(internal.functions.audit.recordEvent, {
     workspaceId: f.ws,
     actorUserId: f.ownerId,
@@ -115,81 +99,8 @@ describe.each([
     expect(await place(f, f.owner, NOTE)).toMatchObject({ trash: expect.stringMatching(/\/1-projects\/secret\/codes\.md$/) });
     expect(await titles(f, f.owner)).toContain(NOTE);
   });
-
-  test("a teammate cannot restore it", async () => {
-    const { f, key } = await setting();
-    await expect(operate(f, { kind: "restoreTrash", from: key, to: NOTE }, TEAM)).rejects.toMatchObject(NOT_FOUND);
-    expect(await liveAt(f, NOTE)).toBe(false);
-    expect(await liveAt(f, key)).toBe(true);
-  });
-
-  test("its owner restores it, and it comes back private", async () => {
-    const { f, key } = await setting();
-    await operate(f, { kind: "restoreTrash", from: key, to: NOTE });
-    expect(await liveAt(f, NOTE)).toBe(true);
-    expect(await baseAt(f, NOTE)).toBe("private");
-    expect(await teammateSees(f, NOTE)).toBe(false);
-    expect(await listed(f.member, f.ws, FOLDER)).not.toContain(NOTE);
-    expect(await listed(f.owner, f.ws, FOLDER)).toContain(NOTE);
-  });
 });
 
-describe("a trashed row's own setting", () => {
-  test("a note open to the team stays so in the trash and when a teammate restores it", async () => {
-    const f = await keyedFixture();
-    await setBase(f, "1-projects/keep.md", "team");
-    const key = await trash(f, "1-projects/keep.md");
-    expect(await titles(f, f.member)).toEqual(["1-projects/keep.md"]);
-    expect(await text(f, "1-projects/keep.md", key, TEAM)).toBe("bytes of 1-projects/keep.md\n");
-    await operate(f, { kind: "restoreTrash", from: key, to: "1-projects/keep.md" }, TEAM);
-    expect(await baseAt(f, "1-projects/keep.md")).toBe("team");
-    expect(await teammateSees(f, "1-projects/keep.md")).toBe(true);
-  });
-
-  test("a folder's setting goes for the notes trashed with it, and a private one among them stays out", async () => {
-    const f = await keyedFixture();
-    await setBase(f, "1-projects/launch", "team");
-    await setBase(f, "1-projects/launch/plan.md", "private");
-    const key = await trash(f, "1-projects/launch");
-    expect(await titles(f, f.member)).toEqual(["1-projects/launch"]);
-    expect(await place(f, f.member, "1-projects/launch/brief.md")).toMatchObject({ trash: `${key}/brief.md` });
-    expect(await place(f, f.member, "1-projects/launch/plan.md")).toBeNull();
-    await operate(f, { kind: "restoreTrash", from: key, to: "1-projects/launch" });
-    expect(await baseAt(f, "1-projects/launch")).toBe("team");
-    expect(await teammateSees(f, "1-projects/launch/brief.md")).toBe(true);
-    expect(await teammateSees(f, "1-projects/launch/plan.md")).toBe(false);
-  });
-
-  test("a note restored out of a trashed folder comes back private", async () => {
-    const f = await keyedFixture();
-    const key = await trash(f, FOLDER);
-    await operate(f, { kind: "restoreTrash", from: `${key}/codes.md`, to: NOTE });
-    expect(await baseAt(f, NOTE)).toBe("private");
-    expect(await teammateSees(f, NOTE)).toBe(false);
-  });
-
-  test("people named on a note keep their access when it comes back", async () => {
-    const f = await keyedFixture();
-    const node = await f.t.run(async (ctx) => {
-      const row = await nodeAt(ctx.db, f.ws, "1-projects/keep.md");
-      await ctx.db.insert("nodeAccess", { workspaceId: f.ws, nodeId: row!._id, granteeKind: "user", granteeUserId: f.memberId, role: "view", at: 1, source: "owner" });
-      return row!._id;
-    });
-    const key = await trash(f, "1-projects/keep.md");
-    await operate(f, { kind: "restoreTrash", from: key, to: "1-projects/keep.md" });
-    expect(await baseAt(f, "1-projects/keep.md")).toBe("private");
-    const grants = await f.t.run(async (ctx) => await ctx.db.query("nodeAccess").withIndex("by_node", (q) => q.eq("nodeId", node)).collect());
-    expect(grants).toHaveLength(1);
-  });
-});
-
-test("a refused restore writes no setting", async () => {
-  const f = await keyedFixture();
-  const key = await trash(f, "1-projects/keep.md");
-  await start(f, "3-resources/r.md", "1-projects/keep.md");
-  await expect(operate(f, { kind: "restoreTrash", from: key, to: "1-projects/keep.md" })).rejects.toThrow();
-  expect(await baseAt(f, key)).toBeNull();
-});
 
 test("going into the trash writes no setting", async () => {
   const f = await keyedFixture();
@@ -213,16 +124,4 @@ test("a sealed place stays sealed in the trash, and only the trash's own setting
   expect(sees("a/n.md", "team")).toBe(false);
   expect(sees("a/n.md", "private")).toBe(true);
   expect(sees("a/chats/n.md", "private")).toBe(false);
-});
-
-describe("a folder that comes back in pages", { timeout: 60_000 }, () => {
-  storedPathsOnly();
-  test("is private from its first page", async () => {
-    const f = await keyedFixture();
-    await bigFolder(f, "1-projects/big", 600);
-    const key = await trash(f, "1-projects/big");
-    await operate(f, { kind: "restoreTrash", from: key, to: "1-projects/big" });
-    expect(await baseAt(f, "1-projects/big")).toBe("private");
-    expect(await teammateSees(f, "1-projects/big/n1.md")).toBe(false);
-  });
 });

@@ -7,9 +7,7 @@
 
 import {
   canSee,
-  clearedOverrides,
   effectiveVisibility,
-  hasOverride,
   narrowerVisibility,
   nextOverrides,
   visibilityOf,
@@ -22,7 +20,7 @@ import { loadPrivacyState } from "./privacyState";
 import { folderVisibleAtScope } from "./listing";
 import { assertWritablePath } from "./writing";
 import { isFolder } from "./walk";
-import { trashKeyedRows } from "./deleting";
+import { trashInObject } from "./moving";
 import { assertDestinationsVisible } from "./moveRules";
 import {
   type ContextMoveObject,
@@ -290,7 +288,7 @@ export async function deleteMovedSources(
       continue;
     }
     try {
-      await trashKeyedRows(store, { path: source.path, clearance, now: Date.now() });
+      await trashInObject(store, { path: source.path, clearance });
       deleted.push(source.path);
     } catch (error) {
       if (!(error instanceof FileOpError)) throw error;
@@ -321,7 +319,7 @@ export async function clearMovedSourceRules(
   // folders: they follow it into the trash, unless something stayed behind in it.
   if (survivors.length === 0 && options.clearance !== undefined) {
     // A moved note is already in the trash, and a folder's row may be too: neither is left to take.
-    await trashKeyedRows(store, { path: from, clearance: options.clearance, now: Date.now() }).catch((error) => {
+    await trashInObject(store, { path: from, clearance: options.clearance }).catch((error) => {
       if (!(error instanceof FileOpError) || error.code !== "FILE_NOT_FOUND") throw error;
     });
   }

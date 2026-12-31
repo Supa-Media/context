@@ -16,7 +16,6 @@
  */
 
 import { convexTest } from "convex-test";
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import schema from "../schema";
@@ -25,7 +24,6 @@ import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { applySeededRules, rulesRowsStore } from "./fileOps/keyedFixture.fileops1.helpers";
 import { type FileStore } from "../functions/lib/fileOps";
-import { attachQueueMove } from "../functions/lib/nodes/moveBarrier";
 import { attachTreeListing } from "../functions/lib/nodes/treeNames";
 import { memoryStore, type MemoryStore } from "./storeStub.helpers";
 import { seedTreeFromStore } from "./treeSeeding.helpers";
@@ -140,9 +138,6 @@ export async function keyedBucket(seed: KeySeed = async () => {}): Promise<Keyed
     enumerable: false,
     configurable: true,
   });
-  attachQueueMove(ctx, { workspaceId: ws, scope: "private", operation: { kind: "move" } }, layered, store);
-  attachQueueMove(ctx, { workspaceId: ws, scope: "private", operation: { kind: "trash" } }, layered, store);
-  attachQueueMove(ctx, { workspaceId: ws, scope: "private", operation: { kind: "restoreTrash" } }, layered, store);
   // The seeded rules become rows now that the notes are keyed; the text stays in the bucket as the fixture's record.
   await applySeededRules(t, ws, store);
   return { t, ctx, ws, store: rulesRowsStore(t, ws, store, layered as FileStore & MemoryStore), raw: store };

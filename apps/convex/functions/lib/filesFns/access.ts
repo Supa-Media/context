@@ -54,20 +54,14 @@ export function treeChangeOf(operation: FileOperation): TreeChange | null {
             : operation.objects.map((object) => object.destination),
         narrows: false,
       };
-    case "move":
-    case "restoreTrash":
     // An Obsidian plugin's rename and delete are a move and a delete too: the
     // tree they never told went on drawing the old name, and every name check
     // asks the tree now.
     case "pluginRename":
       return { paths: [operation.from, operation.to], narrows: true, gone: [operation.from] };
-    case "delete":
     case "removeNewFolder":
     case "pluginDelete":
       return { paths: [operation.path], narrows: true, gone: [operation.path] };
-    case "archive":
-    case "trash":
-      return { paths: [operation.path], narrows: true };
     case "contextMoveDelete": {
       const paths = operation.sources.map((source) => source.path);
       return { paths, narrows: true, gone: paths };
@@ -90,11 +84,6 @@ export function treeChangeOfResult(operation: FileOperation, result: unknown): T
   const landed = result as { kind?: unknown; path?: unknown } | null | undefined;
   if (operation.kind === "addBuiltInFolder" && landed?.kind === "folderCreated" && typeof landed.path === "string") {
     return { paths: [landed.path], narrows: false };
-  }
-  // The tidy moved things around inside Archive (`tidyArchive`), and its answer names the Archive.
-  const tidied = result as { kind?: unknown; from?: unknown; paths?: unknown } | null | undefined;
-  if (operation.kind === "archiveTidy" && tidied?.kind === "moved" && typeof tidied.from === "string" && tidied.from !== "") {
-    return Array.isArray(tidied.paths) && tidied.paths.length > 0 ? { paths: [tidied.from], narrows: true } : null;
   }
   return null;
 }
@@ -302,15 +291,8 @@ export function indexChangeOf(
     case "removeEncryption":
     case "sheetAppend":
       return { written: [operation.path], gone: [] };
-    case "move":
-    case "restoreTrash":
-      return { written: [operation.to], gone: [operation.from], ...movedBy(result) };
     case "copy":
       return { written: [operation.to], gone: [] };
-    case "archive":
-    case "trash":
-      return { written: [], gone: [operation.path], ...movedBy(result) };
-    case "delete":
     case "removeNewFolder":
       return { written: [], gone: [operation.path] };
     case "form":
@@ -325,15 +307,3 @@ export function indexChangeOf(
   }
 }
 
-/**
- * Where a move's result says it went, for fast search to follow
- * (`search/d1/follow.js`): a note re-projected at its new path, a folder
- * renamed in place. A queued folder move has not moved the bucket yet, so it
- * is marked and nothing is followed until its copy lands.
- */
-function movedBy(result: unknown): { moved?: [string, string][]; queued?: boolean } {
-  const moved = result as { kind?: unknown; from?: unknown; to?: unknown; queued?: unknown } | null | undefined;
-  if (!moved || moved.kind !== "moved" || typeof moved.from !== "string" || typeof moved.to !== "string") return {};
-  if (moved.queued !== undefined) return { queued: true };
-  return { moved: [[moved.from, moved.to]] };
-}

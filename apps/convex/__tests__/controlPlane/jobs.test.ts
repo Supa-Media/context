@@ -2,27 +2,16 @@ import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
-import { hashToken } from "../../functions/lib/crypto";
 import { gatewayJobsReportHandler } from "../../functions/lib/gatewayRoutes/jobs";
 import {
   FAKE_D1,
   FAKE_STORAGE,
-  TEST_GATEWAY_SECRET,
-  addMember,
-  asUser,
-  createUser,
-  gatewayPost,
+  TEST_GATEWAY_SECRET, asUser, gatewayPost,
   responseFingerprint,
   seedAppSecret,
   type TestConvex,
 } from "../fixtures.helpers";
-import {
-  token,
-  ACCESS_A,
-  twoConnectedTenants,
-  danglingWorkspaceId,
-  bodyOf,
-} from "./fixtures.helpers";
+import { twoConnectedTenants, danglingWorkspaceId } from "./fixtures.helpers";
 
 /* 3c. /gateway/jobs/* — queued gateway work                                  */
 /* -------------------------------------------------------------------------- */

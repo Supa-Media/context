@@ -86,11 +86,6 @@ export async function forgetWorkspaceTree(
     .collect();
   for (const row of privacy) await ctx.db.delete(row._id);
   // Keyed moves in pages: the rows they would carry are going too.
-  const rowMoves = await ctx.db
-    .query("rowMoves")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .collect();
-  for (const row of rowMoves) await ctx.db.delete(row._id);
   const factState = await ctx.db
     .query("nodeFactState")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

@@ -311,7 +311,7 @@ project called Backlog, with nowhere to drop.
   it — task or note — in task order, and it is never also drawn as a row or a
   note. A row with the `backlog` word joins the same band.
 - **A drop on the band moves the row into the folder** (`planParkInFolder`,
-  `moveEntry` like every move, so links follow it), with the move back as its
+  moved like everything else, so links follow it), with the move back as its
   Undo; its status is left alone, since where it lives is what says it is
   parked. The menu's and the phone's Move to Backlog do the same. **A parked
   row dropped on a status group, or between two of its rows, moves back to
@@ -344,7 +344,7 @@ right-click menu, a selection of several, or by dragging a row. A member is
 offered none of it.
 
 - **A note becomes a folder on its first subtask.** A one-note task that is
-  given a subtask is moved to `<name>/<name>.md` by the same `moveEntry` that
+  given a subtask is moved to `<name>/<name>.md` by the same move that
   renames anything, links rewritten, and the subtask is written beside it.
   There is no other shape for "a task that holds things", so there is no
   second format to read.

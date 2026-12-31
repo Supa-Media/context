@@ -43,8 +43,8 @@ stage relies on it:
    before anything builds a path from them.
 4. Rows stop storing `path`; paths are built on read, and a move or rename is
    one row patch. The link table points at note ids then, since it has no path
-   to point at. The paged-move machinery (`rowMoves`, `drawnMoves`,
-   `throughRowMoves`) goes with it.
+   to point at. (The paged-move machinery went on 2026-12-31, when moves left
+   the control plane.)
 
 What a "simplification" would cost: storing any path as truth again brings
 back a write per descendant on every folder move, and a cap on how big a
@@ -80,7 +80,7 @@ folder may be before its move is paged or refused.
   judged by `canSee` like any destination. A name the member cannot see is a
   404, as a hidden moved head always was.
 - **The move carry is now one read per note, and usually nothing else.** The
-  gateway (`moves/keyedCollaboration.js`) and the console (`rowHistory.ts`)
+  gateway (`moves/keyedCollaboration.js`) and the console
   call `renameDocument` only where the old name still holds a live path head
   (`pathHeadLive`, one read, no lookup). `renameDocument` does nothing when
   both names file to the same head, so a stale name can never fence the note's
@@ -92,9 +92,7 @@ folder may be before its move is paged or refused.
 **The carry is gone** (2026-10-25, after the backfill reported every keyed
 workspace done in production): a move calls no `renameDocument`, and the
 gateway only tells the rooms of a small move where their notes went
-(`announceMoves`). A trash and a restore still carry a head left at a path
-(`rowHistory.ts`): a note trashed before this stage has its history at its
-trash name, and Restore brings it back.
+(`announceMoves`).
 
 What a "simplification" would cost: filing heads by path again makes every
 move carry each note's history and strands an offline editor whenever the
@@ -270,48 +268,17 @@ flips. Running the suite with `CONTEXT_TREE_PATHS=built` fails for each.
 
 ## A folder move is one row change
 
-*Stage 4c, built 2026-10-25* (`apps/convex/functions/lib/nodes/builtMove.ts`).
+*Stage 4c, built 2026-10-25, for the control plane's rows; since 2026-12-31 only the workspace object moves rows
+([object-row-writes](./object-row-writes.md))).*
 
 - On built paths a move patches the moved row's parent and name and writes no
   row beneath it, in one transaction, whatever the folder holds: no cap, no
   pages, no move in flight. Only the root's name can be taken at the
   destination, since everything beneath keeps its name beneath it.
-- **A folder of up to `ROW_MOVE_MAX` rows is still read**, and what followed
-  each file follows it at once: the caller judges each file and the mutation
-  checks the files it judged, link facts follow, and the change log names
-  each file at both names. Reading a small folder is cheap, and it keeps the
-  exact per-file judgement and the device feed's small catch-ups.
-- **A bigger folder is not read at all.**
-  - The caller judges it from the rules: the settings beneath it that hide
-    what they cover from this caller (`hiddenBeneath`), counted only where a
-    live row still stands (`builtJudge.ts`, `nodeRowMoves.liveAmong`). With
-    the folder itself visible, a file beneath it is hidden only where such a
-    setting hides it. A hidden empty folder refuses too, which the per-file
-    check let through; that is the safer side.
-  - Its links follow in the background: one `linkRepairs` entry names the
-    moved row and where it was, and each pass turns the next page of the
-    files now beneath that row into pairs for the rewrite, moving their link
-    facts in the same transaction (`folderLinks.ts`). The row is followed by
-    id, so a folder moved again first sends its old links to the newest name.
-  - The change log writes nothing. `nodeTrees.folderMoves` counts these moves
-    and the feed token carries it, so a device walks after one, as it did
-    after a paged move.
-  - A trash leaves links where they were, as before, and the search index
-    follows the folder itself into the trash.
-- A file still read at its path (no key; written by path after keying, such
-  as a mail pass's attachment list) refuses a move that would carry it, big
-  folder or small, since its bytes would stay behind. A big folder finds
-  such files by key rather than by reading itself: there are few, and past
-  `UNKEYED_ASKED` of them in the workspace the move refuses.
 
 What a "simplification" would cost: reading every row of a big folder again
 brings back a move whose time grows with the folder, which is what the owner
-asked to be rid of; judging it by rules without asking which settings still
-name a live row refuses moves over names nothing holds.
-`apps/convex/__tests__/nodes/builtFolderMove.test.ts` fails for the feed
-count dropped, the link entry dropped and the rules check dropped, and checks
-that no row beneath the root changes and that links follow a folder moved
-twice to its newest name.
+asked to be rid of.
 
 ## The flip
 

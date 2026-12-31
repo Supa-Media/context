@@ -82,9 +82,9 @@ describe("retiring the bucket's shard index", () => {
     const args = { workspaceId: "w" as Id<"workspaces">, operation: { passes: 3 } };
     // More than one link deletes: this one stops at its cap and asks for the next.
     for (let n = 12; n < RETIRE_DELETE_CAP + 20; n += 1) store.seed(`.context/search/v2/shard-${String(n).padStart(3, "0")}.json`, "{}");
-    await runPrunePass(ctx, args, store, d1.client, []);
+    await runPrunePass(ctx, args, store, d1.client);
     expect(scheduled).toHaveLength(1);
-    await runPrunePass(ctx, { ...args, operation: { passes: 2 } }, store, d1.client, []);
+    await runPrunePass(ctx, { ...args, operation: { passes: 2 } }, store, d1.client);
     expect(keys(store)).toEqual([...KEPT].sort());
     // Everything fit in that link, so nothing follows it.
     expect(scheduled).toHaveLength(1);
@@ -95,14 +95,14 @@ describe("retiring the bucket's shard index", () => {
     const store = bucket();
     const d1 = stubD1();
     const ctx = { scheduler: { runAfter: async () => {} } } as unknown as ActionCtx;
-    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: 1 } }, store, d1.client, []);
+    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: 1 } }, store, d1.client);
     expect(keys(store)).toEqual([...SHARD_FILES, ...KEPT].sort());
   });
 
   test("a context its database does not serve keeps its index", async () => {
     const store = bucket();
     const ctx = { scheduler: { runAfter: async () => {} } } as unknown as ActionCtx;
-    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: 1 } }, store, null, []);
+    await runPrunePass(ctx, { workspaceId: "w" as Id<"workspaces">, operation: { passes: 1 } }, store, null);
     expect(keys(store)).toEqual([...SHARD_FILES, ...KEPT].sort());
   });
 });

@@ -32,6 +32,8 @@ import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 import { rowsAsRead } from "./nodes/treeRows.helpers";
 import { readNoteAs } from "./readNoteAs.helpers";
 
+vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
+
 afterEach(() => vi.unstubAllEnvs());
 
 const NOTE = "1-projects/acme/note-001.md";

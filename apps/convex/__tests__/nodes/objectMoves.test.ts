@@ -1,0 +1,188 @@
+/**
+ * The moves a file operation still asks for are made in the workspace's object (`functions/lib/nodes/objectMoves.ts`):
+ * a plugin's rename and delete, and the undo of a new folder, end to end on a real object; and how each of the object's
+ * answers is read, a lost one included.
+ *
+ * Sabotage, each confirmed to fail a case here:
+ *  - ask once only, and the lost-answer cases fail;
+ *  - read `NOT_FOUND` as landed on the first ask, and the refusal table fails;
+ *  - attach the calls for every operation, and the last case fails.
+ */
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "../../_generated/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import { clearanceOf } from "../../functions/lib/clearance";
+import type { FileStore } from "../../functions/lib/fileOps";
+import { attachObjectMoves, objectMoves } from "../../functions/lib/nodes/objectMoves";
+import { asUser, drainScheduled, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
+import { holdsAll, objectHomeWorkspace } from "../objectHomeWorkspace.helpers";
+import { drain } from "../workspaceObjectWorld.helpers";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const OWNER = clearanceOf("private");
+
+/** `objectMoves` over a client that gives `answers` in turn; an `Error` is thrown. */
+function over(...answers: unknown[]) {
+  const asked: { op: string; body: unknown }[] = [];
+  const give = (op: string) => async (body: unknown) => {
+    asked.push({ op, body });
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  return { asked, moves: objectMoves({ write: { move: give("move"), trash: give("trash") } } as never, "u1") };
+}
+
+const moving = { from: "a/x.md", to: "b/x.md", clearance: OWNER };
+
+describe("how an answer is read", () => {
+  test.each([
+    ["NOT_FOUND", "FILE_NOT_FOUND"],
+    ["HIDDEN", "FILE_NOT_FOUND"],
+    ["TAKEN", "DESTINATION_EXISTS"],
+    ["TWIN", "DESTINATION_EXISTS"],
+    ["CHANGED", "CONFLICT"],
+    ["MOVE_NOT_ALLOWED", "MOVE_NOT_ALLOWED"],
+    ["MOVE_VIEW_ONLY", "MOVE_VIEW_ONLY"],
+    ["OWN_FOLDER", "PATH_INVALID"],
+    ["ARCHIVE_STAYS", "PATH_INVALID"],
+    ["BUILT_IN_ARCHIVED", "PATH_INVALID"],
+    ["INVALID", "PATH_INVALID"],
+  ])("%s refuses the move as %s, asked once", async (code, refusal) => {
+    const { asked, moves } = over({ ok: false, code });
+    await expect(moves.move(moving)).rejects.toMatchObject({ code: refusal });
+    expect(asked).toHaveLength(1);
+  });
+
+  test.each(["NOT_READY", "UNKEYED", "SOMETHING_NEW"])("%s is a fault to try again, never a refusal", async (code) => {
+    const { moves } = over({ ok: false, code });
+    const error = await moves.trash({ path: "a/x.md", clearance: OWNER }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).toBeUndefined();
+    expect((error as Error).message).toMatch(/Try again in a moment/);
+  });
+
+  test("it is asked as the caller, with the version read", async () => {
+    const { asked, moves } = over({ ok: true, to: "b/x.md", etag: "e2" });
+    expect(await moves.move({ ...moving, expectedEtag: "e1" })).toEqual({ from: "a/x.md", to: "b/x.md", paths: ["b/x.md"], etag: "e2" });
+    expect(asked).toEqual([{ op: "move", body: { from: "a/x.md", to: "b/x.md", expectedEtag: "e1", scope: "private", groups: [], userId: "u1" } }]);
+  });
+
+  test("a lost answer is asked once more: nothing at the old name then means the first ask landed", async () => {
+    const moved = over(new Error("reset"), { ok: false, code: "NOT_FOUND" });
+    expect(await moved.moves.move(moving)).toMatchObject({ to: "b/x.md" });
+    expect(moved.asked).toHaveLength(2);
+    const trashed = over(new Error("reset"), { ok: false, code: "NOT_FOUND" });
+    expect(await trashed.moves.trash({ path: "a/x.md", clearance: OWNER })).toMatchObject({ paths: ["a/x.md"] });
+    const twice = over(new Error("reset"), new Error("reset again"), { ok: true });
+    await expect(twice.moves.move(moving)).rejects.toThrow("reset again");
+    expect(twice.asked).toHaveLength(2);
+  });
+
+  test("a move that landed with its audit line still owed is a move that landed", async () => {
+    const { asked, moves } = over({ ok: false, code: "MIRROR_PENDING", answer: { ok: true, to: ".context/trash/s/a/x.md" } });
+    expect(await moves.trash({ path: "a/x.md", clearance: OWNER })).toEqual({ from: "a/x.md", to: ".context/trash/s/a/x.md", paths: ["a/x.md"] });
+    expect(asked).toHaveLength(1);
+  });
+});
+
+test("only the operations that still move something are handed the calls", () => {
+  vi.stubEnv("STORAGE_MOVER_ORIGIN", "https://gateway.example.invalid");
+  vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
+  const has = (kind: string) => {
+    const store = {} as FileStore;
+    attachObjectMoves({} as ActionCtx, { workspaceId: "w" as Id<"workspaces">, operation: { kind } }, store);
+    return "objectMoves" in store;
+  };
+  expect(["pluginRename", "pluginDelete", "removeNewFolder", "contextMoveDelete", "contextMoveFinish"].map(has)).toEqual([true, true, true, true, true]);
+  expect(["read", "write", "copy", "createFolder"].map(has)).toEqual([false, false, false, false]);
+});
+
+describe("on a real object", { timeout: 60_000 }, () => {
+  async function ready() {
+    const w = await objectHomeWorkspace();
+    await holdsAll(w);
+    const as = asUser(w.t, w.owner);
+    const files = api.functions.files;
+    const run = (operation: Record<string, unknown>) =>
+      w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", actorUserId: w.owner, operation } as never);
+    const settle = async () => {
+      await drainScheduled(w.t);
+      await drain(w.t, w.workspaceId);
+    };
+    const save = async (path: string, text: string) => {
+      await as.action(files.writeNote, { workspaceId: w.workspaceId, path, text });
+      await settle();
+      // The version a read hands out, which is what a plugin holds.
+      return ((await run({ kind: "read", path })) as unknown as { etag: string }).etag;
+    };
+    /** Every live name the object holds under `prefix`. */
+    const names = (prefix: string) => {
+      const sql = w.stores.get(`workspace:${w.workspaceId}`)!.sql as unknown as { exec: (query: string) => { toArray: () => { path: string }[] } };
+      return sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file'").toArray().map((row) => row.path).filter((path) => path.startsWith(prefix)).sort();
+    };
+    const audits = () =>
+      w.t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((line) => line.actorUserId === w.owner && line.action !== "file.create").map((line) => [line.action, line.paths]));
+    return { ...w, audits, as, run, save, settle, names };
+  }
+
+  test("a plugin's rename and delete move the note in the object, at the version it was read at", async () => {
+    const w = await ready();
+    const etag = await w.save("1-projects/draft.md", "# Draft\n");
+    await expect(w.run({ kind: "pluginRename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: "stale" })).rejects.toThrow();
+    expect(w.names("1-projects/")).toEqual(["1-projects/draft.md", "1-projects/plan.md"]);
+
+    await w.run({ kind: "pluginRename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: etag });
+    expect(w.names("1-projects/")).toEqual(["1-projects/final.md", "1-projects/plan.md"]);
+
+    await expect(w.run({ kind: "pluginRename", from: "1-projects/final.md", to: "1-projects/plan.md", expectedEtag: etag })).rejects.toThrow();
+    await w.run({ kind: "pluginDelete", path: "1-projects/final.md", expectedEtag: etag });
+    expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
+    expect(w.names(".context/trash/")).toEqual([expect.stringMatching(/\/1-projects\/final\.md$/)]);
+    // The object tells the control plane, which keeps the audit trail: the person, what they did and how much.
+    expect(await w.audits()).toEqual([["file.move", ["1-projects/draft.md", "1-projects/final.md"]], ["file.archive", expect.anything()]]);
+  });
+
+  test("a note that got its name in the object leaves for another workspace by that name, and lands only on a free one", async () => {
+    const w = await ready();
+    const etag = await w.save("1-projects/draft.md", "# Draft\n");
+    // Only the object hears of this rename: Convex's own list still says draft.md.
+    await w.run({ kind: "pluginRename", from: "1-projects/draft.md", to: "1-projects/final.md", expectedEtag: etag });
+    const across = (operation: Record<string, unknown>) =>
+      w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.workspaceId, scope: "private", grantedNames: [], operation } as never) as Promise<unknown>;
+
+    const out = (await across({ kind: "contextMoveExport", from: "1-projects/final.md", to: "x/final.md", skip: [] })) as { objects: { source: string; etag: string; bytes: ArrayBuffer }[] };
+    expect(out.objects.map(({ source, bytes }) => [source, new TextDecoder().decode(bytes)])).toEqual([["1-projects/final.md", "# Draft\n"]]);
+
+    const landing = { ...out.objects[0], destination: "1-projects/final.md" };
+    expect(await across({ kind: "contextMoveImport", objects: [landing] })).toMatchObject({ landed: [], failure: { code: "DESTINATION_EXISTS" } });
+
+    const { source: path, etag: version } = out.objects[0]!;
+    expect(await across({ kind: "contextMoveDelete", sources: [{ path, etag: "stale" }] })).toMatchObject({ deleted: [], conflicts: [path] });
+    expect(await across({ kind: "contextMoveDelete", sources: [{ path, etag: version }] })).toMatchObject({ deleted: [path], conflicts: [] });
+    expect(w.names("1-projects/")).toEqual(["1-projects/plan.md"]);
+  });
+
+  test("undoing a new folder puts it in the trash, and one holding anything else is kept", async () => {
+    const w = await ready();
+    const at = { workspaceId: w.workspaceId, path: "1-projects/hiring" };
+    await w.run({ kind: "createFolder", path: at.path });
+    await w.settle();
+    await w.save("1-projects/hiring/plan.md", "# Plan\n");
+    await expect(w.as.action(api.functions.folders.undoNewFolder, at)).rejects.toThrow(/FOLDER_NOT_EMPTY|kept/);
+    expect(w.names("1-projects/hiring/")).toEqual(["1-projects/hiring/about.md", "1-projects/hiring/plan.md"]);
+
+    const empty = { workspaceId: w.workspaceId, path: "1-projects/empty" };
+    await w.run({ kind: "createFolder", path: empty.path });
+    await w.settle();
+    expect(await w.as.action(api.functions.folders.undoNewFolder, empty)).toMatchObject({ kind: "deleted", paths: ["1-projects/empty"] });
+    expect(w.names("1-projects/empty/")).toEqual([]);
+    expect(w.names(".context/trash/")).toEqual([expect.stringMatching(/\/1-projects\/empty\/about\.md$/)]);
+  });
+});

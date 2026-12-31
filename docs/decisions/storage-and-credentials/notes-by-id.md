@@ -151,133 +151,25 @@ Forgetting the rows again fails `__tests__/noteIds/keyedStorageMove.test.ts`.
 
 ## Moves in a keyed workspace are row changes
 
-*Built on the keyed rows, 2026-10-15.* In a keyed workspace (every workspace, since
-2026-10-22) a move, rename or
-archive of a file or folder rewrites `nodes` rows and copies nothing:
-`lib/nodes/rowMove.ts` (`applyRowMove`), entered from `startQueuedMove`
-(`lib/nodes/moveStart.ts`), which is the one place every move is decided.
+A move, rename, archive, trash or restore changes tree rows and copies no bytes. The workspace's object makes each one
+in one transaction ([object-row-writes](./object-row-writes.md), "Moves and renames in the object"). The control
+plane's own row moves (`rowMove.ts`, its pages for a big folder, the `rowMoves` record and the overlay that drew a
+half-made move) were deleted on 2026-12-31 (SUPA-93): they acted on a copy of the tree that had stopped.
 
-- **Refused, nothing written:** a queued byte move still pending; a
-  destination, or a path a moved row would take, held by a live row; a file
-  under the name with no key yet; a stale expected etag; a name another keyed
-  move is still carrying (`CONFLICT`, one move per subtree at a time). There is
-  **no** queued byte fallback: the queue would move the frozen path copies the
-  bucket still holds, which are not the notes.
-- **A folder of any size moves** (built 2026-10-18,
-  `lib/nodes/rowMoveChunks.ts`). Within `ROW_MOVE_MAX` (500) live rows a move is
-  one mutation. Above it the first mutation makes every whole-move check, moves
-  the folder's own row and records the move in `rowMoves`; the rows beneath
-  follow in pages of `ROW_MOVE_MAX`, in path order, so a folder always moves
-  before what is in it, and row ids are kept. While the record says `moving`,
-  the half-moved folder reads as one: listings fold the rows still at the old
-  name to the new one (`drawnMoves`), the id layer's lookup finds a note at
-  whichever name its row holds now (`throughRowMoves`), and in rows mode each
-  access row under either name is read at the other too (`withMovingAccess`),
-  so every note is found once and judged by the same rules wherever it sits.
-  In file mode the rules are carried before the first mutation and released
-  after the last; a page that finds them changed since moves nothing until they
-  are carried again. The request pages the move to the end; if it stops, a
-  scheduled watchdog (`continueRowMove`) finishes the rows after a lease, and
-  asking for the same move again does the bucket's side (the old name's rules,
-  forwarding, icons, search) and drops the record. A page is idempotent. A row
-  that cannot move (taken meanwhile, unkeyed, or not the mover's to see) stays
-  at the old name in a folder of that name, private in rows mode, with what is
-  in it. Pins, settings and the folder's job follow once, at the start; the
-  emptied folder is retired at the end. **Open gap:** the gateway carries the
-  collaboration history of at most `COLLABORATION_RENAME_MAX` (500) moved notes
-  in the request (`keyedCollaboration.js`), so in a bigger folder the rest are
-  in the known gap below until something retries them.
-- **Refused, not moved, when the caller cannot see the whole name:** a folder
-  holding a note the caller may not see cannot move in one step.
-- **Carried:** the change log (gone at the old path, present at the new one),
-  `nodeLinks` sources, and what a queued move already carried (pins, website
-  routes, meaning search). Privacy is carried before the rows move and released
-  after it, exactly as a queued move does.
-- **Collaboration history is carried** (`renameDocument`, `packages/collaboration`).
-  After a row move the gateway renames each moved note's heads and state to
-  the new name, without reading or writing its bytes: the state's path moves,
-  the new name's head is claimed and activated, and the old name's head is
-  fenced `moved` with its destination, so an offline editor's commits follow
-  it. A note with no history costs one read. The old name's live room is told
-  with `moved`; the new name is sent to that room only where the team tier may
-  see it, so a move that narrows a note discloses nothing to its members.
-  Recovery is journaled: once the new name is claimed, any read of it finishes
-  an interrupted rename. A failure before the claim needs a retry of
-  `renameDocument`, which nothing makes yet.
-- **Body links are rewritten for moves an AI client makes** (`move_note`,
-  `move_many`, `move_folder`, `archive`, decided 2026-10-18 when Dev2 asked a
-  keyed folder move to keep its links): once the rows and the collaboration
-  history have moved, the gateway points every link to a moved note, and every
-  relative link inside one, at the new name (`tools/moves/queuedFolder.js`,
-  `rewriteRowedLinks`), over the notes the link facts name. A rewrite that
-  cannot run is reported as not done and the forwarding record covers it.
-  `keyedFolderMove.test.mjs` fails if it is dropped.
-- **Not carried yet:** a move made in the console does not rewrite body links
-  (forwarding covers them); routines are not re-keyed. The console's path-move
-  link rewrite and its test (`linkRewrite.test.ts`) went with the path moves
-  (2026-10-22); carrying links on a console rename, as the gateway does with
-  `rewriteRowedLinks`, is the open follow-up to the owner's ask that renames
-  update links on both sides. Shares need no carrying: they follow the note by
-  its id (below).
+- **There is no byte fallback.** A byte move would move the frozen path copies and leave the live note where it was.
+- **Refused when the caller cannot see the whole name:** a folder holding a note the caller may not see cannot move.
+- **Trash** goes to `.context/trash/<stamp>/<path>`, the bytes staying at their keys, and Restore brings back a note,
+  one note out of a trashed folder, or the whole folder. A trashed row keeps its own setting; one with none comes back
+  private ("Who may open the trash", below).
+- **Editing history** is filed by note id ([paths-on-read](./paths-on-read.md#editing-history-is-filed-by-note-id)),
+  so a move carries none.
+- **Undo of a new folder, a plugin's rename and delete, and moving notes to another workspace** are still asked of the
+  control plane, which asks the object to make the move (`lib/nodes/objectMoves.ts`) and moves no row itself. They look
+  names up in the object too. Undo trashes the folder when it holds only its about note, whose text it does not read;
+  Restore brings back whatever was typed.
 
-**Known gap.** A rename can fail before the new name is claimed (the journal
-and the state freeze come first). Then the row has moved, the old head is still
-active, and nothing names the new one, so a reader of the new name before any
-retry starts a new document over the note. The old history stays in the bucket, but the
-editors on it are stranded. Nothing retries it yet, and no reconcile rebinds
-the new name to the old identity from the forwarding record. Until one does,
-staff should not switch a workspace with live collaborative notes to `keys`.
-- **Archive** of a note is a move into the archive root, so it is a row change
-  too.
-- **A batch `move_notes`** (apply, not dry run) is one control-plane call,
-  `POST /gateway/moves/batch` (`lib/nodes/rowMoveBatch.ts`), and lands whole or
-  not at all. Every move's rules are carried before the rows move, once for the
-  batch; the rows move in one mutation (`nodeRowMoves.rowMoveBatch`), whose
-  refused move throws, which takes back every move before it. A refusal says
-  which move failed and why, as a single move's would. The batch's rows are
-  capped together at `ROW_MOVE_MAX`, so two folders each within the cap can
-  still be refused. Sequential moves with partial reporting were the
-  alternative: a part-applied batch is worse than a refused one, and an agent
-  cannot tell from a partial answer what is now in the tree.
-- **Trash** in a keyed workspace is a row move too (`lib/nodes/rowTrash.ts`,
-  built on 2026-10-15). A note or folder's rows move to
-  `.context/trash/<stamp>/<path>`, the destination the queued trash names, so
-  the bytes stay at their keys. A second trash in the same millisecond takes
-  `<stamp>-2`, `-3`, and so on. A trashed row keeps its own setting; one with
-  none comes back private ("Who may open the trash", below). Its links and pins stay where they
-  were, as a trash made in one go leaves them. Restore moves the rows back: a
-  note, one note out of a trashed folder, or the whole folder, with each row's
-  id, key and bytes. A folder over the row cap goes in pages, and comes back in
-  pages, as a move does; there is no byte fallback. The `trash` flag on `rowMove` is refused unless one end of the
-  move is under `.context/trash`.
-- **Trash, Restore and the history.** A trash carries each moved note's heads
-  to its trash location, and a Restore carries them back (`renameDocument` with
-  `internalTrash`, called from `lib/nodes/rowHistory.ts`), so the trashed note's
-  history follows it. A head records the note id of the row it was made for. A
-  note opened at a name whose head names another id starts a document of its
-  own and leaves the old state untouched (`load.js`, `noteIdAt` from the keyed
-  store). So a note created at a trashed note's name never inherits its live
-  history, even when the carry failed. The carry is best-effort and never fails
-  the row change. A failure before the claim leaves the head at the old name, and
-  nothing retries it; a Restore then finds the history where it was. A Restore
-  whose carry fails leaves the note with a fresh document.
-- **Undo of a new folder, and a plugin's delete,** in a keyed workspace trash the
-  rows (`trashKeyedRows`) instead of being refused. Undo still checks that the
-  folder holds only its about note, but in a keyed workspace it cannot read that
-  note's text (the path holds a frozen copy), so the "edited about note keeps the
-  folder" check is not made there: the folder goes to the trash, and Restore
-  brings back whatever was typed.
-- **The cap counts the name.** `ROW_MOVE_MAX` (500) is the live rows a move
-  renames in one transaction, the folder or note itself included. A folder of
-  501 rows moves in pages; a batch of 501 rows is refused, since it must land
-  whole.
-
-What a "simplification" would cost: a byte move in a keyed workspace moves
-frozen copies and leaves the live note where it was, and a trash that moves
-bytes leaves the note in place. `keyedTrash.test.ts` (the trash, restore, cap
-and name-collision cases) and the cap cases in `keyedRowMove.test.ts` fail if
-either is reversed. Refusing big folders again, or reading through a moving one
-without its fold, lookup or access copies, fails `keyedChunkedMove.test.ts`.
+Moving any of these onto the control plane's rows again fails `apps/convex/__tests__/nodes/objectMoves.test.ts`, whose
+end-to-end cases run on a real object.
 
 **A head made before heads recorded ids** (built 2026-10-17, `adoptUnstampedHead`
 in `packages/collaboration/src/load.js`). An active head with no note id, at a
@@ -292,42 +184,14 @@ starts a new generation once, and an offline editor on the old one cannot
 reattach; the Markdown is never overwritten. `test/rename.mjs` fails if the
 check is skipped or stamps without comparing.
 
-**Superseded 2026-10-25:** heads are filed by note id
-([paths-on-read](./paths-on-read.md#editing-history-is-filed-by-note-id)), so
-a move no longer carries them, and the rename gap and the
-`COLLABORATION_RENAME_MAX` gap above apply only to heads the backfill has not
-filed yet.
-
 ## A move that has landed answers as landed
 
 *Found 2026-10-29* (Dev2: renaming "seems to be slow and breaks at times").
-Once `nodeRowMoves.rowMove` has changed the rows, the move has happened. Every
-later step is a derivative with its own repair: the version handed back, the
-forwarding record, the link repair queue, folder icons, the search index, the
-activity line, and the heading following a renamed note
-(`fileOps/followHeading.ts`). None of them may fail the call. Before, a bucket
-request dropped in any of them answered "Your bucket did not complete that
-request", and the app drew the note back at a name that no longer existed, so
-its next save could make a second note there. Each step now logs a failure by
-name (never a path) and the move answers with what it did; a heading that did
-not follow is linked again by the next title edit.
-
-The same steps run side by side, and the heading's own read hands back the
-note's version (`handOut: false`), so a rename loads the note's history twice
-(read, then write) rather than four times. Rethrowing in `followHeading`, or
-loading the history before `replaceText` in `writeFile`, fails
-`__tests__/files/renameLanded.test.ts`.
-
-A note nobody has opened has no collaboration document, so its heading follows
-as a plain conditional write of its Markdown (`readFile` and `writeFile` with
-`startsNoDocument`): no editor or device holds a copy to merge with, and its
-first open starts the document from that Markdown. Starting one only to change
-a heading was most of a never-opened note's rename (2.6 s to 0.6 s with 80 ms
-per bucket request, 2026-10-29). If somebody opens the note in the instant
-between the check and the write, the document's next load puts its own text
-back, so the heading simply did not follow; nothing typed is lost. Reading
-through the document in `followHeading` fails the never-opened case of
-`renameLanded.test.ts`.
+Once the rows have changed, the move has happened. Every later step is a derivative with its own repair: the
+forwarding record, the link repair queue, folder icons, the activity line, and the heading following a renamed note
+(`apps/mcp/src/live/moveFollow.js`). None of them may fail the call. Before, a dropped bucket request in any of them
+answered as a failed rename, and the app drew the note back at a name that no longer existed, so its next save could
+make a second note there. A heading that did not follow is linked again by the next title edit.
 
 ## A move into another workspace, when either end is keyed
 
@@ -340,7 +204,7 @@ does its keyed half through its own credential barrier:
 - **Out of a keyed workspace,** what moves is listed from the tree's rows
   (`namesListing`), never the bucket, whose paths are frozen copies. Each note
   is read at its key through the store's id layer, its accepted collaborative
-  text included. It leaves by the trash (`trashKeyedRows`, only if its key still
+  text included. It leaves by the trash (only if it still
   holds the version that was copied; an edit since is a conflict), so it stays
   restorable there with its history, and its rules travel with the row. A moved
   folder's emptied folders follow it into the trash at the end.
@@ -353,13 +217,6 @@ does its keyed half through its own credential barrier:
   after that read, and the trash is checked against the key. A real edit met
   mid-move (an open editor saving) takes the copy back and carries the batch
   again, up to `CONTEXT_MOVE_CONFLICT_RETRIES` times, before the move stops.
-  The same holds for every row move that takes a caller's version (a move,
-  an archive, a trash, an offline delete, a batch): when the caller holds
-  the key's version and the row is behind it, the row catches up to the key
-  first (`lib/nodes/rowCatchUp.ts`), and a version that is neither still
-  refuses. Workspaces keyed before the walks told rows got one diagnosis
-  from the cron, since removed. Reverse it and
-  `__tests__/nodes/keyedStaleRow.test.ts` fails.
 - **Into a keyed workspace,** each note lands as a new note under a new id
   (`keyedCreate`), never at its path; a name already taken stops the move.
 - **The gateway's mover is not used** when either end is keyed: it carries
@@ -416,7 +273,7 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   `lib/trash/bin.ts`): the setting a row took to the trash, its own or that of a
   folder trashed with it. A row with neither is its owner's only. Restore puts a private
   setting on what it brings back with none of its own, in the same transaction
-  (`lib/nodes/trashPin.ts`). The cost: where Convex answers, a teammate no longer
+  (`workspaceStore/trashRules.js`). The cost: a teammate no longer
   finds such a note in the trash, nor undoes their own delete of it, and its
   owner opens a restored one by hand. Where the workspace's object answers it
   goes by more ([object-row-writes](./object-row-writes.md)).

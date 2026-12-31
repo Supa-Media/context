@@ -19,17 +19,11 @@
 
 import {
   JOB_LABEL,
-  MAIN_ROLES,
   type RowRole,
-  WEBSITE_FOLDER,
-  isMainFolder,
-  isProtectedFolder,
   jobOfName,
   siblingTwin,
-  topLevelRole,
   twinMessage,
 } from "@context/shared/src/folderRoles.cjs";
-import { INBOX_PART_LABEL, isDataPart, isInboxPart, isTexPart, type InboxPart } from "@context/shared/src/folderJobInfo.cjs";
 import { treeJobs } from "./treeChecks";
 import { canSee, isPlumbing } from "../privacy";
 import { type Clearance } from "../clearance";
@@ -78,104 +72,6 @@ async function visibleNames(
     cursor = listing.cursor;
   }
   return siblings;
-}
-
-/**
- * The job the folder at `path` does, for a guard: the job written on its row
- * (`folderJobs.ts`), else, for a top-level name, the main role it plays among
- * the root folders this caller can see. A role-mate the caller cannot see is
- * left out, which only ever keeps a folder protected: the safe side.
- */
-async function guardedJob(store: FileStore, path: string, clearance: Clearance): Promise<string | null> {
-  const tree = await treeJobs(store);
-  const claim = tree?.claimed.find((entry) => entry.path === path);
-  if (claim !== undefined) return claim.role;
-  if (path === WEBSITE_FOLDER) return "website";
-  if (!isMainFolder(path)) return null;
-  const root = await visibleNames(store, "", clearance, await loadPrivacyState(store));
-  const folders = root.filter((entry) => entry.kind === "folder").map((entry) => entry.name);
-  return isProtectedFolder(path, folders) ? topLevelRole(path) : null;
-}
-
-/**
- * Refuse what a built-in folder may not do (owner, 2026-10-18,
- * `docs/decisions/app-and-console/folder-jobs.md`):
- *
- *  - `remove` (archive, trash, delete): never for the five main folders;
- *  - `move` (rename, move, nest): allowed in a workspace whose notes are kept
- *    by id, where the job goes with the row. Elsewhere the five stay put, as
- *    every writer there still names them by path. The website folder moves
- *    on the same terms: the site keeps naming its pages `website/...` and
- *    reads them wherever the folder is (owner, 2026-10-21).
- *
- * What is inside them is always the person's to move. A path naming no job
- * costs one tree read and no listing.
- *
- * The Inbox's own folders (`INBOX_PARTS`: Email, Meetings, ...) are not
- * renamed or moved either: Context files into them by name. They can still
- * be trashed, and a person adds notes and folders beside them (owner,
- * 2026-10-18). Tex's own folders (`TEX_PARTS`: transcripts, routines, ...)
- * are kept the same way (owner, 2026-10-21), and so is the data folder's own
- * `metrics` (`DATA_PARTS`), which Context reads metrics from by name.
- */
-export async function assertNotProtectedFolder(
-  store: FileStore,
-  path: string,
-  clearance: Clearance,
-  intent: "move" | "remove",
-): Promise<void> {
-  if (intent === "move") await assertNotInboxPart(store, path, clearance);
-  if (intent === "move") await assertNotTexPart(store, path, clearance);
-  if (intent === "move") await assertNotDataPart(store, path, clearance);
-  const job = await guardedJob(store, path, clearance);
-  if (job === null) return;
-  const label = JOB_LABEL[job as RowRole] ?? path;
-  // Kept by id: a website follows its folder wherever it goes (`lib/websites/siteRoot.ts`), and a built-in
-  // folder moves as its row (`rowMove.ts`), so only a permanent removal is refused here.
-  if (job === "website") return;
-  if (!(MAIN_ROLES as readonly string[]).includes(job)) return;
-  if (intent === "move") return;
-  throw new FileOpError(
-    "PATH_INVALID",
-    `${label} is a built-in folder, so it can't be archived or deleted. Rename it or move what's inside it instead.`,
-  );
-}
-
-/** Refuse renaming or moving one of the Inbox's own folders the caller can see. */
-async function assertNotInboxPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const inbox = (await treeJobs(store))?.jobs.inbox ?? null;
-  if (!isInboxPart(path, inbox)) return;
-  const state = await loadPrivacyState(store);
-  if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
-  const label = INBOX_PART_LABEL[baseName(path) as InboxPart];
-  throw new FileOpError(
-    "PATH_INVALID",
-    `${label} is one of the Inbox's own folders: Context files into it, so it stays where it is. You can add your own notes and folders beside it.`,
-  );
-}
-
-/** Refuse renaming or moving one of Tex's own folders the caller can see. */
-async function assertNotTexPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const tex = (await treeJobs(store))?.jobs.tex ?? null;
-  if (!isTexPart(path, tex)) return;
-  const state = await loadPrivacyState(store);
-  if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
-  throw new FileOpError(
-    "PATH_INVALID",
-    `${baseName(path)} is one of Tex's own folders: Tex files into it by name, so it stays where it is. You can add your own notes and folders beside it.`,
-  );
-}
-
-/** Refuse renaming or moving one of the data folder's own folders (`metrics`) the caller can see. */
-async function assertNotDataPart(store: FileStore, path: string, clearance: Clearance): Promise<void> {
-  const data = (await treeJobs(store))?.jobs.data ?? null;
-  if (!isDataPart(path, data)) return;
-  const state = await loadPrivacyState(store);
-  if (!folderVisibleAtScope(path, clearance, state.rules, state.overrides)) return;
-  throw new FileOpError(
-    "PATH_INVALID",
-    `${baseName(path)} is one of the data folder's own folders: Context reads metrics from it by name, so it stays where it is. You can add your own notes and folders beside it.`,
-  );
 }
 
 /**

@@ -59,11 +59,8 @@ export function useOfflineUpkeep({
   */
   const sendQueuedTo = useMemo(() => queuedWriteSender(writeNoteAction), [writeNoteAction]);
   const createDirectoryAction = useAction(api.functions.files.createDirectory);
-  // Each context's own object is asked first, as the file list's moves are; Convex has never heard of a note made
-  // since its copy of the tree stopped.
-  const entryMoves = useEntryMoves(
-    useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry), useAction(api.functions.files.archiveEntry),
-  );
+  // Each context's own object makes them, as it does the file list's moves.
+  const entryMoves = useEntryMoves();
   const sendQueuedOpTo = useMemo(
     () =>
       queuedOpSender({

@@ -23,8 +23,6 @@ import {
   type IndexedRoute,
 } from "./releases";
 import { ensureWebsiteStarter } from "./state";
-import { realSitePath } from "./siteRoot";
-import { assertScanSawMoves, pendingMovesNow, type ListedFolder } from "./movingScan";
 import {
   absentCopies,
   adoptPublishedRelease,
@@ -71,17 +69,8 @@ export async function scanWebsiteRoutes(
     site's check, status and publish over MCP all failed as "control plane unavailable"
     (2026-10-09). The prefix walk asks the same barrier at the same clearance.
   */
-  // Always the tree (moves drawn), never the bucket: names and existence are rows,
-  // bytes may sit at `notes/<id>.md`. A move starting mid-scan fails it (`./movingScan.ts`).
-  const movesBefore = await pendingMovesNow(ctx, workspaceId);
-  // Moves are named where they happen (`./siteRoot.ts`).
-  const root = await ctx.runQuery(internal.functions.websites.siteRootNow, { workspaceId });
-  const listedFolders: ListedFolder[] = [];
-  const list = async (folder: string) => {
-    const listed = await listMarkdownUnder(ctx, workspaceId, clearance, folder);
-    listedFolders.push({ folder: realSitePath(root, folder), drawn: listed.drawn });
-    return listed.paths;
-  };
+  // Always the tree, never the bucket: names and existence are rows, bytes may sit at `notes/<id>.md`.
+  const list = (folder: string) => listMarkdownUnder(ctx, workspaceId, clearance, folder);
   const paths = await list(DEFAULT_WEBSITE_ROOT);
 
   const read = (keys: string[]) =>
@@ -95,8 +84,6 @@ export async function scanWebsiteRoutes(
   */
   const referenced = await referencedWebsitePages(own, pages, list, read);
   for (const [key, etag] of referenced.etags) etags.set(key, etag);
-  // A move this scan could not draw, or one that began under it, may have hidden a page.
-  assertScanSawMoves(listedFolders, movesBefore, await pendingMovesNow(ctx, workspaceId));
   const statuses = [...own, ...referenced.statuses];
   const allPages = [...pages, ...referenced.pages];
   return {
@@ -116,19 +103,17 @@ export async function scanWebsiteRoutes(
  * Every Markdown path under `folder` this clearance may list, through the
  * barrier's prefix-limited manifest. A listing that cannot finish fails the
  * scan rather than reading as "nothing there": a partial manifest is never
- * evidence that an indexed route was deleted. Always the Convex tree, moves
- * drawn; a tree that does not serve yet fails the scan (`NOT_SERVED`). `drawn` says
- * every page came from it.
+ * evidence that an indexed route was deleted. Always the Convex tree, and a
+ * tree that does not serve yet fails the scan (`NOT_SERVED`).
  */
 async function listMarkdownUnder(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   clearance: Clearance,
   folder: string,
-): Promise<{ paths: string[]; drawn: boolean }> {
+): Promise<string[]> {
   const prefix = `${folder}/`;
   const paths: string[] = [];
-  let drawn = true;
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
   do {
@@ -148,7 +133,6 @@ async function listMarkdownUnder(
     );
     if (manifest.kind !== "manifest")
       throw scanError("The website listing returned an invalid result.");
-    if (manifest.source !== "nodes") drawn = false;
     for (const entry of manifest.entries) {
       // The barrier already limits the walk to the folder; this keeps that
       // true of the scan's own answer whatever the store did with the prefix.
@@ -178,7 +162,7 @@ async function listMarkdownUnder(
       cursor = nextCursor;
     }
   } while (cursor !== undefined);
-  return { paths, drawn };
+  return paths;
 }
 
 /** Read `paths` through the barrier at `clearance`: what it lets through, with each note's etag. */

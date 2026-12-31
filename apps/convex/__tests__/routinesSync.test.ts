@@ -2,9 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
   asUser,
-  copyTree,
-  drainScheduled,
-  errorCode,
+  copyTree, errorCode,
   captureError,
   FAKE_STORAGE,
   seedStorageBinding,
@@ -23,10 +21,7 @@ import {
 } from "./routines.helpers";
 import type { Id } from "../_generated/dataModel";
 import { routinePathsTouched } from "../functions/lib/routines/changes";
-import type {
-  FileOperation,
-  OperationResult,
-} from "../functions/lib/filesFns/operationTypes";
+import type { FileOperation, OperationResult } from "../functions/lib/filesFns/operationTypes";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 
 /**
@@ -145,37 +140,6 @@ describe("a signal reads the folder", () => {
         path: DAILY,
       }),
     ).toBe(false);
-  });
-
-  test("a deleted file loses its row, and a moved one is scheduled under its new folder", async () => {
-    const f = await routineFixture();
-    f.backend.seed(DAILY, DAILY_TEXT);
-    f.backend.seed("routines/daily/retired.md", DAILY_TEXT);
-    await signal(f.t, { workspaceId: f.workspaceId, userId: f.editor, paths: [DAILY] });
-    expect(await rows(f.t, f.workspaceId)).toHaveLength(2);
-
-    // Both changes go through the product. Routines are private by default, so the owner shares the folder
-    // first: an editor can only change what they can see.
-    await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
-      workspaceId: f.workspaceId,
-      path: "routines",
-      visibility: "team",
-    });
-    await asUser(f.t, f.editor).action(api.functions.files.trashEntry, {
-      workspaceId: f.workspaceId,
-      path: "routines/daily/retired.md",
-    });
-    await asUser(f.t, f.editor).action(api.functions.files.moveEntry, {
-      workspaceId: f.workspaceId,
-      from: DAILY,
-      to: "routines/every-3-hours/standup.md",
-    });
-    await runPendingScans(f.t);
-    const after = await rows(f.t, f.workspaceId);
-    expect(after.map((row) => row.path)).toEqual(["routines/every-3-hours/standup.md"]);
-    // The person who moved the folder is the writer, not the owner.
-    expect(after[0]!.writerUserId).toBe(f.editor);
-    expect(after[0]!.cadence).toEqual({ unit: "hour", every: 3 });
   });
 
   test("a burst of signals shares one scan", async () => {
@@ -376,14 +340,13 @@ describe("which console operations touch routines/", () => {
   const moved = { kind: "moved", from: "1-projects/a.md", to: "routines/daily/a.md" } as unknown as OperationResult;
   const written = { kind: "written" } as unknown as OperationResult;
   test("either side of a move, a write, and not elsewhere", () => {
-    expect(routinePathsTouched({ kind: "move", from: "1-projects/a.md", to: "routines/daily/a.md" }, moved)).toEqual([
+    expect(routinePathsTouched({ kind: "copy", from: "1-projects/a.md", to: "routines/daily/a.md" }, moved)).toEqual([
       "routines/daily/a.md",
     ]);
     expect(routinePathsTouched({ kind: "write", path: "routines/daily/a.md", text: "" } as FileOperation, written)).toEqual([
       "routines/daily/a.md",
     ]);
     expect(routinePathsTouched({ kind: "write", path: "1-projects/routines.md", text: "" } as FileOperation, written)).toEqual([]);
-    expect(routinePathsTouched({ kind: "trash", path: "routines" } as FileOperation, written)).toEqual(["routines"]);
   });
 });
 

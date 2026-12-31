@@ -196,19 +196,6 @@ describe("trash through the gateway", () => {
     await expect(objectArchive(target(), { path: "1-projects/a.md" })).resolves.toEqual(MOVED);
   });
 
-  test("a change nobody could ask the object about says so; one it handed to Convex does not", async () => {
-    const unanswered = jest.fn();
-    replies = [{ status: 409, body: { error: "not_object" } }];
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered, origin: null }), { path: "a.md" });
-    expect(unanswered).not.toHaveBeenCalled();
-    replies = ["network", { status: 503, body: { error: "unavailable" } }, { status: 401 }, { status: 401 }];
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
-    expect(unanswered).toHaveBeenCalledTimes(3);
-  });
-
   test("a workspace with no gateway origin never calls fetch", async () => {
     await expect(objectTrash(target({ origin: null }), { path: "1-projects/a.md" })).resolves.toBeNull();
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -299,9 +286,9 @@ describe("archive through the gateway", () => {
     expect(refusal.data.message).toMatch(words);
   });
 
-  test("a folder doing a job (409 protected) is left to Convex, which says why", async () => {
+  test("a folder doing a job (409 protected) is refused in the object's words", async () => {
     replies = [{ status: 409, body: { error: "protected" } }];
-    await expect(objectArchive(target(), { path: "1-projects" })).resolves.toBeNull();
+    await expect(objectArchive(target(), { path: "1-projects" })).rejects.toBeInstanceOf(ConvexError);
   });
 });
 

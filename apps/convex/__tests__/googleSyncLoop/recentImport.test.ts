@@ -17,8 +17,8 @@
  */
 
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../../_generated/api";
-import { asUser, createUser, createWorkspace, errorCode, setupTest, type TestConvex } from "../fixtures.helpers";
+import { internal } from "../../_generated/api";
+import { createUser, createWorkspace, setupTest, type TestConvex } from "../fixtures.helpers";
 import type { Id } from "../../_generated/dataModel";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { RECENT_IMPORT_MAX_ATTEMPTS } from "../../functions/lib/googleConnect/recentImport";

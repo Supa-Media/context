@@ -28,7 +28,6 @@ import { attachSmallData } from "../functions/lib/smallData/attach";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 // A workspace laid out before the numbers were dropped (2026-10-21): its folders keep them.
 import { LEGACY_PARA_FOLDERS } from "../functions/lib/scaffold";
-import { start } from "./nodes/moveFixture.helpers";
 import { keyedFixture } from "./nodes/keyedFixture.helpers";
 import { setFolderVisibility, setVisibility, renderPrivacyManifestForFolders } from "./seededRules.helpers";
 
@@ -192,7 +191,7 @@ describe("with the control plane, the rows are the record and the file is never 
     const h = await held();
     await h.setIcon("1-projects/launch", "🚀");
     await h.setIcon("1-projects/launch/sub/deep.md", "🥬");
-    await start(h, "1-projects/launch", "3-resources/launch");
+    await h.t.mutation(internal.functions.smallData.remapIcons, { workspaceId: h.ws, moves: [{ from: "1-projects/launch", to: "3-resources/launch" }] });
     expect(await h.rows()).toEqual({ "3-resources/launch": "🚀", "3-resources/launch/sub/deep.md": "🥬" });
     // The file is the sync's to write; the move left it alone.
     expect(stored(h.store)).toEqual({ "1-projects/launch": "🧨" });

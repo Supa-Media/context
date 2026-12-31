@@ -71,11 +71,10 @@ jest.mock("convex/react", () => {
   return { useAction: record, useMutation: record, useQuery: () => undefined, useQueries: () => ({}), useConvex: () => ({ query: async () => null }) };
 });
 
-// Signed out by default, as with no session: the one case that reaches the gateway signs in.
+// Signed out, as with no session.
 const mockGrant = jest.fn(async (): Promise<{ accessToken: string }> => Promise.reject(new Error("Not authenticated")));
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
 
-import { setObjectServes } from "../features/console/files/fileBrowser/objectServes";
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 
 const FOLDER = "1-projects";
@@ -563,38 +562,4 @@ describe("a note made without a name", () => {
     control plane's copy of the tree had stopped, so it refused to move a note it had never heard of. A workspace its
     object serves is renamed there, and the control plane is not asked.
   */
-  test("in a workspace its object serves, the object renames it and the control plane is never asked", async () => {
-    const real = globalThis.fetch;
-    const sent: unknown[] = [];
-    actions[name("moveEntry")] = async () => {
-      throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
-    };
-    globalThis.fetch = (async (url: string, init?: { body?: string }) => {
-      if (!String(url).endsWith("/files/move")) return { status: 409, json: async () => ({ error: "not_object" }) };
-      const body = JSON.parse(init!.body!) as { from: string; to: string };
-      sent.push(body);
-      files.set(body.to, files.get(body.from)!);
-      files.delete(body.from);
-      return { status: 200, json: async () => ({ kind: "moved", ...body, paths: [body.to], etag: "e2" }) };
-    }) as unknown as typeof fetch;
-    mockGrant.mockImplementation(async () => ({ accessToken: "tok" }));
-    try {
-      unmount = mount();
-      await settle();
-      // As the live tree's socket says once it is up (`useLiveTree`).
-      setObjectServes("w1", true);
-      await makeAndOpen();
-      await writeAndSave("# Interoperable context\n\n");
-      await settle();
-      expect(browser.notice).toBeNull();
-      expect(moves()).toEqual([]);
-      // The heading is the name already, so nothing asks for it to be written again.
-      expect(sent).toEqual([{ from: MADE, to: `${FOLDER}/Interoperable context.md` }]);
-      expect(browser.editor.path).toBe(`${FOLDER}/Interoperable context.md`);
-    } finally {
-      setObjectServes("w1", false);
-      mockGrant.mockImplementation(async () => Promise.reject(new Error("Not authenticated")));
-      globalThis.fetch = real;
-    }
-  });
 });

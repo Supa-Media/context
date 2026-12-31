@@ -10,7 +10,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { internalQuery, type QueryCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { scaffoldMeetings, monthResult } from "./lib/workspaces/meetingMonths";
 import { firstMeetingsFolder, meetingsFolderOwed } from "./lib/workspaces/firstMeetingsFolder";
@@ -26,7 +26,6 @@ import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { objectAccessSet } from "./lib/nodes/accessSet";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 export { renderedRules } from "./lib/nodes/renderedRules";
-import { objectHomeNow } from "./lib/nodes/listing";
 
 const folders = v.array(v.object({ prefix: v.string(), visibility: v.string() }));
 const notes = v.array(v.object({ path: v.string(), visibility: v.string() }));
@@ -155,7 +154,7 @@ export const scaffoldFolderDefaults = internalMutation({
   handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout, meetingMonths }) => {
     // Asked before a first layout's meetings folder is made in the object (`lib/scaffold/inObject.ts`).
     if (meetingMonths?.first) return { ok: await meetingsFolderOwed(ctx, workspaceId, true), changed: false, files: 0, more: false };
-    if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.dryRun, meetingMonths.publish);
+    if (meetingMonths) return scaffoldMeetings(ctx, workspaceId, meetingMonths.publish);
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))

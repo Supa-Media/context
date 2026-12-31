@@ -40,20 +40,23 @@ type ReadRoute = {
   routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
   args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
-  moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 
 /** A user's note opens, after the job and website path lenses. The object's own reader
  * judges each path. A miss is final, including a private note and a revoked share.
- * The private projection uses a separate workspace-wide metadata call, never the viewer lookup.
+ * The private projection, and a move to another workspace (its export judges each path itself, and its import asks
+ * whether a name is free whoever may see it), use a separate workspace-wide metadata call, never the viewer lookup.
  * Writes and other service operations use the original lookup to place creates and chat homes. */
+const VIEWS = new Set(["read", "readMany", "pluginRename", "pluginDelete", "removeNewFolder"]);
+const MOVING_ACROSS = new Set(["contextMoveExport", "contextMoveImport", "contextMoveDelete"]);
+
 function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
   if (!route) return ordinary;
-  const { args, routing, readiness, moves } = route;
+  const { args, routing, readiness } = route;
   const { kind } = args.operation;
-  const indexing = kind === "projectIndex" && args.scope === "private" &&
-    args.actorUserId === undefined && !args.grantedNames?.length;
-  const viewing = args.actorUserId && (kind === "read" || kind === "readMany");
+  const indexing = MOVING_ACROSS.has(kind) ||
+    (kind === "projectIndex" && args.scope === "private" && args.actorUserId === undefined && !args.grantedNames?.length);
+  const viewing = args.actorUserId && VIEWS.has(kind);
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
@@ -63,11 +66,9 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   const audience = audienceOfNames(groups);
   const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
   let oldGateway = false;
-  let overlay: Promise<readonly unknown[]> | undefined;
   return async (paths) => {
     if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
-    overlay ??= typeof moves === "function" ? moves() : moves;
-    if (oldGateway || (await overlay).length) return guarded(paths);
+    if (oldGateway) return guarded(paths);
     const busy = () => new Error("Workspace is updating. Try again shortly.");
     let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
     try {

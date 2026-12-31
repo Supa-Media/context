@@ -47,7 +47,7 @@ import {
   typedUpdate,
   userIdOfJwt,
 } from "./staging-position-memory.mjs";
-import { gatewayNoteReader } from "./gateway-read-note.mjs";
+import { gatewayMover, gatewayNoteReader } from "./gateway-read-note.mjs";
 
 const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
@@ -326,8 +326,8 @@ try {
 } finally {
   if (alpha) {
     for (const seat of [layout.held, layout.other]) {
-      await alpha.convex
-        .action(ref("functions/files:archiveEntry"), { workspaceId: alpha.workspaceId, path: seat.folder })
+      await gatewayMover(new URL(MCP).origin)
+        .archive(alpha.convex, { workspaceId: alpha.workspaceId, path: seat.folder })
         .then(() => console.log(`      archived ${seat.folder}`))
         .catch((error) => console.log(`      could not archive ${seat.folder}: ${error?.data?.code ?? error?.message ?? "error"}`));
     }

@@ -11,7 +11,7 @@ who may see each page at that name.
 every check, `folder:` references and every visitor read go on naming pages
 `website/...`, so moving or renaming the folder changes no address and takes
 nothing off the site. The folder doing the website's job is found by its row
-(`role: "website"`, written before its first move by `claimJobBeforeMove`),
+(`role: "website"`, written with its first move by the workspace's object),
 unless a root folder really called `website` exists, which keeps that name as
 `jobPath` has it (`apps/convex/functions/lib/websites/siteRoot.ts`).
 
