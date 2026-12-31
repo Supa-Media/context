@@ -13,7 +13,7 @@ import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { MAX_LINKED_PAGE, endTexJobHandler, grantTexJobHandler, type GrantedJob } from "./lib/texJobGrant";
-import { endedGrants } from "./lib/texJobs";
+import { endedGrants, type HeldGrant } from "./lib/texJobs";
 import { grantRoutineRun } from "./lib/routines/runs";
 
 const job = v.union(v.literal("dream"), v.literal("heartbeat"), v.literal("housekeeping"));
@@ -29,10 +29,10 @@ export const grantTexJob = internalMutation({
   },
   returns: v.union(
     v.null(),
-    v.object({ grantId: v.id("oauthGrants"), workspaceId: v.id("workspaces"), timeZone: v.string(), phones: v.array(v.string()) }),
-    v.object({ grantId: v.id("oauthGrants") }),
+    v.object({ grantId: v.id("oauthGrants"), fresh: v.boolean(), workspaceId: v.id("workspaces"), timeZone: v.string(), phones: v.array(v.string()) }),
+    v.object({ grantId: v.id("oauthGrants"), fresh: v.boolean() }),
   ),
-  handler: async (ctx, { job, workspaceId, ...args }): Promise<GrantedJob | { grantId: Id<"oauthGrants"> } | null> =>
+  handler: async (ctx, { job, workspaceId, ...args }): Promise<GrantedJob | HeldGrant | null> =>
     job !== "routine" ? await grantTexJobHandler(ctx, { ...args, job }) : workspaceId === undefined ? null : await grantRoutineRun(ctx, { workspaceId, userId: args.userId, token: args.token }),
 });
 

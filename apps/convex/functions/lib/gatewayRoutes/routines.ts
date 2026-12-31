@@ -102,12 +102,14 @@ export async function agentRoutinesDueHandler(
       .then((answer) => (answer.status === "granted" ? answer.accessToken : null), () => null);
     minting.set(key, minted);
     const accessToken = await minted;
-    if (accessToken !== null) return { ...run, accessToken };
-    // No token, no run: its lease goes and it is due again in a few minutes.
-    await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId: run.runId, outcome: "failed", notStarted: true }).catch(() => null);
-    return null;
+    return accessToken === null ? { ...run, notStarted: true as const } : { ...run, accessToken };
   }));
-  const runs = handed.filter((run) => run !== null);
+  const runs = [];
+  for (const run of handed) {
+    // No token, no run: its lease goes and it is due again in a few minutes.
+    if ("notStarted" in run) await ctx.runMutation(internal.functions.routines.recordRoutineResult, { runId: run.runId, outcome: "failed", notStarted: true }).catch(() => null);
+    else runs.push(run);
+  }
   return json({ runs });
 }
 

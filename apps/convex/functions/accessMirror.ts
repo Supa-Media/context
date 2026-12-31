@@ -56,9 +56,9 @@ export const accessChangeValidator = v.union(
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
 
 export const apply = internalMutationMirrored({
-  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()), objectFirst: v.optional(v.boolean()) },
+  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()), missed: v.optional(v.union(v.literal("queue"), v.literal("drop"))) },
   returns: v.object({ applied: v.boolean(), refused: v.optional(v.union(v.literal("NOT_FOUND"), v.literal("OWNER"), v.literal("WRONG_WORKSPACE"))) }),
-  handler: async (ctx, { workspaceId, change, failedMintHash, objectFirst }): Promise<MirrorAnswer> => {
+  handler: async (ctx, { workspaceId, change, failedMintHash, missed }): Promise<MirrorAnswer> => {
     const actor = "by" in change && change.by !== undefined ? ctx.db.normalizeId("users", change.by) : null;
     const now = Date.now();
 
@@ -148,8 +148,14 @@ export const apply = internalMutationMirrored({
     if (failedMintHash !== undefined && grant.hashedAccessToken !== failedMintHash) return { applied: false };
     // Revoked by the person, or by their own client: either way the person acted.
     const by = actor ?? grant.userId;
-    // The object was not told, and may still answer the token: queued to end there, and here behind it.
-    if (objectFirst === true && (await removeAtObjectFirst(ctx, grant, by))) return { applied: true };
+    // The object missed this, and may still answer a token this row held: queued to end there, and here behind it.
+    if (missed === "queue" && (await removeAtObjectFirst(ctx, grant, by))) return { applied: true };
+    // A row made for a token nobody was given: gone, so an object that is down leaves none behind.
+    if (missed === "drop") {
+      await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
+      await ctx.db.delete(grant._id);
+      return { applied: true };
+    }
     await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
     await ctx.db.patch(grant._id, { status: "revoked", revokedAt: now });
     await recordAudit(ctx, {

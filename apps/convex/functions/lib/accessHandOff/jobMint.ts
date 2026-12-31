@@ -24,15 +24,16 @@ const PUT_TRIES = 2;
 
 /**
  * `make` writes the grant's row for these hashes, or answers null where the run may not start. `not_kept`: the object
- * did not take it, so the row is revoked and no token is handed out; the caller tries again later.
+ * did not take it, so no token is handed out and the caller tries again later. A row made for it goes; one used again is
+ * queued to end there, since the object may still answer the token it held before.
  */
-export async function mintJobGrant<T extends { grantId: Id<"oauthGrants"> }>(ctx: ActionCtx, userId: Id<"users">, make: (token: MintedToken) => Promise<T | null>): Promise<Minted<T>> {
+export async function mintJobGrant<T extends { grantId: Id<"oauthGrants">; fresh: boolean }>(ctx: ActionCtx, userId: Id<"users">, make: (token: MintedToken) => Promise<T | null>): Promise<Minted<T>> {
   const personal = await switchedPerson(ctx, userId);
   const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
   const granted = await make({ hashedAccessToken: await hashToken(accessToken), hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`) });
   if (granted === null) return { status: "refused" };
   if (personal !== null && !(await kept(ctx, personal, granted.grantId))) {
-    await endBehind(ctx, personal, { grantId: granted.grantId, tokenHash: await hashToken(accessToken) }, userId);
+    await endBehind(ctx, personal, { grantId: granted.grantId, tokenHash: await hashToken(accessToken) }, userId, granted.fresh ? "drop" : "queue");
     return { status: "not_kept" };
   }
   return { status: "granted", accessToken, granted };
@@ -46,7 +47,7 @@ export async function endJobGrants(ctx: ActionCtx, userId: Id<"users">, ended: r
   if (ended.length === 0) return;
   const personal = await switchedPerson(ctx, userId);
   if (personal === null) return;
-  for (const grant of ended) if (!(await kept(ctx, personal, grant.grantId))) await endBehind(ctx, personal, grant, userId, true);
+  for (const grant of ended) if (!(await kept(ctx, personal, grant.grantId))) await endBehind(ctx, personal, grant, userId, "queue");
 }
 
 async function kept(ctx: ActionCtx, personal: Id<"workspaces">, grantId: Id<"oauthGrants">): Promise<boolean> {
@@ -55,12 +56,12 @@ async function kept(ctx: ActionCtx, personal: Id<"workspaces">, grantId: Id<"oau
   return false;
 }
 
-/** The grant's row ends in Convex while it still holds that token, `objectFirst` once the object has ended it. */
-async function endBehind(ctx: ActionCtx, personal: Id<"workspaces">, grant: EndedGrant, userId: Id<"users">, objectFirst = false): Promise<void> {
+/** What becomes of a row the object missed, while it still holds that token (`accessMirror.ts`). */
+async function endBehind(ctx: ActionCtx, personal: Id<"workspaces">, grant: EndedGrant, userId: Id<"users">, missed: "queue" | "drop"): Promise<void> {
   await ctx.runMutation(internal.functions.accessMirror.apply, {
     workspaceId: personal,
     failedMintHash: grant.tokenHash,
-    objectFirst,
+    missed,
     change: { op: "revoke_connection", grantId: String(grant.grantId), at: Date.now(), by: String(userId) },
   });
 }

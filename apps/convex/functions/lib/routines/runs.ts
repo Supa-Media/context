@@ -35,7 +35,7 @@ import {
   nextRunFor,
 } from "./model";
 import { fallsBackToOwner, scheduleReconcile } from "./sync";
-import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, type EndedGrant, type MintedToken } from "../texJobs";
+import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, type EndedGrant, type HeldGrant, type MintedToken } from "../texJobs";
 
 const ROUTINE_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_PRIVATE];
 
@@ -232,12 +232,12 @@ async function writerHasRunOut(ctx: MutationCtx, row: Doc<"routines">, now: numb
 export async function grantRoutineRun(
   ctx: MutationCtx,
   args: { workspaceId: Id<"workspaces">; userId: Id<"users">; token: MintedToken },
-): Promise<{ grantId: Id<"oauthGrants"> } | null> {
+): Promise<HeldGrant | null> {
   const role = await writingRole(ctx, args.workspaceId, args.userId);
   if (role === null) return null;
   const now = Date.now();
   await ensureTexJobClient(ctx, ROUTINES_CLIENT_ID, ROUTINES_CLIENT_NAME);
-  return { grantId: await applyTexJobGrant(ctx, { ...args, clientId: ROUTINES_CLIENT_ID, scopes: clampScopes(ROUTINE_SCOPES, role), expiresAt: now + ROUTINE_GRANT_TTL_MS, now }) };
+  return await applyTexJobGrant(ctx, { ...args, clientId: ROUTINES_CLIENT_ID, scopes: clampScopes(ROUTINE_SCOPES, role), expiresAt: now + ROUTINE_GRANT_TTL_MS, now });
 }
 
 /**

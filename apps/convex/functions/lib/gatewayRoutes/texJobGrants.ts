@@ -50,7 +50,7 @@ export async function agentJobGrantHandler(ctx: ActionCtx, body: Record<string, 
   const minted = await mintJobGrant(ctx, userId, async (token) => await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, { userId, job, ...kind, token }));
   if (minted.status === "refused") return json({ grant: null });
   if (minted.status === "not_kept") return json({ error: "connection_not_kept" }, 503);
-  const { grantId: _grantId, ...grant } = minted.granted;
+  const { grantId: _grantId, fresh: _fresh, ...grant } = minted.granted;
   return json({ grant: { ...grant, accessToken: minted.accessToken } });
 }
 

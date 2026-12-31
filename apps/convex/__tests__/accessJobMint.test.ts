@@ -6,6 +6,7 @@
  * Sabotage, each confirmed to fail here: mint a token Convex answers for a switched person; skip `keepConnection`; skip
  * `endJobGrants` on either route; hand out a token the object refused; leave the lease on a routine that got no token, or its slot used; ask the object once;
  * drop the call's time limit; forget an end the object missed, or reuse its row;
+ * keep a row whose token nobody was given; only drop, not queue, a row used again;
  * put the scheduled clients back in `NEVER_HELD_CLIENTS`.
  */
 import { afterEach, expect, test, vi } from "vitest";
@@ -63,7 +64,8 @@ test("no job token is handed out that the object did not take", async () => {
   const { t, alice, fail, grants } = await world();
   fail([PUT]);
   expect(await agentPost(t, "/agent-texts/jobs/grant", { userId: alice, job: "heartbeat" })).toEqual({ status: 503, body: { error: "connection_not_kept" } });
-  expect((await grants(CLIENTS.heartbeat)).map((grant) => grant.status)).toEqual(["revoked"]);
+  // Nobody was given its token, so an object that stays down leaves no pile of rows.
+  expect(await grants(CLIENTS.heartbeat)).toEqual([]);
 });
 
 test("a routine's run is its writer's object's too, and ends with its result", async () => {
@@ -111,6 +113,20 @@ test("an end the object did not take is queued until it has, and its row is not 
   expect(await sessionOf(first)).toBeNull();
   expect(await sessionOf(second)).not.toBeNull();
   expect((await grants(CLIENTS.heartbeat)).map((row) => row.status)).toEqual(["revoked", "active"]);
+});
+
+test("a run that starts while the last one's end is still being tried, and fails too, still ends the last one", async () => {
+  const { t, alice, fail, grants, sessionOf } = await world();
+  const ask = async () => await agentPost(t, "/agent-texts/jobs/grant", { userId: alice, job: "heartbeat" });
+  const first = ((await ask()).body.grant as { accessToken: string }).accessToken;
+  const [row] = await grants(CLIENTS.heartbeat);
+  // Convex has ended the first run and its object has not heard; the next run takes the row up again.
+  await t.run((ctx) => ctx.db.patch(row!._id, { accessTokenExpiresAt: Date.now() }));
+  fail([PUT]);
+  expect((await ask()).status).toBe(503);
+  for (const job of await t.run((ctx) => ctx.db.query("accessTakeAways").collect())) await t.action(internal.functions.accessTakeAway.run, { id: job._id, attempt: job.attempt });
+  expect(await sessionOf(first)).toBeNull();
+  expect((await grants(CLIENTS.heartbeat)).map((grant) => grant.status)).toEqual(["revoked"]);
 });
 
 test("a routine whose sign-in the object did not take is no run: it is recorded as failed and is due again soon", async () => {

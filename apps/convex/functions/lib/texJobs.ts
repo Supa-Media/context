@@ -21,6 +21,9 @@ import { forgetGrantResolveCache } from "./controlPlane/grantCacheRows";
 /** A token pair minted by the calling action: hashes only, never the plaintext. */
 export type MintedToken = { hashedAccessToken: string; hashedRefreshToken: string };
 
+/** The row a mint wrote; `fresh` when it was made for it, not used again. */
+export type HeldGrant = { grantId: Id<"oauthGrants">; fresh: boolean };
+
 /** A grant just ended, and the hash of the token it held. */
 export type EndedGrant = { grantId: Id<"oauthGrants">; tokenHash: string };
 export const endedGrants = v.array(v.object({ grantId: v.id("oauthGrants"), tokenHash: v.string() }));
@@ -58,7 +61,7 @@ export async function applyTexJobGrant(
     expiresAt: number;
     now: number;
   },
-): Promise<Id<"oauthGrants">> {
+): Promise<HeldGrant> {
   const grants = await ctx.db
     .query("oauthGrants")
     .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
@@ -76,7 +79,7 @@ export async function applyTexJobGrant(
     accessTokenExpiresAt: args.expiresAt,
   };
   if (reusable === undefined) {
-    return await ctx.db.insert("oauthGrants", {
+    const grantId = await ctx.db.insert("oauthGrants", {
       workspaceId: args.workspaceId,
       userId: args.userId,
       clientId: args.clientId,
@@ -84,10 +87,11 @@ export async function applyTexJobGrant(
       status: "active",
       createdAt: args.now,
     });
+    return { grantId, fresh: true };
   }
   await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
   await ctx.db.patch(reusable._id, fields);
-  return reusable._id;
+  return { grantId: reusable._id, fresh: false };
 }
 
 /**

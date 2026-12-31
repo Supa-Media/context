@@ -13,7 +13,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
 import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, clampScopes, hasOperationScope } from "./consentScopes";
-import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, type EndedGrant, type MintedToken } from "./texJobs";
+import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, type EndedGrant, type HeldGrant, type MintedToken } from "./texJobs";
 import { personalWorkspaceOf } from "../textLinks";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
@@ -46,7 +46,7 @@ const JOB_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_PRIVATE];
 /** The most people one page of `linkedPeople` lists. */
 export const MAX_LINKED_PAGE = 200;
 
-export type GrantedJob = { grantId: Id<"oauthGrants">; workspaceId: Id<"workspaces">; timeZone: string; phones: string[] };
+export type GrantedJob = HeldGrant & { workspaceId: Id<"workspaces">; timeZone: string; phones: string[] };
 
 async function ownPhones(ctx: MutationCtx, userId: Id<"users">): Promise<string[]> {
   const links = await ctx.db
@@ -76,7 +76,7 @@ export async function grantTexJobHandler(
   const spec = TEX_JOBS[args.job];
   const now = Date.now();
   await ensureTexJobClient(ctx, spec.clientId, spec.clientName);
-  const grantId = await applyTexJobGrant(ctx, {
+  const held = await applyTexJobGrant(ctx, {
     clientId: spec.clientId,
     userId: args.userId,
     workspaceId,
@@ -98,7 +98,7 @@ export async function grantTexJobHandler(
     details: {},
   });
   return {
-    grantId,
+    ...held,
     workspaceId,
     timeZone: effectiveTimeZone(undefined, await accountTimeZone(ctx, args.userId)),
     phones: await ownPhones(ctx, args.userId),
