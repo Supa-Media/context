@@ -48,6 +48,7 @@ export interface MeetingsControllerShape {
   recoverInterruptedRecordings(now?: number, recordingElsewhere?: ReadonlySet<string>): void;
   recoverStaleFinalizes(now?: number): void;
   healFinishedNotes(): Promise<void>;
+  addLeftOver(record: MeetingRecord): Promise<void>;
   retainedRecorder(incoming: MeetingRecorder): MeetingRecorder;
   reset(): void;
   leaveAccount(options: { keep: boolean }): void;

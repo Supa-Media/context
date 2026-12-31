@@ -321,7 +321,7 @@ describe("a meeting saved as it records", () => {
     await tab.controller.sync();
     expect(onlyNote(notes).text).not.toContain("private");
     expect(onlyNote(notes).transcript?.match(/last/g)).toHaveLength(1);
-    expect(tab.controller.getSnapshot().records[0]!.rejection).toBeDefined();
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.kind).toBe("refused");
   });
 
   test("a lost reply cannot certify different words for the same ID", async () => {
@@ -483,7 +483,7 @@ describe("a meeting saved as it records", () => {
     await tab.controller.end();
     await tab.controller.sync();
     expect(onlyNote(notes).text).not.toContain("withheld");
-    expect(tab.controller.getSnapshot().records[0]?.rejection).toBeDefined();
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.kind).toBe("refused");
   });
 
   test("a meeting renamed after its first save keeps its note, under the new heading", async () => {
