@@ -1,35 +1,9 @@
 import { isAppId } from "./appId.js";
+import { check, identifier, list, property, record } from "./declare.js";
+import { offerDeclarations, useDeclarations } from "./offers.js";
 
-function check(ok, key) {
-  if (!ok) throw new TypeError("Invalid app manifest " + key);
-}
-
-// Read only own data properties. A manifest carries no handlers or getters.
-function read(value, key) {
-  const entry = Object.getOwnPropertyDescriptor(value, key);
-  check(entry?.enumerable && Object.hasOwn(entry, "value"), key);
-  return entry.value;
-}
-
-function record(value, keys) {
-  check(value && typeof value === "object" && [null, Object.prototype].includes(Object.getPrototypeOf(value)) &&
-    Reflect.ownKeys(value).length === keys.length, "object");
-  return Object.fromEntries(keys.map(key => [key, read(value, key)]));
-}
-
-function list(key, items, max, parse, identity = item => typeof item === "string" ? item : item.id) {
-  check(Array.isArray(items) && items.length <= max && Reflect.ownKeys(items).length === items.length + 1, key);
-  const result = Array.from({ length: items.length }, (_, i) => parse(read(items, i)));
-  check(new Set(result.map(identity)).size === result.length, key);
-  return Object.freeze(result);
-}
-
-const identifier = id => typeof id === "string" && /^[a-z][a-z0-9_.-]{0,63}$/.test(id);
 const versionNumber = n => Number.isSafeInteger(n) && n > 0;
 const label = s => typeof s === "string" && s.length > 0 && s.length <= 128 && s.trim() === s && !/[\x00-\x1f]/.test(s);
-
-const property = key => typeof key === "string" && /^[A-Za-z][A-Za-z0-9_. -]{0,63}$/.test(key) &&
-  key.trim() === key && !Object.hasOwn(Object.prototype, key);
 
 function workspaceDeclaration(index) {
   const equals = index.where != null && Object.hasOwn(index.where, "value");
@@ -107,7 +81,7 @@ function appOnlyAction(item) {
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
 export function defineApp(input) {
   const app = record(input, ["id", "name", "version", "schemaVersion", "permissions", "indexes", "actions", "views",
-    ...["hooks", "ui", "migrations"].filter(key => input != null && Object.hasOwn(input, key))]);
+    ...["hooks", "ui", "migrations", "offers", "uses"].filter(key => input != null && Object.hasOwn(input, key))]);
   check(isAppId(app.id), "id");
   check(label(app.name), "name");
   check(typeof app.version === "string" && /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(app.version), "version");
@@ -195,6 +169,8 @@ export function defineApp(input) {
     app.ui = Object.freeze(ui);
   }
   if (Object.hasOwn(app, "migrations")) app.migrations = migrationSteps(app);
+  if (Object.hasOwn(app, "offers")) app.offers = offerDeclarations(app);
+  if (Object.hasOwn(app, "uses")) app.uses = useDeclarations(app);
   return Object.freeze(app);
 }
 

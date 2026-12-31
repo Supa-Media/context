@@ -1,0 +1,111 @@
+/**
+ * What apps offer each other, and the one list of it, `offered.json`.
+ *
+ * An offer is a promise: another app's screen may already use it. So the list only grows. An action changes its name by
+ * listing the old one in `was`, and an offered column never changes its name or type, because people's notes hold it:
+ * offer a new column beside it. `scripts/sdk-offers.mjs` writes the list and compares it with the one on main.
+ */
+import { check, identifier, list, property, record } from "./declare.js";
+import { isAppId } from "./appId.js";
+
+const COLUMN_TYPES = ["text", "list"];
+const has = (item, key) => item != null && Object.hasOwn(item, key);
+
+/** The app an action's public name belongs to: `projects` in `projects.create`. */
+export const appOf = id => id.slice(0, id.indexOf("."));
+
+function actionName(id) {
+  check(identifier(id) && isAppId(appOf(id)) && id.length > appOf(id).length + 1, "offered action");
+  return id;
+}
+
+function offeredAction(app, item) {
+  const action = record(item, ["id", "permission", ...(has(item, "was") ? ["was"] : [])]);
+  check(appOf(actionName(action.id)) === app.id, "offered action");
+  check(app.permissions.includes(action.permission), "offer permission");
+  if (has(action, "was")) {
+    // Names of this app, which none of its other offers has: `offeredBy` looks across apps.
+    action.was = list("offer was", action.was, 16, actionName);
+    check(action.was.length > 0 && action.was.every(name => appOf(name) === app.id && name !== action.id), "offer was");
+  }
+  return Object.freeze(action);
+}
+
+function offeredFolder(app, item) {
+  const folder = record(item, ["folder", "columns"]);
+  check(app.ui?.surfaces.some(surface => surface.role === folder.folder), "offered folder");
+  const names = folder.columns && typeof folder.columns === "object" ? Reflect.ownKeys(folder.columns) : [];
+  const columns = record(folder.columns, names);
+  check(names.length > 0 && names.length <= 32 && names.every(property), "offered columns");
+  check(names.every(name => COLUMN_TYPES.includes(columns[name])), "offered column type");
+  folder.columns = Object.freeze(columns);
+  return Object.freeze(folder);
+}
+
+const nameOf = item => item.id ?? item.folder;
+
+export const offerDeclarations = app => list("offers", app.offers, 64,
+  item => has(item, "folder") ? offeredFolder(app, item) : offeredAction(app, item), nameOf);
+
+export const useDeclarations = app => list("uses", app.uses, 64, item => {
+  const use = record(item, [has(item, "folder") ? "folder" : "id"]);
+  if (use.folder === undefined) check(appOf(actionName(use.id)) !== app.id, "use");
+  else check(isAppId(use.folder) && !app.ui?.surfaces.some(surface => surface.role === use.folder), "use");
+  return Object.freeze(use);
+}, nameOf);
+
+const sorted = entries => Object.fromEntries([...entries].sort(([a], [b]) => a < b ? -1 : 1));
+
+/**
+ * Everything `apps` offer, as `offered.json` holds it. A column's type is a key and not a value, because TypeScript
+ * keeps a JSON file's keys as they are written and reads every value as any text at all.
+ */
+export function offeredBy(apps) {
+  const actions = new Map();
+  const folders = new Map();
+  const taken = new Set();
+  for (const offer of apps.flatMap(app => app.offers ?? [])) {
+    if (offer.folder !== undefined) {
+      if (folders.has(offer.folder)) throw new TypeError("Two apps offer the folder " + offer.folder);
+      folders.set(offer.folder, { columns: sorted(Object.entries(offer.columns).map(([name, type]) => [name, { [type]: true }])) });
+      continue;
+    }
+    for (const name of [offer.id, ...(offer.was ?? [])]) {
+      if (taken.has(name)) throw new TypeError("Two offers have the name " + name);
+      taken.add(name);
+    }
+    actions.set(offer.id, { permission: offer.permission, ...(offer.was ? { was: [...offer.was].sort() } : {}) });
+  }
+  return { actions: sorted(actions), folders: sorted(folders) };
+}
+
+/** The name an action has now, given that name or one it used to have. Undefined for one nobody offers. */
+export function currentName(offered, id) {
+  if (Object.hasOwn(offered.actions, id)) return id;
+  return Object.keys(offered.actions).find(name => offered.actions[name].was?.includes(id));
+}
+
+/** What `after` takes back of what `before` promised, one sentence each. */
+export function brokenPromises(before, after) {
+  const broken = [];
+  for (const [id, { was = [] }] of Object.entries(before.actions)) {
+    for (const name of [id, ...was]) {
+      if (currentName(after, name) === undefined) {
+        broken.push(`${name} is offered to other apps and is gone. If it has a new name, keep this one: was: ["${name}"].`);
+      }
+    }
+  }
+  for (const [folder, { columns }] of Object.entries(before.folders)) {
+    const now = Object.hasOwn(after.folders, folder) ? after.folders[folder].columns : null;
+    if (!now) {
+      broken.push(`The ${folder} folder is offered to other apps and is gone.`);
+      continue;
+    }
+    for (const [name, type] of Object.entries(columns)) {
+      const [was] = Object.keys(type);
+      if (!Object.hasOwn(now, name)) broken.push(`${folder}'s column ${name} is offered to other apps and is gone. Offer a new column beside it instead.`);
+      else if (!Object.hasOwn(now[name], was)) broken.push(`${folder}'s column ${name} was ${was} and is now ${Object.keys(now[name])[0]}. Offer a new column beside it instead.`);
+    }
+  }
+  return broken;
+}

@@ -66,3 +66,34 @@ listeners) reads `packages/projects/screens` too, and `sdk-guard.mjs` refuses a
 raw request anywhere in an app's package but its tests: moving code into the app
 must not move it out of a rule. Reversing it
 puts the forty names back, and no page can be replaced on its own.
+
+## An app shows another's things only if they exist
+
+Dev2, 2026-12-31: "allow apps to talk to each other maybe through folders and
+maybe also through tables, but optionally, so they should never depend on each
+other ... if it exists, show it here, if it exists show this button". The parts
+are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
+
+- **An app asks, and never puts something on another app's page.** So each app
+  stays in charge of its own pages.
+- **Missing looks the same every time**, whatever the reason, because a page
+  that told them apart would tell a reader that something hidden is there.
+  A refusal isn't logged on their device either.
+- **The app that owns an action owns its button.** The page passes only the note
+  it is on. Passing fields would break every page when the form changed.
+- **A rename can't slip through.** "If it's missing, draw nothing" would hide
+  one, so names come from one committed list, `packages/sdk/offered.json`: a
+  stale name doesn't compile, and the check refuses a list that lost a name.
+  Dev2 asked what happens when `projects.create` becomes `projects.make`; the
+  old name stays in `was` and works.
+- **The list is JSON** because TypeScript keeps a JSON file's keys as exact
+  names, and because no SDK code may name an app. That is why a column's type is
+  a key there (`"title": { "text": true }`).
+- **The list only grows.** Nothing takes an offer back yet. Doing so means
+  changing the check on purpose, once no app and no phone uses the name.
+- **One folder layer.** A folder that files its notes in folders of their own,
+  as Meetings does by month, can't be offered this way.
+
+Reversing it makes one app import another, and neither can be taken out.
+`sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
+`scripts/sdkOffers.test.mjs` holds the list.
