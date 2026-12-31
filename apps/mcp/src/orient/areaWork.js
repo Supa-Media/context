@@ -9,6 +9,7 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { botOfSeat } from "../areas/rules.js";
 import { factProps } from "../tree/facts.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { isBotProps, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -70,15 +71,6 @@ export async function botsState(store) {
   } catch {
     return null;
   }
-}
-
-/** The bot an area sends work to: a bot owner, or a person owner's one delegate (never Tex); null otherwise. */
-export function botOfSeat(properties) {
-  const owner = word(properties?.owner);
-  if (owner === "") return null;
-  const bot = isPerson(owner) ? word(properties?.delegate) || word(properties?.helper) : owner;
-  if (bot === "" || isPerson(bot) || bot.toLowerCase() === "tex") return null;
-  return bot;
 }
 
 /** The bot's card and the mail name it signs with, `{card, mail}`, found as `botCards.js` finds it. */

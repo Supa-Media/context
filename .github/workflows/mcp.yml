@@ -43,10 +43,7 @@ jobs:
           # set, because dependency-freedom is a promise the gateway makes. It
           # reaches everything else by **relative path**: `src/` imports
           # `packages/shared/src/texShared/storageLayout.cjs`, the module that computes
-          # storage keys, and the suite imports `packages/communications`,
-          # `packages/drawings`, `packages/meetings` and
-          # `packages/obsidian-runtime`.
-          #
+          # storage keys, and the packages listed below.
           # Without them a pull request touching only one of those computed
           # `affected: false` here, so all ~4,700 checks — tenant isolation,
           # path resolution, the privacy engine's port parity — were skipped and
@@ -62,6 +59,7 @@ jobs:
             packages/bench/**
             packages/communications/**
             packages/drawings/**
+            packages/areas/**
             packages/meetings/**
             packages/projects/**
             packages/recordings/**
@@ -143,6 +141,7 @@ jobs:
             packages/bench/**
             packages/communications/**
             packages/drawings/**
+            packages/areas/**
             packages/meetings/**
             packages/projects/**
             packages/recordings/**
