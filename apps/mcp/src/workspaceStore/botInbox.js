@@ -180,6 +180,8 @@ function addHandoverColumns(sql) {
   if (!columns.includes("handed_why")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_why TEXT");
   // `expects`: 'accept' for an Answer to this bot's own ask, which it accepts or asks again (`mailStanding.js`).
   if (!columns.includes("expects")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN expects TEXT");
+  // `since`: when what a doc row asks began waiting, where that is before its bot was asked; null where nobody said (`waits`).
+  if (!columns.includes("since")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN since INTEGER");
 }
 
 /** Whether an item is unread: its bot has not read its note since its newest line. */
@@ -356,6 +358,18 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
         events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
       }
       return { closed: gone.length };
+    },
+    /**
+     * What a doc ask is about began waiting at `since`, whoever is asked now: said on every row of it, and a hand-over
+     * (`botHandover.js`) takes it along.
+     */
+    waits({ noteId = null, note = "" }, threadKey, since) {
+      if (Number.isFinite(since)) sql.exec("UPDATE ws_bot_asks SET since = ? WHERE note_key = ? AND thread_key = ? AND kind = 'doc' AND since IS NOT ?", since, keyOf(noteId, note), String(threadKey ?? ""), since);
+    },
+    /** When that was, or null when nobody said or it isn't asked of anybody. */
+    waitedSince({ noteId = null, note = "" }, threadKey) {
+      const since = all(sql.exec("SELECT MIN(since) AS since FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND kind = 'doc'", keyOf(noteId, note), String(threadKey ?? "")))[0]?.since;
+      return since === null || since === undefined ? null : Number(since);
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines

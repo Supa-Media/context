@@ -53,14 +53,12 @@ import areaBots from "../../shared/src/areaBots.cjs";
 import { plainName, sameName } from "../../shared/src/plainWords.cjs";
 import { currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
 import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
-import { keepOwnSteps, STEP_REQUESTS } from "./ownSteps.js";
+import { keepOwnSteps, LIFECYCLE_THREAD, STEP_REQUESTS } from "./ownSteps.js";
 
 const { mailJoinName } = areaBots;
 
 // How a sheet reads, which the rest of this folder takes from here.
-export { currentSteps, isFailedVerification, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle, unblockNote, waitsOn };
-/** The queue's thread key prefix for a step's row (`botInbox.js` exempts these from its age and size limits). */
-export const LIFECYCLE_THREAD = "lifecycle:";
+export { LIFECYCLE_THREAD, currentSteps, isFailedVerification, LIFECYCLE_FILE, lifecycleSteps, plainName, projectOfLifecycle, unblockNote, waitsOn };
 
 /** A folder project's own about.md controls delivery of its lifecycle asks. */
 export function lifecycleProjectParked(props, path) {
@@ -207,6 +205,7 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
+    carry(noteId, project.path);
     check.kept(noteId, project.path, projectParked);
     changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
@@ -220,8 +219,13 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
     return true;
   }
 
+  /** When each open step began waiting, said on the asks themselves, which keep it without these tables. */
+  function carry(noteId, path) {
+    for (const { step, since } of all(db.exec("SELECT DISTINCT step, since FROM ws_lifecycle_asks WHERE note_id = ?", noteId))) inbox()?.waits?.({ noteId, note: path }, `${LIFECYCLE_THREAD}${step}`, Number(since));
+  }
+
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
-  const check = stepsKept({ db, rows, sheets, routing, resting: () => {
+  const check = stepsKept({ db, rows, sheets, routing, inbox, carry, resting: () => {
     const under = roots();
     return (path) => projectOfLifecycle(path, under) === null || lifecycleProjectParked(propsAt, path);
   }, rules: modeNow, enabled, now });
