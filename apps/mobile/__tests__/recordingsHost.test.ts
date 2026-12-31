@@ -211,7 +211,6 @@ describe("nothing outside recording can hold the audio", () => {
     expect(reaches.sort()).toEqual([
       "features/meetings/components/CallAudioPrimer.tsx -> features/meetings/capture",
       "features/meetings/components/CallAudioWarning.tsx -> features/meetings/capture",
-      "features/meetings/index.ts -> features/meetings/capture",
       "features/meetings/screensHost.ts -> features/meetings/capture",
     ]);
   });
