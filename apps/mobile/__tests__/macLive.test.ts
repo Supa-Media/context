@@ -166,7 +166,7 @@ test("an answer older than a save made meanwhile is dropped", async () => {
   expect(w.editor.current).toMatchObject({ draft: "three", etag: "n-3" });
 });
 
-test("a Mac that is asleep changes nothing on screen; a folder that is gone goes", async () => {
+test("a computer that is asleep changes nothing on screen; a folder that is gone goes", async () => {
   const w = open();
   await pass(GATHER_MS);
   w.readNote.mockRejectedValue(new ConvexError({ code: "MAC_ASLEEP", message: "asleep" }));

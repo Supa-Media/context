@@ -31,7 +31,7 @@ export interface MacHosting {
 }
 
 /** "Dana's MacBook Pro", or the plainest true words for a Mac nobody named. */
-export const macName = (host: MacHost | undefined, owner: boolean): string => host?.name ?? (owner ? "your Mac" : "its owner’s Mac");
+export const macName = (host: MacHost | undefined, owner: boolean): string => host?.name ?? (owner ? "your computer" : "its owner’s computer");
 
 /**
  * Where a workspace lives, in a few words: under its name at the phone's foot, and said by its icon in the account menu.
@@ -94,20 +94,20 @@ export function awayWords({ owner, host, macApp, now }: {
   if (host?.state === "asleep") {
     const seen = host.lastSeenAt === undefined ? "" : `${lastOnline(host.lastSeenAt, now)}. `;
     return owner
-      ? { headline: host.name === undefined ? "Your Mac is asleep" : `${host.name} is asleep`, detail: `${seen}Your notes are safe on it. Wake it to open them.` }
-      : { headline: host.name === undefined ? "Its Mac is asleep" : `${host.name} is asleep`, detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
+      ? { headline: host.name === undefined ? "Your computer is asleep" : `${host.name} is asleep`, detail: `${seen}Your notes are safe on it. Wake it to open them.` }
+      : { headline: host.name === undefined ? "Its computer is asleep" : `${host.name} is asleep`, detail: `${seen}The notes are safe on ${macName(host, false)}. They open again when it wakes.` };
   }
   if (host?.state === "unreachable") {
-    return { headline: `Can’t reach ${macName(host, owner)}`, detail: "Check this device’s connection, then try again. The notes are safe on that Mac." };
+    return { headline: `Can’t reach ${macName(host, owner)}`, detail: "Check this device’s connection, then try again. The notes are safe on that computer." };
   }
   if (owner && macApp && host?.state !== "checking") {
-    return { headline: "Update Context to open this here", detail: "This workspace lives on a Mac. If it’s this one, the latest Context for Mac opens its notes in this window." };
+    return { headline: "Update Context to open this here", detail: "This workspace lives on a computer. If it’s this one, the latest Context app opens its notes in this window." };
   }
   if (owner && host?.state === "absent") {
-    return { headline: "Open Context on your Mac", detail: "This workspace lives there. The latest Context for Mac brings its notes here while the Mac is awake." };
+    return { headline: "Open Context on your computer", detail: "This workspace lives there. The latest Context app brings its notes here while the computer is awake." };
   }
   if (!owner) {
-    return { headline: "Kept on its owner’s Mac", detail: "You can open what is shared with you while that Mac is awake." };
+    return { headline: "Kept on its owner’s computer", detail: "You can open what is shared with you while that computer is awake." };
   }
-  return { headline: "This workspace lives on your Mac", detail: "Open Context on that Mac to read and write its notes." };
+  return { headline: "This workspace lives on your computer", detail: "Open Context on that computer to read and write its notes." };
 }

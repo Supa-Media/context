@@ -46,6 +46,7 @@ const SHELL_CHANNELS = {
   hostLocalWorkspace: "context:host-local-workspace",
   localNotes: "context:local-notes",
   moveWorkspace: "context:move-workspace",
+  stayAwake: "context:stay-awake",
 } as const;
 
 function install(): void {
@@ -121,18 +122,22 @@ function install(): void {
         const bridge = Object.freeze({
           ...(value as object),
           spelling: Object.freeze({ check }),
+          ...(__CONTEXT_SHELL__.localWorkspaces ? {
+            localNotes: (workspaceId: string, command: Record<string, unknown>) =>
+              ask(SHELL_CHANNELS.localNotes, { workspaceId, command }),
+            moveWorkspace: (workspaceId: string, request: { action: string; to?: string; approval?: string }) => {
+              const { action, to, approval } = request;
+              return ask(SHELL_CHANNELS.moveWorkspace, { workspaceId, action, ...(to ? { to } : {}), ...(approval ? { approval } : {}) });
+            },
+            hostLocalWorkspace: async (workspaceId: string, approval: string) => {
+              await ask(SHELL_CHANNELS.hostLocalWorkspace, { workspaceId, approval });
+            },
+            stayAwake: async (on?: boolean) => {
+              const reply = await ask(SHELL_CHANNELS.stayAwake, on === undefined ? {} : { on }) as { on: boolean };
+              return reply.on;
+            },
+          } : {}),
           ...(shell.platform === "macos" ? {
-            ...(__CONTEXT_SHELL__.localWorkspaces ? {
-              localNotes: (workspaceId: string, command: Record<string, unknown>) =>
-                ask(SHELL_CHANNELS.localNotes, { workspaceId, command }),
-              moveWorkspace: (workspaceId: string, request: { action: string; to?: string; approval?: string }) => {
-                const { action, to, approval } = request;
-                return ask(SHELL_CHANNELS.moveWorkspace, { workspaceId, action, ...(to ? { to } : {}), ...(approval ? { approval } : {}) });
-              },
-              hostLocalWorkspace: async (workspaceId: string, approval: string) => {
-                await ask(SHELL_CHANNELS.hostLocalWorkspace, { workspaceId, approval });
-              },
-            } : {}),
             recordingPreview: (id: string) => ask("context:recording-queue", { id, action: "preview" })
               .then(reply => (reply as { value?: unknown }).value),
             meetingPanel: (state: object) => ask("context:meeting-panel", state),

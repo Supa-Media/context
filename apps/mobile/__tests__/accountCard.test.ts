@@ -217,7 +217,7 @@ describe("cardPlacement: the card stays inside the window", () => {
     expect(box.left + box.width).toBeLessThanOrEqual(view.width - 8);
   });
 
-  test("on the Mac a long list stops below the window's own buttons", () => {
+  test("on the computer a long list stops below the window's own buttons", () => {
     const box = cardPlacement({ x: 0, y: 700, width: 260, height: 52 }, view, 45);
     expect("bottom" in box && view.height - box.bottom - box.maxHeight).toBe(45 + 8);
   });

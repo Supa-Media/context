@@ -16,12 +16,12 @@ test("where a workspace lives, on one line", () => {
   expect(placeLine({ role: "owner", hosting: "local" }, false, { state: "unreachable" })).toBe("On your computer");
 });
 
-test("places are told only when one of them is a Mac", () => {
+test("places are told only when one of them is a computer", () => {
   expect(tellsPlaces([{}, {}])).toBe(false);
   expect(tellsPlaces([{}, { hosting: "local" }])).toBe(true);
 });
 
-test("when the Mac was last there", () => {
+test("when the computer was last there", () => {
   expect(lastOnline(at(30, 21), now, "en-US")).toMatch(/^Last online today, 9:40.PM$/);
   expect(lastOnline(at(29, 21), now, "en-US")).toMatch(/^Last online yesterday, 9:40.PM$/);
   expect(lastOnline(at(12, 9), now, "en-US")).toMatch(/^Last online Dec 12, 9:40.AM$/);
@@ -29,12 +29,12 @@ test("when the Mac was last there", () => {
 
 describe("what to say instead of the notes", () => {
   test.each([
-    [{ owner: true, macApp: false }, "Open Context on that Mac"],
-    [{ owner: true, macApp: true }, "latest Context for Mac"],
-    [{ owner: false, macApp: true }, "shared with you while that Mac is awake"],
+    [{ owner: true, macApp: false }, "Open Context on that computer"],
+    [{ owner: true, macApp: true }, "latest Context"],
+    [{ owner: false, macApp: true }, "shared with you while that computer is awake"],
     [{ owner: true, macApp: false, host: { state: "asleep" as const } }, "Wake it to open them."],
     // An older Mac app: no Mac has connected, and updating this one is what changes that.
-    [{ owner: true, macApp: true, host: { state: "absent" as const } }, "latest Context for Mac opens its notes"],
+    [{ owner: true, macApp: true, host: { state: "absent" as const } }, "latest Context app opens its notes"],
     [{ owner: true, macApp: false, host: { state: "absent" as const } }, "This workspace lives there."],
     [{ owner: true, macApp: true, host: { state: "unreachable" as const } }, "Check this device’s connection"],
   ])("%j", (who, words) => {
@@ -42,13 +42,13 @@ describe("what to say instead of the notes", () => {
   });
 });
 
-test("a save on this Mac says so", () => {
+test("a save on this computer says so", () => {
   const editor = { ...emptyEditor, path: "a.md", status: "clean" as const };
-  expect(saveChip({ editor, now, onThisMac: true })?.text).toBe("Saved on this Mac");
+  expect(saveChip({ editor, now, onThisMac: true })?.text).toBe("Saved on this computer");
   expect(saveChip({ editor, now })?.text).toBe("Saved");
 });
 
-test("what the browser learned of the Mac, away from it", () => {
+test("what the browser learned of the computer, away from it", () => {
   const ensureListing = jest.fn();
   expect(macHostOf({ ensureListing })).toBeUndefined();
   expect(macHostOf({ ensureListing, onAMac: true, onThisMac: true })).toBeUndefined();
@@ -58,8 +58,8 @@ test("what the browser learned of the Mac, away from it", () => {
   expect(macHostOf({ ensureListing, onAMac: true, macReach: "awake" })).toEqual({ state: "awake" });
   expect(macHostOf({ ensureListing, onAMac: true, macReach: "unreachable" })?.state).toBe("unreachable");
   expect(macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: null, seen: false } })?.state).toBe("absent");
-  const asleep = macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: "Studio Mac", seen: true } });
-  expect(asleep).toMatchObject({ state: "asleep", name: "Studio Mac" });
+  const asleep = macHostOf({ ensureListing, onAMac: true, macAsleep: { mac: "Studio computer", seen: true } });
+  expect(asleep).toMatchObject({ state: "asleep", name: "Studio computer" });
   asleep?.retry?.();
   expect(ensureListing).toHaveBeenCalledWith("", true);
 });

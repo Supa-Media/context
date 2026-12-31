@@ -49,7 +49,7 @@ function Arrived({ handle, move }: HostingPlacesProps) {
         icon={move.state.to === "mac" ? "device" : "cloud"}
         title={`${handle} moved`}
         tone="ok"
-        value={move.state.to === "mac" ? "Every note is on this Mac" : "Every note is in the cloud"}
+        value={move.state.to === "mac" ? "Every note is on this computer" : "Every note is in the cloud"}
         control={<RowButton label="Done" accessibilityLabel="Put away the message about the move" onPress={move.close} />}
       />
     </SettingsGroup>
@@ -71,17 +71,17 @@ function InCloud({ handle, owner, shared, macApp, move, onMove }: HostingPlacesP
           {macApp ? (
             <SettingsRow
               icon="device"
-              title="This Mac"
+              title="This computer"
               wrap
-              value={move.plan === undefined ? "Update Context for Mac to move it here." : "Works offline. Other devices reach it while this Mac is awake."}
-              control={move.plan === undefined ? null : <MoveHere to="this Mac" onPress={() => onMove("mac")} />}
+              value={move.plan === undefined ? "Update Context to move it here." : "Works offline. Other devices reach it while this computer is awake."}
+              control={move.plan === undefined ? null : <MoveHere to="this computer" onPress={() => onMove("mac")} />}
             />
           ) : null}
           <SettingsRow
             icon="device"
-            title={macApp ? "Another computer" : "Your Mac"}
+            title={macApp ? "Another computer" : "Your computer"}
             wrap
-            value={macApp ? "Open Context on that computer, then come back to this page there." : "Open Context on your Mac, then come back to this page there."}
+            value={macApp ? "Open Context on that computer, then come back to this page there." : "Open Context on your computer, then come back to this page there."}
           />
         </SettingsGroup>
       )}
@@ -100,19 +100,19 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
   return (
     <>
       <Lives handle={handle}>
-        <SettingsRow icon="device" title="This Mac" tone="ok" value="On. Opens and saves with no internet." />
+        <SettingsRow icon="device" title="This computer" tone="ok" value="On. Opens and saves with no internet." />
         {connection === null || connection.state === "checking" ? null : (
           <SettingsRow
             icon="phone"
             title="Your other devices"
             tone="waiting"
-            value="Can’t reach it until this Mac is connected"
-            control={<RowButton label="Connect" accessibilityLabel="Connect this Mac" onPress={onConnect} testID="hosting-connect-open" />}
+            value="Can’t reach it until this computer is connected"
+            control={<RowButton label="Connect" accessibilityLabel="Connect this computer" onPress={onConnect} testID="hosting-connect-open" />}
           />
         )}
       </Lives>
       {reach === undefined || reach.length === 0 ? null : (
-        <SettingsGroup title="Who can reach it while this Mac is awake">
+        <SettingsGroup title="Who can reach it while this computer is awake">
           {reach.map(({ id, on, detail, set }) => (
             <SettingsRow key={id} {...REACH[id]} value={detail} control={<Switch value={on} label={REACH[id].title} onValueChange={set} testID={`hosting-reach-${id}`} />} />
           ))}
@@ -121,7 +121,7 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
       {stayAwake === undefined && backup === undefined ? null : (
         <SettingsGroup title="Keep it safe">
           {stayAwake === undefined ? null : (
-            <SettingsRow icon="clock" title="Stay awake while plugged in" control={<Switch value={stayAwake.on} label="Stay awake while plugged in" onValueChange={stayAwake.set} testID="hosting-stay-awake" />} />
+            <SettingsRow icon="clock" title="Stay awake while plugged in" wrap value="So your other devices can reach it. It still sleeps with the lid closed." control={<Switch value={stayAwake.on} label="Stay awake while plugged in" onValueChange={stayAwake.set} testID="hosting-stay-awake" />} />
           )}
           {backup === undefined ? null : (
             <SettingsRow
@@ -139,7 +139,7 @@ function OnThisMac({ handle, owner, move, connection, hosting, now, onMove, onCo
             icon="cloud"
             title="Context Cloud"
             wrap
-            value={move.plan === undefined ? "Update Context for Mac to move it to the cloud." : "Always on, no computer needed."}
+            value={move.plan === undefined ? "Update Context to move it to the cloud." : "Always on, no computer needed."}
             control={move.plan === undefined ? null : <MoveHere to="Context Cloud" onPress={() => onMove("cloud")} />}
           />
         </SettingsGroup>
@@ -171,7 +171,7 @@ function OnAnotherMac({ workspaceId, handle, owner, macApp, host, now }: Hosting
           icon="cloud"
           title="Context Cloud"
           wrap
-          value={owner ? "Open Context on that Mac, then come back to this page there." : "Only its owner can move it, from that Mac."}
+          value={owner ? "Open Context on that computer, then come back to this page there." : "Only its owner can move it, from that computer."}
         />
       </SettingsGroup>
     </>

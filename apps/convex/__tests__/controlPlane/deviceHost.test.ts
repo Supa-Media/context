@@ -38,7 +38,7 @@ describe("the session marks only the desktop shell's registered client for hosti
         label: "the desktop shell on loopback",
         clientId: "mcp_desktop_shell",
         overrides: {
-          clientName: "Context on Test Mac",
+          clientName: "Context on Test computer",
           redirectUris: [LOOPBACK_CALLBACK],
           softwareId: DESKTOP_SOFTWARE_ID,
           scope: DESKTOP_SCOPE,
@@ -59,7 +59,7 @@ describe("the session marks only the desktop shell's registered client for hosti
         label: "a client claiming the shell id at a routable redirect",
         clientId: "mcp_claims_id",
         overrides: {
-          clientName: "Context on Test Mac",
+          clientName: "Context on Test computer",
           redirectUris: ["https://client.example/callback"],
           softwareId: DESKTOP_SOFTWARE_ID,
           scope: DESKTOP_SCOPE,
@@ -70,7 +70,7 @@ describe("the session marks only the desktop shell's registered client for hosti
         label: "a loopback client with only the shell's name",
         clientId: "mcp_claims_name",
         overrides: {
-          clientName: "Context on Test Mac",
+          clientName: "Context on Test computer",
           redirectUris: [LOOPBACK_CALLBACK],
           scope: DESKTOP_SCOPE,
         },
@@ -80,7 +80,7 @@ describe("the session marks only the desktop shell's registered client for hosti
         label: "the shell id on a redirect that is not literal loopback",
         clientId: "mcp_claims_localhost",
         overrides: {
-          clientName: "Context on Test Mac",
+          clientName: "Context on Test computer",
           redirectUris: ["http://localhost/context-hook/callback"],
           softwareId: DESKTOP_SOFTWARE_ID,
           scope: DESKTOP_SCOPE,

@@ -67,13 +67,13 @@ export async function moving(notes = { "projects/a.md": "# A\n", "projects/plans
     if (plane.blocked) return { ok: false, message: plane.blocked };
     const answer = () => {
       const named = { ok: true, workspaceId: id, name: "Team", slug: "team" };
-      if (hosting === "room") return plane.local === serverId ? { ...named, ready: plane.ready !== false } : { ok: false, message: "another Mac" };
+      if (hosting === "room") return plane.local === serverId ? { ...named, ready: plane.ready !== false } : { ok: false, message: "another computer" };
       if (hosting === "check") return (move === "mac") === (plane.local === null) ? { ...named, people: 1 } : { ok: false, message: "elsewhere" };
       if (hosting === "approve") return (plane.approved = `${move} ${approval}`), named;
       if (hosting === "local" && plane.local === serverId) return named;
       if (hosting === "cloud" && plane.local === null && plane.returned === serverId) return named;
       if (plane.approved !== `${move} ${approval}`) return { ok: false, message: "Approve the move again in the app." };
-      if (hosting === "cloud" && plane.local !== serverId) return { ok: false, message: "another Mac" };
+      if (hosting === "cloud" && plane.local !== serverId) return { ok: false, message: "another computer" };
       plane.approved = null;
       Object.assign(plane, hosting === "local" ? { local: serverId } : { local: null, returned: serverId });
       return named;

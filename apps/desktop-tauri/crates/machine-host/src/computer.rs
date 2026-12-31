@@ -87,7 +87,7 @@ impl Computer for ThisComputer {
             hold.args([
                 "--what=idle:sleep",
                 "--who=Context",
-                "--why=Tex can run jobs on this computer",
+                "--why=Context is used from your other devices",
                 "tail",
                 "--pid",
                 &me,

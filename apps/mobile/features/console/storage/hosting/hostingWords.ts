@@ -5,7 +5,7 @@ import type { StatusTone } from "../../../design/components/StatusWords";
 
 /** The words of a hosting move, apart from the screens that draw them (UI guide, section 8). */
 
-export const PLACE: Record<HostingPlace, string> = { cloud: "Context Cloud", mac: "this Mac" };
+export const PLACE: Record<HostingPlace, string> = { cloud: "Context Cloud", mac: "this computer" };
 
 const counted = (n: number, one: string) => `${formatCount(n)} ${one}${n === 1 ? "" : "s"}`;
 
@@ -18,7 +18,7 @@ export function whatMoves({ notes, files }: Pick<HostingMovePlan, "notes" | "fil
 /** The button that starts it: a verb and what it does. An empty workspace has nothing to count. */
 export function moveLabel(plan: HostingMovePlan): string {
   if (plan.notes + plan.files > 0) return `Move ${whatMoves(plan)}`;
-  return plan.to === "mac" ? "Move to this Mac" : "Move to the cloud";
+  return plan.to === "mac" ? "Move to this computer" : "Move to the cloud";
 }
 
 export interface ReviewRow { icon: "device" | "phone" | "people" | "plugin" | "cloud"; title: string; value: string }
@@ -29,16 +29,16 @@ export function changes(plan: HostingMovePlan): ReviewRow[] {
   const people = (value: string): ReviewRow[] => (plan.people > 0 ? [{ icon: "people", title: others, value }] : []);
   if (plan.to === "mac") {
     return [
-      { icon: "device", title: "On this Mac", value: "Opens and saves with no internet." },
-      { icon: "phone", title: "Your other devices and AI apps", value: "Work while this Mac is awake and online." },
-      ...people("Keep opening and changing what’s shared with them, while this Mac is awake and online."),
+      { icon: "device", title: "On this computer", value: "Opens and saves with no internet." },
+      { icon: "phone", title: "Your other devices and AI apps", value: "Work while this computer is awake and online." },
+      ...people("Keep opening and changing what’s shared with them, while this computer is awake and online."),
       { icon: "cloud", title: "Cloud copy", value: "Stays as a read-only backup, with the history and sharing." },
     ];
   }
   return [
-    { icon: "phone", title: "Every device", value: "Works any time, even when this Mac is off." },
+    { icon: "phone", title: "Every device", value: "Works any time, even when this computer is off." },
     ...people("Open what you’ve shared with them. Everything else stays private to you."),
-    { icon: "device", title: "Copy on this Mac", value: "Stays as a read-only backup." },
+    { icon: "device", title: "Copy on this computer", value: "Stays as a read-only backup." },
   ];
 }
 

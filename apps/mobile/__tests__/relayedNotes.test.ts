@@ -27,7 +27,7 @@ const send = (async (url: unknown, init: unknown) => {
 }) as typeof fetch;
 const tokens = jest.fn(async (refresh: false | { rejected: string }) => (refresh === false ? "first" : "second"));
 const door = () => relayedNotes("https://gateway.test/mcp?x=1", tokens, send);
-const ASLEEP = { status: 503, body: { error: "mac_asleep", mac: "Test Mac", seen: true } };
+const ASLEEP = { status: 503, body: { error: "mac_asleep", mac: "Test computer", seen: true } };
 const SAVE = { op: "save", id: "a", expected: 1, markdown: "words" };
 beforeEach(() => { sent.length = 0; replies = []; tokens.mockClear(); mockHost.desktop = null; (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
 
@@ -54,15 +54,15 @@ test("a change whose answer was lost is sent once and said to be unsure; a read 
   for (let at = 0; at < 2; at += 1) expect(await door()("w1", { op: "list" })).toMatchObject({ ok: false, error: "unreachable" });
 });
 
-test("a sleeping Mac has its own code and name, and waking it clears them", async () => {
+test("a sleeping computer has its own code and name, and waking it clears them", async () => {
   const notes = door();
   const heard = jest.fn();
   notes.subscribe(heard);
   const files = deviceFiles("w1", notes);
   replies = [ASLEEP, ASLEEP];
   const error = await files.listFiles({ path: "" }).catch((thrown: unknown) => thrown);
-  expect(error).toMatchObject({ data: { code: MAC_ASLEEP, message: "This workspace is on your Mac (Test Mac), which is asleep or offline. Open the Mac to reach it." } });
-  expect(notes.asleep()).toEqual({ mac: "Test Mac", seen: true });
+  expect(error).toMatchObject({ data: { code: MAC_ASLEEP, message: "This workspace is on your computer (Test computer), which is asleep or offline. Open the computer to reach it." } });
+  expect(notes.asleep()).toEqual({ mac: "Test computer", seen: true });
   await files.listFiles({ path: "" }).catch(() => undefined);
   expect(heard).toHaveBeenCalledTimes(1);
   // Not a refusal: a note already open stays open, and what waits to be saved is tried again.
@@ -100,7 +100,7 @@ test("the Mac app's own door wins for the owner; everybody else in the workspace
   for (const role of ["editor", "member"]) expect(doorFor({ ...local, role })).toHaveProperty("asleep");
 });
 
-test("what this Mac's own window changed is told to the others, unwaited for, with no name or words", async () => {
+test("what this computer's own window changed is told to the others, unwaited for, with no name or words", async () => {
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes: jest.fn(async (_id: string, { op }: { op: string }) => (op === "move" ? { ok: false as const, status: 409 } : { ok: true as const, value: [] })) };
   // Never answers: the save doesn't wait for it.
   (globalThis as any).fetch = async (url: unknown, init: unknown) => (sent.push({ url: String(url), init }), await new Promise(() => {}));
@@ -120,7 +120,7 @@ test("sharing goes past the Mac app's own door, to where who a place is open to 
   expect(localNotes).not.toHaveBeenCalled();
 });
 
-test("a member told no hears it as no, and never as a Mac that can't be reached", async () => {
+test("a member told no hears it as no, and never as a computer that can't be reached", async () => {
   const notes = relayedNotes("https://gateway.test/mcp", async () => "t", send as any);
   const files = deviceFiles("w1", notes, false);
   replies = [{ status: 403, body: { error: "forbidden" } }];
@@ -132,18 +132,18 @@ test("a member told no hears it as no, and never as a Mac that can't be reached"
   replies = [{ status: 503, body: { error: "mac_old" } }];
   await expect(files.listFiles({ path: "" })).rejects.toMatchObject({ data: { message: expect.stringMatching(/too old/) } });
   replies = [{ status: 503, body: { error: "mac_asleep", mac: null, seen: true } }];
-  await expect(files.listFiles({ path: "" })).rejects.toMatchObject({ data: { message: expect.stringMatching(/its owner's Mac/) } });
+  await expect(files.listFiles({ path: "" })).rejects.toMatchObject({ data: { message: expect.stringMatching(/its owner's computer/) } });
 });
 
-test("another of the owner's Macs, whose app says it holds no such workspace, asks the Mac that does", async () => {
+test("another of the owner's computers, whose app says it holds no such workspace, asks the computer that does", async () => {
   const localNotes = jest.fn(async () => ({ ok: false as const, status: 404, error: "not_here" as const }));
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
   (globalThis as any).fetch = send;
   const second = { id: "w-second", hosting: "local", role: "owner" };
   const door = doorFor(second);
   expect(door).not.toHaveProperty("asleep");
-  replies = [{ status: 200, body: { result: ["from the other Mac"] } }];
-  expect(await door("w-second", { op: "list" })).toEqual({ ok: true, value: ["from the other Mac"] });
+  replies = [{ status: 200, body: { result: ["from the other computer"] } }];
+  expect(await door("w-second", { op: "list" })).toEqual({ ok: true, value: ["from the other computer"] });
   // From here on it is a device away from that Mac, and says so.
   expect(doorFor(second)).toHaveProperty("asleep");
   expect(localNotes).toHaveBeenCalledTimes(1);
@@ -157,7 +157,7 @@ test("another of the owner's Macs, whose app says it holds no such workspace, as
   expect(doorFor(second)).not.toHaveProperty("asleep");
 });
 
-test("a list of workspaces says On this Mac only of those this Mac says it holds, asked once each", async () => {
+test("a list of workspaces says On this computer only of those this computer says it holds, asked once each", async () => {
   const localNotes = jest.fn(async (id: string) => (id === "here" ? { ok: true, value: [] } : { ok: false, status: 404, error: "not_here" }));
   mockHost.desktop = { shell: { app: "context-desktop", platform: "macos" }, localNotes };
   let said: any;
@@ -196,7 +196,7 @@ test("a read the gateway was too busy for is asked again a little later, a chang
   }
 });
 
-test("the Mac is awake once it has answered, and a failed way there says nothing of it", async () => {
+test("the computer is awake once it has answered, and a failed way there says nothing of it", async () => {
   const notes = door();
   expect(notes.reach()).toBe("checking");
   replies = [new Error("offline")];

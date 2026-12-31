@@ -10,7 +10,7 @@ import { ownIdentity } from "../src/http/ownMac.js";
 import { deviceRelay } from "../src/workspaceStore/deviceRelay.js";
 import { TREE_READER_HEADER } from "../src/workspaceStore/treeSockets.js";
 
-export const NAME = "Test Mac";
+export const NAME = "Test computer";
 export const COPY = "a393b270-2015-41b4-86a8-28d8ced6ca54";
 const ALL = ["context:read", "context:write", "context:private"];
 const personal = (who) => ({ workspaceId: `ws_${who}`, slug: who, role: "owner", kind: "personal", grantedNames: [] });
@@ -119,7 +119,7 @@ export function localWorld({ store: given = null, sql = durableSqlite().sql, wor
     async tool(name, args, who = "owner", { grant = {}, options = {} } = {}) {
       const session = await resolveSession("cat_app_" + "0".repeat(32), null, controlPlane(who, { clientId: "mcp_client", ...grant }), "header");
       const store = {};
-      attachContextOpener(store, session, { env, controlPlane: {}, origin: "https://gateway.test", openOnce: onceEach(async () => { throw new Error("no store is opened for a workspace on a Mac"); }), pinnedName: "@context-lc" });
+      attachContextOpener(store, session, { env, controlPlane: {}, origin: "https://gateway.test", openOnce: onceEach(async () => { throw new Error("no store is opened for a workspace on a computer"); }), pinnedName: "@context-lc" });
       const result = await callToolForSession({ name, arguments: { context: "@studio", ...args } }, store, session, options);
       return { error: result.isError === true, text: result.content.map((part) => part.text).join("\n") };
     },

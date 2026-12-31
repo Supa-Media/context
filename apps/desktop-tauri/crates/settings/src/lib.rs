@@ -39,6 +39,8 @@ pub struct Settings {
     pub messages_backup_pictures: bool,
     pub messages_backup_videos: bool,
     pub machine_enabled: bool,
+    /// Keep this computer awake while it is plugged in and keeps a workspace.
+    pub stay_awake: bool,
     pub transcription: Transcription,
     pub gateway_endpoint: String,
     pub gateway_base_url: Option<String>,
@@ -59,6 +61,7 @@ impl Default for Settings {
             messages_backup_pictures: true,
             messages_backup_videos: false,
             machine_enabled: false,
+            stay_awake: false,
             transcription: Transcription::OnDevice,
             gateway_endpoint: DEFAULT_GATEWAY_ENDPOINT.into(),
             gateway_base_url: None,
@@ -132,6 +135,7 @@ impl Settings {
             ),
             messages_backup_videos: flag("messagesBackupVideos", defaults.messages_backup_videos),
             machine_enabled: flag("machineEnabled", false),
+            stay_awake: flag("stayAwake", false),
             transcription: match raw["transcription"].as_str() {
                 Some("cloud") => Transcription::Cloud,
                 _ => Transcription::OnDevice,

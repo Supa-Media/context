@@ -60,7 +60,7 @@ export function macWorld({ clock = { at: 1_793_770_000_000 } } = {}) {
      * throws `{ code, message }` answers that refusal. `asleep: true` never
      * answers a knock; `silent: true` takes an ask and never answers it.
      */
-    connect(handlers = {}, { device = "device-one", name = "Test Mac", grantId, asleep = false, silent = false } = {}) {
+    connect(handlers = {}, { device = "device-one", name = "Test computer", grantId, asleep = false, silent = false } = {}) {
       const { server } = world.open({ grantId });
       const mac = { server, asks: [], knocks: 0 };
       const record = server.send.bind(server);

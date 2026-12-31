@@ -85,13 +85,13 @@ async function moveOrRefuse(
   if (hosting === "approve" ? client !== CONSOLE_CLIENT_ID : !client.startsWith("mcp_")) return null;
   if ((hosting === "local" && move !== "mac") || ((hosting === "cloud" || hosting === "room") && move !== "cloud")) return null;
   const { workspace } = await requirePrimaryOwner(ctx, workspaceId, userId);
-  if (workspace.kind !== "shared") throw refuse("SHARED_ONLY", "Your own workspace stays in Context Cloud. Only shared workspaces can move to a Mac.");
+  if (workspace.kind !== "shared") throw refuse("SHARED_ONLY", "Your own workspace stays in Context Cloud. Only shared workspaces can move to a computer.");
   const result = { workspaceId, name: workspace.displayName.replace(/\p{Cc}/gu, " ").trim() || workspace.slug, slug: workspace.slug };
 
   // A repeat of a switch that landed (its reply was lost) is answered as it was. Any other Mac is refused.
   if (hosting === "local" && workspace.localServerHash !== undefined) {
     if (serverHash === workspace.localServerHash) return result;
-    throw refuse("ALREADY_LOCAL", "This workspace is already on another Mac.");
+    throw refuse("ALREADY_LOCAL", "This workspace is already on another computer.");
   }
   if (hosting === "cloud" && workspace.localServerHash === undefined) {
     if (serverHash !== undefined && serverHash === workspace.localReturnedFrom) return result;
@@ -99,12 +99,12 @@ async function moveOrRefuse(
   }
 
   if (move === "mac") {
-    if (workspace.localServerHash !== undefined) throw refuse("ALREADY_LOCAL", "This workspace is already on a Mac.");
+    if (workspace.localServerHash !== undefined) throw refuse("ALREADY_LOCAL", "This workspace is already on a computer.");
     await requireMovable(ctx, workspaceId);
   } else {
     if (workspace.localServerHash === undefined) throw refuse("NOT_LOCAL", "This workspace is already in Context Cloud.");
     if (hosting === "room") {
-      if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another Mac.");
+      if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another computer.");
       return { ...result, ready: await cloudRoom(ctx, workspace, userId, request) };
     }
     if (hosting === "check") await requireRoomFor(ctx, workspace, request.notes ?? 0);
@@ -127,7 +127,7 @@ async function moveOrRefuse(
       localApproval: undefined, localServerHash: serverHash, localSince: now, localReturnedFrom: undefined, updatedAt: now,
     });
   } else {
-    if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another Mac.");
+    if (serverHash !== workspace.localServerHash) throw refuse("ANOTHER_MAC", "This workspace is on another computer.");
     await ctx.db.patch(workspaceId, {
       localApproval: undefined, localServerHash: undefined, localSince: undefined, localCloudAt: undefined, localReturnedFrom: serverHash, updatedAt: now,
     });

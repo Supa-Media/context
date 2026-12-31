@@ -23,7 +23,7 @@ test("orient, list, fetch and search answer as they do anywhere", async () => {
   const w = await world();
   await w.save({ path: "index.md", content: "# Studio front page" });
   const orient = await w.tool("orient", {});
-  assert.match(orient.text, /@studio, kept on your Mac/);
+  assert.match(orient.text, /@studio, kept on your computer/);
   assert.match(orient.text, /Studio front page/);
   assert.match(orient.text, /- projects\/ \(1 note\)\n {2}- projects\/plan\/ \(1 note\)/);
   assert.equal((await w.fetch("projects/")).text, PLAN);
@@ -40,7 +40,7 @@ test("orient, list, fetch and search answer as they do anywhere", async () => {
   assert.match((await w.tool("search", { query: "zebra" })).text, /\(no matches\)/);
 });
 
-test("a note the team will read in the cloud says so, and one the Mac says nothing about is private", async () => {
+test("a note the team will read in the cloud says so, and one the computer says nothing about is private", async () => {
   const w = await world();
   assert.match((await w.fetch(PLAN)).text, /\nvisibility: private\n/);
   const asked = [];
@@ -106,7 +106,7 @@ test("moves and archiving", async () => {
   assert.match((await w.move({ source: "x/a.md", destination: "a.md", destination_context: "@cloud" })).text, /can't be moved between it and another workspace/);
 });
 
-test("what a Mac can't do is said, and nothing is asked of it", async () => {
+test("what a computer can't do is said, and nothing is asked of it", async () => {
   const w = await world();
   const before = w.mac.asked.length;
   for (const [tool, args] of [
@@ -117,7 +117,7 @@ test("what a Mac can't do is said, and nothing is asked of it", async () => {
   ]) {
     const answer = await w.tool(tool, args);
     assert.equal(answer.error, true);
-    assert.match(answer.text, /@studio is on your Mac|argument/, JSON.stringify(args));
+    assert.match(answer.text, /@studio is on your computer|argument/, JSON.stringify(args));
   }
   assert.match((await w.save({ path: ".context/x.md", content: "x" })).text, /invalid path/);
   assert.equal(w.mac.asked.length, before);
@@ -134,9 +134,9 @@ test("other people get the same tools over what is shared, and nothing that says
     assert.match((await w.tool("fetch", { id: PLAN }, who)).text, /visibility: team[^]*Ten dollars/);
     for (const [tool, args] of [["search", { query: "spring dollars" }], ["orient", {}], ["fetch", { id: "projects/" }], ["fetch", { id: "projects/hidden/dollars.md" }], ["fetch", { id: "projects/hidden/" }]]) {
       const { text } = await w.tool(tool, args, who);
-      assert.doesNotMatch(text.replace(args.id ?? "", ""), /hidden|your Mac|Test Mac/, `${who} ${tool} ${text}`);
+      assert.doesNotMatch(text.replace(args.id ?? "", ""), /hidden|your computer|Test computer/, `${who} ${tool} ${text}`);
     }
-    assert.match((await w.tool("orient", {}, who)).text, /kept on its owner's Mac\n\n1 note\./);
+    assert.match((await w.tool("orient", {}, who)).text, /kept on its owner's computer\n\n1 note\./);
   }
   const edit = { path: PLAN, edits: [{ old: "spring", new: "autumn" }] };
   assert.match((await w.save(edit, "member")).text, /permission denied/);
@@ -155,12 +155,12 @@ test("other people get the same tools over what is shared, and nothing that says
   // Tex is somebody's assistant here, not a member.
   assert.match((await w.tool("fetch", { id: PLAN }, "member", { grant: { clientId: "context_texts" } })).text, /this connection can't open it/);
   w.config.silent = true;
-  assert.equal((await w.tool("orient", {}, "member")).text, "@studio is on its owner's Mac, which is asleep or offline. It opens again when that Mac is on.");
+  assert.equal((await w.tool("orient", {}, "member")).text, "@studio is on its owner's computer, which is asleep or offline. It opens again when that computer is on.");
 });
 
-test("a Mac that is asleep is said plainly, everywhere", async () => {
+test("a computer that is asleep is said plainly, everywhere", async () => {
   const w = await world();
-  const words = `@studio is on your Mac (${NAME}), which is asleep or offline. Open the Mac to reach it.`;
+  const words = `@studio is on your computer (${NAME}), which is asleep or offline. Open the computer to reach it.`;
   w.config.silent = true;
   assert.match((await w.save({ path: "new.md", edits: undefined, content: "x" })).text, /asleep or offline/);
   for (const [tool, args] of [["orient", {}], ["fetch", { id: PLAN }], ["search", { query: "spring" }], ["write", { action: "save", args: { path: "n.md", content: "x" } }]]) {
@@ -169,7 +169,7 @@ test("a Mac that is asleep is said plainly, everywhere", async () => {
   assert.match((await localWorld().tool("orient", {})).text, /hasn't connected from your account yet/);
 });
 
-test("a Mac that goes away during a save says the save may have landed", async () => {
+test("a computer that goes away during a save says the save may have landed", async () => {
   const w = await world();
   const etag = etagIn(await w.fetch(PLAN));
   w.config.onCommand = ({ op }) => (op === "save" ? "gone" : null);
@@ -179,14 +179,14 @@ test("a Mac that goes away during a save says the save may have landed", async (
   assert.match((await w.save({ path: PLAN, content: `${TEXT}\nmore`, expected_etag: etag })).text, /^conflict/);
 });
 
-test("orient's list of other workspaces names it without waiting for the Mac", async () => {
+test("orient's list of other workspaces names it without waiting for the computer", async () => {
   const entry = (role) => ({ name: "@studio", role, tier: "private", canWrite: true });
   const survey = async (role, reachable) => (await surveyOtherContexts({ contexts: [entry(role)] }, async () => {
     throw Object.assign(new HostedOnMac({}, { workspaces: [] }, { workspaceId: "ws_local" }), { reachable });
   })).section;
-  assert.match(await survey("owner", true), /Kept on your Mac\. It answers while that Mac is on and online/);
-  assert.match(await survey("member", true), /Kept on its owner's Mac\. It answers while/);
+  assert.match(await survey("owner", true), /Kept on your computer\. It answers while that computer is on and online/);
+  assert.match(await survey("member", true), /Kept on its owner's computer\. It answers while/);
   assert.match(await survey("member", false), /this connection can't open it/);
-  assert.match(noStorageWords({ workspaceId: "w", workspaceSlug: "studio", workspaces: [{ workspaceId: "w", hosting: "local" }] }), /kept on a Mac/);
+  assert.match(noStorageWords({ workspaceId: "w", workspaceSlug: "studio", workspaces: [{ workspaceId: "w", hosting: "local" }] }), /kept on a computer/);
   assert.match(noStorageWords({ workspaceId: "w", workspaces: [{ workspaceId: "w" }] }), /no reachable storage/);
 });

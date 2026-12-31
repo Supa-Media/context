@@ -7,7 +7,7 @@ import { MCP_ENDPOINT } from "../placeholderData";
 
 function localHost() {
   const bridge = Platform.OS === "web" ? getDesktopBridge() : null;
-  return bridge?.shell?.app === "context-desktop" && bridge.shell.platform === "macos"
+  return bridge?.shell?.app === "context-desktop"
     ? bridge.hostLocalWorkspace : undefined;
 }
 
@@ -25,7 +25,7 @@ export function useLocalHosting() {
   const mint = useConsoleGrant();
   return useCallback(async (workspaceId: string) => {
     const host = localHost();
-    if (!host) throw new Error("Open Context on your Mac.");
+    if (!host) throw new Error("Open Context on your computer.");
     const { pairHost } = process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
       ? await import("../shared/pairHost")
       : // eslint-disable-next-line @typescript-eslint/no-require-imports

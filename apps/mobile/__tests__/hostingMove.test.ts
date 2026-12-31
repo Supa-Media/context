@@ -118,7 +118,7 @@ test("a failure says where the workspace is, names what would not go, and carrie
   expect(run.get()).toEqual({ kind: "done", to: "mac" });
 });
 
-test("cancel stops between steps and tells the Mac; a switch that went through stays", async () => {
+test("cancel stops between steps and tells the computer; a switch that went through stays", async () => {
   const app = macApp({ left: 50 });
   const { run } = driven(app);
   run.plan("mac");
@@ -150,7 +150,7 @@ test("cancel stops between steps and tells the Mac; a switch that went through s
   expect(quick.asked.some((one) => "approval" in one)).toBe(false);
 });
 
-test("a refused approval never reaches the Mac", async () => {
+test("a refused approval never reaches the computer", async () => {
   const app = macApp({ left: 0 });
   const { run } = driven(app, jest.fn(async () => { throw Object.assign(new Error("no"), { refusal: "Only its owner can move it." }); }));
   run.plan("cloud");
@@ -215,7 +215,7 @@ test("only the owner of a shared workspace, in a Mac app that can, gets a way to
     expect(shown.plan).toBeUndefined();
   }
   const bridge = mockBridge!;
-  for (const without of [null, { ...bridge, moveWorkspace: undefined }, { ...bridge, shell: { app: "context-desktop", platform: "linux" } }]) {
+  for (const without of [null, { ...bridge, moveWorkspace: undefined }]) {
     mockBridge = without;
     show();
     expect(shown.plan).toBeUndefined();
@@ -224,7 +224,7 @@ test("only the owner of a shared workspace, in a Mac app that can, gets a way to
   }
 });
 
-test("the owner's approval goes to the gateway with the way it is for, and only then to the Mac", async () => {
+test("the owner's approval goes to the gateway with the way it is for, and only then to the computer", async () => {
   const app = macApp({ left: 0 });
   const move = jest.fn(async (workspace: string, request: MoveWorkspaceRequest): Promise<MoveWorkspaceReply> =>
     "approval" in request ? { ok: true, value: { step: "done" } } : app.move(workspace, request));

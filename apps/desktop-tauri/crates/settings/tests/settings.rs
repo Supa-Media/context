@@ -9,7 +9,7 @@ fn an_electron_file_is_read_and_written_back_in_its_own_shape() {
     let electron = json!({
         "version": 1, "detectionEnabled": true, "captureEnabled": true, "askBeforeEveryMeeting": false,
         "blocklist": ["com.example.bank"], "imessageEnabled": false, "messagesBackup": false,
-        "messagesBackupPictures": false, "messagesBackupVideos": true, "machineEnabled": true,
+        "messagesBackupPictures": false, "messagesBackupVideos": true, "machineEnabled": true, "stayAwake": true,
         "transcription": "cloud", "gatewayEndpoint": "https://gateway.example/mcp",
         "gatewayBaseUrl": "https://gateway.example", "deviceName": "Studio",
     });

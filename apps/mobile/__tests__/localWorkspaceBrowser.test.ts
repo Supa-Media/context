@@ -67,7 +67,7 @@ async function openWith(door: unknown, livesIn?: "cloud" | "mac" | "elsewhere") 
 }
 afterEach(() => { unmount(); jest.useRealTimers(); });
 
-test("a note opens and what is typed is saved on the Mac, and nothing goes to the cloud", async () => {
+test("a note opens and what is typed is saved on the computer, and nothing goes to the cloud", async () => {
   expect(files).toMatchObject({ onThisMac: true, onAMac: true });
   await run(() => files.select("plan.md"));
   expect(files.editor).toMatchObject({ path: "plan.md", draft: "# Plan\n\nold words" });
@@ -78,7 +78,7 @@ test("a note opens and what is typed is saved on the Mac, and nothing goes to th
   expect(cloud).toEqual([]);
 });
 
-test("typing while the Mac doesn't answer stays on screen and Save sends it to the Mac, never sent to the cloud", async () => {
+test("typing while the computer doesn't answer stays on screen and Save sends it to the computer, never sent to the cloud", async () => {
   await run(() => files.select("plan.md"));
   mac.refuseWith(503);
   await run(() => files.setDraft("# Plan\n\nkept words"));
@@ -91,7 +91,7 @@ test("typing while the Mac doesn't answer stays on screen and Save sends it to t
   expect(cloud).toEqual([]);
 });
 
-test("a picture pasted into a note is kept on the Mac and drawn from it, and a PDF's row leaves the note open", async () => {
+test("a picture pasted into a note is kept on the computer and drawn from it, and a PDF's row leaves the note open", async () => {
   await run(() => files.select("plan.md"));
   let stored: any, src: any;
   await run(async () => { stored = await files.storeImage({ bytes: Uint8Array.from([137, 80, 78, 71]).buffer, contentType: "image/png" }); });
@@ -142,11 +142,11 @@ test("Share is offered and goes by id; no link is made and no path is told to th
   expect(cloud).toEqual([]);
 });
 
-test("on a phone the same browser reads and saves through the Mac, and says when it falls asleep", async () => {
+test("on a phone the same browser reads and saves through the computer, and says when it falls asleep", async () => {
   let awake = true;
   const answer = (status: number, body: object) => ({ ok: status === 200, status, json: async () => body }) as Response;
   await openWith(relayedNotes("https://gateway.test/mcp", async () => "token", (async (_url: unknown, init: any) => {
-    if (!awake) return answer(503, { error: "mac_asleep", mac: "Test Mac", seen: true });
+    if (!awake) return answer(503, { error: "mac_asleep", mac: "Test computer", seen: true });
     const { workspaceId, command } = JSON.parse(init.body);
     const reply: any = await mac.localNotes(workspaceId, command);
     return reply.ok ? answer(200, { result: reply.value }) : answer(reply.status, { error: "conflict" });
@@ -157,7 +157,7 @@ test("on a phone the same browser reads and saves through the Mac, and says when
   awake = false;
   await run(() => files.setDraft("# Plan\n\nfrom the phone"));
   await tick(20_000);
-  expect(files.macAsleep).toEqual({ mac: "Test Mac", seen: true });
+  expect(files.macAsleep).toEqual({ mac: "Test computer", seen: true });
   // The note stays open with what was typed, and lands once the Mac is back.
   expect(files.editor.draft).toBe("# Plan\n\nfrom the phone");
   awake = true;
@@ -197,7 +197,7 @@ test("words typed before the workspace moved here arrive as a conflict, and over
   expect(cloud).toEqual([]);
 });
 
-test("until the server has said where it lives, nothing is taken over; on a Mac out of reach, nothing is sent", async () => {
+test("until the server has said where it lives, nothing is taken over; on a computer out of reach, nothing is sent", async () => {
   await typedInTheCloud();
   await openWith(mac.localNotes);
   await tick(20_000);

@@ -26,7 +26,7 @@ function source(id: string | null | undefined, paths?: readonly string[]): HomeS
   return found!;
 }
 
-test("a phone lists the notes of a workspace on a Mac, which keeps no copy on the phone and no times", () => {
+test("a phone lists the notes of a workspace on a computer, which keeps no copy on the phone and no times", () => {
   const { notes, undated } = source(undefined, PATHS);
   const home = buildHome({ notes, folders: [], shared: new Set(), pins: [], opened: [], recents: null, tag: null, now: 1 });
   const inbox = buildInbox({ notes, home, entries: [], isMe: () => false, now: 1, undated });
@@ -37,7 +37,7 @@ test("a workspace nobody is asking about is empty", () => {
   expect(source(null, PATHS).notes).toEqual([]);
 });
 
-test("a Mac that is asleep has nothing loading in the file list", () => {
+test("a computer that is asleep has nothing loading in the file list", () => {
   const rows = (unread: boolean) => buildTreeRows({ listings: {}, expanded: new Set(), selectedPath: null, unread }).map(({ kind }) => kind);
   expect(rows(false)).toEqual(["loading"]);
   expect(rows(true)).toEqual([]);

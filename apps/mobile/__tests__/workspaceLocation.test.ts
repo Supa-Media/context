@@ -64,8 +64,8 @@ afterEach(() => {
 const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const press = (id: string) => act(async () => find(id)!.click());
 
-test.each([null, { shell: { platform: "macos" } }, { shell, openLocalWorkspaces: mockOpen }, { shell: { ...shell, platform: "windows" }, hostLocalWorkspace: mockOpen }])(
-  "keeps the shared flow without a capable Mac shell (%p)",
+test.each([null, { shell: { platform: "macos" } }, { shell, openLocalWorkspaces: mockOpen }, { shell: { ...shell, platform: "windows" } }])(
+  "keeps the shared flow without a capable computer shell (%p)",
   (bridge) => {
     render(bridge);
     expect(container.textContent).toContain("New shared workspace");
@@ -82,10 +82,10 @@ function enterName() {
   });
 }
 
-test("This Mac uses the shared identity, and retries hosting without claiming a second name", async () => {
+test("This computer uses the shared identity, and retries hosting without claiming a second name", async () => {
   render({ shell, hostLocalWorkspace: mockOpen });
   expect(container.textContent).toContain("Context Cloud");
-  expect(container.textContent).toContain("This Mac");
+  expect(container.textContent).toContain("This computer");
   expect((find("workspace-location-cloud") as HTMLInputElement).checked).toBe(true);
   await press("workspace-location-mac");
   expect(container.textContent).toContain("You can move it later, either way, in Settings, Hosting.");
@@ -135,13 +135,13 @@ test("changing the location keeps the unclaimed name", async () => {
   expect(mockMutation).not.toHaveBeenCalled();
 });
 
-test("a browser on a Mac starts on the cloud form without a picker", () => {
+test("a browser on a computer starts on the cloud form without a picker", () => {
   const original = Object.getOwnPropertyDescriptor(navigator, "platform");
   Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
   try {
     render(null);
     expect(find("workspace-display-name")).not.toBeNull();
-    expect(container.textContent).not.toMatch(/This Mac|Where should it live/);
+    expect(container.textContent).not.toMatch(/This computer|Where should it live/);
     expect(container.querySelector('input[type="radio"]')).toBeNull();
   } finally {
     if (original) Object.defineProperty(navigator, "platform", original);
@@ -149,9 +149,9 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
   }
 });
 
-test("the choice says when other devices reach a workspace on this Mac, before it is picked", async () => {
+test("the choice says when other devices reach a workspace on this computer, before it is picked", async () => {
   render({ shell, hostLocalWorkspace: mockOpen });
-  expect(container.textContent).toContain("Works offline. Other devices reach it while this Mac is awake.");
+  expect(container.textContent).toContain("Works offline. Other devices reach it while this computer is awake.");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
     "You can move it later, either way, in Settings, Hosting.",
