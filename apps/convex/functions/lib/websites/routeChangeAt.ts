@@ -21,9 +21,13 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "../../../_generated/serve
 import type { FileOperation, OperationResult } from "../filesFns/operationTypes";
 import { PRIVACY_KEY, foldPath } from "../privacy";
 import { operationMayRestrictWebsite, operationNamesPaths, operationTouchesWebsite, websiteNarrowingPaths } from "./changes";
-import { pathsOverlap } from "./movingScan";
 import { namesWebsite, siteNameOf, siteRoot } from "./siteRoot";
 import { recordRouteChangeHandler } from "./routes";
+
+/** Whether two paths are one, or one holds the other. */
+function pathsOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
 
 function normalized(path: string): string {
   return path.replace(/^\/+|\/+$/g, "");

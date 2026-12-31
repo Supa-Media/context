@@ -48,7 +48,6 @@
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
-import { ReadLimit } from "../../workspaceStore/readLimit.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../limits.js";
 import { projectHealth, projectIndexMode, projectParity } from "./projectIndex.js";
 import { areaKey } from "../../../../../packages/shared/src/plainWords.cjs";
@@ -56,7 +55,6 @@ import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projectPaths.js";
 
 import { projectsOff } from "./projectsOff.js";
-import { underHiddenRoot } from "../../workspaceStore/treeOps.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
 const MAX_LABELS = 32;
@@ -71,7 +69,7 @@ const PATH_LENGTH = 4096;
 /** Lifecycle sheets one folder page asks about at most (`projectSheetsHeld`). */
 const SHEETS_ASKED = 2_000;
 /** Ids one `projectList` names at most. */
-const IDS_ASKED = 500;
+export const IDS_ASKED = 500;
 /** Lifecycles one shadow List open hands the gateway to check against the sheets as stored. */
 export const LIFECYCLE_CHECKS = 2;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -83,11 +81,11 @@ function rootsOf(value) {
 }
 
 /**
- * @param {{db: object, notes: Function, parsed: Function, stale: Function, read: Function, propertiesOf: Function}} facts
+ * @param {{db: object, notes: Function, parsed: Function, stale: Function, read: Function, propertiesOf: Function, isHidden: Function, tooMuch: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, work, isHidden, tooMuch, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
   const counters = db.counters();
 
   // Discovery and its fallback run synchronously. Reuse the same live
@@ -104,7 +102,7 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
       const place = projectPlace(path, roots);
       if (place === null) continue;
       if (!folders.has(place.folder)) folders.set(place.folder, { place, paths: [] });
-      if (folders.size > PROJECT_PAGE) throw new ReadLimit();
+      if (folders.size > PROJECT_PAGE) throw tooMuch();
       folders.get(place.folder).paths.push(path);
     }
     const found = [];
@@ -148,7 +146,7 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
           continue;
         }
         if (!isProjectId(value)) continue;
-        if (found.length >= PROJECT_PAGE) throw new ReadLimit();
+        if (found.length >= PROJECT_PAGE) throw tooMuch();
         found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at),
           ...(withKeys ? { key: note.key, noteId: note.noteId } : {}) });
       }
@@ -168,7 +166,7 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
       const n = projectIdNumber(id);
       if (n === null) continue;
       const held = byNumber.get(n) ?? { id: null, paths: [], hidden: false };
-      if (underHiddenRoot(path) || !sees(path)) held.hidden = true;
+      if (isHidden(path) || !sees(path)) held.hidden = true;
       else {
         held.id ??= id;
         held.paths.push(path);
@@ -213,13 +211,13 @@ export function projectIdAsks({ db, notes, parsed, stale, read, propertiesOf, wo
     const read = new Map();
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
-      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ReadLimit();
+      if ((lookups -= project.path.split("/").length + 1) < 0) throw tooMuch();
       const lifecycle = sheets.lifecycleOf(project.path, sees, read);
       if (lifecycle === null) {
         untold += 1;
         return project;
       }
-      if ((bytes -= projectSize(lifecycle)) < 0) throw new ReadLimit();
+      if ((bytes -= projectSize(lifecycle)) < 0) throw tooMuch();
       told += 1;
       return { ...project, lifecycle };
     });

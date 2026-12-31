@@ -5,14 +5,7 @@ import {
   MAX_CHUNK_ID_LENGTH,
   callerHash,
 } from "../../functions/meetings/transcribe";
-import {
-  asUser,
-  captureError,
-  createUser,
-  errorCode,
-  setupTest,
-  type TestConvex,
-} from "../fixtures.helpers";
+import { asUser, captureError, errorCode, setupTest, type TestConvex } from "../fixtures.helpers";
 import {
   WORKER_URL,
   WORKER_SECRET,

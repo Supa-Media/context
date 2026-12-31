@@ -26,9 +26,7 @@ import { describe, expect, test } from "vitest";
 import { gatewayPost, responseFingerprint } from "../fixtures.helpers";
 import { bodyOf } from "../controlPlane/fixtures.helpers";
 import {
-  EDITOR,
-  GONE,
-  MEMBER,
+  EDITOR, MEMBER,
   NOTE_IDS,
   OUTSIDER,
   OWNER,

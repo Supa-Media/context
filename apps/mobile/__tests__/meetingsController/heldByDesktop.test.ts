@@ -157,7 +157,8 @@ describe("records written by earlier builds", () => {
       raw({
         rejection: {
           code: "RETRIES_EXHAUSTED",
-          message: `${QUEUED_ON_THIS_MACHINE} It is still on this device after several tries — try again, or copy your notes out.`,
+          // As those builds wrote it on the device, whatever the sentence says today.
+          message: "This meeting is queued on this machine and will be filed as soon as your context can be reached. It is still on this device after several tries — try again, or copy your notes out.",
           noticedAt: 1,
         },
       }),
@@ -165,6 +166,7 @@ describe("records written by earlier builds", () => {
     )!;
     expect(record.rejection).toBeUndefined();
     expect(record.handedOver).toBe(true);
+    expect(record.lastError).toBe(QUEUED_ON_THIS_MACHINE);
     expect(strandedMeetings([record])).toEqual([]);
   });
 

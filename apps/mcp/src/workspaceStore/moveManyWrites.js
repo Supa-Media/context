@@ -4,9 +4,9 @@
  * the same caller, in order, so a later item sees what an earlier one moved; the changes are queued for the mirror in
  * the order they were made.
  *
- * Any item the object refuses (`NOT_FOUND`, `TAKEN`, `CHANGED`...) or leaves to the control plane (`DEFER`) stops the
+ * Any item the object refuses (`NOT_FOUND`, `TAKEN`, `CHANGED`...) or cannot decide yet (`NOT_READY`) stops the
  * batch: everything it had moved rolls back with the transaction, and the answer is that item's own, with its `index`.
- * The caller words the refusal, or, for `DEFER`, sends the whole list the old way, one move at a time.
+ * The caller words the refusal.
  *
  * Two items that name the same source, or a source inside another's, are refused before anything moves: the second
  * would move what the first already took.

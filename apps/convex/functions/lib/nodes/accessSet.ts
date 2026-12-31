@@ -11,7 +11,6 @@ import { pinnedContextWorkspace } from "../pinnedContext";
 import { accessStateOf, accessVersionOf, settingRowsOf } from "./accessRows";
 import { livePending } from "./pendingAccess";
 import type { Grantee } from "./rowAccess";
-import { movingRowMoves } from "./rowMoveChunks";
 import { sealsChatHomes } from "./sealedChats";
 
 export interface ObjectAccessSet {
@@ -28,7 +27,7 @@ export interface ObjectAccessSet {
    * Convex). Words two chats share are left out, as `chatKeyOfHome` answers none for them.
    */
   chatHomes?: Record<string, string>;
-  /** Chunked moves part way through, while which the rules name both paths (`withMovingAccess`). */
+  /** Always 0: no move is made here part way any more. The object still reads the field. */
   moving: number;
   /**
    * Every `user` and `email` grantee carries its `grantedBy` when its grant has one: the rows came from the scan, or
@@ -67,7 +66,7 @@ export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces
     accounts: pinned !== null && pinned._id === workspaceId,
     sealsChats: seals,
     ...(seals ? { chatHomes: await chatHomeKeys(ctx) } : {}),
-    moving: (await movingRowMoves(ctx.db, workspaceId)).length,
+    moving: 0,
     // `settingRowsOf` scans when no snapshot is stored, and the scan reads every grant's `grantedBy`.
     granters: state?.snapshot === undefined || state.snapshotGranters === true,
     dated: state?.snapshot === undefined || state.snapshotDates === true,

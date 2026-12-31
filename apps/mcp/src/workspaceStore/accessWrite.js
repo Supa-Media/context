@@ -202,6 +202,8 @@ export function writeAccess(ctx, body) {
   // The caller read this path as `team`: written only while it still reads so, in the same step as the write.
   if (body.saw === "team" && readsAs(ctx, row?.path ?? body.path) !== "team") return refusal("CONFLICT", { version: set.version });
   if (row === null) return writePending(ctx, body, set, actor, asked);
+  // `newOnly`: closing a path for a note about to land there. A note already at the name keeps its own access.
+  if (body.newOnly === true) return refusal("TAKEN");
   if (body.kind !== undefined && row.kind !== body.kind) return refusal("NO_ROW");
 
   const listChanges = asked !== undefined || body.base === "inherit";

@@ -1,4 +1,5 @@
 import type { CollaborationResponse, CollaborationTransport } from "./durable";
+import { RefusalError } from "./refusals";
 
 /** Long enough for a large note on a slow link; short enough to not strand the queue. */
 const COLLABORATION_REQUEST_TIMEOUT_MS = 30_000;
@@ -39,7 +40,19 @@ export function collaborationTransport(origin: string, mint: (rejected?: string)
       // the gateway's bodies say `invalid_token`, `not_found` and
       // `collaboration_unavailable` — which matched none of those, so a real
       // refusal or outage landed on a generic error that never retried.
-      if (!response.ok) throw new Error(String(response.status));
+      if (!response.ok) {
+        const fields = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
+        // Another person's delegate seat (`workspaceStore/seatCheck.js`): a refusal in its own words, never "revoked".
+        if (response.status === 403 && fields?.code === "SEAT_READ_ONLY") {
+          throw new RefusalError(
+            "SEAT_READ_ONLY",
+            typeof fields.message === "string" && fields.message !== ""
+              ? fields.message
+              : "refused: only a person may change their own delegate seat. Nothing was written.",
+          );
+        }
+        throw new Error(String(response.status));
+      }
       if (!value || typeof value !== "object") throw new Error("Malformed collaboration response");
       const row = value as Record<string, unknown>;
       if (

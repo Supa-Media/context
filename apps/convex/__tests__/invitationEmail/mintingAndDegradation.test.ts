@@ -1,10 +1,7 @@
 import { withoutFixtureSessions } from "../fixtures.helpers";
 import { describe, expect, test } from "vitest";
 import { internal } from "../../_generated/api";
-import {
-  drainScheduled,
-  setupTest,
-} from "../fixtures.helpers";
+import { drainScheduled, setupTest } from "../fixtures.helpers";
 import {
   captured,
   logged,
@@ -13,9 +10,7 @@ import {
   mintingAuthStore,
   brokenAuthStore,
   unregisteredAuthStore,
-  setupTestWithAuthStore,
-  SIGNIN_PROVIDER,
-  scenario,
+  setupTestWithAuthStore, scenario,
   invite,
   invitationRow,
   linkFrom,

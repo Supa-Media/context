@@ -13,7 +13,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { LOCAL_ONLY, noteFoot } from "../features/console/files/noteEditor/statusLine";
-import type { EditorState } from "../features/console/files/editor";
+import { editorReducer, emptyEditor, type EditorState } from "../features/console/files/editor";
 
 function state(over: Partial<EditorState>): EditorState {
   return {
@@ -94,6 +94,45 @@ describe("a phone's note foot", () => {
       button: { label: "Save", disabled: true },
     });
     expect(foot.durability).toBe("Saved");
+  });
+
+  test("a delegate-seat refusal is explained at pointer width too, not only on a phone", () => {
+    const sentence = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const presence = { collaboration: { status: "error", pending: 1, message: sentence, refusal: sentence } } as never;
+    for (const compact of [false, true]) {
+      const foot = noteFoot({
+        state: state({ status: "dirty", refusal: sentence }),
+        presence,
+        editable: true,
+        compact,
+        button: { label: "Save", disabled: false },
+      });
+      expect(foot.durability).toBe(sentence);
+      expect(foot.explains).toBe(true);
+    }
+  });
+
+  test("a collaboration refusal reaches the editor state and clears when the refusal lifts", () => {
+    const open = { ...emptyEditor, path: "1-projects/plan.md", status: "dirty" as const, readOnly: false };
+    const sentence = "refused: delegate on areas/people/bob.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const refused = editorReducer(open, {
+      type: "collaboration",
+      text: "# Plan\n",
+      etag: "c2.doc.r1",
+      status: "error",
+      pending: 1,
+      refusal: sentence,
+      recovery: { baseline: "# Plan\n", desired: "# Plan\n", baseEtag: "c2.doc.r1" },
+    });
+    expect(refused.refusal).toBe(sentence);
+    const lifted = editorReducer(refused, {
+      type: "collaboration",
+      text: "# Plan\n",
+      etag: "c2.doc.r1",
+      status: "saved",
+      pending: 0,
+    });
+    expect(lifted.refusal).toBeUndefined();
   });
 
   test("and a draft autosave is about to write offers nothing either", () => {

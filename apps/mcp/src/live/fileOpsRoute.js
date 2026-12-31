@@ -8,12 +8,12 @@
  * archive went to the control plane, whose stopped copy of the tree refused every note made since as "That file does
  * not exist." (Dev2, 2026-12-30), as a rename did (`moveFollow.js`).
  *
- * Only a workspace whose notes live in its object (`home: object`, not behind) is served here; any other answers
- * 409 `not_object`, and the app sends the same operation to the control plane's `files.trashEntry` /
- * `files.restoreTrashEntry` / `files.moveEntry` as before; so does a move the object leaves to the control plane
- * (`DEFER`). The object judges the caller by the scope, groups and user id this session
+ * The object decides every trash, restore and move; the app sends none of them anywhere else. A workspace not served by
+ * its object answers 409 `not_object`, and one that cannot decide just now 503, which the app shows as a step to try
+ * again. The object judges the caller by the scope, groups and user id this session
  * resolved, never by anything in the body, and a path the caller cannot see is `not_found` exactly like one that
- * does not exist.
+ * does not exist. A refusal with words of its own (one of the Inbox's folders, a name that differs only by case)
+ * carries them as `message`. A copy of a folder or a file still answers `not_object` for the control plane to make.
  */
 
 import { json } from "../http/responses.js";
@@ -50,14 +50,15 @@ const REFUSALS = new Map([
   ["BUILT_IN_ARCHIVED", [409, "protected"]],
   ["MOVE_NOT_ALLOWED", [403, "move_not_allowed"]],
   ["MOVE_VIEW_ONLY", [403, "move_view_only"]],
-  ["UNKEYED", [409, "not_object"]],
+  ["OWN_FOLDER", [409, "protected"]],
+  ["TWIN", [409, "taken"]],
   ["INVALID", [400, "invalid_path"]],
   ["NO_ARCHIVE", [409, "no_archive"]],
   ["ARCHIVED", [409, "archived"]],
   ["HIDDEN_DESTINATION", [403, "archive_hidden"]],
-  // A move the control plane decides (a folder doing a job, a name twinned by case, access not yet decided here): the
-  // app sends it there, as for a workspace not served by its object.
-  ["DEFER", [409, "not_object"]],
+  // Its access rules are not held here yet, or a file's bytes are not: nothing moved, and asking again is right.
+  ["NOT_READY", [503, "unavailable"]],
+  ["UNKEYED", [503, "unavailable"]],
 ]);
 
 async function readBody(request) {
@@ -155,7 +156,7 @@ export async function handleFileOp(request, path, store, session) {
     let etag;
     if (path === "/files/move") {
       const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
-      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves, carriedMoves: answer.carriedMoves })) ??
+      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading, archived: archiving === true, moves: answer.moves, twins: answer.twins, carriedMoves: answer.carriedMoves })) ??
         // The next change queued for the note is sent against this answer, so it is the version the app read, which the
         // move left as it was. Never one read again now: that could hold somebody else's words the app has not seen.
         (version.expectedEtag !== expectedEtag ? expectedEtag : answer.etag);
@@ -165,13 +166,12 @@ export async function handleFileOp(request, path, store, session) {
   const refusal = REFUSALS.get(answer?.code);
   if (refusal !== undefined) {
     const [status, error] = refusal;
-    return json({ error, ...(error === "changed" && typeof answer.currentEtag === "string" ? { currentEtag: answer.currentEtag } : {}) }, status);
+    return json({ error, ...(typeof answer.said === "string" ? { message: answer.said } : {}), ...(error === "changed" && typeof answer.currentEtag === "string" ? { currentEtag: answer.currentEtag } : {}) }, status);
   }
   // The trash committed in the object but Convex has not taken it yet (`MIRROR_PENDING`): it is queued and lands on
   // its own, so the app must not send the same trash to the control plane as well.
   if (answer?.code === "MIRROR_PENDING") return json({ error: "mirror_pending" }, 503);
-  // The object refused the call's shape, or failed before it committed: nothing moved, and the app's fallback to
-  // the control plane is correct.
+  // The object refused the call's shape, or failed before it committed: nothing moved.
   return json({ error: "unavailable" }, 503);
 }
 

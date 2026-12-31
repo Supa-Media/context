@@ -120,7 +120,6 @@ etag check serves an edited note's old props; keying links by path loses a
 moved note's links; skipping `sees` names private notes to a team reader.
 **The tests that fail:** `apps/mcp/test/objectFacts.test.mjs`,
 `apps/convex/__tests__/nodes/objectFacts.test.ts`,
-`apps/convex/__tests__/oldCopies/oldCopiesObject.test.ts`,
 `apps/convex/__tests__/sharedTitles.test.ts`,
 `apps/convex/__tests__/nodes/factsDrop.test.ts`, the "where the notes live
 in their object" cases of `apps/convex/__tests__/nodes/gatewayFacts.test.ts`,

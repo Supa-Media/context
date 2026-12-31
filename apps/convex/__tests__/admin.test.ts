@@ -39,11 +39,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { modules } from "../test.setup";
-import {
-  ADMIN_EMAILS_ENV_VAR,
-  isAdminEmail,
-  parseAdminEmails,
-} from "../functions/lib/admin";
+import { ADMIN_EMAILS_ENV_VAR, isAdminEmail, parseAdminEmails } from "../functions/lib/admin";
 import {
   AppSecretError,
   FINGERPRINT_LENGTH,
@@ -54,12 +50,7 @@ import {
   normalizeSecretName,
   normalizeSecretValue,
 } from "../functions/lib/appSecrets";
-import {
-  decryptSecret,
-  encryptSecret,
-  requireKeyset,
-  type Keyset,
-} from "../functions/lib/crypto";
+import { decryptSecret, encryptSecret, type Keyset } from "../functions/lib/crypto";
 import {
   DEFAULT_REPORT_DAYS,
   MAX_REPORT_DAYS,

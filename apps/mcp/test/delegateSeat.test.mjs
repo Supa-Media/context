@@ -228,6 +228,21 @@ test("@ana may change her own seat with a plain write", async () => {
   assert.equal(done.isError, undefined, said(done));
 });
 
+test("the object's delegate-seat refusal on create is answered in its sentence, never thrown as a failure", async () => {
+  const { store, text } = await world({ as: "@ana" });
+  const before = await text("areas/people/ana.md");
+  const message = "refused: delegate on areas/people/ana.md says who @ana's executive assistant and missed-asks bot are, and only @ana may change it. Leave that line as it is, then try again. Nothing was written.";
+  const put = store.put.bind(store);
+  store.put = async (path, ...rest) => {
+    if (path === "areas/people/ana.md") throw Object.assign(new Error(message), { code: "SEAT_READ_ONLY" });
+    return await put(path, ...rest);
+  };
+  const refused = await write(store, "areas/people/ana.md", before.replace("delegate: Quill", "delegate: Rex"));
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /only @ana may change it/);
+  assert.equal(await text("areas/people/ana.md"), before);
+});
+
 test("with the seat off, a person card is written as before", async () => {
   const { store, text } = await world({ seat: false, as: "@ben" });
   const before = await text("areas/people/ana.md");

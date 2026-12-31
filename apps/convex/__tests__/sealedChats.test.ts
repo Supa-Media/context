@@ -22,20 +22,18 @@
  *  2. `withSealedChats` returning the rows as they are (`lib/nodes/sealedChats.ts`). → every owner test fails.
  *  3. `withSealedChats` keeping a `members` grant beneath the folder. → "only a person opens a home" fails.
  *  4. `setAccessRow` without the `sealedChange` guard (`lib/nodes/setAccess.ts`). → "no access setting" fails.
- *  5. `applyRowMove` without `chatHomesMoveRefused` (`lib/nodes/rowMove.ts`). → "no move" fails.
  *  6. `listTrash` skipping the rules for an owner (`functions/trash.ts`). → "not its trash" fails.
  *  7. `listEvents` without the chat homes skip (`functions/audit.ts`). → "nor the audit trail's line" fails.
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import { setAccessRow, type GranteeInput } from "../functions/lib/nodes/setAccess";
-import { applyRowMove, chainAt, standFolders } from "../functions/lib/nodes/rowMove";
+import { chainAt, standFolders } from "../functions/lib/nodes/standFolders";
 import { nodeAt } from "../functions/lib/nodes/paths";
-import { CHAT_HOMES_CLIENT_ID, chatHomesMoveRefused } from "../functions/lib/nodes/sealedChats";
+import { CHAT_HOMES_CLIENT_ID } from "../functions/lib/nodes/sealedChats";
 import { visibleGrantedPaths } from "../functions/lib/grants/outsider";
-import { recordAudit } from "../functions/lib/audit";
 import { READS_AS_GUEST_NAME } from "../functions/lib/pinnedReaders";
 import { asUser, captureError, errorCode } from "./fixtures.helpers";
 import { WORD, clearanceOf, migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
@@ -138,43 +136,6 @@ describe("an owner of the pinned workspace", () => {
       expect(answer, path).toEqual({ ok: false, code: "FORBIDDEN" });
     }
   });
-
-  test("cannot move, rename or trash tex, the homes folder or a home", async () => {
-    const w = await homeWorld();
-    const staff = await clearanceOf(w, w.staff);
-    for (const [from, to] of [["tex", "tex2"], ["tex/groups", "areas/groups"], [HOME, "areas/orbit-lamp"]] as const) {
-      const moved = await captureError(() => op(w, staff.scope, staff.grantedNames, { kind: "move", from, to }));
-      expect(moved, `${from} -> ${to}`).toBeDefined();
-      const trashed = await captureError(() => op(w, staff.scope, staff.grantedNames, { kind: "trash", path: from }));
-      expect(trashed, `trash ${from}`).toBeDefined();
-    }
-    // And the row move itself, as a job inside the control plane would make it, refuses the same.
-    for (const [from, to, trash] of [["tex", "tex2", false], ["tex/groups", "areas/groups", false], [HOME, ".context/trash/1/orbit-lamp", true]] as const) {
-      const answer = await w.t.run(async (ctx) =>
-        await applyRowMove(ctx as unknown as MutationCtx, { workspaceId: w.pinned, from, to, privacyEtag: null, privacyChecked: true, now: Date.now(), trash }),
-      );
-      expect(answer, `${from} -> ${to}`).toEqual({ ok: false, reason: "invalid" });
-    }
-    // The chat's note is where it was, and still the chat's.
-    const read = await op(w, "team", chatNames(w.home), { kind: "read", path: NOTE });
-    expect(JSON.stringify(read)).toContain(WORD);
-  });
-
-  test("does not see a chat's note in the trash, nor the audit trail's line about it", async () => {
-    const w = await homeWorld();
-    await op(w, "team", chatNames(w.home), { kind: "trash", path: ABOUT });
-    const staff = asUser(w.t, w.staff);
-    const trash = await staff.query(api.functions.trash.listTrash, { workspaceId: w.pinned });
-    expect(trash.items.map((item) => item.path)).not.toContain(ABOUT);
-    // The chat's write, recorded as the gateway records one, under the person who asked.
-    await w.t.run(async (ctx) => {
-      await recordAudit(ctx as unknown as MutationCtx, { workspaceId: w.pinned, actorUserId: w.tess, actorClientId: "context_texts_group", action: "file.write", paths: [NOTE] });
-      await recordAudit(ctx as unknown as MutationCtx, { workspaceId: w.pinned, actorUserId: w.mel, action: "file.write", paths: ["guides/start.md"] });
-    });
-    const trail = await staff.query(api.functions.audit.listEvents, { workspaceId: w.pinned, limit: 100 });
-    expect(trail.some((row) => row.paths.includes("guides/start.md"))).toBe(true);
-    expect(trail.some((row) => row.actorUserId === w.tess)).toBe(false);
-  });
 });
 
 describe("the people named on a home", () => {
@@ -216,26 +177,3 @@ describe("only a person opens a home", () => {
   });
 });
 
-describe("chatHomesMoveRefused", () => {
-  test("keeps what is inside one home moving, and refuses everything that crosses the seal", () => {
-    expect(chatHomesMoveRefused(`${HOME}/a.md`, `${HOME}/b/a.md`, false)).toBe(false);
-    expect(chatHomesMoveRefused(`${HOME}/a.md`, ".context/trash/1/a.md", true)).toBe(false);
-    expect(chatHomesMoveRefused(".context/trash/1/a.md", `${HOME}/a.md`, true)).toBe(false);
-    expect(chatHomesMoveRefused(`${HOME}/a.md`, "areas/a.md", false)).toBe(true);
-    expect(chatHomesMoveRefused("areas/a.md", `${HOME}/a.md`, false)).toBe(true);
-    expect(chatHomesMoveRefused(`${HOME}/a.md`, "tex/groups/other-home/a.md", false)).toBe(true);
-    expect(chatHomesMoveRefused(HOME, "tex/groups/renamed", false)).toBe(true);
-    expect(chatHomesMoveRefused("tex", "tex2", false)).toBe(true);
-    expect(chatHomesMoveRefused("Tex/Groups", "x", false)).toBe(true);
-    expect(chatHomesMoveRefused("tex", ".context/trash/1/tex", true)).toBe(true);
-    expect(chatHomesMoveRefused("areas/a.md", "areas/b.md", false)).toBe(false);
-  });
-
-  test("lets a chat's old memory or voice note go into the trash, and nothing else in the folder, nor back out", () => {
-    expect(chatHomesMoveRefused("tex/groups/chat-0123456789ab.md", ".context/trash/1/chat-0123456789ab.md", true)).toBe(false);
-    expect(chatHomesMoveRefused("tex/groups/voice-0123456789ab.md", ".context/trash/1/voice-0123456789ab.md", true)).toBe(false);
-    expect(chatHomesMoveRefused(".context/trash/1/chat-0123456789ab.md", "tex/groups/chat-0123456789ab.md", true)).toBe(true);
-    expect(chatHomesMoveRefused("tex/groups/playbook.md", ".context/trash/1/playbook.md", true)).toBe(true);
-    expect(chatHomesMoveRefused("tex/groups/chat-0123456789ab.md", "areas/chat.md", false)).toBe(true);
-  });
-});

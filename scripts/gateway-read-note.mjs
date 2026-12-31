@@ -1,7 +1,7 @@
 /**
- * One note read, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
- * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read` or `/files/tree`. The
- * control plane reads and lists nothing (SUPA-93, 2026-12-31).
+ * One note read, moved or archived, or a workspace's files listed, as the app does it, for the preview seed and the live staging checks: a
+ * console grant minted with the persona's own sign-in, then the gateway's `POST /files/read`, `/files/move` or
+ * `/files/tree`. The control plane reads, moves and lists nothing (SUPA-93, 2026-12-31).
  *
  * A refusal throws an error with `data.code`, as a Convex refusal does: `FILE_NOT_FOUND` for a note that is missing or
  * held back, and the minting's own code for a workspace the persona is not in. No origin or token is ever in a message.
@@ -38,6 +38,15 @@ export function gatewayLister(origin, options) {
       }
       return paths;
     },
+  };
+}
+
+/** `move(client, {workspaceId, from, to})` and `archive(client, {workspaceId, path})`, for a note or a folder. */
+export function gatewayMover(origin, options) {
+  const ask = gatewayAsker(origin, options);
+  return {
+    move: async (client, { workspaceId, from, to }) => await ask(client, workspaceId, "/files/move", { from, to }),
+    archive: async (client, { workspaceId, path }) => await ask(client, workspaceId, "/files/move", { from: path, archive: true }),
   };
 }
 

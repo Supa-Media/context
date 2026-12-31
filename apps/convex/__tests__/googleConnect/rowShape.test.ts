@@ -1,24 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../../_generated/api";
-import {
-  asUser,
-  captureError,
-  errorCode,
-} from "../fixtures.helpers";
+import { asUser } from "../fixtures.helpers";
 import { encryptSecret, requireKeyset } from "../../functions/lib/crypto";
 import { defaultGoogleDestinationFolder } from "../../functions/googleConnect";
 // eslint-disable-next-line import/extensions
 import { channelDayNotePath } from "../../../../packages/communications/src/paths.js";
 // eslint-disable-next-line import/extensions
 import { calendarDayNotePath } from "../../../../packages/communications/src/calendar/paths.js";
-import {
-  REDIRECT,
-  enableMailConnect,
-  personalScenario,
-  sharedScenario,
-  seedConnectedStorage,
-  gmailBindingArgs,
-} from "./fixtures.helpers";
+import { personalScenario, gmailBindingArgs } from "./fixtures.helpers";
 
 describe("the row shape: products and the nested gmail object", () => {
   test("a first connect writes products: ['gmail'] and a full gmail settings object", async () => {

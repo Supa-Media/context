@@ -576,31 +576,9 @@ async function openSessionStore(session, env, controlPlane) {
   });
 
   /**
-   * Move a folder or a note through the control plane as rows (`tools/moves/queuedFolder.js`): the
-   * tree draws it at once, and the rows are the truth. Bound to this request's own session.
-   */
-  Object.defineProperty(store, "startQueuedMove", {
-    value: async (from, to, expectedEtag, options = {}) =>
-      await controlPlane.startQueuedMove(session.accessToken, session.workspaceId, from, to, expectedEtag, options),
-    enumerable: false,
-    writable: false,
-    configurable: true,
-  });
-  /**
-   * Ask the control plane to make several note moves in a keyed workspace,
-   * whole or not at all (`tools/moves/queuedFolder.js`). Bound to this
-   * request's own session, as `startQueuedMove` is.
-   */
-  Object.defineProperty(store, "startMoveBatch", {
-    value: async (moves) => await controlPlane.startMoveBatch(session.accessToken, session.workspaceId, moves),
-    enumerable: false,
-    writable: false,
-    configurable: true,
-  });
-  /**
    * Move a note into another workspace through the control plane's engine
    * (`tools/moves/acrossKeyed.js`), from this request's workspace. Bound to
-   * this request's own session, as `startQueuedMove` is.
+   * this request's own session.
    */
   Object.defineProperty(store, "moveAcross", {
     value: async (destinationWorkspaceId, from, to) =>

@@ -369,7 +369,7 @@ test("a refused archive after a top-level hidden displacement rolls the displace
   assert.equal(mirror.pending(50).length, 0);
 });
 
-test("a top-level hidden displacement defers without writing when the access set is not ready", async () => {
+test("a top-level hidden displacement refuses NOT_READY without writing when the access set is not ready", async () => {
   const { store, mirror } = objectStore();
   const set = setOf(5, [
     ...SET_ROWS,
@@ -385,7 +385,7 @@ test("a top-level hidden displacement defers without writing when the access set
     wholeFolder: true,
   })).json();
 
-  assert.deepEqual(answer, { ok: false, code: "DEFER" });
+  assert.deepEqual(answer, { ok: false, code: "NOT_READY" });
   assert.equal(pathOf(store, "row-arch-pack"), "archive/projects/pack");
   assert.equal(store.rows.byPath("archive/projects/pack (2)"), null);
   assert.equal(mirror.pending(50).length, 0);
@@ -586,11 +586,14 @@ test("a hidden case-folded destination folder holding visible content is not dis
     userId: "user_1",
   })).json();
 
-  assert.equal(answer.ok, false, JSON.stringify(answer));
-  assert.equal(answer.code, "DEFER");
+  // The hidden destination folder holding visible content is a visible name sibling; the archive numbers past it as
+  // it does for a visible one and leaves that folder whole.
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/pack (2)");
+  assert.equal(pathOf(store, "row-src"), "archive/projects/pack (2)");
+  assert.equal(pathOf(store, "row-src-x"), "archive/projects/pack (2)/x.md");
   assert.equal(pathOf(store, "row-arch-hidden"), "archive/projects/Pack");
   assert.equal(pathOf(store, "row-arch-visible"), "archive/projects/Pack/v.md");
-  assert.equal(pathOf(store, "row-src-x"), "projects/pack/x.md");
 });
 
 test("a hidden row at the clean numbered archive target moves aside so the visible arrival lands there", async () => {

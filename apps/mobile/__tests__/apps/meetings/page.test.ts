@@ -88,6 +88,31 @@ test("Pause, End, Try again and Record again do what they say", async () => {
   expect(did).toEqual(["pause", "end", "retry", "again"]);
 });
 
+test.each([true, false])("typed notes are ended from the bar at the foot, on a computer (%s) as on a phone, with nothing to pause", async (wide) => {
+  await open(device([record({ state: "recording", transcript: [] }, { typedOnly: true })], { typedOnly: true }), ["meeting-end"], { wide });
+  expect(did).toEqual(["end"]);
+  expect(field("meeting-foot").textContent).toContain("Typed notes");
+  expect(field("meeting-pause")).toBeNull();
+});
+
+test.each([true, false])("the bar has the meter of the sound while it records, on a computer (%s) and a phone", async (wide) => {
+  await open(recording(), [], { wide });
+  expect(field("meeting-foot").querySelector('[data-testid="meeting-level"]')!.childElementCount).toBeGreaterThan(0);
+});
+
+test("a meeting that was refused does not say its summary is being written", async () => {
+  const refused = { rejection: { code: "meeting_forbidden", message: "no", noticedAt: 0 } } as never;
+  expect((await open(device([over("finalizing", {}, refused)]))).words()).toContain("The summary is written once the meeting is sent.");
+  expect((await open(device([over("finalizing")]))).words()).toContain("Writing the summary…");
+});
+
+test("a device still being read says so, and doesn't say the meeting is gone", async () => {
+  const { words } = await open(device([], { status: "loading" }));
+  act(() => void jest.advanceTimersByTime(2_000));
+  expect(field("meeting-opening").getAttribute("aria-label")).toBe("Opening the meeting");
+  expect(words()).not.toContain("not on this device");
+});
+
 test("the page gives way to the note once, and not while the note can't say everything", async () => {
   await open(device([over("finalizing")]));
   expect(did).toEqual([]);
@@ -107,6 +132,24 @@ test("Discard asks first, and leaves only when nothing of the meeting is left", 
   const discard = async () => (meetings.set(device()), { ok: true as const });
   await open(recording(), ["meeting-actions", "meeting-discard", "meeting-discard-yes"], { app: { ...app, actions: { ...actions, discard } } });
   expect(did).toEqual(["discard", "gone"]);
+});
+
+test("one the device could not discard says so, and is tried again in one press", async () => {
+  const left = record({ state: "recording" }, { discarding: true });
+  const discard = async () => (did.push("discard"), meetings.set(device()), { ok: true as const });
+  const { words } = await open(device([left]), [], { app: { ...app, actions: { ...actions, discard } } });
+  expect(words()).toContain("Not discarded yet");
+  await act(async () => field("meeting-discard-again").click());
+  expect(did).toEqual(["discard", "gone"]);
+});
+
+test("a discard on its way is not called stuck until it has had its time", async () => {
+  const { words } = await open(recording());
+  act(() => void meetings.set(device([record({ state: "recording", title: "Removal pending" }, { discarding: true })])));
+  expect(words()).toContain("Discarding this meeting");
+  expect(words()).not.toContain("Not discarded yet");
+  act(() => void jest.advanceTimersByTime(3_000));
+  expect(words()).toContain("Not discarded yet");
 });
 
 test("a discard that finishes after another meeting was opened leaves that one alone", async () => {

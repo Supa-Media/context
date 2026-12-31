@@ -1,6 +1,3 @@
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { BackButton } from "../../design/components/BackButton";
@@ -41,7 +38,7 @@ import { Loading } from "../../design/components/Loading";
  * The list is the workspace object's list through the gateway (or
  * `trash.listTrash` when the object is not the one to answer; see `useTrashListing`), which
  * shows only what this person could see before it was trashed. A refused list
- * shows the unavailable line, and only the rows put back from here. Restore is the ordinary `restoreTrashEntry`; the row
+ * shows the unavailable line, and only the rows put back from here. Restore is made in the object (`useObjectMoves`); the row
  * stays where it is when the server says it is back, saying so with Open in
  * Restore's place, until the page closes.
  */
@@ -58,7 +55,6 @@ export function TrashPage({
   onClose: () => void;
 }) {
   const { listing, refused } = useTrashListing(workspaceId);
-  const restoreAction = useAction(api.functions.files.restoreTrashEntry);
   const objectMoves = useObjectMoves();
   const [restoring, setRestoring] = useState<string | null>(null);
   const [restored, setRestored] = useState<TrashItem[]>([]);
@@ -73,9 +69,7 @@ export function TrashPage({
     if (restoring !== null) return;
     setRestoring(item.trash);
     setFailure(null);
-    // The object's gateway route when it serves this workspace, else the action (see `useObjectMoves`).
-    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path }, () =>
-      restoreAction({ workspaceId: workspaceId as Id<"workspaces">, from: item.trash, to: item.path }))
+    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path })
       .then(() => setRestored((done) => [...done, item]))
       .catch((error: unknown) => setFailure(toFileError(error).message))
       .finally(() => setRestoring(null));

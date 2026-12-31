@@ -6,7 +6,7 @@ import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";
 import { flagOn } from "../flags.js";
 
-/** One review pass reads each lifecycle sheet once (`readDecisionSheet`); `off` is the rollback. */
+/** One review pass reads each lifecycle sheet once (`readSheet`); `off` is the rollback. */
 export const REVIEW_SHEET_ONCE_FLAG = "mcp.review-sheet-once";
 
 /**
@@ -63,7 +63,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
   const myPositions = mine.map((p) => p.id);
   const admin = session.role === "owner" && principal.human;
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
-  // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
+  // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readSheet`).
   const sheets = flagOn(session, REVIEW_SHEET_ONCE_FLAG) ? new Map() : null;
   const shown = await Promise.all(asked.map(async (rule) => {
     const rules = [],

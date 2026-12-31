@@ -51,9 +51,9 @@ const NOT_READY = "This device has not opened your context yet, so there is nowh
 const FAILED = "This meeting did not start. Check that your browser or system settings allow the microphone, and try again.";
 const ELSEWHERE = "Another tab of this browser is recording a meeting. End that one first.";
 const NO_ANSWER = "This computer didn’t answer. Reopen Context and try recording again.";
-const NOWHERE = "A meeting is written into your own context, and you do not have one yet.";
+const NOWHERE = "A meeting is kept in your personal workspace, and you do not have one yet.";
 
-type Asked = { readonly kind: "share"; readonly meeting: CalendarEvent | null } | { readonly kind: "connect"; readonly meeting: CalendarEvent | null } | { readonly kind: "nowhere" } | { readonly kind: "problem"; readonly words: string };
+type Asked = { readonly kind: "share"; readonly meeting: CalendarEvent | null } | { readonly kind: "connect"; readonly meeting: CalendarEvent | null } | { readonly kind: "nowhere" } | { readonly kind: "problem"; readonly words: string; /** The same press once more; null where it would only fail again. */ readonly again: (() => void) | null };
 interface How {
   /** `false` records the room alone. */
   readonly callAudio?: false;
@@ -65,7 +65,7 @@ export const StartMeeting = forwardRef<StartMeetingKeys, StartMeetingProps>(func
   const [asked, setAsked] = useState<Asked | null>(null);
   // One press, one meeting: a second before the first has opened the device would be the same talk in two files.
   const starting = useRef(false);
-  const problem = (words: string) => setAsked({ kind: "problem", words });
+  const problem = (words: string, again: (() => void) | null = null) => setAsked({ kind: "problem", words, again });
 
   const begin = async (meeting: CalendarEvent | null, how: How = {}) => {
     if (starting.current) return;
@@ -73,7 +73,7 @@ export const StartMeeting = forwardRef<StartMeetingKeys, StartMeetingProps>(func
     try {
       if (computer !== null && how.typedOnly !== true) {
         const answer = await computer.check();
-        if (answer === "no-answer") return problem(NO_ANSWER);
+        if (answer === "no-answer") return problem(NO_ANSWER, () => void begin(meeting, how));
         if (answer === "left" || app.state.live() !== null) return;
         if (answer === "not-connected") return setAsked({ kind: "connect", meeting });
       }
@@ -88,7 +88,7 @@ export const StartMeeting = forwardRef<StartMeetingKeys, StartMeetingProps>(func
       if (started.ok) props.onShow(started.id);
       else if (started.why === "already-recording" && started.id !== undefined) props.onShow(started.id);
       // Discarded as it opened, which says enough.
-      else if (started.why !== "not-now") problem(started.why === "not-ready" ? NOT_READY : started.why === "recording-elsewhere" ? ELSEWHERE : FAILED);
+      else if (started.why !== "not-now") problem(started.why === "not-ready" ? NOT_READY : started.why === "recording-elsewhere" ? ELSEWHERE : FAILED, () => void begin(meeting, how));
     } finally {
       starting.current = false;
     }
@@ -124,7 +124,8 @@ export const StartMeeting = forwardRef<StartMeetingKeys, StartMeetingProps>(func
     return computer === null ? null : <Connect computer={computer} onRecord={then(() => props.consent(() => void begin(meeting)))} onType={then(() => void begin(meeting, { callAudio: false, typedOnly: true }))} onClose={close} />;
   }
   const claim = asked.kind === "nowhere" ? props.onClaimName : null;
-  return <CannotStart reason={asked.kind === "nowhere" ? NOWHERE : asked.words} onClaimName={claim === null ? null : then(claim)} onClose={close} />;
+  const again = asked.kind === "problem" ? asked.again : null;
+  return <CannotStart reason={asked.kind === "nowhere" ? NOWHERE : asked.words} onClaimName={claim === null ? null : then(claim)} onAgain={again === null ? null : then(again)} onClose={close} />;
 });
 
 /** What the browser is about to ask, said before it asks, in its own words. Continue is the press its prompt needs. */
@@ -132,7 +133,7 @@ function HowToShare({ browser, onMacApp, onContinue, onRoom, onClose }: { browse
   const styles = useThemedStyles(makeStyles);
   return (
     <Dialog title="Record both sides of the call" onClose={onClose} closable testID="meeting-call-audio-primer">
-      <Text variant="rowSub" style={styles.said}>{`${browser ?? "Your browser"} will ask to share your screen. That's how a browser hears a call in your headphones.`}</Text>
+      <Text variant="body">{`${browser ?? "Your browser"} will ask to share your screen. That's how a browser hears a call in your headphones.`}</Text>
       <ListGroup>
         <ListRow title="1. Pick Entire screen" />
         <ListRow title="2. Turn on Also share system audio" />
@@ -178,18 +179,18 @@ function Connect({ computer, onRecord, onType, onClose }: { computer: RecordingC
 }
 
 /** Why a press opened no microphone, and the one thing that can be done about it. */
-function CannotStart({ reason, onClaimName, onClose }: { reason: string; onClaimName: (() => void) | null; onClose: () => void }) {
-  const styles = useThemedStyles(makeStyles);
+function CannotStart({ reason, onClaimName, onAgain, onClose }: { reason: string; onClaimName: (() => void) | null; onAgain: (() => void) | null; onClose: () => void }) {
   return (
     <Dialog title={CANNOT} onClose={onClose} testID="meeting-refusal">
-      <Text variant="rowSub" style={styles.said} testID="meeting-refusal-reason">{reason}</Text>
+      <Text variant="body" testID="meeting-refusal-reason">{reason}</Text>
       <DialogActions>
         <Button kind="quiet" label="Not now" onPress={onClose} testID="meeting-refusal-close" />
         {onClaimName === null ? null : <Button kind="primary" label="Claim your @name" onPress={onClaimName} testID="meeting-refusal-claim" />}
+        {onAgain === null ? null : <Button kind="primary" label="Try again" onPress={onAgain} testID="meeting-refusal-again" />}
       </DialogActions>
     </Dialog>
   );
 }
 
 const CANNOT = "This meeting can't start";
-const makeStyles = (colors: Colors) => StyleSheet.create({ said: { color: colors.text2 }, quiet: { color: colors.muted } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ quiet: { color: colors.muted } });

@@ -102,7 +102,7 @@ async function create(store, { workspaceId, path, noteId, text, tier, at, atCap,
   const refused =
     memoRefusedHere(store, { path, stored: null, next: text, writer }) ??
     seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored: null, next: text, writer });
-  if (refused !== null) return { outcome: "refused", message: refused.message };
+  if (refused !== null) return { outcome: "refused", code: refused.code, message: refused.message };
 
   const key = idKeyFor(noteId, path);
   const saver = typeof writer?.userId === "string" && writer.userId !== "" ? { saver: writer.userId } : {};

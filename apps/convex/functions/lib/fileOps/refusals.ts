@@ -21,5 +21,3 @@ export const isMoveRefusal = (code: string): code is MoveRefusal => Object.hasOw
 
 /** Whether somebody who isn't an owner may copy into a folder shared by a list. Remove with its flag. */
 export const COPY_INTO_SHARED_FLAG = "files.copy-into-shared";
-/** Whole-folder moves (`packages/shared/src/texShared/flags.cjs`): a folder move carries hidden items too. */
-export const WHOLE_FOLDER_MOVES_FLAG = "files.whole-folder-moves";

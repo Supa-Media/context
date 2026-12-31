@@ -79,44 +79,11 @@ email often". Either comes back if people miss it. iMessage came back on
 tree, search and AI, kept in Download as folders, and the person may delete
 them from Settings (`functions/oldCopies.ts`, `lib/oldCopies/`):
 
-- First, and at once, the Inbox's channel folders go whole: `calendar`,
-  `contacts`, `email`, `google-chat` and `imessage`, each one row move of the
-  folder (a big one in pages, as a big folder goes to the Trash), everything
-  in them included (`lib/oldCopies/folders.ts`). Only the passes wrote there,
-  and the owner said so (2026-10-22: "isn't the first step just to hide it?
-  Hiding it is an instant thing"; "there's no handwritten things in
-  contacts or iMessage or email"). A note-by-note first version opened each
-  note to judge it and left the owner's copies showing for hours. The
-  folders are looked for under the folder doing the Inbox job and under a
-  root `inbox` or `0-inbox` too, because a rename of the Inbox that stopped
-  part way leaves what it could not carry under the old name. A copy written
-  before its workspace was keyed still reads at its path (no `storageKey`),
-  and a row move refuses it; so each such row is pinned first, its key set
-  to the path its bytes are at, which the cleanup counts as read and never
-  removes, and a refused move takes the pins back. The second version of the
-  folder step (`FOLDERS_VERSION` in `oldCopies.ts`) runs again for a
-  workspace the first version already marked done, since that one passed
-  these copies over without saying so.
-- After that, a copy anywhere else is what says it is one: a note whose front matter `origin` is one
-  of the passes' (`gmail-sync`, `calendar-sync`, `google-chat-sync`,
-  `desktop-imessage-sync`, `communications-sync`), a contact page the
-  renderer made (`type: contact`, an `## Activity` section) with nothing
-  under `## Notes`, and a file in a mailbox's `attachments/`. Anything else
-  is the person's: a note of theirs outside those folders stays, and so does
-  a contact page outside them they wrote on. Its facts decide where they were
-  read at the note's version; otherwise its text is read.
-- Hiding is a row move to `.context/old-copies/<its path>`, as a trash is
-  (`trash: true` in `rowMove.ts`, allowed for either root by
-  `underHiddenRoot`): nothing is copied or erased, the note keeps its id and
-  bytes, and the name is plumbing, so every listing, search and AI read
-  drops it. The hourly Archive pass checks the same page of workspaces for unfinished cleanup
-  (SUPA-93). Discovery and retries now run hourly instead of every ten minutes. The existing 15-minute lease still protects active work.
-  Staff can still run `oldCopies.catchUp` independently. Each run is one page and hands
-  on to the next at once, so a workspace is done in minutes and no run nears
-  an action's time limit (a first version made up to 60 passes in one hourly
-  run, too slow for a large workspace). It counts what it hid for the
-  Settings page. A workspace not yet keyed waits until it is; one another
-  move is still carrying waits too, and the Settings row says which.
+- Hiding them finished in every workspace, and the passes that did it were
+  deleted on 2026-12-31 (SUPA-93). Each copy sits at
+  `.context/old-copies/<its path>`: a name every listing, search and AI read
+  drops, with its id and bytes kept. Only copies the passes had written were
+  hidden, never a note or contact page the person wrote on.
 - Download as folders, for the owner of the whole workspace, adds an
   `Old copies/` folder holding each hidden note under its old name
   (`listForExport`, `readForExport`), read at each row's key past the id
@@ -127,11 +94,8 @@ them from Settings (`functions/oldCopies.ts`, `lib/oldCopies/`):
   bytes and editing history through the trash's bucket half
   (`trashErasures`), and the audit names the owner.
 
-`apps/convex/__tests__/oldCopies/oldCopiesBarrier.test.ts` fails if the
-channel folders are not hidden whole through the real job, or a blocked one
-does not say why; `oldCopies.test.ts` fails if a person's own note outside
-them or a contact page they wrote on is hidden, if a member can list or read
-the hidden copies, or if anything but the owner's Delete erases them.
+`apps/convex/__tests__/oldCopies/oldCopies.test.ts` fails if a member can list
+or read the hidden copies, or if anything but the owner's Delete erases them.
 
 The cost of a "simplification" that turns a pass back on: the noise the owner
 removed comes back into every search and every AI's reading, and Tex has a

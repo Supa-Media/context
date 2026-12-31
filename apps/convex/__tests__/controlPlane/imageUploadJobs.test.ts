@@ -13,10 +13,10 @@
  * the kind check in `leasedGatewayJobWorkspace`.
  */
 import { describe, expect, test } from "vitest";
-import { api, internal } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { hashToken } from "../../functions/lib/crypto";
-import { addMember, asUser, createUser, gatewayPost, type TestConvex } from "../fixtures.helpers";
+import { addMember, createUser, gatewayPost, type TestConvex } from "../fixtures.helpers";
 import { ACCESS_A, CLIENT_A, bodyOf, seedConnectedClient, token, twoConnectedTenants } from "./fixtures.helpers";
 
 const SHA = "a".repeat(64);

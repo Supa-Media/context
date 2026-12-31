@@ -7,9 +7,7 @@
 
 import {
   canSee,
-  clearedOverrides,
   effectiveVisibility,
-  hasOverride,
   narrowerVisibility,
   nextOverrides,
   visibilityOf,
@@ -22,7 +20,7 @@ import { loadPrivacyState } from "./privacyState";
 import { folderVisibleAtScope } from "./listing";
 import { assertWritablePath } from "./writing";
 import { isFolder } from "./walk";
-import { trashKeyedRows } from "./deleting";
+import { trashInObject } from "./moving";
 import { assertDestinationsVisible } from "./moveRules";
 import {
   type ContextMoveObject,
@@ -150,7 +148,7 @@ export async function prepareContextMoveLanding<T extends { destination: string;
   });
   const narrowed = landing.filter(({ standing, target }) => target !== standing);
   // In rows mode the rows are the truth and the rules file is not read: each arrival is born private on its row
-  // instead (`lib/nodes/arrivalAccess.ts`). A landing the target is wider than (a stale tighter rule) is left be.
+  // instead (`keepPrivate` in `lib/nodes/objectMoves.ts`). A landing the target is wider than (a stale tighter rule) is left be.
   const onRows = (store as { narrowArrivals?: (paths: string[]) => Promise<void> }).narrowArrivals;
   if (narrowed.length > 0 && onRows !== undefined) {
     const closing = narrowed.filter(({ target }) => target === "private").map(({ entry }) => entry.destination);
@@ -227,8 +225,13 @@ export async function importContextMoveBatch(
       // which is exactly the window this operation must not have.
       const created = await store.put(entry.destination, entry.object.bytes, {
         onlyIf: { absent: true },
+        // The object takes the note only where it is no wider than this.
+        tier: entry.visibility === "team" ? "team" : "private",
       });
       if (created === null) {
+        // The first note under the move's own root is refused: the root is taken, in other capitals than the check above
+        // asked for. Said as that check says it, so a drag goes on to the next free name.
+        if (options.root !== undefined && landed.length === 0) throw new FileOpError("DESTINATION_EXISTS", `Something already exists at ${requirePath(options.root)}.`);
         return {
           landed,
           failure: {
@@ -244,6 +247,7 @@ export async function importContextMoveBatch(
         etag: created.etag,
       });
     } catch (error) {
+      if (error instanceof FileOpError && error.code === "DESTINATION_EXISTS") throw error;
       return {
         landed,
         failure: {
@@ -290,7 +294,7 @@ export async function deleteMovedSources(
       continue;
     }
     try {
-      await trashKeyedRows(store, { path: source.path, clearance, now: Date.now() });
+      await trashInObject(store, { path: source.path, clearance });
       deleted.push(source.path);
     } catch (error) {
       if (!(error instanceof FileOpError)) throw error;
@@ -321,7 +325,7 @@ export async function clearMovedSourceRules(
   // folders: they follow it into the trash, unless something stayed behind in it.
   if (survivors.length === 0 && options.clearance !== undefined) {
     // A moved note is already in the trash, and a folder's row may be too: neither is left to take.
-    await trashKeyedRows(store, { path: from, clearance: options.clearance, now: Date.now() }).catch((error) => {
+    await trashInObject(store, { path: from, clearance: options.clearance }).catch((error) => {
       if (!(error instanceof FileOpError) || error.code !== "FILE_NOT_FOUND") throw error;
     });
   }

@@ -51,7 +51,6 @@ export function attachTreeListing(ctx: ActionCtx, workspaceId: Id<"workspaces">,
       if (answer !== null) return answer;
       throw await notServed(ctx, workspaceId);
     },
-    kindOf: async (path) => await ctx.runQuery(internal.functions.nodeRowMoves.kindAt, { workspaceId, path }),
     jobs: async () => await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId }),
     // A move's link rewrite reads only the notes these name (`fileOps/references.ts`).
     // Where the notes live in their object, it answers from the text it holds (`objectFacts.ts`).

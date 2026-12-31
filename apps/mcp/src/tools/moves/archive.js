@@ -42,9 +42,9 @@ import { rewriteReferencesAfterMove } from "./references.js";
 import { destinationRefusal } from "./destination.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
 import { botsTotalRefusal } from "../botsTotalGuard.js";
-import { rowVersionOf, startKeyedNoteMove } from "./queuedFolder.js";
+import { rowVersionOf, startKeyedNoteMove } from "./keyedMoves.js";
 import { phase } from "../../mcp/phase.js";
-import { ARCHIVE_REFUSALS, objectServesMoves, startObjectMove } from "./objectMove.js";
+import { objectServesMoves, startObjectMove } from "./objectMove.js";
 
 const ARCHIVE_TAKEN = "conflict: archive destination already exists";
 const NO_ARCHIVE =
@@ -56,7 +56,7 @@ const NO_ARCHIVE =
 /**
  * An archive made in the workspace's object in one trip (`objectMove.js`, `archive` in place of a destination): the
  * object judges the note, finds the Archive, names the first free destination and moves it. Nothing here reads the
- * note's text or editing history. `null` where the object leaves it to the way below.
+ * note's text or editing history.
  */
 async function archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse, wholeFolder = false) {
   const version = await phase(store, "archive_version", () => rowVersionOf(store, path, expectedEtag));
@@ -95,7 +95,7 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   // A workspace whose notes live in its object archives there, and the object's move says itself whether the note is
   // there (`NOT_FOUND`), so the probe is not a trip of its own on the way: it is asked only before a refusal below,
   // which must still say "not found" for a note that is absent. Elsewhere it is asked beside the archive folder's job.
-  const objectAsked = objectServesMoves(store, scope);
+  const objectAsked = objectServesMoves(store);
   let probed = objectAsked ? null : probeWithLegacyFallback(store, path);
   const present = () => (probed ??= probeWithLegacyFallback(store, path));
   /** A refusal decided before the move, said only of a note that is there. */
@@ -104,9 +104,7 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   // no `jobs` ask goes first (`moveWrites.js` `archiveTo`; about 25 ms in production, 2026-11-04). A team archive with
   // no expected etag is refused below, as before.
   if (objectAsked && (scope === "private" || expectedEtag)) {
-    const archived = await archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse, wholeFolder);
-    if (archived !== null) return archived;
-    // The object left this archive to the control plane (`DEFER`, or it could not be asked): the way below.
+    return await archiveInObject(store, scope, rules, overrides, path, expectedEtag, refuse, wholeFolder);
   }
   const jobsAsked = factJobs(store);
   if (!objectAsked && !(await present())) {
@@ -185,11 +183,10 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
       refusal.content?.[0]?.text === ARCHIVE_TAKEN &&
       wholeFolder &&
       store?.keyedLayout === true &&
-      typeof store.startQueuedMove === "function" &&
       !canSee(candidate, scope, rules, overrides)
     ) {
       // The name is held by something this caller cannot see: the archive keeps the plain name and the hidden item
-      // takes the number (`archivePath`'s whole-folder merge), as it does in the workspace object.
+      // takes the number, as it does in the workspace object.
       return false;
     }
     return refusal !== null && !unanswered;
@@ -197,8 +194,8 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   if (unanswered) return unanswered;
   if (dest === null) return toolError(ARCHIVE_TAKEN);
 
-  // A keyed workspace archives the note as a row change, never as a copy (`queuedFolder.js`).
-  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides }, { objectAsked, refusals: ARCHIVE_REFUSALS, wholeFolder, archive: wholeFolder });
+  // A keyed workspace archives the note as a row change, never as a copy (`keyedMoves.js`).
+  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides });
   if (keyedArchive !== null) return keyedArchive;
 
   if (collaborationBase) {

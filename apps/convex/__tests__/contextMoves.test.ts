@@ -296,7 +296,7 @@ describe("who may start a move between contexts", () => {
       }),
     );
 
-    // Not a capability gap: `files.moveEntry` does this *and* rewrites every
+    // Not a capability gap: a move inside one workspace does this *and* rewrites every
     // reference, which no cross-context move can. Silently routing it here
     // would break links for the one case where following them is possible.
     expect(errorCode(error)).toBe("SAME_CONTEXT");

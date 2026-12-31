@@ -12,7 +12,7 @@
  * lands the wrong text, or a name the tree already holds.
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { addMember, asUser, createUser, drainScheduled } from "./fixtures.helpers";
 import {
@@ -24,6 +24,8 @@ import {
   type Pair,
 } from "./contextMove.helpers";
 import { listFolderAs } from "./listing.helpers";
+
+vi.mock("../functions/lib/nodes/objectMoves", async () => await import("./objectOnRows.helpers"));
 
 async function move(p: Pair, from: string, to: string) {
   const { moveId } = await asUser(p.t, p.mover).action(api.functions.contextMoves.startContextMove, {

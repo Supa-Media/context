@@ -1,7 +1,7 @@
 /** "Redo summary" over a meeting's note, and the box that asks what should change. Whoever writes the summary changes the note, never this. */
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button, Popover, space, Text, TextField, useThemedStyles, type Anchor, type Colors } from "@context/sdk/screens";
+import { Busy, Button, Popover, space, Text, TextField, useThemedStyles, type Anchor, type Colors } from "@context/sdk/screens";
 import { MAX_INSTRUCTION_CHARS } from "../src/summary.js";
 
 /** Each fills the field, and the person can still change it. */
@@ -29,7 +29,7 @@ export function RedoSummary({ writing, message, onRedo }: { writing: boolean; /*
   return (
     <View style={styles.line}>
       <View ref={place}>
-        <Button kind="quiet" size="sm" label={writing ? "Writing summary…" : "Redo summary"} disabled={writing} hasPopup="dialog" expanded={from !== null} onPress={ask} testID="browse-redo" />
+        <Button kind="quiet" size="sm" label={writing ? "Writing summary…" : "Redo summary"} disabled={writing} {...(writing ? { leading: <Busy /> } : {})} hasPopup="dialog" expanded={from !== null} onPress={ask} testID="browse-redo" />
       </View>
       {message === null ? null : <Text variant="treeMeta" style={styles.message} role="status">{message}</Text>}
       {from !== null ? (

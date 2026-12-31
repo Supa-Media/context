@@ -25,8 +25,7 @@ export interface TreeChange {
    * The paths this operation takes away, which the manifest AFTER it can no
    * longer judge.
    *
-   * A permanent delete runs `forgetPrivacy` and a move runs `movedOverrides`,
-   * so the exact-note exception that held a note back is gone from the source
+   * A move carries the note's own rule with it, so the exact-note exception that held a note back is gone from the source
    * path by the time `announceTreeChange` re-reads the manifest. Asking
    * `effectiveVisibility` about that path then answers with the FOLDER's
    * default — which for a note held back inside a shared folder is `team`, an

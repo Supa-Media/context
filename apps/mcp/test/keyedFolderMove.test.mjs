@@ -1,21 +1,21 @@
 /**
  * `move_folder` in a keyed workspace (`tools/moves/keyedFolder.js`): the folder
- * moves as rows in the control plane, every nested folder and note kept as
+ * moves as rows in the workspace's object, every nested folder and note kept as
  * itself, never copied or flattened by path; a dry run answers from the tree;
  * and the move writes no note: the links to and inside the moved notes follow
- * behind it, queued by the control plane (`apps/convex/functions/linkRepairs.ts`).
+ * behind it, queued once the control plane hears of it (`apps/convex/functions/linkRepairs.ts`).
  *
  * Sabotage, each run as a temporary local edit and reverted, and each failing here:
  *  - put the old keyed refusal back in `toolMoveFolder`: every case here is refused;
  *  - let a keyed real move fall through to the move in one go: the declined case writes bytes;
- *  - drop the hidden-note check from the dry run: the preflight says ok to a move the control plane refuses;
+ *  - drop the hidden-note check from the dry run: the preflight says ok to a move the object refuses;
  *  - put `rewriteRowedLinks` back in the keyed answers: the link cases see notes written by the move.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toolMoveFolder } from "../src/tools/moves/folder.js";
 import { toolMoveNote } from "../src/tools/moves/note.js";
-import { KEYED_PATH_REFUSAL } from "../src/store/idLayout.js";
+import { movedByObject } from "./movedByObject.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
 /** A bucket fake that is also the tree: its keys are the notes' names, as the id layer routes them. */
@@ -70,25 +70,19 @@ function workspace(files) {
 /** The writes that touch note bytes: not the activity record. */
 const noteWrites = (writes) => writes.filter(([, key]) => !key.startsWith(".context/") && key !== "activity.md");
 
-/**
- * A control plane that moves the rows as `rowMoveStart.ts` does: each name under the folder renamed,
- * the same bytes (the same id) at the new name, and the moved files named in the answer.
- */
-function rowMovingControlPlane(made) {
-  const asked = [];
-  made.store.startQueuedMove = async (from, to, expectedEtag) => {
-    asked.push({ from, to, expectedEtag });
-    const moved = [];
+/** The workspace's object: each name under the folder renamed, the same bytes (the same id) at the new name. */
+function rowMovingObject(made) {
+  return movedByObject(made.store, async ({ from, to }) => {
+    const files = [];
     for (const key of [...made.objects.keys()].sort()) {
       if (key !== from && !key.startsWith(`${from}/`)) continue;
       const next = `${to}${key.slice(from.length)}`;
       made.objects.set(next, made.objects.get(key));
       made.objects.delete(key);
-      moved.push({ from: key, to: next });
+      files.push({ from: key, to: next });
     }
-    return { queued: true, count: moved.length, rowed: true, moved };
-  };
-  return asked;
+    return { ok: true, from, to, files };
+  }).asked;
 }
 
 const PROJECT = {
@@ -105,7 +99,7 @@ const ARCHIVED = "5-archive/1-projects/context-ci-cd";
 
 test("a keyed folder moves as rows: every nested folder and note arrives as itself, and no bytes are copied", async () => {
   const made = workspace(PROJECT);
-  const asked = rowMovingControlPlane(made);
+  const asked = rowMovingObject(made);
   const bodies = Object.fromEntries([...made.objects].map(([key, value]) => [key, value.etag]));
 
   const answer = await toolMoveFolder(made.store, "private", [], new Map(), `${SOURCE}/`, `${ARCHIVED}/`, false);
@@ -126,22 +120,22 @@ test("a keyed folder moves as rows: every nested folder and note arrives as itse
   assert.deepEqual(noteWrites(made.writes), []);
 });
 
-test("a keyed folder move leaves its links to the control plane, and writes no note for them", async () => {
+test("a keyed folder move leaves its links to follow behind it, and writes no note for them", async () => {
   const made = workspace(PROJECT);
-  rowMovingControlPlane(made);
+  rowMovingObject(made);
   const before = made.objects.get("2-areas/status.md").body;
 
   const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, false);
 
   assert.match(answer.content[0].text, /references: updated in the background \(old links forward to the new path meanwhile\)/);
-  // The note pointing in is untouched by the move: the control plane's queue rewrites it.
+  // The note pointing in is untouched by the move: a queue behind it rewrites it.
   assert.equal(made.objects.get("2-areas/status.md").body, before);
   assert.deepEqual(noteWrites(made.writes), []);
 });
 
-test("a keyed note move leaves its links to the control plane too", async () => {
+test("a keyed note move leaves its links to follow behind it too", async () => {
   const made = workspace(PROJECT);
-  rowMovingControlPlane(made);
+  rowMovingObject(made);
 
   const answer = await toolMoveNote(made.store, "private", [], new Map(), `${SOURCE}/index.md`, "2-areas/ci-cd.md", undefined);
 
@@ -151,7 +145,7 @@ test("a keyed note move leaves its links to the control plane too", async () => 
 
 test("a keyed dry run lists every note where it will land, from the tree, and moves nothing", async () => {
   const made = workspace(PROJECT);
-  const asked = rowMovingControlPlane(made);
+  const asked = rowMovingObject(made);
 
   const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, true);
   const text = answer.content[0].text;
@@ -166,7 +160,7 @@ test("a keyed dry run lists every note where it will land, from the tree, and mo
 
 test("a keyed dry run refuses a folder holding something the caller cannot see, as the move would, naming nothing", async () => {
   const made = workspace({ ...PROJECT, "1-projects/context-ci-cd/secret/plan.md": "# Hidden\n" });
-  rowMovingControlPlane(made);
+  rowMovingObject(made);
   const rules = [
     { prefix: "1-projects", vis: "team" },
     { prefix: "2-areas", vis: "team" },
@@ -182,7 +176,7 @@ test("a keyed dry run refuses a folder holding something the caller cannot see, 
 
 test("a keyed dry run with whole-folder moves counts and names only what the caller sees", async () => {
   const made = workspace({ ...PROJECT, "1-projects/context-ci-cd/secret/plan.md": "# Hidden\n" });
-  const asked = rowMovingControlPlane(made);
+  const asked = rowMovingObject(made);
   const rules = [
     { prefix: "1-projects", vis: "team" },
     { prefix: "2-areas", vis: "team" },
@@ -199,7 +193,7 @@ test("a keyed dry run with whole-folder moves counts and names only what the cal
 
 test("a keyed dry run of a folder the caller cannot see at all is not found", async () => {
   const made = workspace(PROJECT);
-  rowMovingControlPlane(made);
+  rowMovingObject(made);
   const rules = [{ prefix: "1-projects/context-ci-cd", vis: "private" }];
 
   const answer = await toolMoveFolder(made.store, "team", rules, new Map(), SOURCE, "2-areas/context-ci-cd", true);
@@ -209,7 +203,7 @@ test("a keyed dry run of a folder the caller cannot see at all is not found", as
 
 test("a keyed dry run refuses a destination the tree already has", async () => {
   const made = workspace({ ...PROJECT, [`${ARCHIVED}/index.md`]: "# Older copy\n" });
-  rowMovingControlPlane(made);
+  rowMovingObject(made);
 
   const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, true);
 
@@ -217,44 +211,45 @@ test("a keyed dry run refuses a destination the tree already has", async () => {
   assert.match(answer.content[0].text, /^conflict: destination already exists: 5-archive\/1-projects\/context-ci-cd\/index\.md/);
 });
 
-test("a keyed move the control plane declines moves nothing the old way", async () => {
+test("a keyed move the object cannot make just now moves nothing the old way", async () => {
+  for (const code of ["NOT_READY", "UNKEYED"]) {
+    const made = workspace(PROJECT);
+    movedByObject(made.store, async () => ({ ok: false, code }));
+
+    const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, false);
+
+    assert.equal(answer.isError, true);
+    assert.match(answer.content[0].text, /^unavailable: .*nothing was moved/);
+    assert.deepEqual(noteWrites(made.writes), []);
+    assert.ok(made.objects.has(`${SOURCE}/index.md`) && !made.objects.has(`${ARCHIVED}/index.md`));
+  }
+});
+
+test("a keyed move the object refuses says why, and moves nothing", async () => {
   const made = workspace(PROJECT);
-  made.store.startQueuedMove = async () => ({ queued: false });
+  movedByObject(made.store, async () => ({ ok: false, code: "TAKEN" }));
+
+  const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, false);
+
+  assert.equal(answer.content[0].text, "conflict: destination already exists");
+  assert.deepEqual(noteWrites(made.writes), []);
+});
+
+test("a keyed workspace not served by its object moves nothing", async () => {
+  const made = workspace(PROJECT);
 
   const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, false);
 
   assert.equal(answer.isError, true);
-  assert.match(answer.content[0].text, /could not move that folder right now\. Nothing was changed/);
+  assert.match(answer.content[0].text, /^unavailable: .*nothing was moved/);
   assert.deepEqual(noteWrites(made.writes), []);
-  assert.ok(made.objects.has(`${SOURCE}/index.md`) && !made.objects.has(`${ARCHIVED}/index.md`));
-});
-
-test("a keyed move the control plane refuses says why, and moves nothing", async () => {
-  const made = workspace(PROJECT);
-  made.store.startQueuedMove = async () => ({ queued: false, error: "CONFLICT", message: "That folder cannot move in one step." });
-
-  const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, false);
-
-  assert.equal(answer.content[0].text, "conflict: That folder cannot move in one step.");
-  assert.deepEqual(noteWrites(made.writes), []);
-});
-
-test("a keyed workspace with no control plane to ask still refuses, dry run included, before anything moves", async () => {
-  for (const dryRun of [false, true]) {
-    const made = workspace(PROJECT);
-
-    const answer = await toolMoveFolder(made.store, "private", [], new Map(), SOURCE, ARCHIVED, dryRun);
-
-    assert.equal(answer.content[0].text, KEYED_PATH_REFUSAL);
-    assert.deepEqual(noteWrites(made.writes), []);
-  }
 });
 
 // Owner, 2026-10-18: a main folder moves and nests like any folder in a keyed workspace, as the app's menu allows;
 // archiving or trashing one stays refused (Dev2, 2026-12-16: `areas/` under `organization/`).
 test("a keyed main folder moves under another folder, but never into the Archive", async () => {
   const made = workspace({ "areas/finance/log.md": "# Log\n", "organization/about.md": "# Org\n", "archive/old.md": "# Old\n" });
-  const asked = rowMovingControlPlane(made);
+  const asked = rowMovingObject(made);
   const refused = await toolMoveFolder(made.store, "private", [], new Map(), "areas", "archive/areas", false);
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /built-in folder/);

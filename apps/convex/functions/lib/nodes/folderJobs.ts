@@ -8,9 +8,6 @@
  *
  *  - **when the row is made** at the root under a job's name (`0-inbox`,
  *    `Projects`, `website`) and no row does that job yet (`roleForNewFolder`);
- *  - **before the folder's first move** (`claimJobBeforeMove`), for the rows
- *    made before this field existed: the name still says the job then, and
- *    after the rename it would not;
  *  - for the meetings folder, when the row sits where the workspace's meetings
  *    setting points.
  *
@@ -22,16 +19,14 @@
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";
-import type { DatabaseReader, MutationCtx } from "../../../_generated/server";
+import type { DatabaseReader } from "../../../_generated/server";
 import {
   type FolderJobs,
   type RowRole,
   NO_JOB,
   ROW_ROLES,
   folderJobs,
-  isRowRole,
-  jobAt,
-  jobOfName,
+  isRowRole, jobOfName,
   jobPath,
 } from "@context/shared/src/folderRoles.cjs";
 import { MEETINGS_FOLDER } from "../../../../../packages/meetings/src/paths.js";
@@ -190,25 +185,3 @@ export async function roleForNewFolder(
   return undefined;
 }
 
-/**
- * Before a folder moves, write down the job its name gives it, so the job
- * survives the new name. Nothing for a row that already has one, a file, or a
- * folder doing no job.
- */
-export async function claimJobBeforeMove(ctx: MutationCtx, workspaceId: Id<"workspaces">, row: Doc<"nodes">): Promise<RowRole | null> {
-  if (row.kind !== "folder" || row.role === NO_JOB) return null;
-  if (isRowRole(row.role)) return row.role;
-  const jobs = await folderJobsOf(ctx.db, workspaceId);
-  let job = jobAt(jobs, row.path);
-  if (job === null && jobs.jobs.meetings === null && (await meetingsPath(ctx.db, workspaceId, jobs)) === row.path) job = "meetings";
-  if (job === null) return null;
-  await ctx.db.patch(row._id, { role: job });
-  return job;
-}
-
-/** The job a row does now: its own, or the one its name gives it at the root. */
-export async function jobOfRow(db: DatabaseReader, workspaceId: Id<"workspaces">, row: Doc<"nodes">): Promise<RowRole | null> {
-  if (row.kind !== "folder" || row.role === NO_JOB) return null;
-  if (isRowRole(row.role)) return row.role;
-  return jobAt(await folderJobsOf(db, workspaceId), row.path);
-}

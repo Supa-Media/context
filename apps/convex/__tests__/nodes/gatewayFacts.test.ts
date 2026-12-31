@@ -46,7 +46,6 @@ import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { gatewayPost, responseFingerprint, seedStorageBinding } from "../fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "../controlPlane/fixtures.helpers";
-import { hashToken } from "../../functions/lib/crypto";
 import { translateMirror } from "../seededRules.helpers";
 
 type T = ReturnType<typeof convexTest>;
@@ -395,54 +394,6 @@ describe("POST /gateway/tree/facts", () => {
     await seedTreeRows(t, ws, Array.from({ length: 250 }, (_, n) => ({ path: `2-areas/hidden-${n}.md`, etag: `e-h${n}` })));
     await addLinks(t, ws, Array.from({ length: 250 }, (_, n): [string, "path", string] => [`2-areas/hidden-${n}.md`, "path", "1-projects/plan.md"]));
     expect(await ask()).toBe(before);
-    // Nor does a move of a note they cannot see, though it links here.
-    await t.run(async (ctx) =>
-      ctx.db.insert("rowMoves", {
-        workspaceId: ws,
-        from: "1-projects/secret/codes.md",
-        to: "1-projects/secret/old/codes.md",
-        trash: false,
-        state: "moving",
-        scope: "private",
-        grantedNames: [],
-        privacyEtag: null,
-        pass: 1,
-        moved: 0,
-        left: 1,
-        now: Date.now(),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    expect(await ask()).toBe(before);
-  });
-
-  test("a note mid-move is named where the tree shows it, and the answer says it may be short", async () => {
-    const { t, ws } = await fixture();
-    await withFacts(t, ws);
-    await t.run(async (ctx) =>
-      ctx.db.insert("rowMoves", {
-        workspaceId: ws,
-        from: "1-projects/later.md",
-        to: "1-projects/done/later.md",
-        trash: false,
-        state: "moving",
-        scope: "private",
-        grantedNames: [],
-        privacyEtag: null,
-        pass: 1,
-        moved: 0,
-        left: 1,
-        now: Date.now(),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    const owner = await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ...NEIGHBORS });
-    expect(owner.neighbors.backlinks).toEqual(["1-projects/done/later.md", "1-projects/secret/codes.md", "2-areas/mine.md"]);
-    expect(owner.neighbors.complete).toBe(false);
-    const moved = await facts(t, { accessToken: OWNER, expectedWorkspaceId: ws, ask: "neighbors", path: "1-projects/done/later.md" });
-    expect(moved.neighbors.complete).toBe(false);
   });
 
   test("a percent-encoded path link names the note it spells", async () => {

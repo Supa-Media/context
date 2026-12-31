@@ -611,6 +611,7 @@ export const executePluginRequest = action({
       const result = await ctx.runAction(internal.functions.files.runFileOperation, {
         workspaceId: session.workspaceId,
         scope: "private",
+        actorUserId,
         operation: storageOperation,
       }) as RuntimeStorageResult;
       const response = operation.kind === "metadata.get" && result.kind === "file"

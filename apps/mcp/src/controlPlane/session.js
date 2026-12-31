@@ -3,7 +3,7 @@
  * session or a storage binding, and asking whether a turn may spend the
  * built-in model.
  */
-import { CONTROL_PLANE_MOVE_BATCH_TIMEOUT_MS, CONTROL_PLANE_MOVE_TIMEOUT_MS, CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
+import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 import { TREE_RESPONSE_BYTE_CAP } from "./tree.js";
 import { zoneOrNull } from "./timeZone.js";
 import { sha256Hex } from "./client.js";
@@ -159,47 +159,10 @@ export function createSessionMethods({ post, required, env = null, sessionObject
     },
 
     /**
-     * Ask the control plane to queue a folder move (phase 4 of the Convex
-     * tree): the tree draws it at once and the bucket catches up behind it.
-     * The same two proofs as every route; the workspace is the grant's, and
-     * whether the caller may move anything there is decided there again.
-     *
-     * @returns {Promise<{queued: true, count: number}|{queued: false}|{queued: false, error: string, message: string}>}
-     */
-    async startQueuedMove(accessToken, expectedWorkspaceId, from, to, expectedEtag, options = {}) {
-      const body = { accessToken, expectedWorkspaceId, from, to };
-      // A note asked against the version the caller read; absent for a folder or an online press.
-      if (typeof expectedEtag === "string") body.expectedEtag = expectedEtag;
-      // A folder move with everything in it (`files.whole-folder-moves`), decided by the gateway's session flags.
-      if (options.wholeFolder === true) body.wholeFolder = true;
-      // An archive resolved by the control plane itself (its destination, hidden collisions and merge), as the console's
-      // archive does; `to` is only what the gateway picked and is ignored by a control plane that knows the flag.
-      if (options.archive === true) body.archive = true;
-      // Longer than a lookup (`CONTROL_PLANE_MOVE_TIMEOUT_MS`); a timeout is worded as "may still finish" by the caller.
-      return required(await post("/gateway/moves/start", body, { timeoutMs: CONTROL_PLANE_MOVE_TIMEOUT_MS }), "move");
-    },
-
-    /**
-     * Ask the control plane to make several note moves in a keyed workspace,
-     * whole or not at all (`/gateway/moves/batch`). The same proofs as
-     * `startQueuedMove`. Each move may carry the version the caller read.
-     *
-     * @param {{from: string, to: string, expectedEtag?: string}[]} moves
-     * @returns {Promise<{ok: true, moves: {from: string, to: string}[]}|{ok: false, error: string, message: string}>}
-     */
-    async startMoveBatch(accessToken, expectedWorkspaceId, moves) {
-      return required(
-        // The control plane moves every row before it answers: longer than a lookup.
-        await post("/gateway/moves/batch", { accessToken, expectedWorkspaceId, moves }, { timeoutMs: CONTROL_PLANE_MOVE_BATCH_TIMEOUT_MS }),
-        "move"
-      );
-    },
-
-    /**
      * Ask the control plane to move a note or folder into another workspace
      * the grant reaches (`/gateway/moves/across`), with the engine the
-     * console's Move uses: the only way a keyed note crosses. The same proofs
-     * as `startQueuedMove`; both workspaces' roles are checked there.
+     * console's Move uses: the only way a keyed note crosses. The same two
+     * proofs as every route; both workspaces' roles are checked there.
      *
      * @returns {Promise<{status: "complete"|"failed"|"moving", movedObjects: number, skipped: {path: string, reason: string}[], error?: string}|null>}
      */

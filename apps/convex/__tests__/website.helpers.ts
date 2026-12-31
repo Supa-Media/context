@@ -4,6 +4,7 @@
  * site whose route index has been built once.
  */
 
+import { objectTrashed } from "./rowEdits.helpers";
 import { vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -144,10 +145,7 @@ export async function trashNote(
   path: string,
   as: Id<"users"> = f.owner,
 ): Promise<void> {
-  await asUser(f.t, as).action(api.functions.files.trashEntry, {
-    workspaceId: f.workspaceId,
-    path,
-  });
+  await objectTrashed(f.t, f.workspaceId, as, path);
   await drainDueScheduled(f.t);
 }
 

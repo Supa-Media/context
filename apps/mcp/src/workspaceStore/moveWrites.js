@@ -2,12 +2,11 @@
  * `ws.write.move`: a move or rename made in the workspace object in one transaction, with the access narrowing the
  * move needs (`accessMove.js` `narrowForMoves`) written first in the same transaction and mirrored first.
  *
- * Only the plain case is taken here. A move the control plane decides with more than the rows (a folder doing a job,
- * or holding one; one of the folders a job keeps by name, the Inbox's, Tex's or the data folder's own (`ownPart`);
- * a top-level folder, whose name can give it a job; a
- * name that twins another but for case) answers `DEFER`, and so does a workspace whose access set the object may not
- * yet decide by (`NOT_READY` from the narrowing). The caller then sends the move to the control plane as before. A
- * move into Archive is taken.
+ * Every move is decided here; none is sent anywhere else. A folder doing a job takes the job with it, on its row, and
+ * its twin in the Archive follows it (`archiveTwinMoves.js`). Refused by name (`moveDecisions.js`), each with the
+ * words to show: `OWN_FOLDER`, one of the folders a job keeps by name (the Inbox's, Tex's or the data folder's own),
+ * and `TWIN`, a name that differs from a neighbour's only by case, or a top-level name whose job another folder does.
+ * `NOT_READY` is a workspace whose access rules are not held here yet: nothing moved, and asking again is right.
  *
  * `trash: true` is the one hidden move a caller may ask for by name: hiding a note among the old copies
  * (`.context/old-copies/...`). The trash itself is `ws.write.trash`. A hidden move changes nobody's access, so it is
@@ -19,7 +18,14 @@
  * already under the job's folder or any of `roots`, `HIDDEN_DESTINATION` for a destination the caller could not see,
  * and `to` beside an ok answer. `merge: true` beside them is the app's archive of a folder whose place in Archive is
  * already a folder: its contents move into the one there, a taken note numbered, as the control plane's archive does
- * (`archivePath`, `mergeInto`), and `moves` names each move made.
+ * (`archivePath`, `mergeInto`), and `moves` names each move made. Where the place's folder is there under another case,
+ * that folder is used.
+ *
+ * With `wholeFolder` (`files.whole-folder-moves`) a folder move or archive carries the hidden rows under it too, with
+ * their access records; the answer counts and names only what the caller may see, and a hidden row already holding a
+ * destination name takes a number so the visible one lands where it would with nothing hidden there. A hidden
+ * destination folder holding visible content is split: its hidden rows move aside and its visible children keep their
+ * path.
  *
  * Like an access write, a move does not wait for the mirror (`WAIT_FOR_MIRROR`, the owner's 0.1 s call): readers still
  * on Convex's rows may show the old place for the mirror's round trip.
@@ -33,8 +39,9 @@ import { moveLogKept, stateOf, updateMoveVis } from "./moveLog.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { folderVisibleAtScope } from "./listing.js";
+import { followTwins, twinsToFollow } from "./archiveTwinMoves.js";
+import { nameTwin, ownFolderRefusal, twinRefusal } from "./moveDecisions.js";
 import { archiveDestination, numberedName } from "../../../../packages/shared/src/archiveMirror.cjs";
-import { isDataPart, isInboxPart, isTexPart } from "../../../../packages/shared/src/folderJobInfo.cjs";
 
 const MAX_TEXT = 1024;
 const text = (value) => typeof value === "string" && value !== "" && value.length <= MAX_TEXT && !value.includes("\0");
@@ -43,55 +50,11 @@ const groupList = (value) => Array.isArray(value) && value.every((group) => type
 const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
-const answerOnly = (code) => ({ answer: { ok: false, code }, change: null, narrows: false });
-
-/** A live row at a path that differs from one in `to`'s chain only by case: the control plane decides twins. */
-function twinsByCase(sql, to) {
-  const segments = to.split("/");
-  for (let depth = 1; depth <= segments.length; depth += 1) {
-    const path = segments.slice(0, depth).join("/");
-    const rows = sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND lower(path) = lower(?) LIMIT 5", path).toArray();
-    if (rows.some((row) => row.path !== path)) return true;
-  }
-  return false;
-}
-
-/** Whether the control plane, not the object, decides this move (see the module note). */
-function deferred(ctx, ops, { from, to, trash, rows }) {
-  if (trash) return false;
-  const root = rows[0];
-  if (rows.some((row) => row.role !== null && row.role !== "none")) return true;
-  const jobs = ops.jobs();
-  const homes = Object.values(jobs).filter((folder) => typeof folder === "string");
-  if (homes.some((folder) => under(folder, from))) return true;
-  if (root.kind === "folder") {
-    if (ownPart(from, jobs) || !to.includes("/")) return true;
-    // A built-in folder's twin in the Archive (`archiveOf`, `lib/nodes/archiveTwins.ts`) is left to the control plane
-    // as before.
-    if (homes.includes(parentOf(from)) && archiveTwin(ctx.sql, from)) return true;
-  }
-  return twinsByCase(ctx.sql, to);
-}
-
-/** Whether the live folder at `path` is marked as the Archive's twin of a built-in folder. */
-function archiveTwin(sql, path) {
-  return sql.exec("SELECT 1 FROM ws_rows WHERE gone = 0 AND path = ? AND archive_of IS NOT NULL LIMIT 1", path).toArray().length > 0;
-}
+const answerOnly = (code, said) => ({ answer: { ok: false, code, ...(said === undefined ? {} : { said }) }, change: null, narrows: false });
 
 /**
- * Whether `path` is one of the folders a job keeps by name (the Inbox's, Tex's or the data folder's own), which the
- * control plane refuses to move (`assertNotProtectedFolder` in `apps/convex/functions/lib/fileOps/nameTwins.ts`).
- * Only these: any other folder directly inside a job's folder (`projects/launch`, `bots/<owner>`) moves like any
- * folder, and deferring every one of them sent each to the control plane at about 7 s (2026-11-28: the 27 bot folders
- * regrouped under `bots/<owner>/`, p50 6.8 s against 178 ms in the object).
- */
-function ownPart(path, jobs) {
-  return isInboxPart(path, jobs.inbox) || isTexPart(path, jobs.tex) || isDataPart(path, jobs.data);
-}
-
-/**
- * `ws.write.move`: `{from, to | archive, expectedEtag?, trash?, scope, groups?, userId?, sealsChatHomes?}`. Also each
- * item of `ws.write.moveMany` (`moveManyWrites.js`), in that op's one transaction.
+ * `ws.write.move`: `{from, to | archive, expectedEtag?, trash?, wholeFolder?, scope, groups?, userId?, sealsChatHomes?}`.
+ * Also each item of `ws.write.moveMany` (`moveManyWrites.js`), in that op's one transaction.
  */
 export function move(ctx, body) {
   const archiving = body.archive !== undefined;
@@ -125,20 +88,23 @@ function archiveAsk(value) {
 /** How many numbered names an archive tries, as `firstFreePath` does. */
 const ARCHIVE_NAMES = 100;
 
+/** A name something there holds, or holds but for case: an archive tries the next numbered one. */
+const NAME_HELD = new Set(["TAKEN", "TWIN"]);
+
 /** An archive of `body.from` (see the module note): the destination named here, then the move as any other. */
 function archiveTo(ctx, body, judge, ops, keepPaths) {
   const source = ctx.lookupLive(body.from);
   // Asked first, so an absent note or one the caller cannot see is "not found" before anything about the archive.
   if (!source || !judge.sees({ path: body.from })) return answerOnly("NOT_FOUND");
   // The folder doing the Archive's job, as this reader sees it (the `jobs` ask's own answer, `facts.js`).
-  if (judge.parsed === null) return answerOnly("DEFER");
+  if (judge.parsed === null) return answerOnly("NOT_READY");
   const folders = ctx.sql.exec("SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND kind = 'folder'").toArray();
   const folderSees = (path) => folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   const job = folderJobsAnswer(folders.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees).jobs.archive ?? null;
   const root = job ?? body.archive.root;
   if (root === null) return answerOnly("NO_ARCHIVE");
   if ([...(job === null ? [] : [job]), ...body.archive.roots].some((folder) => under(body.from, folder))) return answerOnly("ARCHIVED");
-  const first = archiveDestination(root, body.from);
+  const first = placeInArchive(ctx, judge, archiveDestination(root, body.from), source.kind);
   let current = judge;
   const sees = (path) => current.sees({ path });
   const refresh = () => {
@@ -153,7 +119,7 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
     return result;
   };
   // With whole-folder moves a hidden row already holding the destination's root name takes a number, so the visible
-  // one lands where it would with nothing there (`planWholeArchive` does the same in the control plane).
+  // one lands where it would with nothing there.
   if (body.wholeFolder === true) {
     // A hidden case-folded twin at the name (`a.md` beside hidden `A.md`) folds its override onto the visible
     // destination: move it aside too, before the visible arrival is judged.
@@ -161,9 +127,11 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
       (twin) => !sees(twin.path) && !(twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, sees)),
     );
     const foldedAsides = [];
+    const avoidFolded = new Set();
     for (const twin of foldedHidden) {
-      const aside = firstFreeArchiveName(ctx, twin.path);
+      const aside = firstFreeArchiveName(ctx, twin.path, avoidFolded);
       if (aside === null) return abortWith(answerOnly("TAKEN"));
+      avoidFolded.add(foldPath(aside));
       foldedAsides.push({ twin, aside });
     }
     for (const { twin, aside } of foldedAsides) {
@@ -240,7 +208,7 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
     }
     if (!mergesIntoBase && body.wholeFolder === true && (sourceShown || !sees(to))) {
       // A hidden row occupying this clean numbered target (exactly or by case fold) moves aside so the visible
-      // arrival takes it as it would with nothing hidden there (`planWholeArchive` does the same).
+      // arrival takes it as it would with nothing hidden there.
       const hiddenHere = [];
       const exact = ctx.lookupLive(to);
       if (exact !== null && !sees(to) && !(exact.kind === "folder" && hasVisibleInside(ctx.sql, to, sees))) {
@@ -276,7 +244,8 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
       const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => sees(path), check: true, includeHidden: body.wholeFolder === true });
       if (checked.reason === "taken") continue;
       if (!checked.ok) return finish(refused(checked));
-      if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return finish(answerOnly("DEFER"));
+      const own = ownFolderRefusal(body.from, source.kind, ops.jobs());
+      if (own !== null) return finish(answerOnly(own.code, own.said));
       // Merged only where the caller sees everything inside both, since a folder is then moved by name and a note's
       // name met: one with a folder or a note held back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
       // With whole-folder moves the merge always runs, hidden items included, and the answer reads like a clean one.
@@ -284,14 +253,26 @@ function archiveTo(ctx, body, judge, ops, keepPaths) {
       // empty one does, so a hidden child never changes what happens to the folder.
       const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
       const open = body.wholeFolder === true || inside.every((row) => sees(row.path));
+      const size = open ? mergeSize(ctx, ops, body.from, first) : 0;
       // A folder with a visible note anywhere beneath it merges as a visible one would, even when the folder
       // itself is hidden from the caller; one the caller sees as empty (hidden rows or not) goes whole and numbered.
-      if (open && hasVisibleInside(ctx.sql, body.from, sees)) return finish(mergeTo(ctx, body, first, current, ops, keepPaths));
+      if (open && size > 0 && size <= MERGE_MOVES && hasVisibleInside(ctx.sql, body.from, sees)) return finish(mergeTo(ctx, body, first, current, ops, keepPaths));
     }
     const result = moveTo(ctx, body, to, current, ops, false, { from: body.from, to });
-    if (result.answer.code !== "TAKEN") return finish(result);
+    if (!NAME_HELD.has(result.answer.code)) return finish(result);
   }
   return finish(answerOnly("TAKEN"));
+}
+
+/** `path` with each folder on its way that is already there under another case called what it is called there. */
+function placeInArchive(ctx, judge, path, kind) {
+  let place = path;
+  for (let depth = path.split("/").length; depth > 0; depth -= 1) {
+    const twin = nameTwin(ctx.sql, judge, { to: place, kind, jobs: {} });
+    if (twin === null || twin.last) return place;
+    place = twin.instead;
+  }
+  return place;
 }
 
 /** The first free numbered name after `path` in Archive, as a hidden row is moved aside. */
@@ -299,7 +280,8 @@ function firstFreeArchiveName(ctx, path, avoidFolded = null) {
   for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
     const candidate = numbered(path, n);
     if (avoidFolded !== null && avoidFolded.has(foldPath(candidate))) continue;
-    if (liveUnder(ctx.sql, candidate).length === 0) return candidate;
+    if (liveUnder(ctx.sql, candidate).length > 0 || caseTwinRows(ctx.sql, candidate).length > 0) continue;
+    return candidate;
   }
   return null;
 }
@@ -392,25 +374,33 @@ function restoreVisibleLayout(ctx, body, nodes, origFolder, asideFolder, ops, en
   }
 }
 
-/** The most moves one merge makes: one transaction holds the object's one thread for all of them. A bigger one is left to the control plane. */
+/** The most moves one merge makes: one transaction holds the object's one thread for all of them. */
 export const MERGE_MOVES = 100;
+
+/** How many moves merging `from` into `dest` makes. */
+function mergeSize(ctx, ops, from, dest) {
+  return ops.children(from).reduce((sum, child) => {
+    const to = `${dest}/${child.path.slice(from.length + 1)}`;
+    const inside = child.kind === "folder" && ctx.lookupLive(to)?.kind === "folder" ? mergeSize(ctx, ops, child.path, to) : 0;
+    return sum + (inside || 1);
+  }, 0);
+}
 
 /**
  * Moves a row the caller cannot see as part of a merge into Archive (`files.whole-folder-moves`): the rows travel
  * with their access records by token, nothing is narrowed and the caller's answer never names this row.
  */
 function carryChild(ctx, body, from, to, ops) {
-  // A hidden carry must keep the rules rendered after it; without a settled access set it cannot, so it defers
+  // A hidden carry must keep the rules rendered after it; without a settled access set it cannot, so it refuses
   // before writing anything rather than moving a row under stale rules.
-  if (judgingSet(ctx) === null) return answerOnly("DEFER");
+  if (judgingSet(ctx) === null) return answerOnly("NOT_READY");
   const asked = { from, to, now: ctx.now, trash: false, includeHidden: true };
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
-  if (deferred(ctx, ops, { from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
   // A hidden row that inherited its setting from an ancestor left behind keeps its own copy on its record, so the
   // move into a visible folder never widens it.
   const pinned = pinCarriedAccess(ctx, [{ from, to }]);
-  if (!pinned.ready) return answerOnly("DEFER");
+  if (!pinned.ready) return answerOnly("NOT_READY");
   const result = ops.move(asked);
   if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
   keepRules(ctx, ctx.access.set().version);
@@ -447,8 +437,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   const visible = (path) => current.sees({ path });
   /** Whether no live row is at `path` or under it. */
   const freeAt = (path) => liveUnder(ctx.sql, path).length === 0;
-  // Every visible child this merge is about to place reserves its folded target before any hidden twin is displaced,
-  // as `placeChildren` pre-protects future visible source folds in the control plane.
+  // Every visible child this merge is about to place reserves its folded target before any hidden twin is displaced.
   const plannedVisibleFolds = new Set();
   for (const child of childrenOf(ctx.sql, body.from)) {
     if (visible(child.path) || (child.kind === "folder" && hasVisibleInside(ctx.sql, child.path, visible))) {
@@ -468,7 +457,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   };
   // A hidden row already at a name the visible one takes moves aside first, to the first free numbered name.
   const displaceHidden = (target, avoidFolded = null) => {
-    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
     const aside = firstFreeNumbered(target, avoidFolded);
     if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
     const asideResult = carryChild(ctx, body, target, aside, ops);
@@ -480,7 +469,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
     refresh();
   };
   const place = (row, to) => {
-    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
     const rowVisible = visible(row.path);
     // A hidden folder may hold notes the caller sees; those notes land where a visible folder's would.
     const rowHasVisible = row.kind === "folder" && hasVisibleInside(ctx.sql, row.path, visible);
@@ -498,7 +487,7 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
       // A hidden destination folder holding visible content is split: hidden rows aside, visible content kept at its
       // path, and the source merges into the visible folder that remains as it would with nothing hidden there.
       if (destLive.kind === "folder" && hasVisibleInside(ctx.sql, to, visible)) {
-        if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+        if (moves.length + carriedMoves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "NOT_READY" });
         const layout = visibleLayout(ctx.sql, to, visible);
         const willMerge = row.kind === "folder" && rowHasVisible;
         const visibleTarget = willMerge ? null : firstFreeVisibleNumbered(ctx.sql, to, visible);
@@ -529,19 +518,21 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
       return;
     }
     let result = { answer: { ok: false, code: "TAKEN" } };
-    for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
+    for (let n = 1; n <= ARCHIVE_NAMES && NAME_HELD.has(result.answer.code); n += 1) {
       const candidate = numbered(to, n);
       if (rowShown && whole) {
         // A case-folded sibling the caller sees — a visible row, or a hidden folder holding visible content — is
-        // refused by the control plane (`assertNoNameTwin`) at the clean destination name, so the object defers there;
-        // at a numbered slot it is numbered past, as `visibleNumberedTarget` does. A hidden folder carrying visible
-        // descendants is judged as a visible arrival too.
+        // refused as a twin at the clean destination name, as `moveDecisions.nameTwin` refuses one; at a numbered slot
+        // it is numbered past. A hidden folder carrying visible descendants is judged as a visible arrival too.
         const twins = caseTwinRows(ctx.sql, candidate);
         const visibleTwin = twins.some(
           (twin) => visible(twin.path) || (twin.kind === "folder" && hasVisibleInside(ctx.sql, twin.path, visible)),
         );
         if (visibleTwin) {
-          if (n === 1) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+          if (n === 1) {
+            const refusal = twinRefusal(ctx.sql, current, { from: row.path, to: candidate, kind: row.kind, jobs: ops.jobs() });
+            throw new WriteBatchStopped(refusal === null ? { ok: false, code: "TWIN" } : { ok: false, code: refusal.code, said: refusal.said });
+          }
           continue;
         }
         // Hidden rows standing at the clean numbered target move aside first, so visible content keeps its clean path.
@@ -615,14 +606,21 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   };
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
-  if (deferred(ctx, ops, { from: body.from, to, trash, rows: checked.rows })) return answerOnly("DEFER");
+  let twins = [];
+  if (!trash) {
+    const jobs = ops.jobs();
+    const refusal = ownFolderRefusal(body.from, checked.kind, jobs) ?? twinRefusal(ctx.sql, judge, { from: body.from, to, kind: checked.kind, jobs });
+    if (refusal !== null) return answerOnly(refusal.code, refusal.said);
+    // Read before the rows move, while the built-in folders are still at their old names.
+    if (checked.kind === "folder") twins = twinsToFollow(ctx, jobs, body.from, to);
+  }
 
   // The narrowing is written before the rows move (it reads the row at `from`), and goes to the mirror first.
   let narrowing = null;
   if (!trash) {
     // The role and names are the ones the judge read here, as for every other rule about this move.
     const narrowed = narrowForMoves(ctx, [{ from: body.from, to }], { owner: judge.clearance?.scope === "private", names: judge.clearance?.names ?? new Set() });
-    if (!narrowed.ready) return answerOnly("DEFER");
+    if (!narrowed.ready) return answerOnly("NOT_READY");
     // Asked after the check above, so a name the caller cannot see is still "not found", never this.
     if (narrowed.refused) return answerOnly(narrowed.refused);
     narrowing = narrowed.change;
@@ -639,16 +637,22 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   if (rerendered) keepRules(ctx, ctx.access.set().version);
   if (!trash && result.logSeq > 0) updateMoveVis(ctx.sql, result.logSeq);
   const { moved, folders, removed, count, etag, files } = result;
+  if (!trash) ops.markTwins(to, ctx.now);
+  const followed = followTwins(ctx, ops, twins);
+  // The twins went as the Archive keeping step: whoever asked is told only of the notes among them they may see.
+  const sees = followed.files.length === 0 ? null : judgeOf(ctx, body);
   // With whole-folder moves the caller sees and counts only the rows it could see before the move, as if the hidden
   // ones were not there; the hidden rows themselves travel unchanged with their access records.
+  const movedFiles = whole ? files.filter((file) => judge.sees({ path: file.from })) : files;
   const visibleCount = whole ? checked.rows.filter((row) => judge.sees({ path: row.path })).length : count;
-  const visibleFiles = whole ? files.filter((file) => judge.sees({ path: file.from })) : files;
+  const answerFiles = [...movedFiles, ...followed.files.filter((file) => sees.sees({ path: file.to }))];
   const audit = auditOf(body, "move", visibleCount);
   const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);
   return {
     // `files`: every file the caller may see moved, from and to, for a caller that follows them (the search projection, old copies).
-    answer: { ok: true, from: body.from, to, count: visibleCount, at: moved.at, files: visibleFiles, ...(etag === undefined ? {} : { etag }) },
-    changes: narrowing === null ? [change] : [narrowing, change],
+    // `twins`: the moves the Archive made with it, for the records beside the rows and never for the caller to read.
+    answer: { ok: true, from: body.from, to, count: visibleCount, at: moved.at, files: answerFiles, ...(followed.moves.length === 0 ? {} : { twins: followed.moves }), ...(etag === undefined ? {} : { etag }) },
+    changes: [...(narrowing === null ? [] : [narrowing]), change, ...followed.changes],
     narrows: WAIT_FOR_MIRROR,
     ...(narrowing === null && !rerendered ? {} : { rules: true }),
   };

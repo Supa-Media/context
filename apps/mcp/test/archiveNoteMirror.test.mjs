@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { toolArchiveNote } from "../src/tools/moves/archive.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
+import { world } from "./moveLinks.helpers.mjs";
 
 function bucket(files) {
   const objects = new Map(Object.entries(files).map(([key, body]) => [key, { body, etag: `v-${key}` }]));
@@ -97,31 +98,6 @@ test("a second note of the same name from the same folder arrives numbered, and 
   assert.equal(objects.get("4-archive/1-projects/launch/plan (2).md")?.body, "# Newer plan\n");
 });
 
-test("a whole-folder archive with a hidden Archive occupant keeps the plain destination and asks the control plane to resolve the archive", async () => {
-  for (const hidden of [false, true]) {
-    const { store: raw } = bucket({
-      "1-projects/a.md": "# A\n",
-      ...(hidden ? { "4-archive/1-projects/a.md": "# Old private\n" } : {}),
-    });
-    let asked = null;
-    const store = withServedTree({
-      ...raw,
-      keyedLayout: true,
-      async startQueuedMove(from, to, expectedEtag, options) {
-        asked = { from, to, expectedEtag, options };
-        return { queued: true, count: 1, rowed: true, to };
-      },
-    });
-    const rules = [{ prefix: "1-projects", vis: "team" }, { prefix: "4-archive", vis: "team" }];
-    const overrides = hidden ? new Map([["4-archive/1-projects/a.md", "private"]]) : new Map();
-    const answer = await toolArchiveNote(store, "team", rules, overrides, "1-projects/a.md", "v-1-projects/a.md", true);
-    assert.equal(answer.isError, undefined, answer.content[0].text);
-    assert.equal(asked.to, "4-archive/1-projects/a.md");
-    assert.equal(asked.options.archive, true);
-    assert.equal(asked.options.wholeFolder, true);
-  }
-});
-
 test("a non-keyed whole-folder archive numbers past a hidden destination occupant instead of failing on the legacy copy", async () => {
   const { store: raw, objects } = bucket({
     "1-projects/a.md": "# A\n",
@@ -139,4 +115,42 @@ test("a non-keyed whole-folder archive numbers past a hidden destination occupan
   assert.match(answer.content[0].text, /→ 4-archive\/1-projects\/a \(2\)\.md/);
   assert.equal(objects.get("4-archive/1-projects/a (2).md")?.body, "# A\n");
   assert.equal(objects.get("4-archive/1-projects/a.md")?.body, "# Old private\n");
+});
+
+test("a hidden carried note logs its settled private visibility and a visible link is not rewritten to its destination", async () => {
+  const w = await world({
+    "projects/pack/a.md": "a",
+    "projects/pack/hidden.md": "secret text",
+    "archive/projects/pack/hidden.md": "taken",
+    "projects/link.md": "[s](./pack/hidden.md)",
+  });
+  const hiddenId = w.idAt("projects/pack/hidden.md");
+  const linkId = w.idAt("projects/link.md");
+  const set = await w.client.write.access({ path: "projects/pack/hidden.md", base: "private", actor: { role: "owner", userId: "u1" } });
+  assert.equal(set.ok, true, JSON.stringify(set));
+  w.mirrored();
+
+  const answer = await w.client.write.move({
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    scope: "team",
+    groups: [],
+    userId: null,
+    wholeFolder: true,
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(w.pathOf(hiddenId), "archive/projects/pack/hidden (2).md");
+  w.mirrored();
+
+  const carried = w.raw.sql.exec("SELECT seq, src, dst, vis FROM ws_move_log WHERE dst = ?", "archive/projects/pack/hidden (2).md").toArray();
+  assert.equal(carried.length, 1);
+  assert.equal(carried[0].vis, "private");
+
+  // The destination later opens to the team; the visible note's link still must not follow the hidden move.
+  const opened = await w.client.write.access({ path: "archive/projects/pack/hidden (2).md", base: "team", actor: { role: "owner", userId: "u1" } });
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  w.mirrored();
+  await w.repair();
+  assert.equal(w.textOf(linkId), "[s](./pack/hidden.md)");
+  assert.deepEqual(w.marks("projects/link.md"), ["./pack/hidden.md"]);
 });

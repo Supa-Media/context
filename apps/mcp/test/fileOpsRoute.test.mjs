@@ -128,17 +128,19 @@ test("bad bodies are refused without asking the object", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("a move is answered by the object, and one it defers goes back to the control plane", async () => {
+test("a move is answered by the object, and one it cannot decide yet says to try again", async () => {
   const { calls, store } = storeWith({ ok: true, from: "plans/a.md", to: "plans/b.md", count: 1, at: 7, etag: "e9" });
   const response = await handleFileOp(post("/files/move", { from: "plans/a.md", to: "plans/b.md", expectedEtag: "e9" }), "/files/move", store, session);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { kind: "moved", from: "plans/a.md", to: "plans/b.md", paths: ["plans/b.md"], etag: "e9" });
   assert.deepEqual(calls, [{ op: "move", body: { from: "plans/a.md", to: "plans/b.md", expectedEtag: "e9", scope: "team", groups: ["@design"], userId: "user_1" } }]);
 
-  const deferred = storeWith({ ok: false, code: "DEFER" });
-  const answer = await handleFileOp(post("/files/move", { from: "plans/a.md", to: "plans/b.md" }), "/files/move", deferred.store, session);
-  assert.equal(answer.status, 409);
-  assert.deepEqual(await answer.json(), { error: "not_object" });
+  for (const code of ["NOT_READY", "UNKEYED"]) {
+    const early = storeWith({ ok: false, code });
+    const answer = await handleFileOp(post("/files/move", { from: "plans/a.md", to: "plans/b.md" }), "/files/move", early.store, session);
+    assert.equal(answer.status, 503, code);
+    assert.deepEqual(await answer.json(), { error: "unavailable" }, code);
+  }
 });
 
 test("a move cannot ask for a hidden move or name the caller", async () => {

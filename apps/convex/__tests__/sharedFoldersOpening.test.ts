@@ -181,7 +181,7 @@ test("a list changed while the notice is read is another answer, and an Undo to 
   expect(second.before).toBe(first.before);
   // Moved to where only Ann and Ben are, then back to Ann's: nobody new either way of asking.
   const away = await whole(f, "owner", "move", [{ from: "just/plain.md", to: "solo/a.md" }]);
-  await f.move("owner", "just/plain.md", "solo/a.md");
+  await f.moved("just/plain.md", "solo/a.md");
   const back = [{ from: "solo/a.md", to: "just/plain.md" }];
   expect((await whole(f, "owner", "move", back)).readers).toMatchObject({ names: ["ann@example.invalid"] });
   expect((await whole(f, "owner", "move", back, away.before)).readers).toBeNull();

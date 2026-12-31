@@ -16,6 +16,15 @@ import { noteProperties } from "../lists/properties.js";
 const { seatOn } = mailRoles;
 
 export const SEAT_READ_ONLY = "SEAT_READ_ONLY";
+
+/** The object's refusal of a new note at a person card's path, thrown by the gateway's create (`store/workspaceRouting.js`). */
+export class SeatReadOnly extends Error {
+  constructor(message) {
+    super(typeof message === "string" && message !== "" ? message : "refused: only a person may change their own delegate seat. Nothing was written.");
+    this.name = "SeatReadOnly";
+    this.code = SEAT_READ_ONLY;
+  }
+}
 const FIELDS = ["delegate", "dead_letter"];
 
 const value = (text, field) => {

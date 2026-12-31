@@ -36,8 +36,6 @@ import type { FileStore } from "./store";
 export interface TreeNames extends Pick<FileStore, "list"> {
   /** Which of `paths` a live file is drawn at, and which have something drawn under them. Unfiltered. */
   taken(paths: readonly string[]): Promise<{ files: string[]; folders: string[] }>;
-  /** What live row stands at `path`: a file, a folder (empty or not), or nothing. Unfiltered. */
-  kindOf?(path: string): Promise<"file" | "folder" | null>;
   /** Which folder does each built-in job, and the rows whose job is written on them (`folderJobs.ts`). Unfiltered. */
   jobs?(): Promise<TreeJobs>;
   /**

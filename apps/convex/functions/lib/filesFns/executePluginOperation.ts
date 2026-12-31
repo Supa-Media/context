@@ -6,9 +6,11 @@
  * Dispatched from `executeOperation`'s switch; the bodies are unchanged.
  */
 
-import { FileOpError, type FileStore, movePath, readFile, trashKeyedRows } from "../fileOps";
+import { FileOpError, type FileStore, moveInObject, readFile, trashInObject } from "../fileOps";
 import { inventoryPlugins, listManagedInstalls } from "../../../../mcp/src/plugins/inventory.js";
 import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
+import { recordForwarding } from "../../../../mcp/src/forwarding.js";
+import { remapIcons } from "@context/shared/src/folderIcons.cjs";
 import type { Clearance } from "../clearance";
 import type { FileOperation, OperationResult } from "./operationTypes";
 import type { ManagedInstalls, PluginInventory } from "./pluginValidators";
@@ -274,15 +276,16 @@ export async function executePluginOperation(
         // note reads back its revision instead (what the plugin was handed by `vault.modify`), so the row is asked
         // for the version it holds: the one `readFile` took beside that revision. The revision check above already
         // proved the note is the one the plugin saw; the row move re-checks the row atomically.
-        const moved = await movePath(store, {
+        const moved = await moveInObject(store, {
           from: operation.from,
           to: operation.to,
           clearance,
-          now,
           expectedEtag: current.rawEtag ?? current.etag,
-          requireAtomic: true,
         });
-        return { kind: "moved", ...moved };
+        await recordForwarding(store, [{ from: operation.from, to: operation.to, kind: "note" }]);
+        await remapIcons(store, [{ from: operation.from, to: operation.to }]);
+        // The rename leaves the words as they were, so the version the plugin holds is still the note's.
+        return { kind: "moved", ...moved, etag: current.etag };
       }
       case "pluginDelete": {
         // A keyed workspace's file is at its id key, which this store's reads do not reach: the version is
@@ -297,7 +300,8 @@ export async function executePluginOperation(
             current.etag,
           );
         }
-        return { kind: "deleted", ...(await trashKeyedRows(store, { path: operation.path, clearance, now, expectedEtag: current.rawEtag ?? current.etag })) };
+        await trashInObject(store, { path: operation.path, clearance, expectedEtag: current.rawEtag ?? current.etag });
+        return { kind: "deleted", paths: [operation.path] };
       }
       default:
         throw new Error(`not a plugin operation: ${operation.kind}`);

@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
+import { lintRuns, lintTargets } from "./precheck-lint.mjs";
 import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, QUICK_CAPS, bundleSources, bundleTests, capsFor, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
 import { SDK_CHECK } from "./precheck.mjs";
 import { ownErrors } from "./quick-check.mjs";
@@ -536,6 +537,20 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+test("pnpm check lints the changed files main's lint reads, and all of them when the lint setup changed", () => {
+  const app = "apps/mobile/eslint.native-deps.js";
+  const own = "apps/mobile/app/_layout.tsx";
+  const screen = "packages/projects/screens/rebuilt.tsx";
+  const others = ["scripts/precheck.mjs", "docs/x.md", "apps/mcp/src/index.js", "apps/mobile/gone.ts", "apps/mobile/app.json"];
+  assert.deepEqual(lintTargets(REPO, [own, screen, ...others]), [own, screen]);
+  assert.deepEqual(lintTargets(REPO, others), []);
+  for (const setup of [app, "pnpm-lock.yaml"]) assert.equal(lintTargets(REPO, [own, setup]), "all", setup);
+  const runs = lintRuns([own, screen]);
+  assert.deepEqual(runs.map((run) => [run.cwd, run.args.at(-1)]), [["apps/mobile", "app/_layout.tsx"], [".", screen]]);
+  assert.deepEqual(lintRuns([]), []);
+  assert.match(readFileSync(join(REPO, "scripts/precheck.mjs"), "utf8"), /runShell\("lint", "node scripts\/precheck-lint\.mjs", env\)/);
 });
 
 test("main runs the SDK checks pnpm check runs", () => {

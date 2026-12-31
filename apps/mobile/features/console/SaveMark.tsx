@@ -105,6 +105,7 @@ function isQuiet(tone: string): boolean {
  * the rest, because every one of them is a claim about the bucket.
  */
 export function saveMarkIcon(editor: EditorState, local: boolean): IconName {
+  if (editor.refusal !== undefined) return "info";
   if (editor.unsynced !== undefined && editor.status !== "conflict" && editor.status !== "error") {
     return editor.unsynced === "refused" ? "cloudUp" : "info";
   }

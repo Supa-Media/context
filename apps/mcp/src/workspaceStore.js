@@ -517,6 +517,7 @@ export class WorkspaceStore {
       facts: store.facts,
       tell: tellBot,
       managed: unified,
+      waiting: (bot) => apps.waiting(bot),
       signal: orTex((message) => {
         const sent = viaRunner(this.env, rows.workspaceId(), message, runnerCards, rows.runnerWorkspace(), store.botComputers ?? null);
         if (sent) this.state.waitUntil?.(sent);

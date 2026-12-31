@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { createSharedDoc } from "../features/console/presence/sharedDoc";
 import { DurableCollaborationController, type CollaborationResponse } from "../features/console/collaboration/durable";
+import { RefusalError } from "../features/console/collaboration/refusals";
 
 function snapshot(text: string): string {
   const doc = createSharedDoc({});
@@ -485,6 +486,53 @@ describe("durable collaboration", () => {
     expect(writes).toBe(1);
     expect(controller.state.pending).toBe(1);
     controller.stop();
+  });
+
+  test("a refused live update is not sent again by repair or reload until the person edits again", async () => {
+    const sentence = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const base = response("doc-live", "hello");
+    const updates: unknown[] = [];
+    const store = memoryStore();
+    const request = async (_token: string, body: { update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }): Promise<CollaborationResponse> => {
+      if (body.update !== undefined) {
+        updates.push(body);
+        if (updates.length === 1) throw new RefusalError("SEAT_READ_ONLY", sentence);
+        return { ...base, update: body.update, etag: "doc-live-etag-2" };
+      }
+      return base;
+    };
+    const controller = new DurableCollaborationController(options({ mint: async () => "grant", request }, store));
+    await controller.start();
+    controller.changeForHook("hello seat change");
+    await new Promise((resolve) => setTimeout(resolve, 170));
+    expect(updates).toHaveLength(1);
+    expect(controller.state.status).toBe("error");
+    expect(controller.state.refusal).toBe(sentence);
+    expect(controller.state.pending).toBe(1);
+    // A repair reads the note but does not send the refused words again.
+    controller.repairForHook();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(updates).toHaveLength(1);
+    expect(controller.state.pending).toBe(1);
+    expect(controller.state.status).toBe("error");
+    expect(controller.state.refusal).toBe(sentence);
+    controller.stop();
+    // Reloaded, the refused batch is still kept and still not resent by the first read.
+    const reloaded = new DurableCollaborationController(options({ mint: async () => "grant", request }, store));
+    await reloaded.start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(updates).toHaveLength(1);
+    expect(reloaded.state.pending).toBe(1);
+    expect(reloaded.state.status).toBe("error");
+    expect(reloaded.state.refusal).toBe(sentence);
+    // A new local edit is the person's correction: it clears the refusal and sends again.
+    reloaded.changeForHook("hello restored");
+    await new Promise((resolve) => setTimeout(resolve, 170));
+    expect(updates).toHaveLength(2);
+    expect(reloaded.state.pending).toBe(0);
+    expect(reloaded.state.status).toBe("saved");
+    expect(reloaded.state.refusal).toBeUndefined();
+    reloaded.stop();
   });
 
   test("legacy recovery uses the exact retained base replacement and clears only matching ACK", async () => {

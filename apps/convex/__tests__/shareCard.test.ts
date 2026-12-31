@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { cardImageLeaf, cardSignature, hashTitle } from "../functions/lib/cardKey";
+import { cardImageLeaf, cardSignature } from "../functions/lib/cardKey";
 import { isRenderableTitle } from "../functions/lib/cardCoverage";
 import {
   addMember,

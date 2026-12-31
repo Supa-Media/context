@@ -78,34 +78,6 @@ export async function holdsChatFolder(ctx: QueryCtx, workspaceId: Id<"workspaces
   return (await liveNodeAt(ctx.db, workspaceId, CHAT_HOMES_FOLDER)) !== null;
 }
 
-/** A chat's memory or voice note from before homes, directly in the folder. */
-const OLD_CHAT_NOTE = /^tex\/groups\/(?:chat|voice)-[0-9a-f]{12}\.md$/;
-
-/** How deep a path sits inside the chat homes: 1 for a chat's home, 2 and on for what is in it; 0 outside. */
-function depthInside(path: string): number {
-  if (!inChatHomes(path)) return 0;
-  return foldPath(path).split("/").length - foldPath(CHAT_HOMES_FOLDER).split("/").length;
-}
-
-/**
- * Whether a move (or a trash, `trash`) from `from` to `to` would carry anything out of, into or across the chat
- * homes in a workspace that seals them. What stays inside one home moves as anything does, judged by `canSee` like
- * every move, and a note in a home may be trashed, and restored, by whoever may see it: the trash keeps its rule
- * (`trash/bin.ts` `rulesAsTrashed`). Everything else touching them is refused: the homes folder, `tex` above it,
- * a whole home, and any move in or out, since a note carried out of the seal would be open to the people who run
- * the workspace, and one carried in would vanish from its owner.
- */
-export function chatHomesMoveRefused(from: string, to: string, trash: boolean): boolean {
-  if (!touchesChatHomes(from) && !touchesChatHomes(to)) return false;
-  // Into the trash from inside a home, or back out of it to one; the trash holds nothing else of theirs. A chat's
-  // old memory or voice note may go into the trash too: its move into the home trashes the source, and nobody but
-  // the chat person the move named on it sees it to trash it. It never comes back out.
-  if (trash) return !(depthInside(from) >= 2 || OLD_CHAT_NOTE.test(foldPath(from)) || (depthInside(to) >= 2 && !touchesChatHomes(from)));
-  if (depthInside(from) < 2 || depthInside(to) < 2) return true;
-  const homeOf = (path: string) => foldPath(path).split("/").slice(0, foldPath(CHAT_HOMES_FOLDER).split("/").length + 1).join("/");
-  return homeOf(from) !== homeOf(to);
-}
-
 /**
  * In every workspace, the chat homes folder (`CHAT_HOMES_FOLDER`) as a sealed row, and every row beneath it
  * holding only the people named on it (decided by the owner, 2026-10-31, for the pinned workspace;

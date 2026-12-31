@@ -48,7 +48,7 @@ turns out to have content is simply not read, because `hasNothingCaptured`
 decided the outcome before the reason was ever looked at.
 
 **Where each surface stops it, and why it is not the same layer twice.** The
-gateway (`apps/mcp/src/meetings/ingest.js`, `finalizeSession`) is the one
+gateway (`packages/meetings/server/finalize.js`, `finalizeSession`) is the one
 choke point for the desktop app's HTTP path and is authoritative regardless of
 what any client does or fails to do — a future client that never learns this
 rule still cannot write an empty note. The phone's Convex path
@@ -78,7 +78,7 @@ and `emptyReason` readable back, so the console shows "Nothing was captured:
 `<reason>`" and offers Record again — `apps/mobile/features/meetings/
 page/MeetingOutcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
-bucket yet, sent as soon as your context answers", which would be a promise
+workspace yet, sent as soon as your workspace answers", which would be a promise
 this session can never keep.
 
 **Nothing is deleted, because there is nothing of a recording left to delete.**

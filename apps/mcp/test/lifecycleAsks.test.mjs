@@ -2,7 +2,7 @@
 // signed off 2026-12-08): each open step of a project's lifecycle.csv is an ask in the inbox of whoever it waits on,
 // until the sheet moves it. Fake values only.
 //
-// Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `delegateOfPrincipal`
+// Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `people.botOf`
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
 // no inbox" fails; drop `NOT (${appAsks.keptWhere})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
 // `!appAsks.isKept(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
@@ -14,6 +14,7 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/projects/object/lifecycleAsks.js";
 import { shortWords } from "../src/workspaceStore/shortWords.js";
@@ -80,7 +81,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(appDb(sql), { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  const watch = lifecycleAsksWatch(appDb(sql), { rows, ...objectPeople({ facts, rows, bots: () => bots, areasRoot: () => "areas" }), inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -369,13 +370,13 @@ test("an existing review request never dispatches a duplicate", () => {
 });
 
 test("named graph assignments stay executable in the runner without transferring the project", { skip }, async () => {
-  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { stepMarks } = await import("../src/projects/object/stepMarks.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const mark = stepMarks({}, name => ({ assignee: "Workhorse", holds: name === "workhorse" }));
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
-    markHolders(store, bot, items);
+    mark(bot, items);
     const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 1, previousAt: null }) } },
       bot, async () => ({ content: [] }), NOW, async () => [{ bot, name: bot }], { work: true });
     return JSON.parse(answer.content[0].text).tasks[0];

@@ -6,7 +6,7 @@ import { BOOTSTRAP_KEY, stillOwed } from "./bootstrapDocs.js";
  * must use the permission-filtered check-in to discover the work. A successful signal
  * never marks an ask seen, accepted or complete.
  */
-export function docSignals(sql, { managed, signal, backoff, now }) {
+export function docSignals(sql, { managed, signal, waiting = () => [], backoff, now }) {
   return {
     queue(row) {
       if (!managed(row.bot)) return false;
@@ -27,7 +27,7 @@ export function docSignals(sql, { managed, signal, backoff, now }) {
       // Scope every write to this version. An old response cannot consume a newer wake.
       const remove = () =>
         sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ? AND message = ?", ...key, row.message);
-      const item = row.note_key === BOOTSTRAP_KEY ? stillOwed(sql, row.bot, at) : sql
+      const item = row.note_key === BOOTSTRAP_KEY ? stillOwed(sql, waiting, row.bot, at) : sql
         .exec(
           "SELECT 1 FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc' AND (read_at IS NULL OR read_at < at)",
           ...key,

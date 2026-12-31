@@ -127,17 +127,6 @@ crons.interval("arm group chats' first looks", { hours: 24 }, internal.functions
  */
 crons.interval("empty the trash", { hours: 24 }, internal.functions.trash.emptyDue, {});
 
-/**
- * Tidy Archive's old date folders into the places they match (`functions/archiveTidy.ts`, owner
- * 2026-10-18). It moves notes inside the customer's own Archive, on a clock, so it re-asks at the moment
- * it acts: what is in each date folder, where the built-in folders are now, and what is already in
- * Archive are all read inside the move, at the owner's clearance, and nothing is overwritten or deleted.
- * The same bounded page of 20 workspaces discovers unfinished mail and calendar cleanup. Each pass
- * rechecks the original rules before hiding a copy and never deletes it. An interrupted run has an
- * hourly safety net. Successive pages of a running cleanup still follow one another immediately.
- */
-crons.interval("tidy Archive's date folders", { hours: 1 }, internal.functions.archiveTidy.catchUp, { includeOldCopies: true });
-
 // Founding Premium runs on account creation. The manual catch-up remains available.
 
 /**

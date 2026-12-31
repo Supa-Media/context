@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { createFolder, movePath, writeFile } from "../../functions/lib/fileOps";
+import { createFolder, writeFile } from "../../functions/lib/fileOps";
 import { NOW, capture, shareProjects } from "./fixtures.helpers";
 import { keyedBucket, liveAt, PARA_SEEDS, textAt } from "./keyedFixture.fileops1.helpers";
 
@@ -73,18 +73,6 @@ describe("a new name may not twin a sibling", () => {
       now: NOW,
     });
     expect(await textAt(f, "1-projects/pay.md")).toBe("# Pay\n\nmore\n");
-  });
-
-  test("a rename onto a twin is refused, and a rename that only changes case is not", async () => {
-    const f = await withFolder("Ideas");
-    await f.store.put("Ideas/Launch/plan.md", "# Plan\n");
-    await f.store.put("Ideas/notes.md", "# Notes\n");
-    const error = await capture(() =>
-      movePath(f.store, { from: "Ideas/notes.md", to: "Ideas/launch", clearance: OWNER, now: NOW }),
-    );
-    expect(error.message).toMatch(/Launch is already here/);
-    await movePath(f.store, { from: "Ideas/notes.md", to: "Ideas/Notes.md", clearance: OWNER, now: NOW });
-    expect(await liveAt(f, "Ideas/Notes.md")).toBe(true);
   });
 
   test("a twin the caller cannot see is not refused on, so the refusal discloses nothing", async () => {

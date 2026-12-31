@@ -17,6 +17,8 @@ export const mockPhone = {
   busy: false,
   /** An iPhone call or Siri: the module pauses every recorder and tells nobody. See `startCall`. */
   inCall: false,
+  /** What an Android recorder's meter reads. Silence handed out by the phone is exactly -160. */
+  meter: null as number | null,
   /** The paused recorder never starts again, whatever it is told; a new one does. It is the first one made. */
   deaf: false,
   onScreen: true,
@@ -95,7 +97,7 @@ export class MockMicrophone {
     this.before = mockDisk.get(this.uri)!.length;
     this.open = false;
   }
-  getStatus() { return {}; }
+  getStatus() { return mockPhone.meter === null ? {} : { metering: mockPhone.meter }; }
   /** What has been said reaches the file: the disk is behind the clock until somebody looks. */
   flush() {
     if (!this.open) return;
@@ -210,7 +212,7 @@ export const mockLinkWav = (source: string, destination: string) => {
 export function resetPhone(os: "android" | "ios") {
   mockDisk.clear();
   mockFolders.clear();
-  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, deaf: false, onScreen: true, foregroundOnly: false, speech: null, devices: [] });
+  Object.assign(mockPhone, { os, granted: true, asked: [], busy: false, inCall: false, meter: null, deaf: false, onScreen: true, foregroundOnly: false, speech: null, devices: [] });
 }
 
 /** `AudioModule.swift`, `handleInterruptionBegan`. */

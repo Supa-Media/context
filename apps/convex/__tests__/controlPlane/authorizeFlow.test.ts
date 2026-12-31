@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { api } from "../../_generated/api";
-import type { Id } from "../../_generated/dataModel";
 import {
   FAKE_STORAGE,
   TEST_GATEWAY_SECRET,
@@ -9,10 +8,8 @@ import {
   errorCode,
   gatewayPost,
   responseFingerprint,
-  type TestConvex,
 } from "../fixtures.helpers";
 import {
-  token,
   ACCESS_A,
   CLIENT_A,
   CLIENT_A_SIBLING,
@@ -24,7 +21,6 @@ import {
   VERIFIER,
   startAuthorization,
   startAndApprove,
-  startAndApproveWith,
 } from "./fixtures.helpers";
 
 /* 6. The authorization flow                                                  */
