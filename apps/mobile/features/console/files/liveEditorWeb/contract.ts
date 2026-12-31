@@ -254,7 +254,7 @@ export interface LiveEditorProps {
    * when the editor mounts on the note and kept as it scrolls. Web only — the native half's scroller is the page
    * scroller (`noteScroller`). Absent: nothing is kept or put back.
    */
-  scrollMemory?: { read(): number; keep(y: number): void } | null;
+  scrollMemory?: { read(): number; keep(y: number): void; release?(): void } | null;
   /**
    * A link to another note was followed, and how.
    *

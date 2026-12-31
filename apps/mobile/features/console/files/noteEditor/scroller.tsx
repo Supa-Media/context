@@ -9,7 +9,7 @@ import { noteScrolled } from "../../phoneShell/noteLine";
  * `NoteEditor`'s render, at compact only; see the comment at the call site.
  */
 export function noteScroller(view: NoteView, flow: ReactNode) {
-  const { padding, scroller, styles, moving, settledAt, offset, pageView, noteScroll, onNoteHeight } = view;
+  const { padding, scroller, styles, moving, settledAt, offset, pageView, noteScroll, onNoteHeight, onNoteViewport } = view;
   /*
     The status bar's band is held back *outside* the scroller and our own
     chrome is paid inside it, which is the whole of `SurfacePadding` and
@@ -91,6 +91,13 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
           moving.current = false;
           settledAt.current = Date.now();
         }}
+        /*
+          The ScrollView's own layout height, not the window height: the top safe-area band is paid by the wrapping
+          `ScreenViewport`, so this scroller is shorter than the window by `padding.viewport.top` and the largest
+          reachable offset is `contentHeight - layoutHeight`. The gate that restores a kept offset needs this number
+          to accept offsets in the bottom band.
+        */
+        onLayout={(event) => onNoteViewport?.(event.nativeEvent.layout.height)}
         onContentSizeChange={(_width, height) => onNoteHeight?.(height)}
         onScroll={(event) => {
           /*

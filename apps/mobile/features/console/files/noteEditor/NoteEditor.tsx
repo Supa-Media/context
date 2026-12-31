@@ -262,7 +262,7 @@ export function NoteEditor({
    */
   const [openedAt] = useState(() => Date.now());
   const button = saveButton(state);
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const compact = densityFor(windowWidth) === "compact";
   // A collaborative binding owns the whole Y.Text, including frontmatter.
   // Slicing its display or prefixing an edit would change shared coordinates.
@@ -429,7 +429,7 @@ export function NoteEditor({
    */
   const scroller = useRef<ScrollView | null>(null);
   const offset = useRef(0);
-  const { noteScroll, onNoteHeight } = useNoteScroll(pageReturn, state, scroller, compact, windowHeight);
+  const { noteScroll, onNoteHeight, onNoteViewport } = useNoteScroll(pageReturn, state, scroller, compact);
   /*
     The note's find bar, into Escape's reach.
 
@@ -526,7 +526,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, noteScroll, onNoteHeight, voice, moving, settledAt,
+    setDictateAsked, holdLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, noteScroll, onNoteHeight, onNoteViewport, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

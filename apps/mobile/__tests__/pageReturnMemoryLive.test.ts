@@ -211,6 +211,34 @@ test("the phone Mail list puts its kept offset back when the flag answer arrives
   expect(find("agent-mail-rows")!.scrollTop).toBe(240);
 });
 
+test("a stale topics scroll event after Mail unmounts does not wipe the kept topics offset", async () => {
+  const mail = fakeMail();
+  const chat = chatOf("marlow", ME);
+  const open = await mail.api.threads(chat);
+  const stamp = `chat:${open.threads[0]?.thread ?? ""}:${open.threads.length}:${open.closed_count}:false`;
+  const key = `mail:topics:chat:${chat}`;
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  page.keepScroll(key, 180, stamp);
+  wide(1400);
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(LiveMail, { mail }))));
+  await settle();
+  await deliver([FLAG]);
+  const marlow = () => [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].find((each) => each.textContent!.includes("Marlow")) ?? null;
+  await pressNode(marlow());
+  const scroller = find("agent-mail-topics-scroll");
+  expect(scroller).not.toBeNull();
+  // The reader scrolls the topics column, then leaves Mail within the scroll-end timer's 100 ms window.
+  scroller!.scrollTop = 180;
+  act(() => void scroller!.dispatchEvent(new Event("scroll")));
+  expect(page.scroll(key, stamp)).toBe(180);
+  scroller!.scrollTop = 0;
+  act(() => root.unmount());
+  root = createRoot(host);
+  // react-native-web's scroll-end timer fires with the detached node reporting 0: that is not the reader's scroll.
+  await act(async () => void (await new Promise((done) => setTimeout(done, 150))));
+  expect(page.scroll(key, stamp)).toBe(180);
+});
+
 test("useMailScrolls reads nothing before the rows its stamp names are loaded, so nothing kept is pruned", () => {
   const page = pageReturnFor("w-prune", "private", READER);
   const listStamp = "inbox:2:c1:t1";

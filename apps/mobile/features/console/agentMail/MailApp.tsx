@@ -484,7 +484,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
-      <ScrollView ref={topicRef} contentOffset={topicStartAt} style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
+      <ScrollView testID="agent-mail-topics-scroll" ref={topicRef} contentOffset={topicStartAt} style={styles.grow} contentContainerStyle={[split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch], place?.kind === "asks" && state.asks.sections === null && styles.waitFill]} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => {
+        if (topicRef.current === null) return;
         topicScroll?.keep(Math.max(0, event.nativeEvent.contentOffset.y));
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);

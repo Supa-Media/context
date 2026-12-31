@@ -1,8 +1,8 @@
 /**
  * Where this note's scroller was in this session, kept in memory across a switch to Mail (SUPA-527): read back only
  * while the note is still the text it was read on (`pageReturnMemory.ts` drops a stale offset), and put back once the
- * document is tall enough for it — on a phone by the page scroller's first content measurement, and on the web by the
- * editor itself (`liveEditorWeb/editorScroll.ts`).
+ * document is tall enough for it — on a phone by the page scroller's first content measurement and its measured
+ * viewport height, and on the web by the editor itself (`liveEditorWeb/editorScroll.ts`).
  */
 
 import { useEffect, useMemo, useRef } from "react";
@@ -10,15 +10,21 @@ import type { ScrollView } from "react-native";
 import type { PageReturn } from "../../pageReturnMemory";
 import type { EditorState } from "../editor";
 
+/** A DOM scroll node the settle watcher listens on to let a genuine reader gesture end the hold (web only). */
+interface ScrollInputNode {
+  addEventListener?: (kind: string, hear: () => void, options?: { passive?: boolean }) => void;
+  removeEventListener?: (kind: string, hear: () => void) => void;
+}
+
 export function useNoteScroll(
   pageReturn: PageReturn | null,
   state: EditorState,
   scroller: { current: ScrollView | null },
   compact: boolean,
-  viewportHeight = 0,
 ): {
   noteScroll: { read(): number; keep(y: number): void; release?(): void } | null;
   onNoteHeight: ((height: number) => void) | null;
+  onNoteViewport: ((height: number) => void) | null;
 } {
   const scrollSlot = useRef({ key: null as string | null, stamp: "" });
   scrollSlot.current = {
@@ -27,13 +33,21 @@ export function useNoteScroll(
   };
   const pending = useRef(0);
   const armed = useRef<{ pageReturn: PageReturn; path: string } | null>(null);
+  /** The last content height the scroller reported, rechecked when its own viewport height is first measured. */
+  const lastHeight = useRef(0);
+  /** The ScrollView's own layout height (window minus the top band held back outside it), reported by `onLayout`. */
+  const measuredViewport = useRef(0);
   /** The frame checking whether the document has stopped measuring, and how many quiet frames it has held. */
   const settleFrame = useRef(0);
   const quietFrames = useRef(0);
+  /** Removes the web input listeners that end the restore hold on a genuine reader scroll. */
+  const stopInputWatch = useRef<(() => void) | null>(null);
   const cancelSettle = () => {
     if (settleFrame.current !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(settleFrame.current);
     settleFrame.current = 0;
     quietFrames.current = 0;
+    stopInputWatch.current?.();
+    stopInputWatch.current = null;
   };
   const noteScroll = useMemo(
     () =>
@@ -65,6 +79,7 @@ export function useNoteScroll(
     if (pageReturn === null || noteScroll === null || state.path === null) {
       armed.current = null;
       pending.current = 0;
+      lastHeight.current = 0;
       return;
     }
     // Read once for this note and memory scope. A re-render that builds an equivalent handle must not re-arm a
@@ -73,12 +88,13 @@ export function useNoteScroll(
     if (was !== null && was.pageReturn === pageReturn && was.path === state.path) return;
     armed.current = { pageReturn, path: state.path };
     pending.current = noteScroll.read();
+    lastHeight.current = 0;
   }, [pageReturn, noteScroll, state.path]);
   useEffect(() => cancelSettle, []);
-  const onNoteHeight = useMemo(() => {
-    if (!compact || noteScroll === null) return null;
-    const scrollNode = (): { scrollTop: number; scrollHeight: number } | null => {
-      const holder = scroller.current as unknown as { getScrollableNode?: () => { scrollTop: number; scrollHeight: number } | null } | null;
+  const restore = useMemo(() => {
+    if (!compact || noteScroll === null) return { onNoteHeight: null, onNoteViewport: null };
+    const scrollNode = (): ({ scrollTop: number; scrollHeight: number } & ScrollInputNode) | null => {
+      const holder = scroller.current as unknown as { getScrollableNode?: () => ({ scrollTop: number; scrollHeight: number } & ScrollInputNode) | null } | null;
       if (holder !== null && typeof holder?.getScrollableNode === "function") return holder.getScrollableNode();
       return null;
     };
@@ -90,11 +106,33 @@ export function useNoteScroll(
       }
       if (settleFrame.current !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(settleFrame.current);
       quietFrames.current = 0;
-      let lastHeight = scrollNode()?.scrollHeight ?? -1;
+      const first = scrollNode();
+      let lastScrollHeight = first?.scrollHeight ?? -1;
+      // A genuine reader scroll on web must end the hold: react-native-web forwards no drag props, so listen on the
+      // scroller node itself for the browser's own input events rather than fighting a person who starts scrolling.
+      if (first !== null && typeof first.addEventListener === "function" && stopInputWatch.current === null) {
+        const releaseHold = () => {
+          pending.current = 0;
+          if (settleFrame.current !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(settleFrame.current);
+          settleFrame.current = 0;
+          quietFrames.current = 0;
+          stopInputWatch.current?.();
+          stopInputWatch.current = null;
+        };
+        const kinds = ["wheel", "touchstart", "pointerdown"];
+        for (const kind of kinds) first.addEventListener(kind, releaseHold, { passive: true });
+        stopInputWatch.current = () => {
+          if (typeof first.removeEventListener === "function") for (const kind of kinds) first.removeEventListener(kind, releaseHold);
+        };
+      }
       const tick = () => {
         settleFrame.current = 0;
         const y = pending.current;
-        if (y <= 0) return;
+        if (y <= 0) {
+          stopInputWatch.current?.();
+          stopInputWatch.current = null;
+          return;
+        }
         const node = scrollNode();
         if (node !== null) {
           // Web: the page scroller can report its own height and offset. Hold the kept offset through scroll
@@ -102,14 +140,14 @@ export function useNoteScroll(
           // offset and the height has held still for three frames.
           if (Math.abs(node.scrollTop - y) > 1) {
             scroller.current?.scrollTo({ y, animated: false });
-            lastHeight = node.scrollHeight;
+            lastScrollHeight = node.scrollHeight;
             quietFrames.current = 0;
             settleFrame.current = requestAnimationFrame(tick);
             return;
           }
-          if (node.scrollHeight === lastHeight) quietFrames.current += 1;
+          if (node.scrollHeight === lastScrollHeight) quietFrames.current += 1;
           else {
-            lastHeight = node.scrollHeight;
+            lastScrollHeight = node.scrollHeight;
             quietFrames.current = 0;
           }
         } else {
@@ -118,17 +156,21 @@ export function useNoteScroll(
         }
         if (quietFrames.current >= 3) {
           pending.current = 0;
+          stopInputWatch.current?.();
+          stopInputWatch.current = null;
           return;
         }
         settleFrame.current = requestAnimationFrame(tick);
       };
       settleFrame.current = requestAnimationFrame(tick);
     };
-    return (height: number) => {
+    const attempt = (height: number) => {
+      lastHeight.current = height;
       const y = pending.current;
-      // Reachable means there is at least `y` of scroll range, not merely that the document is taller than `y`:
-      // while the guest reports its height estimate (or CodeMirror is still measuring) the scroller clamps to 0.
-      if (y <= 0 || height < y + Math.max(0, viewportHeight)) return;
+      // Reachable means there is at least `y` of scroll range at the scroller's own height, not merely that the
+      // document is taller than `y`: while the guest reports its height estimate (or CodeMirror is still measuring)
+      // the scroller clamps to 0.
+      if (y <= 0 || measuredViewport.current <= 0 || height < y + measuredViewport.current) return;
       // The document is still measuring its lines after a return: put the kept offset back and watch the scroller
       // until the layout is quiet, so scroll anchoring cannot leave the reader at another line. Once settled, a
       // later height change does not pull the reader back.
@@ -136,6 +178,13 @@ export function useNoteScroll(
       scroller.current?.scrollTo({ y, animated: false });
       watchSettled();
     };
-  }, [compact, noteScroll, scroller, viewportHeight]);
-  return { noteScroll, onNoteHeight };
+    return {
+      onNoteHeight: attempt,
+      onNoteViewport: (height: number) => {
+        measuredViewport.current = Math.max(0, height);
+        if (measuredViewport.current > 0 && lastHeight.current > 0) attempt(lastHeight.current);
+      },
+    };
+  }, [compact, noteScroll, scroller]);
+  return { noteScroll, onNoteHeight: restore.onNoteHeight, onNoteViewport: restore.onNoteViewport };
 }

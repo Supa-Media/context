@@ -9,17 +9,20 @@
  * had no regression test (t-946 QA finding 1).
  *
  * SABOTAGE: drop the stamp check in `pageReturnMemory.scroll` and the changed-note tests fail (the old offset is
- * reused); skip `pending.current = noteScroll?.read()` in `useNoteScroll` and the phone restore test fails; capture
- * the offset once on mount instead of after the content measurement and the "tall enough" test fails; drop
- * `noteScroll?.keep(y)` or `onContentSizeChange` in `noteScroller` and the scroller wiring test fails; drop the
- * `returned` branch in `usePageScroll` and the returned-page test fails; drop `forgetPageScrolls` and the clear test
- * fails.
+ * reused); skip `pending.current = noteScroll?.read()` in `useNoteScroll` and the phone restore test fails; gate the
+ * restore on the window height instead of the scroller's measured layout height and the bottom safe-area test fails;
+ * skip `memory.release?.()` in `rememberEditorScroll` and the desktop hook-wiring test fails (later scrolls stay
+ * dropped forever); capture the offset once on mount instead of after the content measurement and the "tall enough"
+ * test fails; drop `noteScroll?.keep(y)` or `onContentSizeChange` in `noteScroller` and the scroller wiring test
+ * fails; drop the `onLayout` prop in `noteScroller` and every measured-viewport test fails; drop the input listeners
+ * in the settle watcher and the compact-web release test fails; drop the `returned` branch in `usePageScroll` and the
+ * returned-page test fails; drop `forgetPageScrolls` and the clear test fails.
  */
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement, useState, type ReactElement } from "react";
+import { act, createElement, useEffect, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { EditorState } from "../features/console/files/editor";
 import { emptyEditor } from "../features/console/files/editor";
@@ -45,10 +48,11 @@ const noteState = (over: Partial<EditorState> = {}): EditorState => ({
   ...over,
 });
 
+type NoteScrollHook = ReturnType<typeof useNoteScroll>;
+
 /** The phone scroller surface around a note, with the props `noteScroller` reads. */
 function phoneView(
-  noteScroll: { read(): number; keep(y: number): void } | null,
-  onNoteHeight: ((height: number) => void) | null,
+  hook: NoteScrollHook,
   scrollTo = jest.fn(),
   scroller: { current: { scrollTo: jest.Mock } | null } = { current: { scrollTo } },
 ) {
@@ -60,18 +64,25 @@ function phoneView(
     settledAt: { current: 0 },
     offset: { current: 0 },
     pageView: false,
-    noteScroll,
-    onNoteHeight,
+    noteScroll: hook.noteScroll,
+    onNoteHeight: hook.onNoteHeight,
+    onNoteViewport: hook.onNoteViewport,
     onReadScroll: jest.fn(),
   } as unknown as NoteView;
   const tree = noteScroller(view, null) as ReactElement<{
     children: ReactElement<{
       onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
       onContentSizeChange: (width: number, height: number) => void;
+      onLayout: (event: { nativeEvent: { layout: { height: number } } }) => void;
+      onScrollBeginDrag: () => void;
     }>;
   }>;
   return { view, scroll: tree.props.children, scrollTo };
 }
+
+const layoutNote = (view: ReturnType<typeof phoneView>, height: number) => {
+  view.scroll.props.onLayout({ nativeEvent: { layout: { height } } });
+};
 
 let roots: { root: Root; host: HTMLElement }[];
 
@@ -144,7 +155,7 @@ test("a phone note keeps its scroll position across leaving for Mail and returni
   const page = pageReturnFor(WORKSPACE, "private", READER);
   const scrollTo = jest.fn();
   const scroller = { current: { scrollTo } as unknown as never };
-  let seen: ReturnType<typeof useNoteScroll> | null = null;
+  let seen: NoteScrollHook | null = null;
   const Draw = ({ state }: { state: EditorState }) => {
     seen = useNoteScroll(page, state, scroller, true);
     return null;
@@ -152,17 +163,19 @@ test("a phone note keeps its scroll position across leaving for Mail and returni
 
   // First visit: the note is scrolled down, and the scroller keeps where it was left.
   const first = mount(createElement(Draw, { state: noteState() }));
-  const firstView = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo);
+  const firstView = phoneView(seen!);
   expect(seen!.noteScroll!.read()).toBe(0);
   act(() => firstView.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 240 } } }));
   expect(page.scroll(KEY, STAMP)).toBe(240);
   expect(firstView.view.offset.current).toBe(240);
   unmount(first);
 
-  // Back from Mail: a fresh hook mount reads the kept position, but waits for the note to be tall enough.
+  // Back from Mail: a fresh hook mount reads the kept position, but waits for the note to be tall enough at the
+  // scroller's own measured viewport height (300 here).
   mount(createElement(Draw, { state: noteState() }));
-  const back = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo);
+  const back = phoneView(seen!);
   expect(seen!.noteScroll!.read()).toBe(240);
+  layoutNote(back, 300);
   act(() => back.scroll.props.onContentSizeChange(0, 120));
   expect(scrollTo).not.toHaveBeenCalled();
   act(() => back.scroll.props.onContentSizeChange(0, 600));
@@ -179,34 +192,37 @@ test("a phone note keeps its scroll position across leaving for Mail and returni
   // A refreshed note is different content: the reused offset is reverted and it opens at the top.
   page.keepScroll(KEY, 300, STAMP);
   const changed = noteState({ etag: "e2" });
-  let changedSeen: ReturnType<typeof useNoteScroll> | null = null;
+  let changedSeen: NoteScrollHook | null = null;
   const DrawChanged = () => {
     changedSeen = useNoteScroll(page, changed, scroller, true);
     return null;
   };
   const third = mount(createElement(DrawChanged));
-  const changedView = phoneView(changedSeen!.noteScroll, changedSeen!.onNoteHeight, scrollTo);
+  const changedView = phoneView(changedSeen!);
   expect(changedSeen!.noteScroll!.read()).toBe(0);
   expect(page.scroll(KEY, STAMP)).toBeNull();
   scrollTo.mockClear();
+  layoutNote(changedView, 300);
   act(() => changedView.scroll.props.onContentSizeChange(0, 900));
   expect(scrollTo).not.toHaveBeenCalled();
   unmount(third);
 });
 
-test("a phone note waits for a reachable height, not merely one taller than the kept offset (webview estimate)", () => {
+test("a phone note waits for a reachable height at the scroller's measured viewport, not merely height > offset (webview estimate)", () => {
   roots = [];
   const page = pageReturnFor(WORKSPACE, "private", READER);
   page.keepScroll(KEY, 240, STAMP);
   const scrollTo = jest.fn();
   const scroller = { current: { scrollTo } as unknown as never };
-  let seen: ReturnType<typeof useNoteScroll> | null = null;
+  let seen: NoteScrollHook | null = null;
   const Draw = () => {
-    seen = useNoteScroll(page, noteState(), scroller, true, 844);
+    seen = useNoteScroll(page, noteState(), scroller, true);
     return null;
   };
   mount(createElement(Draw));
-  const view = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo);
+  const view = phoneView(seen!);
+  // The scroller's own viewport height is 844 here.
+  layoutNote(view, 844);
   // The guest's first estimate is 0.6 of the window: taller than 240, but there is no scroll range at 844 viewport.
   act(() => view.scroll.props.onContentSizeChange(0, 506));
   expect(scrollTo).not.toHaveBeenCalled();
@@ -215,6 +231,48 @@ test("a phone note waits for a reachable height, not merely one taller than the 
   expect(scrollTo).toHaveBeenCalledWith({ y: 240, animated: false });
   flushFrames(3);
   act(() => view.scroll.props.onContentSizeChange(0, 9000));
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+});
+
+test("the bottom safe-area band, including the exact bottom, restores: the gate uses the scroller viewport height, not the window height", () => {
+  roots = [];
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  // iPhone 390×844 with insets.top = 59: the note ScrollView sits inside ScreenViewport's top padding, so its own
+  // viewport height is 844 - 59 = 785. Content 13,785, saved y 13,000 (the exact bottom: 13,000 + 785 = 13,785).
+  page.keepScroll(KEY, 13000, STAMP);
+  const scrollTo = jest.fn();
+  const scroller = { current: { scrollTo } as unknown as never };
+  let seen: NoteScrollHook | null = null;
+  const Draw = () => {
+    seen = useNoteScroll(page, noteState(), scroller, true);
+    return null;
+  };
+  const first = mount(createElement(Draw));
+  const view = phoneView(seen!);
+  act(() => view.scroll.props.onContentSizeChange(0, 13785));
+  // Content arrived before the scroller's layout height was measured: wait rather than assume the window height.
+  expect(scrollTo).not.toHaveBeenCalled();
+  layoutNote(view, 785);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenCalledWith({ y: 13000, animated: false });
+  flushFrames(3);
+
+  // One pixel short of the scroller's reachable range still waits.
+  unmount(first);
+  forgetPageReturn();
+  const tighter = pageReturnFor(WORKSPACE, "private", READER);
+  tighter.keepScroll(KEY, 13000, STAMP);
+  scrollTo.mockClear();
+  const Tight = () => {
+    seen = useNoteScroll(tighter, noteState(), scroller, true);
+    return null;
+  };
+  mount(createElement(Tight));
+  const tightView = phoneView(seen!);
+  layoutNote(tightView, 785);
+  act(() => tightView.scroll.props.onContentSizeChange(0, 13784));
+  expect(scrollTo).not.toHaveBeenCalled();
+  act(() => tightView.scroll.props.onContentSizeChange(0, 13785));
   expect(scrollTo).toHaveBeenCalledTimes(1);
 });
 
@@ -229,13 +287,14 @@ test("a web phone restore holds the kept offset through layout drift until the s
   const scroller = {
     current: { scrollTo, getScrollableNode: () => node } as unknown as never,
   };
-  let seen: ReturnType<typeof useNoteScroll> | null = null;
+  let seen: NoteScrollHook | null = null;
   const Draw = () => {
-    seen = useNoteScroll(page, noteState(), scroller, true, 300);
+    seen = useNoteScroll(page, noteState(), scroller, true);
     return null;
   };
   mount(createElement(Draw));
-  const view = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo as unknown as jest.Mock);
+  const view = phoneView(seen!, scrollTo as unknown as jest.Mock, scroller as unknown as { current: { scrollTo: jest.Mock } | null });
+  layoutNote(view, 300);
   act(() => view.scroll.props.onContentSizeChange(0, 600));
   expect(scrollTo).toHaveBeenCalledTimes(1);
   expect(node.scrollTop).toBe(240);
@@ -261,19 +320,61 @@ test("a web phone restore holds the kept offset through layout drift until the s
   expect(scrollTo).toHaveBeenCalledTimes(3);
 });
 
+test("on compact web a genuine wheel or touch gesture releases the restore hold so the reader's scroll is kept", () => {
+  roots = [];
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  page.keepScroll(KEY, 240, STAMP);
+  const ears: Record<string, (() => void)[]> = {};
+  const node = {
+    scrollTop: 0,
+    scrollHeight: 800,
+    addEventListener: (kind: string, hear: () => void) => {
+      (ears[kind] ??= []).push(hear);
+    },
+    removeEventListener: (kind: string, hear: () => void) => {
+      ears[kind] = (ears[kind] ?? []).filter((each) => each !== hear);
+    },
+  };
+  const scrollTo = jest.fn(({ y }: { y: number; animated: boolean }) => {
+    node.scrollTop = Math.min(y, Math.max(0, node.scrollHeight - 300));
+  });
+  const scroller = { current: { scrollTo, getScrollableNode: () => node } as unknown as never };
+  let seen: NoteScrollHook | null = null;
+  const Draw = () => {
+    seen = useNoteScroll(page, noteState(), scroller, true);
+    return null;
+  };
+  mount(createElement(Draw));
+  const view = phoneView(seen!, scrollTo as unknown as jest.Mock, scroller as unknown as { current: { scrollTo: jest.Mock } | null });
+  layoutNote(view, 300);
+  act(() => view.scroll.props.onContentSizeChange(0, 800));
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(ears.wheel?.length).toBe(1);
+  expect(ears.touchstart?.length).toBe(1);
+  expect(ears.pointerdown?.length).toBe(1);
+
+  // The reader wheels: the hold ends at once and the next scroll position is kept, not dropped as drift.
+  act(() => {
+    for (const hear of [...(ears.wheel ?? [])]) hear();
+  });
+  expect(ears.wheel?.length).toBe(0);
+  act(() => view.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 420 } } }));
+  expect(page.scroll(KEY, STAMP)).toBe(420);
+});
+
 test("a stale scroll event after the phone note scroller unmounts does not wipe the kept offset", () => {
   roots = [];
   const page = pageReturnFor(WORKSPACE, "private", READER);
   page.keepScroll(KEY, 240, STAMP);
   const scrollTo = jest.fn();
   const scroller = { current: { scrollTo } as unknown as { scrollTo: jest.Mock } | null };
-  let seen: ReturnType<typeof useNoteScroll> | null = null;
+  let seen: NoteScrollHook | null = null;
   const Draw = () => {
     seen = useNoteScroll(page, noteState(), scroller as unknown as never, true);
     return null;
   };
   mount(createElement(Draw));
-  const view = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo, scroller);
+  const view = phoneView(seen!, scrollTo, scroller);
   // The scroller is gone: react-native-web's scroll-end timer still reports its detached node at 0.
   scroller.current = null;
   act(() => view.scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 0 } } }));
@@ -287,7 +388,7 @@ test("a data re-render asking for the same memory again does not re-arm a consum
   const scrollTo = jest.fn();
   const scroller = { current: { scrollTo } as unknown as never };
   let rerender: () => void = () => {};
-  let seen: ReturnType<typeof useNoteScroll> | null = null;
+  let seen: NoteScrollHook | null = null;
   const Draw = () => {
     const [, setTick] = useState(0);
     rerender = () => setTick((n) => n + 1);
@@ -296,14 +397,15 @@ test("a data re-render asking for the same memory again does not re-arm a consum
     return null;
   };
   mount(createElement(Draw));
-  const first = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo);
+  const first = phoneView(seen!);
+  layoutNote(first, 300);
   act(() => first.scroll.props.onContentSizeChange(0, 600));
   expect(scrollTo).toHaveBeenCalledTimes(1);
   expect(scrollTo).toHaveBeenCalledWith({ y: 240, animated: false });
   flushFrames(3);
 
   act(() => rerender());
-  const again = phoneView(seen!.noteScroll, seen!.onNoteHeight, scrollTo);
+  const again = phoneView(seen!);
   act(() => again.scroll.props.onContentSizeChange(0, 900));
   expect(scrollTo).toHaveBeenCalledTimes(1);
 
@@ -313,13 +415,13 @@ test("a data re-render asking for the same memory again does not re-arm a consum
   expect(pageReturnFor(WORKSPACE, "private", READER)).not.toBe(page);
 });
 
-test("without the flag handle, or off a phone, the note keeps nothing", () => {
+test("without the flag handle the note has no scroll memory; off a phone the page scroller hooks are null", () => {
   roots = [];
   const page = pageReturnFor(WORKSPACE, "private", READER);
   page.keepScroll(KEY, 240, STAMP);
   const scroller = { current: { scrollTo: jest.fn() } as unknown as never };
-  let off: ReturnType<typeof useNoteScroll> | null = null;
-  let desktop: ReturnType<typeof useNoteScroll> | null = null;
+  let off: NoteScrollHook | null = null;
+  let desktop: NoteScrollHook | null = null;
   const Off = () => {
     off = useNoteScroll(null, noteState(), scroller, true);
     return null;
@@ -331,9 +433,11 @@ test("without the flag handle, or off a phone, the note keeps nothing", () => {
   mount(createElement(Off));
   expect(off!.noteScroll).toBeNull();
   expect(off!.onNoteHeight).toBeNull();
+  expect(off!.onNoteViewport).toBeNull();
   mount(createElement(Desktop));
   expect(desktop!.noteScroll!.read()).toBe(240);
   expect(desktop!.onNoteHeight).toBeNull();
+  expect(desktop!.onNoteViewport).toBeNull();
 });
 
 test("the Notes page gate only returns memory for the flag on, a known role and a reader", () => {
@@ -351,6 +455,46 @@ test("the Notes page gate only returns memory for the flag on, a known role and 
   first.keepScroll(KEY, 180, STAMP);
   expect(notePageReturn(true, owner, READER)!.scroll(KEY, STAMP)).toBe(180);
   expect(notePageReturn(true, { id: WORKSPACE, role: "member" }, READER)!.scroll(KEY, STAMP)).toBeNull();
+});
+
+test("desktop web restores its kept offset through the real hook once and keeps the reader's later scrolls", () => {
+  roots = [];
+  const page = pageReturnFor(WORKSPACE, "private", READER);
+  page.keepScroll(KEY, 180, STAMP);
+  const scroller = { current: null };
+  const dom = document.createElement("div");
+  const edit = { scrollDOM: dom } as unknown as Parameters<typeof rememberEditorScroll>[0];
+  let seen: NoteScrollHook | null = null;
+  const Draw = () => {
+    const hook = useNoteScroll(page, noteState(), scroller, false);
+    seen = hook;
+    useEffect(
+      () => (hook.noteScroll === null ? undefined : rememberEditorScroll(edit, hook.noteScroll)),
+      [hook.noteScroll],
+    );
+    return null;
+  };
+  const first = mount(createElement(Draw));
+  expect(seen!.noteScroll!.read()).toBe(180);
+  expect(dom.scrollTop).toBe(0);
+  flushFrames(1);
+  expect(dom.scrollTop).toBe(180);
+
+  // Later scrolls are the reader's: they must be kept, not dropped as layout drift under a frozen pending offset.
+  dom.scrollTop = 260;
+  act(() => void dom.dispatchEvent(new Event("scroll")));
+  expect(page.scroll(KEY, STAMP)).toBe(260);
+
+  // Leaving and coming back restores the new position, and another scroll is kept again.
+  unmount(first);
+  dom.scrollTop = 0;
+  const second = mount(createElement(Draw));
+  flushFrames(1);
+  expect(dom.scrollTop).toBe(260);
+  dom.scrollTop = 320;
+  act(() => void dom.dispatchEvent(new Event("scroll")));
+  expect(page.scroll(KEY, STAMP)).toBe(320);
+  unmount(second);
 });
 
 test("the web editor puts a kept offset back when it mounts on the same note and keeps it as it scrolls", () => {
