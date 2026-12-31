@@ -2,7 +2,7 @@
  * The changes somebody has made to the organization and not published yet. Each is applied to the model as read, so the
  * chart shows it at once, Undo drops the last one, and Publish writes the difference (`publishPlan.ts`). Pure.
  */
-import { metricKey } from "../files/folderPage/areas/seat";
+import { metricKey } from "../files/data/metricLines";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { allInside, areaIn, metricIn, reports, seatIn, under, type OrgArea, type OrgHolder, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
 

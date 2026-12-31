@@ -6,8 +6,8 @@
 
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { SideScroll } from "../../../../design/components/SideScroll";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { SideScroll } from "../../../design/components/SideScroll";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 
 const LINE = 1;
 /** The stem under the top box, and each column's drop from the bus. */

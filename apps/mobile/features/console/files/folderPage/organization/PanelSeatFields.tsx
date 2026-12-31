@@ -33,7 +33,7 @@ import { InlineField, makeInlineStyles } from "../InlineField";
 import { KEY_WIDTH, Row } from "../panelFields";
 import { SeatPicker } from "./SeatPicker";
 import { actingLabel, assistantOf, type Card } from "../cards";
-import { MODES, type Mode, type Seat, type SeatEdit } from "../areas/seat";
+import { MODES, type Mode, type Seat, type SeatEdit } from "../areaSeat";
 
 export type PanelWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;
 

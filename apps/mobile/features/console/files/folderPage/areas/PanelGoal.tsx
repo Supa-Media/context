@@ -18,7 +18,7 @@ import { pointerType, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { GOAL_SHAPES, goalParts, goalTarget, type GoalWord } from "./goalDirection";
 import { InlineField } from "../InlineField";
-import { leadingNumber } from "./readings";
+import { leadingNumber } from "../../data/targets";
 
 type Anchor = Rect | null;
 

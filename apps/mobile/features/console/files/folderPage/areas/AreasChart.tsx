@@ -40,13 +40,13 @@ import { useRightClick } from "../../rightClick";
 import { pressPoint } from "./pressPoint";
 import type { Reading } from "./readings";
 import { headlineOf } from "./headline";
-import { ChartColumn, ChartRow, ChartSub } from "./ChartLines";
+import { ChartColumn, ChartRow, ChartSub } from "../ChartLines";
 import { ChartMetric } from "./ChartMetric";
 import { ObjectiveBar } from "./ObjectiveBar";
 import { areaTitle } from "../noteLines";
-import type { AreaNode, Seat } from "./seat";
+import type { AreaNode, Seat } from "../areaSeat";
 import type { AreaProjects } from "./areaProjects";
-import { useFolds, type FoldHome } from "./foldMemory";
+import { useFolds, type FoldHome } from "../foldMemory";
 import { radii } from "../../../../design/tokens/radii";
 
 export interface AreasChartProps {

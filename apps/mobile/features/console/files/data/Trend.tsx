@@ -11,8 +11,8 @@
  */
 
 import { Circle, Line, Polyline, Svg } from "react-native-svg";
-import { useColors } from "../../../../design/theme";
-import type { TargetState } from "./readings";
+import { useColors } from "../../../design/theme";
+import type { TargetState } from "./targets";
 
 export interface TrendGeometry {
   readonly points: string;

@@ -25,90 +25,21 @@
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../../paths";
 import { legacyBotsFolder, peopleFolder } from "../cards";
+import { metricLine, metricsOf } from "../../data/metricLines";
+import { AREA_KEY, CONTRIBUTIONS, MODES, type AreaNode, type Contribution, type Mode, type Seat, type SeatEdit } from "../areaSeat";
 import { entriesIn, type ItemEntry } from "../model";
 import { inside, list, text, type Change } from "../noteLines";
 
-/** The three mode labels, in the order they are drawn. Labels, never rules. */
-export const MODES = ["Visionary", "Manager", "Doer"] as const;
-export type Mode = (typeof MODES)[number];
-
-/** What each mode means, for the hover that explains it. */
-export const MODE_TIPS: Readonly<Record<Mode, string>> = {
-  Visionary: "Sets direction and decides what good looks like here. Kept apart because deciding what to do pulls against getting it done.",
-  Manager: "Checks the work on a loop: reviews it, follows up, keeps the metric on target. Can be a person or a routine.",
-  Doer: "Does the hands-on work, often where an agent like Claude Code fits. Kept apart so doing the work doesn't crowd out checking it.",
-};
-
-/** The lines that make a deeper folder an area. */
-/** `helper` is the old name of `delegate`, still read (the owner, 2026-11-25: one delegate per area, no helpers). */
-export const SEAT_KEYS = ["owner", "delegate", "helper", "modes", "metrics", "metric", "approvals"] as const;
-/** Says outright whether a folder is an area: `area: false` keeps a folder in the Areas folder plain. */
-export const AREA_KEY = "area";
-
-export interface Metric {
-  readonly name: string;
-  /** What good looks like, as written: `2 days`, `under $600`. Null when none is set. */
-  readonly target: string | null;
-  /**
-   * The target is proposed, not agreed yet: `Name · proposed target 200`. It is
-   * drawn grey with no verdict (Dev2, 2026-11-29, the objective-led chart).
-   */
-  readonly proposed?: boolean;
-}
-
 /**
- * How an area helps the workspace's objective, one word in its `about.md`,
- * `contributes: drives` (Dev2, 2026-11-29: an optional detail in the side
- * panel, never on the card). A word, never a sum: no number is added up
- * from an area into the objective.
+ * The lines that make a deeper folder an area.
+ * `helper` is the old name of `delegate`, still read (the owner, 2026-11-25: one delegate per area, no helpers).
  */
-export const CONTRIBUTIONS = [
-  { word: "adds up", detail: "Its number is part of the objective's number." },
-  { word: "converts", detail: "Turns people it reaches into the objective's people." },
-  { word: "drives", detail: "Should move the objective; a hunch until the numbers show it." },
-  { word: "protects", detail: "A limit to keep while chasing the objective, like a margin floor." },
-  { word: "comes first", detail: "Has to happen before other areas can move." },
-] as const;
-export type Contribution = (typeof CONTRIBUTIONS)[number]["word"];
+export const SEAT_KEYS = ["owner", "delegate", "helper", "modes", "metrics", "metric", "approvals"] as const;
 
 /** The contribution a `contributes:` line names, in any case; null for anything else. */
 export function contributionOf(value: PropertyValue | undefined): Contribution | null {
   const said = typeof value === "string" ? value.trim().toLowerCase().replace(/\s+/g, " ") : "";
   return CONTRIBUTIONS.find((c) => c.word === said)?.word ?? null;
-}
-
-export interface Seat {
-  /** The area's folder path. */
-  readonly folder: string;
-  /** The folder's name as drawn. */
-  readonly name: string;
-  /** The note the seat's lines are written to, and whether writing creates it. */
-  readonly about: { readonly target: string; readonly creates: boolean };
-  /** The owner this folder names itself; null when it names none. */
-  readonly ownOwner: string | null;
-  /** Who holds it: its own owner, else the nearest area above that names one. */
-  readonly owner: string | null;
-  /** The area the owner comes from when it is not this one; null when it is its own or nobody's. */
-  readonly ownerFrom: string | null;
-  /**
-   * The one bot (or Tex) that acts for this area's person owner here, with the
-   * area's modes and approval rules (the owner, 2026-11-25: "1 delegate per
-   * area"). A person is never one, and an area a bot owns has none.
-   */
-  readonly delegate: string | null;
-  readonly modes: readonly Mode[];
-  readonly metrics: readonly Metric[];
-  readonly approvals: readonly string[];
-  /** How it helps the objective (`contributes:`); null or absent when it says none. */
-  readonly contributes?: Contribution | null;
-}
-
-export interface AreaNode {
-  readonly seat: Seat;
-  /** Its sub-areas, in name order. */
-  readonly areas: readonly AreaNode[];
-  /** Everything else directly in it: notes, pages, sheets and plain folders. `about.md` is the seat, never a row. */
-  readonly files: readonly ItemEntry[];
 }
 
 function aboutOf(folder: string, notes: readonly ListNote[]): ListNote | null {
@@ -130,62 +61,6 @@ export function isArea(folder: string, root: string, notes: readonly ListNote[])
   if (said === "true" || said === "yes") return true;
   if (about !== null && SEAT_KEYS.some((key) => about.properties[key] !== undefined)) return true;
   return !folder.slice(inside(root).length).includes("/");
-}
-
-/**
- * `Name · target 2 days` → name and target; a line with no target is all name.
- * Also reads `Name, target 2 days`, the form written by hand in a block list.
- */
-export function parseMetric(line: string): Metric {
-  const at = line.search(/\s*[,·]\s*(proposed\s+)?target\s+/i);
-  if (at === -1) return { name: line.trim(), target: null };
-  const rest = line.slice(at);
-  const proposed = /^\s*[,·]\s*proposed\s/i.test(rest);
-  const target = rest.replace(/^\s*[,·]\s*(proposed\s+)?target\s+/i, "").trim();
-  const metric = { name: line.slice(0, at).trim(), target: target === "" ? null : target };
-  return proposed && metric.target !== null ? { ...metric, proposed: true } : metric;
-}
-
-/**
- * The line a metric is written as, in the seat's `metrics: [...]`. An inline
- * list item cannot hold a comma (`setProperty.js` refuses it, and the save
- * failed with "cannot hold a comma"), so the target follows a middle dot and
- * a thousands comma is dropped: `under $1,000` is written `under $1000`.
- */
-export function metricLine(metric: Metric): string {
-  const name = metric.name.trim().replace(/,/g, "");
-  const target = (metric.target?.trim() ?? "").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/,/g, "");
-  return target === "" ? name : `${name} · ${metric.proposed === true ? "proposed " : ""}target ${target}`;
-}
-
-/**
- * An area's metrics as its `about.md` says them. The seat's own line is
- * `metrics: [Name · target over $5]`, its first item the area's one metric.
- * A `metric:` line (and a `target:` beside it) is read too, as the data
- * sources design review sketches it, and wins over `metrics:`: it is the
- * area's one metric, and any `metrics:` item of another name follows it.
- * Saving the seat writes the `metrics:` line and removes those two
- * (`seatChanges`), so the area says its metric once.
- */
-export function metricsOf(props: Readonly<Record<string, PropertyValue>>): Metric[] {
-  const listed = list(props.metrics).map(parseMetric);
-  const single = text(props.metric);
-  if (single === "") return listed;
-  const said = parseMetric(single);
-  const target = text(props.target);
-  const first: Metric = target === "" ? said : { name: said.name, target };
-  const key = first.name.toLowerCase();
-  return [first, ...listed.filter((metric) => metric.name.trim().toLowerCase() !== key)];
-}
-
-/**
- * A metric's name as it is matched, between an area's line and a metric
- * note's `metric:`: any case, runs of spaces as one, and without commas,
- * which a seat line cannot hold (`metricLine` drops them), so "Revenue, net"
- * picked is still found as "Revenue net".
- */
-export function metricKey(name: string): string {
-  return name.replace(/,/g, "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function modesOf(value: PropertyValue | undefined): Mode[] {
@@ -294,17 +169,6 @@ export function kindCounts(files: readonly ItemEntry[]): string {
 export function notesUnder(folder: string, notes: readonly ListNote[]): number {
   const prefix = `${folder}/`;
   return notes.filter((note) => note.path.startsWith(prefix)).length;
-}
-
-/** The edits a seat pop-up saves. */
-export interface SeatEdit {
-  readonly owner: string | null;
-  readonly delegate: string | null;
-  readonly modes: readonly Mode[];
-  readonly metrics: readonly Metric[];
-  readonly approvals: readonly string[];
-  /** Absent leaves the `contributes:` line as it is; null removes it. */
-  readonly contributes?: Contribution | null;
 }
 
 /** The lines of `about.md` a seat edit writes; an empty one is removed rather than left blank. */

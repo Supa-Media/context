@@ -4,8 +4,9 @@
  * box's sparkline.
  */
 import { describe, expect, test } from "@jest/globals";
-import { directedTarget, leadingNumber, meetsTarget, readingFor, readingsOf, targetNumber, targetState, timeOf } from "../features/console/files/folderPage/areas/readings";
-import { trendGeometry } from "../features/console/files/folderPage/areas/Trend";
+import { directedTarget, leadingNumber, meetsTarget, targetNumber, targetState, timeOf } from "../features/console/files/data/targets";
+import { readingFor, readingsOf } from "../features/console/files/folderPage/areas/readings";
+import { trendGeometry } from "../features/console/files/data/Trend";
 
 const SHEET = [
   "date:date,metric,value,source,by",
@@ -104,11 +105,11 @@ describe("metric readings from metrics.csv", () => {
 
 describe("the trend's target line", () => {
   test("a target's number is put on the readings' own scale, across time units", () => {
-    expect(targetNumber({ value: "1436 ms", date: "", series: [] }, "under 800 ms")).toBe(800);
-    expect(targetNumber({ value: "1436 ms", date: "", series: [] }, "under 2 s")).toBe(2000);
-    expect(targetNumber({ value: "$512", date: "", series: [] }, "under $600")).toBe(600);
-    expect(targetNumber({ value: "$512", date: "", series: [] }, null)).toBeNull();
-    expect(targetNumber({ value: "7", date: "", series: [] }, "every week")).toBeNull();
+    expect(targetNumber({ value: "1436 ms" }, "under 800 ms")).toBe(800);
+    expect(targetNumber({ value: "1436 ms" }, "under 2 s")).toBe(2000);
+    expect(targetNumber({ value: "$512" }, "under $600")).toBe(600);
+    expect(targetNumber({ value: "$512" }, null)).toBeNull();
+    expect(targetNumber({ value: "7" }, "every week")).toBeNull();
   });
 
   test("one reading draws no trend; two or more share one scale with the target", () => {

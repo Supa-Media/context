@@ -22,7 +22,8 @@ import { Text } from "../../../../design/components/Text";
 import { pointerType, radii } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, type Face } from "../Glyphs";
-import { optionMatches, splitTarget, targetHint, type MetricOption, type TargetMode } from "./areaMetric";
+import { splitTarget, type TargetMode } from "../../data/targets";
+import { optionMatches, targetHint, type MetricOption } from "./areaMetric";
 import { EmptyPicker, NewMetricRow, OptionRow, Segment } from "./MetricPickerParts";
 
 export interface MetricPickerProps {

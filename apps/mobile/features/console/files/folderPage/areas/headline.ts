@@ -8,38 +8,15 @@
  * area's own `metrics.csv`'s (`areaMetric.ts`).
  */
 
-import type { AreaReading, ReadingStatus } from "./areaMetric";
+import type { Headline } from "../../data/headline";
+import type { AreaReading } from "./areaMetric";
 import { shortTarget } from "./shortTarget";
-import { targetNumber, targetState, type Reading, type TargetState } from "./readings";
-import { trendGeometry, type TrendGeometry } from "./Trend";
-import type { TrendPoint } from "./trendPoints";
-import type { Seat } from "./seat";
-import { goalWords, verdictOf, type Verdict } from "./verdict";
-
-export interface Headline {
-  readonly label: string;
-  /** The target as the narrow column writes it, `< 800 ms`; "" when none is set. */
-  readonly target: string;
-  /** The latest reading as written, `d` for days; null before the first reading. */
-  readonly value: string | null;
-  readonly date: string;
-  readonly state: TargetState;
-  readonly trend: TrendGeometry | null;
-  /** What hovering each point of the trend says, in its order; empty when nothing is known. */
-  readonly points: readonly TrendPoint[];
-  /** "Stripe + Cloudflare · last row 1h ago" for a workspace metric; "" for `metrics.csv`. */
-  readonly source: string;
-  /** "7d", "MTD": the time range the value covers, tagged beside the label; "" when nothing says. */
-  readonly period: string;
-  /** Hidden or still being worked out: drawn muted. */
-  readonly status: ReadingStatus;
-  /** The target in words, `aim 100+`, `under $500`, `of 15`; "" when none is set. */
-  readonly goal: string;
-  /** Exceeds target, On target, On pace, Under target or Needs a look; null when nothing can be said (`verdict.ts`). */
-  readonly verdict: Verdict | null;
-  /** The target is proposed, not agreed: drawn grey, with no verdict (`seat.ts`, `Metric.proposed`). */
-  readonly proposed: boolean;
-}
+import { targetNumber, targetState, type TargetState } from "../../data/targets";
+import type { Reading } from "./readings";
+import { trendGeometry } from "../../data/Trend";
+import type { TrendPoint } from "../../data/trendPoints";
+import type { Seat } from "../areaSeat";
+import { goalWords, verdictOf, type Verdict } from "../../data/verdict";
 
 /** The verdict as the two-state colour the trend and value are drawn in. */
 function stateFrom(verdict: Verdict | null, fallback: TargetState): TargetState {

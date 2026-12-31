@@ -16,7 +16,7 @@ import { areaBotOf, budgetOf, draftChanges, draftOf, folderOf, movedPath, newRou
 import type { PanelRoutinesTools } from "./PanelRoutines";
 import { cardPath, type Card } from "../cards";
 import { areaTitle } from "../noteLines";
-import type { AreaNode } from "./seat";
+import type { AreaNode } from "../areaSeat";
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 

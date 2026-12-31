@@ -405,7 +405,7 @@ synced sheet says it is kept up to date (08),
   per area, [areas-as-seats](./app-and-console/areas-as-seats.md)). A
   `metric:` line, with a `target:` beside it, is read too and wins over
   `metrics:`; saving the seat writes the `metrics:` line and removes those
-  two, so an area says its metric once (`seat.ts`, `metricsOf`). The picker
+  two, so an area says its metric once (`data/metricLines.ts`, `metricsOf`). The picker
   writes `over <value>` or `under <value>`; the list draws them as `>` and
   `<`, and `at least` / `at most` written by hand as `≥` / `≤`.
 - **An area's reading is the workspace metric of its name**, lower-cased,

@@ -11,7 +11,8 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import { areasType, pointerType } from "../../../../design/tokens";
 import { useHoverTitle } from "../../../../design/useHoverTitle";
 import { metricTip } from "./AreaMetricCell";
-import { periodBeside, type Headline } from "./headline";
+import type { Headline } from "../../data/headline";
+import { periodBeside } from "./headline";
 
 function valueInk(colors: Colors, headline: Headline): string {
   if (headline.status === "hidden" || headline.status === "loading" || headline.proposed) return colors.muted;

@@ -30,7 +30,8 @@ import { seatMenuModel, type SeatMenuId } from "./seatMenuParts";
 import type { Listings } from "../../data/useDataWorkspace";
 import { useDataMaking } from "../../data/useDataMaking";
 import type { FolderPageHost } from "../useFolderPage";
-import { areaReading, metricOptions, pickedEdit, workspaceMetricFor } from "./areaMetric";
+import { workspaceMetricFor } from "../../data/metrics";
+import { areaReading, metricOptions, pickedEdit } from "./areaMetric";
 import { MetricPicker } from "./MetricPicker";
 import { useReadings, type ReadBody } from "./useReadings";
 import { trackedMetrics, useWorkspaceMetrics } from "./useWorkspaceMetrics";
@@ -46,16 +47,8 @@ import {
   type Card,
 } from "../cards";
 import { areaTitle } from "../noteLines";
-import {
-  AREA_KEY,
-  areaTree,
-  notesUnder,
-  PEOPLE_ABOUT,
-  seatChanges,
-  type AreaNode,
-  type Seat,
-  type SeatEdit,
-} from "./seat";
+import { AREA_KEY, type AreaNode, type Seat, type SeatEdit } from "../areaSeat";
+import { areaTree, notesUnder, PEOPLE_ABOUT, seatChanges } from "./seat";
 import { mailNotesOf } from "../areaMail";
 import { BotLookupsScope, botLookups, type BotLookups } from "../bots/botHealth";
 import { HookRows, type HookRow } from "../bots/HookRows";

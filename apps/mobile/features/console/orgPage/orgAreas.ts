@@ -4,7 +4,7 @@
  * (`positionsFromNotes.js`), as folder paths under the Areas folder; this joins those to the areas' own notes. Nothing is
  * guessed: an area whose note names no position on the chart is `unheld`, whoever its `owner:` line names. Pure.
  */
-import { AREA_KEY, isArea, seatOf, type Seat } from "../files/folderPage/areas/seat";
+import { AREA_KEY, type AreaReader, type Seat } from "../files/folderPage/areaSeat";
 import type { ListNote } from "../files/listBlock/model";
 import { ABOUT_NOTE } from "../files/paths";
 import type { Position } from "../settings/organization/projectAuthority";
@@ -22,8 +22,11 @@ export interface AreasByPosition {
  * Every area's note is looked at, wherever it sits. The Areas chart stops at a folder marked `area: false`
  * (`areaTree`), so an area below one is not on it; here a position would lose
  * what it is responsible for. A folder marked `area: false` is itself never an area on either chart.
+ * `app` is the Areas app; with none there is nothing to place.
  */
-export function areasByPosition(positions: readonly Position[], root: string, notes: readonly ListNote[]): AreasByPosition {
+export function areasByPosition(positions: readonly Position[], root: string, notes: readonly ListNote[], app: AreaReader | null): AreasByPosition {
+  if (app === null) return { heldBy: new Map(), unheld: [], root };
+  const { isArea, seatOf } = app;
   const holder = new Map<string, string>();
   for (const position of positions) for (const area of position.areas) if (!holder.has(area)) holder.set(area, position.id);
   const heldBy = new Map<string, Seat[]>();

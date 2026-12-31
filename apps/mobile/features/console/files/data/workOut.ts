@@ -11,7 +11,7 @@
  */
 
 import { evaluate, formatValue, held, series as seriesOf } from "../../../../../mcp/src/data/formula/index.js";
-import { leadingNumber, meetsTarget, targetNumber } from "../folderPage/areas/readings";
+import { leadingNumber, meetsTarget, targetNumber } from "./targets";
 import type { MetricNote, FormulaTree } from "./metrics";
 import type { SourceKind } from "./sources";
 
@@ -98,7 +98,7 @@ export type TargetState = "met" | "missed" | "unknown";
 /** How the latest value stands against an area's target (`over $5`, `under 30 min`), as the Areas page reads one. */
 export function stateOf(worked: Worked, target: string | null): TargetState {
   if (worked.latest.status !== "ok" || target === null) return "unknown";
-  const met = meetsTarget({ value: worked.shown, date: "", series: [] }, target);
+  const met = meetsTarget({ value: worked.shown }, target);
   return met === null ? "unknown" : met ? "met" : "missed";
 }
 
@@ -109,7 +109,7 @@ export function stateOf(worked: Worked, target: string | null): TargetState {
 export function targetOnScale(worked: Worked, target: string | null): number | null {
   if (target === null || worked.latest.status !== "ok" || worked.latest.value === null) return null;
   const shown = leadingNumber(worked.shown);
-  const limit = targetNumber({ value: worked.shown, date: "", series: [] }, target);
+  const limit = targetNumber({ value: worked.shown }, target);
   if (limit === null || shown === null || shown === 0) return limit;
   return limit * (worked.latest.value / shown);
 }

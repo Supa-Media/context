@@ -8,7 +8,7 @@ import type { OwnerSearch } from "../../owners";
 import type { Card } from "../cards";
 import type { Face } from "../Glyphs";
 import type { PanelSeatTools } from "../holderTools";
-import type { Seat, SeatEdit } from "./seat";
+import type { Seat, SeatEdit } from "../areaSeat";
 
 /** Writes some of the seat's lines, and any cards that changed with them. */
 export type SeatWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;

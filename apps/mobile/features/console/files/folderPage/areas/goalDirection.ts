@@ -16,7 +16,7 @@
  * Pure, so every split and join is tested without drawing anything.
  */
 
-import { directedTarget, leadingNumber } from "./readings";
+import { directedTarget, leadingNumber } from "../../data/targets";
 
 export type GoalWord = "At least" | "At most";
 
