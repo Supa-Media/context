@@ -170,7 +170,7 @@ describe("on a real object", { timeout: 60_000 }, () => {
   });
 
   // Convex has no row for any of these. Who may see each is the object's own test (`apps/mcp/test/trashListRoute.test.mjs`).
-  // Sabotage (checked): `placeOf` asking as the owner for everybody.
+  // Sabotage (checked): `placeOf` asking as the owner, at `private`, for everybody.
   test("a trashed note made in the object is found and read back by whoever could read it, and nobody else", async () => {
     const w = await ready();
     const store = w.stores.get(`workspace:${w.workspaceId}`) as never as Parameters<typeof runWriteOp>[0];
