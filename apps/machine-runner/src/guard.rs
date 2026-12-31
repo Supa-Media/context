@@ -617,21 +617,19 @@ mod tests {
 
     #[test]
     fn the_shells_own_path_is_found_past_what_it_prints() {
-        use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().unwrap();
         let shell = d.path().join("sh");
-        std::fs::write(
+        crate::test_programs::write_program(
             &shell,
             "#!/bin/sh\necho 'welcome back'\nPATH=/home/x/bin:/bin\nexport PATH\nexec /bin/sh -c \"$2\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+            0o755,
+        );
         assert_eq!(
             shell_path(&shell, Duration::from_secs(10)).as_deref(),
             Some("/home/x/bin:/bin")
         );
         // One that never answers is given up on.
-        std::fs::write(&shell, "#!/bin/sh\nexec sleep 60\n").unwrap();
+        crate::test_programs::write_program(&shell, "#!/bin/sh\nexec sleep 60\n", 0o755);
         let since = Instant::now();
         assert_eq!(shell_path(&shell, Duration::from_millis(300)), None);
         assert!(since.elapsed() < Duration::from_secs(10));

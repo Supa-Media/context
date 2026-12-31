@@ -171,15 +171,15 @@ fn sign_in(r: &Rig, model: &Model, real: &Path) {
     // The real tool, signed in to the scripted model. Root (a container) may only use a plain run's permissions when
     // told it is in a box; that is for the control below and never reaches a confined run.
     let claude = r.bin.join("claude");
-    std::fs::write(
+    crate::test_programs::write_program(
         &claude,
-        format!(
+        &format!(
             "#!/bin/bash\nif [ \"$1\" = auth ]; then echo '{{\"loggedIn\": true}}'; exit 0; fi\ncase \"$*\" in *bypassPermissions*) export IS_SANDBOX=1;; esac\nexport ANTHROPIC_BASE_URL=http://127.0.0.1:{} ANTHROPIC_API_KEY=sk-ant-api03-test\nexec '{}' \"$@\"\n",
             model.port,
             real.display()
         ),
-    )
-    .unwrap();
+        0o755,
+    );
 }
 
 fn start(r: &Rig, port: u16, home: &Path, work: &Path, path: &str) -> tokio::process::Child {
