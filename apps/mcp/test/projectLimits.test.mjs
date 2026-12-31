@@ -41,7 +41,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
   const now = () => w.clock;
   const isBot = (name) => BOTS.includes(name);
   const rows = { byNoteId: () => ({ noteId: "n1", path: PATH, at: w.at }), byPath: () => ({ noteId: "n1" }) };
-  const holders = projectHolders(appDb(sql), { facts: { props: () => ({ props: [{ props: JSON.stringify({ properties: w.props }) }] }) }, projectsRoot: () => "projects", now });
+  const holders = projectHolders(appDb(sql), { props: () => w.props, projectsRoot: () => "projects", now });
   const limits = projectLimits(appDb(sql), {
     held() {
       const found = isPutOff(w.props.status) ? null : holderOf(w.props, PATH, { isKnown: isBot, ladder: () => w.ladder });
@@ -50,7 +50,7 @@ function world({ assignee = "worker", status = "in progress" } = {}) {
     passedAt: holders.since, savedAt: () => w.at, touchedAt: () => w.touched, isBot, lastCheck: (bot) => w.checks[bot] ?? null,
     ladder: () => w.ladder, soon: (bot) => w.soon.push(bot), enabled: () => w.on, now,
   });
-  const store = { projectHandoff: true, soon() {}, facts: { props: () => ({ props: [{ path: PATH, props: JSON.stringify({ properties: w.props }) }] }) }, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
+  const store = { projectHandoff: true, soon() {}, props: () => w.props, projectHolders: holders, projectLimits: limits, rows, lifecycleAsks: { treeChanged() {} } };
   return Object.assign(w, {
     sql, limits, store,
     /** The note saved: its bytes, then its row. */

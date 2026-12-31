@@ -205,8 +205,13 @@ An app never holds the object or its database. `start` gets what
 `apps/objectHost.js` and `apps/objectDb.js` make for it:
 
 - **Readers:** a note's text, places, front matter and the folder jobs, the
-  bots and people here, a reader for one person, and a bot's work list. None
-  of them writes a note, moves one or says who can open it.
+  bots here, a reader for one person, and a bot's work list. None of them
+  writes a note, moves one or says who can open it.
+- **People** (`apps/objectPeople.js`): who a written name is, whose a bot is,
+  and which bot goes through a person's asks. Whose bot may answer for whom
+  stays the object's rule, so an app can't send one person's asks to another
+  person's bot by reading a card itself. `people.once()` is the same for a
+  pass over a list: finding the areas folder reads every folder.
 - **The database:** `exec` for the app's own statements, and the object's
   helpers already bound: asks and their log, seats, numbers nobody is given
   twice, whether an app is on. Those write tables every app shares, and
@@ -218,8 +223,7 @@ An app never holds the object or its database. `start` gets what
   keeps nothing on the object.
 
 `appFolders.test.mjs` fails when Projects' part names the object or its
-database, or imports a function of the object's that isn't on a list that only
-shrinks. A statement of the app's own can still name any table.
+database, or imports anything of the object's. A statement of the app's own can still name any table.
 
 **This stops mistakes in reviewed, bundled apps. It is no wall against hostile
 code.** An app from outside would need one, such as an isolate and a store of
