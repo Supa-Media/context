@@ -8,6 +8,7 @@ import {
   heldAnswer,
   keptAnswer,
   loadAnswer,
+  noteAnswered,
   noteRevision,
   noteShown,
   noteSignedIn,
@@ -35,8 +36,10 @@ function useAskAddress(): { ask: AskAddress; signedIn: boolean; ready: boolean }
   const ask = useCallback<AskAddress>(
     async (args) => {
       const plain = { handle: args.handle, routePath: args.routePath, ...(args.legacySlug === undefined ? {} : { legacySlug: args.legacySlug }) };
-      const edge = signedIn ? null : await fetchEdgeAddress(plain);
-      return edge ?? (await resolveAddress(plain));
+      let edge = signedIn ? null : await fetchEdgeAddress(plain);
+      // Asked for before the site last changed, as far as this tab knows: once more, which no early answer serves.
+      if (edge?.revision !== undefined && !noteAnswered(args.handle, edge.revision)) edge = await fetchEdgeAddress(plain);
+      return edge?.address ?? (await resolveAddress(plain));
     },
     [resolveAddress, signedIn],
   );

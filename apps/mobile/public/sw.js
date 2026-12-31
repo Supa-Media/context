@@ -148,6 +148,10 @@ self.addEventListener("activate", (event) => {
             .filter((name) => name.startsWith("context-app-shell-") && name !== CACHE)
             .map((name) => caches.delete(name)),
         );
+        // A shell the worker before this one kept may still name the address it was opened at (`anonymous`).
+        const cache = names.includes(CACHE) ? await open() : null;
+        const held = await lookup(cache, SHELL_KEY);
+        if (held?.headers.has("Link")) await store(cache, SHELL_KEY, await anonymous(held));
       } catch {
         // Nothing to clean, or nowhere to clean it. Either way there is no
         // stale cache to serve from, because there is no cache.

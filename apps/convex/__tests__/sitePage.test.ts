@@ -139,6 +139,10 @@ test("nothing is kept while a restriction is pending", async () => {
       routeUnsafeGeneration: (state!.routeGeneration ?? 0) + 1,
     });
   });
+  // Its rows still hold the page being restricted, so no page of the site is told from another.
+  for (const routePath of ["/", "/team", "/nowhere"]) {
+    expect(await (await post(f, "/site/revision", { handle: "atlas", routePath })).json()).toMatchObject({ page: "unknown" });
+  }
   const answer = await page(f, { handle: "atlas", routePath: "/" });
   expect(answer.revision).toMatch(/:pending$/);
   expect(answer.cacheable).toBe(false);

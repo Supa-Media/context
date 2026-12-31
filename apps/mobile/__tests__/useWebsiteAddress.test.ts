@@ -15,7 +15,15 @@ let mockRevision: string | null | undefined = "1:1";
 const mockResolve = jest.fn<(args: unknown) => Promise<ResolvedWebsiteAddress>>();
 const mockEdge = jest.fn<(args: unknown) => Promise<ResolvedWebsiteAddress | null>>(async () => null);
 let mockSignedIn = false;
-jest.mock("../features/site/edgeAddress", () => ({ fetchEdgeAddress: (args: unknown) => mockEdge(args) }));
+/** The revisions the router's next answers were made under; none left is a router that does not say. */
+let mockAnsweredUnder: string[] = [];
+jest.mock("../features/site/edgeAddress", () => ({
+  fetchEdgeAddress: async (args: unknown) => {
+    const address = await mockEdge(args);
+    const revision = mockAnsweredUnder.shift();
+    return address === null ? null : { address, ...(revision === undefined ? {} : { revision }) };
+  },
+}));
 jest.mock("convex/react", () => ({
   useAction: () => mockResolve,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockSignedIn }),
@@ -68,6 +76,7 @@ afterEach(() => {
   mockEdge.mockReset();
   mockEdge.mockImplementation(async () => null);
   mockSignedIn = false;
+  mockAnsweredUnder = [];
   mockRevision = "1:1";
   // Answers are kept for the tab; each test is a fresh tab.
   resetSiteAnswers();
@@ -96,6 +105,36 @@ describe("where the answer comes from", () => {
     await mount();
     expect(mockEdge).not.toHaveBeenCalled();
     expect(seen.at(-1)).toMatchObject({ markdown: "Members see this" });
+  });
+});
+
+// The browser asks for the page before the app runs, so the site may change in between.
+describe("an answer older than the site", () => {
+  test("is not drawn once the newer revision is known", async () => {
+    mockAnsweredUnder = ["1:1", "2:1"];
+    mockRevision = "2:1";
+    mockEdge.mockResolvedValueOnce(page("Now private")).mockResolvedValueOnce(page("Current"));
+    await mount();
+    expect(mockEdge).toHaveBeenCalledTimes(2);
+    expect(seen).not.toContainEqual(expect.objectContaining({ markdown: "Now private" }));
+    expect(seen.at(-1)).toMatchObject({ markdown: "Current" });
+  });
+
+  test("is replaced when the first revision Convex reports is a newer one", async () => {
+    mockAnsweredUnder = ["1:1", "2:1"];
+    mockRevision = undefined;
+    mockEdge.mockResolvedValueOnce(page("Now private")).mockResolvedValueOnce(page("Current"));
+    await mount();
+    mockRevision = "2:1";
+    await rerender();
+    expect(seen.at(-1)).toMatchObject({ markdown: "Current" });
+  });
+
+  test("a current one is asked for once", async () => {
+    mockAnsweredUnder = ["1:1"];
+    mockEdge.mockResolvedValue(page("Kept"));
+    await mount();
+    expect(mockEdge).toHaveBeenCalledTimes(1);
   });
 });
 

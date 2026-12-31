@@ -26,9 +26,20 @@ describe("the router's copy of a page", () => {
   test("asks the page's own origin for the address, in the mode its early request used", async () => {
     const fetchImpl = answering(() => Response.json(PAGE));
     const got = await fetchEdgeAddress({ handle: "acme", routePath: "/about" }, "https://context.lc", fetchImpl as unknown as typeof fetch);
-    expect(got).toEqual(PAGE);
+    expect(got).toEqual({ address: PAGE });
     expect(fetchImpl.mock.calls[0]![0]).toBe("https://context.lc/_site/page?handle=acme&path=%2Fabout&pictures=linked");
     expect(fetchImpl.mock.calls[0]![1]).toMatchObject({ credentials: "same-origin" });
+  });
+
+  test("says which revision the answer was made under, and that there is no site", async () => {
+    const under = (revision: string) =>
+      fetchEdgeAddress(
+        { handle: "acme", routePath: "/" },
+        "https://context.lc",
+        answering(() => Response.json(PAGE, { headers: { "Site-Revision": revision } })) as unknown as typeof fetch,
+      );
+    expect(await under("4%3Arel_1%3Ascanned")).toEqual({ address: PAGE, revision: "4:rel_1:scanned" });
+    expect(await under("")).toEqual({ address: PAGE, revision: null });
   });
 
   test("names a legacy slug when there is one", () => {

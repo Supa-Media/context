@@ -113,6 +113,20 @@ export function noteRevision(handle: string, revision: string | null): boolean {
   return true;
 }
 
+/**
+ * Whether an answer made under `revision` is current, as far as this tab
+ * knows. An answer may have been asked for before the app ran
+ * (`infra/router/src/pageAhead.ts`), so it can be older than the revision
+ * Convex reports: `false` then, and the caller asks again. Before the first
+ * report, the answer's revision stands as the one known, so a report that
+ * differs is a move and drops it.
+ */
+export function noteAnswered(handle: string, revision: string | null): boolean {
+  if (revisions.has(handle)) return revisions.get(handle) === revision;
+  revisions.set(handle, revision);
+  return true;
+}
+
 function dropSite(handle: string): void {
   generation += 1;
   for (const key of [...kept.keys()]) {

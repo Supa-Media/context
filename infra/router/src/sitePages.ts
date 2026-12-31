@@ -138,7 +138,15 @@ export function parseSitePage(
   };
 }
 
-function answer(status: number, body: string): Response {
+/**
+ * The site's revision, read before the page it is sent with; empty for no
+ * site. The answer may be asked for ahead of the app (`pageAhead.ts`), so the
+ * app compares this with the revision it watches and asks again if they
+ * differ. Read in the app by `edgeAddress.ts`.
+ */
+export const SITE_REVISION_HEADER = "Site-Revision";
+
+function answer(status: number, body: string, revision?: string | null): Response {
   return new Response(body, {
     status,
     headers: {
@@ -148,6 +156,7 @@ function answer(status: number, body: string): Response {
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
       "X-Content-Type-Options": "nosniff",
+      ...(revision === undefined ? {} : { [SITE_REVISION_HEADER]: encodeURIComponent(revision ?? "") }),
     },
   });
 }
@@ -225,10 +234,11 @@ export async function sitePageResponse(
   if (ask === null) return answer(400, "{}");
   if (convexOrigin === null) return answer(503, "{}");
   try {
-    const page = await readSitePage(ask, convexOrigin, ctx, await siteRevision(convexOrigin, ask.handle));
+    const revision = await siteRevision(convexOrigin, ask.handle);
+    const page = await readSitePage(ask, convexOrigin, ctx, revision);
     if (page === null) return answer(503, "{}");
     const linked = url.searchParams.get("pictures") === "linked" && page.keptUnder !== null;
-    return answer(200, linked ? await linkPictures(ask, page.text) : page.text);
+    return answer(200, linked ? await linkPictures(ask, page.text) : page.text, revision);
   } catch {
     return answer(503, "{}");
   }

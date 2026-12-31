@@ -7,8 +7,10 @@
  * the app's own request takes that answer instead of asking again.
  *
  * It names an address and nothing more: no word of the page is in the
- * document, and the answer is `/_site/page`'s own, judged when it is asked. So
- * a page made private or unpublished goes exactly as fast as it did before.
+ * document, and the answer is `/_site/page`'s own, judged when it is asked. The
+ * page may be made private or published again while the bundle loads, so the
+ * answer names the site's revision and the app asks again when the one it
+ * watches differs (`siteAnswers.ts`).
  *
  * The browser pairs the two only when address and credentials mode are the
  * same: the address is spelled as `edgeAddressUrl` in the app spells it

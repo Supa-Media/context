@@ -656,6 +656,19 @@ describe("a browser that refuses storage", () => {
   });
 
   // A website's document asks early for its page (`infra/router/src/pageAhead.ts`), naming the address opened.
+  test("a shell an older worker kept with one loses it when this worker takes over", async () => {
+    const worker = load();
+    worker.caches.stores.set("context-app-shell-v1", new Map([
+      ["/", new Response("the shell", { headers: { "Content-Type": "text/html", Link: "</_site/page?path=%2Fpay-review>; rel=preload" } })],
+    ]) as never);
+    const waits: Promise<unknown>[] = [];
+    worker.fire("activate", { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    const stored = worker.caches.stores.get("context-app-shell-v1")!.get("/")!;
+    expect(stored.headers.get("Link")).toBeNull();
+    expect(await stored.clone().text()).toBe("the shell");
+  });
+
   test("nor in the early request its document made", async () => {
     const worker = load();
     worker.setFetch(async () =>

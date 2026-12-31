@@ -25,8 +25,9 @@ import { resolveWebsiteAddressAs } from "../websites/addresses";
  * With a `routePath`, also whether the site has that page for anyone to open
  * (`page`), so the router can answer 404 before it sends the app. Rows only,
  * and only the plan every page is resolved from: members-only, draft and
- * absent are all "missing", so none is told from another, and a site no scan
- * has reached is "unknown". It says nothing about the live note, which
+ * absent are all "missing", so none is told from another. "Unknown" for every
+ * page of a site no scan has reached, or with a restriction pending: its rows
+ * still hold the page being restricted. It says nothing about the live note, which
  * `/site/page` still checks before any word of it is served.
  */
 export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request): Promise<Response> {
@@ -39,7 +40,7 @@ export async function siteRevisionRouteHandler(ctx: ActionCtx, request: Request)
     ctx.runQuery(api.functions.websites.siteRevision, { handle }),
     ctx.runQuery(internal.functions.websites.websiteResolutionPlan, { handle, routePath, actorUserId: null }),
   ]);
-  const page = plan.kind === "probe" ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
+  const page = plan.kind === "probe" || revision?.endsWith(":pending") ? "unknown" : plan.kind === "read" && plan.audience === "public" ? "published" : "missing";
   return json({ revision, page });
 }
 
