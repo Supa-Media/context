@@ -56,7 +56,9 @@ date the gateway, the console and the SDK itself all failed to build without
   escalates.
 - **An app may start off** (2026-12-31). `startsOff: true` in its presentation
   means off until a workspace's owner turns it on; its tools come on with it.
-  Settings that can't be read still mean on. **Projects starts off** (Dev2,
+  Settings that can't be read still mean on. A connection that reaches several
+  workspaces still lists the tools of an app nobody chose in its own, since the
+  app may be on in another; the workspace a call names decides. **Projects starts off** (Dev2,
   2026-12-31: "turn projects off by default please").
 - **Having the folder is not using the app** (Dev2, 2026-12-31: "24/111
   workspaces don't use the projects app, they use the project folder", and

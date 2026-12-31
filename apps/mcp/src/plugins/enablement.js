@@ -343,17 +343,34 @@ async function save(store, state, next) {
  * alternative — caching per workspace in an isolate that outlives a request —
  * is the cache key that this gateway's own session module refuses for
  * credentials, for a preference that is not worth the class of bug.
+ *
+ * `undecided` on the answer names those held back only because their app starts
+ * off and nobody has chosen here (`listedOff`).
  */
 export async function disabledToolNames(store) {
-  const { plugins, error } = await resolveContextPlugins(store);
+  const { plugins, decisions, error } = await resolveContextPlugins(store);
   // Settings that could not be read say nothing about what is off.
   if (error === null) tellOff(store, plugins.map(({ manifest, enabled }) => ({ id: manifest.id, enabled })));
-  const names = new Set();
+  const names = Object.assign(new Set(), { undecided: new Set() });
   for (const { manifest, enabled } of plugins) {
     if (enabled) continue;
-    for (const tool of manifest.context.tools) names.add(tool);
+    const chosen = { ...decisions, enabled: [...decisions.enabled, manifest.id, parentOfTools(manifest.id)] };
+    for (const tool of manifest.context.tools) {
+      names.add(tool);
+      if (pluginEnabled(manifest, chosen)) names.undecided.add(tool);
+    }
   }
   return names;
+}
+
+/**
+ * The tools a connection's list leaves out, of those `off` in its own workspace. A connection has one list and may reach
+ * several workspaces, so one that does keeps a tool nobody turned off here: its app may be on in another. The call is
+ * judged by the workspace it names (`callToolForSession`).
+ */
+export function listedOff(off, session) {
+  if (!off.undecided?.size || (session?.workspaces?.length ?? 0) < 2) return off;
+  return new Set([...off].filter((tool) => !off.undecided.has(tool)));
 }
 
 /**

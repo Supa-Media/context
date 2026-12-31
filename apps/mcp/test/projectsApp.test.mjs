@@ -31,6 +31,27 @@ function workspace() {
   return store;
 }
 
+test("a connection that reaches several workspaces still lists the tools when nobody chose in its own", async () => {
+  const listed = async (session, store) => [
+    (await toolsForSession(session, store, { shape: "all" })).some((t) => t.name === "project_ids"),
+    (await chatgptTools(session, store)).some((t) => t.name === "open_project"),
+  ];
+  const several = { ...owner, workspaces: [{ workspaceId: "w", slug: "ada", role: "owner" }, { workspaceId: "v", slug: "orbit", role: "editor" }] };
+  const store = workspace();
+  await store.put(ENABLEMENT_KEY, "");
+  assert.deepEqual(await listed(owner, store), [false, false]);
+  assert.deepEqual(await listed({ ...several, workspaces: several.workspaces.slice(0, 1) }, store), [false, false]);
+  assert.deepEqual(await listed(several, store), [true, true]);
+  // Listed, and still judged by the workspace the call names.
+  assert.match((await callToolForSession({ name: "manage", arguments: { action: "project_ids", args: { dry_run: true } } }, store, several)).content[0].text, /turned off/);
+  // Turned off by somebody, the app or its tools alone: gone from the list.
+  for (const id of ["context-app-projects", "context-projects"]) {
+    await store.put(ENABLEMENT_KEY, projectsOnFile());
+    await setPluginEnabled(store, id, false);
+    assert.deepEqual(await listed(several, store), [false, false]);
+  }
+});
+
 test("Projects contributes a dedicated tool and a write action without claiming the host's note writer", async () => {
   const id = "context-" + projectsApp.id;
   assert.deepEqual(contextPluginById(id)?.context.tools, actionTools);
