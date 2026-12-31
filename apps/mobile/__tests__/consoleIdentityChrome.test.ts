@@ -419,8 +419,8 @@ describe("the storage pill on every other binding", () => {
     const app = mountConsole({ storage: null });
     expect(app.text()).toContain("Choose hosting");
     app.press(app.find("storage-pill"));
-    // The same plain open as the gear: the home (`SETTINGS_HOME`).
-    expect(mockParamsSet).toEqual([{ settings: "home" }]);
+    // Go directly to Hosting so the workspace can be set up in place.
+    expect(mockParamsSet).toEqual([{ settings: "storage" }]);
     app.unmount();
   });
 });

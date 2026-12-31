@@ -88,7 +88,7 @@ test("Local Server uses the shared identity, and retries hosting without claimin
   expect(container.textContent).toContain("Local Server");
   expect((find("workspace-location-cloud") as HTMLInputElement).checked).toBe(true);
   await press("workspace-location-mac");
-  expect(container.textContent).toContain("Sharing is off by default");
+  expect(container.textContent).toContain("Your Mac must be online for others to reach your workspace.");
   await press("workspace-location-continue");
   expect(mockOpen).not.toHaveBeenCalled();
   enterName();
@@ -151,12 +151,11 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
 
 test("a sharing-capable Mac explains exactly when others can connect", async () => {
   render({ shell, hostLocalWorkspace: mockOpen, deviceSharing: true });
-  expect(container.textContent).not.toContain("Others can access");
+  expect(container.textContent).not.toContain("Your Mac must be online");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
-    "this Mac must be on, awake, connected to the internet, and running Context with the local window open.",
+    "Your Mac must be online for others to reach your workspace.",
   );
-  expect(container.textContent).toContain("Sharing is off by default");
   expect(mockMutation).not.toHaveBeenCalled();
   expect(mockAvailability).not.toHaveBeenCalled();
 });
