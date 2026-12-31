@@ -2,7 +2,7 @@
  * Open steps worked out from a sheet's rows, held against the tables that answer (`packages/projects/object/stepsKept.js`,
  * SUPA-542), through the real object. Fake values only.
  *
- * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests, or what the next save is told, out of `same`; take a
+ * Sabotage, confirmed, each caught here: never compare `since`, or leave the people's requests, or what the next save or sweep is told, out of `same`; take a
  * cut character as written; keep nothing for the next save, from a save or the look; answer for a
  * sheet the index left a row out of; read `done when` by its old name; read an assignee's sheet as an owner's; look again
  * at once.
@@ -63,6 +63,15 @@ test("so is what the next save is told of the last", async (t) => {
   assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", last: { missing: 0, extra: 0, columns: ["state"] } }]);
 });
 
+test("so is which save the next sweep is told was read, which the look mends", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS, "a1");
+  w.change("UPDATE ws_last_read SET etag = 'a0'");
+  assert.deepEqual(await w.said("lifecycle_steps_check", w.some), [{ same: false, asks: 2, on: "look", read: { missing: 0, extra: 0, columns: ["etag"] } }]);
+  const [{ etag, mode }] = w.kept("ws_lifecycle_files");
+  assert.deepEqual(w.kept("ws_last_read").map(({ reader, etag: read, said }) => [reader, read, said]), [["lifecycle", etag, mode]]);
+});
+
 test("a step's start stays what the save made of it, whoever is added and whatever the clock says", async (t) => {
   let at = Date.parse("2026-12-08T15:00:00Z");
   t.mock.method(Date, "now", () => at);
@@ -118,6 +127,7 @@ async function looks(t, count, { sheets = () => new Map(), enabled = () => true 
   const w = await world(t);
   const ids = Array.from({ length: count }, (_, n) => `n${String(n).padStart(2, "0")}`);
   for (const id of ids) w.store.sql.exec("INSERT INTO ws_lifecycle_files (note_id, path, etag, at, mode) VALUES (?, ?, 'e', 1, 'now')", id, `${id}/lifecycle.csv`);
+  for (const id of ids) appDb(w.store.sql).lastRead().keep("lifecycle", id, { etag: "e", said: "now" });
   const clock = { now: 1_000 };
   const read = [];
   const rows = { byNoteId: (id) => ({ path: `${id}/lifecycle.csv`, etag: "e" }), byPath: () => ({ etag: "e" }) };

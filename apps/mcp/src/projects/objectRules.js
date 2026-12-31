@@ -26,6 +26,7 @@ export * from "../../../../packages/projects/object/projectStalls.js";
 export * from "../../../../packages/projects/object/projectsNamed.js";
 export * from "../../../../packages/projects/object/projectsOff.js";
 export * from "../../../../packages/projects/object/shareWork.js";
+export * from "../../../../packages/projects/object/sheetsRead.js";
 export * from "../../../../packages/projects/object/stepMarks.js";
 export * from "../../../../packages/projects/object/stepRouting.js";
 export * from "../../../../packages/projects/object/stepsAnswered.js";

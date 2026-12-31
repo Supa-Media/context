@@ -98,6 +98,8 @@ one. Context keeps that for an app: whom a note asked at its last save, since wh
 queue, where an ask is handed over, merged and closed with no save. The table answers for a sheet whose last save isn't kept yet, and
 the look counts where the two differ (`last`). After going back to a
 gateway older than this record and forward again, let one look finish before `"steps"`: that gateway saves the table alone.
+Which save of a sheet was last read, and under which rules, is kept the same way and compared the same way (`read`):
+`workspaceStore/lastRead.js`, `sheetsRead.js` in Projects. A sweep holds it against the sheet's row to find a save it has not seen.
 
 `CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that from the rows (`stepsAnswered.js`): the next step due and the
 one waiting longest, who is waited on, a check-in's lines, what a step asks a person, and names with no inbox. It is `"on"` in production, which reads only the

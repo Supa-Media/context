@@ -14,6 +14,7 @@ import { hasTable } from "../workspaceStore/hasTable.js";
 import { handlesKept } from "../workspaceStore/mailRows/sameChat.js";
 import { fourMessagesHere } from "../workspaceStore/mailRows/switch.js";
 import { lastAsked } from "../workspaceStore/lastAsked.js";
+import { lastRead } from "../workspaceStore/lastRead.js";
 import { obligationLog } from "../workspaceStore/obligationLog.js";
 import { obligationId, obligations } from "../workspaceStore/obligations.js";
 import { positionByIdOrAlias, seatActorAt, seatsFromNotes } from "../workspaceStore/orgChart.js";
@@ -35,6 +36,8 @@ export function appDb(sql) {
     askLog: (options) => obligationLog(sql, options),
     /** Whom a note of the app's asked at its last save (`workspaceStore/lastAsked.js`). */
     lastAsked: () => lastAsked(sql),
+    /** Which save of a note the app last read (`workspaceStore/lastRead.js`). */
+    lastRead: () => lastRead(sql),
     /** An ask nobody took, told to the manager above (`workspaceStore/darkRelay.js`). */
     relay: (options) => darkRelay(sql, options),
     /** Which apps are on here (`workspaceStore/appsOff.js`). Only the object is told of a switch. */

@@ -8,18 +8,18 @@
  * sheet whose rows can't answer as if it asked nobody; leave a step to nobody, or its sheet unread, when its owner's
  * delegate changed; read one again for a step handed over; lose a name with its folder; take the first step for the
  * soonest due or the longest waiting; leave a project's row, what Needs you tells, or who the last save asked, on the
- * tables, or never read the tables for the last; forget when an ask was due, or its start.
+ * tables, or never read the tables for the last; the same of which save a sweep has seen; forget when an ask was due, or its start.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appAsks } from "../src/apps/bindings/asks.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { stepsNow } from "../src/projects/objectRules.js";
+import { sheetsRead, stepsNow } from "../src/projects/objectRules.js";
 import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { A, B, GRAPH, OWNERS, world } from "./stepsWorld.mjs";
 
-const TABLES = ["ws_lifecycle_asks", "ws_lifecycle_unknown", "ws_step_requests"];
+const TABLES = ["ws_lifecycle_files", "ws_lifecycle_asks", "ws_lifecycle_unknown", "ws_step_requests"];
 const STEPS = { CONTEXT_LIFECYCLE_ROWS: "steps", CONTEXT_LIFECYCLE_PINNED: "on", CONTEXT_LIFECYCLE_WAITING_ON: "on" };
 const DUE = Date.parse("2026-12-08T15:00:00Z");
 const DONE = Date.parse("2026-12-06T15:00:00Z");
@@ -267,6 +267,60 @@ test("with the switch off a save reads the table's last, whatever is kept beside
   w.change("UPDATE ws_last_asked SET since = 5");
   await w.save(A, OWNERS.replace("Try it", "Try it twice"), "a2");
   assert.deepEqual(w.kept("ws_last_asked").map(({ since }) => since), [DONE, DONE]);
+});
+
+test("a sweep knows which saves it has seen from the record, or from the table where the record has none", async (t) => {
+  const w = await both(t);
+  const id = w.store.rows.byPath(A).noteId;
+  const stale = () => (w.lifecycleAsks.treeChanged({ paths: null }), w.lifecycleAsks.stale());
+  forget(w);
+  assert.deepEqual(stale(), [], "both seen, and the table empty");
+  w.change(`UPDATE ws_last_read SET etag = 'a0' WHERE note_id = '${id}'`);
+  assert.deepEqual(stale(), [A], "saved since");
+  w.change(`UPDATE ws_last_read SET etag = 'a1', said = 'routing-v2:' WHERE note_id = '${id}'`);
+  assert.deepEqual(stale(), [A], "read under older rules");
+  await w.save(A, OWNERS, "a2");
+  await w.save(B, GRAPH, "b2");
+  w.change("DELETE FROM ws_last_read");
+  assert.deepEqual(stale(), [], "the table's, where the record has none");
+  forget(w);
+  assert.deepEqual(stale(), [A, B], "never read");
+});
+
+test("a parked project's sheet and an archived one are let go once, from the record alone", async (t) => {
+  const w = await both(t);
+  const said = () => Object.fromEntries(w.kept("ws_last_read").map(({ note_id: id, said: mode }) => [id.slice(-2), mode]));
+  forget(w);
+  await w.put(15, "projects/a/about.md", "---\nstatus: parked\n---\n", 3);
+  await w.settle();
+  w.lifecycleAsks.stale();
+  assert.equal(said()["41"], "project-parked");
+  assert.deepEqual(w.kept("ws_bot_asks").filter((row) => row.note_id.endsWith("41") && row.kind === "doc"), []);
+  w.store.rows.put([{ id: "row-42", noteId: w.store.rows.byPath(B).noteId, path: "archive/projects/b/lifecycle.csv", kind: "file", etag: "b1", size: GRAPH.length, at: Date.now() }]);
+  w.lifecycleAsks.treeChanged({ paths: null });
+  forget(w);
+  w.lifecycleAsks.stale();
+  assert.equal(said()["42"], "project-archived");
+  assert.deepEqual(w.kept("ws_bot_asks").filter((row) => row.kind === "doc"), []);
+});
+
+test("after a gateway without Projects every sheet it may have let go is read again, but for one that asks nobody", async (t) => {
+  const w = await both(t);
+  const [a, b] = [A, B].map((path) => w.store.rows.byPath(path).noteId);
+  w.change(`UPDATE ws_last_read SET said = 'project-parked' WHERE note_id = '${b}'`);
+  w.change(`UPDATE ws_lifecycle_files SET mode = 'project-parked' WHERE note_id = '${b}'`);
+  for (const on of [true, false]) {
+    const read = sheetsRead({ db: appDb(w.store.sql), on: () => on });
+    read.again();
+    assert.deepEqual([read.of(a).mode, read.of(b).mode, read.all().get(a).mode], ["", "project-parked", ""]);
+  }
+});
+
+test("with the switch off a sweep reads the table's, whatever the record says", async (t) => {
+  const w = await both(t, { CONTEXT_LIFECYCLE_ROWS: "on" });
+  w.change("UPDATE ws_last_read SET etag = 'old'");
+  w.lifecycleAsks.treeChanged({ paths: null });
+  assert.deepEqual(w.lifecycleAsks.stale(), []);
 });
 
 test("what a sheet said is dropped when it moves, the rules change or the projects folder does, and by nothing else", () => {
