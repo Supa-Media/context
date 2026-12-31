@@ -2,6 +2,7 @@ import { describe, expect, test } from "@jest/globals";
 
 import { ConvexError } from "convex/values";
 
+import { hostedOnAComputer } from "../features/meetings/destination";
 import { MEETING_WRITE_SENTENCES, createConvexGateway } from "../features/meetings/convexGateway";
 import { MeetingsController, meetingElapsedMs } from "../features/meetings/controller";
 import { fakeGateway, type FakeGateway } from "../features/meetings/fakeGateway";
@@ -293,7 +294,7 @@ describe("the phone's writer adds a resumed part to the note it continues", () =
 
 const DEVICE = { platform: "ios" as const, name: "a phone" };
 
-async function controllerWith(gateway: FakeGateway = fakeGateway(), store: KeyValueStore = memoryStore()) {
+async function controllerWith(gateway: FakeGateway = fakeGateway(), store: KeyValueStore = memoryStore(), onAComputer?: (slug: string) => boolean) {
   const controller = new MeetingsController();
   let now = Date.parse("2026-09-05T18:00:00.000Z");
   await controller.configure({
@@ -304,6 +305,7 @@ async function controllerWith(gateway: FakeGateway = fakeGateway(), store: KeyVa
     device: DEVICE,
     now: () => now,
     persistDebounceMs: 0,
+    onAComputer,
   });
   return {
     controller,
@@ -368,6 +370,22 @@ describe("the recorder carries a resumed part from the press to the note", () =>
     const continues = continuationFromRecord(h.controller.getSnapshot().records, landed)!;
     expect(await h.controller.continueMeeting({ continues, title: "x", destination: null })).toBeNull();
     expect(h.controller.getSnapshot().live).toBeNull();
+  });
+
+  test("nothing is recorded for a note in a workspace on a computer, which could not be given the words", async () => {
+    const contexts = [
+      { slug: "me", kind: "personal", role: "owner", workspaceId: "w-me" },
+      { slug: "cabin", kind: "shared", role: "owner", workspaceId: "w-cabin", hosting: "local" as const },
+      { slug: "team", kind: "shared", role: "editor", workspaceId: "w-team" },
+    ];
+    const h = await controllerWith(fakeGateway(), memoryStore(), (slug) => hostedOnAComputer(contexts, slug));
+    const first = await recordAndStop(h);
+    const landed = h.controller.getSnapshot().records.find((r) => r.session.id === first)!;
+    const continues = continuationFromRecord(h.controller.getSnapshot().records, landed)!;
+    const resume = (slug: string) => h.controller.continueMeeting({ continues, title: "x", destination: destinationForNote(slug, PATH) });
+    expect(await resume("cabin")).toBeNull();
+    expect(h.controller.getSnapshot().live).toBeNull();
+    expect(await resume("team")).not.toBeNull();
   });
 
   test("not while something else is recording", async () => {

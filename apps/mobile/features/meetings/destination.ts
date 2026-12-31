@@ -222,6 +222,7 @@ export function describeDestination(destination: MeetingDestination): string {
 export interface RoutableContext extends DestinationContext {
   aliases?: readonly string[];
   workspaceId: string;
+  hosting?: "local";
 }
 
 /**
@@ -276,6 +277,12 @@ export function meetingWorkspaceId(
   // Former usernames remain reserved to their original personal workspace.
   const own = ownPersonalContext(contexts);
   return own?.aliases?.includes(wanted) ? own.workspaceId : null;
+}
+
+/** Whether the workspace a slug names is hosted on a computer, whose notes the meeting writer can't save (`useWriteNote`). */
+export function hostedOnAComputer(contexts: readonly RoutableContext[], contextSlug: string): boolean {
+  const id = meetingWorkspaceId(contexts, contextSlug);
+  return contexts.some((context) => context.workspaceId === id && context.hosting === "local");
 }
 
 /* ----------------------------- on this device ---------------------------- */

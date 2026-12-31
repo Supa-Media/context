@@ -614,7 +614,7 @@ export function BrowsePane({
         <OlderEditPage older={olderEdits} compact={false} />
       ) : (
         <MeetingNoteFrame
-          note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
+          note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null && current.hosting !== "local" ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
           summary={summary}
           wide={!compact}
         >
