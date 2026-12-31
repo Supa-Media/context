@@ -55,10 +55,14 @@ export function world() {
       const here = steps.push(name) - 1 === stop?.at ? stop.how : null;
       if (here === "refused") throw Error("Network request failed");
       if (here !== "before") {
-        // A refusal is an answer too, and is what the app would have heard.
-        const value = await act();
-        if (here === null) return stopped ? dead : value;
+        // A refusal is an answer too: it is heard, lost or outlived like any other.
+        const answer = await Promise.resolve().then(act).then((value) => ({ value }), (error: unknown) => ({ error }));
         if (here === "lost") throw Error("Network request failed");
+        if (here === null) {
+          if (stopped) return dead;
+          if ("error" in answer) throw answer.error;
+          return answer.value;
+        }
       }
       stopped = true;
       died();
