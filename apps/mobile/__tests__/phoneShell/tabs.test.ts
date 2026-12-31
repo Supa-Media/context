@@ -74,6 +74,15 @@ describe("the New key", () => {
     expect(newKeyFor({ message: press, group: press })!.menu!.items.map((item) => item.label)).toEqual(["Message", "Group"]);
     expect(newKeyFor({ position: press, area: press })!.menu!.items.map((item) => item.label)).toEqual(["Position", "Area"]);
   });
+  test("offers Drawing beside the other home files, and makes one when chosen", () => {
+    const made: string[] = [];
+    const key = newKeyFor({ note: press, csv: press, drawing: () => made.push("drawing"), meeting: press })!;
+    expect(key.menu!.items.map((item) => item.label)).toEqual(["Note", "CSV", "Drawing", "Meeting"]);
+    expect(key.menu!.items.find((item) => item.id === "drawing")?.testID).toBe("phone-new-drawing");
+    key.menu!.onSelect("drawing");
+    expect(made).toEqual(["drawing"]);
+    expect(newKeyFor({ drawing: press })?.label).toBe("New drawing");
+  });
   test("is not there for somebody who can make nothing", () => {
     expect(newKeyFor({})).toBeNull();
     expect(newKeyFor({ project: undefined })).toBeNull();

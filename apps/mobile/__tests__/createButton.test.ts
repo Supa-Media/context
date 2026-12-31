@@ -32,15 +32,17 @@ interface Props {
   record: boolean;
   /** Home of a workspace somebody else owns, whose Inbox is not shared. */
   privateHome?: boolean;
+  /** The path on screen; `null` is the workspace root. Defaults to `projects`, or the root for a private home. */
+  at?: string | null;
 }
 
-const dataFor = ({ canEdit, privateHome = false }: Props) =>
+const dataFor = ({ canEdit, privateHome = false, at }: Props) =>
   ({
     contexts: [{ id: "w1", role: privateHome ? "editor" : "owner" }],
     selectedContextId: "w1",
     files: {
       canEdit,
-      selectedPath: privateHome ? null : "projects",
+      selectedPath: at === undefined ? (privateHome ? null : "projects") : at,
       listings: { "": { path: "", folderDefault: privateHome ? "private" : "team", entries: [{ kind: "folder", path: "projects", name: "projects", visibility: "team" }] } },
       editor: { path: null, status: "clean" },
       createUntitled: (folder: string, kind: string) => void made.push(`${kind} in ${folder}`),
@@ -48,10 +50,19 @@ const dataFor = ({ canEdit, privateHome = false }: Props) =>
     },
   }) as unknown as ConsoleData;
 
+/** Every field of a raised dialog, empty strings included, so a target of `""` cannot pass unnoticed. */
+const dialogWords = (dialog: unknown): string => {
+  if (dialog === null || typeof dialog !== "object") return String(dialog);
+  return Object.entries(dialog as Record<string, unknown>)
+    .filter(([, value]) => value !== undefined && value !== null)
+    .map(([key, value]) => (key === "kind" ? String(value) : `${key}=${JSON.stringify(value)}`))
+    .join(" ");
+};
+
 function Corner(props: Props) {
   const makes: Makes = useMakes({
     data: dataFor(props),
-    setBarDialog: (dialog) => void made.push(`asks ${Object.values(dialog as object).filter(Boolean).join(" ")}`),
+    setBarDialog: (dialog) => void made.push(`asks ${dialogWords(dialog)}`),
     onRecord: props.record ? () => void made.push("meeting") : null,
   });
   return createElement(CreateButton, { makes });
@@ -79,7 +90,21 @@ test("each row makes its thing, in the folder on screen", () => {
     press(`create-${id}`);
     expect(rows()).toEqual([]);
   }
-  expect(made).toEqual(["note in projects", "sheet in projects", "drawing in projects", "meeting", "asks newFolder"]);
+  expect(made).toEqual(["note in projects", "sheet in projects", "drawing in projects", "meeting", 'asks newFolder folder="projects"']);
+});
+
+test("New folder opens in the folder on screen, and at the root from the root", () => {
+  mount({ canEdit: true, record: true, at: "projects/2026" });
+  press("console-create");
+  press("create-folder");
+  expect(made).toEqual(['asks newFolder folder="projects/2026"']);
+
+  undo.splice(0).forEach((each) => each());
+  made = [];
+  mount({ canEdit: true, record: true, at: null });
+  press("console-create");
+  press("create-folder");
+  expect(made).toEqual(['asks newFolder folder=""']);
 });
 
 test("a reader is offered only the meeting, and nobody a + with nothing behind it", () => {
@@ -104,5 +129,5 @@ test("where the Inbox is somebody else's, a table and a drawing ask where, as a 
     press("console-create");
     press(`create-${id}`);
   }
-  expect(made).toEqual(["asks newNoteWhere", "asks newNoteWhere sheet", "asks newNoteWhere drawing"]);
+  expect(made).toEqual(["asks newNoteWhere", 'asks newNoteWhere make="sheet"', 'asks newNoteWhere make="drawing"']);
 });
