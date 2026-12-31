@@ -64,24 +64,26 @@ the words missed.
 - **Entitled** is now every known workspace kind. The plan is not consulted and
   Premium's `fastSearch` selection no longer does anything; billing schedules
   nothing for search.
-- **On by default.** The 15-minute sweep walks `storageBindings` and adds a row
-  for each workspace with storage and none yet
-  (`lib/fastSearchFns/rollout.ts`), at most four being built or failed in the
-  last day at once, because each copy spends the account's shared Cloudflare
-  request budget and a broken credential must fail a handful rather than
-  everyone. `FAST_SEARCH_ROLLOUT=disabled` on the deployment stops it.
-- **There is no off switch (decided by the owner, 2026-10-20: "remove the fast
-  search triggers etc, fast search on by default for everyone").** The console
-  offers no control, and the rollout turns a finished `off` back on, an
-  owner's earlier one included. Before that date the owner's off stuck; the
-  `disable` mutation still exists for the release machinery and its tests,
-  and an off made through it lasts until the next sweep. A storage disconnect keeps an owner's
-  off and otherwise removes the row, so a reconnected workspace is picked up
-  again. Deleting the workspace keeps nothing.
+- **On by default, until auto-enrollment was retired (decided by the owner,
+  2026-10-08; retired 2026-12-31 under SUPA-93).** The 15-minute sweep walked
+  `storageBindings` and added a row for each workspace with storage and none
+  yet, at most four being built or failed in the last day at once, because
+  each copy spends the account's shared Cloudflare request budget and a broken
+  credential must fail a handful rather than everyone. It no longer does: a
+  new workspace is not enrolled into the per-workspace D1 keyword index by a
+  background job. Its keyword search uses the workspace object's word index,
+  the SearchStore when routed, and the R2 index as before. Existing rows stay,
+  and the sweep still recovers stalled or retryable backfills and prunes
+  databases already serving. No stored data is deleted and the rollout cursor
+  table was removed from the schema.
+- **An owner's off stays off (the 2026-10-20 no-switch decision applied to the
+  rollout).** With the rollout gone, a finished `off` is no longer turned back
+  on and a storage disconnect keeps an owner's off and otherwise removes the
+  row. Deleting the workspace keeps nothing.
 
 What survives from below: owner-only, off deletes, the row outlives the delete,
 and the handle is never cleared but by a generation change. Tests:
-`apps/convex/__tests__/fastSearchRollout.test.ts`.
+`apps/convex/__tests__/fastSearchEnrollment.test.ts`.
 
 ### A database we own holds a copy of somebody's notes only where they asked
 

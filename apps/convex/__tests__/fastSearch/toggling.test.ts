@@ -304,8 +304,8 @@ describe("turning it off", () => {
 
   test("with no database, the row is off immediately", async () => {
     // Nothing was ever created, so there is nothing to delete. The row stays
-    // at `off` rather than going away, so "on for everyone" does not turn it
-    // back on.
+    // at `off` rather than going away, so no background sweep turns it back
+    // on.
     const t = setupTest();
     const { owner, workspaceId } = await context(t, "off-early");
     await asUser(t, owner).mutation(api.functions.fastSearch.enable, {
