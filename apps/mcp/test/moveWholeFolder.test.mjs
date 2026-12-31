@@ -50,7 +50,7 @@ function objectStore() {
   return { store, mirror };
 }
 
-const setOf = (version, rows) => ({ version, rows, pending: [], accounts: false, sealsChats: false, moving: 0 });
+const setOf = (version, rows, extra = {}) => ({ version, rows, pending: [], accounts: false, sealsChats: false, moving: 0, ...extra });
 const toAccessRow = (row) => ({ path: row.path, noteId: row.token, kind: row.kind, grantees: row.grantees, ...(row.base ? { base: row.base } : {}) });
 const byKey = (key) => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
 
@@ -255,4 +255,102 @@ test("a visible note inside a hidden folder merges into the archive folder and i
   const audit = queued(mirror).flatMap((change) => change.record?.audit ? [change.record.audit] : []);
   assert.equal(audit.length, 1);
   assert.equal(audit[0].files, 2);
+});
+
+test("a folder holding only a hidden folder with a visible note merges into the archive folder and counts it", async () => {
+  const { store, mirror } = objectStore();
+  const N1 = "0190aaaa-0000-7000-8000-0000000000e1";
+  store.rows.put([
+    { id: "row-solo", path: "projects/solo", kind: "folder", at: 1 },
+    { id: "row-solo-secret", path: "projects/solo/secret", kind: "folder", at: 1 },
+    { id: "row-solo-n", noteId: N1, path: "projects/solo/secret/n.md", kind: "file", storageKey: "notes/sn.md", etag: "e-sn", at: 1 },
+    { id: "row-arch-solo", path: "archive/projects/solo", kind: "folder", at: 1 },
+  ]);
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-solo-secret", kind: "folder", path: "projects/solo/secret", base: "private", grantees: [] },
+    { token: N1, kind: "file", path: "projects/solo/secret/n.md", base: "team", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/solo",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/solo");
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files, [{ from: "projects/solo/secret/n.md", to: "archive/projects/solo/secret/n.md" }]);
+  assert.equal(pathOf(store, "row-solo-n"), "archive/projects/solo/secret/n.md");
+  assert.equal(store.rows.byPath("archive/projects/solo (2)"), null);
+});
+
+test("a top-level hidden destination displacement is carried, forwarded by the gateway, and never committed on a refusal", async () => {
+  const { store, mirror } = objectStore();
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: TAKEN, kind: "file", path: "archive/projects/pack/a.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack/a.md",
+    archive: { root: "archive", roots: ["archive"] },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-pack-visible"), "archive/projects/pack/a.md");
+  assert.equal(pathOf(store, "row-arch-taken"), "archive/projects/pack/a (2).md");
+  assert.deepEqual(answer.carriedMoves, [{ from: "archive/projects/pack/a.md", to: "archive/projects/pack/a (2).md", kind: "note" }]);
+});
+
+test("a refused archive after a top-level hidden displacement rolls the displacement back and queues no mirror change", async () => {
+  const { store, mirror } = objectStore();
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-arch-projects", kind: "folder", path: "archive/projects", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.deepEqual(answer, { ok: false, code: "HIDDEN_DESTINATION" });
+  assert.equal(pathOf(store, "row-arch-pack"), "archive/projects/pack");
+  assert.equal(store.rows.byPath("archive/projects/pack (2)"), null);
+  assert.equal(mirror.pending(50).length, 0);
+});
+
+test("a top-level hidden displacement defers without writing when the access set is not ready", async () => {
+  const { store, mirror } = objectStore();
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: "row-arch-projects", kind: "folder", path: "archive/projects", base: "private", grantees: [] },
+  ], { moving: 1 });
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+  })).json();
+
+  assert.deepEqual(answer, { ok: false, code: "DEFER" });
+  assert.equal(pathOf(store, "row-arch-pack"), "archive/projects/pack");
+  assert.equal(store.rows.byPath("archive/projects/pack (2)"), null);
+  assert.equal(mirror.pending(50).length, 0);
 });

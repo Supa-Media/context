@@ -22,6 +22,7 @@ import { toolArchiveNote } from "../src/tools/moves/archive.js";
 import { ControlPlaneError } from "../src/controlPlane/client.js";
 import { toolMoveKeyedFolder } from "../src/tools/moves/keyedFolder.js";
 import { withServedTree } from "./servedTree.mjs";
+import { forwardPath, parseForwarding } from "../src/forwarding.js";
 
 function memory() {
   const objects = new Map();
@@ -268,6 +269,25 @@ test("forwarding and icons run behind the answer through store.defer, and are aw
   const forwarding = await store.get(".context/forwarding.json");
   assert.notEqual(forwarding, null);
   assert.ok((await forwarding.text()).includes("a/x.md"));
+});
+
+test("a carried hidden displacement is forwarded before the visible arrival, so old links resolve each item", async () => {
+  const { store } = objectStore({
+    ok: true,
+    from: "a/x.md",
+    to: "b/x.md",
+    count: 1,
+    at: 1,
+    files: [{ from: "a/x.md", to: "b/x.md" }],
+    carriedMoves: [{ from: "b/x.md", to: "b/x (2).md", kind: "note" }],
+  });
+  const result = await startObjectMove(store, "team", "a/x.md", "b/x.md", undefined, NOTE);
+  assert.notEqual(result.isError, true);
+  const forwarding = await store.get(".context/forwarding.json");
+  assert.notEqual(forwarding, null);
+  const ledger = parseForwarding(await forwarding.text());
+  assert.equal(forwardPath(ledger, "a/x.md"), "b/x.md");
+  assert.equal(forwardPath(ledger, "b/x.md"), "b/x (2).md");
 });
 
 test("without store.defer the forwarding file exists as soon as the call returns", async () => {

@@ -141,15 +141,18 @@ function archiveTo(ctx, body, judge, ops) {
     if (judgingSet(ctx) !== null) current = judgeOf(ctx, body);
   };
   const displaced = [];
+  const carriedMoves = [];
   let displacedRules = false;
   // With whole-folder moves a hidden row already holding the destination's root name takes a number, so the visible
   // one lands where it would with nothing there (`planWholeArchive` does the same in the control plane).
   if (body.wholeFolder === true && ctx.lookupLive(first) !== null && !sees(first)) {
     const aside = firstFreeArchiveName(ctx, first);
     if (aside === null) return answerOnly("TAKEN");
+    const hiddenKind = ctx.lookupLive(first)?.kind === "folder" ? "folder" : "note";
     const carried = carryChild(ctx, body, first, aside, ops);
     if (carried.answer?.ok !== true) return carried;
     displaced.push(...(carried.changes ?? (carried.change ? [carried.change] : [])));
+    carriedMoves.push({ from: first, to: aside, kind: hiddenKind });
     displacedRules = carried.rules === true;
     refresh();
   }
@@ -159,18 +162,24 @@ function archiveTo(ctx, body, judge, ops) {
       if (displaced.length > 0 || displacedRules) throw new WriteBatchStopped(result.answer);
       return result;
     }
-    if (displaced.length === 0 && !displacedRules) return result;
+    const nested = Array.isArray(result.answer.carriedMoves) ? result.answer.carriedMoves : [];
+    const allCarried = carriedMoves.length === 0 ? nested : [...carriedMoves, ...nested];
+    if (displaced.length === 0 && !displacedRules) {
+      return allCarried.length === 0 ? result : { ...result, answer: { ...result.answer, carriedMoves: allCarried } };
+    }
     const rest = result.changes ?? (result.change ? [result.change] : []);
     return {
       ...result,
       changes: [...displaced, ...rest],
+      answer: { ...result.answer, ...(allCarried.length > 0 ? { carriedMoves: allCarried } : {}) },
       ...(displacedRules || result.rules === true ? { rules: true } : {}),
     };
   };
   const merging = body.archive.merge === true && source.kind === "folder" && sees(first) && ctx.lookupLive(first)?.kind === "folder";
   for (let n = 1; n <= ARCHIVE_NAMES; n += 1) {
     const to = numbered(first, n);
-    if (!sees(to)) return answerOnly("HIDDEN_DESTINATION");
+    // A refusal after a hidden row was displaced above must roll that displacement back with the transaction.
+    if (!sees(to)) return finish(answerOnly("HIDDEN_DESTINATION"));
     if (merging) {
       // The whole folder judged first as one move to a free name, so a folder doing a job, or holding something hidden
       // or not the object's to move, is answered as it would be with nothing in its place.
@@ -233,20 +242,22 @@ export const MERGE_MOVES = 100;
  * with their access records by token, nothing is narrowed and the caller's answer never names this row.
  */
 function carryChild(ctx, body, from, to, ops) {
+  // A hidden carry must keep the rules rendered after it; without a settled access set it cannot, so it defers
+  // before writing anything rather than moving a row under stale rules.
+  if (judgingSet(ctx) === null) return answerOnly("DEFER");
   const asked = { from, to, now: ctx.now, trash: false, includeHidden: true };
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
   if (deferred(ctx, ops, { from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
   const result = ops.move(asked);
   if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
-  const rerendered = judgingSet(ctx) !== null;
-  if (rerendered) keepRules(ctx, ctx.access.set().version);
+  keepRules(ctx, ctx.access.set().version);
   const change = treeChange(result.moved, result.folders, result.removed, null, false);
   return {
     answer: { ok: true, from, to, count: result.count, at: result.moved.at, files: result.files },
     changes: [change],
     narrows: WAIT_FOR_MIRROR,
-    ...(rerendered ? { rules: true } : {}),
+    rules: true,
   };
 }
 

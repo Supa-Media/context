@@ -303,13 +303,30 @@ async function settleRowMove(
 async function resumeRowMove(
   ctx: ActionCtx,
   args: RowMoveArgs,
-  recorded: { id: Id<"rowMoves">; state: "moving" | "moved"; left: number },
+  recorded: { id: Id<"rowMoves">; state: "moving" | "moved"; left: number; wholeFolder: boolean },
 ): Promise<MoveResult> {
   const { workspaceId, store, from, to, clearance } = args;
   const state = await loadPrivacyState(store);
   if (state.invalid) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not finished.");
   if (!canSee(from, clearance.scope, state.rules, state.overrides, clearance.names)) throw notFound();
   if (!folderVisibleAtScope(to, clearance, state.rules, state.overrides)) throw notFound();
+  // With the whole-folder switch off, a stored move that was carrying hidden rows must not finish them: today's
+  // refusal comes back as it would for a fresh folder move with something hidden left under it.
+  if (recorded.wholeFolder && args.wholeFolder !== true) {
+    let after: string | undefined;
+    for (;;) {
+      const page = await ctx.runQuery(internal.functions.nodeRowMoves.planPage, { workspaceId, from, ...(after === undefined ? {} : { after }) });
+      if (page.files.some((file) => {
+        const there = `${to}${file.slice(from.length)}`;
+        return !canSee(file, clearance.scope, state.rules, state.overrides, clearance.names) ||
+          !canSee(there, clearance.scope, state.rules, state.overrides, clearance.names);
+      })) {
+        throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
+      }
+      if (page.next === null || page.next === after) break;
+      after = page.next;
+    }
+  }
   const rowsTruth = await ctx.runQuery(internal.functions.nodesAccess.rowsMode, {});
   const driven = recorded.state === "moving"
     ? await driveRowMove(ctx, { workspaceId, id: recorded.id, from, to, store })
@@ -317,7 +334,9 @@ async function resumeRowMove(
   // A resumed move may have been started with whole-folder on (`recorded.wholeFolder`), or the switch may have
   // flipped since: its stored pages still carry hidden rows, so the answer always names and counts only what this
   // caller can see, whatever this request asked for.
-  const visible = driven.files.filter((pair) => canSee(pair.from, clearance.scope, state.rules, state.overrides, clearance.names));
+  const visible = driven.files.filter((pair) =>
+    canSee(pair.from, clearance.scope, state.rules, state.overrides, clearance.names) &&
+    canSee(pair.to, clearance.scope, state.rules, state.overrides, clearance.names));
   const result = await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth, visible });
   await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: recorded.id });
   return result;

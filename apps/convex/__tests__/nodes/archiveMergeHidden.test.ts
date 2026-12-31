@@ -339,7 +339,32 @@ describe("an archive merge carrying hidden rows", () => {
     expect(await liveAt(f, "9-archive/1-projects/pack/secret (2)/n0.md")).toBe(false);
   });
 
-  test("resuming a chunked whole-folder move after the switch is off still hides hidden rows", async () => {
+  test("a hidden-only folder with a visible note merges and counts instead of the folder being numbered whole", async () => {
+    const f = await keyedFixture();
+    await withArchiveFolder(f);
+    await bigFolder(f, "1-projects/pack", 0, 1000);
+    await childFolder(f, "1-projects/pack/secret", 1, 2000);
+    await setFolderVisibility(f.store, { path: "1-projects/pack/secret", visibility: "private" });
+    await f.t.mutation(internal.functions.nodesAccess.consoleAccess, {
+      workspaceId: f.ws,
+      actorUserId: f.ownerId,
+      path: "1-projects/pack/secret",
+      kind: "folder",
+      tier: "private",
+    });
+    await setVisibility(f.store, { path: "1-projects/pack/secret/n0.md", visibility: "team" });
+    await bigFolder(f, "9-archive/1-projects/pack", 0, 3000);
+    const archive = archiveIn(f);
+
+    const made = await archive("1-projects/pack");
+
+    expect(made.queued).toBe(1);
+    expect(made.paths).toEqual(["9-archive/1-projects/pack/secret"]);
+    expect(await liveAt(f, "9-archive/1-projects/pack/secret/n0.md")).toBe(true);
+    expect(await liveAt(f, "9-archive/1-projects/pack (2)")).toBe(false);
+  });
+
+  test("resuming a chunked whole-folder move with the switch off refuses while hidden rows remain", async () => {
     const f = await keyedFixture();
     await bigFolder(f, "1-projects/pack", 500, 1000);
     await childFiles(f, "1-projects/pack", 1, "h", 2000);
@@ -363,19 +388,15 @@ describe("an archive merge carrying hidden rows", () => {
     expect(started).toMatchObject({ ok: true, kind: "folder" });
     expect(await liveAt(f, "1-projects/pack")).toBe(false);
 
-    const resumed = await startRowMove(f.ctx, {
+    await expect(startRowMove(f.ctx, {
       workspaceId: f.ws,
       store: f.store,
       from: "1-projects/pack",
       to: "3-resources/moved",
       clearance: TEAM,
       now: Date.now(),
-    });
-
-    expect(resumed?.queued).toBe(500);
-    expect(resumed?.moved?.length).toBe(500);
-    expect(resumed?.moved?.some((pair) => pair.from.includes("h0.md"))).toBe(false);
-    expect(await liveAt(f, "3-resources/moved/h0.md")).toBe(true);
-    expect(await liveAt(f, "3-resources/moved/n499.md")).toBe(true);
+    })).rejects.toMatchObject({ code: "CONFLICT", message: "That folder cannot move in one step." });
+    expect(await liveAt(f, "3-resources/moved/h0.md")).toBe(false);
+    expect(await liveAt(f, "1-projects/pack/h0.md")).toBe(true);
   });
 });

@@ -121,6 +121,18 @@ describe("Archive mirrors the built-in folders", () => {
     expect(await liveAt(f, "9-archive/1-projects/launch/plan.md")).toBe(true);
     expect(await liveAt(f, "9-archive/1-projects/kickoff")).toBe(false);
   });
+  test("archiving a project through the whole-folder operation marks the Archive twin", async () => {
+    const f = await withArchive();
+    const operation = { kind: "archive" as const, path: "1-projects/launch", wholeFolder: true };
+    const args = { workspaceId: f.ws, scope: OWNER.scope, operation: { kind: "archive" } };
+    attachQueueMove(f.ctx, args, f.store, f.store);
+    attachTreeListing(f.ctx, f.ws, f.store);
+
+    await executeOperation(f.store, OWNER, operation, Date.now());
+
+    expect(await liveAt(f, "9-archive/1-projects/launch/brief.md")).toBe(true);
+    expect(await archiveOf(f, "9-archive/1-projects")).toBe("projects");
+  });
 });
 
 describe("Archive stays put, and built-in folders stay out of it", () => {

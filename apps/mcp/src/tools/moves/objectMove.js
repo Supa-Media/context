@@ -152,7 +152,8 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   // forwarding row to `undefined`: the others keep their bookkeeping, and the answer names the one to re-read.
   const known = pairs.filter((pair) => landed(pair.to));
   const files = moved.flatMap((move, index) => (!landed(pairs[index].to) ? [] : Array.isArray(move?.files) ? move.files : [pairs[index]]));
-  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files });
+  const carried = moved.flatMap((move) => (Array.isArray(move?.carriedMoves) ? move.carriedMoves : []));
+  if (known.length > 0) await afterObjectMoves(store, scope, { action, kind, privacy, pairs: known, files, carried });
   if (known.length < pairs.length) {
     const lost = pairs.filter((pair) => !landed(pair.to)).map((pair) => pair.from);
     reading.log?.("workspace_object_move_unplaced", { workspaceId: reading.workspaceId, batch: items.length, unplaced: lost.length });
@@ -276,7 +277,8 @@ export async function startObjectMove(store, scope, source, destination, expecte
   // A batch says what it moved once, for all its notes (`objectBatchMove`): `files` is what the caller passes on.
   if (quiet) return { files, from: source, to: destination };
   const pair = [{ from: source, to: destination }];
-  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files });
+  const carried = Array.isArray(answer.carriedMoves) ? answer.carriedMoves : [];
+  await afterObjectMoves(store, scope, { action, kind, privacy, pairs: pair, files, carried });
   const text =
     kind === "folder"
       ? `moved folder: ${source}/ → ${destination}/ (${files.length} objects)\nEvery app shows it at the new name now.`

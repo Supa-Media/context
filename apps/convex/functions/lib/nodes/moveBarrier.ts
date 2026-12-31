@@ -185,8 +185,8 @@ export function attachQueueMove(
   });
   // An archive merge that carries hidden rows (`files.whole-folder-moves`): every move in one mutation, all or nothing.
   Object.defineProperty(store, "queueMoveBatch", {
-    value: (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean } = {}) =>
-      startRowMoveBatch(ctx, {
+    value: async (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean; fallbackWhenLarge?: boolean } = {}) => {
+      const made = await startRowMoveBatch(ctx, {
         workspaceId: args.workspaceId,
         store: bucket,
         moves,
@@ -196,7 +196,15 @@ export function attachQueueMove(
         ...(options.wholeFolder === true ? { wholeFolder: true } : {}),
         ...(options.fallbackWhenLarge === true ? { fallbackWhenLarge: true } : {}),
         allowHiddenSources: true,
-      }),
+      });
+      // The batch bypasses `startRowMove`, so mark the Archive twins its destination walked through here, as
+      // `withArchive`/`afterArchiveMove` does for one move (`archiveTwins.ts`).
+      const landed = made.find((result) => result.to.includes("/"))?.to ?? moves.find((move) => move.to.includes("/"))?.to;
+      if (landed !== undefined) {
+        await ctx.runMutation(internal.functions.nodeRowMoves.markTwins, { workspaceId: args.workspaceId, path: landed });
+      }
+      return made;
+    },
     enumerable: false,
     configurable: true,
   });
