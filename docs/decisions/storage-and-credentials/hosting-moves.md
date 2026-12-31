@@ -28,6 +28,27 @@ Back to the cloud, the Mac lists what the cloud has, sends what differs, and rep
 send. With the approval it stops changes on the Mac, sends the last ones, and the switch happens only if both digests
 match. The Mac's copy is then renamed to `backup-<n>` and is not listed.
 
+**Files move with the notes.** *Asked for by Dev2, 2026-12-31, replacing the first version, which refused a workspace
+that had any.* A workspace has two kinds of file: one in a folder, with a row and an id (`files/<id>.<ext>` in its
+bucket), and a picture or a PDF inside a note, which has a name in `.context/assets/images/` and no row. Both are carried,
+counted in the review and covered by the digest, by the version the bucket itself gives, never the one on the row.
+
+- *Where the bytes go through.* Only the gateway opens the bucket (`apps/mcp/src/http/movingFiles.js`). It looks at the
+  bucket for each step that counts files and tells the workspace object what it found; the object says which file is
+  whose (`src/workspaceStore/hostingFiles.js`). A picture is put in a bucket without asking the object, so after the
+  object closes the bucket is looked at once more, and a difference lets the cloud go.
+- *On the Mac* a file is kept beside the notes under the SHA-256 of its bytes (`engine/src/files.rs`). A `.csv` or `.html`
+  is text there, as the editor saves it, and a file again in the cloud.
+- *In pieces.* 4 MB a call each way, 512 KB between the console and the Mac. A break carries on from the last whole
+  piece, over a quit too. A file is put in its place only once its hash is right; one that came broken is dropped and
+  asked for again. Every file is read back from the disk before the switch.
+- *Room.* The review says so when the disk is too small for the workspace and 200 MB beside it, and nothing starts.
+- *The bucket while a Mac holds the notes.* `/gateway/binding` answers nobody, with one exception: a request naming the Mac
+  that holds the workspace (`movingBackFrom`), under the owner's own grant for the desktop app. Another Mac, another
+  owner's app, an editor and the owner's other clients get no binding. The answer is used for one step and never kept.
+- *An older Mac app* does not say it keeps files. It is told how many there are, in the words it always had, and the move
+  does not start. That count now includes pictures inside notes, which the first version left behind without a word.
+
 **One born on a Mac gets its storage first.** A workspace made on a Mac never had any here. The first step of its move
 asks for the storage every new shared workspace gets, from the same jobs: the free managed bucket, then the workspace
 object (`functions/lib/workspaces/cloudRoom.ts`). That takes about 5 minutes, most of it waiting, and the move says so.
@@ -63,19 +84,26 @@ with the clock once the control plane has been asked (`src/workspaceStore/hostin
 | A note made on the Mac, or moved there out of a private place | | Closed to the team, even in a folder the team reads, until its owner opens it |
 | A note deleted on the Mac | | Goes to the workspace's trash |
 | A note the Mac never had | | Left alone |
-| Pictures, PDFs, sheets, other files | The move does not start | |
+| Pictures, PDFs, sheets, other files | Kept, with their ids and names, byte for byte | New and changed ones are sent. Access as for a note: a new one is closed to the team. A changed one replaces the cloud's, and its earlier bytes stay on the Mac |
+| A picture inside a note, no longer named by any | Kept | Kept: a move never deletes one |
 
 Who can read a note never grows in either direction. The owner is told that what they write on the Mac is private to
 them, so nothing done there opens a note: the engine makes every note and folder private, and keeps a note closed when a
 move would have opened it; the workspace object closes every note a return creates. Each note the engine answers with
-says whether the team will read it (`team`), and the console and AI apps show that, never a guess. The alternative for
-files, leaving them behind with a warning, was turned down: notes would point at pictures that are not there.
+says whether the team will read it (`team`), and the console and AI apps show that, never a guess.
 
-**What does not move**, each said in the review in words: a personal workspace; one with files, a published website or
-notes locked with a key; notes the owner cannot open; names the Mac's engine cannot keep; a workspace not yet on its
+**What does not move**, each said in the review in words: a personal workspace; one with a file over 25 MB, a
+published website or notes locked with a key; notes the owner cannot open; names the Mac's engine cannot keep; a workspace not yet on its
 workspace object.
 
 ### Limits
+
+- A file is at most 25 MB on a Mac. A bigger one is named and the move does not start. What a pasted picture may be is
+  the cloud's 5 MB.
+- A PDF or a picture in a folder opens in the computer's own app, from its downloads. The editor shows pictures in notes
+  only, as in the cloud.
+- Pictures from other websites are not drawn in a workspace on a Mac: Context Cloud fetches them, and would learn what
+  a note there names.
 
 - New storage opens no folder to the team, and a move never does either. A workspace born on a Mac arrives readable by
   its owner alone, until the owner opens its folders in the cloud.
@@ -92,9 +120,15 @@ workspace object.
 
 - `crates/device-link/src/moves/tests/interrupted.rs` fails every call of a move in turn, both before it lands and after, with and
   without the app quitting, and checks one whole workspace each time. It also edits the cloud at every point of a copy.
+- `tests/carried.rs` beside it: a big file over a quit, a piece that came bent, a file damaged on the disk, a disk that is
+  too small, and files made, changed and renamed on the Mac.
+- `apps/mcp/test/hostingFiles.test.mjs`: every file in a plain and a sealed bucket, one that lands during the switch, a
+  broken send that is kept nowhere, and nobody else's Mac, name or grant reaching one.
+- `apps/mobile/__tests__/deviceBytes.test.ts`: the console's side, against a stand-in and, with `CONTEXT_ENGINE`, the engine.
 - `tests/real.rs`, ignored by default, runs the Mac's code against the gateway's own route and workspace object:
   `cargo test -p context-device-link real -- --ignored`.
 - `engine/src/moves.rs` and `apps/mcp/test/hostingMove.test.mjs` hold the same digest, to the letter.
 - `apps/convex/__tests__/controlPlane/hostingMoves.test.ts`: another owner, member, client or Mac, a spent or
   other-way approval, and a blocked workspace all switch nothing. It also plays the making of
-  storage for a workspace born on its Mac: closed to the gateway throughout, over the cap, failed and begun again.
+  storage for a workspace born on its Mac: closed to the gateway throughout, over the cap, failed and begun again. The
+  storage of a workspace on a Mac opens for that Mac alone.

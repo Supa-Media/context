@@ -293,7 +293,7 @@ async function writeNote(mac, raw) {
   if (held === null) return toolError("conflict: note no longer exists; write again without expected_etag to recreate it");
   const { node, markdown } = held;
   if (node.path !== path) return toolError(`conflict: the note you read is not at ${path} any more; read it again before you write`);
-  if (node.kind !== "note") return toolError("invalid path: that is a folder");
+  if (node.kind !== "note") return toolError(`invalid path: that is a ${node.kind === "folder" ? "folder" : "file, not a note"}`);
   const current = etagOf(node);
   if (!part) {
     if (args.expected_etag === undefined) return toolError(`conflict: ${path} already exists (current etag ${current}); read it, then write with its etag as expected_etag`);

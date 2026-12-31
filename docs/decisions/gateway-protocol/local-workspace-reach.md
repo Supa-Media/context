@@ -32,6 +32,8 @@ note it keeps. A group chat, a bot's helper, a seat run and a job on a computer 
 
 `list`, `find`, `read`, `history`, `query`, `create`, `save` and `move`, checked before the Mac hears of them. There is
 no `delete` and no `reindex`: the app's Delete is a move to `trash`. A command is at most 1 MB.
+A picture or another file crosses in pieces of 512 KB (`file_read`, `file_piece`, `file_keep`), so a big one is many small
+commands; keeping one needs write access, and the Mac checks its hash.
 
 A note's version is `<row id>-<version>`. A write opens the note by the id in its version, so it can't land on another
 note that has taken the path since. A whole save over an existing note needs that version.
