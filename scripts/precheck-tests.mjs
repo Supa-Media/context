@@ -118,7 +118,7 @@ export function changedFiles(root, base) {
 
 /** The gateway's two unit test lists as repository paths, in the order `test/run.mjs` runs them. */
 function gatewayTests(root) {
-  const lists = ["unit.earlier.list", "unit.list"].map((name) => join(root, GATEWAY, "test", name)).filter((path) => existsSync(path));
+  const lists = ["unit.earlier.list", "unit.list"].map((name) => join(root, GATEWAY, "test", name)).filter((path) => path.endsWith("/unit.list") || existsSync(path));
   const listed = lists.flatMap((path) => readFileSync(path, "utf8").split("\n")).map((line) => line.trim()).filter(Boolean);
   return [...new Set(listed)].map((file) => `${GATEWAY}/${file}`);
 }

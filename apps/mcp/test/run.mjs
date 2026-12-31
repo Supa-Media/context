@@ -22,7 +22,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // (`merge=union` in .gitattributes), and a duplicate a union leaves is dropped.
 // A new test goes in `unit.list`; `unit.earlier.list` holds the older ones, so neither passes the 1,000-line limit. The
 // guard "every node:test file is listed" stays in `unit.list`, and fails if the other file is ever lost.
-const LISTS = ["test/unit.earlier.list", "test/unit.list"].filter((list) => existsSync(join(ROOT, list)));
+const LISTS = ["test/unit.earlier.list", "test/unit.list"].filter((list) => list === "test/unit.list" || existsSync(join(ROOT, list)));
 const unit = [...new Set(LISTS.flatMap((list) => readFileSync(join(ROOT, list), "utf8").split("\n")).map((line) => line.trim()).filter(Boolean))];
 const missing = unit.filter((file) => !existsSync(join(ROOT, file)));
 if (!unit.length || missing.length) throw new Error(`test/unit.list names files that do not exist: ${missing.join(", ") || "(empty list)"}`);
