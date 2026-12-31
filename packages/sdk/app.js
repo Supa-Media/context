@@ -160,7 +160,7 @@ export function defineApp(input) {
     const mcp = record(action.mcp, ["tool", ...optional]);
     check(identifier(mcp.tool), "tool");
     if (optional.includes("family")) {
-      const families = action.permission === "notes.read" ? ["manage"] : ["manage", "write"];
+      const families = action.permission === "notes.read" ? ["fetch", "manage"] : ["manage", "write"];
       check(families.includes(mcp.family), "tool family");
     }
     if (optional.includes("carrier")) {
