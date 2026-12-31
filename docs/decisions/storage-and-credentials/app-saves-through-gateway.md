@@ -69,8 +69,9 @@ So the route keeps `fileOps.writeFile`'s rules, not `write_note`'s, which are fo
 - a new note takes its folder's access; nothing is pinned on it, and a team reader may create only in a folder open
   to them;
 - what it does not settle goes to the control plane unchanged: an encrypted note or an envelope (a passphrase lock is
-  the control plane's narrower door), a note that is not collaborative Markdown, a member saving through an edit grant,
-  a folder whose access is a group. Each is named by a reason in the gateway's log, so the next part can move it.
+  the control plane's narrower door), a note that is not collaborative Markdown, a folder whose access is a group. Each
+  is named by a reason in the gateway's log, so the next part can move it. A member saving through an edit grant is
+  refused at the route's write-scope gate (403) and never handed back (2026-12-31, below).
 
 The answer is `files.writeNote`'s (`{kind: "written", path, etag, bytes, conflictCheck, forms}`), and a refusal is
 the same error the app already reads (`CONFLICT` with `currentEtag`), so nothing past the call changes.
@@ -99,8 +100,8 @@ carries them now; `noteWriteRoute.test.mjs` fails ("a save over a note…") if t
 `files.app-saves-in-objects` launched to everyone and was deleted, code kept (off-Convex launch, the date Steve Jobs
 agreed, after the staff save-error read showed no new error class). Neither the app nor the gateway checks a flag:
 the app sends a Markdown save to the gateway whenever it knows the workspace's slug, and the gateway serves it when the
-workspace's notes are in its object. Everything else still answers 409 `not_object` and goes to `files.writeNote` as
-before, so the control plane's save stays for what the route hands back. Rollback is a revert.
+workspace's notes are in its object. Everything the gateway hands back as 409 `not_object` still goes to
+`files.writeNote` as before; a refusal or a failure does not (see below). Rollback is a revert.
 
 ## Sheets come too (2026-12-31)
 
@@ -128,24 +129,33 @@ only for what is still genuinely its to decide:
 
 - **409 `not_object`**, the gateway's one hand-back: a workspace whose notes are not in its object, a locked note's
   envelope or an encrypted note, a form, and the other cases the route logs (control-plane-owned save kinds).
-- **A path the gateway does not save** (not Markdown or a sheet) and **a workspace whose slug the list did not name**
-  (a list that answered, without that workspace): the app has no gateway address to ask.
+- **A path the gateway does not save** (not Markdown or a sheet): the app has no gateway address to ask.
+- The slug is resolved for the save's own workspace (`listMyWorkspaces` with `workspaceId`, an indexed membership
+  lookup), never from the capped full workspace list (100 rows with no truncation signal): an account in more than 100
+  workspaces still addresses the one it is saving in, and a lookup that fails is a failed save, not a fallback.
 
-Everything else is final in `gatewayNoteWrite.ts`: a 403 keeps its own code and words when the gateway names one
-(`OWNER_ONLY`, `MAIL_READ_ONLY`, `POSITION_READ_ONLY`, `SEAT_READ_ONLY`) and is `FORBIDDEN` otherwise; a 400 is
-`PATH_INVALID` / `INVALID`; a 413 is `CONTENT_TOO_LARGE`; a 409 other than `not_object` is `FORBIDDEN`; a 401 answered
-twice is `NOT_AUTHENTICATED`; 404 and 405 are retried as transient failures. A grant that cannot be minted is a failed
-save too: the hour's grants spent or a timeout retries, a definitive refusal keeps its code. A slug read that fails
-rejects and caches nothing (`saveRouteReader`), instead of caching an empty list for a minute and sending every save in
-it to the control plane. The offline outbox parks refusals as `rejected` and retries transient failures, never saving
-through the control plane.
+Everything else is final in `gatewayNoteWrite.ts`, except an unnamed 403: a 403 keeps its own code and words when the
+gateway names one (`OWNER_ONLY`, `MAIL_READ_ONLY`, `POSITION_READ_ONLY`, `SEAT_READ_ONLY`); a 403 `insufficient_scope`
+or bare `forbidden` (no named code) force-refreshes the console grant once and retries, so a member promoted to editor
+saves without waiting out the cached read-only grant, and if still refused it is `NOT_AUTHENTICATED`, which the outbox
+retries; a 400 is `PATH_INVALID` / `INVALID`; a 413 is `CONTENT_TOO_LARGE`; a 409 other than `not_object` (and the
+`conflict` and `LINKED_REPEAT` answers handled earlier) is `FORBIDDEN`; a 401 answered twice is `NOT_AUTHENTICATED`;
+404 and 405 are retried as transient failures. A grant that
+cannot be minted is a failed save too: the hour's grants spent or a timeout retries, a definitive refusal keeps its
+code. A slug read that fails rejects and caches nothing (`saveRouteReader`), instead of caching an empty list for a
+minute and sending every save in it to the control plane. The offline outbox parks named refusals as `rejected` and
+retries transient failures, never saving through the control plane.
 
-**Known consequence.** A workspace `member` holds no gateway write scope (`clampScopes`, `member` is read-only), so a
-member's edit-grant save gets 403 `forbidden` and is now refused in the app instead of falling back to Convex's stale
-`memberMayWrite` check. The gateway needs a member edit-grant door (or the edit check in the object) before those saves
-work again; until then they fail as a refusal, and the person's draft is kept.
+**Server-side member edit-grant door.** A workspace on its object has no live Convex `nodes`/`nodeAccess` copy, so
+`memberMayWrite` fails closed there (`lib/filesFns/memberWrite.ts`, `copyStale`): a member's direct
+`files.writeNote` call or an old installed app build gets `INSUFFICIENT_ROLE`, never an authorization from rows frozen
+since 2026-12-26. A workspace `member` also holds no gateway write scope (`clampScopes`, `member` is read-only), so a
+member's edit-grant save in the app gets an unnamed 403, refreshes once and is retried as transient; it is refused
+until the gateway has a member edit-grant door (or the edit check moves into the object).
 
 What a "simplification" would cost: putting the fallback back re-opens the stale-row authorization for member edit
 grants and sends refusals through a second save door; caching an empty slug list on a read error sends a whole minute
-of saves to Convex. `apps/mobile/__tests__/gatewayNoteWrite.test.ts` fails on each of these, including the outbox
-cases and the slug-read failure.
+of saves to Convex; addressing saves from `listMyWorkspaces` drops every workspace past the first 100 to Convex;
+refreshing no more than once keeps a genuinely refused save from minting in a loop.
+`apps/mobile/__tests__/gatewayNoteWrite.test.ts`, `appSavePathsThroughGateway.test.ts` and
+`apps/convex/__tests__/files/memberEditWrite.test.ts` fail on each of these.

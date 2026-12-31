@@ -12,13 +12,16 @@ import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorS
 let mockMirror: MirrorStore;
 jest.mock("../features/offline/mirrorStore", () => ({ openMirrorStore: async () => mockMirror, mirrorSupported: () => true }));
 let mockAction: (args: Record<string, unknown>) => Promise<unknown> = async () => ({});
-jest.mock("convex/react", () => ({
-  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
-  useQuery: () => ({ email: "ana@example.com" }),
-  useMutation: () => async () => ({}),
-  useAction: () => (args: Record<string, unknown>) => mockAction(args),
-  useConvex: () => ({ query: async () => [{ workspaceId: "wShared", slug: "team" }] }),
-}));
+jest.mock("convex/react", () => {
+  const { getFunctionName } = require("convex/server");
+  return {
+    useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+    useQuery: () => ({ email: "ana@example.com" }),
+    useMutation: () => async () => ({}),
+    useAction: () => (args: Record<string, unknown>) => mockAction(args),
+    useConvex: () => ({ query: async (ref: unknown) => String(getFunctionName(ref)).endsWith(":getWorkspace") ? { slug: "team" } : [{ workspaceId: "wShared", slug: "team" }] }),
+  };
+});
 let mockSignOut = async () => {};
 jest.mock("@convex-dev/auth/react", () => ({ useAuthActions: () => ({ signOut: () => mockSignOut() }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ replace: () => {}, push: () => {} }) }));
@@ -106,9 +109,14 @@ describe("group 1", () => {
   });
 
   test("file waiting edits by account 3", async () => {
-    globalThis.fetch = (async () => ({ ok: false, status: 401, headers: { get: () => null }, json: async () => ({}), text: async () => "{}" })) as never;
-    await hook(useWriteNote).now()(save);
-    expect(calls).toEqual(["ana: control plane"]);
+    let sent = 0;
+    globalThis.fetch = (async () => {
+      sent += 1;
+      return { ok: false, status: 401, headers: { get: () => null }, json: async () => ({}), text: async () => "{}" };
+    }) as never;
+    await expect(hook(useWriteNote).now()(save)).rejects.toMatchObject({ data: { code: "NOT_AUTHENTICATED" } });
+    expect(sent).toBe(2);
+    expect(calls).toEqual([]);
   });
 });
 

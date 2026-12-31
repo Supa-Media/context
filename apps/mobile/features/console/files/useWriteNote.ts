@@ -1,10 +1,10 @@
 /**
  * The app's one whole-note save: through the gateway into the note's workspace object (`gatewayNoteWrite.ts`; the
  * flag `files.app-saves-in-objects` launched to everyone on 2026-12-07), and the control plane's `files.writeNote`
- * only when the workspace's slug is not known (a list that answered without it) or when the gateway answers 409
- * `not_object` (decided by the owner, 2026-11-24; `docs/decisions/storage-and-credentials/app-saves-through-gateway.md`).
- * A refusal, a failed grant or a failed slug read is a failed save the outbox retries or parks, never the control
- * plane's save (2026-12-31, SUPA-93).
+ * only when the save is not the gateway's kind (a picture) or when the gateway answers 409 `not_object` (decided by
+ * the owner, 2026-11-24; `docs/decisions/storage-and-credentials/app-saves-through-gateway.md`). The slug is resolved
+ * for the save's own workspace, never from a possibly truncated list. A refusal, a failed grant or a failed slug read
+ * is a failed save the outbox retries or parks, never the control plane's save (2026-12-31, SUPA-93).
  *
  * The same callable `useAction(api.functions.files.writeNote)` hands back, so every caller (the editor, the offline
  * outbox's drain, folder lists, the browse pane's tasks, the admin AI notes, a locked note's envelope, a meeting's
@@ -17,6 +17,7 @@ import { useCallback, useRef } from "react";
 import { useAction, useConvex } from "convex/react";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { api } from "@context/convex/_generated/api";
+import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { sameAccountCheck } from "../../offline/account";
 import { MCP_ENDPOINT } from "../placeholderData";
@@ -67,27 +68,34 @@ export function gatewayFirstWriter(deps: {
 export const SAVE_ROUTE_TTL_MS = 60_000;
 
 /**
- * Each workspace's slug, asked of the control plane once a minute at most and only when a save is made: a one-off
- * read through the client, so a screen that never saves subscribes to nothing. A read that fails rejects and
- * poisons nothing, so the save is retried or queued rather than sent to the control plane (2026-12-31, SUPA-93);
- * a list that answered without this workspace means no slug, and the control plane takes the save.
+ * Each workspace's slug, asked of the control plane once a minute at most per workspace and only when a save is made:
+ * a one-off read through the client, so a screen that never saves subscribes to nothing. A read that fails rejects
+ * and poisons nothing, so the save is retried or queued rather than sent to the control plane (2026-12-31, SUPA-93).
+ * The slug is resolved for the save's own workspace (`listMyWorkspaces` with `workspaceId`, an indexed membership
+ * lookup), never from the capped full workspace list: an account in more than 100 workspaces still addresses the one
+ * it is saving in.
  */
-export function saveRouteReader(read: () => Promise<{ slugs: Map<string, string> }>, now = () => Date.now()) {
-  let held: { at: number; slugs: Map<string, string> } | null = null;
-  let pending: Promise<void> | null = null;
-  const refresh = () => {
-    pending ??= read()
-      .then((answer) => {
-        held = { at: now(), ...answer };
-      })
-      .finally(() => {
-        pending = null;
-      });
-    return pending;
+export function saveRouteReader(read: (workspaceId: string) => Promise<{ slug: string | null }>, now = () => Date.now()) {
+  const held = new Map<string, { at: number; slug: string | null }>();
+  const pending = new Map<string, Promise<void>>();
+  const refresh = (workspaceId: string) => {
+    let one = pending.get(workspaceId);
+    if (one === undefined) {
+      one = read(workspaceId)
+        .then((answer) => {
+          held.set(workspaceId, { at: now(), slug: answer.slug });
+        })
+        .finally(() => {
+          pending.delete(workspaceId);
+        });
+      pending.set(workspaceId, one);
+    }
+    return one;
   };
   return async (workspaceId: string): Promise<{ slug: string | null }> => {
-    if (held === null || now() - held.at > SAVE_ROUTE_TTL_MS) await refresh();
-    return { slug: held?.slugs.get(workspaceId) ?? null };
+    const cached = held.get(workspaceId);
+    if (cached === undefined || now() - cached.at > SAVE_ROUTE_TTL_MS) await refresh(workspaceId);
+    return { slug: held.get(workspaceId)?.slug ?? null };
   };
 }
 
@@ -100,10 +108,15 @@ export function useWriteNote(): WriteNoteAction {
   const writer = useRef<WriteNoteAction | null>(null);
   const sameAccount = useRef(sameAccountCheck()).current;
   if (writer.current === null) {
-    const route = saveRouteReader(async () => {
+    const route = saveRouteReader(async (workspaceId) => {
       const convex = now.current.client;
-      const workspaces = await convex.query(api.functions.workspaces.listMyWorkspaces, {});
-      return { slugs: new Map(workspaces.map((workspace) => [workspace.workspaceId as string, workspace.slug])) };
+      const workspaces = await convex.query(api.functions.workspaces.listMyWorkspaces, {
+        workspaceId: workspaceId as Id<"workspaces">,
+      });
+      const slug = Array.isArray(workspaces)
+        ? workspaces.find((workspace) => workspace.workspaceId === workspaceId)?.slug
+        : undefined;
+      return { slug: typeof slug === "string" ? slug : null };
     });
     writer.current = gatewayFirstWriter({
       action: (async (args: Parameters<WriteNoteAction>[0]) => {

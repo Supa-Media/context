@@ -13,8 +13,10 @@
  *
  *  - a conflict is the control plane's `CONFLICT`, with the same words and the note's current version, so the offline
  *    outbox parks it and Keep mine sends against that version exactly as before (`offline/sync.ts`);
- *  - a refusal is a refusal (its own code and words, or `FORBIDDEN` / `PATH_INVALID` / `INVALID` /
- *    `CONTENT_TOO_LARGE`), parked by the outbox, never sent a second way;
+ *  - a refusal is a refusal (its own code and words, or `PATH_INVALID` / `INVALID` / `CONTENT_TOO_LARGE`), parked by
+ *    the outbox, never sent a second way; an unnamed 403 (`insufficient_scope`, a bare `forbidden`) first forces one
+ *    fresh console grant and retries once, so a member promoted to editor saves without waiting out the hour, and if
+ *    still refused it is retryable (`NOT_AUTHENTICATED`) rather than parked;
  *  - a grant that cannot be minted is a failure, never the control plane's save: the hour's grants spent or a timeout
  *    is a transient failure the outbox retries, and a definitive refusal keeps its own code;
  *  - a failure on the way is a failure, never a second try through the control plane: the save may have landed, and
@@ -28,7 +30,7 @@
  */
 
 import { ConvexError } from "convex/values";
-import { grantRetryAfterMs } from "../../agent/consoleGrantCache";
+import { GrantTimeoutError, grantRetryAfterMs } from "../../agent/consoleGrantCache";
 import type { ConflictCheck } from "./types";
 
 /** Long enough for a large note on a slow link. */
@@ -80,9 +82,9 @@ const refusal = (code: string, message: string) => new ConvexError({ code, messa
 const notAuthenticated = () => refusal("NOT_AUTHENTICATED", "Your sign-in could not be verified. Try again to save.");
 
 /**
- * One save through the gateway with the console grant: refused once, re-minted once, never a loop. `null` means "ask
- * the control plane" — the gateway's 409 `not_object` hand-back alone; anything else is the answer or the error to act
- * on.
+ * One save through the gateway with the console grant: on a 401 or an unnamed 403 (`insufficient_scope` / `forbidden`),
+ * re-minted once and sent once more, never a loop. `null` means "ask the control plane" — the gateway's 409
+ * `not_object` hand-back alone; anything else is the answer or the error to act on.
  */
 export async function writeNoteThroughGateway(options: {
   url: string;
@@ -136,17 +138,30 @@ export async function writeNoteThroughGateway(options: {
     try {
       return await options.token(refresh);
     } catch (error) {
-      if (grantRetryAfterMs(error) !== null) throw lost();
+      if (error instanceof GrantTimeoutError || grantRetryAfterMs(error) !== null) throw lost();
       throw error;
     }
   };
   let token: string = await mint(false);
   if (typeof token !== "string" || token === "") throw notAuthenticated();
+  const namedRefusal = (body: Record<string, unknown>) => typeof body.code === "string" && typeof body.message === "string";
+  const scopeRefusal = (answer: { status: number; body: unknown }) => {
+    if (answer.status !== 403) return false;
+    const body = (answer.body ?? {}) as Record<string, unknown>;
+    // `insufficient_scope` and a bare `forbidden` carry no named code: the grant may have been minted while this
+    // person was only a `member` and then they were promoted (or their access changed). Named refusals are final.
+    return !namedRefusal(body);
+  };
   let answer = await send(token);
-  if (answer.status === 401) {
+  if (answer.status === 401 || scopeRefusal(answer)) {
+    // The held grant was refused before the save was read: force one fresh mint and send once more. Never a loop.
     token = await mint({ rejected: token });
     if (typeof token !== "string" || token === "") throw notAuthenticated();
     answer = await send(token);
+    if (answer.status === 401) throw notAuthenticated();
+    if (scopeRefusal(answer)) {
+      throw refusal("NOT_AUTHENTICATED", "Your access could not be confirmed. Try again to save.");
+    }
   }
   const fields = (answer.body ?? {}) as Record<string, unknown>;
   if (answer.status === 200) {
@@ -199,7 +214,7 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 401) throw notAuthenticated();
   if (answer.status === 403) {
     // A refusal the gateway names (`OWNER_ONLY`, a read-only memo, position, seat) keeps its own code and words;
-    // everything else is a refusal here too, never a second save through the control plane.
+    // everything else was refreshed once above and is never a second save through the control plane.
     if (typeof fields.code === "string" && typeof fields.message === "string") throw refusal(fields.code, fields.message);
     throw refusal("FORBIDDEN", "You can't save this note here.");
   }
