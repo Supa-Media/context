@@ -1,6 +1,6 @@
 /** Meetings on a phone: what is about to happen, then every meeting there has been. The host draws its scroller and its way back. */
 import { StyleSheet } from "react-native";
-import { Loading, PageTitle, space, Text } from "@context/sdk/screens";
+import { Loading, PageTitle, space, StatusWords } from "@context/sdk/screens";
 import type { CalendarEvent } from "../src/protocol.js";
 import { AllMeetings, type AllMeetingsProps } from "./AllMeetings";
 import { ComingUp } from "./ComingUp";
@@ -25,7 +25,7 @@ export function PhoneMeetings({ today, onJoin, ...all }: PhoneMeetingsProps) {
           <AllMeetings {...all} wide={false} />
         </>
       )}
-      {notDurable === null ? null : <Text variant="meta" style={styles.line}>{notDurable}</Text>}
+      {notDurable === null ? null : <StatusWords tone="waiting" variant="rowSub" style={styles.line}>{notDurable}</StatusWords>}
     </>
   );
 }

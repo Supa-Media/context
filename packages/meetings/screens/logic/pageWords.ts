@@ -80,7 +80,7 @@ export function troubleOf(meeting: MeetingView, sound: Sound, device: DeviceView
   if (line !== null && notices.captureError === null) return { id: "meeting-audio-kept", line, warn: !here };
   // This meeting's own failure is newer and truer than what the device can do in general.
   if (notices.captureError !== null) return { id: "meeting-transcript-chip", line: notices.captureError, warn: true };
-  if (!device.capture.audio) return { id: "meeting-transcript-chip", line: device.capture.unavailableReason ?? "Typed notes only.", warn: false };
+  if (!device.capture.audio) return { id: "meeting-transcript-chip", line: device.capture.unavailableReason ?? "Typed notes only.", warn: true };
   if (meeting.outcome !== null) return { id: "meeting-sync-chip", line: "This meeting is not reaching your workspace yet. It is kept on this device.", warn: true };
   return null;
 }

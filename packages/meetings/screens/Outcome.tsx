@@ -25,7 +25,8 @@ export function Outcome({ app, meeting, wide, onNote, onRecordAgain }: OutcomePr
         action={toNote === undefined ? undefined : <Button kind="quiet" size="sm" label="Open the note" onPress={toNote} testID="meeting-edit-note" />}
       >
         <View style={styles.lines}>
-          <Text variant="mono">{notePath}</Text>
+          {/* Its folder: the file is named after the meeting, and a whole path breaks in the middle of a name on a phone. */}
+          <Text variant="mono">{notePath?.split("/").slice(0, -1).join("/")}</Text>
           {meeting.looseEnds.map(({ id, line }) => <Text key={id} variant="rowSub" testID={id}>{line}</Text>)}
         </View>
       </Banner>

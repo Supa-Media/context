@@ -134,6 +134,15 @@ test("Discard asks first, and leaves only when nothing of the meeting is left", 
   expect(did).toEqual(["discard", "gone"]);
 });
 
+test("one the device could not discard says so, and is tried again in one press", async () => {
+  const left = record({ state: "recording" }, { discarding: true });
+  const discard = async () => (did.push("discard"), meetings.set(device()), { ok: true as const });
+  const { words } = await open(device([left]), [], { app: { ...app, actions: { ...actions, discard } } });
+  expect(words()).toContain("Not discarded yet");
+  await act(async () => field("meeting-discard-again").click());
+  expect(did).toEqual(["discard", "gone"]);
+});
+
 test("a discard that finishes after another meeting was opened leaves that one alone", async () => {
   let finish = nothing;
   const discard = () => new Promise<{ ok: true }>((done) => (finish = () => (meetings.set(device()), done({ ok: true }))));

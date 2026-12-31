@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Busy, EmptyState, fonts, Icon, layout, Loading, pointerType, space, StatusWords, Text, TextLink, touchType, useThemedStyles, type Colors, type IconName } from "@context/sdk/screens";
+import { Banner, Busy, Button, EmptyState, fonts, Icon, layout, Loading, pointerType, space, StatusWords, Text, TextLink, touchType, useThemedStyles, type Colors, type IconName } from "@context/sdk/screens";
 import type { MeetingsApp, MeetingView } from "../src/contract";
 import { isMeetingId } from "../src/protocol.js";
 import { callNameOf, safeJoinUrl } from "../src/scheduled.js";
@@ -76,6 +76,11 @@ function Page(page: MeetingPageProps) {
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  /** One already said yes to, that the device could not finish. */
+  const discard = async () => {
+    const done = await app.actions.discard(id);
+    if (done.ok && here.current && app.state.meeting(id) === null) onGone();
+  };
   const [copied, setCopied] = useState<boolean | null>(null);
   // What was copied while it recorded is not the whole of what it became.
   useEffect(() => setCopied(null), [live]);
@@ -91,11 +96,16 @@ function Page(page: MeetingPageProps) {
       </View>
       {meeting === null ? (
         // Asked first whether it is here: a meeting this device holds is shown, whatever its id looks like.
-        !isMeetingId(id) ? <EmptyState headline="That link doesn't point at a meeting." testID="meeting-dead-link" />
+        !isMeetingId(id) ? <View style={styles.alone}><EmptyState headline="That link doesn't point at a meeting." testID="meeting-dead-link" /></View>
           : !ready ? <Loading words="Opening the meeting" place="pane" testID="meeting-opening" />
-          : <EmptyState headline="That meeting is not on this device." testID="meeting-missing" />
+          : <View style={styles.alone}><EmptyState headline="That meeting is not on this device." testID="meeting-missing" /></View>
       ) : meeting.phase === "discarding" ? (
-        <View style={[...column, styles.stack]}><StatusWords tone="waiting" variant="rowSub">{failure ?? "Removal pending. Try Discard again."}</StatusWords></View>
+        <View style={[...column, styles.stack]}>
+          <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">{meeting.title}</Text>
+          <Banner status="blocked" compact={!wide} title="Not discarded yet" action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
+            {failure ?? "Some of it is still on this device."}
+          </Banner>
+        </View>
       ) : (
         <Written {...page} meeting={meeting} live={live} copied={copied} />
       )}
@@ -171,7 +181,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
   const ended = live ? null : (
     <>
       {waiting ? null : <Outcome app={app} meeting={meeting} wide={wide} onNote={onNote} onRecordAgain={onRecordAgain} />}
-      {left === null ? null : <Text style={styles.quiet} testID="meeting-audio-kept">{left}</Text>}
+      {left === null ? null : <StatusWords tone="waiting" variant="rowSub" testID="meeting-audio-kept">{left}</StatusWords>}
       {phase === "empty" && (settled(meeting) || sound.kept === 0) ? null : (
         <View testID="meeting-summary">
           <Text style={heading} accessibilityRole="header">Summary</Text>
@@ -184,7 +194,7 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
       </View>
     </>
   );
-  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} notesOnly={live && notices.notesOnly} />;
+  const transcript = <Said app={app} meeting={meeting} hearWords={hearWords} wide={wide} silent={live ? notices.notesOnly : phase === "empty"} />;
 
   const column = [styles.column, wide && styles.columnWide];
   return (
@@ -208,10 +218,10 @@ function Written({ app, meeting, live, wide, copied, typing, onDoneTyping, hear,
   );
 }
 
-/** Typed notes have no transcript until something was heard. */
-function Said({ notesOnly, ...said }: Parameters<typeof Transcript>[0] & { notesOnly: boolean }) {
+/** Typed notes, and a meeting with nothing in it, have no transcript unless something was heard. */
+function Said({ silent, ...said }: Parameters<typeof Transcript>[0] & { silent: boolean }) {
   const none = useMeetings(said.app.state, (state) => state.transcript(said.meeting.id).length === 0);
-  return notesOnly && none ? null : <Transcript {...said} />;
+  return silent && none ? null : <Transcript {...said} />;
 }
 
 /** The few keys over the keyboard: the two kinds of list, and the way to put the keyboard away. */
@@ -262,6 +272,7 @@ const HOLDS_FOCUS: object = WEB ? { onMouseDown: (event: { preventDefault(): voi
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     fill: { flex: 1, minHeight: 0 },
+    alone: { flex: 1, justifyContent: "center", paddingBottom: layout.phoneTopBar },
     noRing: { outlineWidth: 0, outlineStyle: "none" as never },
     bar: { height: layout.phoneTopBar, paddingHorizontal: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     barWide: { height: layout.noteBarHeight, paddingLeft: 24, paddingRight: space.x4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

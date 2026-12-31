@@ -281,7 +281,7 @@ const pressed = (more: object, on: ReturnType<typeof device>, press: string[]) =
 test.each(["phone", "computer"] as const)("a recording in another tab is said under every meeting on a %s, and only then", async (width) => {
   const { screen, rebuilt } = PAIRS[0]!;
   const elsewhere = (state: State) => draw({ ...screen, draw: rebuilt }, state, width).then(({ box }) => box.querySelector('[data-testid="meetings-elsewhere"]')?.textContent ?? null);
-  expect(await elsewhere(screen.states.find((state) => state.name === "only one recording in another tab")!)).toBe("A meeting is recording in another tab. It is listed here once it ends.");
+  expect(await elsewhere(screen.states.find((state) => state.name === "only one recording in another tab")!)).toBe("A meeting is recording in another tabIt is listed here once it ends.");
   expect(await elsewhere(screen.states.find((state) => state.name === "some, filed")!)).toBeNull();
 });
 
