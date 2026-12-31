@@ -1,10 +1,10 @@
-import { describe, expect, test } from "@jest/globals";
-import { appSearchBody, appSearchUrl, readAppSearch, readAppSearchEverywhere, searchEverywhereThroughGateway, searchThroughGateway } from "../features/console/search/gatewaySearch";
+import { describe, expect, jest, test } from "@jest/globals";
+import { SearchDenied, appSearchBody, appSearchUrl, readAppSearch, readAppSearchEverywhere, searchEverywhereThroughGateway, searchThroughGateway } from "../features/console/search/gatewaySearch";
 
 /**
  * The search bar's wire to the gateway's `POST /app/search` (`apps/mcp/src/http/appSearch.js`), the same search an AI
  * client runs (the search revamp, 2026-11-04). An answer that does not come, or that this build cannot read, is
- * `null`, and the bar asks the control plane as before.
+ * `null`. The caller can use its local copy.
  *
  * Sabotage record (temporary local edits, reverted):
  *   `readAppSearch` keeping another workspace's hits     → "keeps only this workspace's hits" fails
@@ -66,7 +66,7 @@ describe("the bar's gateway search", () => {
     expect(sent).toEqual(["Bearer old", "Bearer new"]);
   });
 
-  test("anything but an answer is null, so the bar asks the control plane", async () => {
+  test("anything but an answer is null, so the bar can use the device", async () => {
     const ask = (fetchImpl: unknown) =>
       searchThroughGateway({ url: "https://mcp.example.test/app/search", token: async () => "t", query: "plan", slug: "nora", fetchImpl: fetchImpl as typeof fetch });
     expect(await ask(async () => ok({ error: "unavailable" }, 503))).toBeNull();
@@ -103,7 +103,59 @@ describe("the bar's gateway search", () => {
       fetchImpl: (async (_url: string, init: RequestInit) => (sent.push(JSON.parse(String(init.body))), ok(answer([])))) as unknown as typeof fetch,
     });
     expect(found?.results).toEqual([]);
-    expect(sent).toEqual([{ query: "Deut 23", workspaces: ["@wren", "@v2l"] }]);
+    expect(sent).toEqual([{ query: "Deut 23", pages: true, workspaces: ["@wren", "@v2l"] }]);
     expect(await searchEverywhereThroughGateway({ url: "https://x.test/app/search", token: async () => "t", query: "q", contexts: [] })).toBeNull();
   });
+});
+
+test("a paged search keeps the cursor, timestamps and failure for the requested workspace", async () => {
+  const contexts = [
+    { workspaceId: "one", slug: "wren", displayName: "Wren" },
+    { workspaceId: "two", slug: "plants", displayName: "Plants" },
+  ];
+  const fetchImpl = jest.fn(async (_url: string, init: RequestInit) => {
+    expect(JSON.parse(String(init.body))).toEqual({ query: "garden", pages: true, cursor: "10", workspaces: ["@wren", "@plants"] });
+    return ok({
+      hits: [{ workspace: "@wren", path: "garden.md", edited: 123 }],
+      sources: [
+        { workspace: "@wren", state: "ok", matchCount: 22, matchCountIsFloor: true },
+        { workspace: "@plants", state: "failed", matchCount: 0 },
+      ],
+      cursor: "20", matchCount: 22,
+    });
+  });
+  const page = await searchEverywhereThroughGateway({
+    url: "https://x.test/app/search", token: async () => "t", query: "garden", cursor: "10",
+    contexts, fetchImpl: fetchImpl as unknown as typeof fetch,
+  });
+  expect(page?.sources.map(source => source.state)).toEqual(["ok", "failed"]);
+  expect(page?.results[0]?.edited).toBe(123);
+  expect(page?.cursor).toBe("20");
+});
+
+test.each([401, 403])("a final %i after grant renewal is a denial, not a network failure", async status => {
+  const fetchImpl = jest.fn(async () => ok({}, status));
+  const options = {
+    url: "https://x.test/app/search", query: "garden", token: async () => "t", fetchImpl: fetchImpl as unknown as typeof fetch,
+  };
+  await expect(searchThroughGateway({ ...options, slug: "wren" })).rejects.toBeInstanceOf(SearchDenied);
+  await expect(searchEverywhereThroughGateway({
+    ...options, contexts: [{ workspaceId: "a", slug: "wren", displayName: "Wren" }],
+  })).rejects.toBeInstanceOf(SearchDenied);
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+});
+
+test("a workspace beyond the gateway limit is retryable", async () => {
+  const contexts = Array.from({ length: 51 }, (_, index) => ({
+    workspaceId: String(index), slug: "ws" + index, displayName: String(index),
+  }));
+  const page = await searchEverywhereThroughGateway({
+    url: "https://x.test/app/search", query: "garden", token: async () => "t", contexts,
+    fetchImpl: (async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).workspaces).toHaveLength(50);
+      return ok(answer([]));
+    }) as typeof fetch,
+  });
+  expect(page?.sources[50]).toMatchObject({ workspaceId: "50", state: "failed" });
+  expect(page?.searchableCount).toBe(51);
 });

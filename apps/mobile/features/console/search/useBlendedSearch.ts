@@ -1,40 +1,12 @@
 /**
- * The search page, wired to `files.searchContexts`.
- *
- * One request per page, whatever the scope — that is the property the fan-out
- * was put in the control plane to give this hook, and everything here is built
- * on it: a page is one action call, "load more" is one more, and retrying a
- * context that failed is the same call with that one id in `contexts`.
- *
- * Four properties this hook owns, each of which the palette's own hook
- * (`files/useContextSearch.ts`) argues for at length and which are just as true
- * a page later:
- *
- *  - **The query is debounced and a short one is never sent.** Every keystroke
- *    reaching this endpoint is a fan-out across several customers' buckets.
- *  - **A late answer for an earlier query is dropped.** Each request records
- *    what it was for, so a fast reply to "ike" cannot overwrite "ikenna".
- *  - **A request that never settles ends.** `ConvexReactClient.action()` has no
- *    client-side timeout, so a lost uplink would otherwise leave a spinner
- *    nobody can dismiss. The server bounds each *source* at seven seconds; this
- *    bounds the request.
- *  - **Pages accumulate, and the accumulation is reset by the question and not
- *    by the answer.** Changing the query or the scope empties the list; a new
- *    page appends. Resetting on the answer instead is how "load more" turns
- *    into "replace what you were reading".
- *
- * And a fifth, from the palette too: **with no connection the page answers
- * from the copies on the device** (`deviceSearch.ts`, over
- * `features/offline/mirrorSearch.ts`). Offline, the control plane is not
- * asked; online, it is, and only a request that failed or timed out falls
- * back to the device — labelled as that in `notice`, never passed off as the
- * page's usual answer. The rule and its reasons are `useContextSearch`'s.
+ * Search the signed-in workspace list through Cloudflare. Each page is one
+ * request for words and meaning together. A retry only asks the failed source.
+ * Debounce, discard outdated answers and fall back to the device on timeout.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useConvex, useQueries, type RequestForQueries } from "convex/react";
-import { api } from "@context/convex/_generated/api";
-import type { Id } from "@context/convex/_generated/dataModel";
+import { SearchDenied, WORKSPACE_LIMIT } from "./gatewaySearch";
+import { useSearchGateway } from "./useSearchGateway";
 import { raceTimeout } from "../storage/timeout";
 import type { Reachability } from "../../offline/copy";
 import type { DeviceSearchAnswer } from "../../offline/mirrorSearch";
@@ -54,7 +26,6 @@ import {
   type BlendedResult,
   type PageState,
   type SearchableContext,
-  withMeaningRows,
 } from "./results";
 
 /**
@@ -71,7 +42,7 @@ export const PAGE_TIMEOUT_MS = 15_000;
 const DEBOUNCE_MS = 300;
 
 /**
- * How long a phone or desktop waits for the control plane before drawing its
+ * How long a phone or desktop waits for the gateway before drawing its
  * own copy's answer in the meantime (the phone's copy answers first, owner,
  * 2026-11-09). Short enough that a person does not stare at a spinner while
  * the copy has the rows; long enough that a server answering in the usual
@@ -81,6 +52,7 @@ export const EARLY_DEVICE_MS = 400;
 
 export interface BlendedSearchView {
   state: PageState;
+  denied?: boolean;
   results: BlendedResult[];
   answer: BlendedAnswer | null;
   /**
@@ -97,7 +69,7 @@ export interface BlendedSearchView {
   retrying: string | null;
   /**
    * A sentence for above the results when they came from the device, or
-   * `null` when the control plane answered. See `deviceSearchPageNotice`.
+   * `null` when the gateway answered. See `deviceSearchPageNotice`.
    */
   notice: string | null;
   /**
@@ -111,9 +83,7 @@ export interface BlendedSearchView {
 
 /**
  * The copies on this device, as the page hands them in. The contexts come from
- * the console's own list (which survives a cold start offline, from memory —
- * `useRememberedContexts`) rather than from `searchableContexts`, which is a
- * Convex subscription and is exactly what is missing offline.
+ * the console's own list, remembered on a cold start offline.
  */
 export interface BlendedDeviceSearch {
   reachability: Reachability;
@@ -131,14 +101,11 @@ export function useBlendedSearch(options: {
   /** Context slugs from the URL. Empty means every context in reach. */
   slugs: readonly string[];
   device?: BlendedDeviceSearch | null;
-  /**
-   * The gateway's search, the one an AI client runs, asked first for a first page (the search revamp, 2026-11-04):
-   * one answer in one order, so nothing on screen is replaced by a second half. `null` from it, or absent, asks the
-   * control plane as before.
-   */
-  gateway?: ((query: string, contexts: readonly SearchableContext[]) => Promise<BlendedAnswer | null>) | null;
+  currentSlug?: string | null;
+  /** For readers without a local mirror. */
+  contexts?: BlendedDeviceSearch["contexts"];
 }): BlendedSearchView {
-  const convex = useConvex();
+  const gateway = useSearchGateway(options.currentSlug);
   const { query } = options;
   /*
     The URL's slugs, by value. The route parses them afresh on every render
@@ -157,45 +124,25 @@ export function useBlendedSearch(options: {
   */
   const deviceRef = useRef(options.device ?? null);
   deviceRef.current = options.device ?? null;
-  const gatewayRef = useRef(options.gateway ?? null);
-  gatewayRef.current = options.gateway ?? null;
+  const gatewayRef = useRef(gateway);
+  gatewayRef.current = gateway;
   const offline = options.device?.reachability === "offline";
 
-  /*
-    `useQueries` rather than `useQuery`, for the reason `useLiveConsoleData`
-    gives at length: a failed `useQuery` re-throws during render and would take
-    the whole console down from inside a pane. A thrown context list is an
-    empty one here, and the page then draws "nothing to search" — which is
-    wrong but survivable, and is corrected the moment the query recovers.
-
-    `api.…` is reached for inside the memo and never in a dependency array: it
-    is a proxy that mints a fresh object on every access, and one in a dep array
-    re-renders forever. See `../querySpec.ts`.
-  */
-  const spec = useMemo<RequestForQueries>(
-    () => ({
-      contexts: { query: api.functions.fastSearch.searchableContexts, args: {} },
-    }),
-    [],
-  );
-  const answers = useQueries(spec);
-  /*
-    The query answers `{ contexts }` rather than a bare array — see
-    `fastSearch.searchScopeFor`. A thrown or not-yet-landed query is `undefined`
-    here (see the comment above `spec`) and defaults to empty exactly the way
-    the bare array used to: an empty list draws "nothing to search", which is
-    wrong but survivable, and is corrected the moment the query recovers.
-  */
-  const contexts = useMemo<SearchableContext[]>(() => {
-    const value = answers.contexts as { contexts?: unknown } | undefined;
-    return Array.isArray(value?.contexts) ? (value.contexts as SearchableContext[]) : [];
-  }, [answers.contexts]);
+  // Reuse the console's membership list. It supplies names for the picker,
+  // never permission to read. The gateway authorizes each page independently.
+  const workspaces = options.contexts ?? options.device?.contexts;
+  const contexts = useMemo<SearchableContext[]>(() =>
+    (workspaces ?? []).map(({ workspaceId, slug, displayName, role }) => ({
+      workspaceId, slug, displayName, owner: role === "owner",
+      search: "unknown", fastSearch: "unavailable",
+    })), [workspaces]);
 
   const [answer, setAnswer] = useState<BlendedAnswer | null>(null);
   const [results, setResults] = useState<BlendedResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [took, setTook] = useState<number | null>(null);
@@ -226,52 +173,61 @@ export function useBlendedSearch(options: {
    */
   const newestPage = useRef(0);
   const newestRetry = useRef(0);
+  const refuse = useCallback(() => {
+    newestPage.current += 1;
+    newestRetry.current += 1;
+    setLoading(false);
+    setLoadingMore(false);
+    setRetrying(null);
+    setNotice(null);
+    setResults([]);
+    setAnswer(null);
+    setFailed(true);
+    setDenied(true);
+  }, []);
   const scope = useMemo(() => scopeIds(slugs, contexts), [slugs, contexts]);
-  const question = useMemo(
-    // The separator is an ESCAPE, never the character: a literal NUL makes
-    // git treat the file as binary, so it has no diff and cannot be
-    // reviewed. What is wanted is its property — it occurs in neither half,
-    // so two different questions cannot join into the same string.
-    // The URL's slugs too: offline the scope comes from them rather than from
-    // `scope`, which is empty there, and a chip changed while the device was
-    // searching must drop that answer exactly as it would the server's.
-    () => `${query.trim()}\u0000${[...scope].sort().join(",")}\u0000${[...slugs].sort().join(",")}`,
-    [query, scope, slugs],
-  );
+  const question = JSON.stringify([query.trim(), slugs, workspaces?.map(({ workspaceId, slug, role }) => [workspaceId, slug, role]), offline]);
 
-  /** One page, raced against a deadline so a lost request cannot hang. */
+  // Never widen an expired workspace filter to all workspaces. Include grant
+  // acquisition in the deadline, even when fetch itself has not started.
   const ask = useCallback(
-    // `Id<"workspaces">` rather than `string`, so what this forwards is the
-    // type the control plane's own validator names. `scopeIds` reads the ids
-    // off the context list the server sent, which is the only place a real
-    // one comes from — so the cast sits at that boundary and nowhere else.
-    async (args: { query: string; contexts?: Id<"workspaces">[]; cursor?: string; half?: "words" | "meaning" }) =>
-      await raceTimeout(
-        // Called inside the race so a client that throws synchronously is a
-        // rejected promise here rather than an exception out of the caller.
-        (async () =>
-          (await convex.action(
-            api.functions.files.searchContexts,
-            args,
-          )) as BlendedAnswer)(),
+    async (args: { query: string; contexts?: string[]; cursor?: string }) => {
+      const selected = args.contexts
+        ? contexts.filter((context) => args.contexts?.includes(context.workspaceId))
+        : contexts;
+      return await raceTimeout(
+        (async (): Promise<BlendedAnswer> => {
+          if (selected.length === 0) {
+            return { results: [], sources: [], cursor: null, searchableCount: contexts.length, matchCount: 0, matchCountIsFloor: false };
+          }
+          const page = await gatewayRef.current(args.query, selected, args.cursor);
+          if (!page) throw new Error("Search unavailable");
+          const failedSources = new Set(page.sources.filter(source => source.state === "failed").map(source => source.workspaceId));
+          return {
+            ...page, searchableCount: contexts.length,
+            results: page.results.filter(row => !failedSources.has(row.workspaceId)),
+          };
+        })(),
         {
           ms: PAGE_TIMEOUT_MS,
           schedule: (fn, ms) => setTimeout(fn, ms),
           cancel: (handle) => clearTimeout(handle),
         },
-      ),
-    [convex],
+      );
+    },
+    [contexts],
   );
 
   useEffect(() => {
     const trimmed = query.trim();
+    setDenied(false);
     if (trimmed.length < MIN_QUERY) {
       asked.current = question;
       setResults([]);
       setLoading(false);
       setFailed(false);
       setNotice(null);
-      // The answer is kept rather than cleared, and only for `searchableCount`:
+      // The answer is kept only for `searchableCount`:
       // it is what lets an emptied field still say "nothing to search"
       // instead of falling back to "type something" for somebody who cannot.
       return;
@@ -279,16 +235,16 @@ export function useBlendedSearch(options: {
 
     // Claimed now, not when the debounce fires, so an answer to the previous
     // question that lands during the debounce is dropped rather than drawn.
+    if (asked.current !== question) {
+      // A page cursor and its rows belong to one query and membership list.
+      setAnswer(null);
+      setResults([]);
+      setNotice(null);
+    }
     asked.current = question;
     setLoading(true);
     setFailed(false);
 
-    /**
-     * Every context in scope, from the device. The scope is the URL's slugs
-     * against the console's own list — the same "empty means everything" rule
-     * `toggleScope` states — because `scope` above is built from a
-     * subscription that has nothing in it offline.
-     */
     let sentAt = Date.now();
     /*
       The early device answer and the server's answer race for the page. The
@@ -363,32 +319,7 @@ export function useBlendedSearch(options: {
             void fromDevice(local, "early");
           }, EARLY_DEVICE_MS);
         }
-        /*
-          The words and the meaning as two requests (the search tune-up,
-          2026-10-27): the words are drawn as soon as they land, without
-          waiting for meaning, which joins below them when it arrives and
-          never moves a row already drawn (`withMeaningRows`). Meaning that
-          lands first waits for the words, for the same reason.
-        */
-        const gateway = gatewayRef.current;
-        if (gateway !== null) {
-          const inScope = scope.length > 0 ? contexts.filter((context) => scope.includes(context.workspaceId)) : contexts;
-          const answered = await gateway(trimmed, inScope);
-          if (asked.current !== question) return;
-          if (answered !== null) {
-            serverAnswered = true;
-            clearEarly();
-            setTook(Date.now() - sentAt);
-            setLoading(false);
-            setNotice(null);
-            setAnswer({ ...answered, searchableCount: contexts.length });
-            setResults(answered.results);
-            return;
-          }
-        }
-        const scoped = scope.length > 0 ? { contexts: scope as Id<"workspaces">[] } : {};
-        const meaning = ask({ query: trimmed, ...scoped, half: "meaning" });
-        const settled = await ask({ query: trimmed, ...scoped, half: "words" });
+        const settled = await ask({ query: trimmed, ...(slugs.length > 0 ? { contexts: scope } : {}) });
         if (asked.current !== question) return;
         serverAnswered = true;
         clearEarly();
@@ -398,11 +329,10 @@ export function useBlendedSearch(options: {
           setNotice(null);
           setAnswer(settled.value);
           setResults(settled.value.results);
-          void meaning.then((joined) => {
-            // A failed or late meaning half leaves the words as the answer.
-            if (asked.current !== question || joined.kind !== "value") return;
-            setResults((current) => withMeaningRows(current, joined.value.results));
-          });
+          return;
+        }
+        if (settled.kind === "failed" && settled.error instanceof SearchDenied) {
+          refuse();
           return;
         }
         if (local !== null) {
@@ -423,11 +353,11 @@ export function useBlendedSearch(options: {
       clearTimeout(timer);
       clearEarly();
     };
-  }, [ask, query, question, scope, slugs, offline, contexts]);
+  }, [ask, query, question, scope, slugs, offline, contexts, refuse]);
 
   const loadMore = useCallback(() => {
     const cursor = answer?.cursor;
-    if (typeof cursor !== "string" || loadingMore) return;
+    if (typeof cursor !== "string" || loadingMore || retrying !== null || query.trim().length < MIN_QUERY) return;
     const forQuestion = question;
     const token = newestPage.current + 1;
     newestPage.current = token;
@@ -435,7 +365,7 @@ export function useBlendedSearch(options: {
     void (async () => {
       const settled = await ask({
         query: query.trim(),
-        ...(scope.length > 0 ? { contexts: scope as Id<"workspaces">[] } : {}),
+        ...(slugs.length > 0 ? { contexts: scope } : {}),
         cursor,
       });
       // The button goes back up unless a newer press already owns it.
@@ -445,25 +375,29 @@ export function useBlendedSearch(options: {
       // appended page from the previous query would be indistinguishable from
       // a result once it is in the list.
       if (asked.current !== forQuestion) return;
+      if (settled.kind === "failed" && settled.error instanceof SearchDenied) return refuse();
       if (settled.kind !== "value") return;
+      // An offset is re-evaluated against today's rankings and permissions.
+      // A changing list can return the same note twice across the boundary.
+      setResults((current) => {
+        const failedSources = new Set(settled.value.sources.filter(source => source.state === "failed").map(source => source.workspaceId));
+        const allowed = current.filter(row => !failedSources.has(row.workspaceId));
+        const seen = new Set(allowed.map((row) => row.workspaceId + "/" + row.path));
+        return [...allowed, ...settled.value.results.filter((row) => !seen.has(row.workspaceId + "/" + row.path))];
+      });
       setAnswer(settled.value);
-      setResults((current) => [...current, ...settled.value.results]);
     })();
-  }, [answer?.cursor, ask, loadingMore, query, question, scope]);
+  }, [answer?.cursor, ask, loadingMore, retrying, query, question, scope, slugs, refuse]);
 
-  /**
-   * One context, again.
-   *
-   * Deliberately not a different endpoint: a retry is the same blended search
-   * narrowed to the source that failed, so it goes through the same
-   * authorization, the same scope resolution and the same filter. What comes
-   * back replaces that context's rows and its source row, and leaves every
-   * other context's results where they were — re-running the whole page would
-   * throw away four contexts' answers to re-ask the fifth.
-   */
+  // Rerun the selected question so ranking, counts and cursor agree. A
+  // workspace beyond the request limit can only be retried separately.
   const retry = useCallback(
     (workspaceId: string) => {
-      if (retrying !== null) return;
+      if (retrying !== null || loadingMore) return;
+      const ids = slugs.length ? scope : contexts.map(context => context.workspaceId);
+      const index = ids.indexOf(workspaceId);
+      if (index < 0) return;
+      const overflow = index >= WORKSPACE_LIMIT;
       const forQuestion = question;
       const token = newestRetry.current + 1;
       newestRetry.current = token;
@@ -471,13 +405,31 @@ export function useBlendedSearch(options: {
       void (async () => {
         const settled = await ask({
           query: query.trim(),
-          contexts: [workspaceId as Id<"workspaces">],
+          contexts: overflow ? [workspaceId] : ids,
         });
         if (newestRetry.current !== token) return;
         setRetrying(null);
         if (asked.current !== forQuestion) return;
+        if (settled.kind === "failed" && settled.error instanceof SearchDenied) {
+          if (!overflow) return refuse();
+          newestPage.current += 1;
+          setLoadingMore(false);
+          setResults(current => current.filter(row => row.workspaceId !== workspaceId));
+          setAnswer(current => current === null ? null : {
+            ...current,
+            results: current.results.filter(row => row.workspaceId !== workspaceId),
+            sources: current.sources.map(source => source.workspaceId !== workspaceId ? source :
+              { ...source, state: "failed", matchCount: 0 }),
+          });
+          return;
+        }
         if (settled.kind !== "value") return;
         const fresh = settled.value;
+        if (!overflow) {
+          setResults(fresh.results);
+          setAnswer(fresh);
+          return;
+        }
         setResults((current) => [
           ...current.filter((row) => row.workspaceId !== workspaceId),
           ...fresh.results,
@@ -487,6 +439,9 @@ export function useBlendedSearch(options: {
             ? fresh
             : {
                 ...current,
+                matchCount: current.matchCount + fresh.matchCount -
+                  (current.sources.find(source => source.workspaceId === workspaceId)?.matchCount ?? 0),
+                results: [...current.results.filter(row => row.workspaceId !== workspaceId), ...fresh.results],
                 sources: current.sources.map((source) =>
                   source.workspaceId === workspaceId
                     ? (fresh.sources[0] ?? source)
@@ -496,7 +451,7 @@ export function useBlendedSearch(options: {
         );
       })();
     },
-    [ask, query, question, retrying],
+    [ask, query, question, retrying, slugs, scope, contexts, loadingMore, refuse],
   );
 
   const state = pageState({
@@ -510,6 +465,7 @@ export function useBlendedSearch(options: {
   return useMemo(
     () => ({
       state,
+      denied,
       results,
       answer,
       contexts,
@@ -521,6 +477,6 @@ export function useBlendedSearch(options: {
       notice,
       took,
     }),
-    [state, results, answer, contexts, loadingMore, loadMore, retry, retrying, notice, took],
+    [state, denied, results, answer, contexts, loadingMore, loadMore, retry, retrying, notice, took],
   );
 }

@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { REMOVALS } from "./without-app.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
@@ -115,6 +116,20 @@ test("an app imports only the SDK and shared helpers, never another app", () => 
     assert.ok(own.length > 5, `packages/${app} was read`);
     const now = own.filter(([file, source]) => reaches(file, source, app).length).map(([file]) => file).sort();
     assert.deepEqual(now, STILL_REACH[app], `packages/${app} may import only its own files and ${FOR_APPS.join(", ")}`);
+  }
+});
+
+test("taking an app out of the checkout takes out all that names it in the console", () => {
+  const consoles = REGISTERS.filter(place => place.startsWith("apps/mobile/")).sort();
+  for (const [app, { package: name, folders: gone, registers: plain }] of Object.entries(REMOVALS)) {
+    assert.equal(folders.get(name), `packages/${app}`);
+    const taken = [...gone.filter(folder => folder !== `packages/${app}`).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
+    assert.deepEqual(taken.sort(), consoles);
+    for (const [file, specifier] of Object.entries(plain)) {
+      const stand = target(file, specifier) + ".ts";
+      assert.ok(sources.has(stand), stand);
+      assert.ok(!needsApp(stand, sources.get(stand), app), stand);
+    }
   }
 });
 

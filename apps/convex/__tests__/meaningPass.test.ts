@@ -23,7 +23,7 @@
  *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { freshenMeaningAfterActivity, MEANING_FRESHEN_MS, MEANING_REFRESH_MS } from "../functions/lib/meaningFns/rows";
@@ -50,6 +50,10 @@ import { seedNotes } from "./meaningProgress.helpers";
 
 const DIMENSIONS = 1024;
 const deployments: TestConvex[] = [];
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(async () => {
   for (const t of deployments.splice(0)) {
@@ -626,4 +630,22 @@ test("only a confirmed search alarm with a stopped object copy replaces the acti
     expect(await queued(t, "runFileOperation")).toHaveLength(home === "object" && stopped && scheduled ? 0 : 1);
     expect(await t.run(ctx => ctx.db.query("workspaceActivity").first())).toMatchObject({ workspaceId, activityAt: at });
   }
+});
+
+test("by default even queued jobs and manual sweeps leave notes and the owner's search switch alone", async () => {
+  vi.stubEnv("CONVEX_VECTORIZE_REBUILD", undefined);
+  const { t, workspaceId } = await workspace({ status: "ready" });
+  const id = (await row(t, workspaceId))!._id;
+  await t.run(ctx => ctx.db.patch(id, { updatedAt: 1 }));
+  const fetch = vi.fn(() => { throw new Error("unexpected network request"); });
+  vi.stubGlobal("fetch", fetch);
+  await t.mutation(internal.functions.files.markWorkspaceActivity, { workspaceId, at: Date.now() + 1000 });
+  expect(await t.mutation(internal.functions.meaningSearch.sweep, {})).toEqual({ started: 0 });
+  expect(await t.action(internal.functions.meaningProvision.provisionMeaningIndex, { workspaceId })).toEqual({ status: "skipped" });
+  await pass(t, workspaceId, 5);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await queued(t, "runFileOperation")).toHaveLength(0);
+  expect(await queued(t, "provisionMeaningIndex")).toHaveLength(0);
+  expect(await t.query(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId })).toBe(true);
+  expect((await row(t, workspaceId))?.updatedAt).toBe(1);
 });

@@ -13,6 +13,7 @@
  * search by words carries on untouched.
  */
 
+import { convexMeaningRebuild } from "./lib/meaningFns/background";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, type ActionCtx } from "../_generated/server";
@@ -62,6 +63,7 @@ async function configFor(ctx: ActionCtx): Promise<MeaningConfig | null> {
 export const provisionMeaningIndex = internalAction({
   args: { workspaceId: v.id("workspaces"), retryUntil: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ status: string }> => {
+    if (!convexMeaningRebuild()) return { status: "skipped" };
     const row = await ctx.runQuery(internal.functions.meaningSearch.indexForWorkspace, {
       workspaceId: args.workspaceId,
     });

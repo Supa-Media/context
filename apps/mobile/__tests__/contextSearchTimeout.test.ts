@@ -3,6 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { SearchDenied } from "../features/console/search/gatewaySearch";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -46,13 +47,13 @@ import type { SearchAnswer } from "../features/console/files/browser";
  */
 
 /** Mount the hook and hand the test its current value. */
-function mount(search: ((query: string) => Promise<SearchAnswer>) | null) {
+function mount(search: ((query: string) => Promise<SearchAnswer>) | null, device?: Parameters<typeof useContextSearch>[1]) {
   const seen: { current: ContextSearch | null } = { current: null };
   const host = document.createElement("div");
   const root = createRoot(host);
 
   function Probe() {
-    seen.current = useContextSearch(search);
+    seen.current = useContextSearch(search, device);
     return null;
   }
 
@@ -98,6 +99,19 @@ describe("a console search that never answers", () => {
   });
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  test("a denied folder query does not read local notes", async () => {
+    const local = jest.fn(async () => null);
+    const probe = mount(async () => { throw new SearchDenied(); }, {
+      reachability: "online", status: undefined, search: local,
+    });
+    type(probe, "garden");
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(probe.value.hideLocal).toBe(true);
+    expect(probe.value.items).toEqual([]);
+    expect(local).not.toHaveBeenCalled();
+    probe.unmount();
   });
 
   test("stops saying it is searching, and says so", async () => {
