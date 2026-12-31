@@ -487,8 +487,8 @@ export function LiveEditor({
     const current = view.current;
     if (!current) return;
     const members = presence?.members ?? [];
-    current.dispatch({ effects: [setRemoteCarets.of(members), setPeerTexRuns.of(peerRunsOf(members))] });
-  }, [presence?.members]);
+    current.dispatch({ effects: [setRemoteCarets.of(presence?.carets ?? members), setPeerTexRuns.of(peerRunsOf(members))] });
+  }, [presence?.members, presence?.carets]);
 
   // A cast keeps whoever is writing in view; a real room never moves the page.
   const followWriter = presence?.demo === true;

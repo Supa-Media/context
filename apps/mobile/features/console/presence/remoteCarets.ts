@@ -49,16 +49,16 @@
  * a real height on an empty line, and is never split across line fragments.
  */
 
-import { EditorView, Decoration, WidgetType } from "@codemirror/view";
+import { EditorView, Decoration, ViewPlugin, WidgetType } from "@codemirror/view";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
 import type { EditorState, Extension } from "@codemirror/state";
 import { clampToDocument, type PresenceMember } from "./protocol";
-import { cursorOffset } from "./sync";
+import { cursorOffset } from "./cursorPlace";
 import { botNode, faceNode } from "../faces/faceDom";
 import { agentShown } from "../faces/botIdentity";
 import type * as Y from "yjs";
-import { darkColors } from "../../design/tokens";
+import { darkColors } from "../../design/tokens/colors";
 import { caretFlagFit, FLIP_CLASS, LIFT_PROPERTY, ROOM_PROPERTY } from "./caretFlagFit";
 
 /** Replace the whole roster. Nothing here merges: the reducer already did. */
@@ -76,6 +76,15 @@ export const setRemoteCarets = StateEffect.define<PresenceMember[]>();
  * never fades — the label is the noisy part.
  */
 export const CARET_LABEL_MS = 3_000;
+
+/**
+ * How long the caret of your own other device stays after it last moved.
+ *
+ * It is the device you are typing on, and only while you are (Dev2, 2026-12-31: "it's fine to hide your own cursors, but
+ * we should show an active cursor"). One left where you last typed, or by a connection that died, is nobody (Dev2,
+ * 2026-10-27).
+ */
+export const OWN_CARET_MS = 10_000;
 
 class CaretWidget extends WidgetType {
   constructor(
@@ -186,6 +195,8 @@ export function buildCaretDecorations(
     // Drawing it at zero would put somebody's name at the top of the note and
     // claim they are there.
     if (rawHead === null) continue;
+    const movedAt = lastMoved.get(member.id) ?? 0;
+    if (member.isYou && now - movedAt >= OWN_CARET_MS) continue;
     const anchor = clampToDocument(rawAnchor ?? rawHead, docLength);
     const head = clampToDocument(rawHead, docLength);
     const from = Math.min(anchor, head);
@@ -210,12 +221,11 @@ export function buildCaretDecorations(
       unexplained caret sitting in somebody's note for the rest of that minute,
       which is the question this feature exists to answer.
     */
-    const movedAt = lastMoved.get(member.id) ?? 0;
     const labelled = member.isAgent || now - movedAt < CARET_LABEL_MS ? labels : "none";
     ranges.push({
       from: head,
       to: head,
-      deco: Decoration.widget({ widget: new CaretWidget(member.name, inkFor(member), labelled, member.isAgent), side: 1 }),
+      deco: Decoration.widget({ widget: new CaretWidget(member.isYou ? "You" : member.name, inkFor(member), labelled, member.isAgent), side: 1 }),
     });
   }
 
@@ -253,6 +263,9 @@ interface CaretState {
   lastMoved: Map<string, number>;
 }
 
+/** Only the time has moved on: a name flag fades, or your own other device has been still for `OWN_CARET_MS`. */
+const timePassed = StateEffect.define<null>();
+
 const caretState = StateField.define<CaretState>({
   create(): CaretState {
     return { members: [], lastMoved: new Map() };
@@ -260,12 +273,17 @@ const caretState = StateField.define<CaretState>({
   update(value, transaction): CaretState {
     let next = value;
     for (const effect of transaction.effects) {
+      // The time is what changed: a new state is what draws the carets again.
+      if (effect.is(timePassed)) next = { ...next };
       if (!effect.is(setRemoteCarets)) continue;
       const now = Date.now();
       const lastMoved = new Map(value.lastMoved);
       for (const member of effect.value) {
         const previous = value.members.find((one) => one.id === member.id);
-        if (!previous || previous.head !== member.head || previous.anchor !== member.anchor) {
+        // Your own other device counts from when it moves, not from when its place is first heard: a reconnect joins
+        // with no place and then says where it was left.
+        const moved = previous === undefined ? !member.isYou : previous.head !== member.head || previous.anchor !== member.anchor;
+        if (moved && !(member.isYou && previous?.head === null)) {
           lastMoved.set(member.id, now);
         }
       }
@@ -350,10 +368,26 @@ const caretLabelTimer = EditorView.updateListener.of((update: ViewUpdate) => {
   if (!update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setRemoteCarets)))) return;
   const view = update.view;
   window.setTimeout(() => {
-    // A no-op transaction: the decoration facet recomputes against a newer
-    // `Date.now()` and the label drops out.
-    if (view.dom.isConnected) view.dispatch({});
+    // The carets are drawn again against a newer `Date.now()`, and the label drops out.
+    if (view.dom.isConnected) view.dispatch({ effects: timePassed.of(null) });
   }, CARET_LABEL_MS + 50);
+});
+
+/** Takes your other device's caret down once it has been still: one timer, armed only while there is one. */
+const ownCaretTimer = ViewPlugin.fromClass(class {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  constructor(private readonly view: EditorView) {}
+  update(update: ViewUpdate) {
+    if (!update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setRemoteCarets) || effect.is(timePassed)))) return;
+    clearTimeout(this.timer);
+    const { members, lastMoved } = update.state.field(caretState);
+    const moved = members.flatMap((member) => (member.isYou && lastMoved.has(member.id) ? [lastMoved.get(member.id)!] : []));
+    const left = moved.map((at) => at + OWN_CARET_MS - Date.now()).filter((ms) => ms > 0);
+    if (left.length > 0) this.timer = setTimeout(() => this.view.dispatch({ effects: timePassed.of(null) }), Math.min(...left) + 50);
+  }
+  destroy() {
+    clearTimeout(this.timer);
+  }
 });
 
 const caretTheme = EditorView.baseTheme({
@@ -513,7 +547,7 @@ const caretFollow = EditorView.updateListener.of((update: ViewUpdate) => {
 
 /** The whole extension, for `editorExtensions` to include. */
 export function remoteCarets(): Extension {
-  return [caretState, caretDocument, caretLabels, followCarets, caretDecorations, caretLabelTimer, caretFollow, caretFlagFit, caretTheme];
+  return [caretState, caretDocument, caretLabels, followCarets, caretDecorations, caretLabelTimer, ownCaretTimer, caretFollow, caretFlagFit, caretTheme];
 }
 
 /** An unbound agent's face on its caret: faded, in a dashed ring, so it never reads as the person (Seyi, 2026-12-05). */

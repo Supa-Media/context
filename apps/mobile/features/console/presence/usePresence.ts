@@ -70,6 +70,9 @@ const DRAW_THROTTLE_MS = 60;
 export type { Presence } from "./presenceContract";
 export type { PeerPointer } from "./peers";
 
+/** One list, so an editor out of the room is not told the same nothing on every render. */
+const NO_CARETS: PresenceMember[] = [];
+
 export function usePresence(options: PresenceOptions): Presence {
   const mint = useConsoleGrant();
   const [state, dispatch] = useReducer(presenceReducer, initialPresenceState);
@@ -424,6 +427,7 @@ export function usePresence(options: PresenceOptions): Presence {
       announceSaved,
       announceTex,
       members: state.stale ? [] : shownMembers(state),
+      carets: state.stale ? NO_CARETS : state.members,
       phase: state.phase,
       summary: presenceSummary(state),
       report,
