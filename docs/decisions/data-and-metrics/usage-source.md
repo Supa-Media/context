@@ -114,6 +114,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   text there counts even when it wasn't addressed to Tex. Turns from before it shipped name nobody, so the 7-day counts
   are whole a week after. Everything read from `texted` moves with it: weekly texters, returning, first-day and cohort
   counts, and the public number of people who texted Tex on tex.lc.
+  A mark keeps the account id for the 30 days marks are kept, also after the account is deleted; every reader leaves a
+  deleted account out. To undo this, keep the two optional fields in the schema: stored rows hold them.
 - **What the first week could and could not fill.** Texted, Tex replies and
   calls go back as far as those records do (30 days of turns). Wrote and
   called start the day this shipped: rebuilding them would mean reading every
