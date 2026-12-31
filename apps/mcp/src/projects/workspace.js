@@ -15,7 +15,7 @@ export function projectWorkspace(store, access) {
   return Object.freeze({
     ...workspaceNotes(store, projectsApp, access),
     async numbers(asked) {
-      const answer = await store?.objectFacts?.({ ask: "projectIdNext", ...asked }).catch(() => null);
+      const answer = await store?.objectFacts?.({ ...asked, ask: "projectIdNext" }).catch(() => null);
       // An object from before `count` answers one number alone.
       return (Array.isArray(answer?.ns) ? answer.ns : [answer?.n]).filter(free);
     },
@@ -23,6 +23,6 @@ export function projectWorkspace(store, access) {
       const answer = await store.objectFacts({ ask: "projectIdFind", n, label });
       return Array.isArray(answer?.paths) ? answer.paths : [];
     },
-    all: (asked) => store.objectFacts({ ask: "projectIds", ...asked }),
+    all: (asked) => store.objectFacts({ ...asked, ask: "projectIds" }),
   });
 }

@@ -2,7 +2,7 @@
 // project's own sheet participates. A parent template never enters the page,
 // its cursor or the set of files the gateway can open for this query.
 import { diagnoseProject } from "../../../../packages/projects/diagnoseProject.js";
-import { isSealed } from "../apps/workspaceNotes.js";
+import { isSealed } from "../apps/sealed.js";
 import { drawnSheet, lifecycleCandidatesOf } from "./object/projectSheets.js";
 
 const BATCH = 32;

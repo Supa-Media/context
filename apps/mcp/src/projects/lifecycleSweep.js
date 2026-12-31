@@ -9,7 +9,8 @@
  */
 
 import { projectsApp } from "../../../../packages/projects/manifest.js";
-import { isSealed, workspaceNotes } from "../apps/workspaceNotes.js";
+import { isSealed } from "../apps/sealed.js";
+import { workspaceNotes } from "../apps/workspaceNotes.js";
 
 /** How long one sweep may take before the check-in goes on without the rest. */
 export const SWEEP_BUDGET_MS = 3000;

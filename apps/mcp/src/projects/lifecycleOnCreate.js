@@ -1,5 +1,5 @@
 /** A new project's lifecycle (`packages/projects/lifecycleWork.js`), over the notes of one store. */
-import { isSealed } from "../apps/workspaceNotes.js";
+import { isSealed } from "../apps/sealed.js";
 import { lifecycleWork } from "../../../../packages/projects/lifecycleWork.js";
 import { projectWorkspace } from "./workspace.js";
 

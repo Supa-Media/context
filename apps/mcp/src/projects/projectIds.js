@@ -1,5 +1,5 @@
 /** Stable project ids (`packages/projects/idWork.js`), over the notes of one store. */
-import { isSealed } from "../apps/workspaceNotes.js";
+import { isSealed } from "../apps/sealed.js";
 import { idWork } from "../../../../packages/projects/idWork.js";
 import { projectRootsOf as rootsOf } from "../../../../packages/projects/roots.js";
 import { projectWorkspace } from "./workspace.js";

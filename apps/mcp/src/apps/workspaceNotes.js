@@ -23,7 +23,6 @@
  */
 
 import { readDocument, eligible } from "@context/collaboration";
-import { isEncryptedNote } from "../encryption.js";
 import { activityBot, writerActor } from "../live/activityBot.js";
 import { announceCommittedToPresence } from "../live/presence.js";
 import { phase } from "../mcp/phase.js";
@@ -32,9 +31,6 @@ import { persistExactVisibility } from "../privacy/state.js";
 import { factJobs } from "../tree/facts.js";
 import { conditionalNotes } from "./atomic.js";
 import { MAX_BATCH_WRITES } from "./limits.js";
-
-/** Whether text as stored is a sealed note's. */
-export const isSealed = isEncryptedNote;
 
 export function workspaceNotes(store, app, access = null) {
   const judges = Array.isArray(access?.rules);
