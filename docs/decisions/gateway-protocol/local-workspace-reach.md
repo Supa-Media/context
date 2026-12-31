@@ -173,6 +173,9 @@ and, in two real browsers, `apps/mcp/test/browser/localCursors.mjs`.
   never kept in the cloud. A note's earlier versions are the computer's own (`engine/src/versions.rs`), listed, read
   and restored by the ordinary tools for its owner alone; one saved before their times were kept, or that arrived from
   elsewhere, has no time. Nobody is told of a comment yet, so `mention`, follow and mute are refused.
+- Forms are answered by the ordinary form tools (`tools/localForms.js`), by whoever may edit the answers file: the computer
+  judges that write like any other, so somebody who may only read the form can't answer it there yet. Answers go to a `.md`
+  note, never a `.csv`, and nobody is emailed about one.
 - A note can't be moved between a Mac and the cloud in one step from an AI app, and a move does not rewrite links.
 - A connection whose *own* workspace is on a Mac is told to connect to a cloud one and name it.
 - A Mac with an older app has no such connection, and reads as one that hasn't connected yet. One that connects but is

@@ -166,6 +166,91 @@ test("a note's earlier versions are listed, read and put back, by its owner alon
   assert.match((await w.save({ path: PLAN, restore: first[1].replace(/-1$/, "-2") })).text, /properties at the top/);
 });
 
+test("a computer's own activity.md is not written by a comment or an answer", async () => {
+  const w = await world();
+  await w.save({ path: "activity.md", content: "# Mine" });
+  const comment = (path, quote) => w.tool("write", { action: "comment", path, args: { action: "add", quote, text: "Which month?" } });
+  assert.match((await comment(PLAN, "spring")).text, /^written: projects\/plan\/launch\.md/);
+  assert.ok((await w.fetch("activity.md")).text.endsWith("# Mine"));
+  assert.match((await comment("activity.md", "Mine")).text, /^written: activity\.md/);
+});
+
+test("a form is made, answered, changed and voted on, by whoever may edit its answers", async () => {
+  const w = await world();
+  const POLL = "poll/lunch.md";
+  const ANSWERS = "poll/lunch-responses.md";
+  const fields = [{ name: "what", type: "line", max: 90, required: true }];
+  const act = (action, args, ...rest) => w.tool("write", { action, args: { path: POLL, ...args } }, ...rest);
+  const read = async (path) => (await w.fetch(path)).text;
+  const made = await w.tool("create_form", { path: POLL, title: "Lunch", votes: "named", notify: "owner", fields });
+  assert.equal(made.error, false, made.text);
+  assert.match(made.text, /response file created: poll\/lunch-responses\.md \(private\)/);
+  assert.match(made.text, /Nobody is emailed/);
+  assert.match((await w.tool("create_form", { path: POLL, fields })).text, /already exists/);
+  assert.match((await w.tool("create_form", { path: "poll/b.md", responses: "poll/b.csv", fields })).text, /\.md/);
+
+  const answered = await act("answer", { values: [{ field: "what", value: "soup" }] });
+  assert.equal(answered.error, false, answered.text);
+  const response_id = /submitted: (\S+)/.exec(answered.text)[1];
+  assert.match(await read(ANSWERS), /soup/);
+  assert.match((await act("answer", { values: [] })).text, /what/);
+  assert.match((await act("vote", { response_id })).text, /votes: 1/);
+  // Two answers at once: the second reads again and both are kept.
+  const both = await Promise.all(["rice", "bread"].map((value) => act("answer", { values: [{ field: "what", value }] })));
+  assert.deepEqual(both.map(({ error }) => error), [false, false]);
+  for (const what of ["soup", "rice", "bread"]) assert.match(await read(ANSWERS), new RegExp(what));
+  assert.equal((await act("update_answer", { response_id, values: [{ field: "what", value: "stew" }] })).error, false);
+  assert.match(await read(ANSWERS), /stew/);
+  assert.equal((await act("retract_answer", { response_id })).error, false);
+  assert.doesNotMatch(await read(ANSWERS), /stew/);
+
+  // Written by hand: a broken block is not saved, and an answers file that is somebody's note is left alone.
+  const block = (responses) => `# Hand\n\n\`\`\`form\nid: hand\nresponses: ${responses}\nlayout: table\nsubmit: member\nfields:\n  - { name: what, type: line, max: 90 }\n\`\`\`\n`;
+  assert.match((await w.save({ path: "hand.md", content: "```form\nid: x\n```\n" })).text, /not valid/);
+  assert.match(await read("hand.md"), /not found/);
+  const over = await w.save({ path: "hand.md", content: block(PLAN) });
+  assert.equal(over.error, false);
+  assert.match(over.text, /form not collecting yet: hand/);
+  assert.ok((await read(PLAN)).endsWith(TEXT));
+  // Context's own file is never one, and a comment on a form makes nothing.
+  assert.match((await w.tool("create_form", { path: "poll/c.md", responses: "activity.md", fields })).text, /Context's own/);
+  assert.match((await w.save({ path: "own.md", content: block("activity.md") })).text, /not collecting yet: hand \(activity\.md/);
+  await w.move({ source: ANSWERS, destination: "elsewhere.md" });
+  assert.equal((await w.tool("write", { action: "comment", path: POLL, args: { action: "add", quote: "Lunch", text: "When?" } })).error, false);
+  assert.match(await read(ANSWERS), /not found/);
+  // The note is saved whatever becomes of its answers file.
+  const { localNotes } = w.mac;
+  w.mac.localNotes = async (space, command) => (command.op === "create" && command.name === "late.md" ? { ok: false, status: 503 } : await localNotes(space, command));
+  const late = await w.save({ path: "late-form.md", content: block("late.md") });
+  assert.equal(late.error, false, late.text);
+  assert.match(late.text, /^written: late-form\.md .*\n[^]*not collecting yet: hand → late\.md \(it couldn't be made/);
+});
+
+test("a form somebody may read and whose answers they may not edit is not answered, and says why", async () => {
+  const w = await world();
+  await w.tool("create_form", { path: "projects/poll.md", fields: [{ name: "what", type: "line", max: 9 }] });
+  const answer = (who) => w.tool("write", { action: "answer", args: { path: "projects/poll.md", values: [{ field: "what", value: "soup" }] } }, who);
+  // Nothing of it is open to them, the form included.
+  assert.match((await answer("editor")).text, /not found/);
+  // The form is, and its answers are still their owner's.
+  const { id } = (await (await w.app({ op: "find", path: "projects/poll.md" })).json()).result;
+  await w.app({ op: "share", id, kind: "note", base: "team", people: [], expected: 0 });
+  assert.match((await w.fetch("projects/poll.md")).text, /visibility: team/);
+  for (const who of ["editor"]) assert.match((await answer(who)).text, /only somebody who can edit a form's answers/);
+  assert.equal(w.mac.asked.some(({ command }) => command.op === "save"), false);
+  // Two forms of an editor's own: one's answers can be made, the other's name is taken by a note they can't see.
+  await w.save({ path: "team/seen.md", content: "x" });
+  await w.save({ path: "team/secret.md", content: "mine" });
+  const team = (await (await w.app({ op: "find", path: "team" })).json()).result.id;
+  await w.app({ op: "share", id: team, kind: "folder", base: "team", people: [], expected: 0 });
+  const secret = (await (await w.app({ op: "find", path: "team/secret.md" })).json()).result.id;
+  await w.app({ op: "share", id: secret, kind: "note", base: "private", people: [], expected: 0 });
+  const block = (name) => `\`\`\`form\nid: ${name}\nresponses: team/${name}.md\nlayout: table\nsubmit: member\nfields:\n  - { name: what, type: line, max: 90 }\n\`\`\`\n`;
+  const two = await w.save({ path: "team/two.md", content: `${block("fine")}\n${block("secret")}` }, "editor");
+  assert.match(two.text, /response file created: team\/fine\.md[^]*not collecting yet: secret → team\/secret\.md \(that name is taken/);
+  assert.ok((await w.fetch("team/secret.md")).text.endsWith("mine"));
+});
+
 test("a comment is added, answered, resolved and taken back as anywhere, and its people's edits are kept", async () => {
   const w = await world();
   const comment = (args, ...rest) => w.tool("write", { action: "comment", path: PLAN, args }, ...rest);

@@ -24,6 +24,7 @@ import { hasScope, SCOPE_WRITE, writesAnywhere } from "../session.js";
 import { macStore } from "../store/macStore.js";
 import { MAC_ASLEEP } from "../workspaceStore/ownMac.js";
 import { toolArgumentRefusal } from "./advertised.js";
+import { answerForm, formLines, formProblem, newForm } from "./localForms.js";
 import { checkEtagPlaces, bareEtag, placeAnswerEtags, placeEtag } from "./etagPlace.js";
 import { toolCommentNote } from "./notes/comment.js";
 import { addsToBody, checkShape, partEdit, withoutBlankPart, writesPart } from "./notes/writePart.js";
@@ -137,8 +138,8 @@ async function readAt(mac, value) {
 }
 
 /** One of the ordinary tools over the computer's notes. What the computer refused is thrown in its own terms. */
-async function overStore(mac, target, run) {
-  const store = macStore(mac, { actor: actorFor(target) });
+async function overStore(mac, target, about, run) {
+  const store = macStore(mac, { actor: actorFor(target), about: normalizePath(about) });
   const { rules, overrides } = await loadPrivacyState(store);
   const answer = await run(store, "private", rules, overrides).catch((error) => {
     if (store.landed === null) throw store.failure ?? error;
@@ -151,7 +152,7 @@ async function overStore(mac, target, run) {
 const visibilityLine = (overrides, path) => `visibility: ${overrideFor(overrides, path)}`;
 
 /** A note's earlier saves, by the tools every workspace uses. */
-async function versionsOf(mac, target, run) {
+async function versionsOf(mac, target, about, run) {
   // They may be from before the note was opened to anybody else, so the computer tells them to its owner alone.
   if (mac.role !== "owner") refuse("only the owner can see or restore a note's earlier versions in a workspace kept on a computer. Nothing was changed.");
   const versions = async (which) => await mac.ask({ op: "versions", ...which }).catch((error) => {
@@ -159,13 +160,13 @@ async function versionsOf(mac, target, run) {
     if (error instanceof MacSaidNo && error.code === "invalid_request") refuse("earlier versions are shown only to the person whose computer this is, over a connection that reaches their private notes, and need the newest Context app on that computer. Nothing was changed.");
     throw error;
   });
-  return await overStore({ ...mac, versions }, target, run);
+  return await overStore({ ...mac, versions }, target, about, run);
 }
 
 async function restoreNote(mac, args, { target }) {
   notePath(args.path);
   if (args.comment !== undefined || args.insert !== undefined || args.properties !== undefined) return toolError("restore takes only path: leave the rest out.");
-  const { answer, landed, overrides } = await versionsOf(mac, target, (...over) => toolRestoreNoteVersion(...over, args));
+  const { answer, landed, overrides } = await versionsOf(mac, target, args.path, (...over) => toolRestoreNoteVersion(...over, args));
   if (landed === null) return answer;
   return toolText([
     `restored ${bareEtag(args.restore)} as a new version.`, `written: ${landed.path} (etag ${landed.etag})`, visibilityLine(overrides, landed.path),
@@ -175,7 +176,7 @@ async function restoreNote(mac, args, { target }) {
 async function readNote(mac, args, { fetchCap, target }) {
   if (args.versions === true || given(args.version)) {
     const run = args.versions === true ? toolListNoteVersions : toolReadNoteVersion;
-    return (await versionsOf(mac, target, (...over) => run(...over, { ...args, path: pathIn(args.path) }))).answer;
+    return (await versionsOf(mac, target, pathIn(args.path), (...over) => run(...over, { ...args, path: pathIn(args.path) }))).answer;
   }
   const tooMany = partArgsRefusal(args);
   if (tooMany) return toolError(tooMany);
@@ -328,7 +329,7 @@ async function commentNote(mac, args, { target }) {
   const { action, mention } = args.comment ?? {};
   if (!COMMENTED_ON.includes(action)) refuse(`comment.action must be ${COMMENTED_ON.join(", ")} for a note on a computer. Following and muting don't work here yet.`);
   if (given(mention)) refuse("nobody is told about a comment on a note kept on a computer yet, so mention doesn't work here. Leave it out and tell them yourself.");
-  const { answer, landed, overrides } = await overStore(mac, target, (...over) => toolCommentNote(...over, args));
+  const { answer, landed, overrides } = await overStore(mac, target, args.path, (...over) => toolCommentNote(...over, args));
   if (landed === null) return answer;
   // What the cloud says after a save (publishing, a form's answers file, a folder's statuses) isn't done here, so it isn't said.
   const { path, etag } = landed;
@@ -340,6 +341,37 @@ async function commentNote(mac, args, { target }) {
     ...(action === "add" || action === "reply" ? ["Nobody is told about a comment on a note kept on a computer yet, even one it names."] : []),
   ].join("\n"));
 }
+
+/** A save, and then the answers file of each form in what was saved. That one failing never makes the save a failure. */
+async function savedWithForms(mac, { target }, path, markdown, run) {
+  const problem = formProblem(markdown);
+  if (problem) return toolError(problem);
+  const answer = await run();
+  const store = macStore(mac, { actor: actorFor(target), makes: true });
+  const { rules, overrides } = await loadPrivacyState(store);
+  const lines = await formLines(store, rules, overrides, markdown, path);
+  return lines.length === 0 ? answer : toolText([answer.content[0].text, ...lines].join("\n"));
+}
+
+async function createForm(mac, args, about) {
+  const form = newForm(args);
+  if (form.refusal) return form.refusal;
+  const path = notePath(form.path);
+  if (await mac.find(path) !== null) return toolError(`conflict: ${path} already exists; pick another path for the form.`);
+  return await savedWithForms(mac, about, path, form.content, () => createNote(mac, path, form.content));
+}
+
+/** An answer, a change to one or a vote: by the tool every workspace uses, over the answers file on the computer. */
+const formChange = (name) => async (mac, args, { target }) => {
+  notePath(args.path);
+  const { answer, landed } = await overStore(mac, target, args.path, (...over) => answerForm(name, ...over, args)).catch((error) => {
+    if (error instanceof MacSaidNo && error.code === "forbidden") refuse(ANSWERS_NOT_YOURS);
+    throw error;
+  });
+  if (landed === null) return answer.isError && mac.role !== "owner" && /no response file yet/.test(answer.content[0].text) ? toolError(ANSWERS_NOT_YOURS) : answer;
+  return answer === null || answer.isError ? toolText(`saved in ${landed.path}; read it for the answer's id`) : answer;
+};
+const ANSWERS_NOT_YOURS = "in a workspace kept on a computer, only somebody who can edit a form's answers file can answer the form. Nothing was written; ask the owner to share that file with you to edit.";
 
 async function writeNote(mac, raw, about) {
   if (raw.restore !== undefined) return await restoreNote(mac, raw, about);
@@ -356,7 +388,7 @@ async function writeNote(mac, raw, about) {
   if (id === undefined) {
     if (args.expected_etag !== undefined) return toolError("conflict: note no longer exists; write again without expected_etag to recreate it");
     if (part && !addsToBody(args)) return toolError("not found");
-    return await createNote(mac, path, args.content);
+    return await savedWithForms(mac, about, path, args.content, () => createNote(mac, path, args.content));
   }
   const held = await mac.open(id).catch((error) => {
     if (error instanceof MacSaidNo && ["not_found", "invalid_request"].includes(error.code)) return null;
@@ -372,13 +404,13 @@ async function writeNote(mac, raw, about) {
     if (asked === null || asked.expected !== node.version) return toolError(conflict(current));
     const shrunk = shrinkRefusal(path, markdown, args.content, args);
     if (shrunk) return toolError(shrunk);
-    return await save(mac, path, node, args.content);
+    return await savedWithForms(mac, about, path, args.content, () => save(mac, path, node, args.content));
   }
   if (args.properties !== undefined && asked?.expected !== node.version) return toolError(conflict(current));
   const built = partEdit(markdown, { ...args, ...(args.expected_etag === undefined ? {} : { expected_etag: bareEtag(args.expected_etag) }) }, current);
   if (built.error) return toolError(built.error);
   if (built.unchanged) return toolText(built.unchanged);
-  return await save(mac, path, node, built.text);
+  return await savedWithForms(mac, about, path, built.text, () => save(mac, path, node, built.text));
 }
 
 async function save(mac, path, node, markdown) {
@@ -462,6 +494,11 @@ const TOOLS = {
   read_notes: { run: readNotes, takes: ["paths"] },
   fetch: { run: fetchNote, takes: ["id"] },
   write_note: { run: writeNote, takes: ["path", "content", "expected_etag", "expected_part_hash", "section", "edits", "insert", "properties", "replace", "comment", "summary", "restore"] },
+  create_form: { run: createForm, takes: ["path", "responses", "id", "layout", "submit", "edit_own", "show_responses", "votes", "notify", "fields", "title", "intro"], ignores: ["summary"] },
+  submit_form: { run: formChange("submit_form"), takes: ["path", "form_id", "values"] },
+  update_submission: { run: formChange("update_submission"), takes: ["path", "form_id", "response_id", "values"] },
+  retract_submission: { run: formChange("retract_submission"), takes: ["path", "form_id", "response_id"] },
+  vote_form: { run: formChange("vote_form"), takes: ["path", "form_id", "response_id", "vote"] },
   move_note: { run: (mac, args) => moveOne(mac, args, "note"), takes: ["source", "destination", "expected_source_etag", "kind", "dry_run"] },
   move_folder: { run: (mac, args) => moveOne(mac, args, "folder"), takes: ["source", "destination", "kind", "dry_run"] },
   move_notes: { run: (mac, args) => moveSeveral(mac, args, "note"), takes: ["moves", "dry_run"] },
@@ -469,7 +506,7 @@ const TOOLS = {
   archive_note: { run: archiveNote, takes: ["path", "expected_etag"] },
 };
 
-const WORKS = "orient, search, and reading, writing, commenting on, restoring, moving and archiving notes work here. Sharing, mail, forms and other apps don't.";
+const WORKS = "orient, search, and reading, writing, commenting on, restoring, moving and archiving notes, and forms, work here. Sharing, mail and other apps don't.";
 
 const given = (value) => value !== undefined && value !== null && value !== false;
 
