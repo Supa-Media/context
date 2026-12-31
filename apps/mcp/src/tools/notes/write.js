@@ -351,7 +351,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
   const checked = await checkNoteSave(store, {
-    path, content, sheet, options,
+    path, content, sheet, options, switchOf: options.switchOf, sealed: storedBody !== null && isEncryptedNote(storedBody),
     previous: storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null,
   });
   if (checked.refusal) return toolError(checked.refusal);
