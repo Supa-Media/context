@@ -44,8 +44,8 @@ export interface AskActs {
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
   /** Puts one off until then, or with null brings them back. It moves at once, and back if it would not. */
   later(ask: AskRow, until: number | null): void;
-  /** Puts these topics of `chat` off until then, archives them (`reply`), or with null brings them back, for the reader alone. They move at once, and back, with why in `notDone`, if they would not. `from` is how they were put aside, for rows only a search holds. */
-  aside(threads: readonly string[], to: Aside, chat: string, from?: Aside): void;
+  /** Puts these topics of `chat` off until then, archives them (`reply`), or with null brings them back, for the reader alone. They move at once, and back, with why in `notDone`, if they would not. `was` is how they were put aside, for rows only a search holds, and `from` where the reader is once it is done, as for `markDone`: the chat, unless said. */
+  aside(threads: readonly string[], to: Aside, chat: string, how?: { was?: Aside; from?: string | null }): void;
   /** Ends these topics of `chat` as the reader may (`ends.ts`): done, accepted or taken back. They go at once, and one that would not comes back, with why in `notDone`. `from` is the chat it was done in, or null for Needs you. */
   markDone(threads: readonly string[], chat: string, from: string | null, how?: Ends): void;
   /** The same for one ask of the list that has no topic in mail, such as one asked in a comment. */
@@ -254,8 +254,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       };
       move(until, () => move(ask.back_at == null ? null : Date.parse(ask.back_at)));
     },
-    aside: (threads, to, chat, from = null) => {
-      const was = new Map(threads.map((thread) => [thread, store.asides.of(chat, thread) ?? from]));
+    aside: (threads, to, chat, { was: known = null, from = chat } = {}) => {
+      const was = new Map(threads.map((thread) => [thread, store.asides.of(chat, thread) ?? known]));
       // Those that go to Done, or come from it.
       const gone = threads.filter((thread) => (to === "reply") !== (was.get(thread) === "reply"));
       const { threads: lists, mail } = store.get();
@@ -263,11 +263,14 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       const move = (which: ReadonlyMap<string, Aside>, back?: () => void, undoing = false) => {
         // One that stays in its list keeps the keyboard, and one an undo returned has it.
         if (focusFromKeyboard()) {
-          // The Undo it was pressed on goes. Over the open topic there is no row, and its menu has it; on the other tab, or in a search without it, the tab.
-          if (undoing) keepFocus(`agent-mail-topic-${threads[0]}`, "agent-mail-topic-more", ...pickedIn("agent-mail-topics-tab"));
+          const asked = from !== null ? undefined : Object.values(store.get().asks.sections ?? {}).flat().find((each) => each.thread === threads[0])?.ask;
+          // The Undo it was pressed on goes: to the topic's row or its ask's, else what is on the page of an open topic, or over a list without it.
+          if (undoing) keepFocus(`agent-mail-topic-${threads[0]}`, `agent-mail-ask-${asked}`, "agent-mail-topic-more", "agent-mail-to-topics", "agent-mail-hide", ...pickedIn("agent-mail-topics-tab"), "agent-mail-topics-all");
+          // An archived topic's ask stays in Needs you.
+          else if (from === null) onward(asked ?? null, setNext);
           else if (gone.length > 0) onward(nextTo(store, gone, chat, chat), setNext);
         }
-        const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat };
+        const line = { words: asideWords([...which.values()], gone.length > 0, now()), back, chat: from };
         setSaid(line);
         const how = which.get(threads[0]!);
         void store.asides.put(chat, which).then((problem) => {

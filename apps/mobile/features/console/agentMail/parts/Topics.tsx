@@ -88,8 +88,8 @@ export function TopicRows({
   /** What the reader has to answer here, by thread: `back_at` says when one put off is back. */
   turns: ReadonlyMap<string, AskRow>;
   clock: () => number;
-  /** Puts these off until then, archives them, or with null brings them back, for the reader alone. The line at the foot says so, with Undo. `from` is how they were, where the row knows. */
-  onAside: (threads: readonly string[], to: Aside, from?: Aside) => void;
+  /** Puts these off until then, archives them, or with null brings them back, for the reader alone. The line at the foot says so, with Undo. `was` is how they were, where the row knows. */
+  onAside: (threads: readonly string[], to: Aside, was?: Aside) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);

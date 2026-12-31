@@ -33,8 +33,8 @@ export const topicActs = (store: MailStore, acts: AskActs, picks: { clear(): voi
     picks.clear();
     return (await Promise.all(which.map((thread) => store.unread(chat, thread)))).find((each) => each !== null) ?? null;
   },
-  onAside: (which: readonly string[], to: Aside, from?: Aside) => {
+  onAside: (which: readonly string[], to: Aside, was?: Aside) => {
     picks.clear();
-    acts.aside(which, to, chat, from);
+    acts.aside(which, to, chat, { was });
   },
 });

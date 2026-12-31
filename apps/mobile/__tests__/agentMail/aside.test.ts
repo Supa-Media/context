@@ -239,6 +239,28 @@ describe("on the page", () => {
       await enter("agent-mail-ask-undo");
       expect(on()).toBe("agent-mail-topics-tab-done");
     });
+    test("archiving one opened from Needs you says so there, with Undo, and stays on its ask", async () => {
+      await show();
+      await press("agent-mail-asks");
+      const ask = `agent-mail-ask-ob-${MINE.thread}`;
+      await press(ask);
+      await enter("agent-mail-topic-more");
+      await enter("agent-mail-topic-archive");
+      expect(said()).toBe("Archived.Undo");
+      expect(on()).toBe(ask);
+      await enter("agent-mail-ask-undo");
+      expect(said()).toBe("Back in Open.");
+      expect(on()).toBe(ask);
+    });
+    test("Undo over an open done topic leaves it on the page", async () => {
+      await show();
+      const done = FAKE_THREADS.find((each) => each.chat === CHAT && each.closed === true)!;
+      await enter(`agent-mail-archive-${THEIRS.thread}`);
+      await press("agent-mail-topics-tab-done");
+      await press(`agent-mail-topic-${done.thread}`);
+      await enter("agent-mail-ask-undo");
+      expect(["agent-mail-to-topics", "agent-mail-hide"]).toContain(on());
+    });
     test("the open topic's: Escape leaves it on its menu's key", async () => {
       await show();
       await press(`agent-mail-topic-${THEIRS.thread}`);
@@ -385,7 +407,7 @@ describe("in the store", () => {
     let acts: AskActs | null = null;
     const Held = () => ((acts = useAskActs(store, store.get().asks, ME, () => FAKE_NOW)), null);
     await act(async () => root.render(createElement(Held)));
-    await act(async () => acts!.aside([THEIRS.thread], null, CHAT, "reply"));
+    await act(async () => acts!.aside([THEIRS.thread], null, CHAT, { was: "reply" }));
     expect(acts!.said).toBe("Back in Open.");
   });
   test("one in a chat that was not opened comes back when the server says it does", async () => {
