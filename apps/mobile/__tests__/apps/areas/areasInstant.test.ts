@@ -10,11 +10,11 @@
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { cachedFolder, cachedFront, folderPageReady, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
-import { preloadAreas } from "../features/console/files/folderPage/areas/preloadAreas";
-import { keptReadings, readReadings } from "../features/console/files/folderPage/areas/useReadings";
-import { ReadCancelled, type FolderReadOptions } from "../features/console/files/folderReadQueue";
-import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
+import { cachedFolder, cachedFront, folderPageReady, forgetPageCache, readFolder } from "../../../features/console/files/folderPage/pageCache";
+import { preloadAreas } from "../../../features/console/files/folderPage/areas/preloadAreas";
+import { keptReadings, readReadings } from "../../../features/console/files/folderPage/areas/useReadings";
+import { ReadCancelled, type FolderReadOptions } from "../../../features/console/files/folderReadQueue";
+import type { FolderListSource, ListNote } from "../../../features/console/files/listBlock/model";
 
 const flush = async () => {
   for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -226,11 +226,11 @@ describe("a reload draws what this tab last read", () => {
     expect(data.get("context.lc.pages.v1:team:w1")).not.toContain("\"text\"");
 
     // The reload: a new source for the same workspace and clearance, nothing in memory.
-    let fresh!: typeof import("../features/console/files/folderPage/pageCache");
-    let readings!: typeof import("../features/console/files/folderPage/areas/useReadings");
+    let fresh!: typeof import("../../../features/console/files/folderPage/pageCache");
+    let readings!: typeof import("../../../features/console/files/folderPage/areas/useReadings");
     jest.isolateModules(() => {
-      fresh = require("../features/console/files/folderPage/pageCache");
-      readings = require("../features/console/files/folderPage/areas/useReadings");
+      fresh = require("../../../features/console/files/folderPage/pageCache");
+      readings = require("../../../features/console/files/folderPage/areas/useReadings");
     });
     const { source: again, asked } = fakeSource();
     const after: FolderListSource = { ...again, tabKey: "team:w1" };

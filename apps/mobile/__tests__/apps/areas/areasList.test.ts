@@ -23,13 +23,13 @@ import { act, createElement } from "react";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { createRoot, type Root } from "react-dom/client";
-import type { ListNote } from "../features/console/files/listBlock/model";
-import { AreasList, type AreasListProps } from "../features/console/files/folderPage/areas/AreasList";
-import { areaTree } from "../features/console/files/folderPage/areas/seat";
-import { AreasChart, type AreasChartProps } from "../features/console/files/folderPage/areas/AreasChart";
-import { forgetFolds } from "../features/console/files/folderPage/foldMemory";
-import { periodBeside } from "../features/console/files/folderPage/areas/headline";
-import { all, one, press, strip, unmountAll } from "./projectPage/fixtures";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
+import { AreasList, type AreasListProps } from "../../../features/console/files/folderPage/areas/AreasList";
+import { areaTree } from "../../../features/console/files/folderPage/areas/seat";
+import { AreasChart, type AreasChartProps } from "../../../features/console/files/folderPage/areas/AreasChart";
+import { forgetFolds } from "../../../features/console/files/folderPage/foldMemory";
+import { periodBeside } from "../../../features/console/files/folderPage/areas/headline";
+import { all, one, press, strip, unmountAll } from "../../projectPage/fixtures";
 
 const ROOT = "areas";
 

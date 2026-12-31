@@ -147,7 +147,7 @@ On is `on:`, At is `at:` (a list for several), the switch is `paused:`; Add
 writes the note with its name as its heading and opens it, and "Turn on pulse
 checks" writes the same templates, kept and resumed the same way, as
 `manage area { pulse: true }`. On a phone the same panel is drawn full width in
-place of the Areas list. Tests: `apps/mobile/__tests__/areaRoutines.test.ts`,
+place of the Areas list. Tests: `apps/mobile/__tests__/apps/areas/areaRoutines.test.ts`,
 `apps/mobile/__tests__/areasRoutinesPanel.test.ts`,
 `apps/mobile/__tests__/areaRoutineState.test.ts`.
 

@@ -20,12 +20,12 @@ import { act, createElement } from "react";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { createRoot, type Root } from "react-dom/client";
-import type { ListNote } from "../features/console/files/listBlock/model";
-import { AreasList, type AreasListProps } from "../features/console/files/folderPage/areas/AreasList";
-import { PanelProjects } from "../features/console/files/folderPage/areas/PanelProjects";
-import { areaTree } from "../features/console/files/folderPage/areas/seat";
-import { attachChoices, groupedProjects, projectsUnder, type AreaProject } from "../features/console/files/folderPage/areas/areaProjects";
-import { all, one, press, unmountAll } from "./projectPage/fixtures";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
+import { AreasList, type AreasListProps } from "../../../features/console/files/folderPage/areas/AreasList";
+import { PanelProjects } from "../../../features/console/files/folderPage/areas/PanelProjects";
+import { areaTree } from "../../../features/console/files/folderPage/areas/seat";
+import { attachChoices, groupedProjects, projectsUnder, type AreaProject } from "../../../features/console/files/folderPage/areas/areaProjects";
+import { all, one, press, unmountAll } from "../../projectPage/fixtures";
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },

@@ -16,7 +16,7 @@ import { withAlternateFronts } from "@context/projects/screens/logic/projectIds"
 import { act } from "react";
 import { clearBots, setBots } from "../../../features/console/faces/botIdentity";
 import { setJobFoldersNow } from "../../../features/console/files/jobIcons/jobFoldersNow";
-import { areaTitles } from "../../../features/console/files/folderPage/areas/useAreaChoices";
+import { areaTitles } from "../../../features/e2e/areaPieces";
 import { rebuiltPages } from "../../../features/console/files/folderPage/appHost/eitherPage";
 import { folderItems, type FolderItem } from "../../../features/console/files/folderPage/model";
 import { cachedFolder, forgetPageCache, rememberFolder, readFolder } from "../../../features/console/files/folderPage/pageCache";

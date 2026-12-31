@@ -46,6 +46,14 @@ Organization is to follow. Their screens and the bots' shared one folder,
   with. Both may be null. A bot then holds no area and the chart draws
   positions alone, which `withoutAreas.test.ts` checks with `areas/` refusing
   to load.
+- **The console builds with Areas deleted.** Six hand-over files are all that
+  import `areas/`: `areasHere.ts`, `areaChartHere.ts`, `areaChoicesHere.ts` (the
+  areas a project can serve), `areaPreloadHere.ts` (reading the folder ahead), `AreasPage.tsx` and,
+  for fixtures, `e2e/areaPieces.ts`. `scripts/without-app.mjs areas` puts a
+  plain version in each one's place, and the Areas folder is then its ordinary
+  files. `sdkAppRemoval.test.mjs` fails when another file imports `areas/`.
+  Which area a project names is Context's (`projectAreas.ts`), because a project
+  says so with or without the app.
 - **What an area's note says is Context's to name** (`folderPage/areaSeat.ts`),
   and so are a metric's line, its target and its drawing (`files/data/`:
   `metricLines.ts`, `targets.ts`, `verdict.ts`, `headline.ts`, `Trend.tsx`).

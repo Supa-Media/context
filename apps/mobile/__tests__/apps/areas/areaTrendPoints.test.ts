@@ -13,10 +13,10 @@
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { hitStrips } from "../features/console/files/data/trendPoints";
-import { PanelTrend } from "../features/console/files/folderPage/areas/PanelTrend";
-import { trendGeometry } from "../features/console/files/data/Trend";
-import { periodDateWords, rowDateWords } from "../features/console/files/data/trendPoints";
+import { hitStrips } from "../../../features/console/files/data/trendPoints";
+import { PanelTrend } from "../../../features/console/files/folderPage/areas/PanelTrend";
+import { trendGeometry } from "../../../features/console/files/data/Trend";
+import { periodDateWords, rowDateWords } from "../../../features/console/files/data/trendPoints";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

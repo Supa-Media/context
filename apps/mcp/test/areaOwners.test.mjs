@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { WITHOUT_ORG as NO_CHART, areaAnswer } from "../src/areas/area.js";
 import { WITHOUT_ORG, setAreaSettings } from "../src/areas/areaSettings.js";
+import { routineSources } from "../src/apps/bindings/routines.js";
 import { areaRoutineSource } from "../src/areas/routineSource.js";
 import { positionRoutineSource } from "../src/workspaceStore/positionRoutines.js";
 import { routineClock } from "../src/workspaceStore/routineClock.js";
@@ -136,6 +137,11 @@ test("with no Areas, a position's routine is still sent, and an area's never", n
   assert.ok(clock.wake() > 0, "one is waiting");
   assert.deepEqual(clock.nextDay(), [{ path: "organization/positions/cfo/routines/daily/audit.md", outcome: "sent" }]);
   assert.deepEqual(clock.told, ["auditor: organization/positions/cfo/routines/daily/audit.md"]);
+});
+
+test("Areas, which answers for any folder left, is asked last", () => {
+  const made = routineSources.map((source) => source({ areasRoot: () => "areas", work: {} }));
+  assert.deepEqual(made.map((source) => source.owns("no/such/folder")), [...made.slice(1).map(() => false), true]);
 });
 
 test("with neither, nothing is sent and the object is never woken for it", noSqlite, () => {

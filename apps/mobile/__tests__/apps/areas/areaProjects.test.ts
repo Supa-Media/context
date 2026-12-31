@@ -13,16 +13,16 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
 import {
-  areaKey,
   attachChange,
   attachChoices,
   groupedProjects,
   projectsOfArea,
   projectsUnder,
   restLine,
-} from "../features/console/files/folderPage/areas/areaProjects";
+} from "../../../features/console/files/folderPage/areas/areaProjects";
+import { areaKey } from "../../../features/console/files/folderPage/projectAreas";
 
 const NOTES: ListNote[] = [
   { path: "projects/about.md", properties: { "statuses-not-started": ["Not started"], "statuses-in-progress": ["In progress", "building"], "statuses-done": ["Done"] } },

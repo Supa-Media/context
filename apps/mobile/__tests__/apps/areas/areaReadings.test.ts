@@ -4,9 +4,9 @@
  * box's sparkline.
  */
 import { describe, expect, test } from "@jest/globals";
-import { directedTarget, leadingNumber, meetsTarget, targetNumber, targetState, timeOf } from "../features/console/files/data/targets";
-import { readingFor, readingsOf } from "../features/console/files/folderPage/areas/readings";
-import { trendGeometry } from "../features/console/files/data/Trend";
+import { directedTarget, leadingNumber, meetsTarget, targetNumber, targetState, timeOf } from "../../../features/console/files/data/targets";
+import { readingFor, readingsOf } from "../../../features/console/files/folderPage/areas/readings";
+import { trendGeometry } from "../../../features/console/files/data/Trend";
 
 const SHEET = [
   "date:date,metric,value,source,by",

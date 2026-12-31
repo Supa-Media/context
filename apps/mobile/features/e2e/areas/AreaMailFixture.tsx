@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { PanelMail } from "../console/files/folderPage/areas/PanelMail";
-import { useColors } from "../design/theme";
+import { PanelMail } from "../../console/files/folderPage/areas/PanelMail";
+import { useColors } from "../../design/theme";
 
 /**
  * `screen=area-mail`: an area panel's Mail section on its own, at the panel's width, with threads in each state: two

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { setNoteProperty } from "../../mcp/src/lists/setProperty.js";
+import { setNoteProperty } from "../../../../mcp/src/lists/setProperty.js";
 import {
   cardChanges,
   cardOf,
@@ -13,12 +13,12 @@ import {
   isBotCardPath,
   reachLine,
   type Card,
-} from "../features/console/files/folderPage/cards";
-import { areaTitle } from "../features/console/files/folderPage/noteLines";
-import { MODES } from "../features/console/files/folderPage/areaSeat";
-import { metricLine, parseMetric } from "../features/console/files/data/metricLines";
-import { PEOPLE_ABOUT, areaTree, healthOf, kindCounts, isArea, seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
-import type { ListNote } from "../features/console/files/listBlock/model";
+} from "../../../features/console/files/folderPage/cards";
+import { areaTitle } from "../../../features/console/files/folderPage/noteLines";
+import { MODES } from "../../../features/console/files/folderPage/areaSeat";
+import { metricLine, parseMetric } from "../../../features/console/files/data/metricLines";
+import { PEOPLE_ABOUT, areaTree, healthOf, kindCounts, isArea, seatChanges, seatOf } from "../../../features/console/files/folderPage/areas/seat";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
 
 const ROOT = "areas";
 
@@ -501,7 +501,7 @@ describe("reachLine", () => {
 
 describe("a single-line rule keeps its commas", () => {
   test("reads `approvals: Spending over $20, or hiring, needs Nora` as one rule, while modes still split", () => {
-    const { seatOf } = require("../features/console/files/folderPage/areas/seat");
+    const { seatOf } = require("../../../features/console/files/folderPage/areas/seat");
     const seat = seatOf("areas/finance", "areas", [
       { path: "areas/finance/about.md", properties: { approvals: "Spending over $20, or hiring, needs Nora", modes: "Manager, Doer" } },
     ]);

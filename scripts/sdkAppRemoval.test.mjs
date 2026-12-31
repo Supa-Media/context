@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { BINDINGS, REMOVALS, withoutLines } from "./without-app.mjs";
+import { BINDINGS, REMOVALS, bindingWithout, withoutLines } from "./without-app.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = "scripts/sdk-app-removal.json";
@@ -28,6 +28,10 @@ const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
 const ADAPTERS = { areas: "apps/mcp/src/areas/", projects: "apps/mcp/src/projects/" };
+// An app's own folders in the console, for one whose screens are not in its package yet. They go with it too, and only its
+// hand-over files (`handedOver` in without-app.mjs) import them.
+const IN_CONSOLE = { areas: ["apps/mobile/features/console/files/folderPage/areas/", "apps/mobile/features/e2e/areas/"] };
+const goesWith = (file, app) => [`packages/${app}/`, ADAPTERS[app], ...(IN_CONSOLE[app] ?? [])].some(folder => folder && file.startsWith(folder));
 // What an app may import besides its own files.
 const FOR_APPS = ["sdk", "shared"];
 // Files of an app that still import something else. Only shrinks.
@@ -103,7 +107,7 @@ const folders = new Map([...sources].filter(([file]) => /^packages\/.*package\.j
   .map(([file, source]) => [JSON.parse(source).name, posix.dirname(file)]).filter(([name]) => name));
 
 const filesNeeding = app => [...sources].filter(([file, source]) =>
-  !file.startsWith(`packages/${app}/`) && !(ADAPTERS[app] && file.startsWith(ADAPTERS[app])) && !registers(file, app) && needsApp(file, source, app)).map(([file]) => file).sort();
+  !goesWith(file, app) && !registers(file, app) && needsApp(file, source, app)).map(([file]) => file).sort();
 
 const baseline = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
 
@@ -133,7 +137,7 @@ test("taking an app out of the checkout takes out all that names it in the conso
     assert.equal(folders.get(name), `packages/${app}`);
     // A list that says nothing of this app stays as it is.
     const consoles = placesOf(app).filter(place => place.startsWith("apps/mobile/") && (!sources.has(place) || needsApp(place, sources.get(place), app))).sort();
-    const taken = [...gone.filter(folder => folder !== `packages/${app}` && folder + "/" !== ADAPTERS[app]).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
+    const taken = [...gone.filter(folder => !goesWith(folder + "/", app)).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
     assert.deepEqual(taken.sort(), consoles);
     for (const [file, specifier] of Object.entries(plain)) {
       const stand = target(file, specifier) + ".ts";
@@ -144,6 +148,21 @@ test("taking an app out of the checkout takes out all that names it in the conso
       for (const other of APPS.filter(each => each !== app)) {
         assert.equal(needsApp(file, left, other), needsApp(file, sources.get(file), other), `${file} still has ${other}`);
       }
+    }
+  }
+});
+
+test("only its hand-over files reach an app's own folders in the console, and each has a plain version", () => {
+  for (const [app, own] of Object.entries(IN_CONSOLE)) {
+    const { folders: gone, handedOver } = REMOVALS[app];
+    for (const folder of own) assert.ok(gone.includes(folder.slice(0, -1)), folder);
+    const reaching = [...sources].filter(([file, source]) => !gone.some(folder => inside(file, folder)) && CODE.test(file) &&
+      targets(file, source).some(path => own.some(folder => inside(path, folder.slice(0, -1))))).map(([file]) => file);
+    assert.deepEqual(reaching.sort(), Object.keys(handedOver).sort(), `ask the ${app} app through its hand-over files`);
+    for (const [file, plain] of Object.entries(handedOver)) {
+      const stand = [".ts", ".tsx"].map(end => target(file, plain) + end).find(path => sources.has(path));
+      assert.ok(stand, `${plain} beside ${file}`);
+      assert.ok(!reaching.includes(stand), stand);
     }
   }
 });
@@ -190,6 +209,17 @@ test("the SDK loads with every optional app missing", () => {
   assert.match(broken.stderr, /missing app/);
 });
 
+/** Whether `file` registers `app` in the gateway, so taking it out swaps the file for its plain version. */
+const registration = (file, app) => file?.startsWith(BINDINGS + "/") === true && bindingWithout(sources.get(file), app) !== sources.get(file);
+
+test("taking one app out of the gateway leaves the others registered", () => {
+  const files = [...sources.keys()].filter(file => file.startsWith(BINDINGS + "/"));
+  const of = app => files.filter(file => registration(file, app)).map(file => file.slice(BINDINGS.length + 1, -3));
+  assert.deepEqual(of("areas"), ["parts", "routines"]);
+  assert.ok(of("projects").length >= 12 && !of("projects").includes("parts"));
+  assert.deepEqual(files.filter(file => !Object.keys(ADAPTERS).some(app => registration(file, app))), [], "each registers an app this knows");
+});
+
 test("the gateway builds without an optional app, except for the listed files", async () => {
   const gateway = join(ROOT, "apps/mcp");
   const fromWrangler = createRequire(createRequire(join(gateway, "package.json")).resolve("wrangler/package.json"));
@@ -208,7 +238,7 @@ test("the gateway builds without an optional app, except for the listed files", 
           const adapter = ADAPTERS[app];
           // An app with its adapter apart is taken out whole, as scripts/without-app.mjs does it.
           if (adapter) onResolve({ filter: /bindings\// }, ({ path, importer }) =>
-            target(relative(ROOT, importer).split("\\").join("/"), path)?.startsWith(BINDINGS + "/")
+            registration(target(relative(ROOT, importer).split("\\").join("/"), path), app)
               ? { path: join(gateway, "src/apps/noApps.js") } : undefined);
           onResolve({ filter: new RegExp(app) }, ({ path, importer }) => {
             const file = relative(ROOT, importer).split("\\").join("/");

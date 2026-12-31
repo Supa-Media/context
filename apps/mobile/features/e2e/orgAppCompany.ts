@@ -4,7 +4,7 @@
  * can stand. No name, number or address here is anybody's.
  */
 import type { OrgProject, OrgProjects } from "../console/orgApp/orgProjects";
-import { headlineOf } from "../console/files/folderPage/areas/headline";
+import { headlineOf } from "./areaPieces";
 import { metricOf } from "../console/files/data/metrics";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { OrgLiveSnapshot } from "../console/office/officeModel";

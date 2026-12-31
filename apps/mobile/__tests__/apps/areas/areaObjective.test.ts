@@ -9,12 +9,12 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { headlineOf } from "../features/console/files/folderPage/areas/headline";
-import { CONTRIBUTIONS } from "../features/console/files/folderPage/areaSeat";
-import { metricLine, parseMetric } from "../features/console/files/data/metricLines";
-import { contributionOf, isArea, seatChanges, seatOf } from "../features/console/files/folderPage/areas/seat";
-import { progressOf } from "../features/console/files/data/verdict";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import { headlineOf } from "../../../features/console/files/folderPage/areas/headline";
+import { CONTRIBUTIONS } from "../../../features/console/files/folderPage/areaSeat";
+import { metricLine, parseMetric } from "../../../features/console/files/data/metricLines";
+import { contributionOf, isArea, seatChanges, seatOf } from "../../../features/console/files/folderPage/areas/seat";
+import { progressOf } from "../../../features/console/files/data/verdict";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
 
 const NOW = Date.UTC(2026, 10, 29, 12);
 const note = (path: string, properties: Record<string, string | readonly string[]> = {}): ListNote => ({ path, properties, updatedAt: 1_000 });

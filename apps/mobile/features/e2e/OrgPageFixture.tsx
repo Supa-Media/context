@@ -6,7 +6,7 @@ import { OrgPage } from "../console/orgPage/OrgPage";
 import { OrgRouteProvider, type OrgRoute } from "../console/orgPage/OrgRouteContext";
 import { usePanelOpener } from "../console/orgPage/usePanelOpener";
 import { AREA_CHART } from "../console/files/folderPage/areaChartHere";
-import { headlineOf } from "../console/files/folderPage/areas/headline";
+import { headlineOf } from "./areaPieces";
 import { areasByPosition } from "../console/orgPage/orgAreas";
 import type { OrgAreas } from "../console/orgPage/useOrgAreas";
 import type { OrgChartState } from "../console/orgPage/useOrgChart";

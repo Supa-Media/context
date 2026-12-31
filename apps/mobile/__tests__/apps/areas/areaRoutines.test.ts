@@ -8,10 +8,10 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { clockAt, readRoutineState, type RoutineState } from "../features/console/files/folderPage/routineState";
-import { areaBotOf, blankDraft, budgetOf, draftChanges, draftOf, draftWords, folderOf, movedPath, newRoutineNote, pulsePlan, pulseTitles, readTime, routineRows, withRepeats } from "../features/console/files/folderPage/areas/areaRoutines";
-import { areaTree } from "../features/console/files/folderPage/areas/seat";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import { clockAt, readRoutineState, type RoutineState } from "../../../features/console/files/folderPage/routineState";
+import { areaBotOf, blankDraft, budgetOf, draftChanges, draftOf, draftWords, folderOf, movedPath, newRoutineNote, pulsePlan, pulseTitles, readTime, routineRows, withRepeats } from "../../../features/console/files/folderPage/areas/areaRoutines";
+import { areaTree } from "../../../features/console/files/folderPage/areas/seat";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
 
 const note = (path: string, properties: Record<string, string | readonly string[]> = {}, heading?: string): ListNote => ({ path, properties, updatedAt: 1, ...(heading === undefined ? {} : { heading }) });
 
@@ -193,7 +193,7 @@ describe("pulse checks", () => {
 
 describe("a long bot name", () => {
   test("its usage is found under the mail name the workspace object counts it by", () => {
-    const { budgetOf } = require("../features/console/files/folderPage/areas/areaRoutines");
+    const { budgetOf } = require("../../../features/console/files/folderPage/areas/areaRoutines");
     const state = { week: "2026-11-23", routines: [], usage: [{ bot: "tex-quality-tex-reply-qu", area: "areas/x", used: 7 }] };
     expect(budgetOf("areas/x", "Tex Quality · Tex reply quality", ["areas/x · 20%"], state)).toEqual({ bot: "Tex Quality · Tex reply quality", used: 7, cap: 20 });
   });

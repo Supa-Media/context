@@ -34,19 +34,19 @@ jest.mock("convex/react", () => ({
   useConvex: () => ({}),
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
 }));
-jest.mock("../features/agent/useConsoleGrant", () => ({
+jest.mock("../../../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => {
     throw new Error("No fixture gateway session");
   },
 }));
 
-import type { FolderListSource, ListNote } from "../features/console/files/listBlock/model";
-import type { FileEntry, FolderListing } from "../features/console/files/types";
-import type { FolderPageHost } from "../features/console/files/folderPage/useFolderPage";
-import { AreasPage, type AreasPageProps } from "../features/console/files/folderPage/AreasPage";
-import { setJobFoldersNow } from "../features/console/files/jobIcons/jobFoldersNow";
-import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
-import { all, one, press, strip } from "./projectPage/fixtures";
+import type { FolderListSource, ListNote } from "../../../features/console/files/listBlock/model";
+import type { FileEntry, FolderListing } from "../../../features/console/files/types";
+import type { FolderPageHost } from "../../../features/console/files/folderPage/useFolderPage";
+import { AreasPage, type AreasPageProps } from "../../../features/console/files/folderPage/AreasPage";
+import { setJobFoldersNow } from "../../../features/console/files/jobIcons/jobFoldersNow";
+import { forgetPageCache } from "../../../features/console/files/folderPage/pageCache";
+import { all, one, press, strip } from "../../projectPage/fixtures";
 
 const today = new Date().toISOString().slice(0, 10);
 

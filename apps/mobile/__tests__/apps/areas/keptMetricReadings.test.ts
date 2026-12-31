@@ -8,28 +8,28 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { MetricNote } from "../features/console/files/data/metrics";
-import type { GatewayReading } from "../features/console/files/folderPage/areas/gatewayReadings";
+import type { MetricNote } from "../../../features/console/files/data/metrics";
+import type { GatewayReading } from "../../../features/console/files/folderPage/areas/gatewayReadings";
 
 const DEPLOYS = { path: "data/metrics/deploys.md", name: "Weekly deploys", formula: "count(github/runs.sha)", every: "7 days", on: "", format: "0" } as unknown as MetricNote;
 let mockElsewhere: readonly MetricNote[] = [DEPLOYS];
 const mockWaiting: ((answer: Map<string, GatewayReading | null> | null) => void)[] = [];
 const mockMint = async () => ({ accessToken: "t" });
-jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
-jest.mock("../features/console/files/jobIcons/jobFoldersNow", () => ({ dataFolderNow: () => "data", areasFolderNow: () => "areas" }));
+jest.mock("../../../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockMint }));
+jest.mock("../../../features/console/files/jobIcons/jobFoldersNow", () => ({ dataFolderNow: () => "data", areasFolderNow: () => "areas" }));
 const mockNone = new Map();
-jest.mock("../features/console/files/data/useDataWorkspace", () => ({
+jest.mock("../../../features/console/files/data/useDataWorkspace", () => ({
   useDataWorkspace: () => ({ sources: [], metrics: mockElsewhere, uses: mockNone, sheets: mockNone, worked: mockNone, settled: true, notes: [], elsewhere: mockElsewhere }),
 }));
-jest.mock("../features/console/files/folderPage/areas/gatewayReadings", () => ({
-  ...(jest.requireActual("../features/console/files/folderPage/areas/gatewayReadings") as object),
+jest.mock("../../../features/console/files/folderPage/areas/gatewayReadings", () => ({
+  ...(jest.requireActual("../../../features/console/files/folderPage/areas/gatewayReadings") as object),
   metricsUrl: () => "https://gateway.test/files/metrics",
   askEveryReading: () => new Promise((done) => mockWaiting.push(done as never)),
 }));
 
-import { forgetReadings, keptReadings } from "../features/console/files/folderPage/areas/keptReadings";
-import { READ_AGAIN_MS } from "../features/console/files/folderPage/areas/useReadAgain";
-import { useWorkspaceMetrics } from "../features/console/files/folderPage/areas/useWorkspaceMetrics";
+import { forgetReadings, keptReadings } from "../../../features/console/files/folderPage/areas/keptReadings";
+import { READ_AGAIN_MS } from "../../../features/console/files/folderPage/areas/useReadAgain";
+import { useWorkspaceMetrics } from "../../../features/console/files/folderPage/areas/useWorkspaceMetrics";
 
 const ONLY = new Set(["weekly deploys"]);
 const reading = (value: number) => new Map([[DEPLOYS.path, { latest: { value, status: "ok" }, now: false, periods: [], newest: null } as GatewayReading]]);

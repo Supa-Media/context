@@ -8,9 +8,9 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { askEveryReading, askReadings, MAX_METRICS, METRICS_VERSION, readingsAnswer, workedOf } from "../features/console/files/folderPage/areas/gatewayReadings";
-import { metricOf } from "../features/console/files/data/metrics";
-import type { ListNote } from "../features/console/files/listBlock/model";
+import { askEveryReading, askReadings, MAX_METRICS, METRICS_VERSION, readingsAnswer, workedOf } from "../../../features/console/files/folderPage/areas/gatewayReadings";
+import { metricOf } from "../../../features/console/files/data/metrics";
+import type { ListNote } from "../../../features/console/files/listBlock/model";
 
 const REVENUE = metricOf({ path: "data/metrics/revenue.md", properties: { metric: "Revenue", formula: "sum(stripe/revenue.amount)", format: "$0.00" } } as ListNote);
 const answer = {

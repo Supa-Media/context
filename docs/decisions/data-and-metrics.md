@@ -416,7 +416,7 @@ synced sheet says it is kept up to date (08),
   set up that way keeps working; nothing reads or writes a shared readings
   sheet for an area. Two metric notes of one name: the first in the metrics
   folder's order is read, and the picker shows the second as not pickable
-  until it is renamed. Test: `apps/mobile/__tests__/areaMetric.test.ts`.
+  until it is renamed. Test: `apps/mobile/__tests__/apps/areas/areaMetric.test.ts`.
 - **The list's label line is the name and its time range** (the owner,
   2026-11-25, reversing the sources-and-age line: it repeated "Context usage"
   on most rows and never said what period a number covers). "Active humans
@@ -427,7 +427,7 @@ synced sheet says it is kept up to date (08),
   stay off the row, in its hover tip (set on the element, since React Native
   Web drops a `title` prop) and on the area's panel and the metric's page;
   a phone's block has no sources line. Test:
-  `apps/mobile/__tests__/areaMetric.test.ts` and `areaMetricPicker.test.ts`.
+  `apps/mobile/__tests__/apps/areas/areaMetric.test.ts` and `areaMetricPicker.test.ts`.
 - **A synced sheet is read-only.** A CSV directly in a GitHub, Cloudflare or
   Stripe source's folder opens under "Kept up to date by GitHub. Edits here
   are replaced at the next sync." with a link to the source's page (left off

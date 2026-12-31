@@ -10,8 +10,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { GOAL_SHAPES, goalParts, goalTarget } from "../features/console/files/folderPage/areas/goalDirection";
-import { verdictOf } from "../features/console/files/data/verdict";
+import { GOAL_SHAPES, goalParts, goalTarget } from "../../../features/console/files/folderPage/areas/goalDirection";
+import { verdictOf } from "../../../features/console/files/data/verdict";
 
 describe("a goal's direction and bar", () => {
   test("a written direction is split from its bar, in the words it used", () => {
