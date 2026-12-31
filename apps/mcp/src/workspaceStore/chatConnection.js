@@ -13,6 +13,7 @@
  * other off or change what it reads.
  */
 
+import { READS_AS_CHAT } from "../privacy/engine.js";
 import { normalizeSession } from "../sessionPayload.js";
 import { AccessRowRefused, checkConnectionRow } from "./access.js";
 
@@ -27,6 +28,12 @@ const SCOPES = new Set(["context:read", "context:write"]);
 const refuse = (why) => {
   throw new AccessRowRefused(why);
 };
+const CHAT_NAME = READS_AS_CHAT.slice(1);
+/** The names a home is read with: as a chat, its one note, and that note to change (`textGroupHomeOnly.ts` `homeOnlyRows`). */
+function readsHomeAlone(names) {
+  const [note, ...more] = names.filter((name) => name !== CHAT_NAME && !name.endsWith("!edit"));
+  return note !== undefined && more.length === 0 && names.length === 3 && names.includes(CHAT_NAME) && names.includes(`${note}!edit`);
+}
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** The session a kept chat connection answers, as `/gateway/session` words one. */
@@ -85,7 +92,12 @@ export function checkChatConnection(row, now = Date.now()) {
   if (new Set(workspaces.map((entry) => entry.workspaceId)).size !== workspaces.length) refuse("a chat reaches a workspace once");
   const homes = session.workspaces.filter((entry) => entry.homeOnly === true);
   if (homes.length + workspaces.length - session.workspaces.length > 1) refuse("a chat has one home");
-  if (homes.some((home) => home.chatHome === undefined)) refuse("a chat's home names its folder");
+  if (homes.some((home) => home.chatHome === undefined || !readsHomeAlone(home.grantedNames))) refuse("a chat's home names its folder and its note, and nothing else");
+  const pin = session.setupReach;
+  if (pin !== null) {
+    if (pin.kind !== "shared" || pin.role === "owner" || pin.people !== undefined || pin.readers !== undefined) refuse("a chat's home or setup is never held as an owner, or judged by a room");
+    if (pin.chatHome !== undefined && !pin.grantedNames.includes(CHAT_NAME)) refuse("a chat reads its home as a chat");
+  }
   for (const other of session.workspaces) {
     if (other.homeOnly === true) continue;
     if (other.chatHome !== undefined || other.grantedNames.length > 0) refuse("a chat holds no names outside its home");

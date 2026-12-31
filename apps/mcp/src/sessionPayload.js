@@ -111,12 +111,16 @@ export function roomPeopleOf(raw, fail) {
 }
 
 /**
- * Who a chat's shared row is read for where it carries no `people` (a chat with a guest): account ids only, which the
- * workspace is asked about as it is opened (`store/heldNames.js`). They judge no note, they only have to be members still.
+ * Who a chat's shared row is read for where it carries no `people` (a chat with a guest): account ids and the
+ * role each held as it was put, which the workspace is asked about as it is opened (`store/heldNames.js`). They judge no
+ * note, they only have to be members still, at no lower a place.
  */
 function roomReadersOf(raw, fail) {
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROOM_PEOPLE || raw.some((userId) => typeof userId !== "string" || userId === "")) throw fail();
-  return [...raw];
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROOM_PEOPLE) throw fail();
+  return raw.map((reader) => {
+    if (typeof reader?.userId !== "string" || reader.userId === "" || !ROOM_ROLES.has(reader.role)) throw fail();
+    return { userId: reader.userId, role: reader.role };
+  });
 }
 
 /** Longest display name a room row carries (`textGroupReach.ts` `MAX_ROOM_NAME`). */

@@ -95,7 +95,7 @@ needs no second list of workspaces. The person's own `reach` is never read for i
   turn that asked still runs, and neither changes what the other reads.
 - Who is still a member is asked at every open. Each workspace answers for the row's
   `people`, or its `readers` where a guest is in the chat, and closes when one left or
-  is below the role the row was given.
+  is below the role they had as it was put.
 - What only the control plane knows (who is in the chat, that it is muted, that
   somebody in it paused texting) is put again by it as it changes, under the same key:
   the turn then reads less, or ends. Texting paused by the person the turn acts as

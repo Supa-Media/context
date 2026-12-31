@@ -69,14 +69,14 @@ function readersRow(session) {
 
 /** The people a group chat's session is judged by, for `ws.open` to answer about, or null for every other session. */
 export function roomAsked(session) {
-  return roomRow(session)?.people.map((person) => person.userId) ?? readersRow(session)?.readers ?? null;
+  return roomRow(session)?.people.map((person) => person.userId) ?? readersRow(session)?.readers.map((reader) => reader.userId) ?? null;
 }
 
-/** Whether everybody a row is read for is a member still, and none of them now below the role the row was given. */
+/** Whether everybody a row is read for is a member still, and none of them now below the role they held as it was put. */
 const RANK = { member: 0, editor: 1, owner: 2 };
 function readersStand(row, answer) {
   if (!Array.isArray(answer) || answer.length !== row.readers.length) return false;
-  return row.readers.every((userId, at) => answer[at]?.userId === userId && RANK[answer[at].role] >= RANK[row.role]);
+  return row.readers.every((reader, at) => answer[at]?.userId === reader.userId && RANK[answer[at].role] >= RANK[reader.role]);
 }
 
 /**

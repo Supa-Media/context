@@ -17,9 +17,9 @@ import { durableSqlite } from "./durableSqlite.mjs";
 
 const HOME_NOTE = "0190aaaa-0000-7000-8000-0000000000c1";
 const KEY = "c".repeat(64);
-const HOME = { workspaceId: "ws_pin", slug: "pin", role: "editor", kind: "shared", grantedNames: ["reads-as-chat", `#${HOME_NOTE}`, `#${HOME_NOTE}!edit`], chatHome: "tex/groups/blue-harbour", homeOnly: true };
+const HOME = { workspaceId: "ws_pin", slug: "pin", role: "editor", kind: "shared", grantedNames: ["#reads-as-chat", `#${HOME_NOTE}`, `#${HOME_NOTE}!edit`], chatHome: "tex/groups/blue-harbour", homeOnly: true };
 const TEAM = { workspaceId: "ws_team", slug: "team", role: "member", kind: "shared", people: [{ userId: "u_ada", role: "editor", tier: "team", grantedNames: ["crew"] }, { userId: "u_bo", role: "member", tier: "team", grantedNames: [] }], roomRoles: [{ person: "Ada", role: "editor" }, { person: "Bo", role: "member" }], askerRole: "editor" };
-const GUESTS = { workspaceId: "ws_guests", slug: "guests", role: "member", kind: "shared", readers: ["u_ada", "u_bo"] };
+const GUESTS = { workspaceId: "ws_guests", slug: "guests", role: "member", kind: "shared", readers: [{ userId: "u_ada", role: "editor" }, { userId: "u_bo", role: "member" }] };
 const SETUP = { ...HOME, homeOnly: undefined, setupOnly: true };
 const OWN = { workspaceId: "ws_ada", slug: "ada", role: "member", kind: "personal", askerOwn: true };
 
@@ -127,6 +127,13 @@ test("what a chat may not hold is refused", () => {
     "a home and a setup": row("a", { chat: { workspaces: [HOME, { ...SETUP, workspaceId: "ws_x" }] } }),
     "home twice": row("a", { chat: { workspaces: [HOME, HOME] } }),
     "two homes": row("a", { chat: { workspaces: [HOME, { ...HOME, workspaceId: "ws_x" }] } }),
+    "a home held as its owner": row("a", { chat: { workspaces: [{ ...HOME, kind: "personal", role: "owner" }] } }),
+    "a home judged by a room": row("a", { chat: { workspaces: [{ ...HOME, people: TEAM.people }] } }),
+    "a home not read as a chat": row("a", { chat: { workspaces: [{ ...HOME, grantedNames: ["crew", `#${HOME_NOTE}`, `#${HOME_NOTE}!edit`] }] } }),
+    "a home with another's name": row("a", { chat: { workspaces: [{ ...HOME, grantedNames: [...HOME.grantedNames, "crew"] }] } }),
+    "a home with no names": row("a", { chat: { workspaces: [{ ...HOME, grantedNames: [] }] } }),
+    "a setup held as its owner": row("a", { workspaceId: "ws_guests", chat: { workspaces: [GUESTS, { ...SETUP, role: "owner" }] } }),
+    "a setup not read as a chat": row("a", { workspaceId: "ws_guests", chat: { workspaces: [GUESTS, { ...SETUP, grantedNames: ["crew"] }] } }),
     "names elsewhere": row("a", { chat: { workspaces: [HOME, { ...TEAM, grantedNames: ["crew"] }] } }),
     "a personal workspace as its owner": row("a", { chat: { workspaces: [HOME, { ...OWN, role: "owner" }] } }),
     "somebody's personal workspace": row("a", { chat: { workspaces: [HOME, { ...OWN, askerOwn: undefined }] } }),

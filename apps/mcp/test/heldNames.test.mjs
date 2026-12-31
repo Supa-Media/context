@@ -337,7 +337,7 @@ test("a chat opens nothing where one of its people left, or lost the place it wa
 
 test("a chat with a guest opens a workspace only while everybody it is read for is a member there, at the place it was given", async () => {
   const chatWithGuest = (readers, role = "member") =>
-    sessionFromPayload(normalizeSession({ grantId: "g-chat", clientId: "context_texts_group", actorUserId: readers[0], texChatId: "a".repeat(64), scopes: ["context:read", "context:write"], defaultWorkspaceId: "ws_one", workspaces: [{ workspaceId: "ws_one", slug: "one", role, kind: "shared", readers }] }), null, "made-up-token-0123456789");
+    sessionFromPayload(normalizeSession({ grantId: "g-chat", clientId: "context_texts_group", actorUserId: "ada", texChatId: "a".repeat(64), scopes: ["context:read", "context:write"], defaultWorkspaceId: "ws_one", workspaces: [{ workspaceId: "ws_one", slug: "one", role, kind: "shared", readers }] }), null, "made-up-token-0123456789");
   const opened = async (readers, role, change) => {
     const { store } = object();
     if (change === "left") store.members.remove("members", ["ben"], 9);
@@ -345,14 +345,14 @@ test("a chat with a guest opens a workspace only while everybody it is read for 
     if (change === "demoted") store.members.put("members", [{ userId: "ben", personalWorkspaceId: "pBen", role: "member", groups: [], at: 9 }]);
     return (await opens(store, chatWithGuest(readers, role), "notes/plan.md", PLAN)) !== null;
   };
-  assert.equal(await opened(["ada", "ben"]), true);
-  assert.equal(await opened(["ada", "ben"], "member", "left"), false);
-  assert.equal(await opened(["ada", "zoe"]), false);
-  assert.equal(await opened(["ben", "olu"], "editor"), true);
-  assert.equal(await opened(["ben", "olu"], "editor", "demoted"), false);
-  assert.equal(await opened(["olu"], "owner"), true);
-  assert.equal(await opened(["olu"], "owner", "stepped down"), false, "an owner no more");
-  for (const readers of [[], "ada", [1]]) assert.throws(() => chatWithGuest(readers));
+  const [ada, ben, olu] = [{ userId: "ada", role: "member" }, { userId: "ben", role: "editor" }, { userId: "olu", role: "owner" }];
+  assert.equal(await opened([ada, ben]), true);
+  assert.equal(await opened([ada, ben], "member", "left"), false);
+  assert.equal(await opened([ada, { userId: "zoe", role: "member" }]), false);
+  assert.equal(await opened([ben, ada], "editor"), true, "an asker's own place, beside a member");
+  assert.equal(await opened([ben, olu], "editor", "demoted"), false);
+  assert.equal(await opened([ben, olu], "editor", "stepped down"), false, "an owner no more");
+  for (const readers of [[], "ada", ["ada"], [{ userId: "ada" }]]) assert.throws(() => chatWithGuest(readers));
 });
 
 test("a chat keeps what it brought while the rows can't say, or where the object answers no room", async () => {
