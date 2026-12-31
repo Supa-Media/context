@@ -412,6 +412,20 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
       }
       return out;
     },
+    /**
+     * The bots with a step in their queue that waits on them now, or only `only`: an active one, or one they are the
+     * `waiting_on` of. Read from sheets kept as they are now, so an old copy never wakes anybody.
+     */
+    waiting(only = null) {
+      return all(db.exec(
+        `SELECT DISTINCT q.bot FROM ws_bot_asks q
+         JOIN ws_rows r ON r.note_id = q.note_id AND r.kind = 'file' AND r.gone = 0
+         JOIN ws_lifecycle_files f ON f.note_id = q.note_id AND f.etag IS r.etag
+         JOIN ws_lifecycle_asks l ON l.note_id = q.note_id AND l.bot = q.bot AND 'lifecycle:' || l.step = q.thread_key
+         WHERE q.kind = 'doc' AND (l.state = 'active' OR l.roles = 'waiting')${only === null ? "" : " AND q.bot = ?"}`,
+        ...(only === null ? [] : [only]),
+      )).map(({ bot }) => bot);
+    },
     /** A check-in's items, each lifecycle row given what its line says: project, step, roles, for whom, since. */
     describe(bot, items) {
       const name = mailJoinName(bot ?? "");

@@ -82,7 +82,7 @@ export function stateOf(row) {
  * @param {any} sql
  * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, managed?: (bot: string) => boolean, signal?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
  */
-export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, rows = null, objects = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, managed = () => false, signal = () => null, waiting = () => [], rows = null, objects = null, arm = () => {}, now = Date.now, isMember = () => true } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   // An ask seen or acked after it escalated for being unseen, from before a seen closed that escalation: closed at its
   // seen time, so it leaves the delegate's and the sender's lists (Hermes' t_98e0). Idempotent, and cheap.
@@ -158,7 +158,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     return delegate !== null && delegate !== row.bot ? delegate : null;
   }
 
-  const docs = docSignals(sql, { managed, signal, backoff: RETRY_BACKOFF_MS, now });
+  const docs = docSignals(sql, { managed, signal, waiting, backoff: RETRY_BACKOFF_MS, now });
   const api = {
     queueDoc: docs.queue,
     managed,

@@ -11,8 +11,10 @@ import { projectHolders } from "./projectHolders.js";
 import { projectLadderHere } from "./projectLadder.js";
 import { projectLimitsHere } from "./projectLimits.js";
 import { aboutRowsChanged, aboutSaved } from "./projectSaved.js";
+import { projectsNamed, projectPlaces } from "./projectsNamed.js";
 import { projectStallWatch } from "./projectStalls.js";
 import { shareWorkHere } from "./shareWork.js";
+import { stepMarks } from "./stepMarks.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 
 /** The stall alerts read the list at most this often. */
@@ -112,7 +114,10 @@ function start(host) {
     // Every unfinished project the bot owns, builds or holds (`ownedProjects.js`).
     work: (bot, canSee, at) => app.projectStalls.owned(bot, canSee, at),
     describe: (bot, items) => app.lifecycleAsks.describe(bot, items),
-    holder: (bot, path) => app.projectStalls.holder(bot, path),
+    mark: stepMarks(facts, (bot, path) => app.projectStalls.holder(bot, path)),
+    waiting: (bot) => app.lifecycleAsks.waiting(bot),
+    named: projectsNamed,
+    places: projectPlaces(facts),
     refused: (bot, on) => refusedFor(app, bot, on),
     pinned: (bot, sheetId) => app.lifecycleAsks.pinnedIn(bot, sheetId),
     atRest: (bot, projects) => app.projectLimits.left(bot, projects),

@@ -69,7 +69,7 @@ const PATH_LENGTH = 4096;
 /** Lifecycle sheets one folder page asks about at most (`projectSheetsHeld`). */
 const SHEETS_ASKED = 2_000;
 /** Ids one `projectList` names at most. */
-const IDS_ASKED = 500;
+export const IDS_ASKED = 500;
 /** Lifecycles one shadow List open hands the gateway to check against the sheets as stored. */
 export const LIFECYCLE_CHECKS = 2;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

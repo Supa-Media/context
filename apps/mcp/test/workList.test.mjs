@@ -379,7 +379,7 @@ test("the date is read from a page's front matter as written, quoted or not", as
 });
 
 test("visible project priorities refresh lifecycle work without replacing claims or clearing holds", async () => {
-  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { stepMarks } = await import("../src/projects/object/stepMarks.js");
   const priorities = new Map([["projects/a/about.md", "p2"], ["projects/b.md", "P0"], ["projects/hidden/about.md", "P1"], ["projects/bad/about.md", "P0 words"]]);
   const reads = [];
   const store = { facts: { props({ paths }, sees) {
@@ -392,7 +392,7 @@ test("visible project priorities refresh lifecycle work without replacing claims
       kind: "doc", note: "projects/" + path + ".csv", thread: "lifecycle:art",
       lifecycle: { step: "art", roles: ["owner"], stepAssigned: i === 1 }
     }));
-    markHolders(store, "worker", items, path => typeof path === "string" && path !== "projects/hidden/about.md");
+    stepMarks(store.facts, () => null)("worker", items, path => typeof path === "string" && path !== "projects/hidden/about.md");
     return read({ items, taskBlocks, cursor: 1 }, options).then(parse);
   };
   const first = await page();
