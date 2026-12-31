@@ -8,10 +8,10 @@ import type { ConsoleData } from "../types";
 import type { HostingMove, HostingMoveState, HostingPlace } from "./hostingMove";
 import { hostingMoveRun, type HostingMoveRun, type MoveDoors } from "./hostingMoveRun";
 
-/** The Mac app's own door: absent in a browser, on a phone, and in a Mac app from before it could move a workspace. */
+/** The desktop app's own door, on a Mac or Linux: absent in a browser, on a phone, and in an app from before it could move a workspace. */
 function door(): MoveWorkspace | undefined {
   const bridge = Platform.OS === "web" ? getDesktopBridge() : null;
-  if (bridge?.shell?.app !== "context-desktop" || bridge.shell.platform !== "macos") return undefined;
+  if (bridge?.shell?.app !== "context-desktop") return undefined;
   return typeof bridge.moveWorkspace === "function" ? bridge.moveWorkspace : undefined;
 }
 

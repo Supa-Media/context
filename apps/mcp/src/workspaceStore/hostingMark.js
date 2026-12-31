@@ -17,7 +17,7 @@ const CHANGES = new Set([
 /** Someone losing access is never held back. */
 const NARROWS = "ws.write.dropGrantee";
 
-export const AWAY = "This workspace is moving, or is on its owner's Mac. Nothing was changed.";
+export const AWAY = "This workspace is moving, or is on its owner's computer. Nothing was changed.";
 
 export const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 

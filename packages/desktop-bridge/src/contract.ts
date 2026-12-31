@@ -560,6 +560,11 @@ export interface DesktopBridge {
    * older Mac apps.
    */
   moveWorkspace?: MoveWorkspace;
+  /**
+   * Whether this computer stays awake while it is plugged in and keeps a workspace; with a value, sets that first.
+   * Answers what holds now. Absent on older apps.
+   */
+  stayAwake?(on?: boolean): Promise<boolean>;
   /** Older Mac apps only, without `localNotes`: their separate window for these notes. No app since then has one. */
   openLocalWorkspaces?(): Promise<void>;
   /** Bind an existing workspace using the signed-in owner's short-lived approval. */

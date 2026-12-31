@@ -36,7 +36,7 @@ test("an owner's open window hears each change, whoever made it, and what kind i
   assert.deepEqual(mine.heard(), []);
 });
 
-test("a change with no answer may have landed, so it is said; a Mac that comes back is looked at again", async () => {
+test("a change with no answer may have landed, so it is said; a computer that comes back is looked at again", async () => {
   const w = await awake();
   const mine = await w.watch();
   mine.heard();
@@ -48,7 +48,7 @@ test("a change with no answer may have landed, so it is said; a Mac that comes b
   assert.deepEqual(mine.heard(), ["tree"]);
 });
 
-test("the Mac's own window says what it changed, and only an owner who may write may say so", async () => {
+test("the computer's own window says what it changed, and only an owner who may write may say so", async () => {
   const w = await awake();
   const mine = await w.watch();
   mine.heard();

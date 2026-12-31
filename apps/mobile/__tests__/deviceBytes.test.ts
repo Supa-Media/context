@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 describe("pictures in notes", () => {
-  test("a pasted picture is kept under the cloud's own name for it, and drawn from the Mac", async () => {
+  test("a pasted picture is kept under the cloud's own name for it, and drawn from the computer", async () => {
     const { leaf } = await store(PNG);
     expect(leaf).toMatch(/^paste-[0-9a-f]{16}\.png$/);
     expect(await store(PNG)).toEqual({ leaf });

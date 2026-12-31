@@ -80,7 +80,7 @@ async fn a_workspace_that_does_not_fit_is_said_before_anything_is_copied() {
     let plan = mac.say(&cloud, json!({"action":"plan","to":"mac"})).await;
     let why = plan["value"]["blocked"].as_str().unwrap();
     assert!(
-        why.starts_with("This workspace needs ") && why.contains(" GB free on this Mac"),
+        why.starts_with("This workspace needs ") && why.contains(" GB free on this computer"),
         "{why}"
     );
     let said = mac.go(&cloud, "mac").await;

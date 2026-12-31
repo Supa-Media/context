@@ -38,16 +38,20 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     let channel = body["channel"].as_str().ok_or(REFUSED)?.to_owned();
     let payload = body["payload"].take();
     // No focus check: autosave runs while another app is in front.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if channel == "context:local-notes" {
         return Ok(crate::device::notes(&shell, payload).await);
     }
     // Nor here: a long copy carries on while another app is in front.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if channel == "context:move-workspace" {
         return Ok(crate::device::move_step(&shell, payload).await);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if channel == "context:stay-awake" {
+        return crate::awake::asked(&shell, &payload).ok_or(REFUSED);
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if channel == "context:host-local-workspace" {
         if !window::get(&shell).is_some_and(|w| w.is_focused().unwrap_or(false)) {
             return Err(REFUSED);

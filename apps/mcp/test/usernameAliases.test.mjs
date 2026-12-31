@@ -139,7 +139,7 @@ test("a renamed shared workspace's object writes its former names into each memb
   assert.equal((await resolveSession(bob.token, "band-new", controlPlane)).workspaceId, "wsTeam");
 });
 
-test("a session from a person's own object says which workspace is on a Mac, and a later member write keeps it", { skip }, async () => {
+test("a session from a person's own object says which workspace is on a computer, and a later member write keeps it", { skip }, async () => {
   const { env, bob, controlPlane } = await twoPeople();
   const hostingIn = async () => (await resolveSession(bob.token, null, controlPlane)).workspaces.find((row) => row.workspaceId === "wsLocal")?.hosting;
   const row = { workspaceId: "wsLocal", slug: "studio", kind: "shared", role: "owner", groups: [] };

@@ -123,9 +123,11 @@ test("GitHub cache never stores errors or non-200 answers, and bypasses search, 
 test("GitHub reservation is log-only by default, passes writes and bypass resources, and enforces the unknown-run cap only when on", async () => {
   let calls = 0;
   const props = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "log" };
+  // One reset for the whole test: a new one starts a new budget, so a second passing in the middle lost the count.
+  const reset = String(Math.floor(Date.now() / 1000) + 3600);
   const fetcher = async () => {
     calls += 1;
-    return new Response("ok", { status: 200, headers: { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) } });
+    return new Response("ok", { status: 200, headers: { "x-ratelimit-remaining": "10", "x-ratelimit-reset": reset } });
   };
   for (let i = 0; i < 31; i += 1) await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/100"), props, fetcher);
   assert.equal(calls, 31, "log mode never refuses");

@@ -8,12 +8,12 @@ import { retryManagedProvisioningHandler } from "../managedProvisioningFns/retry
 import { noteCapFor } from "../premium";
 
 /**
- * Storage in Context Cloud for a workspace that was born on a Mac and never had any, so it can move here
+ * Storage in Context Cloud for a workspace that was born on a computer and never had any, so it can move here
  * (`docs/decisions/storage-and-credentials/hosting-moves.md`).
  *
  * It is the storage every new shared workspace gets, made by the same jobs: the free managed bucket, then the
  * workspace's object, opened empty (`workspaceObjectsMove.ts`). Nothing switches here. The notes stay on the
- * Mac, and until the switch only those jobs may open what they are making (`getBindingRow`, `settingUp`). Nothing is
+ * computer, and until the switch only those jobs may open what they are making (`getBindingRow`, `settingUp`). Nothing is
  * charged: a workspace too big for the free plan is told so and stays where it is.
  */
 const refuse = (code: string, message: string) => new ConvexError({ code, message });
@@ -46,11 +46,11 @@ export async function requireRoomFor(ctx: MutationCtx, workspace: Doc<"workspace
   const plan = await planFor(ctx, workspace._id);
   if (plan?.freeManaged !== true) {
     const refusal = await freeManagedRefusal(ctx, workspace._id, plan, true);
-    if (refusal !== null) throw refuse(refusal, "Context Cloud can't make storage for this workspace here, so it stays on your Mac.");
+    if (refusal !== null) throw refuse(refusal, "Context Cloud can't make storage for this workspace here, so it stays on your computer.");
   }
   const cap = noteCapFor(plan ?? { status: "none" }, true);
   if (cap !== null && notes > cap) {
-    throw refuse("OVER_FREE_PLAN", `The free plan in Context Cloud holds ${count(cap)} notes, and this workspace has ${count(notes)}. It stays on your Mac.`);
+    throw refuse("OVER_FREE_PLAN", `The free plan in Context Cloud holds ${count(cap)} notes, and this workspace has ${count(notes)}. It stays on your computer.`);
   }
 }
 
@@ -70,7 +70,7 @@ export async function cloudRoom(
     await startFreeManagedHandler(ctx, userId, workspaceId, { movingIn: true });
     return false;
   }
-  const failed = refuse("NO_ROOM", "Context Cloud couldn't get storage ready for this workspace, so it stays on your Mac. Try again.");
+  const failed = refuse("NO_ROOM", "Context Cloud couldn't get storage ready for this workspace, so it stays on your computer. Try again.");
   if (plan.managedProvisioning === "failed") {
     if (!start) throw failed;
     await retryManagedProvisioningHandler(ctx, userId, workspaceId);

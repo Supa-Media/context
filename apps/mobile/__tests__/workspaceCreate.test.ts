@@ -56,7 +56,7 @@ describe("which steps a run has", () => {
     ]);
   });
 
-  test("a workspace on this Mac opens the workspace directly after hosting the claimed name", () => {
+  test("a workspace on this computer opens the workspace directly after hosting the claimed name", () => {
     expect(workspaceStepsFor({ storage: "local" })).toEqual(["name", "storage"]);
   });
 

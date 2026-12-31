@@ -57,18 +57,18 @@ const refusal = (failure: Failure) => new ConvexError({ ...failure });
 
 /** What the Mac said no with (`local_notes` in the Mac app), or the way to it, in the console's words. */
 function failureOf(status: number, said: { error?: string; mac?: string | null; seen?: boolean } = {}, owner = true): Failure {
-  const mac = owner ? "Your Mac" : "The owner's Mac";
+  const mac = owner ? "Your computer" : "The owner's computer";
   switch (said.error) {
     case "mac_asleep":
       return { code: MAC_ASLEEP, message: macAsleepWords({ mac: said.mac ?? null, seen: said.seen !== false }, owner) };
     case "mac_old":
-      return { code: "STORAGE_FAILED", message: "The Context app on the owner's Mac is too old to open this for you. It works once that app is updated." };
+      return { code: "STORAGE_FAILED", message: "The Context app on the owner's computer is too old to open this for you. It works once that app is updated." };
     case "forbidden":
       return { code: "FORBIDDEN", message: owner ? "This isn't yours to change from here." : "You can't change this. Ask the owner to let you edit it." };
     case "mac_uncertain":
       return { code: "STORAGE_FAILED", message: `${mac} stopped answering before it confirmed this. It may have been done: check before you try again.` };
     case "unreachable":
-      return { code: "STORAGE_FAILED", message: `Couldn't reach ${owner ? "your" : "the owner's"} Mac from here. Check your connection and try again.` };
+      return { code: "STORAGE_FAILED", message: `Couldn't reach ${owner ? "your" : "the owner's"} computer from here. Check your connection and try again.` };
   }
   switch (status) {
     case 409:
@@ -78,13 +78,13 @@ function failureOf(status: number, said: { error?: string; mac?: string | null; 
     case 400:
       return { code: "PATH_INVALID", message: `${mac} couldn't save that. Check the name, and the properties at the top of the note.` };
     case 413:
-      return { code: "CONTENT_TOO_LARGE", message: `This note is too large to save on ${owner ? "your" : "the owner's"} Mac.` };
+      return { code: "CONTENT_TOO_LARGE", message: `This note is too large to save on ${owner ? "your" : "the owner's"} computer.` };
     case 401:
     case 403:
       // A failure and never a refusal, so what was typed is kept and tried again.
-      return { code: "STORAGE_FAILED", message: "This Mac isn't connected to the account that keeps this workspace. Connect it in Settings, Hosting." };
+      return { code: "STORAGE_FAILED", message: "This computer isn't connected to the account that keeps this workspace. Connect it in Settings, Hosting." };
     default:
-      return { code: "STORAGE_FAILED", message: "Couldn't reach the notes on this Mac. Restart Context and try again." };
+      return { code: "STORAGE_FAILED", message: "Couldn't reach the notes on this computer. Restart Context and try again." };
   }
 }
 
@@ -267,7 +267,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
 
   async function restore(from: string, to: string) {
     if (!owner && (await find(from)) === undefined) {
-      throw refusal({ code: "FILE_NOT_FOUND", message: "It's in the trash on the owner's Mac. Ask them to bring it back." });
+      throw refusal({ code: "FILE_NOT_FOUND", message: "It's in the trash on the owner's computer. Ask them to bring it back." });
     }
     return moved(from, to, await relocate(from, to));
   }

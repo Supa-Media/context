@@ -8,6 +8,7 @@ import type { HostingMove, HostingPlace } from "../hostingMove";
 import { canHostLocally } from "../useLocalHosting";
 import { useHostingConnection, type HostingConnection } from "../useHostingConnection";
 import { useHostingMove } from "../useHostingMove";
+import { useStayAwake } from "../useStayAwake";
 import { ConnectMacPage } from "./ConnectMacPage";
 import { HostingMovePage, moveHasPage } from "./HostingMovePage";
 import { HostingPlaces } from "./HostingPlaces";
@@ -64,6 +65,8 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
   opening: () => void;
 }) {
   const current = selectedContext(data);
+  const here = data.files.onThisMac === true;
+  const stayAwake = useStayAwake(here && owner);
   const ready = connection === null;
   const { plan } = move;
   useEffect(() => {
@@ -94,11 +97,11 @@ function HostingStep({ data, owner, mac, move, connection, onClose, children, co
         owner={owner}
         shared={current.kind === "shared"}
         macApp={mac}
-        here={data.files.onThisMac === true}
+        here={here}
         move={move}
         connection={connection}
         host={data.macHost}
-        hosting={data.macHosting}
+        hosting={stayAwake === undefined ? data.macHosting : { ...data.macHosting, stayAwake }}
         now={Date.now()}
         onMove={choose}
         onConnect={() => {

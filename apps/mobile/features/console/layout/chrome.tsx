@@ -62,7 +62,7 @@ export function StorageChip({
 
   const pill = (
     <Pill tone="warn">
-      {current?.hosting === "local" ? "On your Mac" : "Choose hosting"}
+      {current?.hosting === "local" ? "On your computer" : "Choose hosting"}
     </Pill>
   );
 
@@ -134,7 +134,7 @@ function workspaceWords(context: ReturnType<typeof selectedContext>): string | n
   return context.slug ? atName(context.slug) : context.displayName;
 }
 
-const placed = (name: string | null, onThisMac: boolean): string | null => (name === null || !onThisMac ? name : `${name}, on this Mac`);
+const placed = (name: string | null, onThisMac: boolean): string | null => (name === null || !onThisMac ? name : `${name}, on this computer`);
 
 export function Status({
   data,

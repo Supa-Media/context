@@ -74,7 +74,7 @@ function pathIn(value, what = "path") {
 
 function notePath(value, what) {
   const path = pathIn(value, what);
-  if (!isNotePath(path)) refuse(`invalid ${what ?? "path"}: only Markdown notes (.md) are kept on a Mac`);
+  if (!isNotePath(path)) refuse(`invalid ${what ?? "path"}: only Markdown notes (.md) are kept on a computer`);
   return path;
 }
 
@@ -142,7 +142,7 @@ async function readNote(mac, args, { fetchCap }) {
 
 async function readNotes(mac, { paths }, { fetchCap }) {
   if (!Array.isArray(paths) || paths.length === 0) return toolError("paths needs at least one note path: pass a list of note paths");
-  if (paths.length > NOTES_AT_ONCE) return toolError(`a workspace on a Mac opens at most ${NOTES_AT_ONCE} notes at a time; split them into smaller calls`);
+  if (paths.length > NOTES_AT_ONCE) return toolError(`a workspace on a computer opens at most ${NOTES_AT_ONCE} notes at a time; split them into smaller calls`);
   const asked = [...new Set(paths)];
   const reads = await inTurns(asked, async (path) => await readAt(mac, path));
   const content = reads.map((read, at) => ({ type: "text", text: read?.content[0].text ?? `path: ${asked[at]}\nerror: not found` }));
@@ -256,11 +256,11 @@ async function orient(mac, args, { workspace, whose }) {
   const page = front === undefined ? null : capWhole(asRead(await mac.open(front.id)));
   return toolText([
     `# ${workspace}, kept on ${whose}`,
-    `${notes.length === 1 ? "1 note" : `${notes.length} notes`}. They live on that Mac and answer while it is on and online.`,
+    `${notes.length === 1 ? "1 note" : `${notes.length} notes`}. They live on that computer and answer while it is on and online.`,
     page === null ? "No front page here yet. `index.md` is where the person's own conventions go; offer to write one." : `## Front page (index.md)\n\n${page.content[0].text}`,
     `## Folders\n\n${renderStructure(surveyOf(top, notes))}`,
     `## What works here\n\n${WORKS} Pass context: "${workspace}" on every call.` +
-      (args.about === undefined ? "" : ` There is no guide about "${String(args.about).slice(0, 60)}" for a workspace on a Mac.`),
+      (args.about === undefined ? "" : ` There is no guide about "${String(args.about).slice(0, 60)}" for a workspace on a computer.`),
   ].join("\n\n"));
 }
 
@@ -405,7 +405,7 @@ export async function callOnMac(hosted, { name, args: raw, supplied, fetchCap })
   const { target } = hosted;
   const workspace = `@${String(target.workspaceSlug).toLowerCase()}`;
   if (!hosted.reachable) return toolError(onMacWords(workspace));
-  const whose = target.role === "owner" ? "your Mac" : "its owner's Mac";
+  const whose = target.role === "owner" ? "your computer" : "its owner's computer";
   // Somebody shared one note to edit in a workspace they otherwise read: the Mac says which that is.
   const mayEdit = hasScope(target, SCOPE_WRITE) || (target.role === "member" && target.grantScopes?.includes(SCOPE_WRITE));
   if (toolIsWriting(name) && !mayEdit) {
@@ -440,7 +440,7 @@ function wordsFor(error, workspace, role) {
     case "conflict": return "conflict: something with that name is already there, or the note changed since it was read. Nothing was changed by this step; read it again and retry.";
     case "not_found": return "not found";
     case "forbidden": return "permission denied: you can't change that here. Nothing was changed by this step.";
-    case "invalid_request": return "invalid path or text: the Mac couldn't save that. Check the name, and the properties at the top of the note.";
+    case "invalid_request": return "invalid path or text: the computer couldn't save that. Check the name, and the properties at the top of the note.";
     default: return macWords(workspace, error.code, { mac: error.detail.mac ?? null, seen: error.code !== MAC_ASLEEP || error.detail.seen === true }, role);
   }
 }
@@ -449,5 +449,5 @@ function wordsFor(error, workspace, role) {
 export function moveAcrossMacWords(hosted) {
   const name = `@${String(hosted.target.workspaceSlug).toLowerCase()}`;
   if (!hosted.reachable) return onMacWords(name);
-  return `${name} is on ${hosted.target.role === "owner" ? "your" : "its owner's"} Mac, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
+  return `${name} is on ${hosted.target.role === "owner" ? "your" : "its owner's"} computer, and a note can't be moved between it and another workspace in one step. Read the note, save it where it should go, then archive the old one.`;
 }

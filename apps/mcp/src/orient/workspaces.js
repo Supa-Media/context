@@ -145,7 +145,7 @@ async function siblingOf(entry, openContext) {
   } catch (error) {
     // On a Mac: said without asking it, so a Mac that is asleep never slows an orient.
     if (error instanceof HostedOnMac) {
-      return { section: `${head}\n${error.reachable ? `Kept on ${entry.role === "owner" ? "your" : "its owner's"} Mac. It answers while that Mac is on and online: orient with context: "${entry.name}" to open it.` : onMacWords(entry.name)}` };
+      return { section: `${head}\n${error.reachable ? `Kept on ${entry.role === "owner" ? "your" : "its owner's"} computer. It answers while that computer is on and online: orient with context: "${entry.name}" to open it.` : onMacWords(entry.name)}` };
     }
     // Named, and honest about why it is thin. Dropping the row would make
     // a workspace that exists look like one that does not.

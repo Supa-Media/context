@@ -37,18 +37,18 @@ export function useHostingConnection(local: boolean): HostingConnection | null {
   if (!connection || state === "ready") return null;
   if (state === "connect" || state === "reconnect") return {
     state,
-    label: "Connect this Mac",
+    label: "Connect this computer",
     message: state === "reconnect" ? "Couldn’t connect. Try again with the workspace owner’s account." :
-      "Connect this Mac to the workspace owner’s account first.",
+      "Connect this computer to the workspace owner’s account first.",
     connect: () => void connection.connect(),
   };
   if (state === "failed") return {
     state,
     label: "Try again",
-    message: "Couldn’t check this Mac’s connection. Try again or restart Context.",
+    message: "Couldn’t check this computer’s connection. Try again or restart Context.",
     connect: () => retry(value => value + 1),
   };
   return state === "checking"
     ? { state, label: "Checking…" }
-    : { state, label: "Connecting…", message: "Finish connecting this Mac, then return to Hosting." };
+    : { state, label: "Connecting…", message: "Finish connecting this computer, then return to Hosting." };
 }
