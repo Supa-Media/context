@@ -13,6 +13,7 @@ import { describe, expect, test } from "@jest/globals";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { createSharedDoc } from "../features/console/presence/sharedDoc";
 import { DurableCollaborationController, type CollaborationResponse } from "../features/console/collaboration/durable";
+import { RefusalError } from "../features/console/collaboration/refusals";
 import { documentIdOf } from "../features/console/collaboration/offlineDraft";
 import { waitingOnDevice } from "../features/offline/cache";
 import { scopedKeyFor } from "../features/offline/keys";
@@ -149,6 +150,81 @@ describe("offline drafts of a shared note", () => {
     expect(draft.controller.state.ready).toBe(true);
     expect(draft.controller.state.text).toBe("hello world, again");
     draft.controller.stop();
+  });
+
+  test("a refused offline draft is not sent again until the person corrects it, then the corrected draft syncs", async () => {
+    let online = false;
+    const bodies: Body[] = [];
+    const sentence = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const draft = setup(async (body) => {
+      bodies.push(body);
+      if (body.replacement?.text === "hello world") throw new RefusalError("SEAT_READ_ONLY", sentence);
+      return answer(body.replacement?.text ?? "hello");
+    }, { online: () => online });
+    await draft.controller.start();
+    draft.controller.changeForHook("hello world");
+    online = true;
+    draft.controller.repairForHook();
+    await tick();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.replacement).toEqual({ expectedEtag: BASE, text: "hello world", unseen: true });
+    expect(draft.controller.state.status).toBe("error");
+    expect(draft.controller.state.refusal).toBe(sentence);
+    expect(draft.controller.state.recovery?.desired).toBe("hello world");
+    expect(draft.controller.state.recovery?.sent).toBeUndefined();
+    // Repairs do not resend the refused words as they are.
+    draft.controller.repairForHook();
+    await tick();
+    draft.controller.repairForHook();
+    await tick();
+    expect(bodies).toHaveLength(1);
+    // The person restores the delegate line: the corrected draft goes next and lands.
+    draft.controller.changeForHook("hello restored");
+    await tick(700);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]?.replacement).toEqual({ expectedEtag: BASE, text: "hello restored", unseen: true });
+    expect(draft.controller.state.ready).toBe(true);
+    expect(draft.controller.state.recovery).toBeUndefined();
+    expect(draft.controller.state.status).toBe("saved");
+    draft.controller.stop();
+  });
+
+  test("a refused offline draft is not resent after a reload, and its corrected words still sync", async () => {
+    let online = false;
+    const bodies: Body[] = [];
+    const store = memoryStore();
+    const sentence = "refused: delegate on notes/a.md says who @bob's executive assistant and missed-asks bot are, and only @bob may change it. Leave that line as it is, then try again. Nothing was written.";
+    const first = setup(async (body) => {
+      bodies.push(body);
+      throw new RefusalError("SEAT_READ_ONLY", sentence);
+    }, { store, online: () => online });
+    await first.controller.start();
+    first.controller.changeForHook("hello world");
+    online = true;
+    first.controller.repairForHook();
+    await tick();
+    expect(bodies).toHaveLength(1);
+    first.controller.stop();
+    // Reopened online: the refused draft stays local and the first read and repair do not resend it.
+    const reloaded = setup(async (body) => {
+      bodies.push(body);
+      return answer(body.replacement?.text ?? "hello");
+    }, { store, online: () => true });
+    await reloaded.controller.start();
+    await tick();
+    reloaded.controller.repairForHook();
+    await tick();
+    expect(bodies).toHaveLength(1);
+    expect(reloaded.controller.state.status).toBe("error");
+    expect(reloaded.controller.state.refusal).toBe(sentence);
+    expect(reloaded.controller.state.recovery?.desired).toBe("hello world");
+    reloaded.controller.changeForHook("hello world restored");
+    await tick(700);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]?.replacement).toEqual({ expectedEtag: BASE, text: "hello world restored", unseen: true });
+    expect(reloaded.controller.state.recovery).toBeUndefined();
+    expect(reloaded.controller.state.ready).toBe(true);
+    reloaded.controller.stop();
   });
 
   test("a draft is based on the version on screen when typing starts, not when the note opened", async () => {

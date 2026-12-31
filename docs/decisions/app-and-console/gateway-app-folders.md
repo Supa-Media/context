@@ -186,6 +186,19 @@ line and a step in the trace. It can't read as somebody or say who sees a note.
 
 `workspaceNotes.test.mjs` holds these.
 
+**Work done in somebody's own name behind their call** gets
+`sessionNotes(...)` (`apps/sessionNotes.js`): an approval written into a
+lifecycle, or the planning step closed after a save. Its save is that session's
+own tool call, so a hold, a limit and the history are the ones any call has.
+
+- `inPerson()` answers whether this is a signed-in person's own live grant. A
+  helper's session, a chat's, a test's, or one whose store is another's says
+  no. An app may only refuse on it, never learn who it is.
+- A save counts only when the answer says that note was written. Anything else
+  is a conflict or a refusal.
+
+`sessionNotes.test.mjs` holds these.
+
 ## What an app is handed in the object
 
 An app never holds the object or its database. `start` gets what

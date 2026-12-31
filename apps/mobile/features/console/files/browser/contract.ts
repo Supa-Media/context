@@ -256,6 +256,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
     status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
     unsynced?: "refused" | "revoked";
+    refusal?: string;
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
   }) => void;
