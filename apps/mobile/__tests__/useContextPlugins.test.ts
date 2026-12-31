@@ -21,6 +21,11 @@ const mockAction = async ({ pluginId }: { pluginId?: string }) => {
 };
 jest.mock("convex/react", () => ({ useAction: () => mockAction }));
 
+test("settings that never loaded say nothing about an app, so it stays on screen", () => {
+  expect(appInstalled({ state: "failed", reason: "Could not reach it" }, "projects")).toBe(true);
+  expect(appInstalled({ state: "loading" }, "projects")).toBe(false);
+});
+
 test("a failed app switch says so, keeps the switches and can be pressed again", async () => {
   let view!: ContextPluginsView;
   function Probe() {

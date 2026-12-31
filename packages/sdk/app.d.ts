@@ -28,6 +28,8 @@ export type AppManifest<View extends string = string> = Readonly<{
   ui?: Readonly<{
     description: string;
     offMeans: string;
+    /** Off until a workspace's owner turns it on. Left out, the app starts on. */
+    startsOff?: true;
     tools?: Readonly<{ description: string; offMeans: string }>;
     surfaces: readonly Readonly<{ id: string; view: View; role?: string }>[];
   }>;

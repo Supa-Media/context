@@ -133,7 +133,7 @@ describe("an owner", () => {
       }
     }
     expect(failed.at("app-switch-context-forms")).not.toBeNull();
-    expect(page(ready({ settingsError: "not valid JSON" })).text()).toContain("not valid JSON");
+    expect(page(ready({ settingsError: "not valid JSON" })).text()).toContain("(not valid JSON), so everything stays on for now.");
     expect(page({ state: "failed", reason: "storage: 403." }).text()).toContain("storage: 403. Nothing was changed.");
   });
 });
