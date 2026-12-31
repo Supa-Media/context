@@ -34,7 +34,7 @@ export interface MeetingRow {
 const MOST = 2000;
 const bare = (workspace: string) => workspace.replace(/^@/, "");
 const keyOf = (workspace: string, path: string) => `${bare(workspace)}\n${path}`;
-const RUNNING = new Set(["starting", "recording", "paused", "ending"]);
+export const RUNNING: ReadonlySet<string> = new Set(["starting", "recording", "paused", "ending"]);
 
 function leftOf(meeting: MeetingView): string {
   if (RUNNING.has(meeting.phase)) return "Recording";

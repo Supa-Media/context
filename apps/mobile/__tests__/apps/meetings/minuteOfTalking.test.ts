@@ -38,7 +38,7 @@ const mockListed: unknown[] = [];
 
 import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { AllMeetings, PhoneMeetings } from "@context/meetings/screens";
+import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { fakeRecorder, publishRecorderSplit } from "../../../features/meetings/capture";
 import { publishRecorderLevel } from "../../../features/meetings/capture/level";
@@ -48,6 +48,7 @@ import { fakeGateway } from "../../../features/meetings/fakeGateway";
 import { MeetingPage } from "../../../features/meetings/page/MeetingPage";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
+import { hearSound } from "../../../features/meetings/screensHost";
 import { memoryStore } from "../../../features/offline/memory";
 import { FROM, listed, NOW, said } from "./madeUp";
 
@@ -104,6 +105,7 @@ test.each<[string, number, number, () => ReactElement]>([
   ["the recording pill", 390, 6_100, () => h(FloatingRecordingPill)],
   ["all meetings, rebuilt", 1280, 150, () => h(AllMeetings, { app: meetingsApp, notes: mockListed as never, wide: true, onMeeting: nothing, onNote: nothing })],
   ["the phone's Meetings page, rebuilt", 390, 150, () => h(PhoneMeetings, { app: meetingsApp, notes: mockListed as never, today: [], onJoin: nothing, problem: null, onMeeting: nothing, onNote: nothing })],
+  ["the Meetings tab, rebuilt", 1280, 5_700, () => h(RebuiltTab, { app: meetingsApp, notes: mockListed as never, today: { meetings: [], reconnect: [], unanswered: [], unavailable: false }, beside: false, resume: null, hear: hearSound, browser: null, onMacApp: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, onNote: nothing, onMeeting: nothing })],
 ])("%s", async (_name, width, most, element) => {
   const box = drawn(element(), width);
   expect(box.textContent).toMatch(/Crew meeting|Recording/);

@@ -25,14 +25,19 @@ jest.mock("expo-router", () => ({
 }));
 
 import { act, createElement as h, type ReactElement } from "react";
-import { AllMeetings, PhoneMeetings } from "@context/meetings/screens";
+import { AllMeetings, MeetingsTab as RebuiltTab, PhoneMeetings } from "@context/meetings/screens";
+import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
+import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
+import { publishRecorderSplit } from "../../../features/meetings/capture";
 import { meetingsApp } from "../../../features/meetings/meetingsApp";
 import { meetingHref } from "../../../features/meetings/route";
 import { meetings } from "../../../features/meetings/controller";
+import { computerBrowser, hearSound, openMacApp } from "../../../features/meetings/screensHost";
+import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
-import { CLOUD, device, filed, FROM, listed, NOW, over, planned, record } from "./madeUp";
+import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
 const nothing = () => {};
@@ -66,6 +71,21 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => [...box.querySelector('[data-testid="meetings-back"]')!.parentElement!.parentElement!.children].slice(1),
     drawn: (box) => [...box.children],
   },
+  {
+    screen: named("the Meetings tab"),
+    old: (_wide, { name }) =>
+      h(MeetingRouteProvider, { value: { openMeeting: go.onMeeting, openAll: nothing } as never },
+        name.endsWith("on its own page") ? h(ShowsMeeting) : null,
+        h(MeetingsTab, { onOpenNote: (href) => void mockWent.push(href), onJoin: nothing, pastFrom: FROM, onNewMeeting: nothing, resume: name === "one to carry on" ? { path: NOTE, slug: "harbor", onResume: nothing } : null })),
+    rebuilt: (_wide, { name, calendar }) =>
+      h(RebuiltTab, {
+        app: meetingsApp, notes: server.notes ?? null, today: { meetings: [], reconnect: [], unanswered: [], unavailable: false, ...calendar }, beside: name.endsWith("on its own page"),
+        resume: name === "one to carry on" ? { note: { workspace: "harbor", path: NOTE }, onResume: nothing } : null,
+        hear: hearSound, browser: computerBrowser(), onMacApp: openMacApp, onNew: nothing, onJoin: nothing, onAll: nothing, ...go,
+      }),
+    inside: (box) => [...box.firstElementChild!.children],
+    drawn: (box) => [...box.children],
+  },
 ];
 
 beforeEach(() => {
@@ -77,13 +97,17 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
-const lines = (parts: readonly Element[]) => parts.map((each) => each.outerHTML).join("\n").replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
+/** Said another way on purpose: a length read aloud in the words it is written in, and a height set in the style and not on the element. */
+const inOldWords = (html: string) => html.replace(/(aria-label="Open the note for [^"]*?, \d+) min/g, "$1m").replace(' r-height-10ptun7" data-testid="aside-live-level-you"', '" style="height: 16px;" data-testid="aside-live-level-you"');
 
+/** One element a line, so a failure names the one that differs. React's own ids count what was drawn before. */
+const lines = (parts: readonly Element[]) => inOldWords(parts.map((each) => each.outerHTML).join("\n")).replaceAll("><", ">\n<").replaceAll(/[:«]r[0-9a-z]+[:»]/g, "id").split("\n");
+
+const ROWS = '[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"], [data-testid^="aside-past-note-"], [data-testid^="aside-meeting-row-"], [data-testid="aside-live-open"]';
 /** Where each row leads. */
 function opened(parts: readonly Element[]): string[] {
   mockWent.length = 0;
-  for (const row of parts.flatMap((part) => [...part.querySelectorAll<HTMLElement>('[data-testid="meetings-row"], [data-testid="meetings-row"] [role="button"]')])) act(() => row.click());
+  for (const row of parts.flatMap((part) => [...part.querySelectorAll<HTMLElement>(ROWS)])) act(() => row.click());
   return [...mockWent];
 }
 
@@ -144,4 +168,50 @@ test("Show more draws the next fifty", async () => {
   act(() => more()!.click());
   act(() => more()!.click());
   expect([rows(), more()]).toEqual([120, null]);
+});
+
+/** What the tab does when it is pressed, and what it is told by. */
+const tab = (more: object = {}) => () =>
+  h(RebuiltTab, {
+    app: meetingsApp, notes: [], today: { meetings: [], reconnect: [], unanswered: [], unavailable: false }, beside: false, resume: null,
+    hear: hearSound, browser: null, onMacApp: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, ...go, ...more,
+  });
+const pressed = (more: object, on: ReturnType<typeof device>, press: string[]) => draw({ ...PAIRS[2]!.screen, draw: tab(more) }, { name: "", device: on, says: [], press }, "computer");
+
+test("the tab's own buttons do what they say", async () => {
+  const did: string[] = [];
+  const does = (name: string) => () => void did.push(name);
+  const today = { meetings: ["a", "b", "c", "d"].map((id, at) => planned(id, id, 10 + at)), reconnect: [], unanswered: [], unavailable: false };
+  const past = { notes: [listed("Yard call", 1)], resume: { note: { workspace: "@harbor", path: "meetings/Yard call.md" }, onResume: does("resume") } };
+  await pressed({ ...past, today, onNew: does("new"), onAll: does("all"), onJoin: ({ id }: { id: string }) => void did.push(id) }, device(), ["meetings-new", "scheduled-join-a", "aside-today-more", "scheduled-d", "aside-past-all", "meetings-resume"]);
+  expect(did).toEqual(["new", "a", "d", "all", "resume"]);
+});
+
+test("Pause, Resume, End and Share reach the recorder, and a meeting's name opens it", async () => {
+  const did: string[] = [];
+  const says = (name: string) => async () => (did.push(name), { ok: true as const });
+  const app = { state: meetingsApp.state, actions: { ...meetingsApp.actions, pause: says("pause"), resume: says("resume"), end: says("end"), shareCallAudio: says("share") } };
+  mockWent.length = 0;
+  const asks = { capture: ASKS_TO_SHARE, callAudioWarning: "Only your voice is being recorded." };
+  await pressed({ app }, device([record({ state: "recording" })], asks), ["aside-meeting-pause", "aside-meeting-stop", "aside-call-audio-warning-share", "aside-live-open"]);
+  await pressed({ app }, device([record({ state: "paused" })]), ["aside-meeting-pause"]);
+  expect(did).toEqual(["pause", "end", "share", "resume"]);
+  expect(mockWent).toEqual([meetingHref(ID)]);
+});
+
+test("the meter moves with the louder of the voice and the call, and only while it records", async () => {
+  const heights = (box: HTMLElement) => [...box.querySelector('[data-testid="aside-live-level-you"]')!.children].map((bar) => (bar as HTMLElement).style.height);
+  const hears = async (on: ReturnType<typeof device>, level: { you: number; call: number }) => {
+    const { box } = await pressed({}, on, []);
+    act(() => publishRecorderSplit(level));
+    return heights(box);
+  };
+  const recording = device([record({ state: "recording" })]);
+  const loud = await hears(recording, { you: 0, call: 1 });
+  expect(loud).toEqual(await hears(recording, { you: 1, call: 0 }));
+  expect(loud).not.toEqual(await hears(recording, { you: 0, call: 0 }));
+  // A call that is not being recorded says nothing about this recording.
+  const voiceOnly = device([record({ state: "recording" })], { callAudioWarning: "Only your voice is being recorded." });
+  expect(await hears(voiceOnly, { you: 0, call: 1 })).toEqual(await hears(recording, { you: 0, call: 0 }));
+  expect(new Set(await hears(device([record({ state: "paused" })]), { you: 1, call: 1 }))).toEqual(new Set(["2px"]));
 });
