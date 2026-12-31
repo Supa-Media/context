@@ -9,6 +9,7 @@ import { PROJECT_ID_KEY } from "../rules/projectPlace.js";
 import { isProjectId } from "../../shared/src/workspaceIds.cjs";
 import { COLUMN_TYPES, filledAt, projectColumns, stoodAt } from "../rules/projectColumns.js";
 import { FRONT_NOTES, LIFECYCLE_FILE, lifecycleCandidatesOf } from "./projectSheets.js";
+import { stepsAnswered } from "./stepsAnswered.js";
 import { PROJECT_SAVES } from "./lifecycleAskSchema.js";
 
 const NOTE_KEY = /^notes\/(.+)\.md$/;
@@ -28,15 +29,20 @@ export function projectIndexMode(value) {
  *   is a project with or without an id.
  */
 export function projectIndex({ db, sheets, root }) {
+  let nextDue = (path) => (db.has("ws_lifecycle_asks") ? stepsAnswered({ db }).nextDue(path) : undefined);
+
   /** The soonest due open step the lifecycle watch keeps for the sheet at `path`, as a check-in reads it (`projectStalls.js`). */
   function openStep(path) {
-    if (!db.has("ws_lifecycle_asks")) return null;
-    const row = all(db.exec("SELECT due, step_name FROM ws_lifecycle_asks WHERE path = ? AND due IS NOT NULL ORDER BY due LIMIT 1", path))[0];
-    return row === undefined ? null : { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null };
+    const row = nextDue(path);
+    return !row ? null : { due: Number(row.due), step: typeof row.step_name === "string" ? row.step_name : null };
   }
 
   return {
     columns: COLUMN_TYPES,
+    /** Who tells a sheet's soonest due open step (`stepsAnswered.js`): the lifecycle watch, which starts after the index. */
+    readSteps(read) {
+      nextDue = read;
+    },
     // The last update a row's Timeline was read against counts the saves the stall watch saw.
     setup: () => db.exec(PROJECT_SAVES),
     idOf: (properties) => (isProjectId(properties[PROJECT_ID_KEY]) ? String(properties[PROJECT_ID_KEY]).trim() : null),

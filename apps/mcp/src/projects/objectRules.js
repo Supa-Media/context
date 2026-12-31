@@ -28,4 +28,6 @@ export * from "../../../../packages/projects/object/projectsOff.js";
 export * from "../../../../packages/projects/object/shareWork.js";
 export * from "../../../../packages/projects/object/stepMarks.js";
 export * from "../../../../packages/projects/object/stepRouting.js";
+export * from "../../../../packages/projects/object/stepsAnswered.js";
 export * from "../../../../packages/projects/object/stepsKept.js";
+export * from "../../../../packages/projects/object/stepsNow.js";

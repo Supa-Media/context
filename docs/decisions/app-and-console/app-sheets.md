@@ -86,14 +86,21 @@ bytes are answered from Projects' copy either way, so nobody loses sight of a st
 |---|---|
 | The Projects List, the projects page's diagnosis | Yes |
 | The projects table's waiting on and progress, and so whatever reads those two | Yes, as each row is read again |
-| The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
+| The projects table's next step and its due time (the soonest open step), steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | Under `"steps"`, but for step requests; else tables of their own, filled from the text at each save |
 
 Those last are being worked out from the rows too, beside the tables that answer (`stepsKept.js`): after each save of a
 sheet, and over every sheet, ten a check-in and then not for six hours, which also shows where who has which inbox moved since the
 save. The log event `lifecycle_steps_check` counts what differs and names columns, never a word of the sheet;
 `lifecycle_steps_looked` sums up a whole look. When a step began waiting is not in a sheet (a step handed to somebody
 else keeps its start), so it is said on the step's own row in the bots' queue (`botInbox.js` `waits`): at each save, and by
-the look for sheets not saved since. Nobody is answered from any of it yet.
+the look for sheets not saved since. Step requests are still answered from their table alone.
+
+`CONTEXT_LIFECYCLE_ROWS = "steps"` answers all of that but step requests from the rows (`stepsAnswered.js`): the next step due and the
+one waiting longest, who is waited on, a check-in's lines, and names with no inbox. It is `"on"` in production, which reads only the
+list's steps from them. A sheet's asks are remembered in memory by its version and read again after a save, a move or a change of its project
+(`stepsNow.js`), so asking again reads no row of it. A sheet whose rows can't answer for its newest save is told from the tables.
+Every step of `projectCosts.workerd.test.mjs` stays within its limits with it on, but for a first build on an object that never
+kept the row index, which makes that index then (`LIFECYCLE_ROWS=steps`).
 
 So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
 A sheet above many projects is read once an answer. A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step

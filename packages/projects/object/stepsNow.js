@@ -1,0 +1,120 @@
+/**
+ * The open steps a sheet asks for, worked out from its rows in the row index (SUPA-542), as `ws_lifecycle_asks` and
+ * `ws_lifecycle_unknown` keep them: whoever each is on, and the names that reach no inbox. With
+ * `CONTEXT_LIFECYCLE_ROWS = "steps"` they answer (`lifecycleAsks.js`); without it they are only compared (`stepsKept.js`).
+ *
+ * What a sheet said is remembered by its version, in memory, so asking again reads no row of it. Like the tables, it
+ * says who had which inbox when the sheet was read; a save, a move or a change of its project reads it again.
+ */
+
+import { projectOfLifecycle, stepsOfRows } from "../rules/lifecycleSteps.js";
+import { LIFECYCLE_THREAD } from "./ownSteps.js";
+import { askOf } from "./stepRouting.js";
+
+/** Sheets read at once, the first time every sheet's names are asked for. */
+const AT_ONCE = 25;
+/** The projects folder is looked for this often at most: finding it lists every folder. */
+const ROOTS_MS = 60_000;
+/** Names kept of a sheet, and letters of a name and a step's name, as the table keeps them. */
+const UNREACHED = 20;
+const text = (value) => (typeof value === "string" ? value.toWellFormed() : value ?? null);
+const byStep = (a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : a.bot < b.bot ? -1 : a.bot > b.bot ? 1 : 0);
+
+/**
+ * `sheets` reads sheets from the row index, or is null where nothing keeps one. `files` lists every lifecycle sheet.
+ * `rules()` names the rules a sheet is read under now, `roots()` the projects folders, `parked(path)` whether its project is on hold.
+ *
+ * @param {{rows: any, sheets: ((noteIds: string[]) => Map<string, {etag: string, rows: any[]}>) | null, routing: any, inbox: () => any,
+ *   files: () => {note_id: string, path: string}[], roots: () => string[], parked: (path: string) => boolean, rules: () => string, now: () => number}} deps
+ */
+export function stepsNow({ rows, sheets, routing, inbox, files, roots, parked, rules, now }) {
+  /** `{asks, unknown, own}` of the sheet at `path` from its rows, or null where they can't answer for its newest save. `rests`: it asks nobody. */
+  function read(noteId, path, rests, found = sheets([noteId])) {
+    const kept = found.get(noteId);
+    if (kept === undefined || kept.etag !== rows.byPath?.(path)?.etag) return null;
+    const has = kept.rows[0]?.values ?? {};
+    const graph = Object.hasOwn(has, "assignee") && Object.hasOwn(has, "depends_on");
+    const steps = rests ? [] : routing.stepsOf(path, graph, (builder, position) => stepsOfRows(kept.rows, builder, position));
+    const { wanted, unknown, own } = routing.routed(path, steps);
+    return { unknown: unknown.slice(0, UNREACHED), own, asks: [...wanted.values()].map(askOf) };
+  }
+
+  /** The same asks, each with when its step began waiting, which the asks themselves keep (`botInbox.js` `waits`). */
+  function begun(noteId, path, asks) {
+    if (asks.length === 0) return [];
+    const starts = inbox()?.waitedSince?.({ noteId, note: path }) ?? new Map();
+    return asks.map((ask) => ({ ...ask, since: starts.get(`${LIFECYCLE_THREAD}${ask.step}`) ?? null }));
+  }
+
+  const held = new Map();
+  let folders = { at: -Infinity, list: [] };
+  function placeOf(path) {
+    if (now() - folders.at >= ROOTS_MS) folders = { at: now(), list: roots() };
+    return projectOfLifecycle(path, folders.list);
+  }
+
+  /** What the sheet `noteId` says now, `{asks, unknown}`, or null where its rows can't answer. */
+  function said(noteId, found) {
+    const row = rows.byNoteId?.(noteId);
+    if (sheets === null || typeof row?.path !== "string") return null;
+    const version = JSON.stringify([row.path, row.etag ?? null, rules()]);
+    const had = held.get(noteId);
+    if (had?.version === version) return had;
+    const project = placeOf(row.path);
+    const latest = read(noteId, row.path, project === null || parked(row.path), found);
+    if (latest === null) return null;
+    const of = { note_id: noteId, path: row.path, project: project?.project ?? "" };
+    const kept = {
+      version,
+      path: row.path,
+      asks: latest.asks.map((ask) => ({ ...of, ...Object.fromEntries(Object.entries(ask).map(([name, value]) => [name, text(value)])) })).sort(byStep),
+      unknown: latest.unknown.map(({ step, name }) => ({ ...of, step: step.id, name: text(name.slice(0, 80)), step_name: text(step.step.slice(0, 120)) })),
+    };
+    held.set(noteId, kept);
+    return kept;
+  }
+
+  // The names that reach no inbox, by sheet: every sheet is read once for them, then only the ones that changed.
+  let names = null;
+  const again = new Set();
+
+  return {
+    read,
+    begun,
+    /** The asks of the sheet `noteId`, as the table's rows by step and bot, or null where its rows can't answer. */
+    asks(noteId) {
+      const kept = said(noteId);
+      return kept === null ? null : begun(noteId, kept.path, kept.asks);
+    },
+    /** Every name an open step waits on that reaches no inbox, as the table's rows; `other(noteId)` answers for a sheet whose rows can't. */
+    unreached(other) {
+      const look = names === null ? files().map((file) => file.note_id).filter((noteId) => typeof noteId === "string") : [...again];
+      names ??= new Map();
+      for (let from = 0; from < look.length; from += AT_ONCE) {
+        const some = look.slice(from, from + AT_ONCE);
+        const found = sheets(some);
+        for (const noteId of some) {
+          const list = said(noteId, found)?.unknown;
+          // Its rows can't answer: asked again next time.
+          if (list === undefined) again.add(noteId);
+          else again.delete(noteId);
+          const known = list ?? other(noteId);
+          if (known.length > 0) names.set(noteId, known);
+          else names.delete(noteId);
+        }
+      }
+      return [...names.values()].flat().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.step < b.step ? -1 : a.step > b.step ? 1 : 0));
+    },
+    /** The sheet `noteId` was handed over, moved, or its project changed. */
+    changed(noteId) {
+      held.delete(noteId);
+      if (names !== null) again.add(noteId);
+    },
+    /** Anything may have. */
+    allChanged() {
+      held.clear();
+      names = null;
+      folders = { at: -Infinity, list: [] };
+    },
+  };
+}
