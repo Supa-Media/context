@@ -259,3 +259,56 @@ test("role mail with no obligation of the bot's keeps its blocker by task id and
   assert.equal(w.inbox.block("builder", { workKey, task: id, version, on: "Lead", until: NOW + HOUR }, NOW), true);
   assert.deepEqual(w.inbox.taskBlocks("builder", NOW), [{ task: id, version, owner: "Lead", due: NOW + HOUR }]);
 });
+
+// SUPA-367: a waiting project row has an intrinsic blocker of its own; the saved ws_bot_task_blocks row pins the version
+// and holds the row to its recheck (`until`), capped at 24h from when the block was recorded (blockFields).
+test("a waiting project row with an intrinsic blocker reads its saved block as until, and opens again on a new version or expiry", async () => {
+  const w = world();
+  const project = { note: "projects/plan.md", role: "builder", status: "blocked", priority: "p1", owner: "Release lead", doneWhen: "Review accepted" };
+  const list = async (at = w.clock.now) => JSON.parse((await workList("builder", {
+    items: [], projects: [project], cursor: 1, taskBlocks: w.inbox.taskBlocks("builder", at),
+  }, { managed: true, now: at })).content[0].text);
+  const before = await list();
+  const [task] = before.tasks;
+  assert.deepEqual([task.disposition, task.blocker.owner, task.until], ["waiting", "Release lead", undefined]);
+  assert.equal(w.inbox.block("builder", { task: task.id, version: task.version, on: "Design lead", until: w.clock.now + 30 * 24 * HOUR }, w.clock.now), true);
+  assert.equal(w.inbox.taskBlocks("builder", w.clock.now + 1)[0].due, w.clock.now + MAX_BLOCK_MS, "at most 24h from block time");
+  const after = await list(w.clock.now + 1);
+  assert.deepEqual(
+    [after.tasks[0].id, after.tasks[0].version, after.tasks[0].disposition, after.tasks[0].blocker.owner, after.tasks[0].until],
+    [task.id, task.version, "waiting", "Release lead", w.clock.now + MAX_BLOCK_MS],
+  );
+  assert.notEqual(after.snapshot, before.snapshot);
+  // The row moved to a new version: the version pin misses, so it reads waiting with no until.
+  project.status = "failed";
+  const moved = await list(w.clock.now + 1);
+  assert.notEqual(moved.tasks[0].version, task.version);
+  assert.deepEqual([moved.tasks[0].disposition, moved.tasks[0].until], ["waiting", undefined]);
+  // A fresh block pins the new version and drops by itself at its recheck.
+  const fresh = moved.tasks[0];
+  assert.equal(w.inbox.block("builder", { task: fresh.id, version: fresh.version, on: "Design lead", until: w.clock.now + 2 * HOUR }, w.clock.now), true);
+  assert.equal((await list(w.clock.now + 1)).tasks[0].until, w.clock.now + 2 * HOUR);
+  assert.equal((await list(w.clock.now + 2 * HOUR)).tasks[0].until, undefined);
+  assert.deepEqual(w.inbox.taskBlocks("builder", w.clock.now + 2 * HOUR), []);
+});
+
+test("a waiting project row's saved recheck is capped at its own deadline, and a due row is never suppressed", async () => {
+  const w = world();
+  const project = { note: "projects/plan.md", role: "builder", status: "blocked", priority: "p1", owner: "Release lead", due: w.clock.now + 90 * 60_000 };
+  const list = async (at = w.clock.now) => JSON.parse((await workList("builder", {
+    items: [], projects: [project], cursor: 1, taskBlocks: w.inbox.taskBlocks("builder", at),
+  }, { managed: true, now: at })).content[0].text);
+  const [task] = (await list()).tasks;
+  assert.equal(task.disposition, "waiting");
+  assert.equal(w.inbox.block("builder", { task: task.id, version: task.version, on: "Design lead", until: w.clock.now + 3 * HOUR }, w.clock.now), true);
+  assert.equal((await list(w.clock.now + 1)).tasks[0].until, w.clock.now + 90 * 60_000);
+  assert.equal((await list(w.clock.now + 90 * 60_000)).tasks[0].until, undefined, "due is never suppressed");
+});
+
+test("a task blocker trims its owner to 80 characters", () => {
+  const w = world();
+  const id = "d".repeat(24);
+  const version = "e".repeat(24);
+  assert.equal(w.inbox.block("builder", { task: id, version, on: `  ${"x".repeat(100)}  `, until: NOW + HOUR }, NOW), true);
+  assert.deepEqual(w.inbox.taskBlocks("builder", NOW), [{ task: id, version, owner: "x".repeat(80), due: NOW + HOUR }]);
+});

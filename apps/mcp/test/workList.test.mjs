@@ -436,3 +436,82 @@ test("the project's explicit requested response overrides inference only for its
   assert.equal((await task("Worker")).expects, "decision");
   assert.equal((await task("Planner")).expects, undefined);
 });
+
+// SUPA-367: a waiting row its bot settled as blocked kept returning on every hourly wake, because withTaskBlock
+// returned waiting rows untouched and the saved ws_bot_task_blocks recheck (`until`) never reached workWake.
+// Made-up bot, rows and times only; `read` checks in at now = 100.
+test("a waiting row with an intrinsic blocker takes its saved recheck as until, at most its own deadline", async () => {
+  const waiting = (extra = {}) => ({ kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:code",
+    lifecycle: { step: "code", state: "blocked", roles: ["owner"], owner: "Release lead", since: 50 }, ...extra });
+  const page = async (items, taskBlocks = [], options = {}) => parse(await read({ cursor: 1, items, taskBlocks }, options));
+  const first = await page([waiting()]);
+  const task = first.tasks[0];
+  assert.equal(task.disposition, "waiting");
+  assert.equal(task.until, undefined);
+  assert.deepEqual(task.blocker, { owner: "Release lead", doneWhen: null, due: null, needsTriage: ["doneWhen", "due"] });
+  const recheck = [{ task: task.id, version: task.version, owner: "Approver", due: 3_700_000 }];
+  const second = await page([waiting()], recheck);
+  const held = second.tasks[0];
+  assert.deepEqual([held.id, held.version, held.disposition, held.blocker, held.until],
+    [task.id, task.version, "waiting", task.blocker, 3_700_000], "claim key and intrinsic blocker stay, only until is added");
+  assert.notEqual(second.snapshot, first.snapshot, "saving the recheck changes the snapshot");
+  // Its own deadline caps the recheck, and a different cap changes the snapshot too.
+  const due = 100 + 90_000;
+  const dueTask = (await page([waiting({ due })])).tasks[0];
+  const byDue = await page([waiting({ due })], [{ task: dueTask.id, version: dueTask.version, owner: "Approver", due: 3_700_000 }]);
+  assert.equal(byDue.tasks[0].until, due);
+  const sooner = await page([waiting({ due })], [{ task: dueTask.id, version: dueTask.version, owner: "Approver", due: 100 + 60_000 }]);
+  assert.equal(sooner.tasks[0].until, 100 + 60_000);
+  // A deadline due or overdue, a hold, an existing earlier recheck and no intrinsic blocker add no until.
+  for (const due of [100, 50]) {
+    const item = waiting({ due });
+    const own = (await page([item])).tasks[0];
+    const at = await page([item], [{ task: own.id, version: own.version, owner: "Approver", due: 3_700_000 }]);
+    assert.equal(at.tasks[0].until, undefined, `due ${due}`);
+  }
+  const late = waiting({ due: 5_000, overdue: true });
+  const lateTask = (await page([late])).tasks[0];
+  assert.equal((await page([late], [{ task: lateTask.id, version: lateTask.version, owner: "Approver", due: 3_700_000 }])).tasks[0].until, undefined);
+  const mail = { kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:code",
+    lifecycle: { step: "code", state: "blocked", roles: ["owner"], owner: "Release lead" }, blocker: { owner: "Lead", doneWhen: null, due: 2_000, until: 2_000 } };
+  const mailTask = (await page([mail])).tasks[0];
+  assert.equal(mailTask.until, 2_000);
+  const mailBlocked = await page([mail], [{ task: mailTask.id, version: mailTask.version, owner: "Approver", due: 3_700_000 }]);
+  assert.equal(mailBlocked.tasks[0].until, 2_000, "never lengthens an earlier recheck");
+  const project = { path: "projects/p/about.md", status: "in progress", role: "assignee", priority: "p2",
+    holds: true, assignee: "Worker", state: "blocked", blocker: { owner: "Worker", doneWhen: "Check", due: null } };
+  const heldProject = parse(await read({ cursor: 1, items: [], projects: [project] })).tasks[0];
+  assert.equal(heldProject.disposition, "waiting");
+  const projectBlock = [{ task: heldProject.id, version: heldProject.version, owner: "Approver", due: 3_700_000 }];
+  const afterHold = parse(await read({ cursor: 1, items: [], projects: [project], taskBlocks: projectBlock })).tasks[0];
+  assert.deepEqual([afterHold.holds, afterHold.disposition, afterHold.until], [true, "waiting", undefined], "holds:true is never suppressed");
+  const sent = { note: "inbox/mail/direct/a--b.md", thread: "t1", bot: "planner", state: "unanswered" };
+  const sentPage = async (taskBlocks = []) => parse(await read({ cursor: 1, items: [], sent: [sent], taskBlocks }));
+  const sentTask = (await sentPage()).tasks[0];
+  assert.equal(sentTask.disposition, "waiting");
+  assert.equal(sentTask.blocker, undefined);
+  assert.equal((await sentPage([{ task: sentTask.id, version: sentTask.version, owner: "Lead", due: 3_700_000 }])).tasks[0].until, undefined, "no intrinsic blocker");
+  const info = parse(await read({ cursor: 1, items: [], projects: [{ path: "projects/p/about.md", status: "deferred" }] })).tasks[0];
+  assert.equal(info.disposition, "info");
+  const still = parse(await read({ cursor: 1, items: [], projects: [{ path: "projects/p/about.md", status: "deferred" }],
+    taskBlocks: [{ task: info.id, version: info.version, owner: "Lead", due: 3_700_000 }] })).tasks[0];
+  assert.deepEqual([still.disposition, still.until], ["info", undefined], "info unchanged");
+});
+
+test("a waiting row's stale, expired or mismatched block adds no until and leaves the snapshot as it was", async () => {
+  const waiting = { kind: "doc", note: "projects/p/lifecycle.csv", thread: "lifecycle:code",
+    lifecycle: { step: "code", state: "blocked", roles: ["owner"], owner: "Release lead", since: 50 } };
+  const page = async (taskBlocks) => parse(await read({ cursor: 1, items: [waiting], taskBlocks }));
+  const open = await page([]);
+  const [task] = open.tasks;
+  for (const block of [
+    { task: task.id, version: "0".repeat(24), owner: "Approver", due: 3_700_000 },
+    { task: task.id, version: task.version, owner: "Approver", due: 100 },
+    { task: task.id, version: task.version, owner: "Approver", due: 50 },
+    { task: "f".repeat(24), version: task.version, owner: "Approver", due: 3_700_000 },
+  ]) {
+    const unchanged = await page([block]);
+    assert.equal(unchanged.tasks[0].until, undefined, JSON.stringify(block));
+    assert.equal(unchanged.snapshot, open.snapshot, JSON.stringify(block));
+  }
+});

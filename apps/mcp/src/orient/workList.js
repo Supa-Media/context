@@ -227,32 +227,48 @@ export async function workTasks(bot, answer, reviews = []) {
  * A task blocker its bot recorded on a project, step or decision (`askBlockers.js` `taskBlocks`) reads as waiting, with
  * its blocker, while the task is at the version it was blocked at. The version is left as it was, so the bot's claim
  * keys don't move; the snapshot below counts the blocker.
+ *
+ * A row already waiting on its own intrinsic blocker keeps that blocker, disposition and version, and takes the saved
+ * block's recheck as `until` (SUPA-367): a waiting row settled as blocked sits out the hourly wake until then. It is
+ * suppressed only while the saved recheck is future, the row is not due or overdue, it is not a hold of this bot's, and
+ * its own deadline caps `until` (`blocked_until` itself is saved at most 24h from when it was recorded, `blockFields`).
  */
-export function withTaskBlock(task, blocks) {
+export function withTaskBlock(task, blocks, now = Date.now()) {
   // A step someone else waits on this bot for (a retest, a review) is actionable and already carries that waiter as its
   // blocker; the bot's own blocker still holds it (Dev2, 2026-12-17: Bug Basher's blocked QA rows came back every run).
-  if (task.disposition === "info" || task.disposition === "waiting") return task;
-  const hold = blocks.find((block) => block.task === task.id && block.version === task.version);
+  if (task.disposition === "info") return task;
+  const hold = blocks.find((block) => block?.task === task.id && block?.version === task.version);
   if (!hold) return task;
+  if (task.disposition === "waiting") {
+    // Holds and deadlines are preserved and never hidden: only a past recheck or an intrinsic blocker moves this.
+    if (!task.blocker || task.holds === true || task.overdue === true) return task;
+    const recheck = Number(hold.due);
+    if (!Number.isFinite(recheck) || recheck <= now) return task;
+    if (Number.isFinite(task.due) && task.due <= now) return task;
+    const until = Math.min(recheck, Number.isFinite(task.due) ? task.due : Infinity, Number.isFinite(task.until) ? task.until : Infinity);
+    return { ...task, until };
+  }
   const owner = typeof hold.owner === "string" ? shortWords(hold.owner, 80) || null : null;
   const blocker = { owner, doneWhen: null, due: Number.isFinite(hold.due) ? hold.due : null };
   blocker.needsTriage = Object.keys(blocker).filter((key) => blocker[key] === null);
   return { ...task, disposition: "waiting", state: "blocked", blocker, until: blocker.due };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined, onLastPage = undefined, now = Date.now() }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
   const blocks = Array.isArray(answer.taskBlocks) ? answer.taskBlocks : [];
-  const tasks = (await workTasks(bot, answer, reviews)).map((task) => withTaskBlock(task, blocks));
+  const tasks = (await workTasks(bot, answer, reviews)).map((task) => withTaskBlock(task, blocks, now));
   tasks.sort(
     (a, b) =>
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
   const snapshot = await fingerprint(tasks.map(task => {
-    const key = task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version;
+    let key = task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version;
+    // A saved recheck moves the snapshot too, so an unchanged reply never hides a block or its expiry.
+    if (task.until != null) key = [key, task.until];
     return task.priority ? [key, task.priority] : key;
   }));
   const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };

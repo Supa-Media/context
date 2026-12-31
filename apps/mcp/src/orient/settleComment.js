@@ -11,7 +11,7 @@
 import { toolError } from "../tools/results.js";
 import { ownComment, workList } from "./workList.js";
 
-export async function settleComment(store, bot, answer, { id, version }, { work, reviews, managed, keep = {} }) {
+export async function settleComment(store, bot, answer, { id, version }, { work, reviews, managed, keep = {}, now = Date.now() }) {
   const found = typeof id === "string" && typeof version === "string" && Array.isArray(answer?.items) ? await ownComment(bot, answer.items, id, version) : null;
   if (found === null) return toolError("Stale: no comment to you in your work list has that id and version. Run overview again.");
   const settled = (await store.objectComments?.settle?.({ bot }, found.note, found.thread, found.at)) ?? null;
@@ -23,5 +23,5 @@ export async function settleComment(store, bot, answer, { id, version }, { work,
     after = null;
   }
   if (after === null) return toolError("The comment wasn't settled; try again.");
-  return workList(bot, after, { reviews, managed, settled: Number(settled.answered) > 0 });
+  return workList(bot, after, { reviews, managed, settled: Number(settled.answered) > 0, now });
 }

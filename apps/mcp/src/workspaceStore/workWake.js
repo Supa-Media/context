@@ -310,7 +310,7 @@ export async function workTasksNow(store, bot, card, at, { reader = handleReader
   const projects = store.apps?.work(bot, sees, at) ?? [];
   const blocks = inbox.taskBlocks(bot, at);
   const sent = sentNeedingLook(store, bot, sees, at);
-  return (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks));
+  return (await workTasks(bot, { items: left, projects, sent, forPeople })).map((task) => withTaskBlock(task, blocks, at));
 }
 
 /**

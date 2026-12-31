@@ -25,13 +25,14 @@ import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
-import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
+import { planOf as runnerTakes, wokenIn } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { ownedProjects } from "../src/projects/object/ownedProjects.js";
 import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, noNewRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
+const HOUR = 60 * MIN;
 const IDLE = { state: "idle", spentUsd: 1, raisedUsd: 0, health: { ok: true } };
 const CARD = { props: { runs_on: "cloudflare", harness: "claude-code", daily_limit: "20" } };
 
@@ -465,6 +466,73 @@ test("the runner is handed an unhurried item with the plan and nothing else", as
   assert.deepEqual(sent[0].item, { type: "work", plan: { code: { count: 1, rows: [] } }, unified: "1" });
   assert.equal(sent[0].urgent, false);
   assert.equal(sent[0].batchMinutes, 1);
+});
+
+// SUPA-367: a waiting project row with an intrinsic blocker keeps the saved recheck as `until`, so the hourly look
+// leaves it out of the open set, the wake plan and RUN_WOKEN, holds it in `held`, pulls the look to its recheck date
+// when that is within the hour, and returns it when the recheck date comes.
+test("waiting rows with a saved recheck stay off the plan, hold the look, and return at the recheck", async () => {
+  const w = await office([]);
+  const paths = Array.from({ length: 12 }, (_, i) => `projects/p${i}/about.md`);
+  w.store.projectStalls = { owned: (bot, sees, at) => ownedProjects({
+    projects: () => paths.map((path) => ({ path })),
+    propsAt: () => ({ status: "in progress", owner: "builder", builder: "builder", assignee: "planner" }),
+    textOf: () => null, isBot: (name, bot = "builder") => name === bot,
+    updatedAt: () => w.now - 31 * MIN,
+  }, bot, sees, at) };
+  const first = await openWork(w.store, "builder", w.card, w.now, { reader: () => true });
+  assert.deepEqual([first.work.length, first.moves, first.plan.bot?.count, first.held],
+    [12, 0, 12, []], "twelve waiting rows, one try each before a recheck is saved");
+  for (const [id, version] of first.work) {
+    assert.equal(w.inbox.block("builder", { task: id, version, on: "planner", until: w.now + LOOK_MS + 40 * MIN }, w.now), true);
+  }
+  const during = await openWork(w.store, "builder", w.card, w.now + LOOK_MS, { reader: () => true });
+  assert.deepEqual([during.work, during.moves, during.plan, during.held.length, during.soonestDue],
+    [[], 0, {}, 12, w.now + LOOK_MS + 40 * MIN]);
+  assert.equal(wokenIn(during.plan), "", "not named in RUN_WOKEN while held");
+  let clock = w.now;
+  const told = [];
+  const timed = workWake(w.store.sql, {
+    cardOf: () => w.card, statusOf: async () => IDLE,
+    workOf: (bot, card, at) => openWork(w.store, bot, card, at, { reader: () => true }),
+    tell: async (message) => (told.push(message), { ok: true }),
+    now: () => clock,
+  });
+  timed.noted("builder", w.now);
+  const look = await timed.run(w.now + LOOK_MS);
+  assert.deepEqual([look.woke, look.why, look.work, told.length], [false, "no_work", 0, 0], "no plan and no wake while all wait on rechecks");
+  assert.equal(timed.wake(), w.now + LOOK_MS + 40 * MIN, "the look is pulled to the recheck date within the hour");
+  clock = w.now + LOOK_MS + 40 * MIN;
+  const back = await timed.run(clock);
+  assert.equal(back.woke, true, "the recheck date returns the row");
+  assert.equal(told.length, 1);
+  assert.equal(told[0].plan.bot?.count, 12);
+  const named = wokenIn(told[0].plan).split(",").filter(Boolean);
+  assert.ok(named.length > 0 && named.every((id) => first.work.some(([each]) => each === id)), "RUN_WOKEN names the returned rows");
+});
+
+test("a waiting row whose version changes opens again before its saved recheck date", async () => {
+  const w = await office([]);
+  const props = { status: "in progress", owner: "builder", builder: "builder", assignee: "planner" };
+  w.store.projectStalls = { owned: (bot, sees, at) => ownedProjects({
+    projects: () => [{ path: "projects/tent/about.md" }],
+    propsAt: () => props,
+    textOf: () => null, isBot: (name, bot = "builder") => name === bot,
+    updatedAt: () => w.now - 31 * MIN,
+  }, bot, sees, at) };
+  const first = await openWork(w.store, "builder", w.card, w.now, { reader: () => true });
+  const [[id, version]] = first.work;
+  assert.equal(w.inbox.block("builder", { task: id, version, on: "planner", until: w.now + 3 * HOUR }, w.now), true);
+  const held = await openWork(w.store, "builder", w.card, w.now + MIN, { reader: () => true });
+  assert.deepEqual([held.work, held.held], [[], [id]]);
+  // A relevant change (new mail in its thread, or an edit to the row) gives it a new version: the pin misses.
+  props.status = "blocked on review";
+  const changed = await openWork(w.store, "builder", w.card, w.now + 2 * MIN, { reader: () => true });
+  assert.equal(changed.work.length, 1);
+  assert.equal(changed.work[0][0], id);
+  assert.notEqual(changed.work[0][1], version);
+  assert.deepEqual([changed.held, changed.moves], [[], 0]);
+  assert.equal(changed.plan.bot?.count, 1);
 });
 
 test("the object wires it: each bot the runner is handed something for is looked at, and the alarm runs it", () => {
