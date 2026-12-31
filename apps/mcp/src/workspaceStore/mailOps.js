@@ -35,7 +35,7 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
-import projectMail from "../../../../packages/shared/src/projectMail.cjs";
+import { appMail } from "../apps/bindings/mail.js";
 import { HOMES, isWorkspaceObjectKey } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { hasMailBlock, mailReads } from "./mailReads.js";
@@ -105,8 +105,8 @@ function heldText(store, key) {
 
 /** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
 // A direct conversation (`mail/direct/pos-A--pos-B.md`, SUPA-234, or `mail/direct/bot-a--bot-b.md`) is agent mail too.
-// A project's own `mail.md` too (`packages/shared/src/projectMail.cjs`).
-const AGENT_MAIL_NOTE = { test: (path) => DIRECT_OR_FOLDER_NOTE.test(path) || projectMail.isProjectMailNote(path) };
+// So is the mail an app's folder holds in a note of its own (`apps/folderMail.js`).
+const AGENT_MAIL_NOTE = { test: (path) => DIRECT_OR_FOLDER_NOTE.test(path) || appMail.isMail(path) };
 
 /**
  * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when

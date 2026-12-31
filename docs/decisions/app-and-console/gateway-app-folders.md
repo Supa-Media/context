@@ -108,6 +108,11 @@ whether only a save of the note moves it on. No rule and no age closes one.
   registers there loads nothing that reads mail, or the modules would load in
   a circle.
 
+**Mail inside an app's own folder** is listed in `apps/bindings/mail.js`
+(contract: `apps/folderMail.js`): which note holds it and who answers it, for
+Projects `mail.md` and the first bot its `owner:` names. The thread list still
+calls the folder a thread belongs to its `project`, which is that API's word.
+
 **What an app keeps in the note index.** `workspaceStore/noteIndex.js` keeps
 one row a note: the id its front matter holds, plus the columns apps declare.
 It marks changes, applies them in batches, sweeps for what nobody marked and

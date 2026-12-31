@@ -16,7 +16,7 @@
 
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import mail from "../../../../packages/shared/src/mail.cjs";
-import projectMail from "../../../../packages/shared/src/projectMail.cjs";
+import { appMail } from "../apps/bindings/mail.js";
 import { AGENT_MAIL_NOTE } from "./botPairs.js";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 
@@ -44,8 +44,8 @@ export function archiveRootFor(now) {
   return `${ARCHIVE_FOLDER}mail-${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}/`;
 }
 
-/** An agent mail note: directly in a `mail/` folder, a direct or group conversation, or a project's own mail. */
-export const isAgentMailNote = (path) => isNotePath(path) && (AGENT_MAIL_NOTE.test(path) || projectMail.isProjectMailNote(path)) && !isArchivedPath(path);
+/** An agent mail note: directly in a `mail/` folder, a direct or group conversation, or the mail an app's folder holds (`apps/folderMail.js`). */
+export const isAgentMailNote = (path) => isNotePath(path) && (AGENT_MAIL_NOTE.test(path) || appMail.isMail(path)) && !isArchivedPath(path);
 
 /** The open-ask count every view reads: threads waiting on one named reader. */
 export const openAsksOf = (threads) => threads.filter((thread) => thread.state === "waiting").length;
