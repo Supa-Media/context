@@ -81,6 +81,15 @@ test("a number handed out once is use, though no project is left", { skip }, () 
     assert.equal((await keep(true)).outcome, "used");
   }));
 
+test("a note whose properties can't be told is taken for a project", { skip }, () =>
+  inSwitched({}, async (w) => {
+    const row = (n, path) => ({ id: `u${n}`, path, noteId: `0199b000-0000-7000-8000-00000000000${n}`, storageKey: `notes/0199b000-0000-7000-8000-00000000000${n}.md`, etag: "gone", uploaded: 1, size: 12, kind: "file", at: 3 });
+    w.store.rows.put([row(1, "areas/unread.md")]);
+    assert.equal((await keeping(w).keep(true)).outcome, "unused");
+    w.store.rows.put([row(2, "projects/unread.md")]);
+    assert.equal((await keeping(w).keep(true)).outcome, "used");
+  }));
+
 test("a choice already made stands, off or on, and so does one made while this ran", { skip }, () =>
   inSwitched({ "projects/orbit/about.md": "# Orbit\n" }, async (w) => {
     const { store, keep, kept } = keeping(w);

@@ -87,6 +87,9 @@ test("turning an app off or on is told to the workspace's object, which can't re
     const sql = held.sql as unknown as { exec: (query: string) => { toArray: () => { is_off: number }[] } };
     return sql.exec("SELECT is_off FROM ws_app_switches WHERE app = 'projects'").toArray()[0]?.is_off;
   };
+  // Another app's switch tells it Projects is on, though nobody ever turned that off: an app that starts off needs it said.
+  await asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-images", enabled: false });
+  expect(isOff()).toBe(0);
   await turn(false);
   expect(isOff()).toBe(1);
   // Settings that could not be read back say nothing: another switch changes, and Projects stays off here.

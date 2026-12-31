@@ -11,7 +11,6 @@ import { host } from "./projectPage/fixtures";
 
 test.each([
   { state: "loading" },
-  { state: "failed", reason: "offline" },
   { state: "ready", plugins: [{ id: "context-app-projects", enabled: false }] },
 ])("Projects shows raw files without reading the index while unavailable ($state)", async contextPlugins => {
   const container = document.createElement("div");

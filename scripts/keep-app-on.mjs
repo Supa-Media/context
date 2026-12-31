@@ -64,7 +64,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(app ?? "") || flags.some((flag) => flag !== "--record")) throw new Error("usage: keep-app-on.mjs <app> [--record]");
     const totals = keepOn(convex, app, { record: flags.includes("--record") });
     console.log(`keep-app-on: ${JSON.stringify(totals)}`);
-    if (totals.failed > 0) process.exitCode = 1;
+    // Neither kind was recorded, and each would lose the app. Run it again, or look at why.
+    if (totals.failed + totals.unreadable > 0) process.exitCode = 1;
   } catch (error) {
     console.error(`keep-app-on: ${error.message}`);
     process.exitCode = 1;
