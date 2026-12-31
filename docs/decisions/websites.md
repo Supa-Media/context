@@ -91,6 +91,8 @@ outside the app writing into the bucket is picked up, and it is why the
 five-minute bound on a served copy (see "Edits wait for Publish") is the only
 thing that limits such a page's visibility between sweeps. A row whose facts
 lag its note is read first ([lagging-facts](./websites/lagging-facts.md)).
+Where the notes live in the workspace object, all of this is asked of it:
+[object-sites](./websites/object-sites.md).
 
 The serving side does **not** fall back to a moved page's old key. A page a
 queued move carries away is off its old address at once, as it is after a move
@@ -103,16 +105,6 @@ move of a folder a page names, leaves the index fresh.
 
 `websitePrivacy.test.ts` pins it on both serving paths — the fresh index and
 the bucket probe — and reverting either path's read clearance fails it.
-
-## A site on its workspace object asks the object, never Convex's rows
-
-Convex's copy of a workspace's tree and rules stopped on Dec 26 2026 for every workspace on its object. The site went on
-reading it: a page made since had no row, so the scan skipped it without a word, Publish answered "nothing changed",
-and its address said "Nothing here"; a page made private since still read as published wherever only those rows were
-asked. So where the notes live in the object, which notes exist, their rules, front matter and versions, and which
-folder does the website's job come from it (`lib/websites/siteNotes.ts`), and so does the lookup behind a read nobody
-signed in asked for (`lib/noteIds/consoleLayer.ts`). An object that does not answer publishes nothing new and fails the
-scan; the old rows never stand in for it. `websiteObjectPages.test.ts` fails if any of this is reversed.
 
 ## An edit is a candidate; the last complete release is the fallback
 
