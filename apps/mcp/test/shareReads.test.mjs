@@ -118,7 +118,7 @@ test("ws.share.list shows a row's own setting, and nothing inherited", { skip },
   );
   assert.deepEqual((await object.call("ws.share.list", { path: "projects/plan.md" })).body, {
     served: true,
-    row: { kind: "file" },
+    row: { kind: "file", noteId: ID(4) },
     own: { base: "private", grantees: [{ kind: "user", id: "user-u1", role: "view" }] },
     inherited: null,
   });
@@ -142,7 +142,7 @@ test("ws.share.list takes the nearest folder with a setting, skipping one with n
   );
   assert.deepEqual((await object.call("ws.share.list", { path: "a/b/c/note.md" })).body, {
     served: true,
-    row: { kind: "file" },
+    row: { kind: "file", noteId: ID(13) },
     own: null,
     inherited: { path: "a/b", base: null, grantees: [{ kind: "group", id: "team-a", role: "view" }] },
   });
@@ -162,7 +162,7 @@ test("ws.share.list answers row null for a path with no live row", { skip }, asy
 test("ws.share.list answers nulls when no access set is held", { skip }, async () => {
   const object = objectWith();
   object.store.rows.put([{ id: "r1", noteId: ID(1), path: "a.md", kind: "file", at: 10 }]);
-  assert.deepEqual((await object.call("ws.share.list", { path: "a.md" })).body, { served: true, row: { kind: "file" }, own: null, inherited: null });
+  assert.deepEqual((await object.call("ws.share.list", { path: "a.md" })).body, { served: true, row: { kind: "file", noteId: ID(1) }, own: null, inherited: null });
 });
 
 test("ws.share.settings names every live row with a setting, and the sealed chat homes, never who wrote a grant", { skip }, async () => {

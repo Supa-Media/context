@@ -7,7 +7,7 @@ import { internalQuery } from "../../_generated/server";
 import { clearanceOf } from "../../functions/lib/clearance";
 import { listingValidator } from "../../functions/lib/filesFns/validators";
 import { folderJobsAndClaims } from "../../functions/lib/nodes/folderJobs";
-import { nodePaths } from "../../functions/lib/nodes/paths";
+import { located, nodeAt, nodePaths } from "../../functions/lib/nodes/paths";
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
 import { copyStale } from "../../functions/lib/nodes/treeCopyStop";
 import { listFolderFromNodes, treeServesNow } from "./listingRows.helpers";
@@ -129,5 +129,28 @@ export const folderJobs = internalQuery({
   handler: async (ctx, { workspaceId }) => {
     const { answer, claimed } = await folderJobsAndClaims(ctx.db, workspaceId);
     return { jobs: answer.jobs, roots: answer.roots, claimed };
+  },
+});
+
+const kindValidator = v.union(v.literal("file"), v.literal("folder"));
+
+/** Where the one live row of this kind holding `noteId` is, as the object's `ws.share.entry` says it. */
+export const pathOf = internalQuery({
+  args: { workspaceId: v.id("workspaces"), noteId: v.string(), kind: kindValidator },
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, { workspaceId, noteId, kind }) => {
+    const rows = await ctx.db.query("nodes").withIndex("by_workspace_noteId", (q) => q.eq("workspaceId", workspaceId).eq("noteId", noteId)).collect();
+    const live = rows.filter((row) => row.goneAt === undefined && row.kind === kind);
+    return live.length === 1 ? ((await located(ctx.db, live[0]!))?.path ?? null) : null;
+  },
+});
+
+/** The live row at `path`, as the object's `ws.share.list` names it. */
+export const rowAt = internalQuery({
+  args: { workspaceId: v.id("workspaces"), path: v.string() },
+  returns: v.union(v.null(), v.object({ kind: kindValidator, noteId: v.union(v.null(), v.string()) })),
+  handler: async (ctx, { workspaceId, path }) => {
+    const row = await nodeAt(ctx.db, workspaceId, path);
+    return row === null || row.goneAt !== undefined ? null : { kind: row.kind, noteId: row.noteId ?? null };
   },
 });

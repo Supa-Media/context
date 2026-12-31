@@ -20,6 +20,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { canSee } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps";
+import { objectPathOf, objectRowAt } from "../functions/lib/nodes/objectFacts";
 import { NO_BUCKET, servedKeys, servedNodesStore } from "../functions/lib/nodes/manifestStore";
 import { ObjectTreeBehind, objectFolderListing, objectTreeClient } from "../functions/lib/nodes/objectTreeStore";
 import { workspaceFacts } from "../../mcp/src/workspaceStore/facts.js";
@@ -138,6 +139,21 @@ describe("the control plane's tree reads come from the workspace object", () => 
     await expect(fileInTree(store, "plans/a.md")).rejects.toMatchObject({ data: { code: "NOT_SERVED" } });
     await expect(treeJobs(store)).rejects.toThrow();
     expect(await texFolderOf(actionCtx(t), workspaceId)).toBeNull();
+  });
+
+  // Sabotage: answer either from `functions/testRows` and this fails.
+  test("which note is at a path, and where a note is, are the object's word; a failing object says neither", async () => {
+    const { t, workspaceId, stores, fail } = await pushedWorld();
+    const id = "0199b000-0000-7000-8000-000000000009";
+    stores.get(`workspace:${workspaceId}`)!.rows.put([{ id: "later-share", noteId: id, path: "plans/shared.md", kind: "file", etag: "s", at: Date.now() + 1000 }]);
+    const ctx = actionCtx(t);
+    expect(await objectRowAt(ctx, workspaceId, "plans/shared.md")).toEqual({ kind: "file", noteId: id });
+    expect(await objectRowAt(ctx, workspaceId, "plans/none.md")).toBeNull();
+    expect(await objectPathOf(ctx, workspaceId, id, "file")).toBe("plans/shared.md");
+    expect(await objectPathOf(ctx, workspaceId, id, "folder")).toBeNull();
+    fail(["ws.share.list", "ws.share.entry"]);
+    await expect(objectRowAt(ctx, workspaceId, "plans/shared.md")).rejects.toThrow();
+    await expect(objectPathOf(ctx, workspaceId, id, "file")).rejects.toThrow();
   });
 
   test("single levels skip descendants and unrelated pages, including across a folder cursor", async () => {

@@ -89,7 +89,7 @@ import {
   findShareFor,
   pathRejection,
 } from "./paths";
-import { entryNoteIdAt } from "./entryNote";
+import { scheduleStamp } from "./entryNote";
 
 export const createShareArgs = {
   workspaceId: v.id("workspaces"),
@@ -190,9 +190,8 @@ export async function createShareHandler(
       : undefined;
 
   let shareId: Id<"noteShares">;
-  // The note this share follows wherever it moves (`entryNote.ts`). Re-stamped on a re-mint, which may name
-  // the note now at this path rather than the one an older row was minted on.
-  const entryNoteId = await entryNoteIdAt(ctx.db, args.workspaceId, pathCheck.path);
+  // The note this share follows is stamped just after (`entryNote.ts`), afresh on a re-mint, which may name the note
+  // now at this path rather than the one an older row was minted on.
   if (existing !== null) {
     // Revoked, and now re-shared. A **new** token, so the link that was
     // revoked stays dead — otherwise "revoke" would have meant "pause".
@@ -210,13 +209,13 @@ export async function createShareHandler(
       // fresh share to a claim that may no longer exist.
       recipientHeldSince: heldSince,
       revokedAt: undefined,
-      entryNoteId,
+      entryNoteId: undefined,
     });
   } else {
     shareId = await ctx.db.insert("noteShares", {
       workspaceId: args.workspaceId,
       entryPath: pathCheck.path,
-      entryNoteId,
+      entryNoteId: undefined,
       recipientKind: recipient.kind,
       recipient: parsed.invitee.value,
       recipientHeldSince: heldSince,
@@ -240,6 +239,7 @@ export async function createShareHandler(
     details: { recipient: formatInvitee(parsed.invitee) },
   });
 
+  await scheduleStamp(ctx, shareId);
   await scheduleCardRender(ctx, shareId);
   return { token };
 }
@@ -341,9 +341,8 @@ export async function mintTeamShare(
     const token = randomOpaqueToken();
 
     let shareId: Id<"noteShares">;
-    // The note this share follows wherever it moves (`entryNote.ts`). Re-stamped on a re-mint, which may name
-    // the note now at this path rather than the one an older row was minted on.
-    const entryNoteId = await entryNoteIdAt(ctx.db, args.workspaceId, pathCheck.path);
+    // The note this share follows is stamped just after (`entryNote.ts`), afresh on a re-mint, which may name the note
+    // now at this path rather than the one an older row was minted on.
     if (existing !== null) {
       // Revoked and re-made. A new token, so a link already taken back stays
       // dead — the same rule `createShare` follows.
@@ -356,13 +355,13 @@ export async function mintTeamShare(
         createdBy: userId,
         createdAt: now,
         revokedAt: undefined,
-        entryNoteId,
+        entryNoteId: undefined,
       });
     } else {
       shareId = await ctx.db.insert("noteShares", {
         workspaceId: args.workspaceId,
         entryPath: pathCheck.path,
-        entryNoteId,
+        entryNoteId: undefined,
         // Nobody to name. See the schema: one field carries the audience, so
         // there is no second field to disagree with it.
         recipientKind: "members",
@@ -384,6 +383,7 @@ export async function mintTeamShare(
       details: { audience: "members" },
     });
 
+    await scheduleStamp(ctx, shareId);
     await scheduleCardRender(ctx, shareId);
     return { token };
   }

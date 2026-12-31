@@ -137,7 +137,7 @@ describe("icons and emoji answer from Convex", () => {
     expect(await f.t.query(internal.functions.smallData.icons, { workspaceId: theirs })).toEqual([]);
     expect(await f.t.query(internal.functions.smallData.ledger, { workspaceId: theirs })).toEqual([]);
     expect(await f.t.query(internal.functions.smallData.emojiList, { workspaceId: theirs })).toEqual([]);
-    expect(await f.t.query(internal.functions.smallData.forward, { workspaceId: theirs, paths: ["1-projects/a.md"] })).toEqual([
+    expect(await f.t.query(internal.functions.smallData.forward, { workspaceId: theirs, paths: ["1-projects/a.md"], since: 0 })).toEqual([
       "1-projects/a.md",
     ]);
     await settle(f);
@@ -169,7 +169,7 @@ describe("the one-time import", () => {
     expect(await f.t.query(internal.functions.smallData.emojiList, { workspaceId: f.workspaceId })).toEqual([
       { name: "wave", leaf: "emoji-wave.png" },
     ]);
-    expect(await f.t.query(internal.functions.smallData.forward, { workspaceId: f.workspaceId, paths: ["1-projects/a.md"] })).toEqual([
+    expect(await f.t.query(internal.functions.smallData.forward, { workspaceId: f.workspaceId, paths: ["1-projects/a.md"], since: 0 })).toEqual([
       "1-projects/b.md",
     ]);
   });
@@ -197,7 +197,7 @@ describe("the one-time import", () => {
     ]);
     // The file's a → b and Convex's b → c: a lands on c.
     expect(
-      await f.t.query(internal.functions.smallData.forward, { workspaceId: f.workspaceId, paths: ["1-projects/a.md", "1-projects/b.md"] }),
+      await f.t.query(internal.functions.smallData.forward, { workspaceId: f.workspaceId, paths: ["1-projects/a.md", "1-projects/b.md"], since: 0 }),
     ).toEqual(["1-projects/c.md", "1-projects/c.md"]);
     // The merged rows are written back, in the file's own format.
     expect(parseFolderIcons(fileText(f, FOLDER_ICONS_KEY))).toEqual(icons);
