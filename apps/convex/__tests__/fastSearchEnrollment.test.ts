@@ -87,7 +87,7 @@ const sweep = (t: TestConvex) => t.mutation(internal.functions.fastSearch.sweepS
 const forget = (t: TestConvex, workspaceId: Id<"workspaces">) =>
   t.mutation(internal.functions.fastSearch.forgetIndex, { workspaceId });
 
-test("a current search index skips background account lookups", async () => {
+test("a current search index needs no sweep work", async () => {
   const t = deployment();
   const { workspaceId } = await workspace(t, "already-indexed");
   await seedRow(t, workspaceId, { prunedAt: Date.now() });

@@ -183,15 +183,13 @@ export const platformTables = {
    * Whether a context's search is served from a database Supa Media owns, and
    * which one.
    *
-   * ## On for everyone, and an owner's off sticks
+   * ## An owner's switch, and no automatic enrollment
    *
-   * Decided by the owner on 2026-10-08 ("lets do fast search for all"),
-   * reversing the opt-in this table was first built around. The 15-minute
-   * sweep adds a row for every workspace with storage and none yet
-   * (`fastSearchFns/rollout.ts`). The owner's off deletes the database and
-   * keeps the row at `off`, so the rollout never turns it back on. A switch
-   * labelled off that leaves the derived copy in place is the switch not
-   * working.
+   * The 15-minute sweep stopped enrolling every storage-bound workspace and
+   * stopped turning an owner's `off` back on (retired 2026-12-31 under
+   * SUPA-93). The owner's off deletes the database and keeps the row at
+   * `off`, so nothing turns it back on. A switch labelled off that leaves the
+   * derived copy in place is the switch not working.
    *
    * ## What this is not
    *
@@ -225,15 +223,15 @@ export const platformTables = {
      */
     optedIn: v.boolean(),
     /**
-     * Who turned it on, and when. Absent when Context turned it on for
-     * everyone (decided by the owner, 2026-10-08).
+     * Who turned it on, and when. Absent on rows Context enrolled automatically
+     * before auto-enrollment was retired (2026-12-31).
      */
     optedInBy: v.optional(v.id("users")),
     optedInAt: v.number(),
     /**
      * The owner switched it off. Kept through the release, so the row ends at
-     * `off` rather than being deleted, and "on for everyone" never turns it
-     * back on; only the owner can.
+     * `off` rather than being deleted, and no background sweep turns it back
+     * on; only the owner can.
      */
     optedOut: v.optional(v.boolean()),
     /**
