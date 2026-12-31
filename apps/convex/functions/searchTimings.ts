@@ -11,8 +11,8 @@
  * Since 2026-12-31 (SUPA-93) the current gateway posts neither
  * `/gateway/search-timing` nor `/gateway/search-open`: its search timing is an
  * Analytics Engine point (`observability/callCounts.js`) and it writes no rows
- * here. The routes and mutations stay temporarily for older gateways and older
- * app builds still in the wild.
+ * here. The routes and their internal mutations stay temporarily for older
+ * gateways during deploy.
  *
  * Four surfaces, because "how long did search take" has more than one honest
  * answer:

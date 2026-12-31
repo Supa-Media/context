@@ -18,7 +18,8 @@
  * Engine (`context_calls`) and posts neither `/gateway/search-timing` nor
  * `/gateway/search-open`, so the `ai` view and the gateway's `app` rows read
  * only legacy rows and drain as the 30-day retention sweeps run. No current
- * app code writes `searchTimings`; older app builds still can.
+ * app code writes `searchTimings`; only legacy clients or older gateways that
+ * still reach the kept Convex functions can add rows.
  *
  * "Average" is the mean, "typical" the median and "slowest 1 in 20" the 95th
  * percentile, by nearest rank. Each read is capped at `MAX_ROWS_READ`, newest

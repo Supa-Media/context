@@ -8,8 +8,8 @@
  * gateway row, Tex's gateway row. The four keys are `all`, `app`, `ai`, `tex`,
  * and each figure is a plain count or percentage over those rows only. A row
  * without `who` is a timing and is never counted here. Since 2026-12-31
- * (SUPA-93) the gateway writes no rows here, so the `ai` and `tex` figures
- * read only legacy rows until retention clears them.
+ * (SUPA-93) the gateway and current app code write no rows here, so the `ai`
+ * and `tex` figures read only legacy rows until retention clears them.
  *
  * Definitions, so the Search tab can say what it means:
  *  - found: the share of searches where a result was opened.

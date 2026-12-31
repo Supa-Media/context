@@ -69,7 +69,7 @@ export const searchWhoValidator = v.union(v.literal("app"), v.literal("ai"), v.l
  *
  * Since 2026-12-31 (SUPA-93) the current gateway writes no rows here: its
  * search timing goes to Analytics Engine (`observability/callCounts.js`).
- * The table stays for legacy rows, older app builds and the temporary routes.
+ * The table stays for legacy rows and the temporary routes.
  *
  * METADATA ONLY. Never the query, a path, a title, a snippet or a count of
  * what the workspace holds: a search is the clearest record there is of what

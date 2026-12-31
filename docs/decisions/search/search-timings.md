@@ -58,12 +58,11 @@ crosses, and the write is synchronous with no subrequest. The gateway trace line
 rows: the `ai` view (surface `ai`) and the `app` view (surfaces `app` and
 `page`, including the gateway's `/app/search` rows) both stop receiving them.
 The remaining `screen` rows come from the device; at this head no in-repo app
-code writes `searchTimings` (`filesFns/search.ts` and the `reportScreen`,
-`reportOpen` and `reportAgain` mutations have no caller outside tests and
-`searchOpenReport.ts`), so every admin view drains as the 30-day retention
-sweeps run. Only older app builds still in the wild can add rows. The Convex
-routes stay temporarily for older gateways during deploy until a follow-up
-removes them.
+code writes `searchTimings`, and the gateway posts no rows. Only legacy clients
+or older gateways that still reach the kept Convex functions can add rows, so
+every admin view drains as the 30-day retention sweeps run. The Convex routes
+stay temporarily for older gateways during deploy until a follow-up removes
+them.
 
 What reversing it costs: search speed goes back to being guessed at. The test
 that fails is `apps/convex/__tests__/searchTimings.test.ts`, and on the gateway
