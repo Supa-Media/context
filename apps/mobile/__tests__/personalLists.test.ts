@@ -49,3 +49,11 @@ test("an incomplete workspace cannot hide or invalidate another workspace's gran
     expect(personalLists(live, live, { ...partial, missingWorkspaces }).size).toBe(0);
   }
 });
+
+test("an owner's own app on a shared workspace stays visible without listing the other members' apps", () => {
+  const mine = { ...row, workspaceId: team.workspaceId };
+  const lists = personalLists(live, live, { complete: true, grants: [mine] });
+  expect(lists.get("team")).toEqual([mine]);
+  expect(lists.get("member")).toEqual([]);
+  expect(perWorkspaceQueries(live, true, new Set(lists.keys()))).not.toHaveProperty("grants:team");
+});
