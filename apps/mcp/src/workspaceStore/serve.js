@@ -681,10 +681,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }));
         }
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.list": // The Trash page's list (members only) or where one note went, or what the emptying erases next (`trashList.js`).
       case "ws.trash.due":
         if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));
+        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null), fields.path)));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

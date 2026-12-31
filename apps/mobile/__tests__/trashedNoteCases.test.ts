@@ -52,7 +52,7 @@ jest.mock("convex/react", () => {
     useQuery: () => undefined,
     useQueries: () => ({}),
     useConvex: () => ({
-      query: async (ref: never) => (getFunctionName(ref) === "functions/trashedNotes:trashedNote" ? mockTrashed.answer : null),
+      query: async () => null,
     }),
   };
 });
@@ -147,6 +147,7 @@ beforeEach(() => {
     path: (args as { path: string }).path,
     text: "Three days in Lisbon.\n",
     encrypted: false,
+    ...((args as { where?: true }).where === true ? { where: mockTrashed.answer } : {}),
   });
 });
 
@@ -224,6 +225,7 @@ describe("opening a note by an address that outlived it", () => {
     expect(browser.trashed).toMatchObject({ path: NOTE, trash: TRASH, byName: "@ana" });
     expect(browser.notice).toBeNull();
     expect(calls.filter((call) => call.name === "functions/trashedNotes:readTrashedNote").map((call) => call.args)).toEqual([
+      { workspaceId: "w1", path: NOTE, where: true },
       { workspaceId: "w1", path: NOTE },
     ]);
     // Read-only and trashed: no room, so no "Reconnecting" and no replay over the trash's text.
@@ -241,7 +243,8 @@ describe("opening a note by an address that outlived it", () => {
   test("its text unavailable, it opens empty and says so quietly", async () => {
     notes = [OTHER];
     mockTrashed.answer = { trash: TRASH, at: 1_700_000_000_000, byYou: true, byName: null };
-    actions["functions/trashedNotes:readTrashedNote"] = async () => {
+    actions["functions/trashedNotes:readTrashedNote"] = async (args: never) => {
+      if ((args as { where?: true }).where === true) return { where: mockTrashed.answer };
       throw missing();
     };
     mount();

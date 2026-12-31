@@ -1,6 +1,6 @@
 /**
  * Who moved each stamp folder of the trash into it (`.context/trash/<stamp>`), kept by the workspace object beside its
- * rows. Convex reads this from its audit trail (`lib/trash/bin.ts`, `trashedItemOf`); the object has no trail, so a
+ * rows. The object has no audit trail, so a
  * trash records the mover here in the same transaction that moves the rows (`treeWrites.js`). A stamp folder with no
  * record answers no mover: the Trash list then says the trash is not the caller's, as Convex does when its trail does
  * not say.

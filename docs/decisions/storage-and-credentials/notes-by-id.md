@@ -273,24 +273,23 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   "Erased for good on <day> unless you restore it." There is no Delete forever
   (the owner, 2026-10-14).
 - **Who may open the trash (2026-12-24).** The list, an open trashed note, its
-  text and Restore are judged by one answer (`rulesAsTrashed`,
-  `lib/trash/bin.ts`): the setting a row took to the trash, its own or that of a
+  text and Restore are judged by one answer, the workspace
+  object's (`rulesOfTrashed`, `workspaceStore/trashList.js`): the setting a row took to the trash, its own or that of a
   folder trashed with it. A row with neither is its owner's only. Restore puts a private
   setting on what it brings back with none of its own, in the same transaction
   (`workspaceStore/trashRules.js`). The cost: a teammate no longer
   finds such a note in the trash, nor undoes their own delete of it, and its
   owner opens a restored one by hand. Where the workspace's object answers it
   goes by more ([object-row-writes](./object-row-writes.md)).
-  `apps/convex/__tests__/trash/trashedAccess.test.ts`.
+  `apps/mcp/test/trashListRoute.test.mjs`.
 - **One stamp folder is one trash.** Each trash takes its own
   `.context/trash/<stamp>` folder, so its age is the stamp, and what was trashed
-  comes from the audit trail (`file.archive`, `trash: true`), or from its rows
-  when there is no trail.
-- **Rows first, in one transaction** (`trash.claimErasure`): it re-asks that the
-  workspace is keyed and the trash is past its date, deletes the rows and their
-  grants, drops links a trashed note left at a name nothing lives at now, writes
-  `file.delete` with `erasedFromTrash` to the audit, and records the notes' id
-  keys and trash names in `trashErasures`. From then nothing can restore a note
+  comes from the object's own record of it (`trashMovers.js`), or from its rows
+  when there is none.
+- **Rows first, in the workspace object** (`lib/trash/objectErase.ts`): it says
+  what is past its date and deletes the rows, a page at a time. The control
+  plane writes `file.delete` with `erasedFromTrash` to the audit, and records
+  the notes' id keys in `trashErasures`. From then nothing can restore a note
   whose bytes are going.
 - **The bucket after** (`functions/trashEmptying.ts`, `lib/trash/erase.ts`):
   the id keys, then each Markdown note's collaboration history

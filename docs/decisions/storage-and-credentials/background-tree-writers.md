@@ -29,8 +29,8 @@ notes-by-id cleanup rather than gated here.
 
 ## Moves onto the object's write ops
 
-- **Trash** (moved 2026-11-03): where the notes live in the object, `trashEmptying.eraseWorkspace` no longer claims
-  rows in Convex (`trash.claimErasure`). The object removes the due stamp folder itself (`ws.write.erase`,
+- **Trash** (moved 2026-11-03): `trashEmptying.eraseWorkspace` claims
+  no rows in Convex. The object removes the due stamp folder itself (`ws.write.erase`,
   `apps/mcp/src/workspaceStore/treeWrites.js`, on `treeOps.remove`), at most 400 rows a call so each mirror change
   stays inside the mirror's 500; the change is a `tree` change with `erase: true`, which deletes Convex's rows and
   their grants, and the answer waits for it. The control plane only names the folder (`trashObject.dueFolder`) and

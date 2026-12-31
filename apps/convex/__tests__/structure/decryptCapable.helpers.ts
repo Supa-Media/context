@@ -120,7 +120,7 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       "functions.noteIdsCleanupRun.runCount",
       "functions.noteIdsCleanupRun.runDelete",
       // A cron-scheduled bucket pass that returns no credential and records ids, counts and fixed labels only:
-      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures `trash.claimErasure` made).
+      // emptying the trash (`trashEmptying.ts`, from `trash.emptyDue`, for erasures the workspace object made).
       "functions.trashEmptying.eraseWorkspace",
       // THE FILE EDITOR'S CREDENTIAL BARRIER. Builds one S3Store for one
       // file operation and hands it to lib/fileOps.ts, which never sees the

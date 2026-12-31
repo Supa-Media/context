@@ -5,14 +5,11 @@
  *
  * The answer is one of three things:
  *  - `listed`: the object's list, with its fields read by name;
- *  - `fallback`: the object is not the one to answer, so the caller lists from Convex's `trash.listTrash`. That is
- *    `409 not_object`, no gateway address, no fetch, a grant that cannot be minted, a network failure or timeout, and
- *    a 401 that a re-mint did not cure;
+ *  - `unreached`: nobody answered for this workspace's trash. That is `409 not_object`, no gateway address, no fetch,
+ *    a grant that cannot be minted, a network failure or timeout, and a 401 that a re-mint did not cure. A list already
+ *    on screen stays; with none, the page says it can't be listed right now;
  *  - `refused`: the gateway answered and said no (403, 404, 400, 405, 5xx, a 409 with another error, or a 200 whose
  *    body does not parse). The page shows no list at all.
- *
- * Why a refusal never falls back: falling back only reaches Convex's own `listTrash`, which judges the caller itself,
- * so no fallback can show a note the gateway hid. A refusal shows no list rather than another source's.
  *
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
@@ -29,10 +26,10 @@ export interface TrashListing {
   keepDays: number;
 }
 
-export type TrashListAnswer = { kind: "listed"; listing: TrashListing } | { kind: "fallback" } | { kind: "refused" };
+export type TrashListAnswer = { kind: "listed"; listing: TrashListing } | { kind: "unreached" } | { kind: "refused" };
 
 export interface TrashListTarget {
-  /** The gateway's origin; `null` when the endpoint is not a URL, which falls back. */
+  /** The gateway's origin; `null` when the endpoint is not a URL, which reaches nobody. */
   origin: string | null;
   /** The workspace's name, without its `@`, when known: the request is addressed to the workspace. */
   slug?: string | null;
@@ -41,7 +38,7 @@ export interface TrashListTarget {
   timeoutMs?: number;
 }
 
-const FALLBACK: TrashListAnswer = { kind: "fallback" };
+const UNREACHED: TrashListAnswer = { kind: "unreached" };
 const REFUSED: TrashListAnswer = { kind: "refused" };
 
 interface Reply {
@@ -54,30 +51,30 @@ export async function trashListThroughGateway(
   fetchImpl: typeof fetch | undefined = globalThis.fetch,
   timeoutMs?: number,
 ): Promise<TrashListAnswer> {
-  if (target.origin === null || typeof fetchImpl !== "function") return FALLBACK;
+  if (target.origin === null || typeof fetchImpl !== "function") return UNREACHED;
   const budget = timeoutMs ?? target.timeoutMs ?? TRASH_LIST_TIMEOUT_MS;
   let token: string;
   try {
     token = await target.mint();
   } catch {
-    return FALLBACK;
+    return UNREACHED;
   }
   let reply = await send(target, fetchImpl, budget, token);
-  if (reply === null) return FALLBACK;
+  if (reply === null) return UNREACHED;
   if (reply.status === 401) {
     try {
       token = await target.mint(token);
     } catch {
-      return FALLBACK;
+      return UNREACHED;
     }
     reply = await send(target, fetchImpl, budget, token);
-    if (reply === null || reply.status === 401) return FALLBACK;
+    if (reply === null || reply.status === 401) return UNREACHED;
   }
   if (reply.status === 200) {
     const listing = readTrashList(reply.body);
     return listing === null ? REFUSED : { kind: "listed", listing };
   }
-  if (reply.status === 409 && errorOf(reply.body) === "not_object") return FALLBACK;
+  if (reply.status === 409 && errorOf(reply.body) === "not_object") return UNREACHED;
   return REFUSED;
 }
 
