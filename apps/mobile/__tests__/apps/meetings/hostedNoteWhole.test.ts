@@ -48,7 +48,10 @@ const page = (frame: typeof Old, wide: boolean, of: typeof note | null, asks?: M
 /** The new recorder brings its own place, so the frame has a box round it that today's has not; and the bar's height is the package's to say, so that padding is on the box and not in a style sheet. */
 function asToday(box: HTMLElement): void {
   const page = box.firstElementChild!.firstElementChild as HTMLElement;
-  if (page.style.paddingBottom === `${FOOT_ROOM}px`) page.removeAttribute("style"), page.classList.add("r-paddingBottom-1sc18lr");
+  if (page.style.paddingBottom === `${FOOT_ROOM}px`) {
+    page.removeAttribute("style");
+    page.classList.add("r-paddingBottom-1sc18lr");
+  }
   const keys = box.firstElementChild!.lastElementChild as HTMLElement;
   if (keys.childElementCount === 0) return;
   expect(keys.firstElementChild!.outerHTML.split(">")[0]).toBe('<div class="css-view-g5y9jx r-pointerEvents-12vffkv"');

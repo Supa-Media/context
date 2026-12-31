@@ -63,7 +63,7 @@ export function NextMeetingCard({ app, today, hidden, onJoin, onUp }: NextMeetin
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // Left of a key 36 wide, 12 clear of it.
-    card: { position: "absolute", top: 0, right: 48, width: 240, zIndex: 10, gap: space.x2, paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.control, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
+    card: { position: "absolute", top: 0, right: 48, width: 240, zIndex: 10, gap: space.x2, paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.popup, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
     // A square on its corner, level with the key's middle: two of its edges are the arrow's.
     arrow: { position: "absolute", top: 13, right: -5, width: 10, height: 10, backgroundColor: colors.surface2, borderTopWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, transform: [{ rotate: "45deg" }] },
     when: { color: colors.muted },

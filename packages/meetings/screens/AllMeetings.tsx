@@ -6,7 +6,7 @@
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import {
-  Button, fonts, Icon, layout, ListGroup, ListRow, Loading, pointerType, space, TableHead, TableRow, Text, TextField, useColors,
+  Button, EmptyState, fonts, Icon, layout, ListGroup, ListRow, Loading, pointerType, space, StatusWords, TableHead, TableRow, Text, TextField, useColors,
   useThemedStyles, ViewSwitch, type Colors, type Column,
 } from "@context/sdk/screens";
 import type { MeetingsApp } from "../src/contract";
@@ -25,7 +25,7 @@ const COLUMNS: readonly Column[] = [
   { label: "Meeting", flex: 3 },
   { label: "Length", width: 72 },
   { label: "People", flex: 2 },
-  { label: "To do", width: 96 },
+  { label: "To do", width: 176 },
 ];
 
 export interface AllMeetingsProps {
@@ -68,9 +68,15 @@ export function AllMeetings({ app, notes, wide, onMeeting, onNote }: AllMeetings
   );
   if (all.length === 0) {
     // One it can't show is not "none yet": it could not be read, or another tab is recording it.
-    const none = unreadable !== null || device.recordingElsewhere ? null : <Text variant="body" style={styles.none} testID="meetings-none">No meetings yet. Record one and it is kept here.</Text>;
+    const none = unreadable !== null ? null : device.recordingElsewhere
+      ? <Text variant="body" style={styles.none} testID="meetings-elsewhere">A meeting is recording in another tab. It is listed here once it ends.</Text>
+      : <EmptyState icon="mic" headline="No meetings yet" detail="Record one and it is kept here." testID="meetings-none" />;
     return <View style={wide ? styles.wide : styles.phone}>{unreadable}{notes === null ? <Loading words="Loading your meetings" /> : none}</View>;
   }
+  const everything = () => {
+    setPerson(EVERYONE);
+    setWords("");
+  };
   const names = people.length === 0 ? null : <People people={people} person={person} onPerson={setPerson} wide={wide} />;
   const search = <Search words={words} onWords={setWords} wide={wide} />;
   const shown = kept.slice(0, most);
@@ -81,7 +87,7 @@ export function AllMeetings({ app, notes, wide, onMeeting, onNote }: AllMeetings
       {unreadable}
       <View style={wide ? styles.filtersWide : styles.phone}>{wide ? <>{names}{search}</> : <>{search}{names}</>}</View>
       {rows.length === 0 ? (
-        <Text variant="body" style={styles.none} testID="meetings-no-match">No meetings match.</Text>
+        <EmptyState icon="search" headline="No meetings match" action={{ label: "Show all meetings", onPress: everything, testID: "meetings-clear" }} testID="meetings-no-match" />
       ) : wide ? (
         <View role="table" aria-label="Meetings" testID="meetings-table"><TableHead columns={COLUMNS} inset={0} />{rows}</View>
       ) : (
@@ -139,6 +145,11 @@ const sameRow = (a: RowProps, b: RowProps) =>
   (Object.keys(b.row) as (keyof MeetingRow)[]).every((key) => key === "people" || key === "note" || a.row[key] === b.row[key]) &&
   a.row.people.join("\n") === b.row.people.join("\n") && a.row.note?.path === b.row.note?.path && a.row.note?.workspace === b.row.note?.workspace;
 
+/** What is left of it: a count in plain words, or how it stands with its icon. */
+function Left({ row }: { row: MeetingRow }) {
+  return row.left === "" ? null : <StatusWords tone={row.tone} variant="meta" numberOfLines={1}>{row.left}</StatusWords>;
+}
+
 const WideRow = memo(function WideRow(props: RowProps) {
   const { row, when, last, onOpen } = props;
   const styles = useThemedStyles(makeStyles);
@@ -148,7 +159,7 @@ const WideRow = memo(function WideRow(props: RowProps) {
     row.length,
     <CutWords key="people" style={styles.fact}>{row.people.join(", ")}</CutWords>,
     // Under a heading that says To do, a number is enough.
-    row.open > 0 ? String(row.open) : row.left,
+    row.open > 0 ? String(row.open) : <Left key="left" row={row} />,
   ];
   return <TableRow columns={COLUMNS} cells={cells} last={last} onPress={() => onOpen(row)} label={spoken(props)} inset={0} testID="meetings-row" />;
 }, sameRow);
@@ -163,7 +174,7 @@ const PhoneRow = memo(function PhoneRow(props: RowProps) {
       label={spoken(props)}
       title={row.title}
       sub={[when, row.length, row.people.join(", ")].filter(Boolean).join(" · ")}
-      {...(row.left === "" ? {} : { side: row.left })}
+      {...(row.left === "" ? {} : { side: <Left row={row} /> })}
       testID="meetings-row"
     />
   );

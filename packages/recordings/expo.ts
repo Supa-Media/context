@@ -9,6 +9,7 @@ import { linkWav, speechHost } from "./expo/apple";
 import { configureAudioSession } from "./expo/audioSession";
 import { createDevice, type DeviceState } from "./expo/device";
 import { createPauseWatch } from "./expo/pauseWatch";
+import { createSilenceWatch } from "./expo/silence";
 import { readRange } from "./expo/recordingFiles";
 import { microphoneRefused } from "./microphone";
 import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "./wav";
@@ -93,9 +94,12 @@ export async function connectNativeDriver(scope: RecordingScope) {
         if (taken) scope.onInput?.("back");
         taken = false;
       }
+      /** An iPhone stops the recorder instead, which `pauses` sees. */
+      const silence = createSilenceWatch({ told: sayTaken, back: sayBack });
       function interrupt(interruptedAt = Date.now(), wait = 2000) {
         if (ending || recovering) return;
         recovering = true;
+        silence.restart();
         sayTaken();
         stopMeter();
         rotation = rotation.then(async () => {
@@ -225,11 +229,13 @@ export async function connectNativeDriver(scope: RecordingScope) {
         await driver.openDevice();
         await driver.openChunk();
         pauses.reset();
-        if (state.device?.isRecording !== false) sayBack();
+        if (state.device?.isRecording !== false && !silence.silent()) sayBack();
         if (state.sessionWarning) sink.warning("storage");
         if (scope.onLevel) meter = setInterval(() => {
           try {
-            scope.onLevel?.(state.device?.getStatus().metering ?? null, null,
+            const db = state.device?.getStatus().metering ?? null;
+            if (!ios) silence.heard(db);
+            scope.onLevel?.(db, null,
               openedAtOffset + Date.now() - state.chunkStartedAtMs);
           } catch { /* Meter only. */ }
         }, 100);
@@ -274,6 +280,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
       async function start() {
         ending = false;
         recovering = false;
+        silence.restart();
         try { await open(); } catch (error) {
           await driver.releaseDevice();
           store.interrupted(recording.id);
