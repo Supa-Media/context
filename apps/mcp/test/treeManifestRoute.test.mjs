@@ -253,7 +253,9 @@ test("one folder on the app tree transport uses the authenticated reader, never 
 
 test("one folder rejects stale answers and distinguishes a removed member from a legacy object", async () => {
   for (const [page, status] of [[{ served: false, denied: true }, 403], [{ served: false }, 409],
-      [{ served: true, behind: true }, 503], [served([]), 409]]) {
+      [{ served: true, behind: true }, 503], [served([]), 409],
+      [{}, 503], [{ error: "failed" }, 503], [{ served: false, error: "failed" }, 503],
+      [{ served: true, listing: null }, 503], [{ served: true }, 503]]) {
     const { store } = handlerStore(page);
     assert.equal((await handleTreeManifest(request({ folder: "" }), store, TEAM)).status, status);
   }

@@ -182,10 +182,14 @@ async function oneFolder(folder, store, session) {
     client.rows.tree({ ...judged, folder }).catch(() => null),
   ]);
   if (page?.denied) return denied();
-  if (!page || settledBehind(page)) return busy();
-  // An older object may have sent a whole tree instead.
-  if (!page.served || !page.listing) return notServed();
-  if (!privacy || privacy.error) return busy();
+  if (!page || page.error || settledBehind(page) || !privacy || privacy.error) return busy();
+  // Only an explicit handoff or a recognizable pre-folder tree can
+  // delegate. Malformed replies do not authorize another reader.
+  if (page.served === false && !("listing" in page)) return notServed();
+  if (page.served !== true) return busy();
+  if (!("listing" in page) && Array.isArray(page.entries) && Array.isArray(page.folders) &&
+      (page.cursor === null || typeof page.cursor === "string")) return notServed();
+  if (!page.listing) return busy();
   const { listing } = page;
   if (listing.path !== folder || !listing.manifestUsable || !Array.isArray(listing.entries)) return busy();
   const { rules, overrides } = privacy;
