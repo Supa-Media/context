@@ -273,7 +273,10 @@ test("the workflow runs main's copy after a failed full run on main, holds the k
   const text = readFileSync(new URL("../.github/workflows/revert-red-main.yml", import.meta.url), "utf8");
   assert.match(text, /workflow_run:\n    workflows: \["Full checks"\]\n    types: \[completed\]/);
   assert.doesNotMatch(text, /^\s+pull_request/m);
-  assert.match(text, /github\.event\.workflow_run\.conclusion == 'failure'/);
+  // After a pass too: a newer red run waits for an older one still going. The mail goes out on a red one alone.
+  const [revert, mails] = [text.slice(text.indexOf("  revert:"), text.indexOf("  mail:")), text.slice(text.indexOf("  mail:"))];
+  assert.match(revert, /contains\(fromJSON\('\["failure", "success"\]'\), github\.event\.workflow_run\.conclusion\)/);
+  assert.equal(mails.match(/^    if: .*workflow_run\.conclusion == 'failure'/gm)?.length, 2);
   assert.match(text, /github\.event\.workflow_run\.head_branch == 'main'/);
   assert.match(text, /github\.event\.workflow_run\.event == 'push'/);
   assert.match(text, /github\.ref == 'refs\/heads\/main'/);

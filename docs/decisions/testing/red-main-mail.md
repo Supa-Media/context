@@ -14,7 +14,8 @@ green again. On 2026-12-24 main was red for 38 minutes, and only somebody happen
 
 A second red run on an already red main names the first one, so it sends nothing new. The script reads back to the last
 green run to find that first one, as far as GitHub lists runs (1,000). The reminder keeps the run it started with and
-asks only whether a full run has passed since, so later red, cancelled or timed-out runs don't stop it.
+asks only whether a full run has passed since, so later red, cancelled or timed-out runs don't stop it. Two runs can go
+at once, so the older of two red runs can end last; it is then the first one, and its narrower mail goes out too.
 
 ## The rules, and what holds each
 

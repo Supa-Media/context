@@ -124,8 +124,13 @@ test("a red run names the merges since the last green one", async () => {
   assert.match(await suspects({ ...env, BASE: "" }), /any recent merge/);
 });
 
-test("the workflow runs once for a group of merges, and its verdict can't be skipped", () => {
+test("main has two lanes, each running once for a group of merges, and the verdict can't be skipped", () => {
   const text = readFileSync(new URL("../.github/workflows/full-checks.yml", import.meta.url), "utf8");
-  assert.match(text, /concurrency:\n  group: full-checks-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false/);
+  const [, lane] = /concurrency:\n  group: full-checks-\$\{\{ github\.ref \}\}-\$\{\{ (.*) \}\}\n  cancel-in-progress: false/.exec(text);
+  // GitHub's operators here mean what JavaScript's do.
+  const laneOf = new Function("github", "endsWith", `return ${lane.replaceAll("==", "===")}`);
+  const at = (ref, n) => laneOf({ ref, run_number: n }, (value, end) => String(value).endsWith(end));
+  assert.deepEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((n) => at("refs/heads/main", n)), ["even", "odd", "even", "odd", "even", "odd", "even", "odd", "even", "odd"]);
+  assert.deepEqual([at("refs/heads/work", 1), at("refs/heads/work", 2)], ["even", "even"]);
   assert.match(text, new RegExp(`name: ${self}\\n    needs: .*\\n    if: \\$\\{\\{ always\\(\\) \\}\\}`));
 });
