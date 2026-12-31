@@ -469,7 +469,7 @@ export function markSyncRejected(
  * **"Unchanged" includes the destination, and that leaves a wedge on this side
  * of the gateway.** A team-tier connection naming a folder its tier may not
  * write is refused 403, and the gateway treats that as deterministic:
- * `releaseClaim` in `apps/mcp/src/meetings/ingest.js` gives the reserved path
+ * `releaseClaim` in `packages/meetings/server/finalize.js` gives the reserved path
  * back so that "the next finalize claims one from whatever folder it names —
  * the default, when the client sends none".
  *

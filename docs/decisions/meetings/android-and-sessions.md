@@ -248,7 +248,7 @@ receipt's conditional write loses; folding `written` onto the `failed` record
 that replaced it is a move the table refuses, which used to answer 400 — a
 refusal the desktop outbox parks — and leave a real note in the bucket with
 nothing pointing at it. The rule is that **the bucket wins**: `reopenFailed` in
-`apps/mcp/src/meetings/ingest.js` takes the record back to `finalizing` through
+`packages/meetings/server/finalize.js` takes the record back to `finalizing` through
 the same `end` the claim folds, puts the meeting's own `endedAt` back, and the
 receipt says `complete`. The check is `a client that gave up mid-finalize does
 not leave the note it raced orphaned`, and its two neighbours pin the note and

@@ -433,7 +433,7 @@ function closed(projection: MeetingProjection, at: string): number {
 /**
  * MAY THIS SESSION STILL RECEIVE TRANSCRIPT?
  *
- * The mirror of `appendSegments` in `apps/mcp/src/meetings/ingest.js`, which
+ * The mirror of `appendSegments` in `packages/meetings/server/routes.js`, which
  * takes a batch on `idle` and `paused` — the state machine is the client's
  * business and transcription lags the audio — and refuses one on `complete` and
  * `empty`, because those meetings are a note (or a decision not to write one)
@@ -454,7 +454,7 @@ function closed(projection: MeetingProjection, at: string): number {
  * table right up until a third terminal state joined it (which
  * `docs/decisions/meetings.md` already argues the table only grows toward)
  * and would then silently start accepting transcript into a meeting nothing
- * could ever write out, in this file and in `ingest.js`'s own mirror of it,
+ * could ever write out, in this file and in `routes.js`'s own mirror of it,
  * on the same day.
  */
 export function acceptsTranscript(state: MeetingState): boolean {

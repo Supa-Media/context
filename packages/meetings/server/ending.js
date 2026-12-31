@@ -1,6 +1,6 @@
 /** When a finalized meeting ended and how long it recorded, from what the client says. */
 
-import { fold, foldLog } from "./state.js";
+import { fold, foldLog } from "./sessions.js";
 
 /** The client's log, then its own end time, and the gateway's clock only when it gave neither. */
 export function foldEnd(session, body) {

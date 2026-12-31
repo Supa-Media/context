@@ -211,7 +211,7 @@ export async function postEntry(config: GatewayConfig, entry: OutboxEntry): Prom
         `error_description` FIRST, BECAUSE IT IS THE FIELD THIS GATEWAY ACTUALLY
         SENDS.
 
-        `refusal()` in `apps/mcp/src/meetings/ingest.js` answers
+        `refusal()` in `packages/meetings/server/wire.js` answers
         `{error, error_description}` and never `message`, so every refusal this
         app has ever logged read `gateway answered 400` and nothing else — the
         sentence explaining *why* was on the wire, parsed, and thrown away one
