@@ -26,9 +26,9 @@ import { headlineOf } from "./headline";
 import { contributionLabel } from "./PanelContribution";
 import { PanelMail } from "./PanelMail";
 import type { PanelProjectsTools } from "./PanelProjects";
-import { PanelRoutines } from "./PanelRoutines";
 import { PanelTrend } from "./PanelTrend";
 import { metricFor } from "./rebuiltAreas";
+import { RebuiltRoutines } from "./rebuiltRoutines";
 import { fileKind } from "./seat";
 
 export function RebuiltPanel({ node, top, width, canEdit, faceOf, readingOf, onPick, onSave, tools, parts, mail, projects, routines, onPeek, onOpen, onClose }: AreaPanelProps) {
@@ -69,7 +69,7 @@ export function RebuiltPanel({ node, top, width, canEdit, faceOf, readingOf, onP
       metricOf={(sub) => metricFor(sub, readingOf(sub))}
       owner={<parts.Owner seat={seat} tools={tools} canEdit={canEdit} faceOf={faceOf} inherited={seat.ownerFrom === null ? null : `Held through ${folderLabel(seat.ownerFrom)}`} write={write} />}
       // Sent to the area's bot, so an area only a person holds shows them only when it has some, which say they can't be sent.
-      routines={routines === undefined || top !== undefined || (!routines.hasBot && routines.routines.length === 0) ? null : <PanelRoutines key={seat.folder} tools={routines} />}
+      routines={routines === undefined || top !== undefined || (!routines.hasBot && routines.routines.length === 0) ? null : <RebuiltRoutines key={seat.folder} tools={routines} compact={compact} />}
       mail={mail === undefined || top !== undefined ? null : <PanelMail area={seat.folder} holder={seat.owner} label={tools.label} tools={mail} />}
       rules={seat.approvals.length === 0 && !canEdit ? null : <parts.Rules seat={seat} canEdit={canEdit} write={write} />}
       onPeek={onPeek}

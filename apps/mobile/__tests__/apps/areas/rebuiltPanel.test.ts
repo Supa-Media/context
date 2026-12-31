@@ -187,6 +187,13 @@ test("a save that failed says why, until another area is shown", async () => {
 
 const NO_PROJECTS = { projects: { inProgress: [], notStarted: [], other: [], done: [] }, choices: [], open: () => {}, faceOf: () => ({ kind: "nobody" }) as never };
 
+test("its routines are the new ones", async () => {
+  const routines = { area: "areas/finance", root: "areas", areaName: "Finance", routines: [], budget: { bot: "Ledger", used: 0, cap: null }, pulse: [], canEdit: true, now: 0, draftOf: () => null, create: async () => null, hasBot: true, open: () => {} };
+  await render(COST, { routines });
+  // Only the new section's button says "Add a routine".
+  expect(one("area-panel-routine-add").textContent).toBe("Add a routine");
+});
+
 test("a reader is offered no change", async () => {
   await render(COST, { canEdit: false, onPick: undefined, projects: NO_PROJECTS });
   expect(strip(one("area-panel-goal").textContent)).toBe("At most $600");
