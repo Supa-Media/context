@@ -411,10 +411,13 @@ fn system_in_file(mut args: Vec<String>, file: Option<&Path>) -> Result<Vec<Stri
 
 pub fn first_message(a: &Assign, found: bool) -> String {
     let mut m = a.brief.clone();
-    // A repo they named that isn't under the folder yet: the tool gets it, as it would in their own terminal.
+    // A repo they named that isn't under the folder the tool starts in yet: the tool gets it, as it
+    // would in their own terminal. The folder itself may not exist yet, so this says only where the
+    // tool starts.
     if let Some(repo) = a.repo.as_deref().filter(|_| !found) {
         m.push_str(&format!(
-            "\n\nThe repository `{repo}` is not in this folder yet: find it on GitHub and clone it here, then work in it."
+            "\n\nThe repository `{repo}` is not in the folder the tool starts in yet: find it on GitHub and \
+             clone it here, then work in it."
         ));
     }
     if !a.done_when.trim().is_empty() {

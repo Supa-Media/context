@@ -6,8 +6,10 @@
 //! When the job names a repository that is already under the folder, the tool
 //! starts in that checkout. When it is not, the tool starts in the folder
 //! itself and is told the name, so it can clone it there; a missing repo never
-//! stops a run. Nothing is copied, no worktree or branch is made, and nothing
-//! is removed when the run ends.
+//! stops a run. A folder that no longer exists starts in the allowed root
+//! instead, and the repository is looked for under that root. Nothing is
+//! copied, no worktree or branch is made, and nothing is removed when the run
+//! ends.
 
 use std::path::{Path, PathBuf};
 
@@ -68,8 +70,16 @@ pub fn find_repo(root: &Path, folder: &Path, repo: &str) -> Option<PathBuf> {
 
 /// Where the tool starts, and whether the named repository was found there.
 /// Always inside the allowed root: a checkout that resolves outside it is not
-/// used, and the tool starts in the folder instead.
+/// used, and the tool starts in the folder instead. A folder that no longer
+/// exists starts in the allowed root, and the repository is looked up there.
 pub fn start_dir(root: &Path, folder: &Path, repo: Option<&str>) -> (PathBuf, bool) {
+    // A folder moved or deleted since the job named it cannot be where the tool starts: the spawn
+    // fails with "No such file or directory". Only not-found falls back to the root. Any other stat
+    // error keeps the folder, so the real error still shows at the spawn, not a silent fallback.
+    let folder = match std::fs::metadata(folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => root,
+        _ => folder,
+    };
     match repo.and_then(|name| find_repo(root, folder, name)) {
         Some(dir) => (dir, true),
         None => (folder.to_path_buf(), false),
@@ -141,6 +151,68 @@ mod tests {
             (root.clone(), false)
         );
         assert_eq!(start_dir(&root, &root, None), (root, false));
+    }
+
+    // A job named a checkout that had been moved or deleted. The tool started in that missing
+    // folder, and every command failed "No such file or directory (os error 2)". A gone folder now
+    // starts in the allowed root, which holds it, and finds a repo still there from it.
+    #[test]
+    fn a_gone_folder_starts_in_the_root_instead() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let gone = root.join("context");
+        assert_eq!(start_dir(&root, &gone, None), (root.clone(), false));
+        assert_eq!(
+            start_dir(&root, &gone, Some("context")),
+            (root.clone(), false)
+        );
+        let r = root.join("checkout/context");
+        repo(&r);
+        let (dir, found) = start_dir(&root, &gone, Some("Supa-Media/context"));
+        assert!(dir.is_dir());
+        assert_eq!((dir.as_path(), found), (r.as_path(), true));
+    }
+
+    // Only a missing folder falls back: a file keeps its path, and its error shows at the spawn.
+    #[test]
+    fn an_existing_file_is_not_treated_as_a_gone_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let file = root.join("not-a-folder");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(start_dir(&root, &file, None), (file, false));
+    }
+
+    // A folder that exists but can't be looked at is not treated as gone: its path is kept, so the
+    // spawn reports the real error. Root can look inside any folder, so the test does nothing as root.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_read_keeps_its_path_and_fails_at_the_spawn() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let locked = root.join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        let inner = locked.join("checkout");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Restore before the tempdir is removed.
+        let restore = || {
+            let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755));
+        };
+        if std::fs::read_dir(&locked).is_ok() || std::fs::metadata(&inner).is_ok() {
+            restore();
+            return; // running as root: the folder can be read, so there is nothing to test
+        }
+        let got = start_dir(&root, &inner, None);
+        let spawn = std::process::Command::new("pwd")
+            .current_dir(&got.0)
+            .output();
+        restore();
+        assert_eq!(got, (inner, false));
+        assert!(
+            spawn.is_err(),
+            "the spawn must fail with the real error, not start somewhere else"
+        );
     }
 
     #[test]
