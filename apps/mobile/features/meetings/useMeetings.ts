@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
-import { useConvex, useQueries, type RequestForQueries } from "convex/react";
+import { useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { defaultContext } from "../console/nav";
 import { useReachability } from "../offline/reachability";
