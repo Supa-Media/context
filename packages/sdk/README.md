@@ -104,11 +104,11 @@ A missing folder, no rows, no access, an app that is off, a failed read and a se
 ```js
 offers: [
   { id: "projects.make", permission: "notes.write", was: ["projects.create"] },
-  { folder: "projects", columns: { title: "text", owners: "list" } },
+  { folder: "projects", columns: { title: "text", owners: "list", meeting: "text" }, filter: ["meeting"] },
 ]
 ```
 
-An offer is a promise, and the check compares the list with main. An action's public name is not its manifest action's `id`, so the app may rename its own. To rename the public one, keep the old name in `was`: it goes on working, and code that still says it stops compiling. A column can't be renamed or retyped, because people's notes hold it. Offer a new one beside it.
+An offer is a promise, and the check compares the list with main. An action's public name is not its manifest action's `id`, so the app may rename its own. To rename the public one, keep the old name in `was`: it goes on working, and code that still says it stops compiling. A column can't be renamed or retyped, because people's notes hold it. Offer a new one beside it. `filter` names the text columns a list may find its rows by. Every `IfRows` gives the exact value of one, or it doesn't compile: a list drawn on every page can't ask for a whole folder.
 
 **Use something.** List it under `uses: [{ id: "projects.create" }, { folder: "projects" }]`, and draw each of your pages in the package's `tests` with every host from `togetherCases` (`@context/sdk/togetherCases`): each used thing missing, all missing, and all there. The check fails when `uses` and the screens disagree, or when nothing draws them.
 

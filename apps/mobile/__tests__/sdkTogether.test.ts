@@ -21,7 +21,7 @@ import { togetherCases } from "@context/sdk/togetherCases";
 // What `scripts/sdk-offers.mjs` would write for Garden, which once called "garden.plant" "garden.sow".
 const offered = {
   actions: { "garden.plant": { permission: "notes.write", was: ["garden.sow"] }, "garden.look": { permission: "notes.read" } },
-  folders: { beds: { columns: { title: { text: true }, crops: { list: true }, recipe: { text: true } } } },
+  folders: { beds: { columns: { title: { text: true }, crops: { list: true }, recipe: { text: true, filter: true } } } },
 } as const;
 const { IfAction, IfFolder, IfRows } = createParts(offered);
 const kitchen = { uses: [{ id: "garden.plant" }, { folder: "beds" }] };
@@ -146,7 +146,7 @@ describe("missing looks the same every time", () => {
     const { host, asked, onFault } = garden();
     const { at, show } = await draw(host, createElement(RecipePage, { note: { path: "recipes/soup.md" } }));
     expect(at.textContent).toBe(SOUP + LINK + BUTTON);
-    await show(host, createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: { eq: undefined } }, select: ["title"], limit: 1, children: () => "rows" }));
+    await show(host, createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: "KIT-1", title: { eq: undefined } }, select: ["title"], limit: 1, children: () => "rows" }));
     expect(at.textContent).toBe("");
     expect(asked).toEqual([]);
     expect(onFault).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe("missing looks the same every time", () => {
 
   test("a question the page got wrong is told, and nothing is drawn", async () => {
     const { host, asked, onFault } = garden();
-    const { at } = await draw(host, createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], limit: 1000, children: () => "rows" }));
+    const { at } = await draw(host, createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: "KIT-1" }, select: ["title"], limit: 1000, children: () => "rows" }));
     expect(at.textContent).toBe("");
     expect(asked).toEqual([]);
     expect(onFault).toHaveBeenCalledWith({ part: "rows", name: "beds", why: "invalid_question" });
@@ -200,7 +200,7 @@ test("a section that breaks goes alone, tells its kind of error and no words, an
     return properties.title;
   });
   const { at } = await draw(host, createElement("main", null, "Soup",
-    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], limit: 5, otherwise: "-", children }),
+    createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: "KIT-1" }, select: ["title"], limit: 5, otherwise: "-", children }),
     createElement(IfAction, { id: "garden.plant", from: RECIPE, otherwise: createElement(() => { throw new Error("this too"); }) })));
   await asked[0]!.answer([page([BEDS[0]!])]);
   expect(at.textContent).toBe("Soup-");
@@ -308,13 +308,20 @@ export function compileOnly() {
     // @ts-expect-error A folder no app offers.
     createElement(IfFolder, { folder: "sheds", children }),
     // @ts-expect-error A column Garden doesn't offer, to show.
-    createElement(IfRows<"beds", "soil">, { folder: "beds", select: ["soil"], limit: 1, children }),
+    createElement(IfRows<"beds", "soil">, { folder: "beds", where: { recipe: "KIT-1" }, select: ["soil"], limit: 1, children }),
     // @ts-expect-error A column Garden doesn't offer, to filter by.
-    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], where: { soil: "clay" }, limit: 1, children }),
+    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], where: { recipe: "KIT-1", soil: "clay" }, limit: 1, children }),
+    // @ts-expect-error The whole folder.
+    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], limit: 1, children }),
+    // @ts-expect-error Only a column Garden doesn't offer as a filter.
+    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], where: { title: "North" }, limit: 1, children }),
+    // @ts-expect-error The filter, but not by one value.
+    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], where: { recipe: { ne: "KIT-1" } }, limit: 1, children }),
+    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], where: { recipe: "KIT-1", title: { ne: "North" } }, limit: 1, children }),
     // @ts-expect-error A list always has a limit.
-    createElement(IfRows<"beds", "title">, { folder: "beds", select: ["title"], children }),
+    createElement(IfRows<"beds", "title">, { folder: "beds", where: { recipe: "KIT-1" }, select: ["title"], children }),
     createElement(IfRows<"beds", "title">, {
-      folder: "beds", select: ["title"], limit: 1,
+      folder: "beds", where: { recipe: "KIT-1" }, select: ["title"], limit: 1,
       // @ts-expect-error A column that wasn't asked for.
       children: ([bed]) => bed!.properties.crops,
     }),

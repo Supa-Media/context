@@ -103,8 +103,14 @@ are `IfFolder`, `IfRows` and `IfAction` (`packages/sdk/together.tsx`).
   day, one question with a filter and a limit of five read 1,608 rows, its
   unchanged repeat 55, the repeat after a save anywhere in the workspace 1,606,
   and after another question on that folder 1,087. No page uses `IfRows` before
-  its cost follows the matching rows and not the folder.
+  its cost follows the matching rows and not the folder. So an app names the
+  columns a list may be found by (`filter`), and `IfRows` doesn't compile
+  without the exact value of one.
 
 Reversing it makes one app import another, and neither can be taken out.
 `sdkTogether.test.ts` draws two made-up apps with each thing missing and there;
-`scripts/sdkOffers.test.mjs` holds the list.
+`scripts/sdkOffers.test.mjs` holds the list. The console's side is
+`apps/mobile/features/sdk/together.ts`: it finds a folder by its job in the
+listings it holds, so one nobody has listed yet counts as missing, and it asks
+nothing again while offline, so what is on the page stays there.
+`sdkTogetherHost.test.ts` holds it.
