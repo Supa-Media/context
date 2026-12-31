@@ -9,16 +9,13 @@ import { useMeetings } from "./useMeetingsApp";
 export interface PhoneMeetingsProps extends Omit<AllMeetingsProps, "wide"> {
   readonly today: readonly CalendarEvent[];
   readonly onJoin: (meeting: CalendarEvent) => void;
-  /** Why the last press did not start a meeting. */
-  readonly problem: string | null;
 }
 
-export function PhoneMeetings({ today, onJoin, problem, ...all }: PhoneMeetingsProps) {
+export function PhoneMeetings({ today, onJoin, ...all }: PhoneMeetingsProps) {
   const { status, notDurable } = useMeetings(all.app.state, (state) => state.device());
   return (
     <>
       <PageTitle style={styles.title}>Meetings</PageTitle>
-      {problem === null ? null : <Text variant="meta" style={styles.line}>{problem}</Text>}
       {status === "loading" ? (
         // Not "no meetings": somebody with fifty would be told they have none for as long as the device takes to answer.
         <View style={styles.quiet} testID="meetings-loading" />
