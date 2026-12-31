@@ -152,8 +152,6 @@ export const nodeTables = {
     .index("by_workspace_noteId", ["workspaceId", "noteId"])
     /** A key a row keys its bytes at: the old-copy cleanup's re-check and count look a key up here (`lib/cleanup/`). */
     .index("by_workspace_storageKey", ["workspaceId", "storageKey"])
-    /** The folders with a Sort setting of their own: "Apply to folders inside" clears these (`functions/folderSort.ts`). */
-    .index("by_workspace_sort", ["workspaceId", "sort"])
     .index("by_parent_name", ["workspaceId", "parentId", "name"])
     .index("by_workspace_observed", ["workspaceId", "observedAt"])
     /** The rows that carry an access setting of their own: the access scan reads these, never the whole tree (`accessRows.ts`). */

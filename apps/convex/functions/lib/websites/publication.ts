@@ -21,7 +21,8 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { recordRowsVisibilityLine } from "../filesFns/visibility";
 import { storePrivacyAuthority } from "../nodes/storeAuthority";
-import { onObject, siteRootFor } from "./siteNotes";
+import { onObject } from "../workspaceObjects/home";
+import { siteRootFor } from "./siteNotes";
 
 /** The only clearance a website page, menu entry or list row is read at. */
 export const PUBLICATION_SCOPE = "team" as const;

@@ -1,6 +1,6 @@
 /**
  * A path under a built-in folder's default name, carried to the folder doing
- * that job (`canonicalJobPath`). Asked first by the credential barrier, beside
+ * that job (`jobPath`). Asked first by the credential barrier, beside
  * the website's lens (`../websites/siteLens.ts`).
  *
  * Writers name the default spellings (`inbox/memories/...`, `projects/...`),
@@ -17,18 +17,18 @@
  * live root folder has exactly that name, and another folder does the job; so
  * a folder somebody really called `projects` is always the one written.
  *
- * For a workspace on its object the carry is the object's (`ws.facts.rows`, ask
+ * The carry is the object's (`ws.facts.rows`, ask
  * `jobs`: the same `folderJobs` over the object's own folder rows, read through
  * `jobPath`). An object that cannot answer refuses the operation as a retryable
  * conflict: an uncarried `inbox/...` write is the twin the guard refuses.
  */
 
 import { type FolderJobs, jobOfName, jobPath } from "@context/shared/src/folderRoles.cjs";
-import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { FileOpError } from "../fileOps/errors";
-import { consoleWorkspaceClient, type WorkspaceObjectClient } from "../workspaceObjects/door";
+import { objectFactRows } from "../nodes/objectFacts";
+import { onObject } from "../workspaceObjects/home";
 import type { FileOperation } from "./operationTypes";
 
 function firstSegment(path: string): string {
@@ -95,10 +95,14 @@ export async function jobLens(
   const paths = lensPaths(operation).filter(namesJob);
   if (paths.length === 0) return null;
   const asked = [...new Set(paths)];
-  const answer = await ctx
-    .runQuery(internal.functions.jobPaths.carry, { workspaceId: args.workspaceId, paths: asked })
-    .catch(() => asked);
-  const real = Array.isArray(answer) ? answer : await objectCarry(ctx, args.workspaceId, asked);
+  let real: string[];
+  try {
+    real = await objectCarry(ctx, args.workspaceId, asked);
+  } catch (error) {
+    // No storage yet, so no folders to carry to: the barrier says it is not connected.
+    if (!(await onObject(ctx, args.workspaceId))) return null;
+    throw error;
+  }
   const map = new Map(asked.map((path, index) => [path, real[index] ?? path]));
   if (asked.every((path) => map.get(path) === path)) return null;
   return carried(operation, (path) => map.get(path) ?? path);
@@ -114,18 +118,19 @@ function wellFormedJobs(answer: unknown): answer is FolderJobs & { served: true 
 }
 
 /**
- * Each path carried by the object's word on which folder does each job (`jobPath` over its unfiltered `jobs` answer),
- * for a workspace on its object. `client` is for tests; by default the console's door to the object.
+ * Each path carried by the object's word on which folder does each job (`jobPath` over its unfiltered `jobs` answer).
+ * `rowsOf` is for tests.
  */
 export async function objectCarry(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   paths: readonly string[],
-  client: Pick<WorkspaceObjectClient, "factRows"> | null = consoleWorkspaceClient(ctx, workspaceId, { caller: "jobs" }),
+  rowsOf: typeof objectFactRows = objectFactRows,
 ): Promise<string[]> {
   let answer: unknown = null;
   try {
-    answer = client === null ? null : await client.factRows({ ask: "jobs" });
+    const rows = await rowsOf(ctx, workspaceId);
+    answer = rows === null ? null : await rows({ ask: "jobs" });
   } catch (error) {
     console.error("job_lens.object_failed", { workspaceId, code: error instanceof Error ? error.name : "JOBS_FAILED" });
   }

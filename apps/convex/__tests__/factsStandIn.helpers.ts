@@ -84,8 +84,12 @@ const decode = (held: { bytes?: Uint8Array; body?: unknown }) => (held.bytes !==
 export async function standInRows(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<FactRows | null> {
   if (named().get(workspaceId) === null) return null;
   const binding = await ctx.runQuery(internal.functions.storage.getBindingRow, { workspaceId }).catch(() => null);
+  // No storage: no object to ask, as in production.
+  if (!binding && !named().has(workspaceId)) return null;
   const texts = named().get(workspaceId) ?? (binding?.bucket === undefined ? null : (latestS3Of(binding.bucket) as Texts | null));
-  if (texts === null) return null;
+  const jobs = async () => ({ served: true, ...(await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId })) });
+  // Which folder does each job is the rows' alone: no text is needed for it.
+  if (texts === null) return async (request) => (request.ask === "jobs" ? await jobs() : { served: false });
   const facts = factRowsOver(async () => {
     const notes = new Map<string, NoteFacts>();
     for (const row of await liveRows(ctx, workspaceId)) {
@@ -96,7 +100,7 @@ export async function standInRows(ctx: ActionCtx, workspaceId: Id<"workspaces">)
     }
     return notes;
   });
-  return async (request) => (request.ask === "jobs" ? { served: true, ...(await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId })) } : await facts(request));
+  return async (request) => (request.ask === "jobs" ? await jobs() : await facts(request));
 }
 
 type Row = { path: string; etag?: string; uploaded?: number; noteId?: string };
