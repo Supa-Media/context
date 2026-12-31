@@ -48,6 +48,7 @@ import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
+import { areaUseOf } from "./areaUse";
 import { servedNoteCount } from "../nodes/servedCount";
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
@@ -81,6 +82,8 @@ export async function runFileOperationHandler(
   meter?: EgressMeter,
 ): Promise<OperationResult> {
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
+  // Counts from the workspace's object alone: no storage is opened for it.
+  if (args.operation.kind === "areaUse") return { kind: "areaUse", use: await areaUseOf(ctx, args.workspaceId) };
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
   const lens = await siteLens(ctx, args);

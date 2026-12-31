@@ -1,0 +1,31 @@
+# Counts, across every workspace, how many have an Areas folder, areas with an owner or a goal, and a routine sent to a
+# bot in the last 30 days, so it can be decided which workspaces keep the Areas app on (SUPA-553).
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: `scripts/area-use-census.mjs` prints totals only. Read-only: no
+# note, setting or row is changed. Manual only, from main (the production environment's branch policy).
+name: Area use census
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  counts:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Count who uses Areas
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node ../../scripts/area-use-census.mjs

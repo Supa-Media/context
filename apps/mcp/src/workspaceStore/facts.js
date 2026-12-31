@@ -37,6 +37,7 @@ import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
+import { areaUseAsk } from "./areaUse.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
@@ -319,8 +320,9 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
 
   const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
+  const propertiesOf = notePropertiesOf({ sql, stale, parsed, read, preview });
   // What each app answers here and keeps in the index (`apps/objectFacts.js`).
-  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf: notePropertiesOf({ sql, stale, parsed, read, preview }), work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
+  const started = apps.start({ db: appDb(sql), notes, notesUnder, parsed, stale, read, propertiesOf, work, jobs: () => jobsFor(() => true).jobs, isHidden: underHiddenRoot, isSealed: isEncryptedNote, tooMuch: (code) => new ReadLimit(code) });
   // Which notes hold an id, and each app's columns, kept as they change (`noteIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
   const index = noteIndex({ sql, objects, read, unread, apps: started.indexes, work, filters: catalog.filters, values: catalog.values });
@@ -356,6 +358,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     ...positionNumberAsks({ sql, notes, stale, parsed, read }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
+    // `areaUse`: how much of Areas is used here, in numbers (`areaUse.js`, SUPA-553).
+    ...areaUseAsk({ sql, notesUnder, propertiesOf, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
 
@@ -543,7 +547,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "positionNext", "positionHeld", "botCard", "orgAreas", "workspaceIndex", ...appFacts.asks]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "appsOff", "mail", "positionNext", "positionHeld", "botCard", "areaUse", "orgAreas", "workspaceIndex", ...appFacts.asks]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control
