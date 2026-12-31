@@ -9,6 +9,7 @@ import { durableSqlite } from "./durableSqlite.mjs";
 import { TexStore } from "../src/texStore.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { SearchStore } from "../src/searchStore.js";
+import { readOversizedNote } from "../src/searchStoreOps.js";
 import { HOMES } from "../src/workspaceStore/api.js";
 import { gatewayTexStore, texStoreStub } from "../src/texStore/wire.js";
 import { HAND_HEADER } from "../src/texStore/handOut.js";
@@ -261,6 +262,15 @@ test("a long or encrypted note whose write lost its answer is found out at the n
   await lose(1, `${long}b`);
   const now = await w.read(1);
   assert.deepEqual([now.oversized, now.etag === "", now.size, now.text], [true, false, long.length + 1, undefined]);
+  // Several left so are read one a call, whatever they turn out to hold.
+  await lose(1, long);
+  await lose(3, long);
+  const items = (await w.search("ws.search.read", { items: [{ rowId: "r1" }, { rowId: "r3" }] })).items;
+  assert.deepEqual(items.map((item) => [item.oversized === true, item.deferred === true]), [[true, false], [false, true]]);
+  // A long note's first piece answers "changed" when that was its first look, and the reader starts over.
+  await lose(1, `${long}c`);
+  const stored = await readOversizedNote({ workspace: (_id, op, fields) => w.search(op, fields), storeItem: (item) => item }, "w1", "r1");
+  assert.equal(stored.text.length, long.length + 1);
   await lose(2, "open now");
   const piece = await w.search("ws.search.read.piece", { rowId: "r2", offset: 0, length: 100 });
   assert.deepEqual([piece.changed, piece.etag], [true, w.there.objects.head(KEY(2)).etag]);

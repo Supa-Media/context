@@ -166,8 +166,10 @@ export function readSearchBodies(sql, items, { texReady = false, includeText = t
       continue;
     }
     if (live.away && live.etag === UNSETTLED) {
-      // Its size and whether it is encrypted are not known either, until the caller has read it.
-      results.push({ rowId: live.rowId, away: live.key, ...(includeText ? {} : { includeText }) });
+      // Its size and whether it is encrypted are not known either, until the caller has read it: so one a call.
+      if (bytes > 0) results.push({ rowId: live.rowId, live: true, unchanged: false, deferred: true, path: live.path, etag: live.etag, tex: live.tex, size: live.size });
+      else results.push({ rowId: live.rowId, away: live.key, ...(includeText ? {} : { includeText }) });
+      bytes += maxBytes;
       continue;
     }
     if (typeof item.etag === "string" && item.etag === live.etag) {
