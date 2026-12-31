@@ -46,6 +46,13 @@ export const PINNED_ACCOUNTS_PAGE = 200;
 const phaseValidator = v.union(v.literal("accounts"), v.literal("members"));
 type Phase = "accounts" | "members";
 
+/** Start, or start again: the pass the switch says is next, from the first row. */
+export const start = internalMutation({
+  args: { pageSize: v.optional(v.number()) },
+  returns: v.string(),
+  handler: async (ctx, { pageSize }): Promise<string> => await startPass(ctx, pageSize),
+});
+
 async function startPass(ctx: MutationCtx, pageSize?: number): Promise<string> {
   const row = await switchRow(ctx);
   const phase: Phase = row?.pinnedAccountsAt === undefined ? "accounts" : "members";
@@ -68,6 +75,13 @@ export async function startIfDue(ctx: MutationCtx, now = Date.now()): Promise<bo
   await startPass(ctx);
   return true;
 }
+
+/** The same hook as its own function, for tests and for a staff tool that wants to nudge it. */
+export const startIfDueNow = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx): Promise<boolean> => await startIfDue(ctx),
+});
 
 /** One page of one pass, scheduling the next; the last page of the first pass flips the switch. */
 export const page = internalMutation({

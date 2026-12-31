@@ -126,6 +126,30 @@ export const unpin = mutation({
   },
 });
 
+/**
+ * Put the named pins first, in the order given; the rest keep their order
+ * after them. Paths that are not pinned are ignored.
+ */
+export const reorderPins = mutation({
+  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await writerIn(ctx, args.workspaceId);
+    if (args.paths.length > PINS_PER_WORKSPACE) refuse("Too many paths");
+    const wanted = args.paths.map(placePath);
+    const pins = await myPins(ctx, userId, args.workspaceId);
+    const byPath = new Map(pins.map((row) => [row.path, row]));
+    const first = [...new Set(wanted)].flatMap((path) => byPath.get(path) ?? []);
+    const rest = pins.filter((row) => !first.includes(row));
+    let order = 0;
+    for (const row of [...first, ...rest]) {
+      if (row.order !== order) await ctx.db.patch(row._id, { order });
+      order += 1;
+    }
+    return null;
+  },
+});
+
 /** Count one open of a folder today. A trailing slash is the same folder. */
 export const recordOpen = mutation({
   args: { workspaceId: v.id("workspaces"), path: v.string() },

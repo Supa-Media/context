@@ -49,6 +49,14 @@ async function detachMachineFromChat(
   return { detached: true };
 }
 
+export const detachTexMachineFromChat = internalMutation({
+  args: { userId: v.id("users"), machineId: v.id("texMachines"), groupKey: v.string() },
+  returns: v.object({ detached: v.boolean() }),
+  handler: async (ctx, args): Promise<{ detached: boolean }> => {
+    return await detachMachineFromChat(ctx, args);
+  },
+});
+
 /** The gateway's detach, for ids it passes as text. */
 export const detachTexMachineFromChatAs = internalMutation({
   args: { userId: v.string(), machineId: v.string(), groupKey: v.string() },

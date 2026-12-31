@@ -17,7 +17,7 @@ import type { Clearance } from "../clearance";
 import { folderVisibleAtScope, listFolder, type FolderListing } from "../fileOps/listing";
 import { requireFolderPath } from "../fileOps/paths";
 import type { FileStore } from "../fileOps/store";
-import { mirrorFile } from "./privacyMirror";
+import { mirrorFile, readMirror } from "./privacyMirror";
 import { readerView } from "./readerRules";
 import { audienceOfNames } from "../pinnedReaders";
 import { childrenThroughMoves } from "./moveOverlay";
@@ -32,6 +32,8 @@ import {
 } from "@context/shared/src/folderRoles.cjs";
 import { nodeAt, nodePaths, treeRowOf } from "./paths";
 import { effectiveSort, isListingSort, type ListingSort } from "@context/shared/src/listingSort.cjs";
+
+export { readMirror };
 
 /**
  * Rows of one folder a listing reads before calling itself short. A folder

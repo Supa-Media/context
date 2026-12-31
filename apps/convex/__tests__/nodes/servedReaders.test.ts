@@ -20,6 +20,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { clearanceOf, type Clearance } from "../../functions/lib/clearance";
 import { type FileStore, listFolder } from "../../functions/lib/fileOps";
+import { listFolderPaths } from "../../functions/lib/fileOps/contextMoveExport";
 import { notePathIndex } from "../../functions/lib/fileOps/search";
 import { workspaceGraph } from "../../functions/lib/fileOps/graph";
 import { attachLinkTable, convexLinkRows, type LinkTable } from "../../functions/lib/nodes/linkTable";
@@ -181,6 +182,21 @@ describe("one folder, and the folder picker", () => {
     }
   });
 
+  test("the picker's folders from the rows are the bucket's, reading the rows once", async () => {
+    const bucket = await workspace();
+    const rows = await rowsOf(bucket);
+    let reads = 0;
+    const counted: NodePage = async (after, limit) => {
+      reads += 1;
+      return await pages(rows, 1_000)(after, limit);
+    };
+    const served = nodesPagedStore(bucket, counted, await privacyMirrorOf(bucket));
+    for (const clearance of CLEARANCES) {
+      expect(await listFolderPaths(served, { clearance })).toEqual(await listFolderPaths(bucket, { clearance }));
+    }
+    // Three clearances, each a picker over every folder, from one read of the rows.
+    expect(reads).toBe(1);
+  });
 });
 
 describe("link completion", () => {

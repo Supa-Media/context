@@ -109,6 +109,23 @@ describe("who is owed an import", () => {
     expect((await readConnection(t, connectionId)).gmail?.recentImport).toBeUndefined();
   });
 
+  test("the historical backfill is still refused", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "atlas");
+    const connectionId = await bind(t, workspaceId, owner);
+    let error: unknown;
+    try {
+      await asUser(t, owner).mutation(api.functions.googleConnect.startGoogleSyncRun, {
+        workspaceId,
+        connectionId,
+        services: { gmail: true, calendar: false, chat: false },
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(errorCode(error)).toBe("GOOGLE_SYNC_FORWARD_ONLY");
+  });
 });
 
 describe("the import, end to end", { timeout: 30_000 }, () => {

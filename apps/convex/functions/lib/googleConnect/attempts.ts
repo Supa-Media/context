@@ -86,7 +86,7 @@ export async function parkAttemptHandler(
     products: args.products,
     backfillDays: args.backfillDays,
     folders: args.folders,
-    // Not in the schema's `googleConnectAttempts` — see `exchangeAndBindGoogle`,
+    // Not in the schema's `googleConnectAttempts` — see `exchangeAndBind`,
     // which reads these off the same two args this attempt already
     // carries rather than a third place. Kept here as plain fields on the
     // attempt row so they survive the redirect the same way backfillDays

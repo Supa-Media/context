@@ -9,6 +9,7 @@
  * the owner's alone: they are a census of notes, private ones included.
  */
 
+import { convexMeaningRebuild } from "./background";
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
@@ -31,7 +32,20 @@ export interface MeaningSearchStatus {
 }
 
 function stateOf(row: Awaited<ReturnType<typeof meaningRowFor>>): MeaningSearchState {
-  return row?.enabled && !row.optedOut && row.status !== "releasing" && row.status !== "off" ? "on" : "off";
+  if (!convexMeaningRebuild()) return row?.enabled && !row.optedOut && row.status !== "releasing" && row.status !== "off" ? "on" : "off";
+  if (row === null) return "waiting";
+  if (!row.enabled) return "off";
+  switch (row.status) {
+    case "ready":
+      return "on";
+    case "backfilling":
+    case "provisioning":
+      return "preparing";
+    case "failed":
+      return "failed";
+    default:
+      return "off";
+  }
 }
 
 export async function meaningStatusHandler(
@@ -45,6 +59,8 @@ export async function meaningStatusHandler(
   return {
     state: stateOf(row),
     canChange: isOwner,
+    notesIndexed: isOwner && convexMeaningRebuild() ? row?.notesIndexed : undefined,
+    notesPending: isOwner && convexMeaningRebuild() ? row?.notesPending : undefined,
   };
 }
 

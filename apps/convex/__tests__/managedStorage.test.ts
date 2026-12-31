@@ -30,6 +30,7 @@ import {
   freeManagedStorageSwitchedOn,
   managedAccountId,
   managedBucketName,
+  refuseManagedAccountId,
   refuseManagedEndpoint,
 } from "../functions/lib/managedStorage";
 
@@ -119,6 +120,16 @@ describe("reading the managed account id", () => {
 });
 
 describe("the managed account is not a customer's", () => {
+  it("refuses the managed account id, however cased or padded", () => {
+    for (const candidate of [ACCOUNT_ID, ACCOUNT_ID.toUpperCase(), `  ${ACCOUNT_ID} `]) {
+      expect(() => refuseManagedAccountId(candidate, ACCOUNT_ID)).toThrow(ConvexError);
+    }
+  });
+
+  it("allows any other account", () => {
+    expect(() => refuseManagedAccountId(OTHER_ACCOUNT, ACCOUNT_ID)).not.toThrow();
+  });
+
   it("refuses every address Cloudflare issues for our account", () => {
     for (const endpoint of [
       `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`,
@@ -169,6 +180,7 @@ describe("the managed account is not a customer's", () => {
   });
 
   it("refuses nothing when no managed account is configured", () => {
+    expect(() => refuseManagedAccountId(ACCOUNT_ID, null)).not.toThrow();
     expect(() =>
       refuseManagedEndpoint(`https://${ACCOUNT_ID}.r2.cloudflarestorage.com`, null),
     ).not.toThrow();

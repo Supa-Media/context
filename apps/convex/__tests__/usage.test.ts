@@ -33,6 +33,8 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
+  addMember,
+  asUser,
   createUser,
   createWorkspace,
   gatewayPost,
@@ -342,6 +344,67 @@ describe("a counter split over shards (Sentry CONTEXT-LC-MOBILE-2D)", () => {
     const folded = await counters(t);
     expect(folded.find((row) => row.metric === "mcp.tool_call")?.count).toBe(60);
     expect(folded.find((row) => row.metric === "web.visit")?.count).toBe(20);
+  });
+});
+
+describe("the console's own report", () => {
+  test("a signed-out caller records nothing", async () => {
+    const t = setupTest();
+    expect(await t.mutation(api.functions.usage.reportAppSession, {})).toEqual({
+      recorded: false,
+    });
+    expect(await counters(t)).toEqual([]);
+  });
+
+  test("a member's session marks their context active", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.com");
+    const ws = await createWorkspace(t, owner, "alfa");
+    const userId = await createUser(t, "member@example.com");
+    await addMember(t, ws, userId, "member");
+
+    await asUser(t, userId).mutation(api.functions.usage.reportAppSession, {
+      workspaceId: ws,
+    });
+
+    const active = await activeRows(t);
+    expect(active).toHaveLength(1);
+    expect(active[0].workspaceId).toBe(ws);
+  });
+
+  test("a non-member cannot mark someone else's context active", async () => {
+    const t = setupTest();
+    const outsider = await createUser(t, "outsider@example.com");
+    const ws = await newWorkspace(t, "not-theirs");
+
+    await withSession(t, outsider)
+      .mutation(api.functions.usage.reportAppSession, { workspaceId: ws });
+
+    // The session still counts — somebody did open the app — but it is not
+    // attributed to a context they are not in. Otherwise anybody could inflate
+    // another tenant's activity, and "active contexts" would be a number
+    // strangers write.
+    const active = await activeRows(t);
+    expect(active).toEqual([]);
+    const rows = await counters(t);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metric).toBe("app.session");
+    expect(rows[0].workspaceId).toBeUndefined();
+  });
+
+  test("the public mutation has no metric or count argument", async () => {
+    // A public mutation that accepted a metric name and a count would let any
+    // account write the admin dashboard's figures. Convex's argument validator
+    // is what stops that, so the assertion is that an extra argument is
+    // *refused* rather than quietly ignored.
+    const t = setupTest();
+    const userId = await createUser(t, "member@example.com");
+    await expect(
+      asUser(t, userId).mutation(
+        api.functions.usage.reportAppSession,
+        { metric: "web.visit", count: 5_000 } as never,
+      ),
+    ).rejects.toThrow();
   });
 });
 

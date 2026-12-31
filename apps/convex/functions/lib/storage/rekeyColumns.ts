@@ -97,6 +97,12 @@ export const ROTATED_ENVELOPE_COLUMNS = [
  * secret" — it is that losing the envelope costs nothing that cannot be
  * recreated by repeating an action the owner is already in the middle of.
  *
+ *  - `cloudflareProvisioning.encryptedSetupCredential` — one in-flight bucket
+ *    creation, alive for seconds, deleted in the transaction that writes the
+ *    binding and cleared on failure. A rotation landing inside that window
+ *    fails that one attempt, which the owner retries. There is nothing here to
+ *    carry forward: by design the row is gone before a pass would reach it.
+ *
  *  - `googleConnectAttempts.encryptedVerifier` — one in-flight OAuth
  *    authorization each. The PKCE verifier is replayed to the provider at the
  *    exchange minutes later and the row is spent there; an unreadable one
@@ -105,6 +111,7 @@ export const ROTATED_ENVELOPE_COLUMNS = [
  *    the identical ten-minute-lived shape this paragraph argues for.
  */
 export const ROTATION_EXEMPT_ENVELOPE_COLUMNS = [
+  "encryptedSetupCredential",
   "encryptedVerifier",
 ] as const;
 

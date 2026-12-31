@@ -467,16 +467,19 @@ describe("callers", () => {
       "lib/filesFns/storageLayout.ts": 1,
       "lib/websites/publish.ts": 1,
       "lib/filesFns/visibility.ts": 2,
+      "lib/filesFns/search.ts": 1,
     };
     for (const [path, calls] of Object.entries(narrow)) {
       expect(read(path).split("internal.functions.files.authorizeFileRole").length - 1, path).toBe(calls);
     }
+    // In blended search the per-context tier is the only thing read, and it is read through the narrow query.
+    expect(read("lib/filesFns/search.ts")).toMatch(/const \{ scope: tier \} = await ctx\.runQuery\(\s*internal\.functions\.files\.authorizeFileRole/);
   });
 
   test("no caller of the narrow query reads a name off it", () => {
     const files = [
       "obsidianPlugins.ts", "texLedgerExport.ts", "oldCopies.ts", "messagesExport.ts", "emoji.ts", "shares.ts",
-      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts", "lib/filesFns/visibility.ts",
+      "lib/filesFns/storageLayout.ts", "lib/websites/publish.ts", "lib/filesFns/visibility.ts", "lib/filesFns/search.ts",
     ];
     for (const path of files) {
       const source = read(path);

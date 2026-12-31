@@ -24,6 +24,7 @@ import {
   duplicatePath,
   importVaultFiles,
   listFolder,
+  listFolderPaths,
   indexChangedNotes,
   maintainSearchIndex,
   movePath,
@@ -40,6 +41,7 @@ import {
   storeCustomEmoji,
   removeNoteEncryption as removeNoteEncryptionOp,
   restoreTrashedPath,
+  searchNotes,
   syncManifest as syncManifestOp,
   trashKeyedRows,
   trashPath,
@@ -64,7 +66,7 @@ import {
   readStorageLayoutState as readStorageLayoutStateOp,
 } from "../../../../mcp/src/storageLayout.js";
 import { resolveContextPlugins, setPluginEnabled } from "../../../../mcp/src/plugins/enablement.js";
-import { type FileOperation, IDLE_PROJECTION, type OperationResult } from "./operationTypes";
+import { type FileOperation, IDLE_MEANING, IDLE_PROJECTION, type OperationResult } from "./operationTypes";
 import {
   deleteWebsiteRelease,
   deleteWebsiteReleasePages,
@@ -267,6 +269,21 @@ export async function executeOperation(
         const cleared = await clearVaultBatch(store, operation.countOnly);
         return { kind: "vaultCleared", ...cleared };
       }
+      case "search": {
+        const results = await searchNotes(
+          store,
+          {
+            query: operation.query,
+            prefix: operation.prefix,
+            clearance,
+            limit: operation.limit,
+            refreshOnMiss: operation.refreshOnMiss,
+            half: operation.half,
+          },
+          projection,
+        );
+        return { kind: "searchResults", ...results };
+      }
       case "notePaths": {
         const found = await notePathIndex(store, clearance, operation.withSheets === true);
         return { kind: "notePaths", ...notePathsAnswer(found?.paths ?? null) };
@@ -295,8 +312,8 @@ export async function executeOperation(
           failureDetail: pass.failureDetail ?? null,
         };
       }
-      case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesMoveStart": case "nodesMoveBatch": case "nodesSmallData": case "readTrashed": case "hideOldCopies": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
-        return IDLE_PROJECTION;
+      case "projectMeaning": case "pruneIndex": case "folderNotes": case "chaosScore": case "nodesFactFill": case "nodesMoveStart": case "nodesMoveBatch": case "nodesSmallData": case "readTrashed": case "hideOldCopies": case "readOldCopies": case "readMessagesLog": case "eraseMessagesBackup": case "readMessagesReads": case "repairLinks": // run by the barrier (`meaningPass.ts`, `treeOps.ts`, `lib/nodes/run.ts`, `fileOps/trashedReading.ts`)
+        return IDLE_MEANING;
       case "maintainIndex": {
         // Scope-blind on purpose: an index describes the bucket, and building
         // it per caller would mean one index per membership. What is scoped is
@@ -456,6 +473,10 @@ export async function executeOperation(
         // Where the heading step did not hand a version out, the version a read of the new name gives, as any move answers.
         const etag = headed ?? (operation.followHeading === true && moved.etag !== undefined ? await handedEtagAt(store, moved.to) : undefined);
         return { kind: "moved", ...moved, ...(etag === undefined ? {} : { etag }) };
+      }
+      case "folderPaths": {
+        const found = await listFolderPaths(store, { clearance });
+        return { kind: "folderPaths", ...found };
       }
       case "sheetAppend": {
         const appended = await appendSheetRows(store, { path: operation.path, rows: operation.rows, clearance, now });

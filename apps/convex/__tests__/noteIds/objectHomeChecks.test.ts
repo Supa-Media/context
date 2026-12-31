@@ -31,6 +31,8 @@ import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../../functions/lib/admin";
 import { idKeyFor } from "../../functions/lib/nodes/noteIds";
+import { copyRowOf } from "../../functions/lib/noteIds/state";
+import { KEYED_RECHECKS_PER_TICK } from "../../functions/lib/noteIds/keyedRecheck";
 import { withSession } from "../session.helpers";
 import { ADMIN, boundWorkspace, bucket, chain, drain, pass, rowAt, runPass, tester, user, type Store, type T } from "./noteIds.helpers";
 import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
@@ -79,6 +81,29 @@ async function setObjectHome(t: T, workspaceId: Id<"workspaces">) {
   });
 }
 
+/** A copy row that is done, and whose last diagnosis predates the keyed recheck: owed one. */
+async function insertOwedCopyRow(t: T, workspaceId: Id<"workspaces">) {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("noteIdCopies", {
+      workspaceId,
+      status: "done",
+      runId: 1,
+      files: 1,
+      copied: 1,
+      failed: 0,
+      failures: [],
+      keyedAt: 1,
+      keyedDoneAt: 2,
+      diagnosis: { checkedAt: 1, checked: 0, missing: 0, differs: 0 },
+      updatedAt: 1,
+    });
+  });
+}
+
+async function copyRowFor(t: T, workspaceId: Id<"workspaces">): Promise<Doc<"noteIdCopies"> | null> {
+  return await t.run((ctx) => copyRowOf(ctx.db, workspaceId));
+}
+
 async function staffIdentity(t: T) {
   return withSession(t, await user(t, ADMIN));
 }
@@ -107,6 +132,35 @@ async function rowsOf(t: T, workspaceId: Id<"workspaces">): Promise<Record<strin
     return Object.fromEntries(rows.map((r) => [r.path, r]));
   });
 }
+
+async function scheduledChecksFor(t: T, workspaceId: Id<"workspaces">) {
+  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  return jobs.filter((job) => job.name.includes("runCheck") && (job.args[0] as { workspaceId: string }).workspaceId === workspaceId);
+}
+
+describe("keepCurrent: the cron leaves an object-home workspace alone", () => {
+  test("the cron starts no recheck for an object-home workspace, and does not count it against the budget", async () => {
+    const t = tester();
+    // Twenty object-home workspaces are owed a recheck, so they would use up the whole tick if they counted.
+    const objectHomes: Id<"workspaces">[] = [];
+    for (let i = 0; i < KEYED_RECHECKS_PER_TICK; i += 1) {
+      const ws = await boundWorkspace(t, `home${i}`);
+      await insertOwedCopyRow(t, ws);
+      await setObjectHome(t, ws);
+      objectHomes.push(ws);
+    }
+    const bucketWs = await boundWorkspace(t, "bucketowed");
+    await insertOwedCopyRow(t, bucketWs);
+
+    expect(await t.mutation(internal.functions.noteIds.keepCurrent, {})).toEqual({ started: 1 });
+    for (const ws of objectHomes) {
+      expect((await copyRowFor(t, ws))?.keyedRecheckAt).toBeUndefined();
+      expect(await scheduledChecksFor(t, ws)).toEqual([]);
+    }
+    expect((await copyRowFor(t, bucketWs))?.keyedRecheckAt).toBeTypeOf("number");
+    expect(await scheduledChecksFor(t, bucketWs)).toHaveLength(1);
+  });
+});
 
 describe("the check chain: an object-home workspace is not checked against its bucket", () => {
   test("a check run directly on an object-home workspace clears no copy and writes no diagnosis", async () => {

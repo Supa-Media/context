@@ -302,6 +302,13 @@ export const deletedValidator = v.object({
   paths: v.array(v.string()),
 });
 
+export const folderPathsValidator = v.object({
+  kind: v.literal("folderPaths"),
+  folders: v.array(v.string()),
+  /** The walk hit a ceiling. The list is a floor, and the picker says so. */
+  truncated: v.boolean(),
+});
+
 export const contextMoveExportedValidator = v.object({
   kind: v.literal("contextMoveExported"),
   objects: v.array(v.object({

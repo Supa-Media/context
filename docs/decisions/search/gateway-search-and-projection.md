@@ -294,7 +294,8 @@ for a context with a database any more; see the next section but one.
 during the backfill opens no note and no index file in the bucket", "the
 bucket's index does not answer instead"), `searchProjection/endToEnd.test.mjs`
 ("never falls back to the bucket"), and in the control plane
-`searchBackfill.test.ts` ("a search reads the
+`consoleSearch.test.ts` ("a refused projection leaves a working search that
+says it is behind") and `searchBackfill.test.ts` ("a search reads the
 projection while it fills").
 
 ### An assistant's turn holds its index passes until it ends

@@ -357,8 +357,8 @@ does its keyed half through its own credential barrier:
   an archive, a trash, an offline delete, a batch): when the caller holds
   the key's version and the row is behind it, the row catches up to the key
   first (`lib/nodes/rowCatchUp.ts`), and a version that is neither still
-  refuses. Workspaces keyed before the walks told rows got one diagnosis
-  from the cron, since removed. Reverse it and
+  refuses. Workspaces keyed before the walks told rows get one diagnosis
+  from the cron (`lib/noteIds/keyedRecheck.ts`). Reverse it and
   `__tests__/nodes/keyedStaleRow.test.ts` fails.
 - **Into a keyed workspace,** each note lands as a new note under a new id
   (`keyedCreate`), never at its path; a name already taken stops the move.

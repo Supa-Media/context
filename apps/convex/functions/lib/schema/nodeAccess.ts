@@ -127,6 +127,37 @@ export const nodeAccessTables = {
   }).index("by_workspace", ["workspaceId"]),
 
   /**
+   * Staff's last parity check of one workspace's access rows against its rules
+   * (`lib/nodes/accessParity.ts`), run by `privacyRows.checkPage`. Counts and
+   * the first few differences as path and clearance only, never note text.
+   * `version` is the derivation version the check ran against; a check is
+   * current only while `nodeAccessState.version` still equals it.
+   */
+  privacyRowChecks: defineTable({
+    workspaceId: v.id("workspaces"),
+    runId: v.number(),
+    status: v.union(v.literal("running"), v.literal("done")),
+    version: v.number(),
+    startedAt: v.number(),
+    checkedAt: v.optional(v.number()),
+    checked: v.number(),
+    differences: v.number(),
+    sample: v.array(v.object({ path: v.string(), clearance: v.string() })),
+    // retired 2026-10-22: file-mode orphan count, unused.
+    orphans: v.optional(v.number()),
+    /**
+     * retired 2026-10-22: what the file-mode rules said when the check began (rulesDigest.ts was deleted), and
+     * what the rules the rows had then been derived from said. A check stands across later derivations from
+     * rules that still say the same (`checkStatus`).
+     */
+    rulesDigest: v.optional(v.union(v.string(), v.null())),
+    derivedDigest: v.optional(v.union(v.string(), v.null())),
+    /** Written by earlier checks, which compared versions rather than what the rules say. No longer read. */
+    rulesEtag: v.optional(v.union(v.string(), v.null())),
+    derivedEtag: v.optional(v.union(v.string(), v.null())),
+  }).index("by_workspace", ["workspaceId"]),
+
+  /**
    * The access version alone, so a reader that only needs to know whether the
    * snapshot changed does not load `nodeAccessState` (the snapshot is the
    * heavy document). Written in the same transaction as every change to

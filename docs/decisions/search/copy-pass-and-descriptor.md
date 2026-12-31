@@ -194,7 +194,7 @@ every answer, is what still finds a note a projection that is behind has not
 copied. Reverting fails "a ready projection's miss answers no matches rather
 than asking the bucket index" (`apps/mcp/test/searchProjection/serve.test.mjs`)
 and "a ready projection's miss is the answer, never the bucket index"
-(a control plane test, removed 2026-12-31 with the control plane's own search).
+(`apps/convex/__tests__/consoleSearch.test.ts`).
 
 **The relaxed retry travels with the strict question, and the last word is
 a prefix** (the search tune-up, Dev2's pick, 2026-10-27). Asking strict, waiting,
@@ -374,8 +374,8 @@ first written, and the fixtures had to change before the mutants moved:
   where the only thing that can prove it lives: `runFileOperation` must open a
   projection for a search over a `ready` row and must not over a filling one.
 
-The tests that fail if any of this is reversed: the control plane's search test
-(removed 2026-12-31 with the control plane's own search; its projection cases delete the R2 index first, because with both indexes
+The tests that fail if any of this is reversed: `__tests__/consoleSearch.test.ts`
+(whose projection cases delete the R2 index first, because with both indexes
 present no assertion about paths or counts can say which one answered) and the
 read case in `__tests__/searchBackfill.test.ts`.
 

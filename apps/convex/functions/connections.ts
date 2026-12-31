@@ -428,6 +428,50 @@ export const connectionState = query({
 
 /* ------------------------------------------------------------ settings -- */
 
+const connectionRow = v.object({
+  id: v.id("providerConnections"),
+  provider,
+  providerName: v.string(),
+  scope,
+  teamName: v.string(),
+  connectedByName: v.string(),
+  connectedAt: v.number(),
+  reconnectRequired: v.boolean(),
+  /** Whether the viewer may disconnect it: an owner or editor, or whoever connected it. */
+  canDisconnect: v.boolean(),
+});
+
+/** A workspace's connected apps, for Settings. Never a token, never a scope list. */
+export const listConnections = query({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.array(connectionRow),
+  handler: async (ctx, args) => {
+    const userId = await requireActor(ctx);
+    const membership = await getMembership(ctx, args.workspaceId, userId);
+    if (membership === null) return [];
+    const rows = await ctx.db
+      .query("providerConnections")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .take(50);
+    const out = [];
+    for (const row of rows) {
+      const person = await ctx.db.get(row.connectedBy);
+      out.push({
+        id: row._id,
+        provider: row.provider,
+        providerName: providerOf(row.provider)?.name ?? row.provider,
+        scope: row.scope,
+        teamName: row.externalTeamName,
+        connectedByName: (person as { name?: string } | null)?.name ?? "",
+        connectedAt: row.connectedAt,
+        reconnectRequired: row.reconnectRequiredAt !== undefined,
+        canDisconnect: membership.role === "owner" || membership.role === "editor" || row.connectedBy === userId,
+      });
+    }
+    return out;
+  },
+});
+
 export const disconnectConnection = mutation({
   args: { connectionId: v.id("providerConnections") },
   returns: v.null(),

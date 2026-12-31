@@ -60,6 +60,7 @@ function answer(results: Record<string, unknown>) {
     [getFunctionName(api.functions.grants.listGrants)]: [],
     [getFunctionName(api.functions.workspaces.listMembers)]: [],
     [getFunctionName(api.functions.invitations.listInvitations)]: [],
+    [getFunctionName(api.functions.ingestion.getIngestionSettings)]: null,
     ...results,
   });
 }

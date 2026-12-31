@@ -16,3 +16,5 @@ export interface SearchHit {
   closeness?: number;
 }
 
+/** A merged hit without the mark an assistant's turn reads (`untrusted`): the console shows a person their own note. */
+export const shownHit = ({ untrusted: _untrusted, ...hit }: SearchHit & { untrusted?: boolean }): SearchHit => hit;

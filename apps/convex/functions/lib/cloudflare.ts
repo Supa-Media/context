@@ -5,7 +5,8 @@
  * `api.cloudflare.com`. Nothing here reads or writes the database, nothing here
  * holds a decrypted credential for longer than the call it was passed to, and
  * nothing here is a Convex function — which is what makes it unit-testable
- * against a stubbed socket.
+ * against a stubbed socket and what keeps `functions/cloudflare.ts` down to the
+ * five Convex functions that carry the credential lifecycle.
  *
  * ## What this is for
  *
@@ -99,26 +100,35 @@ export type {
   AttemptResidue,
   CloudflareApiErrorEntry,
   CloudflareEnvelope,
+  ProvisionErrorCode,
   ProvisionFailure,
   ProvisionStage,
 } from "./cloudflare/errors";
 export {
+  bucketNotOursMessage,
   classifyCloudflareFailure,
   CloudflareApiError,
   NOT_ENTITLED_MESSAGE,
+  provisionFailureMessage,
   residueAfterFailure,
+  residueSentence,
 } from "./cloudflare/errors";
 
+export type { R2Jurisdiction } from "./cloudflare/naming";
 export {
+  apiTokenTemplateUrl,
   bucketNameProblem,
   bucketResourceSelector,
   CLOUDFLARE_API_BASE,
   CLOUDFLARE_TOKEN_DASHBOARD,
   deriveS3SecretAccessKey,
   isPlausibleAccountId,
+  R2_BUCKET_WRITE_PERMISSION_GROUP,
   R2_CREDENTIAL_SETTLE_MS,
+  R2_REGION,
   r2Endpoint,
   scopedTokenName,
+  suggestBucketName,
 } from "./cloudflare/naming";
 
 export { cloudflareRequest, stripCredentialFields } from "./cloudflare/request";
@@ -139,11 +149,13 @@ export {
 
 export type { MintedToken, R2BucketDetails } from "./cloudflare/provisioning";
 export {
+  bucketCreatedDuringAttempt,
   CLOCK_SKEW_TOLERANCE_MS,
   createBucketScopedToken,
   createR2Bucket,
   createScopedToken,
   emptyAndDeleteR2Bucket,
+  getR2Bucket,
   resolvePermissionGroupId,
   revokeApiToken,
 } from "./cloudflare/provisioning";

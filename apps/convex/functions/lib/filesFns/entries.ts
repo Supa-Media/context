@@ -260,6 +260,57 @@ export async function restoreTrashEntryHandler(
 }
 
 /**
+ * Delete permanently. Requires `editor` **and** the literal confirmation
+ * string, which the console only sends after the person has been told plainly
+ * that the file cannot be recovered.
+ *
+ * Nothing this product controls is kept: no archive, and **the legacy
+ * `.history/` snapshots for that path are purged too** — that last clause is the
+ * one this comment used to imply and the code did not do. Nothing writes new
+ * snapshots any more.
+ *
+ * What it cannot reach is the customer's own object versioning, which we tell
+ * them to enable and cannot see or delete. `lib/fileOps.ts` has the full
+ * argument, and `describeDeleteForever` is the sentence the console has to keep
+ * true.
+ */
+export async function deleteEntryHandler(
+  ctx: ActionCtx,
+  args: {
+    workspaceId: Id<"workspaces">;
+    path: string;
+    confirmation: string;
+  },
+): Promise<Extract<OperationResult, { kind: "deleted" }>> {
+  const actorUserId = await callerId(ctx);
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    actorUserId,
+    workspaceId: args.workspaceId,
+    minimum: "editor",
+  });
+  requireBotsTotalOwner(role, [args.path]);
+  const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
+    workspaceId: args.workspaceId,
+    scope,
+    grantedNames,
+    operation: {
+      kind: "delete",
+      path: args.path,
+      confirmation: args.confirmation,
+    },
+  })) as Extract<OperationResult, { kind: "deleted" }>;
+
+  await ctx.runMutation(internal.functions.audit.recordEvent, {
+    workspaceId: args.workspaceId,
+    actorUserId,
+    action: "file.delete",
+    paths: result.paths,
+    details: { recoverable: false },
+  });
+  return result;
+}
+
+/**
  * Undo "New folder": remove it again, only while it is still empty. See
  * `removeNewFolder` in `lib/fileOps/newFolder.ts` for what "empty" means and
  * why it is decided by the bucket rather than by what the caller can see.

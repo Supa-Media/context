@@ -45,7 +45,7 @@ export async function keyIfBornEmpty(ctx: MutationCtx, workspaceId: Id<"workspac
     updatedAt: now,
     keyedAt: now,
     keyedDoneAt: now,
-    // Nothing was keyed before the walks told rows: no recheck owed.
+    // Nothing was keyed before the walks told rows: no recheck owed (`keyedRecheck.ts`).
     keyedRecheckAt: now,
     flipped: 0,
   });

@@ -1,8 +1,5 @@
 # Search — blended search
 
-> The app has searched through the gateway since the workspace objects took over. The control plane's `searchContext`
-> and `searchContexts`, and the Convex tests named below, were removed on 2026-12-31. The rules stand; the gateway holds them.
-
 ### A blended search over several contexts fuses ranks, and the control plane is where it happens
 
 "Making wikis: people's own personal Google for their organization's workspaces

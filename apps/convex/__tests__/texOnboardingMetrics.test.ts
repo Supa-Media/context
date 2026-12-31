@@ -266,10 +266,12 @@ describe("the control plane records a Google connect's moments itself", () => {
       attachmentRetentionDays: 30,
     });
     await t.mutation(internal.functions.googleConnect.recordConnectFailure, { workspaceId, errorCode: "GOOGLE_EXCHANGE_FAILED", message: "fake" });
+    await t.mutation(internal.functions.calendarConnect.recordCalendarConnectFailure, { workspaceId, errorCode: "CALENDAR_CODE_EXPIRED", message: "fake" });
     const rows = await t.run((ctx) => ctx.db.query("texOnboardingEvents").collect());
     expect(rows.map((row) => [row.userId, row.kind, row.name, row.outcome, row.cause])).toEqual([
       [ada, "connect", "gmail", "started", undefined],
       [ada, "connect", "gmail", "failed", "google_exchange_failed"],
+      [ada, "connect", "calendar", "failed", "calendar_code_expired"],
     ]);
     // A saved Gmail is counted from its connection row, which `factsOf` reads.
     await seedGoogleConnection(t, { workspaceId, boundBy: ada });

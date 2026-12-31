@@ -1,9 +1,5 @@
 # Search — by meaning
 
-> A workspace object keeps its own meaning index ([object-meaning-index](./object-meaning-index.md)). The control plane's
-> catch-up pass, its rollout walk and the gateway's `catchup.js`, with their tests, were removed on 2026-12-31. What they
-> did is described below as history; the old Vectorize indexes can still be released.
-
 ### Search by meaning is on for every workspace, free and Premium, and an owner can turn it off
 
 Decided by the owner on 2026-10-07: "yes build it, and for free plan too", then,
@@ -341,11 +337,9 @@ future rebuild. Remove the quarter-hour meaning sweep and its automatic
 rollout. Activity, staff restarts, old queued passes and provisioning must
 stop before opening storage. Leave Cloudflare SearchStore, the owner's
 preference, index release and the notes alone. Existing search indexes
-are retained.
-
-The same day the code went too: the pass, the staff restart, the
-`CONVEX_VECTORIZE_REBUILD` switch and the target in the gateway's binding.
-There is no way to rebuild a Vectorize index from here any more.
+are retained. A legacy rebuild requires explicitly enabling
+`CONVEX_VECTORIZE_REBUILD=on` and invoking a restart. The timer is gone
+even in that mode. No deployment sets this variable.
 
 Fresh bindings withhold the retired Vectorize target. Legacy vectors can
 remain until release, including after note deletes. Owner opt-outs and

@@ -22,11 +22,14 @@
  *    would have, just sooner.
  */
 
+import { convexMeaningRebuild } from "../meaningFns/background";
 import { v } from "convex/values";
-import type { Doc } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
+import { internal } from "../../../_generated/api";
+import type { Doc, Id } from "../../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { indexingPrioritiesValidator } from "../indexingPriorities";
 import { meaningStatusValidator } from "../schema/meaning";
+import { MEANING_PASS_CHAIN, enableMeaningHandler, meaningRowFor } from "../meaningFns/rows";
 import { workspaceArchived } from "../archivedWorkspaces";
 
 /** Rows the report reads. Far above today's estate; the report says when it stopped short. */
@@ -115,3 +118,70 @@ export async function meaningIndexReportHandler(ctx: QueryCtx): Promise<MeaningI
   return { rows, truncated };
 }
 
+export type MeaningRestartOutcome = "restarted" | "turnedOff" | "busy" | "noWorkspace";
+
+/**
+ * Start one workspace's indexing again. Returns what happened rather than
+ * throwing, so "restart every failed one" can report each.
+ */
+export async function restartMeaningIndex(
+  ctx: MutationCtx,
+  workspaceId: Id<"workspaces">,
+): Promise<MeaningRestartOutcome> {
+  if (!convexMeaningRebuild()) return "busy";
+  if ((await ctx.db.get(workspaceId)) === null) return "noWorkspace";
+  const row = await meaningRowFor(ctx, workspaceId);
+  if (row === null) {
+    // Not reached by "on for everyone" yet: turn it on the way it would have.
+    const { scheduled } = await enableMeaningHandler(ctx, { workspaceId, auto: true });
+    return scheduled ? "restarted" : "busy";
+  }
+  if (!row.enabled) return "turnedOff";
+  const now = Date.now();
+  if (row.status === "failed" || row.status === "provisioning") {
+    // Back through the provisioner, which adopts the existing index, makes
+    // sure of its filter, and starts the walk. The generation is kept.
+    await ctx.db.patch(row._id, {
+      status: "provisioning",
+      errorCode: undefined,
+      errorCause: undefined,
+      error: undefined,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(0, internal.functions.meaningProvision.provisionMeaningIndex, { workspaceId });
+    return "restarted";
+  }
+  if (row.status === "backfilling" || row.status === "ready") {
+    // Touched now, so the sweep does not start a second walk beside this one.
+    await ctx.db.patch(row._id, { updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.functions.files.runFileOperation, {
+      workspaceId,
+      scope: "private",
+      operation: { kind: "projectMeaning", passes: MEANING_PASS_CHAIN },
+    });
+    return "restarted";
+  }
+  // `releasing` or `off`: on its way out, nothing to restart.
+  return "busy";
+}
+
+/** Every failed row, and every one still filling, started again. Bounded per call. */
+export async function restartStuckMeaningIndexes(ctx: MutationCtx): Promise<{ restarted: number }> {
+  if (!convexMeaningRebuild()) return { restarted: 0 };
+  // Read every row first: a failed row becomes `provisioning` as it restarts,
+  // and reading statuses one after another would restart it twice.
+  const stuck: Id<"workspaces">[] = [];
+  for (const status of ["failed", "provisioning", "backfilling"] as const) {
+    const rows = await ctx.db
+      .query("meaningIndexes")
+      .withIndex("by_status", (q) => q.eq("status", status))
+      .take(REPORT_ROWS);
+    stuck.push(...rows.map((row) => row.workspaceId));
+  }
+  let restarted = 0;
+  for (const workspaceId of stuck) {
+    if (await workspaceArchived(ctx.db, workspaceId)) continue;
+    if ((await restartMeaningIndex(ctx, workspaceId)) === "restarted") restarted += 1;
+  }
+  return { restarted };
+}

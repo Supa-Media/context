@@ -4,6 +4,7 @@
     "apps/convex/functions/lib/fileOps/writing.ts",
     "apps/convex/functions/lib/nodes/folderJobs.ts",
     "apps/convex/functions/lib/workspaces/meetingMonths.ts",
+    "apps/convex/functions/lib/workspaces/settings.ts",
     "apps/convex/functions/meetingCalendar.ts",
     "apps/desktop/package.json",
     "apps/desktop/src/core/calendar/upcoming.ts",

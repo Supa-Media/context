@@ -50,7 +50,7 @@ function mount(at: number) {
   const root = createRoot(box);
   close = () => act(() => root.unmount());
   const nothing = () => {};
-  act(() => root.render(createElement(IndexRows, { rows: ROWS, actions: { busy: null, restartFast: nothing, reseal: nothing } })));
+  act(() => root.render(createElement(IndexRows, { rows: ROWS, actions: { busy: null, restart: nothing, restartFast: nothing, reseal: nothing } })));
   return box;
 }
 const opener = (box: HTMLElement) => box.querySelector<HTMLElement>('[data-testid="admin-indexes-open-maya"]')!;

@@ -20,6 +20,7 @@ import { applyObservation } from "./lib/nodes/observe";
 import { workspaceArchived } from "./lib/archivedWorkspaces";
 import { isPlumbing } from "./lib/privacy";
 import { cleanupViewOf, cleanupViewValidator, type CleanupView } from "./noteIdsCleanup";
+import { KEYED_RECHECKS_PER_TICK, keyedRecheckOwed } from "./lib/noteIds/keyedRecheck";
 import { planGroup, renameSnapshotId, sharedGroupsPage, copyStateOf } from "./lib/noteIds/sharedIds";
 import { copyRowOf, nodeAt, scheduleDiagnosis } from "./lib/noteIds/state";
 import { boundWorkspaces, liveBoundWorkspaces, staffOnly } from "./nodesMigration";
@@ -89,6 +90,25 @@ export const idLayout = internalQuery({
   args: {},
   returns: v.union(v.literal("keys"), v.null()),
   handler: async () => "keys" as const,
+});
+
+/**
+ * For each path, the live file's id key and copy, as the gateway's lookup
+ * answers them. A path with no row, a trashed row or a row with no id is left
+ * out. INTERNAL.
+ */
+export const copiesFor = internalQuery({
+  args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
+  returns: v.array(
+    v.object({
+      path: v.string(),
+      key: v.string(),
+      etag: v.union(v.string(), v.null()),
+      keyEtag: v.union(v.string(), v.null()),
+      fresh: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, { workspaceId, paths }) => await copiesForPaths(ctx.db, workspaceId, paths),
 });
 
 /** `copiesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */
@@ -196,6 +216,34 @@ export const diagnoseAll = mutation({
     let started = 0;
     for (const workspaceId of await liveBoundWorkspaces(ctx)) {
       await scheduleDiagnosis(ctx, workspaceId);
+      started += 1;
+    }
+    return { started };
+  },
+});
+
+/**
+ * The cron (`crons.ts`): a keyed row whose recheck is owed gets its diagnosis
+ * again (`keyedRecheck.ts`), at most `KEYED_RECHECKS_PER_TICK` a tick. Nothing
+ * else is started here: every workspace is keyed at its binding (`born.ts`) or
+ * by its first pass, and edits are written at their id keys as they happen.
+ */
+export const keepCurrent = internalMutation({
+  args: {},
+  returns: v.object({ started: v.number() }),
+  handler: async (ctx) => {
+    const now = Date.now();
+    let started = 0;
+    let rechecks = 0;
+    for (const workspaceId of await liveBoundWorkspaces(ctx)) {
+      const row = await copyRowOf(ctx.db, workspaceId);
+      if (row === null || rechecks >= KEYED_RECHECKS_PER_TICK || !keyedRecheckOwed(row)) continue;
+      // An object-home workspace is not diagnosed against its bucket (`checkPass.ts`), so it is not owed a recheck and
+      // takes no place in this tick's budget.
+      if (await notesInObject(ctx.db, workspaceId)) continue;
+      await ctx.db.patch(row._id, { keyedRecheckAt: now });
+      await scheduleDiagnosis(ctx, workspaceId);
+      rechecks += 1;
       started += 1;
     }
     return { started };

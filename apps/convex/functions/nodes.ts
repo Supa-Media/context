@@ -12,7 +12,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { treeServesNow } from "./lib/nodes/listing";
+import { readMirror, treeServesNow } from "./lib/nodes/listing";
 import { copyStale } from "./lib/nodes/treeCopyStop";
 import { readerMirror } from "./lib/nodes/readerRules";
 import { liveNode } from "./lib/nodes/facts";
@@ -132,6 +132,13 @@ export const listLive = internalQuery({
     const cursor = rows.length >= size ? rows[rows.length - 1].path : null;
     return { rows, cursor };
   },
+});
+
+/** The privacy rules the tree last mirrored from `privacy.md`, or null when none. */
+export const privacy = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.union(v.null(), mirrorValidator),
+  handler: async (ctx, { workspaceId }) => await readMirror(ctx.db, workspaceId),
 });
 
 /**

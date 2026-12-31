@@ -36,7 +36,8 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { type MutationCtx } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
+import { internalMutation, mutation } from "./lib/rowWatch/mutations";
+import { getAuthUserId } from "./lib/signedIn";
 import { internal } from "../_generated/api";
 import { premiumFeaturesOn } from "./lib/premium";
 import {
@@ -229,6 +230,46 @@ export const record = internalMutation({
       applied += 1;
     }
     return { applied };
+  },
+});
+
+/**
+ * The console reporting its own use.
+ *
+ * Public and authenticated, and it takes **no metric argument**: it records
+ * exactly one thing, that a signed-in person opened the app today. A public
+ * mutation that accepted a metric name and a count would let any account write
+ * the dashboard's numbers.
+ *
+ * The workspace is checked for membership rather than trusted, for the
+ * ordinary reason — otherwise anybody can mark any context active and learn
+ * nothing, but make the figures a lie.
+ */
+export const reportAppSession = mutation({
+  args: { workspaceId: v.optional(v.id("workspaces")) },
+  returns: v.object({ recorded: v.boolean() }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return { recorded: false };
+
+    const day = dayKey(Date.now());
+
+    let workspaceId: Id<"workspaces"> | undefined;
+    if (args.workspaceId !== undefined) {
+      const membership = await ctx.db
+        .query("workspaceMembers")
+        .withIndex("by_workspace_user", (q) =>
+          q.eq("workspaceId", args.workspaceId!).eq("userId", userId),
+        )
+        .unique();
+      if (membership !== null) workspaceId = args.workspaceId;
+    }
+
+    await bump(ctx, day, "app.session", workspaceId, 1);
+    if (workspaceId !== undefined) {
+      await markActive(ctx, day, workspaceId, "app");
+    }
+    return { recorded: true };
   },
 });
 

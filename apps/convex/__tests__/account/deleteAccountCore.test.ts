@@ -190,6 +190,17 @@ describe("deleteAccount", () => {
         createdAt: Date.now(),
         expiresAt: Date.now() + 600_000,
       });
+      await ctx.db.insert("cloudflareProvisioning", {
+        workspaceId,
+        requestedBy: owner,
+        credentialSource: "api-token",
+        accountId: "fake-cf-account-id",
+        bucket: "example-context-bucket",
+        jurisdiction: "default",
+        status: "failed",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
       await ctx.db.insert("vaultImportJobs", {
         workspaceId,
         actorUserId: owner,
@@ -281,6 +292,7 @@ describe("deleteAccount", () => {
       expect(await ctx.db.query("googleConnectAttempts").collect()).toHaveLength(0);
       expect(await ctx.db.query("googleConnections").collect()).toHaveLength(0);
       expect(await ctx.db.query("ingestionTickets").collect()).toHaveLength(0);
+      expect(await ctx.db.query("cloudflareProvisioning").collect()).toHaveLength(0);
       expect(await ctx.db.query("oauthGrants").collect()).toHaveLength(0);
       // Everything the Obsidian plugin subsystem recorded about this context.
       // A grant is authority over a bundle, a session is a hashed bearer

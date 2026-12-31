@@ -63,7 +63,7 @@ export async function sharedScenario() {
  */
 export const COMPLETION = "chat-completion-secret-0123456789";
 
-/** An attempt row, parked as `startGoogleConnect` would park it. */
+/** An attempt row, parked as `startChatConnect` would park it. */
 export async function parkedAttempt(
   t: TestConvex,
   workspaceId: Id<"workspaces">,

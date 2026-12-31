@@ -13,6 +13,8 @@
  */
 
 import { v } from "convex/values";
+import { CONSOLE_CLIENT_ID } from "./agentGrant";
+import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 
 /** One stamp an hour per grant: enough to count, cheap on a hot path. */
@@ -40,3 +42,40 @@ export const notePathToken = internalMutation({
   },
 });
 
+const census = v.object({
+  since: v.number(),
+  grants: v.number(),
+  byRoute: v.record(v.string(), v.number()),
+  console: v.number(),
+  otherClients: v.number(),
+});
+
+/**
+ * Live grants whose token came in a URL in the last `days` (default 30), by
+ * route, and how many of them are the app's own console grant rather than an
+ * outside client. Run from the CLI: `npx convex run tokenTransport:census`.
+ * A grant counts under the last route it was seen on.
+ */
+export const pathTokenCensus = internalQuery({
+  args: { days: v.optional(v.number()) },
+  returns: census,
+  handler: async (ctx, args) => {
+    const days = Math.min(Math.max(Math.floor(args.days ?? 30), 1), 365);
+    const since = Date.now() - days * 24 * 60 * 60 * 1000;
+    const seen = await ctx.db
+      .query("oauthGrants")
+      .withIndex("by_path_token_seen", (q) => q.gte("pathTokenSeenAt", since))
+      .take(10_000);
+    const byRoute: Record<string, number> = {};
+    let grants = 0;
+    let consoleGrants = 0;
+    for (const grant of seen) {
+      if (grant.status !== "active") continue;
+      grants += 1;
+      const route = pathTokenRouteOf(grant.pathTokenRoute);
+      byRoute[route] = (byRoute[route] ?? 0) + 1;
+      if (grant.clientId === CONSOLE_CLIENT_ID) consoleGrants += 1;
+    }
+    return { since, grants, byRoute, console: consoleGrants, otherClients: grants - consoleGrants };
+  },
+});

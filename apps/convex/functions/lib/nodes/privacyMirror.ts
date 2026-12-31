@@ -9,9 +9,26 @@
  * customer's text, and CLAUDE.md keeps note content out of the control plane.
  */
 
+import type { Id } from "../../../_generated/dataModel";
+import type { QueryCtx } from "../../../_generated/server";
 import { PRE_PARSED_RULES } from "../../../../mcp/src/privacy/engine.js";
 import { renderPrivacyRulesBlock, type PrivacyRule, type Visibility } from "../privacy";
 import type { PrivacyMirror } from "./table";
+
+/** The workspace's privacy mirror as a store renders it, or `null` when the tree holds none. */
+export async function readMirror(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<PrivacyMirror | null> {
+  const row = await db
+    .query("nodePrivacy")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .unique();
+  if (row === null) return null;
+  return {
+    ...(row.etag === undefined ? {} : { etag: row.etag }),
+    invalid: row.invalid,
+    folders: row.folders,
+    notes: row.notes,
+  };
+}
 
 
 /** A `privacy.md` that will not parse. Rendering an invalid mirror as this makes the rendered file parse invalid too. */

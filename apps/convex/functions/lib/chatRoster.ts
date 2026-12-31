@@ -226,6 +226,20 @@ export async function namesOnTurn(ctx: MutationCtx, chatId: Id<"textGroups">, fo
   return [...names];
 }
 
+/** The accounts of `userIds` the newest list holds; every one with no list known yet. */
+export async function listedOf(ctx: QueryCtx, chat: Doc<"textGroups">, userIds: readonly Id<"users">[]): Promise<Id<"users">[]> {
+  const roster = chat.roster;
+  if (roster === undefined) return [...userIds];
+  const present = roster.present === undefined ? null : new Set(roster.present);
+  const gone = new Set(roster.gone.map((row) => row.mark));
+  const listed: Id<"users">[] = [];
+  for (const userId of userIds) {
+    const own = (await addressesOf(ctx, userId)).all;
+    if (present === null ? !meets(own, gone) : meets(own, present)) listed.push(userId);
+  }
+  return listed;
+}
+
 /** Whether a kept number's hash stands in the chat: on the newest list, or always when there is none. */
 export async function numberStands(ctx: QueryCtx, chat: Doc<"textGroups">): Promise<((phoneHash: string) => boolean) | null> {
   if (chat.roster === undefined) return null;

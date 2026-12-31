@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { internal, api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { AGAIN_WINDOW_MS, OPEN_WINDOW_MS, SEARCH_PAIR_RETENTION_MS } from "../functions/searchTimings";
-import { type TestConvex, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import {
+  type TestConvex,
+  addMember,
+  asUser,
+  createUser,
+  createWorkspace,
+  gatewayPost,
+  setupTest,
+} from "./fixtures.helpers";
 
 /**
  * THE SEARCH QUALITY LOG, WRITE SIDE: the app's open and re-search by row id,
@@ -70,6 +78,13 @@ const OTHER_ACTOR = "bbbbbbbbbbbbbbbb";
 
 function timing(workspaceId: Id<"workspaces">, extra: Record<string, unknown> = {}) {
   return { workspaceId, answeredBy: "index", found: true, ms: 50, who: "ai", actor: ACTOR, hits: HITS, ...extra };
+}
+
+/** The app's search, as its device reports it: the row id comes back. */
+async function appSearch(t: TestConvex, user: Id<"users">, workspaceId: Id<"workspaces">, found = true) {
+  const result = await asUser(t, user).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 100, found });
+  expect(result.ok).toBe(true);
+  return result.row as Id<"searchTimings">;
 }
 
 describe("the gateway's again: the same searcher searching again within 60 s with nothing opened", () => {
@@ -183,6 +198,127 @@ describe("the gateway's HMAC hits match across workspaces", () => {
     expect(await sent.json()).toEqual({ recorded: true });
     const [row] = await rows(t);
     expect(row.opened).toBe(1);
+  });
+});
+
+describe("reportScreen: the app's row, paired on the device by its id", () => {
+  test("returns the row's id, and writes a who-app row with no actor, hits or pairing", async () => {
+    const { t, ada, workspaceId } = await world();
+    const result = await asUser(t, ada).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 100, found: true });
+    expect(result.ok).toBe(true);
+    const [row] = await rows(t);
+    expect(result.row).toBe(row._id);
+    expect(Object.keys(row).sort()).toEqual(["_creationTime", "_id", "at", "found", "ms", "surface", "who", "workspaceId"]);
+    expect(row).toMatchObject({ who: "app", surface: "screen", workspaceId });
+    expect(row.actor).toBeUndefined();
+    expect(row.pairUntil).toBeUndefined();
+  });
+
+  test("somebody outside the workspace, or signed out, is refused with no row and nothing written", async () => {
+    const { t, bo, workspaceId } = await world();
+    expect(await asUser(t, bo).mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 5, found: true })).toEqual({ ok: false, row: null });
+    expect(await t.mutation(api.functions.searchTimings.reportScreen, { workspaceId, ms: 5, found: true })).toEqual({ ok: false, row: null });
+    expect(await rows(t)).toEqual([]);
+  });
+});
+
+describe("reportOpen: the app's tap, by row", () => {
+  test("the first open of the search the row names is its position; a second open changes nothing", async () => {
+    const { t, ada, workspaceId } = await world();
+    const row = await appSearch(t, ada, workspaceId);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row, position: 2 })).toBe(true);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row, position: 5 })).toBe(false);
+    const [stored] = await rows(t);
+    expect(stored.opened).toBe(2);
+  });
+
+  test("refused for a non-member of the row's workspace, and for somebody signed out", async () => {
+    const { t, ada, bo, workspaceId } = await world();
+    const row = await appSearch(t, ada, workspaceId);
+    expect(await asUser(t, bo).mutation(api.functions.searchTimings.reportOpen, { row, position: 1 })).toBe(false);
+    expect(await t.mutation(api.functions.searchTimings.reportOpen, { row, position: 1 })).toBe(false);
+    const [stored] = await rows(t);
+    expect(stored.opened).toBeUndefined();
+  });
+
+  test("a member of a shared workspace may open a row of that workspace", async () => {
+    const { t, ada, bo, workspaceId } = await world();
+    await addMember(t, workspaceId, bo, "member", ada);
+    const row = await appSearch(t, bo, workspaceId);
+    expect(await asUser(t, bo).mutation(api.functions.searchTimings.reportOpen, { row, position: 1 })).toBe(true);
+  });
+
+  test("an open after 10 minutes does nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 14, 9, 0, 0));
+    const { t, ada, workspaceId } = await world();
+    const row = await appSearch(t, ada, workspaceId);
+    vi.setSystemTime(Date.UTC(2026, 10, 14, 9, 10, 0, 1));
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row, position: 1 })).toBe(false);
+    expect((await rows(t))[0].opened).toBeUndefined();
+  });
+
+  test("the position is clamped to 1..50", async () => {
+    const { t, ada, workspaceId } = await world();
+    const high = await appSearch(t, ada, workspaceId);
+    await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row: high, position: 99 });
+    const low = await appSearch(t, ada, workspaceId);
+    await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row: low, position: 0 });
+    const [first, second] = await rows(t);
+    expect(first.opened).toBe(50);
+    expect(second.opened).toBe(1);
+  });
+
+  test("a gateway row is never opened by the app", async () => {
+    const { t, ada, workspaceId } = await world();
+    await gatewayPost(t, "/gateway/search-timing", timing(workspaceId));
+    const [gateway] = await rows(t);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row: gateway._id, position: 1 })).toBe(false);
+  });
+});
+
+describe("reportAgain: the app's re-search, by row", () => {
+  test("a search followed within 60 s by nothing opened is marked again, the same person's next search in any workspace", async () => {
+    const { t, ada, workspaceId: a } = await world();
+    const first = await appSearch(t, ada, a);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: first })).toBe(true);
+    const [row] = await rows(t);
+    expect(row).toMatchObject({ workspaceId: a, again: true });
+  });
+
+  test("an opened search is not marked again, and a second mark changes nothing", async () => {
+    const { t, ada, workspaceId } = await world();
+    const opened = await appSearch(t, ada, workspaceId);
+    await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row: opened, position: 1 });
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: opened })).toBe(false);
+    const unopened = await appSearch(t, ada, workspaceId);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: unopened })).toBe(true);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: unopened })).toBe(false);
+  });
+
+  test("a refined search leaves the quality counts and keeps its timing, and cannot then be opened or re-searched", async () => {
+    const { t, ada, workspaceId } = await world();
+    const typed = await appSearch(t, ada, workspaceId);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: typed, refined: true })).toBe(true);
+    const [row] = await rows(t);
+    expect(row.who).toBeUndefined();
+    expect(row.again).toBeUndefined();
+    expect(row.pairUntil).toBeUndefined();
+    expect(row).toMatchObject({ surface: "screen", workspaceId });
+    expect(typeof row.ms).toBe("number");
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportOpen, { row: typed, position: 1 })).toBe(false);
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row: typed })).toBe(false);
+  });
+
+  test("refused for a non-member, and after 60 s", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 14, 9, 0, 0));
+    const { t, ada, bo, workspaceId } = await world();
+    const row = await appSearch(t, ada, workspaceId);
+    expect(await asUser(t, bo).mutation(api.functions.searchTimings.reportAgain, { row })).toBe(false);
+    vi.setSystemTime(Date.UTC(2026, 10, 14, 9, 1, 0, 1));
+    expect(await asUser(t, ada).mutation(api.functions.searchTimings.reportAgain, { row })).toBe(false);
+    expect((await rows(t))[0].again).toBeUndefined();
   });
 });
 

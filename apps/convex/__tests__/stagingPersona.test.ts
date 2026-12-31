@@ -573,7 +573,7 @@ describe("the simulator's fictional group on the staging door", () => {
     }
   });
 
-  test("the simulator's group row is marked staging; a real chat's row is not touched", async () => {
+  test("the simulator's group row is marked staging and purgeable; a real chat's row is not touched", async () => {
     const t = setupTest();
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
@@ -593,6 +593,10 @@ describe("the simulator's fictional group on the staging door", () => {
     expect(logged.join("\n")).not.toContain(PERSONA_PHONE);
     const rows = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
     expect(rows.filter((row) => row.staging === true)).toHaveLength(1);
+    const { internal } = await import("../_generated/api");
+    expect(await t.mutation(internal.functions.textGroupsStaging.purge, {})).toEqual({ removed: 1, more: false });
+    const left = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
+    expect(left.map((row) => row.groupKey)).toEqual(["f".repeat(64)]);
   });
 });
 

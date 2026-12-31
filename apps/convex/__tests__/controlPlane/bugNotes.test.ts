@@ -131,7 +131,7 @@ async function world() {
 
 /** The pinned workspace's move to "team means members" (`functions/pinnedAccounts.ts`), run to its end. */
 async function movePinned(t: TestConvex) {
-  await t.mutation(internal.functions.pinnedAccounts.page, { phase: "accounts", after: null });
+  await t.mutation(internal.functions.pinnedAccounts.start, {});
   await drainScheduled(t);
 }
 

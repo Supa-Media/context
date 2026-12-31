@@ -12,11 +12,12 @@ things are stricter than the BYO path.
 ### Why it exists
 
 "Make a Cloudflare account, then an R2 bucket, then an S3 key, then paste
-both" is where every non-technical person stops. Provisioning
-**into the customer's own account** from a credential they supplied removed
-part of that wall (that path was removed on 2026-12-31, with nobody new
-connecting a bucket). But it needed a Cloudflare account to exist first, and
-for the audience this product is aimed at, that account is the wall.
+both" is where every non-technical person stops. `functions/cloudflare.ts`
+already removed part of that wall by provisioning **into the customer's own
+account** from a credential they supply, and that path stays exactly as it is
+— it is still the free one and still the honest shape. But it needs a
+Cloudflare account to exist first, and for the audience this product is now
+aimed at, that account is the wall.
 
 ### What must stay true, or the promise is gone
 

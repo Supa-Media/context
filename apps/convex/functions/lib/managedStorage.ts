@@ -228,6 +228,34 @@ export function managedAccountId(
 const REFUSAL_CODE = "MANAGED_ACCOUNT_NOT_ALLOWED";
 
 /**
+ * Refuse a customer-supplied Cloudflare account id that is ours.
+ *
+ * Nobody can act on the managed account without the managed token, so this
+ * blocks nothing an attacker could otherwise do. It exists so that "the
+ * customer-data account holds nothing of ours" is a property the
+ * code enforces rather than a sentence in a decision document — and so that a
+ * support engineer pasting the wrong id into the BYO provisioning flow gets a
+ * refusal instead of a bucket in the wrong account.
+ *
+ * The configured id is passed in rather than read here, so that the one place
+ * deciding what "ours" means is the caller and this stays a pure function a
+ * test can drive without a process.
+ */
+export function refuseManagedAccountId(
+  candidate: string,
+  configuredAccountId: string | null,
+): void {
+  if (configuredAccountId === null) return;
+  if (candidate.trim().toLowerCase() !== configuredAccountId.toLowerCase()) return;
+  throw new ConvexError({
+    code: REFUSAL_CODE,
+    message:
+      "That Cloudflare account cannot be used here. Use an account you own, " +
+      "or choose managed storage instead.",
+  });
+}
+
+/**
  * Refuse a pasted endpoint that addresses the managed account.
  *
  * Host **labels**, not a substring of the whole URL: a substring test also

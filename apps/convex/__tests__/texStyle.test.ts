@@ -21,9 +21,9 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { deletePersonalRows } from "../functions/lib/account/personalRows";
-import { applyInstructionsChange, MAX_INSTRUCTIONS, QUICK_PICKS } from "../functions/lib/texInstructions";
+import { applyInstructionsChange, linesFromStyle, MAX_INSTRUCTIONS, QUICK_PICKS } from "../functions/lib/texInstructions";
 import { addMember, asUser, createUser, createWorkspace, setupTest, TEST_GATEWAY_SECRET } from "./fixtures.helpers";
 
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
@@ -76,6 +76,14 @@ describe("quick picks edit the text", () => {
     expect(applyInstructionsChange({ instructions: "a", instructionsBefore: "b" }, { remove: "c" })).toEqual({ instructions: "a", instructionsBefore: "b" });
   });
 
+  test("every old dial becomes its line", () => {
+    expect(linesFromStyle({ tone: "efficient", warmth: "less", enthusiasm: "more", emoji: "less", length: "detailed", bubbles: "one", humor: 0 })).toBe(
+      [line("efficient"), line("warmth_less"), line("enthusiasm_more"), line("emoji_none"), line("detailed"), line("one_bubble"), line("humor_none")].join("\n"),
+    );
+    expect(linesFromStyle({ emoji: "more", humor: 40 })).toBe([line("emoji_more"), line("humor_less")].join("\n"));
+    expect(linesFromStyle({ tone: "default", warmth: "default", humor: 80, bubbles: "multiple" })).toBe("");
+    expect(linesFromStyle({ humor: 90 })).toBe(line("humor_more"));
+  });
 });
 
 describe("a person's own instructions", () => {
@@ -151,13 +159,28 @@ describe("when Tex speaks up", () => {
     expect((await tag(t)).json).toMatchObject({ engagement: "quiet" });
   });
 
-  test("an unmigrated mute still stops Tex", async () => {
+  test("an unmigrated mute still stops Tex, and the migration makes it off", async () => {
     const t = setupTest();
     await chat(t);
     await tag(t);
     const row = await groupRow(t);
     await t.run((ctx) => ctx.db.patch(row._id, { mutedAt: 1, engagement: "attentive", texStyle: { emoji: "less", bubbles: "one" }, texStyleSetBy: "bo" }));
     expect((await tag(t)).json).toEqual({ status: "muted" });
+    expect(await t.mutation(internal.functions.texSettingsMigration.moveToInstructions, { dryRun: true })).toEqual({ people: 0, peopleMoved: 0, groups: 1, groupsMoved: 1 });
+    expect((await groupRow(t)).speaksUp).toBeUndefined();
+    await t.mutation(internal.functions.texSettingsMigration.moveToInstructions, { dryRun: false });
+    expect(await groupRow(t)).toMatchObject({ speaksUp: "off", speaksUpBefore: "attentive", instructions: `${line("emoji_none")}\n${line("one_bubble")}`, instructionsSetBy: "bo", updates: "off", mutedAt: 1 });
+    expect((await said(t, { kind: "start" })).json).toEqual({ status: "started" });
+    expect((await tag(t)).json).toMatchObject({ engagement: "attentive", instructions: `${line("emoji_none")}\n${line("one_bubble")}`, updates: "off" });
+    // Run again, it changes nothing it already wrote.
+    expect(await t.mutation(internal.functions.texSettingsMigration.moveToInstructions, { dryRun: true })).toMatchObject({ groupsMoved: 0 });
   });
 
+  test("a person's dials move too", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    await t.run((ctx) => ctx.db.insert("texStylePreferences", { userId: ada.userId, texStyle: { tone: "nerdy", humor: 100 }, updatedAt: 1 }));
+    expect(await t.mutation(internal.functions.texSettingsMigration.moveToInstructions, { dryRun: false })).toEqual({ people: 1, peopleMoved: 1, groups: 0, groupsMoved: 0 });
+    expect((await agentPost(t, "/agent-texts/session", { phone: ADA })).json).toMatchObject({ instructions: `${line("nerdy")}\n${line("humor_more")}` });
+  });
 });

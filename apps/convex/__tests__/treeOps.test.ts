@@ -91,7 +91,7 @@ function bucket(): MemoryStore & FileStore {
 
 describe("which store a walk reads", () => {
   test("a tree walk and the map never reach here: the barrier answers them from the Convex tree", () => {
-    for (const operation of [{ kind: "manifest", source: "tree" }, { kind: "manifest" }, { kind: "manifest", cursor: "a" }, { kind: "workspaceGraph" }, { kind: "notePaths" }, { kind: "folderNotes" }, { kind: "chaosScore" }]) {
+    for (const operation of [{ kind: "manifest", source: "tree" }, { kind: "manifest" }, { kind: "manifest", cursor: "a" }, { kind: "workspaceGraph" }, { kind: "notePaths" }, { kind: "folderPaths" }, { kind: "folderNotes" }, { kind: "chaosScore" }]) {
       expect(isTreeRead(operation), operation.kind).toBe(true);
     }
   });

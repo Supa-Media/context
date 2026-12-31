@@ -89,3 +89,64 @@ export interface FastSearchStatus {
   error?: string;
   optedInAt?: number;
 }
+
+/**
+ * A context the blended search will ask, and how it will be answered.
+ *
+ * **Every context the caller is a member of is in this list.** It used to hold
+ * only the ones serving from a hosted index, with the rest in a second list
+ * the page could do nothing with but apologise — which made the search page a
+ * dead end for the ordinary account, the one paying for nothing and owning a
+ * workspace in its own bucket. `lib/fastSearch.ts` has always said what the right
+ * answer is: "either condition false means the existing R2 shard index serves
+ * the search, exactly as it does today… the fast path is an upgrade, and its
+ * absence is the product as it already is." The blended page is the one
+ * surface that did not believe it.
+ *
+ * So `search` says which way this one will be answered, and nothing is left
+ * out on account of it:
+ *
+ *  - `"fast"` — a projection the control plane calls `ready` answers from a
+ *    database, in a round trip.
+ *  - `"slow"` — the R2 shard index in the customer's own bucket answers, in
+ *    several. Bounded by `SOURCE_DEADLINE_MS` in `files.searchContexts` like
+ *    every other source, so a slow context costs its own row and never the
+ *    page.
+ *
+ * `fastSearch` carries *why* a slow one is slow, in the settings card's own
+ * vocabulary (`FastSearchState`), and `owner` says whether this viewer is the
+ * person who could change it. Together they are what the page's upsell is
+ * built from: "not paying" and "have not asked" are different sentences with
+ * different presses behind them, and that distinction is the reason
+ * `lib/fastSearch.ts` keeps entitlement and opt-in apart in the first place.
+ */
+export interface SearchableContext {
+  workspaceId: Id<"workspaces">;
+  slug: string;
+  displayName: string;
+  kind: string;
+  role: string;
+  /** Which index answers this context — see above. */
+  search: "fast" | "slow";
+  /** Why it is not fast, in the settings card's words. `"on"` when it is. */
+  fastSearch: FastSearchState;
+  /** Whether this viewer may change that — an owner, and only an owner. */
+  owner: boolean;
+}
+
+export const searchableContextValidator = v.object({
+  workspaceId: v.id("workspaces"),
+  slug: v.string(),
+  displayName: v.string(),
+  kind: v.string(),
+  role: v.string(),
+  search: v.union(v.literal("fast"), v.literal("slow")),
+  fastSearch: v.union(
+    v.literal("off"),
+    v.literal("preparing"),
+    v.literal("on"),
+    v.literal("failed"),
+    v.literal("unavailable"),
+  ),
+  owner: v.boolean(),
+});

@@ -7,19 +7,48 @@
 
 import { canSee, isPlumbing } from "../privacy";
 import { type Clearance } from "../clearance";
+import { type SearchHit, shownHit } from "./searchHit";
 // The gateway's search, imported rather than ported — see `searchNotes` below.
 // `apps/mcp` targets the Workers runtime, which is Convex's runtime too, so
 // these run here unmodified over the same store `provisioning.ts` already
 // builds from a binding.
 import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
 import { syncShardedIndex } from "../../../../mcp/src/search/shards.js";
+import { searchIndexedNotes } from "../../../../mcp/src/search/visible.js";
 import { isIndexableNote } from "../../../../mcp/src/search/indexable.js";
 import { isSheetPath } from "../../../../mcp/src/sheets/csv.js";
 import { followChange } from "../../../../mcp/src/search/d1/follow.js";
 import { effectiveVisibility } from "../privacy";
+import { answerFromProjection, pageDepth } from "../../../../mcp/src/search/d1/serve.js";
+import { meaningMatches, meaningSearchable, withMeaning } from "../../../../mcp/src/search/meaning/serve.js";
 import type { FileStore } from "./store";
+import { notFound } from "./errors";
+import { requireFolderPath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { isServedStore, servedKeys } from "../nodes/manifestStore";
+import { folderVisibleAtScope } from "./listing";
+
+/**
+ * What the imported search needs of a store: reads, listings and the
+ * conditional write its index maintenance does. `FileStore` satisfies it —
+ * the cast at the call site is because `apps/mcp` is JavaScript with no
+ * exported type to line these up structurally, not because anything is
+ * missing.
+ */
+type SearchStore = Parameters<typeof searchIndexedNotes>[0];
+
+/**
+ * Store operations one console search may spend.
+ *
+ * It no longer buys a backfill. A search reads a ready index — the change that
+ * took a console search over a real workspace from twenty-odd seconds to a
+ * fraction of one — so what this covers is a manifest, the shards the query's
+ * terms can be in, ten snippet reads, and the one listing a **miss** over a
+ * converged index is allowed to buy before it says "nothing". Generous rather
+ * than tight because a Convex action has no subrequest ceiling and the cost of
+ * being one op short is an answer that understates itself.
+ */
+const CONSOLE_SEARCH_BUDGET = 300;
 
 /**
  * Store operations one background maintenance pass may spend.
@@ -34,6 +63,118 @@ import { isServedStore, servedKeys } from "../nodes/manifestStore";
  */
 const INDEX_SYNC_BUDGET = 600;
 
+export interface SearchResults {
+  hits: SearchHit[];
+  /** Visible matches found, which may exceed the hits returned. */
+  matchCount: number;
+  /** `matchCount` is a floor: the ranked list was full, or a walk was cut short. */
+  matchCountIsFloor: boolean;
+  /** The index has not caught up with the bucket, so results may be short. */
+  indexIncomplete: boolean;
+  /**
+   * There was no index to answer from at all.
+   *
+   * Never collapsed into "no matches": a bucket nothing has indexed yet would
+   * then tell somebody their note does not exist, which is the failure this
+   * whole feature exists to remove. The gateway answers this case with a
+   * literal scan it can afford inside one Worker invocation; the console says
+   * the context is still being indexed and leaves its own filename filter
+   * standing.
+   */
+  indexMissing: boolean;
+  /**
+   * Some of this caller's own visible notes lost per-message recall to the
+   * search index's own capacity, and never resolves by searching again — the
+   * opposite claim from `indexIncomplete`, which is why it is a separate
+   * field rather than folded into it (`docs/decisions/search.md`, sizing
+   * section). `false` for the D1 projection path: a chunk row per message has
+   * no shard byte cap for a mailbox to cross, so this is a fact about the R2
+   * shard index alone.
+   */
+  reducedRecall: boolean;
+  /**
+   * Which of the caller's own visible notes those are — already filtered
+   * through this scope's `canSee`, the same as every path in `hits`, and safe
+   * to render for that reason. A note's own path names the channel and day
+   * (`0-inbox/email/<address>/2026-09-07.md`), which is what makes this
+   * actionable rather than a bare count.
+   */
+  reducedRecallNotes: string[];
+  /**
+   * Which derivative answered: the D1 projection (`fast`), the shard index in
+   * the bucket (`index`), or neither (`none`: an empty query, or no index
+   * yet). Recorded with the search's time so the admin console can say which
+   * path the slow searches took (`functions/searchTimings.ts`). Never shown to
+   * the person searching.
+   */
+  answeredBy?: "fast" | "index" | "none";
+  /**
+   * Index searches only: what a miss's refresh did (`visible.js`'s
+   * `searchIndexedNotes`). Recorded with the search's time and never shown to
+   * the person searching.
+   */
+  refresh?: "none" | "listed" | "rechecked" | "found" | "failed";
+  /** The listing's counts, where a refresh listed (see `SearchRefresh`). */
+  refreshWork?: { touched: number; removed: number; pending: number; truncated: boolean; pages?: number; objects?: number };
+  /**
+   * How long each half of the search took, in milliseconds from the start of
+   * `searchNotes`: the words (the projection or the bucket index) and the
+   * meaning lookup, which run at the same time. `meaning` is absent when
+   * meaning search is off for this workspace. Drawn in ⌘K's "where the time
+   * went" panel (Dev2, 2026-10-09: "show how long the query took").
+   */
+  timing?: { words: number; meaning?: number };
+}
+
+/**
+ * Search the notes this scope can see, from the derived index in the
+ * customer's own bucket.
+ *
+ * **This runs the gateway's search, imported, rather than a port of it.**
+ * `searchIndexedNotes` is the same function `search_notes` answers from, so
+ * the console and an AI client cannot disagree about what a query matches or
+ * about who may see a hit — CLAUDE.md's "one search path" rule, extended to a
+ * third caller. What is passed in is this runtime's own `canSee` and
+ * `isPlumbing`, which `__tests__/privacyEngine.test.ts` already proves answer
+ * identically to the gateway's for every manifest, key and scope it is given.
+ *
+ * The subrequest budget the gateway sets exists because Cloudflare caps
+ * subrequests per invocation; a Convex action has no such cap, so this passes
+ * a larger one — a console search on a cold bucket then makes real progress on
+ * the backfill instead of nibbling at it, and the same index serves both
+ * surfaces afterwards.
+ *
+ * **A search does not maintain the index**, and that is the change that took a
+ * console search over a real workspace from twenty-odd seconds to a fraction of
+ * one. It reads a manifest, the shards this query's terms can be in, and the
+ * notes it is quoting. `searchContext` schedules `maintainSearchIndex` behind
+ * the answer when the answer says the index is behind.
+ *
+ * ## And the projection first, where this context has a complete one
+ *
+ * `answerFromProjection` is imported for exactly the reason `searchIndexedNotes`
+ * is, and it is the same rule: everything below the D1 query is a privacy
+ * boundary — which rows a caller keeps, whether the count is taken before or
+ * after that filter, whether an empty result is an answer — and a second copy
+ * of those decisions in this file would be a second place for each of them to
+ * be wrong. What is injected is this runtime's own `canSee`, bound to the
+ * caller's scope, exactly as it is into `searchIndexedNotes` below.
+ *
+ * A context with a database answers from it alone, ready or still filling,
+ * and an answer it could not give says the index is catching up rather than
+ * that the context is empty. `projection` is `null` only for a context with no
+ * database, or a deployment with no Cloudflare credential; the R2 index below
+ * answers those.
+ *
+ * The one exception is `refreshOnMiss`, and it is the reason a member's search
+ * can still cause a write under `.index/` whatever their role — worth saying
+ * out loud beside a module whose every other write is gated on `canEdit`. It is
+ * not an escalation and it is not new: an AI client on a team-tier grant
+ * maintains this index too, the keys are plumbing rather than note content, and
+ * the whole thing is a disposable derivative a person's own notes can rebuild.
+ * What a member must not be able to do is *read* more than their scope, and
+ * that is `isVisible`, below.
+ */
 /**
  * Every note path this scope may see, for link resolution in the editor —
  * `docs/decisions/app-and-console.md`, "L1".
@@ -96,6 +237,264 @@ export function notePathsAnswer(paths: string[] | null): { paths: string[] | nul
   return { paths: null, pathChunks };
 }
 
+export async function searchNotes(
+  store: FileStore,
+  options: {
+    query: string;
+    prefix?: string;
+    clearance: Clearance;
+    budget?: number;
+    /**
+     * How far down the ranked list to read, in notes.
+     *
+     * Ten by default, which is the palette every caller had before the search
+     * page existed. `pageDepth` is the shared clamp and the ceiling is
+     * `MAX_RESULTS`, where the *ranking* is cut — see its comment in
+     * `search/d1/serve.js` for why a deeper page is a deeper slice of the same
+     * list rather than a second query with an offset.
+     */
+    limit?: number;
+    /**
+     * Whether an empty answer may buy one bucket listing and ask again.
+     *
+     * True for a single-context search, which is the case `searchIndexedNotes`
+     * wrote the rule for: somebody wrote a note a minute ago and is looking for
+     * it, and one listing is worth not telling them it does not exist.
+     *
+     * **A fan-out across contexts passes false**, and the arithmetic is the
+     * reason. The rule costs one listing per *miss*, and a blended search over
+     * eight contexts misses in most of them by construction — a word that is in
+     * one workspace is absent from the other seven. That is seven full bucket
+     * listings, on seven customers' request quotas, for one keystroke's worth
+     * of scrolling, and it would make the fan-out's worst case its ordinary
+     * case. The honesty the rule buys is not lost: a source whose index is
+     * behind still says so, per source, and the page renders that rather than
+     * "no matches".
+     */
+    refreshOnMiss?: boolean;
+    /**
+     * Half of a search (the search tune-up, Dev2's pick, 2026-10-27). The
+     * palette asks the words and the meaning separately so the words, which
+     * are the faster half, are drawn without waiting for meaning; absent asks
+     * both and merges them, which is what an AI client and the search page's
+     * later pages get.
+     */
+    half?: "words" | "meaning";
+  },
+  projection: ProjectionClient | null = null,
+): Promise<SearchResults> {
+  const query = options.query.trim();
+  if (query === "") {
+    return {
+      hits: [],
+      matchCount: 0,
+      matchCountIsFloor: false,
+      indexIncomplete: false,
+      indexMissing: false,
+      reducedRecall: false,
+      reducedRecallNotes: [],
+      answeredBy: "none",
+    };
+  }
+
+  const folder = options.prefix ? requireFolderPath(options.prefix) : "";
+  const state = await loadPrivacyState(store);
+  // A folder this scope cannot open is not a narrower search, it is a folder
+  // that does not exist — the same answer `listFolder` gives, so a prefix
+  // cannot become a way to ask whether a hidden folder has anything in it.
+  if (folder !== "" && !folderVisibleAtScope(folder, options.clearance, state.rules, state.overrides)) {
+    throw notFound();
+  }
+
+  const isVisible = (path: string) =>
+    canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names);
+
+  // Both indexes compare `path.startsWith(prefix)`, and `folder` has lost its
+  // trailing slash to normalization — so without it back, `1-projects` also
+  // matches `1-projects-old/` and a root note named `1-projects-notes.md`.
+  const underFolder = folder === "" ? "" : `${folder}/`;
+
+  // Clamped once, here, and handed to both index paths — a page depth that the
+  // projection honoured and the R2 index did not would make the number of
+  // results depend on which derivative answered, which is the one difference
+  // between them a caller must never be able to see.
+  const limit = pageDepth(options.limit);
+
+  // Search by meaning, asked now so it runs while the words are searched, and
+  // merged into whichever index answers (`search/meaning/serve.js`). It never
+  // rejects: a failure is `null`, which leaves the word answer as it was.
+  const started = Date.now();
+  let meaningMs: number | undefined;
+  const meaningPending = options.half !== "words" && meaningSearchable(store)
+    ? meaningMatches(store, {
+        query,
+        scope: options.clearance.scope,
+        grantedGroups: options.clearance.names.size > 0,
+        isVisible,
+        prefix: underFolder,
+      }).then((matches: unknown) => {
+        meaningMs = Date.now() - started;
+        return matches;
+      })
+    : Promise.resolve(null);
+  const timed = (wordsMs: number): NonNullable<SearchResults["timing"]> =>
+    meaningMs === undefined ? { words: wordsMs } : { words: wordsMs, meaning: meaningMs };
+  const merged = async (found: SearchResults): Promise<SearchResults> => {
+    const wordsMs = Date.now() - started;
+    // `evidence` (the word rank and closeness behind each hit) is for the
+    // gateway's search across workspaces; a console answer carries hits only.
+    const withMeaningHits = await withMeaning(store, found, await meaningPending, {
+      keyField: "path",
+      // Snippets for the notes only meaning found, out of the database in one statement rather than a read each.
+      ...(projection !== null ? { projection: { client: () => projection, filling: projection.filling === true } } : {}),
+    });
+    const { meaning: _meaning, evidence, ...results } = withMeaningHits;
+    // `withMeaning` moves `loose` off the hits into `evidence`; the console
+    // puts it back on, since its rows count the words a loose hit has
+    // ("Has 2 of 3 words", board B1 of the leadership weekly, 2026-10-17).
+    const looseAt = (evidence ?? {}) as Record<string, { loose?: boolean } | undefined>;
+    const hits = (results as SearchResults).hits.map(shownHit).map((hit) => (looseAt[hit.path]?.loose === true ? { ...hit, loose: true } : hit));
+    return { ...(results as SearchResults), hits, timing: timed(wordsMs) };
+  };
+
+  if (options.half === "meaning") return await meaningHalf(store, await meaningPending, projection, () => timed(0));
+
+  /*
+   * A context with a search database answers from it and nothing else, ready
+   * or still filling (decided by the owner, 2026-10-13: only opening or
+   * editing a note reads storage). A database still filling, or one that
+   * cannot answer, says the index is catching up rather than "no notes"; the
+   * bucket's index below is for a deployment with no search database.
+   */
+  if (projection !== null) {
+    const filling = projection.filling === true;
+    let fast: Awaited<ReturnType<typeof answerFromProjection>> = null;
+    try {
+      fast = await answerFromProjection(projection, {
+        query,
+        prefix: underFolder,
+        tier: options.clearance.scope,
+        isVisible,
+        limit,
+        missIsAnswer: true,
+      });
+    } catch {
+      // Every D1 failure is one of `d1/client.js`'s closed-set codes; the
+      // answer below says it is catching up rather than failing the search.
+    }
+    return await merged({
+      hits: (fast?.hits ?? []).map((hit: { key: string; title: string; snippets: string[]; loose?: boolean }) => ({
+        path: hit.key,
+        title: hit.title,
+        snippets: hit.snippets,
+        ...(hit.loose ? { loose: true } : {}),
+      })),
+      matchCount: fast?.matchCount ?? 0,
+      matchCountIsFloor: filling || !fast || Boolean(fast.matchCountIsFloor),
+      indexIncomplete: filling || !fast,
+      indexMissing: false,
+      // `false`, unconditionally: the projection holds one row per message
+      // with no shard byte cap for a mailbox to cross. See
+      // `SearchResults.reducedRecall`.
+      reducedRecall: false,
+      reducedRecallNotes: [],
+      answeredBy: fast ? "fast" : "none",
+    });
+  }
+
+  const found = await searchIndexedNotes(store as unknown as SearchStore, {
+    isVisible,
+    isIndexable: isIndexableNote,
+    query,
+    prefix: underFolder,
+    limit,
+    budget: createSearchBudget(options.budget ?? CONSOLE_SEARCH_BUDGET),
+    // A person typed this and is watching a spinner, which is exactly who the
+    // rule is for: a miss over an index that believes it is converged buys one
+    // listing and asks again, and an answer with hits in it buys nothing. The
+    // console is where somebody writes a note and then looks for it, so the
+    // case this covers — the index is current as of a minute ago and the note
+    // is newer than that — is the console's own most likely miss.
+    //
+    // A fan-out turns it off; see `refreshOnMiss` in the options above.
+    refreshOnMiss: options.refreshOnMiss ?? true,
+  });
+
+  // A bucket that refused the manifest read is down, not unindexed: throw, so the
+  // caller reports a failure instead of "still being indexed" and schedules no index pass.
+  if (!found.indexed && (found as { unreachable?: boolean }).unreachable === true) {
+    throw new Error("STORAGE_UNREACHABLE: the storage for this context did not answer");
+  }
+  if (!found.indexed) {
+    return {
+      hits: [],
+      matchCount: 0,
+      matchCountIsFloor: false,
+      indexIncomplete: false,
+      indexMissing: true,
+      reducedRecall: false,
+      reducedRecallNotes: [],
+      answeredBy: "none",
+      timing: timed(Date.now() - started),
+    };
+  }
+
+  return await merged({
+    hits: (found.hits ?? []).map((hit) => ({
+      path: hit.key,
+      title: hit.title,
+      snippets: hit.snippets,
+    })),
+    matchCount: found.matchCount ?? 0,
+    matchCountIsFloor: Boolean(found.matchCountIsFloor),
+    indexIncomplete: Boolean(found.indexIncomplete),
+    indexMissing: false,
+    reducedRecall: Boolean(found.reducedRecall),
+    reducedRecallNotes: found.reducedRecallNotes ?? [],
+    answeredBy: "index",
+    refresh: found.refresh,
+    refreshWork: found.refreshWork,
+  });
+}
+
+/**
+ * The meaning half alone: the notes this question is about, each with the
+ * snippet of the passage that matched and how close it was, best first.
+ *
+ * It is `withMeaning` over no word hits, so the privacy filter, the snippet
+ * reads and their cap are the merged search's own, not a second copy. With no
+ * word hits it is "the loosest" search and reads `MEANING_SNIPPET_READS_LOOSE`
+ * notes, which is what the palette's folded line can hold. Meaning off or
+ * failed answers no hits, never an error: the words half is the answer then.
+ */
+async function meaningHalf(
+  store: FileStore,
+  matches: unknown,
+  projection: ProjectionClient | null,
+  timing: () => NonNullable<SearchResults["timing"]>,
+): Promise<SearchResults> {
+  const empty: SearchResults = {
+    hits: [],
+    matchCount: 0,
+    matchCountIsFloor: false,
+    indexIncomplete: false,
+    indexMissing: false,
+    reducedRecall: false,
+    reducedRecallNotes: [],
+    answeredBy: "none",
+  };
+  const merged = await withMeaning(store, empty, matches, {
+    keyField: "path",
+    ...(projection !== null ? { projection: { client: () => projection, filling: projection.filling === true } } : {}),
+  });
+  const evidence = (merged.evidence ?? {}) as Record<string, { meaningScore?: number | null } | undefined>;
+  const hits = (merged.hits as SearchHit[]).map(shownHit).map((hit) => {
+    const score = evidence[hit.path]?.meaningScore;
+    return typeof score === "number" ? { ...hit, closeness: score } : hit;
+  });
+  return { ...empty, hits, matchCount: hits.length, timing: timing() };
+}
+
 /**
  * One pass of the R2 shard index, over a budget the caller owns.
  *
@@ -144,7 +543,8 @@ export async function runIndexPass(
  * sometimes fail on a ten-second fetch deadline partway through.
  *
  * It is reached through the same credential barrier every other file operation
- * goes through, and **scheduled** rather than called, which propagates no taint (CLAUDE.md, "Scheduling is not
+ * goes through, and **scheduled** rather than called: `searchContext` enqueues
+ * it after answering, which propagates no taint (CLAUDE.md, "Scheduling is not
  * calling") and hands the caller nothing to wait for.
  *
  * It is the same `syncShardedIndex` the gateway runs, not a second maintenance

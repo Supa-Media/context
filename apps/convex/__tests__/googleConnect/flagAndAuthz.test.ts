@@ -28,34 +28,31 @@ describe("the flag", () => {
   test("a deployment with MAIL_CONNECT_ENABLED unset refuses to start", async () => {
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
       }),
     );
     expect(errorCode(error)).toBe("MAIL_CONNECT_DISABLED");
   });
 
-  test("MAIL_CONNECT_ENABLED alone does not enable Calendar", async () => {
-    enableMailConnect();
-    const { t, owner, workspaceId } = await personalScenario();
+  test("...and refuses to answer a callback too", async () => {
+    const { t } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
-        workspaceId,
-        syncServices: { gmail: false, calendar: true, chat: false },
-        redirectUri: REDIRECT,
+      t.action(api.functions.googleConnect.completeGmailConnect, {
+        state: "whatever",
+        code: "whatever",
+        completionSecret: "whatever",
       }),
     );
-    expect(errorCode(error)).toBe("CALENDAR_CONNECT_DISABLED");
+    expect(errorCode(error)).toBe("MAIL_CONNECT_DISABLED");
   });
 
   test("the disabled deployment parks nothing", async () => {
     const { t, owner, workspaceId } = await personalScenario();
     await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
       }),
     );
@@ -67,9 +64,8 @@ describe("the flag", () => {
     vi.stubEnv("MAIL_CONNECT_ENABLED", "true");
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
       }),
     );
@@ -90,9 +86,8 @@ describe("only a personal context may connect a Google account", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await sharedScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
       }),
     );
@@ -105,9 +100,8 @@ describe("only a personal context may connect a Google account", () => {
     const { t, workspaceId } = await personalScenario();
     const outsider = await createUser(t, "outsider@example.invalid");
     const error = await captureError(() =>
-      asUser(t, outsider).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, outsider).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
       }),
     );
@@ -133,9 +127,8 @@ describe("only a personal context may connect a Google account", () => {
       const guest = await createUser(t, `${role}@example.invalid`);
       await addMember(t, workspaceId, guest, role);
       const error = await captureError(() =>
-        asUser(t, guest).action(api.functions.googleConnect.startGoogleConnect, {
+        asUser(t, guest).action(api.functions.googleConnect.startGmailConnect, {
           workspaceId,
-          syncServices: { gmail: true, calendar: false, chat: false },
           redirectUri: REDIRECT,
         }),
       );
@@ -177,9 +170,8 @@ describe("only a personal context may connect a Google account", () => {
   test("the owner of their own personal context gets past that check", async () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
-    const result = await asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+    const result = await asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
       workspaceId,
-      syncServices: { gmail: true, calendar: false, chat: false },
       redirectUri: REDIRECT,
     });
     expect(result.authorizeUrl).toContain("accounts.google.com");
@@ -191,9 +183,8 @@ describe("which redirect URIs this deployment answers on", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: "https://attacker.example/cb",
       }),
     );
@@ -204,9 +195,8 @@ describe("which redirect URIs this deployment answers on", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: "https://attacker.example/cb",
       }),
     );
@@ -220,9 +210,8 @@ describe("the backfill window and folder set", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         backfillDays: 30,
       }),
@@ -234,9 +223,8 @@ describe("the backfill window and folder set", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         folders: [],
       }),
@@ -255,9 +243,8 @@ describe("the backfill window and folder set", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         // @ts-expect-error — deliberately outside the validator's own union,
         // proving the server refuses it rather than the client type merely
@@ -272,9 +259,8 @@ describe("the backfill window and folder set", () => {
     enableMailConnect();
     for (const backfillDays of [90, 365, 36_500]) {
       const { t, owner, workspaceId } = await personalScenario();
-      const result = await asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      const result = await asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         backfillDays,
       });
@@ -398,9 +384,8 @@ describe("attachment mode and retention", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         // @ts-expect-error — deliberately outside the validator's own union.
         attachmentMode: "always",
@@ -413,9 +398,8 @@ describe("attachment mode and retention", () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
     const error = await captureError(() =>
-      asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+      asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
         workspaceId,
-        syncServices: { gmail: true, calendar: false, chat: false },
         redirectUri: REDIRECT,
         attachmentRetentionDays: 0,
       }),
@@ -426,9 +410,8 @@ describe("attachment mode and retention", () => {
   test("'forever' is an accepted retention value", async () => {
     enableMailConnect();
     const { t, owner, workspaceId } = await personalScenario();
-    const result = await asUser(t, owner).action(api.functions.googleConnect.startGoogleConnect, {
+    const result = await asUser(t, owner).action(api.functions.googleConnect.startGmailConnect, {
       workspaceId,
-      syncServices: { gmail: true, calendar: false, chat: false },
       redirectUri: REDIRECT,
       attachmentRetentionDays: "forever",
     });

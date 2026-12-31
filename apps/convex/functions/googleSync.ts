@@ -66,13 +66,13 @@
  * messages, once (`lib/filesFns/gmailRecentImport.ts`): a count, not a window.
  */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalQuery } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
+import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
-import { mailConnectEnabled } from "./googleConnect";
+import { mailConnectEnabled, requireActor } from "./googleConnect";
 import { calendarConnectEnabled } from "./calendarConnect";
 /*
  * The arithmetic lives in a leaf module rather than here, because
@@ -83,6 +83,8 @@ import { calendarConnectEnabled } from "./calendarConnect";
  */
 import {
   DEFAULT_SYNC_INTERVAL_MINUTES,
+  MAX_SYNC_INTERVAL_MINUTES,
+  MIN_SYNC_INTERVAL_MINUTES,
   SYNC_STALL_MS,
   failureBackoffMs,
   isDue,
@@ -106,6 +108,96 @@ import { mailArrivedValidator, signalMailArrived } from "./lib/texMailArrived";
 
 /** Connections one sweep may start, bounded like every other sweep here. */
 const SWEEP_BATCH = 50;
+
+function validateSyncInterval(value: number): number {
+  if (!Number.isFinite(value) || !Number.isInteger(value)) {
+    throw new ConvexError({
+      code: "GOOGLE_SYNC_INTERVAL_INVALID",
+      message: `Choose a whole number of minutes, at least ${MIN_SYNC_INTERVAL_MINUTES}.`,
+    });
+  }
+  if (value < MIN_SYNC_INTERVAL_MINUTES) {
+    throw new ConvexError({
+      code: "GOOGLE_SYNC_INTERVAL_TOO_SHORT",
+      message: `Sync can run at most every ${MIN_SYNC_INTERVAL_MINUTES} minutes.`,
+    });
+  }
+  if (value > MAX_SYNC_INTERVAL_MINUTES) {
+    throw new ConvexError({
+      code: "GOOGLE_SYNC_INTERVAL_TOO_LONG",
+      message: `Sync must run at least once a day; ${MAX_SYNC_INTERVAL_MINUTES} minutes is the longest gap.`,
+    });
+  }
+  return value;
+}
+
+/**
+ * How often this account is polled. **Owner of a personal context only.**
+ *
+ * The floor lives here rather than in the picker, because a picker is a
+ * suggestion: this refuses four minutes from a console, from a script, and
+ * from a client that has never seen the UI.
+ */
+export const updateGoogleSyncInterval = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    connectionId: v.id("googleConnections"),
+    syncIntervalMinutes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await requireActor(ctx);
+    const allowed = await ctx.runQuery(internal.functions.googleConnect.requirePersonalOwner, {
+      workspaceId: args.workspaceId,
+      userId,
+    });
+    if (!allowed) {
+      throw new ConvexError({
+        code: "NOT_OWNER",
+        message: "Only the owner can change how often this context syncs.",
+      });
+    }
+    const minutes = validateSyncInterval(args.syncIntervalMinutes);
+    const connection = await ctx.db.get(args.connectionId);
+    /*
+      One refusal for every way of saying no, and `workspaceId` is checked
+      against the row rather than trusted from the caller. An owner of context
+      A naming a connection that belongs to context B must not be able to tell
+      "that is not yours" apart from "there is no such connection" — the same
+      rule `updateGoogleSyncDestination` applies one file over.
+    */
+    if (
+      connection === null ||
+      connection.workspaceId !== args.workspaceId ||
+      connection.disconnectedAt !== undefined
+    ) {
+      throw new ConvexError({
+        code: "GOOGLE_CONNECTION_NOT_FOUND",
+        message: "That Google account is not connected to this context.",
+      });
+    }
+
+    await ctx.db.patch(args.connectionId, {
+      syncIntervalMinutes: minutes,
+      /*
+        A shortened interval takes effect at once rather than after one more
+        wait at the old one — the same property `imessage.ts` gets by reading
+        its settings fresh every pass. A connection that has never synced keeps
+        no `nextSyncAt` at all, because it is already due.
+      */
+      nextSyncAt:
+        connection.lastSyncAt === undefined ? undefined : connection.lastSyncAt + minutes * 60_000,
+      updatedAt: Date.now(),
+    });
+    await recordAudit(ctx, {
+      workspaceId: args.workspaceId,
+      actorUserId: userId,
+      action: "google_sync_interval_updated",
+      details: { connectionId: args.connectionId, syncIntervalMinutes: minutes },
+    });
+    return null;
+  },
+});
 
 /**
  * THE CRON'S ONLY JOB: look, and start passes for connections that are due.

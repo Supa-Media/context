@@ -133,7 +133,7 @@ function report(q: Quality): Report {
 
 /** A `useData` result as the shell hands it over (the page reads it as `unknown`). */
 function data(over: Record<string, unknown> = {}) {
-  return { report: report(quality), meaning, migration, restartFast: jest.fn(), setPaused: jest.fn(), ...over };
+  return { report: report(quality), meaning, migration, restartFast: jest.fn(), restartMeaning: jest.fn(), setPaused: jest.fn(), ...over };
 }
 
 const html = (d: unknown) => searchPage.render!(d);
@@ -245,6 +245,7 @@ describe("Search: indexes", () => {
     expect(h).not.toContain("@maya");
     expect(h).toContain("Can&#39;t read");
     expect(h).toContain("Failed");
+    expect(h).toContain("Restart 1 failed");
     expect(h).toContain("1 workspace");
   });
 
@@ -264,11 +265,11 @@ describe("Search: indexes", () => {
     expect(h).not.toContain("<img src=x>");
   });
 
-  it("draws the side panel for one index, with a restart button for a failed fast search only", () => {
+  it("draws the side panel for one index, with a restart button for the failed ones only", () => {
     const panel = searchPage.props!(data(), "studio-ops");
     expect(panel).toContain("<h3 tabindex=\"-1\">@studio-ops</h3>");
     expect(panel).toContain('data-act="restart" data-id="studio-ops" data-i="2">Restart fast search');
-    expect(panel).not.toContain("Restart meaning");
+    expect(panel).toContain('data-act="restart" data-id="studio-ops" data-i="3">Restart meaning');
     expect(panel).toContain("Cloudflare rate limited us (http_429)");
     const healthy = searchPage.props!(data(), "maya");
     expect(healthy).not.toContain("data-act=\"restart\"");
@@ -291,6 +292,13 @@ describe("Search: acts", () => {
     expect(toastState.text).toBe("Restart fast search for @studio-ops");
   });
 
+  it("restarts search by meaning for the workspace the row names", async () => {
+    const d = data();
+    await searchPage.acts!.restart!(el({ id: "studio-ops", i: "3" }, "Restart meaning"), d);
+    expect((d as { restartMeaning: jest.Mock }).restartMeaning).toHaveBeenCalledWith({ workspaceId: "ws_studio-ops" });
+    expect(toastState.text).toBe("Restart meaning for @studio-ops");
+  });
+
   it("pauses the facts when they run, and resumes them when paused", async () => {
     const d = data();
     await searchPage.acts!.restart!(el({ id: "studio-ops", i: "1" }, "Pause facts"), d);
@@ -299,6 +307,14 @@ describe("Search: acts", () => {
     const paused = data({ migration: { ...migration, paused: true } });
     await searchPage.acts!.restart!(el({ id: "studio-ops", i: "1" }, "Resume facts"), paused);
     expect((paused as { setPaused: jest.Mock }).setPaused).toHaveBeenLastCalledWith({ paused: false });
+  });
+
+  it("restarts every failed or filling meaning index and says how many", async () => {
+    const d = data();
+    (d as { restartMeaning: jest.Mock }).restartMeaning.mockImplementation(async () => ({ restarted: 2 }));
+    await searchPage.acts!.restartall!(el({}), d);
+    expect((d as { restartMeaning: jest.Mock }).restartMeaning).toHaveBeenCalledWith({});
+    expect(toastState.text).toBe("Restarted 2");
   });
 
   it("toasts the error's message when a restart throws", async () => {

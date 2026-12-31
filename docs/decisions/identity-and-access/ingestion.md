@@ -104,6 +104,6 @@ refusal is identical, nobody was told. That was the cautious first guess, not
 the intent, and the owner reversed it deliberately (2026-08): sharing your
 context is a headline flow and must not cost capture. What holds the original
 risk instead is that the policy stays owner-only in both directions — members
-cannot read or change the allow-list — and every
+cannot read or change the allow-list (`functions/ingestion.ts`) — and every
 capture is attributed to the sole owner. Re-tightening this to a member count
 would re-break the flow somebody already decided to keep.

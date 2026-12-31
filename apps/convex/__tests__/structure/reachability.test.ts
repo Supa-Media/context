@@ -285,6 +285,8 @@ describe("no public function can reach a storage secret", () => {
     // empty list would make both guards below pass unconditionally.
     expect(SCHEMA_ENCRYPTED_FIELDS.length).toBeGreaterThan(0);
     expect(PUBLIC_FORBIDDEN_FIELDS).toContain("encryptedsecretaccesskey");
+    expect(PUBLIC_FORBIDDEN_FIELDS).toContain("encryptedsetupcredential");
+    expect(BARRIER_FORBIDDEN_FIELDS).toContain("encryptedsetupcredential");
     // The Google token columns, which the hand-written list never knew about.
     expect(PUBLIC_FORBIDDEN_FIELDS).toContain("encryptedrefreshtoken");
     expect(PUBLIC_FORBIDDEN_FIELDS).toContain("encryptedaccesstoken");
@@ -405,8 +407,11 @@ describe("no public function can reach a storage secret", () => {
 
   test("no public function declares a credential field in its return validator", () => {
     // Derived from the schema, so a new credential column is covered the moment
-    // it is declared.
-    // An opaque sealed value is still the credential.
+    // it is declared. `encryptedsetupcredential` — the Cloudflare provisioning
+    // envelope — arrives that way rather than by being remembered: it seals a
+    // credential that can create buckets and mint further credentials in a
+    // customer's cloud account, so it belongs here for the same reason the
+    // storage envelope does. An opaque value is still the credential.
     const forbidden = PUBLIC_FORBIDDEN_FIELDS;
     for (const [globKey, module] of Object.entries(LIVE_MODULES)) {
       for (const [name, value] of Object.entries(module ?? {})) {

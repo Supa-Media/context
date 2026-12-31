@@ -11,7 +11,7 @@
  *   card, the routines scan, an Obsidian plugin's vault listing);
  * - a `source: "tree"` `manifest` (a tab's Home, pins, recents and quick
  *   switcher, a List's folder walk, the desktop and phone apps' sync);
- * - `notePaths` (link completion, quick open), 
+ * - `notePaths` (link completion, quick open), `folderPaths` (the picker),
  *   `workspaceGraph` (the map), `visiblePaths` (the map's moves panel);
  * - `folderNotes` (Lists and Boards) and `chaosScore`.
  *
@@ -49,7 +49,7 @@ import { attachLinkTable, convexLinkTable } from "./linkTable";
 import { notServed, servedStoreOrNotServed } from "./treeGate";
 import { NODE_PRIVACY_KEY } from "./table";
 
-const TREE_READS = new Set(["list", "notePaths", "workspaceGraph", "visiblePaths", "folderNotes", "chaosScore"]);
+const TREE_READS = new Set(["list", "notePaths", "folderPaths", "workspaceGraph", "visiblePaths", "folderNotes", "chaosScore"]);
 
 /** Whether the tree answers this operation, with no bucket credential opened. */
 export function isTreeRead(operation: { kind: string }): boolean {

@@ -617,3 +617,63 @@ describe("an operator can learn why, without the sender learning anything", () =
     expect(JSON.stringify(entries)).not.toContain("evil");
   });
 });
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * THE UI SWITCH IS NOT A KILL SWITCH.
+ *
+ * `INGESTION_RECEIVER` is what the console reads to decide whether to claim
+ * that mail is being delivered. It is *description*, not control: the Worker
+ * calls these three routes over HTTP and never asks this deployment whether it
+ * considers itself live, so leaving the variable unset makes the console say
+ * "no delivery claims" while mail is captured perfectly well.
+ *
+ * That asymmetry is fine, and it is deliberate — but only while it stays
+ * visible. Someone reading `receiving: false` in the console and concluding
+ * "ingestion is off" would be wrong, and someone who "fixed" that by gating the
+ * routes on it would have built a kill switch out of a label, in a file whose
+ * own comment says a second way to express "off" is a second thing to check.
+ */
+describe("the console's receiver flag gates the console and nothing else", () => {
+  const SOURCES = import.meta.glob(
+    [
+      "../../http.ts",
+      "../../functions/ingestionGateway.ts",
+      "../../functions/lib/ingestionStore.ts",
+      "../../functions/lib/ingestLog.ts",
+    ],
+    { query: "?raw", import: "default", eager: true },
+  ) as Record<string, string>;
+
+  test("the sources are actually being read", () => {
+    // Non-vacuity: an empty glob would pass every assertion below.
+    const paths = Object.keys(SOURCES);
+    expect(paths).toHaveLength(4);
+    expect(Object.values(SOURCES).every((s) => s.length > 0)).toBe(true);
+  });
+
+  test("no part of the inbound-mail path reads INGESTION_RECEIVER", () => {
+    for (const [path, source] of Object.entries(SOURCES)) {
+      expect(
+        source,
+        `${path} reads INGESTION_RECEIVER — the console's flag must not decide whether mail is accepted`,
+      ).not.toContain("INGESTION_RECEIVER");
+      expect(source, `${path} calls ingestionIsReceiving`).not.toContain(
+        "ingestionIsReceiving",
+      );
+    }
+  });
+
+  test("and mail resolves with the flag unset, which is how production is configured", async () => {
+    const original = process.env.INGESTION_RECEIVER;
+    delete process.env.INGESTION_RECEIVER;
+    try {
+      const { t } = await ready();
+      expect((await (await resolve(t, "nora")).json()).ingestion).not.toBeNull();
+    } finally {
+      if (original === undefined) delete process.env.INGESTION_RECEIVER;
+      else process.env.INGESTION_RECEIVER = original;
+    }
+  });
+});

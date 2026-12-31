@@ -108,6 +108,64 @@ export interface R2BucketDetails {
   creationDate?: string;
 }
 
+/**
+ * Read one bucket's metadata.
+ *
+ * Exists for exactly one question — "did this attempt create this bucket?" —
+ * and the only field it needs is the creation date. Same jurisdiction header as
+ * the create, because a jurisdictional bucket is not visible without it and an
+ * absent bucket would otherwise read as "not ours", which is the safe answer to
+ * the wrong question.
+ */
+export async function getR2Bucket(options: {
+  apiToken: string;
+  accountId: string;
+  bucket: string;
+  jurisdiction: R2Jurisdiction;
+}): Promise<R2BucketDetails> {
+  const result = await cloudflareRequest<{ name?: string; creation_date?: string }>({
+    apiToken: options.apiToken,
+    method: "GET",
+    path: `/accounts/${options.accountId}/r2/buckets/${encodeURIComponent(options.bucket)}`,
+    headers:
+      options.jurisdiction === "default"
+        ? undefined
+        : { "cf-r2-jurisdiction": options.jurisdiction },
+  });
+  return { name: result.name, creationDate: result.creation_date };
+}
+
+/**
+ * Was this bucket created by the attempt that is now looking at it?
+ *
+ * **This is the whole safety argument for reusing a bucket rather than
+ * refusing.** A name that is already taken is only a dead end when the bucket
+ * is not ours; when it is ours — created by an earlier run of *this* attempt,
+ * which then failed at the minting step — refusing sends the owner looking for
+ * a new name because of a bucket we made for them.
+ *
+ * The evidence is Cloudflare's own record, not our memory: the bucket must have
+ * been created at or after the moment this provisioning attempt was first
+ * written down. A bucket the customer already had predates that by definition,
+ * because they cannot have created it after starting an attempt they had not
+ * started yet. Everything unknown — no date, an unparseable date, a bucket we
+ * could not read — is `false`, because the direction this must fail in is
+ * "leave the customer's bucket alone".
+ */
+export function bucketCreatedDuringAttempt(input: {
+  creationDate: string | undefined;
+  /** When the provisioning row was first written. Survives retries. */
+  attemptStartedAt: number;
+  toleranceMs?: number;
+}): boolean {
+  if (typeof input.creationDate !== "string" || input.creationDate.length === 0) {
+    return false;
+  }
+  const createdAt = Date.parse(input.creationDate);
+  if (Number.isNaN(createdAt)) return false;
+  return createdAt >= input.attemptStartedAt - (input.toleranceMs ?? CLOCK_SKEW_TOLERANCE_MS);
+}
+
 /** What minting produced. The `value` is a Cloudflare token — handle as such. */
 export interface MintedToken {
   id: string;
@@ -170,7 +228,7 @@ export async function createScopedToken(options: {
     // KNOWN RESIDUAL: if Cloudflare returned an id but no value, a token exists
     // in the customer's account and this is the only place its id was ever
     // visible, so it cannot be revoked afterwards. Every *other* post-mint
-    // failure is taken back by the caller's `revokeApiToken`.
+    // failure is taken back by `revokeApiToken` in `functions/cloudflare.ts`.
     //
     // The response shape is no longer the unknown it was when this was written.
     // Cloudflare documents `POST /accounts/{id}/tokens` as returning `result.id`

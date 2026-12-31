@@ -15,11 +15,13 @@ import { Icon } from "../design/components/Icon";
 import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
+import { canRestartMeaning } from "./meaningIndexes";
 import { INDEXES, healthTone, tierLabel, type IndexCell, type WorkspaceIndexes } from "./searchIndexes";
 import { radii } from "../design/tokens/radii";
 
 export type IndexActions = {
   busy: string | null;
+  restart: (workspaceId: string) => void;
   /** Start the fast search copy again now, rather than on the sweep. */
   restartFast: (workspaceId: string) => void;
   /** Walk a sealed bucket again, for notes saved unsealed after its walk. */
@@ -160,6 +162,7 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
   const styles = useThemedStyles(makeStyles);
   const id = row.slug ?? row.workspaceId;
   const meaning = row.meaningRow;
+  const canRestart = meaning !== null && canRestartMeaning(meaning);
   const columns = [
     {
       key: "fast",
@@ -175,7 +178,14 @@ function Detail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions
     },
     {
       key: "meaning",
-      action: null,
+      action: canRestart ? (
+        <Button
+          label={actions.busy === `meaning:${row.workspaceId}` ? "Restarting…" : "Restart"}
+          disabled={actions.busy !== null}
+          onPress={() => actions.restart(row.workspaceId)}
+          testID={`admin-meaning-restart-${id}`}
+        />
+      ) : null,
       note:
         meaning === null
           ? "No search by meaning for this workspace yet."

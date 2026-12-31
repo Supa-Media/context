@@ -457,6 +457,39 @@ export const backfill = internalAction({
   },
 });
 
+/** Every `dual` workspace's rows and rules pushed whole where the object's copy is not Convex's. From the cron. */
+export const syncRows = internalAction({
+  args: {},
+  returns: v.object({ checked: v.number(), pushed: v.number(), unreachable: v.number() }),
+  handler: async (ctx) => {
+    const counts = { checked: 0, pushed: 0, unreachable: 0 };
+    for (const workspaceId of await ctx.runQuery(internal.functions.workspaceObjectsRows.atHome, { home: "dual" })) {
+      counts.checked += 1;
+      const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "workspaceObjects" });
+      if (client === null) {
+        counts.unreachable += 1;
+        continue;
+      }
+      try {
+        const [rows, rules, held, heldRules] = await Promise.all([
+          convexRows(ctx, workspaceId, 0),
+          convexRules(ctx, workspaceId),
+          client.rows.digest() as Promise<{ rows: number; sha256: string }>,
+          client.rules.get("member") as Promise<{ rules: HeldRules | null }>,
+        ]);
+        const digest = await rowsDigest(rows);
+        if (digest.sha256 === held.sha256 && heldRules.rules?.accessVersion === rules.member.accessVersion) continue;
+        await pushRows(ctx, workspaceId, client, "replace");
+        counts.pushed += 1;
+      } catch (error) {
+        counts.unreachable += 1;
+        console.warn(JSON.stringify({ event: "workspace_rows_sync_failed", workspaceId, ...failureOf(error) }));
+      }
+    }
+    return counts;
+  },
+});
+
 /** Two renderings of the rules, compared as the object holds them. */
 const sameRules = (left: HeldRules | null | undefined, right: HeldRules | null | undefined) =>
   left !== null && left !== undefined && right !== null && right !== undefined &&

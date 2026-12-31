@@ -64,7 +64,8 @@ export function searchOne(store, scope, rules, overrides, query, prefix, embed, 
   return searchBothWays(
     store,
     () => searchVisibleNotes(store, scope, rules, overrides, query, prefix),
-    // A folder, never the start of a sibling's name: see `folderPrefix`.
+    // A folder, never the start of a sibling's name: see `folderPrefix`. The
+    // app answers alike (`apps/convex/__tests__/searchParity.test.ts`).
     { query, scope, prefix: folderPrefix(prefix), isVisible: (path) => canSee(path, scope, rules, overrides), ...(embed ? { embed } : {}), ...(typeof minScore === "number" ? { minScore } : {}) },
     tuning ? { ...(shape ?? {}), ...merge } : shape,
   );

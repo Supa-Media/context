@@ -48,6 +48,15 @@ export async function readCurrentGmailHistoryId(accessToken: string, scopes: str
   }
 }
 
+export function requireMailConnectEnabled(): void {
+  if (!mailConnectEnabled()) {
+    throw new ConvexError({
+      code: "MAIL_CONNECT_DISABLED",
+      message: "Connecting a Google account is not enabled on this deployment.",
+    });
+  }
+}
+
 /** Which Gmail system labels this v1 will ever sync. Spam and Trash are never valid here. */
 export const MAIL_FOLDERS = ["inbox", "sent"] as const;
 export type MailFolder = (typeof MAIL_FOLDERS)[number];

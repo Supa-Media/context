@@ -100,6 +100,13 @@ export const recordToolFailures = internalMutation({
   },
 });
 
+/** Drop failures past their retention, a batch at a time (crons.ts). */
+export const purgeOldToolFailures = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => await pruneFailures(ctx, Date.now()),
+});
+
 export async function pruneFailures(ctx: MutationCtx, now: number) {
   const before = now - TOOL_FAILURE_RETENTION_MS;
   const old = await ctx.db

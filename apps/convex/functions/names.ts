@@ -15,7 +15,12 @@ import type { Id } from "../_generated/dataModel";
 import { checkAvailability } from "./lib/nameClaims";
 import { resolveAddressedUser } from "./lib/identities";
 import { parseInvitee } from "./lib/invitees";
-import { describeRejection, validateName } from "./lib/names";
+import {
+  NAME_MAX_LENGTH,
+  NAME_MIN_LENGTH,
+  describeRejection,
+  validateName,
+} from "./lib/names";
 
 /**
  * Is this name free?
@@ -61,6 +66,37 @@ export const checkNameAvailable = query({
       normalized: availability.normalized,
       reason: availability.reason,
       message: describeRejection(availability.reason),
+    };
+  },
+});
+
+/**
+ * Validate a name's *shape* without touching the database.
+ *
+ * Lets a client give per-keystroke feedback (charset, length, reserved) without
+ * a round trip per character, which also keeps the availability endpoint from
+ * being hammered. Never treat an `ok: true` here as "the name is yours" —
+ * only `createWorkspace` decides that, transactionally.
+ */
+export const validateNameShape = query({
+  args: { name: v.string() },
+  returns: v.object({
+    ok: v.boolean(),
+    normalized: v.string(),
+    reason: v.optional(v.string()),
+    message: v.optional(v.string()),
+    minLength: v.number(),
+    maxLength: v.number(),
+  }),
+  handler: async (_ctx, args) => {
+    const result = validateName(args.name);
+    return {
+      ok: result.ok,
+      normalized: result.normalized,
+      reason: result.ok ? undefined : result.reason,
+      message: result.ok ? undefined : describeRejection(result.reason),
+      minLength: NAME_MIN_LENGTH,
+      maxLength: NAME_MAX_LENGTH,
     };
   },
 });

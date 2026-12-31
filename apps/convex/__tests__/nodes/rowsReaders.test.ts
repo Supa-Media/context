@@ -20,6 +20,7 @@ import type { Id } from "../../_generated/dataModel";
 import schema from "../../schema";
 import { modules } from "../../test.setup";
 import { readerMirror } from "../../functions/lib/nodes/readerRules";
+import { readMirror } from "../../functions/lib/nodes/privacyMirror";
 import { shareableRules } from "../../functions/lib/shares/inboxTitle";
 import { mirrorFile } from "../../functions/lib/nodes/privacyMirror";
 import { loadPrivacyState } from "../../functions/lib/fileOps/privacyState";
@@ -226,6 +227,15 @@ describe("the remaining readers: facts, feed and inbox titles", () => {
 });
 
 describe("readerMirror", () => {
+  test("the reader's view is the rows' rules, with no privacy.md behind it", async () => {
+    const f = await fixture();
+    const reader = await f.t.run(async (ctx) => await readerMirror(ctx, f.ws));
+    expect(reader?.rows).toBe(true);
+    expect(reader?.folders).toContainEqual({ prefix: "1-projects", visibility: "team" });
+    // Nothing stores a mirror any more: the tree's `nodePrivacy` row is never written.
+    expect(await f.t.run(async (ctx) => await readMirror(ctx.db, f.ws))).toBeNull();
+  });
+
   test("rows mode: the rows' rules, with a rows etag that changes when a row does", async () => {
     const f = await rowsWithPlanPrivate();
     const reader = await f.t.run(async (ctx) => await readerMirror(ctx, f.ws));
@@ -315,3 +325,14 @@ describe("the rows' rules are a usable manifest", () => {
   });
 });
 
+describe("writers stand down in rows mode", () => {
+  test("a rules refresh is not stored as a mirror in rows mode: the rows are the rules", async () => {
+    const f = await rowsWithPlanPrivate();
+    await translateMirror(f.t, f.ws, { ...RULES, folders: [] });
+    const held = await f.t.query(internal.functions.nodes.privacy, { workspaceId: f.ws });
+    expect(held).toBeNull();
+    // The refresh went to the rows: `plan.md` keeps its own private base, and the served mirror is the rows' view.
+    const served = await f.t.query(internal.functions.nodes.served, { workspaceId: f.ws });
+    expect(served?.mirror?.notes).toContainEqual({ path: "1-projects/plan.md", visibility: "private" });
+  });
+});

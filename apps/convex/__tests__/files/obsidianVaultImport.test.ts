@@ -375,24 +375,70 @@ describe("Obsidian vault import", { timeout: 60_000 }, () => {
     expect(database).not.toContain("137,80,78,71");
   });
 
-  // `initialCapabilities()` starts every binding at `conditionalWrite: false`, so an import must read first there:
-  // trusting a precondition the backend ignores would overwrite the customer's own note.
-  test.each([
-    ["is create-only, so it cannot overwrite a file that already exists", {}],
-    ["does not lose an existing file on a backend whose conditional writes were never proven", { conditionalWrite: false, ignoreIfMatch: true }],
-  ])("%s", async (_name, backend) => {
-    const f = await fixture(backend);
-    const owner = asUser(f.t, f.owner);
-    const bytes = new TextEncoder().encode("# Replacement\n");
-    const job = await owner.mutation(api.functions.files.startVaultImport, {
-      workspaceId: f.workspaceId, strategy: "merge", sourceFingerprint: "vault-create-only",
-      totalFiles: 1, totalBytes: bytes.byteLength, totalBatches: 1,
+  test("is create-only, so retrying cannot overwrite a file that already exists", async () => {
+    const f = await fixture();
+    const result = await asUser(f.t, f.owner).action(api.functions.files.importVaultBatch, {
+      workspaceId: f.workspaceId,
+      files: [{
+        path: "index.md",
+        bytes: new TextEncoder().encode("# Replacement\n").buffer,
+        contentType: "text/markdown; charset=utf-8",
+      }],
     });
-    const result = await owner.action(api.functions.files.importVaultJobBatch, {
-      workspaceId: f.workspaceId, jobId: job.jobId, sourceFingerprint: "vault-create-only", batchIndex: 0,
-      files: [{ path: "index.md", bytes: bytes.buffer, contentType: "text/markdown; charset=utf-8" }],
-    });
-    expect(result).toMatchObject({ createdFiles: 0, skippedFiles: 1 });
+
+    expect(result.created).toEqual([]);
+    expect(result.skipped).toEqual(["index.md"]);
     expect(await bodyAtPath(f, "index.md")).toBe("# Context\n");
   });
+
+  // The create-only claim above is tested against a backend that honours the
+  // precondition. `initialCapabilities()` starts every binding at
+  // `conditionalWrite: false` — "B2 and arbitrary S3-compatible endpoints do
+  // not reliably [support it]" — and every other conditional write in
+  // `fileOps.ts` reads `store.capabilities` before relying on one. An importer
+  // that sends the precondition and trusts the answer, on a binding recorded as
+  // not having proven it, is the exact failure the probe exists to prevent:
+  // "a lost write with no error, which is the one failure mode a notes product
+  // cannot have" — here, during onboarding, over the customer's own vault.
+  test("does not lose an existing file on a backend whose conditional writes were never proven", async () => {
+    const f = await fixture({ conditionalWrite: false, ignoreIfMatch: true });
+    const result = await asUser(f.t, f.owner).action(api.functions.files.importVaultBatch, {
+      workspaceId: f.workspaceId,
+      files: [{
+        path: "index.md",
+        bytes: new TextEncoder().encode("# Replacement\n").buffer,
+        contentType: "text/markdown; charset=utf-8",
+      }],
+    });
+
+    expect(result.created).toEqual([]);
+    expect(result.skipped).toEqual(["index.md"]);
+    expect(await bodyAtPath(f, "index.md")).toBe("# Context\n");
+  });
+
+  test("is owner-only and refuses Obsidian or Context hidden state", async () => {
+    const f = await fixture();
+    const file = {
+      path: "notes/new.md",
+      bytes: new TextEncoder().encode("# no\n").buffer,
+      contentType: "text/markdown; charset=utf-8",
+    };
+    const editorError = await captureError(() =>
+      asUser(f.t, f.editor).action(api.functions.files.importVaultBatch, {
+        workspaceId: f.workspaceId,
+        files: [file],
+      }),
+    );
+    expect(errorCode(editorError)).toBe("INSUFFICIENT_ROLE");
+
+    const hiddenError = await captureError(() =>
+      asUser(f.t, f.owner).action(api.functions.files.importVaultBatch, {
+        workspaceId: f.workspaceId,
+        files: [{ ...file, path: ".obsidian/plugins.json" }],
+      }),
+    );
+    expect(errorCode(hiddenError)).toBe("PATH_INVALID");
+    expect(await bodyAtPath(f, ".obsidian/plugins.json")).toBeNull();
+  });
 });
+

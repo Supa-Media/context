@@ -298,7 +298,7 @@ export const billingTables = {
    * function reaching a decrypt — which `__tests__/structure.test.ts` refuses.
    * So the mutation writes a row and **schedules** the action ("scheduling is
    * not calling"), the action fills the row in, and the console watches the
-   * row it was handed.
+   * row it was handed. Same shape as `cloudflareProvisioning`.
    *
    * The row holds a URL and no credential. Stripe's checkout URL is a
    * capability — anybody holding it can pay — so it is readable only by the

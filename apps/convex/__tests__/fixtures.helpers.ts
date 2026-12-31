@@ -445,7 +445,7 @@ export async function seedStorageBinding(
  * A Google connection in a chosen state, inserted directly rather than
  * through the real connect flow — same reasoning as `seedStorageBinding`
  * just above: what several tests need is "a workspace with a live Google
- * grant", not a second exercise of `startGoogleConnect`'s own suite.
+ * grant", not a second exercise of `startGmailConnect`'s own suite.
  *
  * The refresh token is sealed with the real `encryptSecret`, bound to this
  * workspace, so a test asserting on the envelope (or on what a scheduled

@@ -4,6 +4,7 @@
   "apps/convex/functions/lib/fileOps/copying.ts": 1,
   "apps/convex/functions/lib/fileOps/folderIcons.ts": 1,
   "apps/convex/functions/lib/fileOps/graph.ts": 2,
+  "apps/convex/functions/lib/fileOps/meaningProjection.ts": 1,
   "apps/convex/functions/lib/fileOps/objectBody.ts": 1,
   "apps/convex/functions/lib/fileOps/projection.ts": 1,
   "apps/convex/functions/lib/fileOps/references.ts": 1,

@@ -20,6 +20,7 @@ import type { MutationCtx } from "../../../_generated/server";
 import { MAIN_ROLES, type MainRole } from "@context/shared/src/folderRoles.cjs";
 import { followMovesForMembers } from "../placesFollow";
 import { markWebsiteMoved } from "../websites/routeChangeAt";
+import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { refreshSnapshot } from "./accessBackfill";
 import { archiveMoveRefusal } from "./archiveTwins";
 import { claimJobBeforeMove, jobOfRow } from "./folderJobs";
@@ -186,6 +187,7 @@ export async function applyBuiltMove(ctx: MutationCtx, args: BuiltMoveArgs): Pro
   if (!trash) await followMovesForMembers(ctx, ws, [{ from, to }], args.mirror);
   await markWebsiteMoved(ctx, ws, { from, to });
   if (!trash) await followFolderSettings(ctx, ws, from, to);
+  await freshenMeaningAfterActivity(ctx, ws);
   // The rules live on rows that moved with the folder, so the access rows are read again.
   await refreshSnapshot(ctx, ws);
 

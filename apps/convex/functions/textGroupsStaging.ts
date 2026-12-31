@@ -5,7 +5,18 @@
  */
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import { stagingChatRowHolds } from "./lib/stagingChat";
+
+export const purge = internalMutation({
+  args: {},
+  returns: v.object({ removed: v.number(), more: v.boolean() }),
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("textGroups").withIndex("by_staging", (q) => q.eq("staging", true)).take(101);
+    for (const row of rows.slice(0, 100)) await ctx.db.delete(row._id);
+    return { removed: Math.min(rows.length, 100), more: rows.length > 100 };
+  },
+});
 
 /**
  * Whether the group row with this key is a simulated group's, marked `staging` when `/agent-texts/group` let it in

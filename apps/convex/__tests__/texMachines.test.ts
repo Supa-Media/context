@@ -297,6 +297,22 @@ describe("the app's look-up, decline and register", () => {
 });
 
 describe("resolve and revoke", () => {
+  test("authentication leaves presence to the workspace object, including for an older machine", async () => {
+    const { t, alice, alfa } = await aFamily();
+    const pairingId = await pairingIdOf(t);
+    await approve(t, alice, alfa);
+    const machine = await json(await claim(t, pairingId));
+    const id = machine.machineId as Id<"texMachines">;
+    await t.run((ctx) => ctx.db.patch(id, { lastSeenAt: 1 }));
+    const before = await t.run((ctx) => ctx.db.get(id));
+    expect((await resolve(t)).status).toBe(200);
+    expect(await t.run((ctx) => ctx.db.get(id))).toEqual(before);
+    const list = await asUser(t, alice).query(api.functions.texMachines.listTexMachines, { workspaceId: alfa });
+    expect(list[0]).not.toHaveProperty("lastSeenAt");
+    await asUser(t, alice).mutation(api.functions.texMachines.revokeTexMachine, { machineId: id });
+    expect((await resolve(t)).status).toBe(401);
+  });
+
   test("a revoked grant resolves to nothing, and an owner removed from the workspace loses the machine", async () => {
     const { t, carol, team } = await aFamily();
     const pairingId = await pairingIdOf(t);
@@ -349,6 +365,34 @@ describe("resolve and revoke", () => {
     expect(await json(again)).toEqual({ revoked: true, workspaceId: alfa });
   });
 
+  test("the app's list never carries a grant hash", async () => {
+    const { t, alice, alfa } = await aFamily();
+    const pairingId = await pairingIdOf(t);
+    await approve(t, alice, alfa);
+    await claim(t, pairingId);
+
+    const list = await asUser(t, alice).query(api.functions.texMachines.listTexMachines, { workspaceId: alfa });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toEqual({
+      _id: expect.any(String),
+      name: "a-laptop",
+      os: "macos",
+      ownerId: alice,
+      status: "active",
+      createdAt: expect.any(Number),
+      lastSeenAt: undefined,
+      revokedAt: undefined,
+    });
+    expect(JSON.stringify(list)).not.toContain("hashedGrant");
+  });
+
+  test("a non-member cannot list a workspace's machines", async () => {
+    const { t, bob, alfa } = await aFamily();
+    const error = await captureError(() =>
+      asUser(t, bob).query(api.functions.texMachines.listTexMachines, { workspaceId: alfa }),
+    );
+    expect(errorCode(error)).toBe("WORKSPACE_NOT_FOUND");
+  });
 });
 
 describe("the gateway's door and the sweep", () => {

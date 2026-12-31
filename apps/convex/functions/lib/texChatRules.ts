@@ -23,9 +23,9 @@ export const TEX_STYLE_WRITES_PER_HOUR = 120;
 export const TEX_STYLE_WINDOW_MS = 60 * 60 * 1000;
 
 /**
- * When Tex speaks up here. A row the 2026-11-01 settings migration did not reach is read through its old
+ * When Tex speaks up here. A row the migration has not reached yet (`texSettingsMigration.ts`) is read through its old
  * mute and style, so a chat that said "Tex, stop" before 2026-11-01 stays stopped.
- * TODO: drop the fallback once no row carries the old fields.
+ * TODO: drop the fallback once the migration has run everywhere.
  */
 export function speaksUpOf(group: Doc<"textGroups">): SpeaksUp | undefined {
   if (group.speaksUp !== undefined) return group.speaksUp;

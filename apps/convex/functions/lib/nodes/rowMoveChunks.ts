@@ -53,6 +53,7 @@ import { canSee } from "../privacy";
 import { MAIN_ROLES, type MainRole } from "@context/shared/src/folderRoles.cjs";
 import { followMovesForMembers } from "../placesFollow";
 import { markWebsiteMoved } from "../websites/routeChangeAt";
+import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { refreshSnapshot } from "./accessBackfill";
 import { claimJobBeforeMove, jobOfRow } from "./folderJobs";
 import { followFolderSettings } from "./settingsFollow";
@@ -235,6 +236,7 @@ export async function beginChunkedMove(
   if (!trash) await followMovesForMembers(ctx, ws, [{ from, to }], args.mirror);
   await markWebsiteMoved(ctx, ws, { from, to });
   if (!trash) await followFolderSettings(ctx, ws, from, to);
+  await freshenMeaningAfterActivity(ctx, ws);
   await refreshSnapshot(ctx, ws);
   await ctx.scheduler.runAfter(ROW_MOVE_LEASE_MS, internal.functions.nodeRowMoves.continueRowMove, { id });
   return { ok: true, kind: "folder", rows: 1, files: [], chunked: id };
@@ -382,6 +384,7 @@ export async function moveRowPage(ctx: MutationCtx, id: Id<"rowMoves">): Promise
     await ctx.db.patch(id, { ...patch, state: "moved", cursor: undefined });
     await retireEmptied(ctx, ws, move.oldParentId, move.now);
     await markWebsiteMoved(ctx, ws, { from: move.from, to: move.to });
+    await freshenMeaningAfterActivity(ctx, ws);
     await refreshSnapshot(ctx, ws);
     return { state: "done", files, left };
   }

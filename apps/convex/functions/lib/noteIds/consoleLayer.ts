@@ -39,7 +39,7 @@ export type ConsoleIdLayoutHooks = {
 type ReadRoute = {
   routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
   readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
-  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
+  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string; refreshOnMiss?: boolean } };
   moves: Promise<readonly unknown[]> | (() => Promise<readonly unknown[]>);
 };
 
@@ -51,9 +51,11 @@ function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Loo
   if (!route) return ordinary;
   const { args, routing, readiness, moves } = route;
   const { kind } = args.operation;
-  const indexing = kind === "projectIndex" && args.scope === "private" &&
+  const indexing = (kind === "projectIndex" || kind === "projectMeaning") && args.scope === "private" &&
     args.actorUserId === undefined && !args.grantedNames?.length;
-  const viewing = args.actorUserId && (kind === "read" || kind === "readMany");
+  // A search that may rebuild a shared index on a miss cannot use a caller's filtered view.
+  const viewing = args.actorUserId && (kind === "read" || kind === "readMany" ||
+    (kind === "search" && args.operation.refreshOnMiss === false));
   if (!indexing && !viewing) return ordinary;
   const { lookupRows, indexKeys } = routing;
   if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||

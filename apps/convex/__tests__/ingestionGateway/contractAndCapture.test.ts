@@ -3,11 +3,14 @@
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, test } from "vitest";
+import { api } from "../../_generated/api";
 import { resolvePersonalContextForIngestion } from "../../functions/lib/ingestionStore";
 import {
   DEFAULT_MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_BYTES_CEILING,
 } from "../../functions/lib/ingestion";
 import {
+  asUser,
   createUser,
   createWorkspace,
   addMember,
@@ -179,12 +182,10 @@ describe("resolving a name that may receive mail", () => {
     expect(seeded.ingestion.attachmentPolicy).toBe("list");
     expect(seeded.ingestion.maxAttachmentBytes).toBe(DEFAULT_MAX_ATTACHMENT_BYTES);
 
-    await t.run(async (ctx) => {
-      const row = await ctx.db
-        .query("ingestionSettings")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-        .unique();
-      await ctx.db.patch(row!._id, { attachmentPolicy: "store", maxAttachmentBytes: 1_500_000 });
+    await asUser(t, ownerId).mutation(api.functions.ingestion.updateIngestionSettings, {
+      workspaceId,
+      attachmentPolicy: "store",
+      maxAttachmentBytes: 1_500_000,
     });
 
     // If this still said "list" the setting would be decorative: the console
@@ -208,7 +209,7 @@ describe("resolving a name that may receive mail", () => {
     expect(declared, "MAX_INLINE_IMAGE_BYTES is no longer declared in apps/mcp").not.toBeNull();
 
     const servable = Number(declared![1]!.replace(/_/g, ""));
-    expect(DEFAULT_MAX_ATTACHMENT_BYTES).toBeLessThanOrEqual(servable);
+    expect(MAX_ATTACHMENT_BYTES_CEILING).toBeLessThanOrEqual(servable);
   });
 
   test("hands back no credential — that is what the second call is for", async () => {
@@ -301,6 +302,35 @@ describe("a shared context cannot receive mail", () => {
 
     const tickets = await t.run((ctx) => ctx.db.query("ingestionTickets").collect());
     expect(tickets).toEqual([]);
+  });
+
+  test("its owner cannot configure ingestion for it either", async () => {
+    const t = setupTest();
+    const ownerId = await createUser(t, OWNER_EMAIL);
+    const workspaceId = await createWorkspace(t, ownerId, "acme-board", {
+      kind: "shared",
+    });
+
+    // The read is honest rather than an error: there genuinely is no policy.
+    expect(
+      await asUser(t, ownerId).query(api.functions.ingestion.getIngestionSettings, {
+        workspaceId,
+      }),
+    ).toBeNull();
+
+    // The write cannot be satisfied, so it refuses rather than reporting
+    // success for a setting that governs nothing.
+    await expect(
+      asUser(t, ownerId).mutation(api.functions.ingestion.updateIngestionSettings, {
+        workspaceId,
+        allowAnySender: true,
+      }),
+    ).rejects.toThrow(/INGESTION_NOT_AVAILABLE|personal context/);
+
+    // …and it wrote nothing on the way out.
+    expect(await t.run((ctx) => ctx.db.query("ingestionSettings").collect())).toEqual(
+      [],
+    );
   });
 
   test("even if it somehow has a policy row, resolve still refuses it", async () => {

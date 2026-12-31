@@ -236,7 +236,7 @@ export async function deleteAccountFor(ctx: MutationCtx, userId: Id<"users">): P
  *  - **Every parked connect attempt, every provider** — swept below via
  *    `CONNECT_ATTEMPT_TABLES` (`functions/lib/connectAttempts.ts`), which is
  *    how `googleConnectAttempts` is covered by one loop instead of one hand-maintained call per provider.
- *  - **`ingestionSettings`**, **`vaultImportJobs`**, **`ingestionTickets`**,
+ *  - **`ingestionSettings`**, **`vaultImportJobs`**, **`ingestionTickets`**, **`cloudflareProvisioning`**,
  *    **`websiteStates`**, **`websiteRouteIndex`**,
  *    **`workspaceKeyRotations`**, **`workspaceInvitations`** (every status),
  *    **`oauthGrants`** and saved lists that name this workspace, **`noteShares`** (every status), **`auditEvents`**,
@@ -453,6 +453,17 @@ export async function deleteWorkspaceCascade(
     .collect();
   for (const ticket of tickets) {
     await ctx.db.delete(ticket._id);
+  }
+
+  // A provisioning row, pending or failed. A pending one may still hold the
+  // sealed account-level Cloudflare credential; a workspace being destroyed is
+  // the strongest possible version of "this attempt is over".
+  const provisioningRows = await ctx.db
+    .query("cloudflareProvisioning")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .collect();
+  for (const row of provisioningRows) {
+    await ctx.db.delete(row._id);
   }
 
   // What this context pays for, and any checkout attempt open on it.

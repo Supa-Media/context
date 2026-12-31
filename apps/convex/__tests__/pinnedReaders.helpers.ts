@@ -140,9 +140,10 @@ export async function setRow(
 }
 
 /** Run the migration to its end, as the cron starts it after a deploy (`pinnedAccounts.startIfDue`). */
-export async function migrate(w: PinnedWorld, pageSize?: number): Promise<void> {
-  await w.t.mutation(internal.functions.pinnedAccounts.page, { phase: "accounts", after: null, pageSize });
+export async function migrate(w: PinnedWorld, pageSize?: number): Promise<string> {
+  const started = await w.t.mutation(internal.functions.pinnedAccounts.start, pageSize === undefined ? {} : { pageSize });
   await drainScheduled(w.t);
+  return started;
 }
 
 /** What `authorizeFileAccess` hands every console read for this person in the pinned workspace. */

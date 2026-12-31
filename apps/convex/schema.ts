@@ -11,6 +11,7 @@ import { shareTables } from "./functions/lib/schema/shares";
 import { storageTables } from "./functions/lib/schema/storage";
 import { credentialTables } from "./functions/lib/schema/credentials";
 import { googleTables } from "./functions/lib/schema/google";
+import { provisioningTables } from "./functions/lib/schema/provisioning";
 import { ingestionTables } from "./functions/lib/schema/ingestion";
 import { jobTables } from "./functions/lib/schema/jobs";
 import { rateLimitTables } from "./functions/lib/schema/rateLimits";
@@ -124,6 +125,7 @@ const schema = defineSchema({
   ...storageTables,
   ...credentialTables,
   ...googleTables,
+  ...provisioningTables,
   ...ingestionTables,
   ...jobTables,
   ...rateLimitTables,

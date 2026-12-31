@@ -75,4 +75,16 @@ export const meaningTables = {
     .index("by_status", ["status"])
     // The sweep's: the rows of one status that have waited longest.
     .index("by_status_updated", ["status", "updatedAt"]),
+
+  /**
+   * Where "on for everyone" has walked to in `storageBindings`: one row, the
+   * page cursor of the 15-minute sweep. It starts over at the end, so a
+   * workspace that connects storage later, or reconnects, is reached on the
+   * next lap. Holds no workspace id and no path.
+   */
+  meaningRollout: defineTable({
+    cursor: v.union(v.string(), v.null()),
+    laps: v.number(),
+    updatedAt: v.number(),
+  }),
 };

@@ -235,7 +235,8 @@ do. Telling somebody to search again for a fix that is not coming is a
   itself carries every shed note including private ones, exactly the way
   `manifest.filters` already does, and nothing raw leaves this function.
   Proved both ways: a team caller reads their own shed note's path and never
-  a private one shed in the same pass (`orientation.test.mjs`).
+  a private one shed in the same pass (`consoleSearch.test.ts`,
+  `orientation.test.mjs`).
 - **It answers a scoped claim, not "this mail is gone".** A shed note is
   reduced to one surviving document, not deleted — `read_note` still returns
   it whole — so the wording a person reads
@@ -294,7 +295,7 @@ answer — plus the `isVisible` filter proved with a real scoped predicate
 dropped filter) and a rebuild-from-files round trip. `apps/mcp/test/
 searchIntegration.test.mjs` proves the *rendered* tool text, not only the
 object underneath it. `apps/mcp/test/orientation.test.mjs` proves `orient`'s
-own privacy split. A control plane test (removed 2026-12-31 with the control plane's own search) proved the
+own privacy split. `apps/convex/__tests__/consoleSearch.test.ts` proves the
 plumbing through `searchNotes` and `maintainSearchIndex`, including a real
 shed produced through a test-only `shardByteCap` injection (the same pattern
 `syncShardedIndex` itself already documents) rather than a stubbed number.

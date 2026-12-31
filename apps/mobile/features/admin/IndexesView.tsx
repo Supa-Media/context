@@ -31,7 +31,7 @@ import { IndexRows, type IndexActions } from "./IndexRows";
 import { messageFor } from "./SecretDialogs";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { whenLabel } from "./agent";
-import { fastRestartedLine } from "./meaningIndexes";
+import { fastRestartedLine, restartedLine, stuckMeaningCount } from "./meaningIndexes";
 import {
   INDEXES,
   countParts,
@@ -62,6 +62,7 @@ export function useIndexesAttention(): number | null {
 export function IndexesView() {
   const styles = useThemedStyles(makeStyles);
   const report = useQuery(api.functions.meaningAdmin.meaningIndexReport, {});
+  const restart = useMutation(api.functions.meaningAdmin.restartMeaningIndexing);
   const restartFast = useMutation(api.functions.meaningAdmin.restartFastSearch);
   const migration = useQuery(api.functions.nodesMigration.report, {});
   const setMigrationPaused = useMutation(api.functions.nodesMigration.setPaused);
@@ -90,6 +91,12 @@ export function IndexesView() {
     }
   }
 
+  const restartMeaning = (workspaceId?: string) =>
+    act(workspaceId ? `meaning:${workspaceId}` : "meaning:all", async () => {
+      const result = await restart(workspaceId ? { workspaceId: workspaceId as Id<"workspaces"> } : {});
+      return restartedLine(result.restarted, result.outcome);
+    });
+
   const togglePaused = () => {
     const next = !paused;
     return act("convex:pause", async () => {
@@ -101,6 +108,7 @@ export function IndexesView() {
 
   const actions: IndexActions = {
     busy,
+    restart: restartMeaning,
     restartFast: (workspaceId) =>
       void act(`fast:${workspaceId}`, async () =>
         fastRestartedLine((await restartFast({ workspaceId: workspaceId as Id<"workspaces"> })).outcome),
@@ -116,6 +124,7 @@ export function IndexesView() {
 
   const attention = rows.filter(needsAttention);
   const shown = (show === "attention" ? attention : rows).filter((row) => matchesFind(row, find));
+  const stuck = stuckMeaningCount(report?.rows ?? []);
 
   return (
     <View style={styles.view} testID="admin-indexes">
@@ -147,6 +156,18 @@ export function IndexesView() {
                     />
                   </>
                 )
+              ) : index.key === "meaning" ? (
+                <>
+                  <Text variant="meta" style={styles.grow}>
+                    Restart never turns on a workspace whose owner turned it off.
+                  </Text>
+                  <Button
+                    label={busy === "meaning:all" ? "Restarting…" : `Restart ${stuck} stuck`}
+                    disabled={busy !== null || stuck === 0}
+                    onPress={() => void restartMeaning()}
+                    testID="admin-meaning-restart-all"
+                  />
+                </>
               ) : (
                 <Text variant="meta" style={styles.grow}>
                   Keeps itself current after every change.

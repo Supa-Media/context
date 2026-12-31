@@ -13,13 +13,13 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { action, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { action, internalQuery, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { recordAudit } from "./lib/audit";
 import { hashToken } from "./lib/crypto";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { TEXTS_CLIENT_ID } from "./textLinks";
-import { internalMutation } from "./lib/rowWatch/mutations";
+import { mutation, internalMutation } from "./lib/rowWatch/mutations";
 import { requireAuthId } from "./lib/signedIn";
 import { consumeRateLimit } from "./lib/rateLimit";
 import {
@@ -534,3 +534,47 @@ export const declineTexMachinePairing = action({
   },
 });
 
+/** The machines of a workspace, newest first. Never the grant's hash. Any member may see them. */
+export const listTexMachines = query({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.array(
+    v.object({
+      _id: v.id("texMachines"),
+      name: v.string(),
+      os: v.string(),
+      ownerId: v.id("users"),
+      status: v.union(v.literal("active"), v.literal("revoked")),
+      createdAt: v.number(),
+      // Kept optional for legacy clients. The workspace object supplies live presence via /machines/app/list.
+      lastSeenAt: v.optional(v.number()),
+      revokedAt: v.optional(v.number()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await requireAuthId(ctx);
+    await requireWorkspaceAccess(ctx, args.workspaceId, userId);
+    const rows = await ctx.db
+      .query("texMachines")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .order("desc")
+      .take(100);
+    return rows.map((row) => ({
+      _id: row._id,
+      name: row.name,
+      os: row.os,
+      ownerId: row.ownerId,
+      status: row.status,
+      createdAt: row.createdAt,
+      revokedAt: row.revokedAt,
+    }));
+  },
+});
+
+export const revokeTexMachine = mutation({
+  args: { machineId: v.id("texMachines") },
+  returns: v.object({ revoked: v.literal(true), workspaceId: v.id("workspaces") }),
+  handler: async (ctx, args) => {
+    const userId = await requireAuthId(ctx);
+    return await revokeMachineAs(ctx, args.machineId, userId);
+  },
+});

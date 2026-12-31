@@ -83,6 +83,27 @@ export function meaningFailureLine(row: Pick<MeaningIndexRow, "errorCode" | "err
   return row.errorCause === null ? words : `${words} (${row.errorCause})`;
 }
 
+/** Restart is offered for every row an owner has not turned off and that is not on its way out. */
+export function canRestartMeaning(row: Pick<MeaningIndexRow, "status" | "enabled">): boolean {
+  return row.enabled && row.status !== "releasing" && row.status !== "off";
+}
+
+/** The rows that "Restart everything stuck" would touch. */
+export function stuckMeaningCount(rows: readonly Pick<MeaningIndexRow, "status" | "enabled">[]): number {
+  return rows.filter(
+    (row) => row.enabled && (row.status === "failed" || row.status === "provisioning" || row.status === "backfilling"),
+  ).length;
+}
+
+/** The line after a restart, said in the panel. */
+export function restartedLine(restarted: number, outcome?: string): string {
+  if (outcome === "turnedOff") return "Not restarted: the owner turned search by meaning off.";
+  if (outcome === "busy") return "Not restarted: it is already setting up or being deleted.";
+  if (outcome === "noWorkspace") return "Not restarted: that workspace no longer exists.";
+  if (restarted === 0) return "Nothing needed restarting.";
+  return restarted === 1 ? "Restarted. It picks up where it stopped." : `Restarted ${restarted} workspaces.`;
+}
+
 /** What fast search's Restart did, from `meaningAdmin.restartFastSearch`'s outcome. */
 export function fastRestartedLine(outcome: string): string {
   switch (outcome) {

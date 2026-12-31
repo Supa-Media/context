@@ -99,6 +99,7 @@ describe("nodes: tenant isolation", () => {
 
     const listed = await t.query(internal.functions.nodes.listLive, { workspaceId: alpha, limit: 100 });
     expect(listed.rows).toEqual([]);
+    expect(await t.query(internal.functions.nodes.privacy, { workspaceId: alpha })).toBeNull();
     expect(await t.query(internal.functions.nodes.served, { workspaceId: alpha })).toBeNull();
 
     // And the other way round: beta sees its own rows, and only them.
@@ -106,6 +107,7 @@ describe("nodes: tenant isolation", () => {
       "secret/beta.md",
     ]);
     // Rules are the rows now: beta's version is the one its own `secret/` row makes, and alpha's is not it.
+    // (No `nodePrivacy` mirror is kept in rows mode, so the mirror table is not what answers here.)
     const betaVersion = await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: beta });
     expect(betaVersion).toMatch(/^rows:/);
     expect(betaVersion).not.toBe(await t.query(internal.functions.nodesAccess.privacyEtagNow, { workspaceId: alpha }));

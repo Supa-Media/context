@@ -171,7 +171,9 @@ export const clearManagedRetention = internalMutation({
  *
  * ## Adopting is the correct behaviour here, and it is not in the BYO path
  *
- * A taken bucket name in our account leaves no doubt whose it is: the
+ * A taken bucket name on the customer's own account is a question — it might
+ * be *their* bucket, and `provisionCloudflareStorage` asks Cloudflare when it
+ * was created before touching it. In our account there is no such doubt: the
  * name is `ctx-<workspace id>`, the id is immutable and unguessable, and only
  * this function creates buckets there. So a bucket that already exists for
  * this workspace **is** this workspace's, and the run adopts it.

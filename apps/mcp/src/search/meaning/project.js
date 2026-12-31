@@ -20,7 +20,9 @@
  * meeting off a little past its half-hour mark: the owner searched "leaving
  * the team" for a 51-minute call where someone talks about not doing their
  * role anymore, and that part of the transcript was never in the index. 48
- * covers about 65,000 characters, a call of an hour and a half.
+ * covers about 65,000 characters, a call of an hour and a half. Raising it
+ * again is safe the same way: the catch-up pass re-embeds the notes that
+ * filled the old cap (`catchup.js`, `passages` in its map).
  *
  * ## Ids carry no path
  *
@@ -74,7 +76,8 @@ const pathHash = async (path) => (await sha256Hex(path)).slice(0, 40);
  * the `path` and `tier` riding as metadata change, and those are rewritten from
  * the stored vectors (`repathPassages`) with no model call and no note read.
  * The path is the key only for a note with no id (a store with no control
- * plane, a test's bucket), and for passages written before the switch. A note id never ends
+ * plane, a test's bucket), and for passages written before the switch, which
+ * the catch-up pass moves over to the id (`catchup.js`). A note id never ends
  * in `.md` and every key a path gives does, so the two cannot meet.
  */
 export function meaningKeyOf(path, noteId) {
@@ -154,7 +157,8 @@ const REPATH_FIRST = 20;
  *
  * `moves` are `{noteId, path, visibility}`, the note's id and where it is now,
  * and `from` where its passages are filed now when that is not the id: the
- * path an older write filed them under. Adopted passages are
+ * path an older write filed them under, which the catch-up pass adopts this
+ * way rather than asking the model again (`catchup.js`). Adopted passages are
  * written under the id and the old ones left for the caller to delete.
  * A note's passages are a run from 0 (see `deleteStaleTails`), so the first
  * `REPATH_FIRST` ids are asked for together and the rest only for a note that

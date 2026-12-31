@@ -167,10 +167,11 @@ beforeEach(() => {
 });
 
 describe("the console's context list as a revocation signal", () => {
-  test("ordinary console startup watches membership", async () => {
+  test("ordinary console startup watches membership without opening a search subscription", async () => {
     const watched = new Set<string>();
     await mountConsole(MY_WORKSPACES, watched);
     expect(watched.has(getFunctionName(api.functions.workspaces.listMyWorkspaces))).toBe(true);
+    expect(watched.has(getFunctionName(api.functions.fastSearch.searchableContexts))).toBe(false);
   });
 
   test("a context that is no longer listed loses its cached bodies on mount", async () => {
