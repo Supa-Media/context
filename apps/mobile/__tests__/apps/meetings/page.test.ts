@@ -143,6 +143,15 @@ test("one the device could not discard says so, and is tried again in one press"
   expect(did).toEqual(["discard", "gone"]);
 });
 
+test("a discard on its way is not called stuck until it has had its time", async () => {
+  const { words } = await open(recording());
+  act(() => void meetings.set(device([record({ state: "recording", title: "Removal pending" }, { discarding: true })])));
+  expect(words()).toContain("Discarding this meeting");
+  expect(words()).not.toContain("Not discarded yet");
+  act(() => void jest.advanceTimersByTime(3_000));
+  expect(words()).toContain("Not discarded yet");
+});
+
 test("a discard that finishes after another meeting was opened leaves that one alone", async () => {
   let finish = nothing;
   const discard = () => new Promise<{ ok: true }>((done) => (finish = () => (meetings.set(device()), done({ ok: true }))));

@@ -76,6 +76,14 @@ function Page(page: MeetingPageProps) {
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  // A discard takes a moment, and only one that was left behind, or takes longer than that, has something to say.
+  const discarding = meeting?.phase === "discarding";
+  const [stuck, setStuck] = useState(discarding);
+  useEffect(() => {
+    if (!discarding) return undefined;
+    const later = setTimeout(() => setStuck(true), 3_000);
+    return () => clearTimeout(later);
+  }, [discarding]);
   /** One already said yes to, that the device could not finish. */
   const discard = async () => {
     const done = await app.actions.discard(id);
@@ -101,10 +109,11 @@ function Page(page: MeetingPageProps) {
           : <View style={styles.alone}><EmptyState headline="That meeting is not on this device." testID="meeting-missing" /></View>
       ) : meeting.phase === "discarding" ? (
         <View style={[...column, styles.stack]}>
-          <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">{meeting.title}</Text>
-          <Banner status="blocked" compact={!wide} title="Not discarded yet" action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
+          {/* Its own title went with what was removed first. */}
+          <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">Discarding this meeting</Text>
+          {failure === null && !stuck ? null : <Banner status="blocked" compact={!wide} title="Not discarded yet" action={<Button kind="quiet" size="sm" label="Try again" accessibilityLabel="Try discarding this meeting again" onPress={() => void discard()} testID="meeting-discard-again" />} testID="meeting-discarding">
             {failure ?? "Some of it is still on this device."}
-          </Banner>
+          </Banner>}
         </View>
       ) : (
         <Written {...page} meeting={meeting} live={live} copied={copied} />

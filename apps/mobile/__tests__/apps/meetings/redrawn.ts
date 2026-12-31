@@ -27,8 +27,8 @@ const CHANGED: readonly (readonly [RegExp, string])[] = [
   [/^data-testid=meeting-(dead-link|missing)$/gm, "data-testid=meeting-$1\nrole=heading"],
   // A device that keeps nothing is not said to keep what is recorded.
   [/^"Record one and it is kept here\."\n(?=[^]*^"This browser is private)/gm, ""],
-  // One still being discarded keeps its title, and has the press it asked for.
-  [/^"Removal pending\. Try Discard again\."$/gm, 'role=heading\n"Crew meeting"\nrole=note data-testid=meeting-discarding\n"Not discarded yet"\n"Some of it is still on this device."\nrole=button data-testid=meeting-discard-again aria-label=Try discarding this meeting again tabindex=0\n"Try again"'],
+  // One still being discarded says so, and has the press it asked for.
+  [/^"Removal pending\. Try Discard again\."$/gm, 'role=heading\n"Discarding this meeting"\nrole=note data-testid=meeting-discarding\n"Not discarded yet"\n"Some of it is still on this device."\nrole=button data-testid=meeting-discard-again aria-label=Try discarding this meeting again tabindex=0\n"Try again"'],
   // Nothing in it: no transcript of so many minutes under the words that say so.
   [/(^"Nothing was recorded and no notes were typed\."$[^]*)^role=button data-testid=meeting-transcript-toggle .*\n"Transcript"\n"18 min"$/gm, "$1"],
   // The folder it went to, where a whole path broke in the middle of the file's name.
