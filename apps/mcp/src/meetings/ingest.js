@@ -76,7 +76,7 @@ import {
   updateSession,
   writeSession,
 } from "./state.js";
-import { foldEnd } from "./ending.js";
+import { foldEnd } from "../../../../packages/meetings/server/ending.js";
 
 const BASE = ROUTES.sessions;
 
