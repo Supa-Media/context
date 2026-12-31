@@ -4,7 +4,7 @@ import type { AudioRecorder } from "expo-audio";
 import type { PcmFormat } from "../wav";
 import type { ActiveWav, AudioSpool } from "../spoolShared";
 import { ANDROID_RECORDING_OPTIONS, PCM_RECORDING_OPTIONS } from "./recordingFormat";
-import { discard } from "./recordingFiles";
+import { discard, openInputs } from "./recordingFiles";
 
 export interface DeviceState {
   continuous: boolean;
@@ -54,6 +54,7 @@ export function createDevice(
     );
     rec.statusSubscription = opened.addListener("recordingStatusUpdate", onStatus);
     rec.device = opened;
+    openInputs.add(opened);
     /*
       A new device writes a new file, so what this module knows about the old
       one is now wrong — and wrong in the direction that loses audio: a read
@@ -100,6 +101,7 @@ export function createDevice(
     }
     const leftover = open.uri;
     if (leftover !== null && !rec.inFlightUris.has(leftover)) discard(leftover);
+    openInputs.delete(open);
     open.release();
   }
 
