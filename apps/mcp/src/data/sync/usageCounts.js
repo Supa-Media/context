@@ -13,8 +13,9 @@
  * of `cohorts.csv` partition the same sign-up rows, masking each cell alone is not enough: the sum of one sheet would
  * be a total for the others, and each product/channel's cohort weeks sum to its `signup-sources.csv` row. When two or
  * more grouped sign-up sheets are published and any of them hides a group under 5 (or a cohort week whose
- * `signed_up` is still empty), each published grouped sign-up sheet leaves one row's count cells blank, chosen by a
- * fixed label rule that does not depend on the counts: `signup-refs.csv` chooses its first row that is not `reddit`
+ * `signed_up` is still empty), each published grouped sign-up sheet suppresses at least one row's count cells, chosen
+ * by a fixed label rule that does not depend on the counts, and may suppress more rows per channel below:
+ * `signup-refs.csv` chooses its first row that is not `reddit`
  * or `reddit-community` (else its first named row), `signup-sources.csv` chooses its `unknown` channel row if it has
  * one (else its first row), and `cohorts.csv` chooses its first row, blanking that row's `signed_up` and every derived
  * count/percent cell beside it (`day1_active`, `week2_active`, `week2_percent`, `week4_active`, `week4_percent`), since
@@ -655,6 +656,7 @@ async function rollbackCountSheets(at, committed, { unsafeToRestoreDaily: initia
   const failedPaths = [];
   let unsafeToRestoreDaily = initialUnsafe;
   let dailyLeftAsWritten = false;
+  let dailyLeftChanged = false;
   let dailyLeftUnrestored = false;
   for (const entry of [...committed].reverse()) {
     if (entry.isDaily && unsafeToRestoreDaily) {
@@ -662,23 +664,31 @@ async function rollbackCountSheets(at, committed, { unsafeToRestoreDaily: initia
       dailyLeftAsWritten = true;
       continue;
     }
+    let failure = null;
     try {
       // Only over the version this run wrote: if someone edited it after, that newer version wins and rollback
       // reports it as not put back.
-      if (typeof entry.etag !== "string" || entry.etag === "") throw new Error("written version unknown");
-      const wrote = await writeOver({
-        store: at.store, client: at.client, workspaceId: at.workspaceId, armedBy: at.armedBy,
-        path: entry.path, key: entry.key, current: { etag: entry.etag }, next: entry.oldText, now: at.now,
-        details: { rows: entry.oldRows, added: 0, changed: 0, from: "context usage", rollback: true },
-      });
-      if (wrote.result) throw new Error("write refused");
+      if (typeof entry.etag !== "string" || entry.etag === "") {
+        failure = "failed";
+      } else {
+        const wrote = await writeOver({
+          store: at.store, client: at.client, workspaceId: at.workspaceId, armedBy: at.armedBy,
+          path: entry.path, key: entry.key, current: { etag: entry.etag }, next: entry.oldText, now: at.now,
+          details: { rows: entry.oldRows, added: 0, changed: 0, from: "context usage", rollback: true },
+        });
+        if (wrote.result) failure = typeof wrote.result.said === "string" && wrote.result.said.includes("changed while the sync ran") ? "changed" : "failed";
+      }
     } catch {
+      failure = "failed";
+    }
+    if (failure !== null) {
       failedPaths.push(entry.path);
       if (!entry.isDaily) unsafeToRestoreDaily = true;
+      else if (failure === "changed") dailyLeftChanged = true;
       else dailyLeftUnrestored = true;
     }
   }
-  return { count: committed.length, failedPaths, dailyLeftAsWritten, dailyLeftUnrestored };
+  return { count: committed.length, failedPaths, dailyLeftAsWritten, dailyLeftChanged, dailyLeftUnrestored };
 }
 
 /**
@@ -852,15 +862,18 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
       const rolled = await rollbackCountSheets(at, committed, { unsafeToRestoreDaily: groupMayHaveLanded });
       const left = rolled.dailyLeftAsWritten
         ? " daily.csv was left as written (without numeric sign-up counts)."
-        : rolled.dailyLeftUnrestored
+        : rolled.dailyLeftChanged
           ? " daily.csv was left as it now stands because it changed after this run wrote it."
-          : "";
+          : rolled.dailyLeftUnrestored
+            ? " daily.csv was left as it now stands."
+            : "";
+      const restoredCount = rolled.count - (rolled.dailyLeftAsWritten ? 1 : 0);
       const restored = rolled.failedPaths.length === 0
-        ? left
-          ? "The other team count sheets written this run were put back as they were."
-          : "The team count sheets written this run were put back as they were."
+        ? restoredCount > 0
+          ? `${left ? "The other " : "The "}team count sheets written this run were put back as they were.`
+          : ""
         : `Could not put back ${rolled.failedPaths.join(", ")}.`;
-      const said = rolled.count === 0 ? where : `${where} ${restored}${left}`;
+      const said = rolled.count === 0 ? where : `${where}${restored ? ` ${restored}` : ""}${left}`;
       return { result: failed(said) };
     }
     committed.push({ name, path: p.path, key: p.key, oldText: p.held.text, oldRows: p.oldRows, isDaily: name === "daily", etag: wrote.etag });

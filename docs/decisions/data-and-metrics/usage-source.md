@@ -232,14 +232,16 @@ a stale one). A failed grouped write is re-read before rollback: if it landed de
 and if that cannot be confirmed `daily.csv` is left blank rather than restored to numeric sign-up counts. When `daily.csv` is made but cannot be refreshed — activity or sign-ups was held back, or its
 destination was refused — the grouped sign-up sheets are not written either, and the run says so. A made grouped
 sign-up sheet that cannot be refreshed (its source was held back) blocks all grouped and daily writes the same way,
-so the published grouped set never mixes fresh and stale sheets.
+so the published grouped set never mixes fresh and stale sheets. This rolls back a failure within a run; it is not
+crash-atomic, so a crash between puts can leave a mixed grouped set that a later run holds until the source recovers.
 
 Staff are left out of every `*_non_staff` column and the cohort counts (`cohorts.csv` still counts a blank staff mark,
 as its section below says); a blank staff mark counts in the everyone totals (`daily.csv`, `signup-refs.csv`,
 `signup-sources.csv`, cohort `signed_up`) and never in a `*_non_staff` column. The panels and counts are for the team,
 never a public page, website publish or share link. A further column, split or finer time step needs a new privacy
 review. Tests: `apps/mcp/test/dataSyncUsageCounts.test.mjs`,
-`apps/mcp/test/dataSyncUsageAggregates.test.mjs`.
+`apps/mcp/test/dataSyncUsageAggregates.test.mjs`,
+`apps/mcp/test/dataSyncUsageAggregatesRollback.test.mjs`.
 
 ## Group-chat guests who start their own chat, in the same source
 

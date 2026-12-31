@@ -556,6 +556,7 @@ test/dataSyncUsageAlert.test.mjs
 test/dataSyncUsageCohorts.test.mjs
 test/dataSyncUsageCounts.test.mjs
 test/dataSyncUsageAggregates.test.mjs
+test/dataSyncUsageAggregatesRollback.test.mjs
 test/dataSyncUsageGuestChats.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
