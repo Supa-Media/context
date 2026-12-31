@@ -9,16 +9,19 @@
  * raw row or sheet is copied here.
  *
  * Grouped counts never name fewer than 5 people, zero included: they read `<5`, and no grouped sheet has a total row
- * that could be subtracted from its rows. `active.csv` and `daily.csv` are the earlier totals-only sheets; `daily.csv`
- * was reviewed with small totals included (SUPA-498). A row whose values did not change keeps its `read_at`, so an
- * unchanged run writes nothing.
+ * that could be subtracted from its rows. `daily.csv` follows the same rule for its sign-up columns: counts under 5
+ * read `<5`, and a day whose sign-ups include someone from a group the published grouped sheets hide as `<5` is left
+ * blank in both sign-up columns, because any number there could be subtracted from the grouped sheets to name the
+ * hidden group (masking it `<5` would still bound it from above and could pin a hidden count when the day totals add
+ * up). `active.csv` is the earlier totals-only sheet; `daily.csv`'s active columns are the same exact totals as
+ * `active.csv`. A row whose values did not change keeps its `read_at`, so an unchanged run writes nothing.
  */
 
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { mergeSynced } from "./keep.js";
 import { failed, readSheet, sheetRowAt, writeOver } from "./runParts.js";
-import { HIDDEN, MIN_COUNT, cohortRows } from "./usageCohorts.js";
+import { COHORT_KEEP_DAYS, HIDDEN, MIN_COUNT, cohortRows, mondayOf } from "./usageCohorts.js";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;
@@ -43,18 +46,21 @@ export const COUNT_SHEET = Object.freeze({
   ]),
 });
 
-/** Sign-ups and active people per UTC day, from SUPA-498 (#2435): counts only, small totals included. */
+/**
+ * Sign-ups and active people per UTC day, last 30 days only. Sign-up counts read `<5` under 5 and are blank on days
+ * that could be subtracted from the grouped sheets; active counts are the exact totals of `active.csv`.
+ */
 export const DAILY_SHEET = Object.freeze({
   folder: FOLDER,
   file: "daily.csv",
   key: "day",
   date: "day",
-  keepDays: 400,
+  keepDays: 30,
   columns: Object.freeze([
     { name: "day", type: "date" },
     { name: "read_at", type: "date" },
-    { name: "sign_ups", type: "number" },
-    { name: "sign_ups_non_staff", type: "number" },
+    { name: "sign_ups", type: "text" },
+    { name: "sign_ups_non_staff", type: "text" },
     { name: "active", type: "number" },
     { name: "active_non_staff", type: "number" },
   ]),
@@ -168,6 +174,7 @@ export function activeCountRows(activity, now, heldRows = []) {
 
   const activeByDay = new Map();
   const staffByDay = new Map();
+  const nonStaffByDay = new Map();
   const days = new Set();
   for (const row of Array.isArray(activity) ? activity : []) {
     const day = String(row?.day ?? "").slice(0, 10);
@@ -179,6 +186,9 @@ export function activeCountRows(activity, now, heldRows = []) {
     if (String(row?.staff ?? "") === "1") {
       if (!staffByDay.has(day)) staffByDay.set(day, new Set());
       staffByDay.get(day).add(row.person);
+    } else if (String(row?.staff ?? "") === "0") {
+      if (!nonStaffByDay.has(day)) nonStaffByDay.set(day, new Set());
+      nonStaffByDay.get(day).add(row.person);
     }
   }
   for (const row of Array.isArray(heldRows) ? heldRows : []) {
@@ -190,14 +200,16 @@ export function activeCountRows(activity, now, heldRows = []) {
   for (const day of [...days].sort()) {
     const everyone = new Set();
     const staff = new Set();
+    const nonStaffSet = new Set();
     const first = dayMs(day) - (WINDOW_DAYS - 1) * DAY_MS;
     for (let i = 0; i < WINDOW_DAYS; i += 1) {
       const at = dayOf(first + i * DAY_MS);
       for (const person of activeByDay.get(at) ?? []) everyone.add(person);
       for (const person of staffByDay.get(at) ?? []) staff.add(person);
+      for (const person of nonStaffByDay.get(at) ?? []) nonStaffSet.add(person);
     }
     let nonStaff = 0;
-    for (const person of everyone) if (!staff.has(person)) nonStaff += 1;
+    for (const person of everyone) if (nonStaffSet.has(person) && !staff.has(person)) nonStaff += 1;
     rows.push({ day, read_at: readAt(now), active: String(everyone.size), active_non_staff: String(nonStaff) });
   }
   return rows;
@@ -214,6 +226,7 @@ export function returningCountRows(activity, now, heldRows = []) {
 
   const returningByDay = new Map();
   const staffByDay = new Map();
+  const nonStaffByDay = new Map();
   const days = new Set();
   for (const row of Array.isArray(activity) ? activity : []) {
     const day = String(row?.day ?? "").slice(0, 10);
@@ -223,6 +236,9 @@ export function returningCountRows(activity, now, heldRows = []) {
     if (String(row?.staff ?? "") === "1") {
       if (!staffByDay.has(day)) staffByDay.set(day, new Set());
       staffByDay.get(day).add(row.person);
+    } else if (String(row?.staff ?? "") === "0") {
+      if (!nonStaffByDay.has(day)) nonStaffByDay.set(day, new Set());
+      nonStaffByDay.get(day).add(row.person);
     }
     if (String(row?.returning ?? "") !== "1") continue;
     if (!returningByDay.has(day)) returningByDay.set(day, new Set());
@@ -237,21 +253,114 @@ export function returningCountRows(activity, now, heldRows = []) {
   for (const day of [...days].sort()) {
     const everyone = new Set();
     const staff = new Set();
+    const nonStaffSet = new Set();
     const first = dayMs(day) - (WINDOW_DAYS - 1) * DAY_MS;
     for (let i = 0; i < WINDOW_DAYS; i += 1) {
       const at = dayOf(first + i * DAY_MS);
       for (const person of returningByDay.get(at) ?? []) everyone.add(person);
       for (const person of staffByDay.get(at) ?? []) staff.add(person);
+      for (const person of nonStaffByDay.get(at) ?? []) nonStaffSet.add(person);
     }
     let nonStaff = 0;
-    for (const person of everyone) if (!staff.has(person)) nonStaff += 1;
+    for (const person of everyone) if (nonStaffSet.has(person) && !staff.has(person)) nonStaff += 1;
     rows.push({ day, read_at: readAt(now), returning: shown(everyone.size), returning_non_staff: shown(nonStaff) });
   }
   return rows;
 }
 
-/** The last 30 days, oldest first, from sign-up and activity rows. A blank `staff` counts in the totals only. */
-export function dailyCountRows(signups, activity, now) {
+/**
+ * Days (UTC `day`) on which a sign-up falls in a group that a published grouped sign-up sheet masks as `<5`:
+ * a hidden `ref` group (`signup-refs.csv`), product/channel group (`signup-sources.csv`), or sign-up cohort
+ * (`cohorts.csv`). `sheets` names the grouped sheets actually published this run (`"refs"`, `"sources"`,
+ * `"cohorts"`). A day outside the returned set adds no hidden group to the day's total.
+ */
+export function hiddenSignupDays(signups, { now, channels, isRef = () => false, sheets = new Set() } = {}) {
+  const rows = (Array.isArray(signups) ? signups : []).filter((row) => typeof row?.person === "string" && row.person !== "");
+  const known = channels instanceof Set ? channels : new Set(Array.isArray(channels) ? channels : []);
+  const hiddenRows = new Set();
+
+  if (sheets.has("refs")) {
+    const all = new Map();
+    const outside = new Map();
+    const refOf = (row) => {
+      const raw = typeof row.ref === "string" ? row.ref : "";
+      return raw !== "" && isRef(raw) ? raw : NO_REF;
+    };
+    for (const row of rows) {
+      const ref = refOf(row);
+      if (!all.has(ref)) all.set(ref, new Set());
+      all.get(ref).add(row.person);
+      if (String(row.staff ?? "") === "0") {
+        if (!outside.has(ref)) outside.set(ref, new Set());
+        outside.get(ref).add(row.person);
+      }
+    }
+    const hiddenAll = new Set([...all].filter(([, people]) => people.size < MIN_COUNT).map(([ref]) => ref));
+    const hiddenOutside = new Set([...outside].filter(([, people]) => people.size < MIN_COUNT).map(([ref]) => ref));
+    for (const row of rows) {
+      const ref = refOf(row);
+      if (hiddenAll.has(ref) || (String(row.staff ?? "") === "0" && hiddenOutside.has(ref))) hiddenRows.add(row);
+    }
+  }
+
+  const sourceOf = (row) => {
+    const channel = known.has(row.channel) ? row.channel : "unknown";
+    return `${channel === "tex" ? "tex" : "context"}:${channel}`;
+  };
+  if (sheets.has("sources")) {
+    const all = new Map();
+    const outside = new Map();
+    for (const row of rows) {
+      const id = sourceOf(row);
+      if (!all.has(id)) all.set(id, new Set());
+      all.get(id).add(row.person);
+      if (String(row.staff ?? "") === "0") {
+        if (!outside.has(id)) outside.set(id, new Set());
+        outside.get(id).add(row.person);
+      }
+    }
+    const hiddenAll = new Set([...all].filter(([, people]) => people.size < MIN_COUNT).map(([id]) => id));
+    const hiddenOutside = new Set([...outside].filter(([, people]) => people.size < MIN_COUNT).map(([id]) => id));
+    for (const row of rows) {
+      const id = sourceOf(row);
+      if (hiddenAll.has(id) || (String(row.staff ?? "") === "0" && hiddenOutside.has(id))) hiddenRows.add(row);
+    }
+  }
+
+  if (sheets.has("cohorts")) {
+    const counts = new Map();
+    const cohortOf = new Map();
+    for (const row of rows) {
+      // Same rows `cohortRows` counts: staff 1 and rows too old for the cohort sheet are left out.
+      if (String(row.staff ?? "") === "1") continue;
+      if (typeof row.day !== "string" || !DAY_KEY.test(row.day)) continue;
+      const joined = dayMs(row.day);
+      const week = mondayOf(joined);
+      if (week < now - COHORT_KEEP_DAYS * DAY_MS) continue;
+      const channel = known.has(row.channel) ? row.channel : "unknown";
+      const id = `${dayOf(week)}:${channel === "tex" ? "tex" : "context"}:${channel}`;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      cohortOf.set(row, id);
+    }
+    const hiddenIds = new Set([...counts].filter(([, count]) => count < MIN_COUNT).map(([id]) => id));
+    for (const [row, id] of cohortOf) if (hiddenIds.has(id)) hiddenRows.add(row);
+  }
+
+  const days = new Set();
+  for (const row of hiddenRows) {
+    const day = typeof row.day === "string" ? row.day : "";
+    if (DAY_KEY.test(day)) days.add(day);
+  }
+  return days;
+}
+
+/**
+ * The last 30 days, oldest first, from sign-up and activity rows. A blank `staff` counts in the totals only.
+ * `hiddenDays` are days whose sign-up columns are left blank because a grouped sheet hides one of their groups;
+ * days not suppressed show `<5` under 5 and the exact count otherwise. Active columns are exact totals, as in
+ * `active.csv`.
+ */
+export function dailyCountRows(signups, activity, now, { hiddenDays = new Set() } = {}) {
   const days = new Map();
   for (let back = 29; back >= 0; back -= 1) {
     days.set(dayOf(now - back * DAY_MS), { made: new Set(), madeOutside: new Set(), active: new Set(), activeOutside: new Set() });
@@ -264,7 +373,14 @@ export function dailyCountRows(signups, activity, now) {
   };
   for (const row of signups) count(row, "made", "madeOutside");
   for (const row of activity) if (String(row?.active ?? "") === "1") count(row, "active", "activeOutside");
-  return [...days].map(([day, d]) => ({ day, read_at: readAt(now), sign_ups: String(d.made.size), sign_ups_non_staff: String(d.madeOutside.size), active: String(d.active.size), active_non_staff: String(d.activeOutside.size) }));
+  return [...days].map(([day, d]) => ({
+    day,
+    read_at: readAt(now),
+    sign_ups: hiddenDays.has(day) ? "" : shown(d.made.size),
+    sign_ups_non_staff: hiddenDays.has(day) ? "" : shown(d.madeOutside.size),
+    active: String(d.active.size),
+    active_non_staff: String(d.activeOutside.size),
+  }));
 }
 
 /**
@@ -355,11 +471,12 @@ async function teamOnly(client, path) {
 async function writeCountSheet({ store, client, workspaceId, armedBy, reader, dataFolder, now }, spec, build) {
   const path = `${dataFolder}/${spec.folder}/${spec.file}`;
   const at = await sheetRowAt(client, reader, path, "");
+  // A sheet that is not made, or whose row is not a valid file row, is off: nothing is written and the run goes on.
   if (at.missing) return {};
   if (at.result) return at;
   const visibility = await teamOnly(client, path);
   if (visibility === "unknown") return { result: failed(`Context couldn't check who can see ${path} just now; it will try again within the hour.`) };
-  if (visibility === "wider") return { refused: `${path} is not team-only, so nothing was written` };
+  if (visibility === "wider") return { refused: `${path} is not team-only, so nothing was written`, present: true };
   const held = await readSheet(store, at.row.key, path);
   if (held.result) return held;
   const incoming = build(held.sheet.rows);
@@ -372,10 +489,10 @@ async function writeCountSheet({ store, client, workspaceId, armedBy, reader, da
   }
   const sheet = held.sheet.columns.length > 0 ? (spec.derived === true ? { ...held.sheet, rows: [] } : held.sheet) : null;
   const merged = mergeSynced({ path, sheet, columns: spec.columns, incoming, key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays });
-  if (!merged.ok) return { refused: merged.refused };
-  if (merged.text === held.text) return {};
+  if (!merged.ok) return { refused: merged.refused, present: true };
+  if (merged.text === held.text) return { present: true };
   const wrote = await writeOver({ store, client, workspaceId, armedBy, path, key: at.row.key, current: held.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
-  return wrote ?? {};
+  return wrote === null ? { present: true } : { ...wrote, present: true };
 }
 
 /**
@@ -386,20 +503,36 @@ export async function writeUsageCounts(at, { rows, pathOf, refused, channels, is
   const held = (name) => refused.some((why) => why.includes(pathOf[name]));
   const activityOk = !held("activity");
   const signupsOk = !held("signups");
+  const guestOk = !held("guestChats") && !held("guestStretch");
+  // Grouped sign-up sheets go first so `daily.csv` knows which hidden groups are published and must not be differenced out.
+  const published = new Set();
+  const PUBLISHED_AS = new Map([
+    [SIGNUP_REF_SHEET, "refs"],
+    [SIGNUP_SOURCE_SHEET, "sources"],
+    [COHORT_COUNTS_SHEET, "cohorts"],
+  ]);
   const specs = [];
   if (activityOk) specs.push([COUNT_SHEET, (heldRows) => activeCountRows(rows.activity, at.now, heldRows)]);
-  if (activityOk && signupsOk) specs.push([DAILY_SHEET, () => dailyCountRows(rows.signups, rows.activity, at.now)]);
   if (signupsOk) {
     specs.push([SIGNUP_REF_SHEET, () => signupRefRows(rows.signups, at.now, { isRef })]);
     specs.push([SIGNUP_SOURCE_SHEET, () => signupSourceRows(rows.signups, at.now, channels)]);
   }
   if (activityOk && signupsOk) specs.push([COHORT_COUNTS_SHEET, () => cohortCountRows({ signups: rows.signups, activity: rows.activity, now: at.now, channels })]);
   if (activityOk) specs.push([RETURNING_SHEET, (heldRows) => returningCountRows(rows.activity, at.now, heldRows)]);
-  if (Array.isArray(rows.guestStretch) && rows.guestStretch.length > 0) specs.push([GUEST_CONVERSION_SHEET, () => guestConversionRows(rows.guestStretch, at.now)]);
+  if (guestOk && Array.isArray(rows.guestStretch) && rows.guestStretch.length > 0) specs.push([GUEST_CONVERSION_SHEET, () => guestConversionRows(rows.guestStretch, at.now)]);
+  if (activityOk && signupsOk) {
+    specs.push([DAILY_SHEET, () => dailyCountRows(rows.signups, rows.activity, at.now, {
+      hiddenDays: hiddenSignupDays(rows.signups, { now: at.now, channels, isRef, sheets: published }),
+    })]);
+  }
   for (const [spec, build] of specs) {
     const wrote = await writeCountSheet(at, spec, build);
     if (wrote.result) return wrote;
     if (wrote.refused) refused.push(wrote.refused);
+    if (wrote.present) {
+      const name = PUBLISHED_AS.get(spec);
+      if (name !== undefined) published.add(name);
+    }
   }
   return {};
 }

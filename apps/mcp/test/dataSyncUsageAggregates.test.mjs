@@ -8,9 +8,11 @@ import { test } from "node:test";
 import { arm, dataObject, NOW, skip } from "./dataSyncWorld.mjs";
 import { parseSheet } from "../src/sheets/csv.js";
 import {
+  activeCountRows,
   dailyCountRows,
   guestConversionRows,
   cohortCountRows,
+  hiddenSignupDays,
   NO_REF,
   returningCountRows,
   signupRefRows,
@@ -26,12 +28,63 @@ const row = (person, back, more = {}) => ({ person, day: day(back), active: "1",
 const AT = "2026-11-25T12:30:00Z";
 const isRef = (ref) => REF_TOKEN.test(ref);
 
-test("daily totals count sign-ups and active people per day, counts only, last 30 days", () => {
+test("daily totals count sign-ups and active people per day, last 30 days, small sign-up counts hidden", () => {
   const signups = [row("a", 1), row("b", 1, { staff: "" }), row("s", 1, { staff: "1" }), row("old", 30)];
   const rows = dailyCountRows(signups, [row("a", 1), row("a", 0), row("s", 1, { staff: "1" }), row("c", 1, { active: "0" })], NOW);
   assert.equal(rows.length, 30);
-  assert.deepEqual(rows.at(-2), { day: day(1), read_at: rows[0].read_at, sign_ups: "3", sign_ups_non_staff: "1", active: "2", active_non_staff: "1" });
-  assert.deepEqual([rows.at(-1).sign_ups, rows.at(-1).active], ["0", "1"]);
+  assert.deepEqual(rows.at(-2), { day: day(1), read_at: rows[0].read_at, sign_ups: "<5", sign_ups_non_staff: "<5", active: "2", active_non_staff: "1" });
+  assert.deepEqual([rows.at(-1).sign_ups, rows.at(-1).active], ["<5", "1"]);
+});
+
+test("daily sign-ups cannot be differenced against grouped sheets: hidden-group days are blank, small counts read <5", () => {
+  const signups = [
+    ...Array.from({ length: 6 }, (_, i) => row(`shown${i}`, 2, { ref: "reddit" })),
+    ...Array.from({ length: 2 }, (_, i) => row(`hidden${i}`, 2, { ref: "reddit-community" })),
+    row("hidden3", 3, { ref: "reddit-community" }),
+    ...Array.from({ length: 6 }, (_, i) => row(`other${i}`, 4, { ref: "x-post" })),
+    ...Array.from({ length: 2 }, (_, i) => row(`small${i}`, 5, { ref: "x-post" })),
+  ];
+  const hiddenDays = hiddenSignupDays(signups, { now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set(["refs"]) });
+  assert.ok(hiddenDays.has(day(2)), "day with shown and hidden refs is suppressed");
+  assert.ok(hiddenDays.has(day(3)), "day with only the hidden ref is suppressed");
+  assert.equal(hiddenDays.has(day(4)), false);
+  assert.equal(hiddenDays.has(day(5)), false);
+  const byDay = Object.fromEntries(dailyCountRows(signups, [], NOW, { hiddenDays }).map((r) => [r.day, r]));
+  assert.deepEqual([byDay[day(2)].sign_ups, byDay[day(2)].sign_ups_non_staff], ["", ""]);
+  assert.deepEqual([byDay[day(3)].sign_ups, byDay[day(4)].sign_ups, byDay[day(5)].sign_ups], ["", "6", "<5"]);
+  // Without a published grouped sheet there is nothing to subtract from: only the <5 mask applies.
+  const alone = Object.fromEntries(dailyCountRows(signups, [], NOW, {
+    hiddenDays: hiddenSignupDays(signups, { now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set() }),
+  }).map((r) => [r.day, r]));
+  assert.deepEqual([alone[day(2)].sign_ups, alone[day(3)].sign_ups, alone[day(4)].sign_ups], ["8", "<5", "6"]);
+});
+
+test("daily sign-ups hide a group hidden only in the non-staff or cohort column", () => {
+  const nonStaffHidden = [
+    ...Array.from({ length: 6 }, (_, i) => row(`staff${i}`, 1, { ref: "reddit", staff: i === 0 ? "0" : "1" })),
+  ];
+  const nsDays = hiddenSignupDays(nonStaffHidden, { now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set(["refs"]) });
+  assert.ok(nsDays.has(day(1)), "a ref whose non-staff count is under 5 hides its non-staff signer's day");
+
+  const cohorts = [
+    ...Array.from({ length: 5 }, (_, i) => ({ person: `c${i}`, day: day(1), channel: "tex", staff: "0" })),
+    { person: "tiny", day: day(2), channel: "search", staff: "0" },
+  ];
+  const cohortDays = hiddenSignupDays(cohorts, { now: NOW, channels: SIGNUP_CHANNELS, isRef, sheets: new Set(["cohorts"]) });
+  assert.equal(cohortDays.has(day(1)), false);
+  assert.ok(cohortDays.has(day(2)), "a cohort group under 5 hides that sign-up's day");
+});
+
+test("blank staff counts only in the everyone total, never in a non-staff total", () => {
+  const activity = [
+    ...Array.from({ length: 5 }, (_, i) => row(`n${i}`, 0)),
+    row("blank", 0, { staff: "" }),
+    row("staff", 0, { staff: "1" }),
+  ];
+  const active = activeCountRows(activity, NOW).find((r) => r.day === day(0));
+  assert.deepEqual([active.active, active.active_non_staff], ["7", "5"]);
+  const returning = returningCountRows(activity.map((r) => ({ ...r, returning: "1" })), NOW).find((r) => r.day === day(0));
+  assert.deepEqual([returning.returning, returning.returning_non_staff], ["7", "5"]);
 });
 
 test("sign-ups by ref: reddit tags and every other ref, staff apart, small groups and blank tokens hidden", () => {
@@ -209,6 +262,25 @@ test("the hourly run writes every made team sheet with read_at and nobody's id",
   }
 });
 
+test("daily sign-up counts are blank on days a hidden grouped group signed up, so grouped sheets cannot be differenced", { skip }, async () => {
+  const exported = {
+    ...structuredClone(EXPORT),
+    signups: [
+      ...Array.from({ length: 6 }, (_, i) => ({ at: NOW - 2 * 3_600_000 - i * 1000, userId: `uShown${i}`, channel: "tex", ref: "reddit" })),
+      ...Array.from({ length: 2 }, (_, i) => ({ at: NOW - 3_600_000 - i * 1000, userId: `uHidden${i}`, channel: "tex", ref: "reddit-community" })),
+    ],
+  };
+  const w = await aggregateWorld(exported, { sheets: { daily: "daily.csv", refs: "signup-refs.csv" } });
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  const daily = await w.countSheet("daily");
+  const today = new Date(NOW).toISOString().slice(0, 10);
+  const todayRow = daily.rows.find((r) => r.day === today);
+  assert.deepEqual([todayRow.sign_ups, todayRow.sign_ups_non_staff], ["", ""]);
+  const refs = Object.fromEntries((await w.countSheet("refs")).rows.map((r) => [r.ref, r]));
+  assert.deepEqual([refs.reddit.sign_ups, refs["reddit-community"].sign_ups], ["6", "<5"]);
+  assert.equal(daily.rows.length, 30);
+});
+
 test("team sheets are not written when they were not made, and a wider sheet is refused", { skip }, async () => {
   const w = await aggregateWorld(aggregateExport(), { sheets: { refs: "signup-refs.csv" } });
   assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
@@ -220,6 +292,16 @@ test("team sheets are not written when they were not made, and a wider sheet is 
   assert.equal(armed.body.last.outcome, "failed");
   assert.match(armed.body.last.said, /signup-refs\.csv is not team-only/);
   assert.equal((await narrow.countSheet("refs")).rows.length, 0);
+});
+
+test("a destination row that is not a valid file row leaves that optional sheet off", { skip }, async () => {
+  const w = await aggregateWorld(aggregateExport(), { sheets: { refs: "signup-refs.csv" } });
+  w.alice.object.store.rows.put([{
+    id: "f-count-refs", path: "data/usage-counts/signup-refs.csv", kind: "file", at: 999,
+    storageKey: "not-a-file-key.csv", noteId: "01900000-0000-7000-8000-000000000101", etag: "e-malformed",
+  }]);
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  assert.equal((await w.countSheet("refs")).rows.length, 0);
 });
 
 test("the team guest-conversion sheet gets the three-week total with read_at", { skip }, async () => {
@@ -238,4 +320,28 @@ test("the team guest-conversion sheet gets the three-week total with read_at", {
   assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
   const rows = (await w.countSheet("guest")).rows;
   assert.deepEqual(rows, [{ start: FIRST_STRETCH, read_at: "2026-12-28T01:00:00Z", own_chat: "14" }]);
+});
+
+test("guest conversions are not written when guest-chats or guest-chats-3-weeks was refused", { skip }, async () => {
+  const start = Date.parse(`${FIRST_STRETCH}T00:00:00Z`);
+  const HOUR = 3_600_000;
+  const text = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const weeklyRows = [0, 7, 14].map((d) => [text(start + d * DAY), "9", "<5", "1"].join(","));
+  const exported = {
+    ...structuredClone(EXPORT),
+    guestChats: [{ week: "2026-12-14", guests: 11, ownChat: 8, final: true }, { week: "2026-12-28", guests: 6, ownChat: 6, final: false }],
+    guestStretch: { start: FIRST_STRETCH, ownChat: 14 },
+  };
+  for (const corrupt of ["guestChats", "guestStretch"]) {
+    const w = await aggregateWorld(exported, { sheets: { guest: "guest-conversions.csv" } });
+    w.clock.now = start + 28 * DAY + HOUR;
+    const header = corrupt === "guestChats" ? "week,guests,own_chat" : "week,guests,own_chat,final";
+    const body = corrupt === "guestChats" ? weeklyRows.map((line) => line.split(",").slice(0, 3).join(",")) : weeklyRows;
+    await w.alice.bucket.put(`files/${w.usage.ids.guestChats}.csv`, [header, ...body].join("\n") + "\n");
+    await w.alice.bucket.put(`files/${w.usage.ids.guestStretch}.csv`, corrupt === "guestStretch" ? "wrong\n1\n" : "");
+    const armed = await arm(w, w.alice, "data/usage/about.md");
+    assert.equal(armed.body.last.outcome, "failed", `${corrupt} refusal fails the run`);
+    assert.match(armed.body.last.said, corrupt === "guestStretch" ? /guest-chats-3-weeks\.csv/ : /guest-chats\.csv/, corrupt);
+    assert.equal((await w.countSheet("guest")).rows.length, 0, `${corrupt} refused: guest-conversions not written`);
+  }
 });

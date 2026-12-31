@@ -168,8 +168,13 @@ and guest renderings before a write, and a wider sheet is refused. No person id 
 row carries `read_at`, the run's read time; a row whose values did not change keeps its `read_at` and writes nothing.
 
 - **`daily.csv`** (`day`, `read_at`, `sign_ups`, `sign_ups_non_staff`, `active`, `active_non_staff`): one row per UTC
-  day for the last 30 days, the earlier totals-only sheet from #2435. Counts only, small totals included as reviewed
-  there; each run works the last 30 days out again.
+  day for the last 30 days, worked out whole each run (older rows drop). Sign-up counts share the grouped sheets'
+  suppression rule: under 5 reads `<5`, and a day whose sign-ups include a person from a group that a published
+  grouped sign-up sheet (`signup-refs.csv`, `signup-sources.csv`, `cohorts.csv`) hides as `<5` is left **blank** in
+  both sign-up columns. Masking such a day `<5` would not be enough: it bounds the day from above, and the bounds can
+  be added up against the grouped sheets to pin a hidden group. A blank cell carries no bound, so no published total
+  can be subtracted against the grouped sheets. When no grouped sign-up sheet is published no day is blank and only
+  the `<5` mask applies. The active columns are exact totals, as in `active.csv`.
 - **`signup-refs.csv`** (`ref`, `read_at`, `sign_ups`, `sign_ups_non_staff`): sign-ups by their first-touch `ref`
   token, including `reddit` and `reddit-community` (always named, even under 5) and every other valid token; a blank or
   invalid token is `(none)`. Counts are over every sign-up row the sheet keeps (up to 400 days). No total row; counts
@@ -186,12 +191,15 @@ row carries `read_at`, the run's read time; a row whose values did not change ke
 - **`guest-conversions.csv`** (`start`, `read_at`, `own_chat`): group-chat guests who texted Tex 1:1 within 7 days of
   their first day in each three-week stretch, the same three-week total as `guest-chats-3-weeks.csv`; counts under 5
   read `<5`. No weekly `guests` or `own_chat` is published beside it, because a total beside small weekly counts would
-  let them be recovered.
+  let them be recovered. It is not written from a run in which `guest-chats.csv` or `guest-chats-3-weeks.csv` was held
+  back, consistent with the other sheets that depend on a usage sheet.
 
-Staff are left out of every `*_non_staff` column; a blank staff mark counts only in the everyone total (as in
-`daily.csv`). The panels and counts are for the team, never a public page, website publish or share link. A further
-column, split or finer time step needs a new privacy review. Tests:
-`apps/mcp/test/dataSyncUsageCounts.test.mjs`, `apps/mcp/test/dataSyncUsageAggregates.test.mjs`.
+Staff are left out of every `*_non_staff` column and the cohort counts (`cohorts.csv` still counts a blank staff mark,
+as its section below says); a blank staff mark counts in the everyone totals (`daily.csv`, `signup-refs.csv`,
+`signup-sources.csv`, cohort `signed_up`) and never in a `*_non_staff` column. The panels and counts are for the team,
+never a public page, website publish or share link. A further column, split or finer time step needs a new privacy
+review. Tests: `apps/mcp/test/dataSyncUsageCounts.test.mjs`,
+`apps/mcp/test/dataSyncUsageAggregates.test.mjs`.
 
 ## Group-chat guests who start their own chat, in the same source
 
