@@ -164,3 +164,19 @@ test("a workspace with no metrics offers a source, and only to somebody who may 
   expect(all("metric-picker-connect")).toHaveLength(0);
   expect(said()).toContain("Someone who can edit this workspace can connect a source.");
 });
+
+test("in a short window the goal scrolls with the metrics, so Save stays in reach", async () => {
+  const tall = window.innerHeight;
+  const resize = (height: number) => act(async () => {
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: height });
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1000 });
+    window.dispatchEvent(new Event("resize"));
+  });
+  const together = () => one("metric-picker").querySelector('[data-testid^="metric-option"]')!.closest('[class*="overflowY"], [class*="WebkitOverflowScrolling"]')!.contains(one("metric-target-value"));
+  await resize(900);
+  await render();
+  expect(together()).toBe(false);
+  await resize(400);
+  expect(together()).toBe(true);
+  await resize(tall);
+});

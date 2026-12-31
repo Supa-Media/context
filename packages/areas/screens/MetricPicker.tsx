@@ -56,8 +56,9 @@ export function MetricPicker(props: MetricPickerProps) {
       </View>
     </View>
   );
-  // With room, the goal stays under the list; on a phone or in a short window it scrolls with it, so Save is always in reach.
-  const roomy = !compact && height >= ROOMY;
+  // With room, the goal stays under the list. In a short window, or a phone's app, whose keyboard takes half the screen,
+  // it scrolls with the list, so Save is always in reach.
+  const roomy = height >= ROOMY && (!compact || Platform.OS === "web");
   return (
     <Dialog title={`${area} metric`} onClose={onClose} testID="metric-picker">
       <TextField label="Find a metric" labelHidden size="md" leading={<Icon name="search" size={16} />} value={words} onChangeText={setWords} placeholder="Find a metric" testID="metric-picker-search" />
