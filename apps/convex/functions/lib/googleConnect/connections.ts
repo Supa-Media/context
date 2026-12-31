@@ -128,31 +128,6 @@ export const listGoogleConnectionsReturns = v.array(
         lastFailure: v.optional(v.string()),
       }),
     ),
-    syncRun: v.optional(
-      v.object({
-        runId: v.id("googleSyncRuns"),
-        mode: v.literal("backfill"),
-        services: v.array(v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat"))),
-        status: v.union(
-          v.literal("queued"),
-          v.literal("running"),
-          v.literal("complete"),
-          v.literal("failed"),
-        ),
-        requestedBackfillDays: v.number(),
-        totalUnits: v.number(),
-        completedUnits: v.number(),
-        itemsFound: v.optional(v.number()),
-        daysWithMail: v.optional(v.number()),
-        bytesWritten: v.optional(v.number()),
-        currentService: v.optional(v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat"))),
-        currentUnit: v.optional(v.string()),
-        startedAt: v.optional(v.number()),
-        completedAt: v.optional(v.number()),
-        errorCode: v.optional(v.string()),
-        lastError: v.optional(v.string()),
-      }),
-    ),
     disconnectedAt: v.optional(v.number()),
   }),
 );
@@ -196,13 +171,6 @@ export async function listGoogleConnectionsHandler(
     const chatDestinationFolder = chat
       ? (chat.destinationFolder ?? defaultGoogleDestinationFolder("chat", undefined))
       : undefined;
-    const latestRun = await ctx.db
-      .query("googleSyncRuns")
-      .withIndex("by_connection_created", (q) => q.eq("connectionId", row._id))
-      .order("desc")
-      .first();
-    const visibleLatestRun =
-      latestRun?.errorCode === "GOOGLE_GMAIL_BACKFILL_DISABLED" ? null : latestRun;
     out.push({
       connectionId: row._id,
       email: row.address,
@@ -217,9 +185,7 @@ export async function listGoogleConnectionsHandler(
       syncStatus:
         row.disconnectedAt !== undefined
           ? "disconnected"
-          : row.health === "backfilling" &&
-              (visibleLatestRun === null ||
-                (visibleLatestRun.status !== "queued" && visibleLatestRun.status !== "running"))
+          : row.health === "backfilling"
             ? "connected"
             : row.health,
       lastSyncCompletedAt: lastSyncCompletedAt === 0 ? undefined : lastSyncCompletedAt,
@@ -257,26 +223,6 @@ export async function listGoogleConnectionsHandler(
             cursorCount: Object.keys(chat.cursors ?? {}).length,
             lastSyncedAt: chat.lastSyncedAt,
             lastFailure: chat.lastFailure,
-          }
-        : undefined,
-      syncRun: visibleLatestRun
-        ? {
-            runId: visibleLatestRun._id,
-            mode: visibleLatestRun.mode,
-            services: visibleLatestRun.services,
-            status: visibleLatestRun.status,
-            requestedBackfillDays: visibleLatestRun.requestedBackfillDays,
-            totalUnits: visibleLatestRun.totalUnits,
-            completedUnits: visibleLatestRun.completedUnits,
-            itemsFound: visibleLatestRun.itemsFound,
-            daysWithMail: visibleLatestRun.daysWithMail,
-            bytesWritten: visibleLatestRun.bytesWritten,
-            currentService: visibleLatestRun.currentService,
-            currentUnit: visibleLatestRun.currentUnit,
-            startedAt: visibleLatestRun.startedAt,
-            completedAt: visibleLatestRun.completedAt,
-            errorCode: visibleLatestRun.errorCode,
-            lastError: visibleLatestRun.lastError,
           }
         : undefined,
       disconnectedAt: row.disconnectedAt,

@@ -102,24 +102,6 @@ export interface GoogleConnection {
     /** Why this service's last turn failed; absent once it syncs again. */
     lastFailure?: string;
   };
-  syncRun?: {
-    runId: string;
-    mode: "backfill";
-    services: Array<"gmail" | "calendar" | "chat">;
-    status: "queued" | "running" | "complete" | "failed";
-    requestedBackfillDays: number;
-    totalUnits: number;
-    completedUnits: number;
-    itemsFound?: number;
-    daysWithMail?: number;
-    bytesWritten?: number;
-    currentService?: "gmail" | "calendar" | "chat";
-    currentUnit?: string;
-    startedAt?: number;
-    completedAt?: number;
-    errorCode?: string;
-    lastError?: string;
-  };
 }
 
 /**

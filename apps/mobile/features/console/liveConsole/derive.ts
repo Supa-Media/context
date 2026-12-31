@@ -258,7 +258,6 @@ export function googleConnectionsFrom(
           gmail: connection.gmail,
           calendar: connection.calendar,
           chat: connection.chat,
-          syncRun: connection.syncRun,
         }));
   return googleConnections;
 }
