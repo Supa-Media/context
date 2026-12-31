@@ -179,6 +179,23 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     return { ...rightsOf(node), path, noteId: node.id, text: markdown, etag: etagOf(node), rawEtag: etagOf(node) };
   }
 
+  /** Each note opened here and the id it had there, so one moved from anywhere since is found at its new name. */
+  const opened = new Map<string, string>();
+  async function open(path: string): Promise<OpenNote> {
+    try {
+      const note = await read(path);
+      if (note.noteId !== undefined) opened.set(path, note.noteId);
+      return note;
+    } catch (error) {
+      const id = opened.get(path);
+      if (id === undefined || codeOf(error) !== "FILE_NOT_FOUND") throw error;
+      const { node } = await ask<{ node: DeviceNode }>({ op: "read", id });
+      // In the trash it is gone, as far as anybody looking for it is concerned.
+      if (node.path === path || node.path.split("/")[0] === DEVICE_TRASH) throw error;
+      return await read(node.path);
+    }
+  }
+
   /** A save over the version it was typed on, or a new note. Never over anything else. */
   async function write(path: string, text: string, expectedEtag?: string): Promise<string> {
     try {
@@ -283,7 +300,7 @@ export function deviceFiles(workspace: string, localNotes: LocalNotes, owner = t
     readAttached: async (attachment: string, signal?: AbortSignal) => await whole(bytes.read({ attachment }, signal)),
     keepAttached: async (attachment: string, file: ArrayBuffer) => void (await keepFile<unknown>(file, { attachment })),
     listFiles: ({ path }: { path: string }) => list(path),
-    readNote: ({ path }: { path: string }) => read(path),
+    readNote: ({ path }: { path: string }) => open(path),
     readNotesAction: async ({ paths }: { paths: string[] }) => ({
       kind: "notes" as const,
       results: await inTurns(paths, AT_ONCE, async (path) => {

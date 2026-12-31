@@ -110,6 +110,26 @@ The Mac's name, under its owner's account, told to that owner alone. No text, na
 and the activity log, search index, mail and usage figures of cloud workspaces have no part in this. The socket's
 attachment holds ids, the grant's id and two times.
 
+## Live updates
+
+An open window reads the workspace again when it changes (Dev2, 2026-12-31: "are we opening up websockets for notes"; it
+should "work the same local or cloud"). The object has none of the notes, so it can't push a listing. It pushes a signal.
+
+- The app opens the socket it opens for any workspace (`/presence/tree`). For an owner of one on a Mac the object
+  answers with a change signal alone (`apps/mcp/src/workspaceStore/macLive.js`): that a note's words changed, or the
+  list of files. No name, path or id. The app then asks the Mac what is there (`fileBrowser/useMacLive.ts`).
+- A change that went through the object is signalled when the Mac says it landed, or when no answer came. One made in
+  the Mac's own window never passes here, so that window says so (`touched`). A Mac that connects is signalled too.
+- **Members are not signalled.** That something changed is itself a fact, and only the Mac could say whether a member may
+  see it. Their app looks every 20 seconds while it is on screen. An owner's looks every minute behind the signal, for
+  a change made on the Mac outside the app.
+- **Words not saved yet are never replaced.** An open note is read again only when nothing typed is waiting. Otherwise the
+  save meets the newer version, as it always has.
+- A note moved from somewhere else is found by its id, by an app that had it open.
+
+Typing and cursors are not shown between people yet: that needs a room for a note whose words the cloud doesn't keep.
+Held by `apps/mcp/test/macLive.test.mjs` and `apps/mobile/__tests__/macLive.test.ts`.
+
 ## Limits, on purpose
 
 - Search finds words, not meaning, and searching every workspace at once names this one as not searched.

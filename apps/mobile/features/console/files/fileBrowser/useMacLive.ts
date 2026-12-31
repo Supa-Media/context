@@ -1,0 +1,169 @@
+/**
+ * A workspace kept on a Mac, live: the folders on screen and the open note are read again when something there changes.
+ *
+ * Its object holds none of the notes, so the socket every workspace opens (`objectTree.ts`) brings its owner a signal
+ * and no listing (`apps/mcp/src/workspaceStore/macLive.js`), and this asks the Mac what is there now. Nobody else is
+ * told when something changed, so they ask now and then while the app is on screen, as an owner does while there is no
+ * signal. A note with words of this person's not saved yet is left alone: their save is what meets the newer version.
+ */
+import { useEffect, useMemo, useRef } from "react";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { macHeadKind } from "@context/shared/src/treeFrames.cjs";
+import { useConsoleGrant } from "../../../agent/useConsoleGrant";
+import { useSeen } from "../../../design/useSeen";
+import { gatewayOriginFrom } from "../../../meetings/gateway";
+import { MCP_ENDPOINT } from "../../placeholderData";
+import { toFileError } from "../browser";
+import { inTurns } from "../device/inTurns";
+import type { EditorState } from "../editor";
+import { opensAsDocument } from "../paths";
+import { openObjectTree } from "./objectTree";
+import type { FileBrowserOptions } from "./types";
+import type { BrowserStateValues } from "./useBrowserState";
+import type { FileActionsValues } from "./useFileActions";
+import type { ListingsValues } from "./useListings";
+import { liveFolders, vanishedFiles } from "./useLiveTree";
+import type { OfflineQueueValues } from "./useOfflineQueue";
+
+/** Several changes in a row are one look. */
+export const GATHER_MS = 300;
+/** How often to look with no signal to go by, and behind one, for what the Mac was changed by without the app. */
+export const LOOK_MS = 20_000;
+export const LOOK_BEHIND_MS = 60_000;
+/** Folders asked for at once: the gateway holds sixteen waiting commands for a Mac, whoever asked. */
+const AT_ONCE = 4;
+
+type MacLiveDeps =
+  & { options: Pick<FileBrowserOptions, "device" | "isOwner"> }
+  & Pick<FileActionsValues, "listFiles" | "readNote" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<BrowserStateValues, "dispatch" | "editorRef" | "expanded" | "nextListingStamp" | "openRun" | "selectedPath">
+  & Pick<ListingsValues, "landPage" | "onVanished">
+  & Pick<OfflineQueueValues, "listings" | "offlineRef">;
+
+/** Nothing of this person's is waiting in it, so a newer version may take its place. */
+const settled = (editor: EditorState): boolean =>
+  (editor.status === "clean" || editor.status === "saved") && editor.draft === editor.baseline &&
+  editor.etag !== null && editor.collaborationEtag === undefined;
+
+export function useMacLive(deps: MacLiveDeps): void {
+  const latest = useRef(deps);
+  latest.current = deps;
+  const { workspaceId, options, expanded, selectedPath, listings } = deps;
+  const onMac = options.device === undefined ? null : workspaceId;
+  const signalled = options.isOwner === true;
+  const online = deps.offlineRef.current.reachability !== "offline";
+  const seen = useSeen();
+  const mint = useConsoleGrant();
+  const gatewayOrigin = gatewayOriginFrom(MCP_ENDPOINT);
+  const served = useRef(false);
+
+  const folders = useMemo(
+    () => liveFolders(expanded, selectedPath, selectedPath !== null && (listings[selectedPath] !== undefined || !opensAsDocument(selectedPath))),
+    [expanded, listings, selectedPath],
+  );
+  const onScreen = useRef(folders);
+  onScreen.current = folders;
+
+  const look = useRef<(kind: "note" | "tree") => void>(() => {});
+  useEffect(() => {
+    if (onMac === null) return;
+    const epoch = latest.current.workspaceGenerationRef.current.epoch;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let wanted: "note" | "tree" | null = null;
+    let running = false;
+    const current = () => live && latest.current.workspaceGenerationRef.current.epoch === epoch;
+
+    const readFolders = async () => {
+      let answering = true;
+      await inTurns(onScreen.current, AT_ONCE, async (folder) => {
+        const before = latest.current.listings[folder];
+        // One nobody has loaded yet is asked for by whatever opens it.
+        if (!answering || !current() || before === undefined) return;
+        const started = latest.current.nextListingStamp();
+        try {
+          const page = await latest.current.listFiles({ workspaceId: onMac, path: folder });
+          if (!current() || JSON.stringify(page) === JSON.stringify(before)) return;
+          latest.current.landPage(folder, page, started, true, false);
+          const gone = vanishedFiles(new Set(before.entries.filter((entry) => entry.kind === "file").map((entry) => entry.path)), page);
+          if (gone.length > 0) latest.current.onVanished(gone);
+        } catch (error) {
+          if (!current()) return;
+          const { code } = toFileError(error);
+          if (code === "FILE_NOT_FOUND") latest.current.landPage(folder, null, started, true, false);
+          // The Mac is asleep or out of reach: what is drawn stays, and the rest would say the same.
+          else answering = false;
+        }
+      });
+    };
+
+    const readOpenNote = async () => {
+      const { editorRef, openRun, readNote } = latest.current;
+      const before = editorRef.current;
+      const run = openRun.current;
+      const { path } = before;
+      if (path === null || !settled(before)) return;
+      const note = await readNote({ workspaceId: onMac, path }).catch(() => null);
+      const now = editorRef.current;
+      // Anything opened, typed or saved since makes this answer the older one.
+      if (note === null || !current() || openRun.current !== run || now.path !== path || now.etag !== before.etag || !settled(now)) return;
+      if (note.path !== path || (note.etag === now.etag && note.readOnly === now.readOnly)) return;
+      latest.current.dispatch({ type: "reloaded", note });
+    };
+
+    const run = async () => {
+      timer = null;
+      const kind = wanted;
+      wanted = null;
+      running = true;
+      try {
+        if (kind === "tree") await readFolders();
+        if (current()) await readOpenNote();
+      } finally {
+        running = false;
+        if (live && wanted !== null) timer ??= setTimeout(() => void run(), GATHER_MS);
+      }
+    };
+    look.current = (kind) => {
+      if (!live) return;
+      wanted = kind === "tree" || wanted === "tree" ? "tree" : "note";
+      if (!running) timer ??= setTimeout(() => void run(), GATHER_MS);
+    };
+    return () => {
+      live = false;
+      look.current = () => {};
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [onMac]);
+
+  useEffect(() => {
+    if (onMac === null || !signalled || !online || gatewayOrigin === null) return;
+    const socket = openObjectTree({
+      gatewayOrigin,
+      head: true,
+      token: async (refresh) => (await mint({ workspaceId: onMac as Id<"workspaces"> }, refresh)).accessToken,
+      onServed: (answers) => void (served.current = answers),
+      onHead: (token) => look.current(macHeadKind(token)),
+      onListing: () => {},
+    });
+    return () => {
+      socket.close();
+      served.current = false;
+    };
+  }, [onMac, signalled, online, gatewayOrigin, mint]);
+
+  useEffect(() => {
+    if (onMac === null || !seen) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => {
+      timer = setTimeout(() => {
+        look.current("tree");
+        again();
+      }, served.current ? LOOK_BEHIND_MS : LOOK_MS);
+    };
+    // Back on screen: whatever changed meanwhile.
+    look.current("tree");
+    again();
+    return () => clearTimeout(timer);
+  }, [onMac, seen]);
+}
