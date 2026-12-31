@@ -3,7 +3,8 @@
  *
  * The gate itself — what "on" means and why it is two conditions — is
  * `lib/fastSearch.ts`. This file is the surface: one query the settings screen
- * reads, two owner mutations, and the internal enable "on for everyone" uses.
+ * reads and the two owner mutations. New workspaces are no longer enrolled
+ * automatically (SUPA-93, 2026-12-31).
  *
  * ## Owner-only, and why that is not the same as write access
  *
@@ -19,8 +20,8 @@
  * remote delete, because a row deleted before its database is a database
  * nothing will ever clean up — a derived copy of somebody's private notes,
  * orphaned on our infrastructure, that no code path can now find. Once
- * Cloudflare confirms the database is gone the row ends at `off`, which is
- * what keeps "on for everyone" from turning it back on.
+ * Cloudflare confirms the database is gone the row ends at `off`, and no
+ * background sweep turns it back on.
  *
  * A `releasing` row serves nothing: `fastSearchOptedIn` reads `optedIn`, which
  * is already false. So the moment somebody switches off, search returns to the
@@ -33,7 +34,6 @@
 import { v } from "convex/values";
 import { internalQuery, query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
-import { rolloutFastSearchStep } from "./lib/fastSearchFns/rollout";
 import { indexingPrioritiesValidator } from "./lib/indexingPriorities";
 import { statusHandler } from "./lib/fastSearchFns/status";
 import { disableMeaningHandler } from "./lib/meaningFns/rows";
@@ -370,7 +370,6 @@ export const sweepStalledBackfills = internalMutation({
     const { started } = await sweepStalledBackfillsHandler(ctx);
     // And the daily check of databases already serving (`fastSearchFns/prune.ts`).
     await schedulePrunes(ctx);
-    // Then one step of "on for everyone" (`fastSearchFns/rollout.ts`).
-    return { started: started + (await rolloutFastSearchStep(ctx)) };
+    return { started };
   },
 });

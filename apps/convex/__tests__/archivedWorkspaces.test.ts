@@ -80,15 +80,27 @@ describe("which workspaces are archived", () => {
 });
 
 describe("fast search", () => {
-  test("the rollout never turns it on for an archived workspace", async () => {
+  test("the sweep does not restart a stalled backfill for an archived workspace", async () => {
     const t = deployment();
     const gone = await workspace(t, "fast-gone");
-    const live = await workspace(t, "fast-live");
+    const longAgo = Date.now() - 86_400_000;
+    await t.run(async (ctx) => {
+      await ctx.db.insert("searchIndexes", {
+        workspaceId: gone.workspaceId,
+        generation: "premium-v1",
+        optedIn: true,
+        optedInAt: longAgo,
+        status: "backfilling",
+        databaseId: "db-gone",
+        createdAt: longAgo,
+        updatedAt: longAgo,
+        chainedAt: longAgo,
+      });
+    });
     await archive(t, gone.owner);
-    await t.mutation(internal.functions.fastSearch.sweepStalledBackfills, {});
-    const rowOf = (workspaceId: Id<"workspaces">) =>
-      t.run((ctx) => ctx.db.query("searchIndexes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique());
-    expect(await rowOf(gone.workspaceId)).toBeNull();
-    expect(await rowOf(live.workspaceId)).not.toBeNull();
+
+    expect(await t.mutation(internal.functions.fastSearch.sweepStalledBackfills, {})).toEqual({
+      started: 0,
+    });
   });
 });

@@ -327,16 +327,6 @@ export const platformTables = {
     .index("by_status_pruned", ["status", "prunedAt"]),
 
   /**
-   * Where "on for everyone" has walked to in `storageBindings`: one row, the
-   * page cursor of the 15-minute sweep. Holds no workspace id and no path.
-   */
-  fastSearchRollout: defineTable({
-    cursor: v.union(v.string(), v.null()),
-    laps: v.number(),
-    updatedAt: v.number(),
-  }),
-
-  /**
    * What staff did on the platform, as opposed to what a member did in a
    * context.
    *
