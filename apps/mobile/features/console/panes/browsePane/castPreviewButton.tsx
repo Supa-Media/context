@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { setCastPace, type CastPaceName } from "@context/shared";
 import { useCustomEmoji } from "../../emoji/context";
 import { Platform } from "react-native";
 import { FrameIconButton } from "../../../app/AppFrame";
 import { hasCast } from "../../../home/castPreview";
-import { CastStudio } from "../../../studio/CastStudio";
+import { CastStudio, fetchCastStudio } from "../../../studio/CastStudioEntry";
 import type { SaveSounds, SoundStorage } from "../../../studio/sounds/useStudioSounds";
 import type { ReadScenePage } from "../../../studio/scenePages";
 import { previewSlug } from "../../../home/castPreview";
@@ -70,6 +70,7 @@ function CastPreviewButton({
   members?: readonly PresenceMember[];
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(fetchCastStudio, []);
   // The workspace's own emoji, when the console has them to hand.
   const emoji = useCustomEmoji();
   return (
