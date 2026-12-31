@@ -56,17 +56,6 @@ test("an editor named to view reads the note and can't change it, by a save or b
   assert.equal((await save(w, { path: "areas/daniel-2.md", text: "# Daniel two\n", expectedEtag: daniel.body.etag })).status, 200);
 }));
 
-test("a name copied from before the change to view doesn't let them write", { skip }, withBucket(async () => {
-  for (const role of ["editor", "member"]) {
-    const w = await named(role, me("view"));
-    await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "shared", role, groups: [], rowNames: [`#${SECRET_ID}`, `#${SECRET_ID}!edit`], at: 3 }]);
-    const read = await open(w, SECRET);
-    assert.equal(read.status, 200);
-    assert.equal((await save(w, { path: SECRET, text: "# No\n", expectedEtag: read.body.etag })).status, 403, role);
-    assert.equal((await live(w, { path: SECRET, replacement: { expectedEtag: read.body.etag, text: "# No\n" } })).status, 403, role);
-  }
-}));
-
 test("words typed live are passed on only from someone who may change the note", { skip }, withBucket(async () => {
   for (const [role, given, may] of [["editor", "view", false], ["editor", "edit", true], ["member", "view", false], ["member", "edit", true]]) {
     const w = await named(role, me(given));

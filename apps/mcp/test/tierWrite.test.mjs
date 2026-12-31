@@ -184,14 +184,10 @@ async function world() {
   };
   const tool = async (name, called, args) => (await send(tokens[name].ai, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: called, arguments: args } })).text;
   const write = workspaceClient(env, CLUB).write;
-  let at = 2000;
   return {
     tool,
     app: (name, path, body) => send(tokens[name].app, path, body),
     list: async (path, ...grantees) => assert.equal((await write.access({ path, base: "private", grantees, actor: { role: "owner", userId: "u_oz" } })).ok, true),
-    /** The person's own object is told the names their session holds on `path`. */
-    tell: async (name, path) =>
-      await workspaceClient(env, `ws_${name}`).access.reach.put([{ workspaceId: CLUB, slug: "club", kind: "shared", role: "member", groups: [], rowNames: [`#${held.rows.byPath(path).noteId ?? held.rows.byPath(path).id}`], at: (at += 1) }]),
     reads: async (name) => ({
       app: /opens in spring/.test((await send(tokens[name].app, "/files/read", { path: NOTE })).text),
       fetch: /opens in spring/.test(await tool(name, "fetch", { id: NOTE })),
@@ -221,7 +217,6 @@ for (const [label, [path, act]] of Object.entries(WAYS)) {
   test(`a private tier reads the same by ${label}`, async () => {
     const w = await world();
     await w.list(path, MEMBERS);
-    await w.tell("cy", path);
     assert.deepEqual(await w.reads("cy"), EVERY(true));
     await act(w);
     assert.deepEqual(await w.reads("cy"), EVERY(false));
@@ -231,7 +226,6 @@ for (const [label, [path, act]] of Object.entries(WAYS)) {
   test(`a private tier with a person named reads the same by ${label}`, async () => {
     const w = await world();
     await w.list(path, MEMBERS, user("u_bo"));
-    await w.tell("bo", path);
     await act(w);
     assert.deepEqual(await w.reads("bo"), EVERY(true));
   });

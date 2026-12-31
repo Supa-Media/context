@@ -8,6 +8,7 @@ import {
   canSee,
   effectiveVisibility,
   isPlumbing,
+  readerNamesOf,
   visibilityOf,
 } from "../../privacy/engine.js";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../formSupport.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { isEncryptedNote } from "../../encryption.js";
+import { namedForChange } from "../../privacy/rowAccess.js";
 import { normalizePath } from "../../notes/paths.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
 import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
@@ -170,6 +172,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
    * `mayCollectResponsesAt`; this is the same gap through the submitting door.
    */
   const blind = !canSee(responsesPath, scope, rules, overrides);
+  const viewOnly = !namedForChange(effectiveVisibility(responsesPath, rules, overrides), scope, readerNamesOf(rules));
   for (let attempt = 0; attempt < FORM_WRITE_ATTEMPTS; attempt++) {
     const current = await readFormResponses(store, config, responsesPath);
     if (current.refusal) return blind ? toolError(RESPONSE_FILE_UNUSABLE) : current.refusal;
@@ -182,7 +185,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
       );
     }
 
-    const applied = mutate(current.responses, { config, actor });
+    const applied = mutate(current.responses, { config, actor: { ...actor, viewOnly } });
     if (applied.refusal) return applied.refusal;
 
     const rendered = renderResponsesFile(config, applied.responses, current.sheet);

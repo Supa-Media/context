@@ -16,6 +16,7 @@ import { sha256Hex } from "../controlPlane/client.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ, sessionForContext } from "../session.js";
 import { parseToken } from "../workspaceStore/access.js";
+import { readsAsPerson } from "../store/heldNames.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { CONSOLE_CLIENT_ID } from "../workspaceStore/personRows.js";
 
@@ -43,9 +44,10 @@ async function pathFor(opens, session, client) {
   const entry = session.workspaces?.find?.((each) => each.workspaceId === opens.workspaceId);
   const store = client(opens.workspaceId);
   if (entry === undefined || store === null) return null;
-  // Read as this session reads that workspace, its role and names there and not those of the one it came in on.
+  // Read as this session reads that workspace, its role and names there and not those of the one it came in on. A person
+  // is also given what the workspace's own rows share with them, which no session brings (`store/heldNames.js`).
   const there = sessionForContext(session, `@${entry.slug}`);
-  const answer = await store.rows.resolve({ noteIds: [opens.noteId], scope: there.scope, groups: there.grantedGroups, audience: "member", userId: session.actorUserId });
+  const answer = await store.rows.resolve({ noteIds: [opens.noteId], scope: there.scope, groups: [...(there.grantedGroups ?? [])], audience: "member", userId: session.actorUserId, asPerson: readsAsPerson(there) });
   const row = answer?.rows?.[0];
   return row?.found === true && typeof row.path === "string" ? row.path : null;
 }
