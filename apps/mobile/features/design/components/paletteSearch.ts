@@ -61,8 +61,6 @@ export interface PaletteSearch {
    * (`mergeRanked`), rather than under them. ⌘K's search of every workspace.
    */
   ranked?: boolean;
-  /** A denied workspace may not contribute cached names to the answer. */
-  hideLocal?: boolean;
   /** What the strip says while the search runs, where "the rest of this workspace" is wrong. */
   searchingText?: string;
 }

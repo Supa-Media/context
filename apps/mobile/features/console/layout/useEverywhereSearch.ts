@@ -28,7 +28,7 @@ import {
  */
 export interface EverywhereSearch {
   /** The palette's half: rows in the server's order, and `ranked` so it keeps that order. */
-  search: PaletteSearch;
+  search: PaletteSearch & { hideLocal?: boolean };
   /** Every workspace this person can search, for the chips. */
   contexts: readonly SearchableContext[];
   /** The workspace the search is narrowed to, by chip or by `in:`, or `null` for all of them. */
@@ -70,7 +70,7 @@ export function useEverywhereSearch({
   );
   const state = paletteStateOf(blended.state, blended.answer);
   const notice = blended.notice ?? sourcesNotice(blended.answer);
-  const search = useMemo<PaletteSearch>(
+  const search = useMemo<PaletteSearch & { hideLocal?: boolean }>(
     () => ({
       onQuery,
       items,
