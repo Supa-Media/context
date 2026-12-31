@@ -169,6 +169,9 @@ export interface FixtureParams {
   redesign?: string | string[];
   /** `screen=projects`: `0` draws the old versions of the pages rebuilt inside the Projects app. */
   rebuilt?: string | string[];
+  areas?: string | string[];
+  reader?: string | string[];
+  states?: string | string[];
   /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
   leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
@@ -281,7 +284,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
   // An area panel's Owner and Delegate lists over many bots and agents.
-  if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
+  if (first(params.screen) === "bot-picker") return <BotPickerFixture rebuilt={first(params.rebuilt) === "1"} none={first(params.areas) === "none"} reader={first(params.reader) === "1"} states={first(params.states) === "1"} />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
