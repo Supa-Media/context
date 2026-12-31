@@ -33,6 +33,15 @@ are only for workspace data (folder lists, forms, the waitlist field, embeds).
 `orient` says exactly this to every agent in a context with a `website/`
 folder (`apps/mcp/src/orient/websiteGuide.js`).
 
+**A page's words, links and pictures live in its note** (Dev2, 2026-12-31: "put
+the words and pictures in a markdown file the user can easily edit, and then
+structuring, styling it in html and css"). That day an agent typed a whole page
+into its layout and left the note empty, so nobody could edit it in the app. The
+guide had never said where words go. Now it does, and saving a layout that holds
+25 words or two pictures of its own says so in the answer
+(`websiteSaveLine.js`). The save still goes through: a form's page is exempt, and
+a site's frame keeps its logo and footer.
+
 ## Templates are a handful of fields and one loop
 
 `{ content }`, `{ site.name }`, `{ page.title }`, `{ page.description }`,

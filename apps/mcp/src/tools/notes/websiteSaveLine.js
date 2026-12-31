@@ -32,6 +32,32 @@ function addressOf(inside) {
   return `/${bare.replace(/\/index$/i, "")}`;
 }
 
+/** A layout with this many words of its own holds a page's text, not a few labels, and with two pictures more than a logo. */
+const TYPED_WORDS = 25;
+const TYPED_PICTURES = 2;
+
+/**
+ * What a layout's HTML holds that belongs in a page's note, as a line, or "" (Dev2, 2026-12-31: a page came out "a
+ * shell with no words", all of them typed into its layout, so nobody could edit it in the app). Counted outside tags,
+ * styles, comments and `{ fields }`. A form's page is left alone: its labels are the form's.
+ */
+function typedLine(body) {
+  const html = /```html[^\n]*\n([\s\S]*?)\n```/.exec(String(body ?? ""))?.[1] ?? "";
+  if (html === "" || /data-context-form/i.test(html)) return "";
+  const words = html
+    .replace(/<!--[\s\S]*?-->|<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]*>|\{[^{}]*\}|&[a-z#0-9]+;/gi, " ")
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  const pictures = [...html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]*)/gi)].filter((found) => found[1] !== "" && !found[1].includes("{")).length;
+  if (words < TYPED_WORDS && pictures < TYPED_PICTURES) return "";
+  const held = [words < TYPED_WORDS ? null : `${words} words`, pictures < TYPED_PICTURES ? null : `${pictures} pictures`].filter(Boolean).join(" and ");
+  return (
+    `. This HTML holds ${held} itself, where people can't edit them in the app: move the page's words, links and pictures into the page's note, one ## per section, ` +
+    "and draw them here with { content } or { each s in page.sections }…{ s.heading } { s.content }…{ end }"
+  );
+}
+
 /** One line for a save under `website/`, or null for any other note. */
 export function websiteSaveLine(paths, body) {
   const inside = insideSite(paths);
@@ -42,7 +68,7 @@ export function websiteSaveLine(paths, body) {
   if (/\.js\.md$/i.test(name)) return "website: a script; sites run no scripts yet, so it draws nothing";
   if (/\.html\.md$/i.test(name)) {
     const layout = name.replace(/\.html\.md$/i, "");
-    return `website: the layout pages pick with layout: ${layout} (or, if none does, an HTML page at /${layout}); saved, not live until you publish: ${PUBLISH}`;
+    return `website: the layout pages pick with layout: ${layout} (or, if none does, an HTML page at /${layout}); saved, not live until you publish: ${PUBLISH}${typedLine(body)}`;
   }
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(body ?? ""))?.[1] ?? "";
   const address = addressOf(inside);
