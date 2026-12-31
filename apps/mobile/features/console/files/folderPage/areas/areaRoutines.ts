@@ -18,8 +18,8 @@ import { pulseTemplates, templatePath, templateText } from "@context/shared/src/
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceFromFolder, frontMatter, parseTime, parseWeekdays } from "@context/shared/src/routines.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
-import { readFeedback, readScorecards, type BotFeedback, type BotScorecard } from "./botScorecard";
-import { readObligations, type ObligationWindows } from "./botObligations";
+import { readFeedback, readScorecards, type BotFeedback, type BotScorecard } from "../bots/botScorecard";
+import { readObligations, type ObligationWindows } from "../bots/botObligations";
 
 export type Outcome = "sent" | "held" | "no_bot" | "failed";
 export type Repeats = "Daily" | "Weekly" | "Monthly" | "Hourly";

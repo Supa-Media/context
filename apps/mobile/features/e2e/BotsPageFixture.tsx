@@ -1,5 +1,5 @@
 import {runSettings} from "@context/shared/src/botRunner.cjs";
-import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/areas/useBotRunIO";
+import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/bots/useBotRunIO";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
@@ -11,14 +11,14 @@ import type { FileEntry, FolderListing } from "../console/files/types";
 import { PageSlide } from "../design/components/PageSlide";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/organization/DelegateBar";
-import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
-import type { RunComputer } from "../console/files/folderPage/areas/botComputers";
-import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
-import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
-import type { Bot } from "../console/files/folderPage/areas/bots";
-import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
-import { workItemsOf } from "../console/files/folderPage/areas/botWork";
-import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
+import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/bots/useBotRunIO";
+import type { RunComputer } from "../console/files/folderPage/bots/botComputers";
+import type { RunHealth, RunStatus } from "../console/files/folderPage/bots/runSetup";
+import { refreshBot } from "../console/files/folderPage/bots/refreshBot";
+import type { Bot } from "../console/files/folderPage/bots/bots";
+import { BotLookupsScope, botLookups } from "../console/files/folderPage/bots/botHealth";
+import { workItemsOf } from "../console/files/folderPage/bots/botWork";
+import type { HookRow } from "../console/files/folderPage/bots/PanelBotHook";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared

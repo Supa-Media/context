@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { threadOf, type Thread } from "./areaMail";
+import { threadOf, type Thread } from "../areas/areaMail";
 
 /** Each note's count and newest line, read once per path list. */
 export function useThreads(paths: readonly string[], read: ((path: string) => Promise<{ text: string; encrypted: boolean } | null>) | undefined): ReadonlyMap<string, Thread> {

@@ -1,0 +1,80 @@
+{
+  "areas to bots": [
+    "console/files/folderPage/areas/AreasChart.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/BotsPage.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/PanelBotHook.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/bots/useAreaCards.ts",
+    "console/files/folderPage/areas/areaRoutines.ts takes console/files/folderPage/bots/botObligations.ts",
+    "console/files/folderPage/areas/areaRoutines.ts takes console/files/folderPage/bots/botScorecard.ts"
+  ],
+  "areas to organization": [
+    "console/files/folderPage/areas/AreaPanel.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx",
+    "console/files/folderPage/areas/AreasView.tsx takes console/files/folderPage/organization/SeatDialog.tsx",
+    "console/files/folderPage/areas/PanelGoal.tsx takes console/files/folderPage/organization/PanelSeatFields.tsx"
+  ],
+  "bots to areas": [
+    "console/agentMail/live/LiveBotMore.tsx takes console/files/folderPage/areas/useAreaRoutineState.ts",
+    "console/agentMail/live/useLiveBot.ts takes console/files/folderPage/areas/seat.ts",
+    "console/agentMail/live/useLivePorts.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/BotDirectoryRows.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/BotMore.tsx takes console/files/folderPage/areas/areaMail.ts",
+    "console/files/folderPage/bots/BotPanel.tsx takes console/files/folderPage/areas/areaMail.ts",
+    "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/areas/areaRoutines.ts",
+    "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/PanelBotFields.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/botDirectory.ts takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/botHealth.tsx takes console/files/folderPage/areas/areaRoutines.ts",
+    "console/files/folderPage/bots/botHealth.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/areaMail.ts",
+    "console/files/folderPage/bots/bots.ts takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/refreshBot.ts takes console/files/folderPage/areas/areaMail.ts",
+    "console/files/folderPage/bots/useAreaCards.ts takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/useBotDirectory.ts takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/useBotsFolder.ts takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/bots/useThreads.ts takes console/files/folderPage/areas/areaMail.ts"
+  ],
+  "bots to organization": [
+    "console/files/folderPage/bots/BotsPage.tsx takes console/files/folderPage/organization/DelegateBar.tsx"
+  ],
+  "organization to areas": [
+    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/areas/panelFields.tsx",
+    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/organization/ReachFields.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/organization/SeatDialog.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/files/folderPage/organization/seatPickerRows.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgApp/chart/ChartPeek.web.tsx takes console/files/folderPage/areas/Trend.tsx",
+    "console/orgApp/edits.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgApp/model.ts takes console/files/folderPage/areas/areaMetric.ts",
+    "console/orgApp/model.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgApp/panel/HistoryChart.tsx takes console/files/folderPage/areas/PanelTrend.tsx",
+    "console/orgApp/panel/historyScale.ts takes console/files/folderPage/areas/readings.ts",
+    "console/orgApp/panel/panelWords.ts takes console/files/folderPage/areas/areaMetric.ts",
+    "console/orgApp/panel/panelWords.ts takes console/files/folderPage/areas/readings.ts",
+    "console/orgApp/publishPlan.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgApp/readingWords.ts takes console/files/folderPage/areas/headline.ts",
+    "console/orgApp/readingWords.ts takes console/files/folderPage/areas/verdict.ts",
+    "console/orgApp/useOrgData.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgPage/OrgBotPanel.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/orgPage/OrgChartTree.tsx takes console/files/folderPage/areas/ChartLines.tsx",
+    "console/orgPage/OrgChartTree.tsx takes console/files/folderPage/areas/foldMemory.ts",
+    "console/orgPage/OrgSeatAreas.tsx takes console/files/folderPage/areas/ChartMetric.tsx",
+    "console/orgPage/OrgSeatAreas.tsx takes console/files/folderPage/areas/ObjectiveBar.tsx",
+    "console/orgPage/OrgSeatAreas.tsx takes console/files/folderPage/areas/seat.ts",
+    "console/orgPage/OrgSeatAreas.tsx takes console/files/folderPage/areas/verdict.ts",
+    "console/orgPage/orgAreas.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgPage/useOrgAreas.ts takes console/files/folderPage/areas/areaMetric.ts",
+    "console/orgPage/useOrgAreas.ts takes console/files/folderPage/areas/headline.ts",
+    "console/orgPage/useOrgAreas.ts takes console/files/folderPage/areas/seat.ts",
+    "console/orgPage/useOrgAreas.ts takes console/files/folderPage/areas/useReadings.ts",
+    "console/orgPage/useOrgAreas.ts takes console/files/folderPage/areas/useWorkspaceMetrics.ts"
+  ],
+  "organization to bots": [
+    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/bots/PanelBotFields.tsx",
+    "console/files/folderPage/organization/PanelSeatFields.tsx takes console/files/folderPage/bots/botHealth.tsx",
+    "console/orgApp/OrgSide.tsx takes console/agentMail/data/useEscape.ts",
+    "console/orgApp/panel/OrgPanel.tsx takes console/agentMail/data/useEscape.ts",
+    "console/orgPage/OrgSidePanel.tsx takes console/files/folderPage/bots/botPanelOrg.tsx",
+    "console/orgPage/positionMailClient.ts takes console/files/folderPage/bots/botPanelOrg.tsx"
+  ]
+}

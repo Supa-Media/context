@@ -5,7 +5,7 @@ import type { FolderPageHost } from "../useFolderPage";
 import type { ListNote } from "../../listBlock/model";
 import { readFolder } from "../pageCache";
 import { isReadCancelled } from "../../folderReadQueue";
-import { areaTitle, BOTS_FOLDER } from "./seat";
+import { areaTitle, BOTS_FOLDER } from "../areas/seat";
 import { cardsHere, directoryRows, ownerFolder } from "./botDirectory";
 import { useLinkedEnvironment } from "./linkedEnvironment";
 import { addBotAnswered, addBotAsked, askToAddBot } from "./addBotMemory";

@@ -117,7 +117,7 @@ describe("a button beside a field", () => {
     ["admin/FeatureKit.tsx", 2],
     ["admin/FeatureGroups.tsx", 2],
     ["console/files/folderPage/areas/PanelMail.tsx", 1],
-    ["console/files/folderPage/areas/SeatMail.tsx", 1],
+    ["console/files/folderPage/bots/SeatMail.tsx", 1],
     ["console/files/folderPage/tasks/QuickAddComposer.tsx", 1],
   ])("%s draws the button beside its field with the field", (file, many) => {
     expect(source(file).match(/<FieldButton\b/g)).toHaveLength(many);

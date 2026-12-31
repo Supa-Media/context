@@ -11,13 +11,13 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { act } from "react";
-import { botsOf } from "../features/console/files/folderPage/areas/bots";
+import { botsOf } from "../features/console/files/folderPage/bots/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { MailParty } from "../features/console/agentMail/data/types";
 import { botFiles, filesOf, seatsOf } from "../features/console/agentMail/live/botFiles";
 import { seatOf } from "../features/console/agentMail/parts/Details";
 import type { BotView } from "../features/console/agentMail/ports";
-import type { BotPanelOrg } from "../features/console/files/folderPage/areas/botPanelOrg";
+import type { BotPanelOrg } from "../features/console/files/folderPage/bots/botPanelOrg";
 import { CARD, fakeIO, notesWith, page, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 

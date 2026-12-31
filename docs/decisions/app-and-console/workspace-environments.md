@@ -11,7 +11,7 @@ saved it, for their own bots" in [computer-logins](./computer-logins.md) and in
 it. A name alone never reaches somebody else's, so nothing changes for a bot whose card nobody edits.
 
 The bot's Environment row lists the ones other people with bots here keep, below one's own, when the reader can open their
-notes (`areas/othersEnvironments.ts`).
+notes (`bots/othersEnvironments.ts`).
 
 **What still holds.**
 

@@ -3,9 +3,9 @@
 import { useMemo, useReducer, useState, type ComponentType } from "react";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { editorReducer, emptyEditor } from "../../files/editor";
-import type { FreshControl } from "../../files/folderPage/areas/WorkspaceRow";
-import type { BotRunIO } from "../../files/folderPage/areas/useBotRunIO";
-import type { RunNow } from "../../files/folderPage/areas/runSetup";
+import type { FreshControl } from "../../files/folderPage/bots/WorkspaceRow";
+import type { BotRunIO } from "../../files/folderPage/bots/useBotRunIO";
+import type { RunNow } from "../../files/folderPage/bots/runSetup";
 import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../data/types";
 import { PageEditor } from "../parts/PageEditor";
 import type { BotView, MailPorts, PageBody, TexBodyProps } from "../ports";

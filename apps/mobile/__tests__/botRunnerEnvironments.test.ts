@@ -36,10 +36,10 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { parseEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import { canonicalHrefFor } from "../features/console/noteLink";
-import { checkForm, EMPTY_FORM, environmentsIn, formOf, noteOf, summaryWords } from "../features/console/files/folderPage/areas/environments";
-import { healthLine, workspaceWords } from "../features/console/files/folderPage/areas/runHealth";
-import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
-import { UNDO_MS } from "../features/console/files/folderPage/areas/useBotRun";
+import { checkForm, EMPTY_FORM, environmentsIn, formOf, noteOf, summaryWords } from "../features/console/files/folderPage/bots/environments";
+import { healthLine, workspaceWords } from "../features/console/files/folderPage/bots/runHealth";
+import { botRunIOOver, runStatusOf } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { UNDO_MS } from "../features/console/files/folderPage/bots/useBotRun";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { CARD, fakeIO, page, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip, type } from "./projectPage/fixtures";

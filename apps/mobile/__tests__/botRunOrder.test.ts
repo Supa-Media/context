@@ -29,10 +29,10 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 
 import { act, createElement } from "react";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
-import { BotRunRows } from "../features/console/files/folderPage/areas/BotRunRows";
-import { botRunIOOver } from "../features/console/files/folderPage/areas/useBotRunIO";
-import { runOrderOf } from "../features/console/files/folderPage/areas/runOrder";
-import type { FreshControl } from "../features/console/files/folderPage/areas/WorkspaceRow";
+import { BotRunRows } from "../features/console/files/folderPage/bots/BotRunRows";
+import { botRunIOOver } from "../features/console/files/folderPage/bots/useBotRunIO";
+import { runOrderOf } from "../features/console/files/folderPage/bots/runOrder";
+import type { FreshControl } from "../features/console/files/folderPage/bots/WorkspaceRow";
 import { CARD, fakeIO, panel, render, status } from "./botRunner/fixtures";
 import { one, press } from "./projectPage/fixtures";
 

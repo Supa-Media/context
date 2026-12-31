@@ -1,0 +1,25 @@
+# Areas, Organization and Bots have folders of their own
+
+SUPA-553, 2026-12-31. Areas is becoming an app Context can ship without, and
+Organization is to follow. Their screens and the bots' shared one folder,
+`folderPage/areas`, so none could be taken out. They now sit beside each other.
+
+| Folder in `folderPage` | Holds |
+|---|---|
+| `areas/` | Goals, metrics, routines, an area's projects and mail, the list and the chart |
+| `organization/` | Who holds an area, who acts for them, how to reach them, what they may decide. `console/orgApp` and `console/orgPage` are Organization's too |
+| `bots/` | Bots' cards, health, runs, logins and spend, the bots page. `console/agentMail` and `botChat` are Bots' too |
+
+- **Bots stay in Context.** So Areas and Organization may use them, and Bots
+  may need neither. Areas and Organization may not need each other. With
+  Organization off, an area still names its owner.
+- **The crossings that are left are listed** in
+  `scripts/area-folder-crossings.json`, and `scripts/sdkAreaFolders.test.mjs`
+  fails on a new one and on a line whose import is gone. What Areas and
+  Organization take from Bots may stay; the rest has to reach zero before
+  either is a package.
+- **A page that draws two of them hands one to the other.** `botPanelOrg.tsx`
+  is the pattern: Bots says what may be handed in, and Organization fills it.
+
+Reversing it puts three owners back in one folder, and taking one out breaks
+the other two.

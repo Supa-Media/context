@@ -30,7 +30,7 @@ const { propertyEdit, queryNotes } = sdk;
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
-const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
+const botClient = consoleRoot + "files/folderPage/bots/useBotRunIO.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },

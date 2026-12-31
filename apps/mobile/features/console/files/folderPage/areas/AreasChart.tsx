@@ -26,7 +26,7 @@
  * so it takes every lookup and action as a prop.
  */
 
-import { MailCounts, useBotMail } from "./botHealth";
+import { MailCounts, useBotMail } from "../bots/botHealth";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
