@@ -49,7 +49,7 @@
 
 import { isNotePath } from "../../shared/src/fileKinds.cjs";
 import { askOf, stepRouting } from "./stepRouting.js";
-import { keepRequests, saidOf, stepsAnswered } from "./stepsAnswered.js";
+import { keepRequests, lastRequests, saidOf, stepsAnswered } from "./stepsAnswered.js";
 import { sheetsRead } from "./sheetsRead.js";
 import { stepsKept } from "./stepsKept.js";
 import { stepsNow } from "./stepsNow.js";
@@ -257,7 +257,9 @@ export function lifecycleAsksWatch(db, { rows, props: propsAt, people, returned 
   // Beside these tables, the same answers from the sheet's rows in the row index, counted where they differ.
   const check = stepsKept({ db, rows, steps: sheets === null ? null : stepsHere, carry: (noteId) => {
     remember(noteId);
-    keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: String(each.topic).split(" — ")[0].slice(0, 120) })));
+    // The step's name as its save kept it, else as far as the table's words tell it.
+    const named = lastRequests(db, noteId);
+    keepRequests(db, noteId, all(db.exec("SELECT thread, person, topic, expects FROM ws_step_requests WHERE note_id = ?", noteId)).map((each) => ({ ...each, topic: named.find((had) => had.thread === each.thread && had.person === each.person)?.topic ?? String(each.topic).split(" — ")[0].slice(0, 120) })));
     read.carry(noteId);
   }, resting: () => {
     const under = roots();

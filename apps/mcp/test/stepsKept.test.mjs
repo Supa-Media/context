@@ -106,6 +106,13 @@ test("the look keeps what a sheet asked for its next save, for one saved before 
   assert.deepEqual(last(), []);
 });
 
+test("the look leaves a step's name as its save kept it", async (t) => {
+  const w = await world(t);
+  await w.save(A, OWNERS.replace("look,Look,", "look,Look — again,"), "a1");
+  w.some();
+  assert.ok(w.kept("ws_last_asked").some(({ thread, said }) => thread === "lifecycle-request:look" && JSON.parse(said)[0] === "Look — again"));
+});
+
 test("two open steps of one sheet each keep their own start", async (t) => {
   let at = Date.now();
   t.mock.method(Date, "now", () => at);
