@@ -42,6 +42,7 @@ import { ShowsMeeting } from "../../../features/meetings/shownMeeting";
 import { MeetingsTable } from "../../../features/meetings/table/MeetingsTable";
 import { close, draw, server } from "./draw";
 import { lines } from "./lines";
+import { REDRAWN, said, saidNow } from "./redrawn";
 import { ASKS_TO_SHARE, CLOUD, device, filed, FROM, ID, listed, NOTE, NOW, over, planned, record, VOICE_ONLY } from "./madeUp";
 import { SCREENS, type Screen, type State } from "./states";
 
@@ -86,7 +87,7 @@ const PAIRS: readonly Pair[] = [
       h(RebuiltTab, {
         app: meetingsApp, notes: server.notes ?? null, today: { meetings: [], reconnect: [], unanswered: [], unavailable: false, ...calendar }, beside: name.endsWith("on its own page"),
         resume: name === "one to carry on" ? { note: { workspace: "harbor", path: NOTE }, onResume: nothing } : null,
-        hear: hearSound, browser: computerBrowser(), onMacApp: openMacApp, onNew: nothing, onJoin: nothing, onAll: nothing, ...go,
+        hear: hearSound, browser: computerBrowser(), onMacApp: openMacApp, onReconnect: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, ...go,
       }),
     inside: (box) => [...box.firstElementChild!.children],
     drawn: (box) => [...box.children],
@@ -189,11 +190,12 @@ for (const { screen, old, rebuilt, inside, drawn } of PAIRS) {
       const wide = width === "computer";
       const before = await draw({ ...screen, draw: old }, state, width);
       const was = inside(before.box, wide);
-      const [html, places] = [lines(was), opened(was)];
+      const redrawn = REDRAWN.has(screen.screen);
+      const [html, places] = [redrawn ? saidNow(said(was)) : lines(was), opened(was)];
       const press = state.press?.filter((id) => id !== "meetings-record" && id !== "offer");
       const after = await draw({ ...screen, draw: rebuilt }, { ...state, press }, width);
       const now = drawn(after.box);
-      expect(lines(now)).toEqual(html);
+      expect(redrawn ? said(now) : lines(now)).toEqual(html);
       expect(opened(now)).toEqual(places);
     });
   });
@@ -205,11 +207,11 @@ test.each(["phone", "computer"] as const)("a meeting that changes while the list
   const state = (at: number): State => ({ name: "", device: steps[at]!, says: [] });
   const steps = [record({ state: "recording" }), over("finalizing"), over("failed"), filed(), filed({ title: "Crew meeting, renamed", attendees: [{ name: "Ife" }] })].map((each) => device([each]));
   const olds: string[][] = [];
-  for (const at of steps.keys()) olds.push(lines(inside((await draw({ ...screen, draw: old }, state(at), width)).box, wide)));
+  for (const at of steps.keys()) olds.push(saidNow(said(inside((await draw({ ...screen, draw: old }, state(at), width)).box, wide))));
   const { box } = await draw({ ...screen, draw: rebuilt }, state(0), width);
   for (const [at, step] of steps.entries()) {
     act(() => void meetings.set(step));
-    expect(lines(drawn(box))).toEqual(olds[at]);
+    expect(said(drawn(box))).toEqual(olds[at]);
   }
 });
 
@@ -274,9 +276,41 @@ test("a browser that can't hear calls leads to the Mac app", async () => {
 const tab = (more: object = {}) => () =>
   h(RebuiltTab, {
     app: meetingsApp, notes: [], today: { meetings: [], reconnect: [], unanswered: [], unavailable: false }, beside: false, resume: null,
-    hear: hearSound, browser: null, onMacApp: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, ...go, ...more,
+    hear: hearSound, browser: null, onMacApp: nothing, onReconnect: nothing, onNew: nothing, onJoin: nothing, onAll: nothing, ...go, ...more,
   });
 const pressed = (more: object, on: ReturnType<typeof device>, press: string[]) => draw({ ...PAIRS[2]!.screen, draw: tab(more) }, { name: "", device: on, says: [], press }, "computer");
+
+test.each(["phone", "computer"] as const)("a recording in another tab is said under every meeting on a %s, and only then", async (width) => {
+  const { screen, rebuilt } = PAIRS[0]!;
+  const elsewhere = (state: State) => draw({ ...screen, draw: rebuilt }, state, width).then(({ box }) => box.querySelector('[data-testid="meetings-elsewhere"]')?.textContent ?? null);
+  expect(await elsewhere(screen.states.find((state) => state.name === "only one recording in another tab")!)).toBe("A meeting is recording in another tab. It is listed here once it ends.");
+  expect(await elsewhere(screen.states.find((state) => state.name === "some, filed")!)).toBeNull();
+});
+
+test("a search that finds nothing is let go of in one press, and the list is whole again", async () => {
+  const { screen, rebuilt } = PAIRS[0]!;
+  const none = screen.states.find((state) => state.name === "none that match")!;
+  const { box } = await draw({ ...screen, draw: rebuilt }, none, "computer");
+  expect(box.querySelectorAll('[data-testid="meetings-row"]')).toHaveLength(0);
+  act(() => box.querySelector<HTMLElement>('[data-testid="meetings-clear"]')!.click());
+  expect(box.querySelectorAll('[data-testid="meetings-row"]').length).toBeGreaterThan(0);
+  expect(box.querySelector('[data-testid="meetings-clear"]')).toBeNull();
+});
+
+test("a calendar signed out leads to Settings, and offers nothing where there is no way there", async () => {
+  let went = 0;
+  const today = { meetings: [], reconnect: ["ada@example.test"], unanswered: [], unavailable: false };
+  await pressed({ today, onReconnect: () => void (went += 1) }, device(), ["aside-today-reconnect-go"]);
+  expect(went).toBe(1);
+  const { box } = await pressed({ today, onReconnect: null }, device(), []);
+  expect(box.textContent).toContain("Signed out of ada@example.test.");
+  expect(box.querySelector('[data-testid="aside-today-reconnect-go"]')).toBeNull();
+});
+
+test("the tab says a meeting with no note this device can name is not filed yet", async () => {
+  const { box } = await pressed({}, device([filed({}, { destination: null })]), []);
+  expect(box.textContent).toContain("18 min · Not filed yet");
+});
 
 test("the tab's own buttons do what they say", async () => {
   const did: string[] = [];

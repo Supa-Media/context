@@ -17,6 +17,7 @@ import { Glass } from "../design/components/Glass";
 import { Icon } from "../design/components/Icon";
 import { TextField } from "../design/components/Input";
 import { GroupHeading, ListGroup, ListRow, ROW_FACE, RowFact } from "../design/components/ListRow";
+import { Busy } from "../design/components/Busy";
 import { Loading } from "../design/components/Loading";
 import { Menu } from "../design/components/Menu";
 import { MoreMenu } from "../design/components/MoreMenu";
@@ -58,6 +59,7 @@ export {
   Icon,
   ListGroup,
   ListRow,
+  Busy,
   Loading,
   Menu,
   MoreMenu,
