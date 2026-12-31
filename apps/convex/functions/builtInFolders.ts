@@ -9,7 +9,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { type ActionCtx, action } from "../_generated/server";
-import { type FolderJobs, JOB_LABEL } from "@context/shared/src/folderRoles.cjs";
+import { folderJobs, type FolderJobs, JOB_LABEL } from "@context/shared/src/folderRoles.cjs";
 import {
   INBOX_PARTS,
   INBOX_PART_LABEL,
@@ -27,6 +27,7 @@ import { requireFolderPath } from "./lib/fileOps/paths";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { FileOpError, notFound } from "./lib/fileOps/errors";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
+import { onObject } from "./lib/workspaceObjects/home";
 import { fileAccessOf } from "./lib/filesFns/fileAccess";
 
 /** Add the folder for `role` ("clients", "teams", "products", or a main role) under its fixed name. */
@@ -178,9 +179,12 @@ const retryJob = () => new FileOpError("CONFLICT", "Folder settings are unavaila
 /** The jobs as they stand and the folders guesses are drawn from, holding only what this caller may see: the object filters. */
 export async function jobSurvey(ctx: ActionCtx, workspaceId: Id<"workspaces">, clearance: Clearance, userId: Id<"users">): Promise<Survey> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "folderSurvey" });
-  if (!client) throw retryJob();
-  const answer = await client.facts({ ask: "folderSurvey", scope: clearance.scope, groups: [...clearance.names], audience: "member", userId })
-    .catch(() => null) as (Survey & { served?: boolean; behind?: boolean }) | null;
-  if (answer?.served !== true || answer.behind === true || !answer.jobs || !Array.isArray(answer.folders)) throw retryJob();
+  const answer = await client?.facts({ ask: "folderSurvey", scope: clearance.scope, groups: [...clearance.names], audience: "member", userId })
+    .catch(() => null) as (Survey & { served?: boolean; behind?: boolean }) | null | undefined;
+  if (answer?.served !== true || answer.behind === true || !answer.jobs || !Array.isArray(answer.folders)) {
+    // No storage yet: no folder does any job.
+    if (!(await onObject(ctx, workspaceId))) return { jobs: folderJobs([]).jobs, folders: [] };
+    throw retryJob();
+  }
   return answer;
 }

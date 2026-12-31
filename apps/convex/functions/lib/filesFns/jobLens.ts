@@ -28,6 +28,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { FileOpError } from "../fileOps/errors";
 import { objectFactRows } from "../nodes/objectFacts";
+import { onObject } from "../workspaceObjects/home";
 import type { FileOperation } from "./operationTypes";
 
 function firstSegment(path: string): string {
@@ -94,7 +95,14 @@ export async function jobLens(
   const paths = lensPaths(operation).filter(namesJob);
   if (paths.length === 0) return null;
   const asked = [...new Set(paths)];
-  const real = await objectCarry(ctx, args.workspaceId, asked);
+  let real: string[];
+  try {
+    real = await objectCarry(ctx, args.workspaceId, asked);
+  } catch (error) {
+    // No storage yet, so no folders to carry to: the barrier says it is not connected.
+    if (!(await onObject(ctx, args.workspaceId))) return null;
+    throw error;
+  }
   const map = new Map(asked.map((path, index) => [path, real[index] ?? path]));
   if (asked.every((path) => map.get(path) === path)) return null;
   return carried(operation, (path) => map.get(path) ?? path);

@@ -84,6 +84,8 @@ const decode = (held: { bytes?: Uint8Array; body?: unknown }) => (held.bytes !==
 export async function standInRows(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<FactRows | null> {
   if (named().get(workspaceId) === null) return null;
   const binding = await ctx.runQuery(internal.functions.storage.getBindingRow, { workspaceId }).catch(() => null);
+  // No storage: no object to ask, as in production.
+  if (!binding && !named().has(workspaceId)) return null;
   const texts = named().get(workspaceId) ?? (binding?.bucket === undefined ? null : (latestS3Of(binding.bucket) as Texts | null));
   const jobs = async () => ({ served: true, ...(await ctx.runQuery(internal.functions.nodesGateway.folderJobs, { workspaceId })) });
   // Which folder does each job is the rows' alone: no text is needed for it.

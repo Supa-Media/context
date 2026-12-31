@@ -8,6 +8,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { FileOpError } from "../fileOps/errors";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
+import { onObject } from "../workspaceObjects/home";
 
 /** Who is asking, as the control plane resolved them. */
 type Reader = { scope: "private" | "team"; groups: string[]; userId: Id<"users"> };
@@ -30,5 +31,7 @@ export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, rea
   if (answer?.ok === true) return;
   if (answer?.code === "NOT_FOUND") throw new FileOpError("FILE_NOT_FOUND", "That folder is not there any more.");
   if (answer?.code === "TOO_MANY") throw new FileOpError("PATH_INVALID", "There are too many folders inside to change at once.");
+  // No storage yet, so no folders inside the top level to clear.
+  if (arrangement.folder === "" && arrangement.order === undefined && !(await onObject(ctx, workspaceId))) return;
   throw new FileOpError("CONFLICT", NOT_KEPT);
 }

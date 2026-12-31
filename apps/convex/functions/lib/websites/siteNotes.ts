@@ -12,6 +12,7 @@ import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import type { Clearance } from "../clearance";
+import { onObject } from "../workspaceObjects/home";
 import { objectCarry } from "../filesFns/jobLens";
 import { isEncryptedNote } from "../noteEncryption";
 import { PROPS_AT_PATHS } from "../nodes/facts";
@@ -40,11 +41,6 @@ export type PublishedRow = {
 type HeldNote = { path: string; at: string; etag: string | null; uploaded: number | null };
 type IndexKeys = { served?: boolean; behind?: boolean; rows?: Array<{ path: string; found: boolean; kind?: string; etag?: string | null; uploaded?: number | null }> };
 type PropsAnswer = { served?: boolean; props?: Array<{ path: string; version: string | null; sealed: boolean; props: string | null }> };
-
-/** Whether the workspace's notes live in its object. A failed query throws: no reader may guess the old rows are current. */
-export async function onObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
-  return (await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId })) === "object";
-}
 
 /** The folder doing the website's job, by the object's word on which folder does each job. */
 async function rootInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<string> {
