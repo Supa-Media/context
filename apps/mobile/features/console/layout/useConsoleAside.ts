@@ -10,7 +10,7 @@ import { meetingPlace } from "../../meetings/useMeetingPlace";
 import { NOTHING_OVER, showNote, meetingWorkspaces, useConsoleMeetingRoute, type MeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useCarriesMeeting } from "../../meetings/carried";
 import { RESUME_RECENT_WINDOW_MS, resumeRowFor } from "../../meetings/resume";
-import { useMeetingFlow } from "../../meetings/useMeetingFlow";
+import { useEitherMeetingFlow } from "../../meetings/rebuiltViews";
 import { useMeetingsSnapshot, useTick } from "../../meetings/useMeetings";
 import { useResumeMeeting } from "../../meetings/useResumeMeeting";
 import { meetingsAskAction, type MeetingsPanelAsk } from "../../meetings/route";
@@ -197,7 +197,7 @@ export function useConsoleAside({
     route that needs an account. See `features/home/meeting`.
   */
   const visitorMeetings = data.visitor?.meetings;
-  const { startMeetingFlow, joinMeetingFlow, sheet: meetingSheet } = useMeetingFlow({
+  const { startMeetingFlow, joinMeetingFlow, sheet: meetingSheet } = useEitherMeetingFlow({
     contexts: data.contexts,
     destination: visitorMeetings?.destination,
     onClaimName: data.demo ? undefined : () => router.push(WELCOME_ROUTE),

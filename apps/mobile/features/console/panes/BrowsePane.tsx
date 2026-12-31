@@ -62,7 +62,7 @@ import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute } from "../mailPage/MailRouteContext";
-import { MeetingNoteFrame } from "../../meetings/page/MeetingNoteFrame";
+import { MeetingNoteFrame } from "../../meetings/EitherNoteFrame";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useOrgRoute } from "../orgPage/OrgRouteContext";
 

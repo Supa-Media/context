@@ -1,0 +1,30 @@
+/**
+ * One page of Meetings, drawn by its rebuilt version for whoever has the switch and by today's for everybody else. Both
+ * read the one recorder, and only one of them is ever drawn, so a recording never has two pages working it.
+ * Today's versions and the switch go once everybody has the rebuilt ones (SUPA-543).
+ */
+
+import type { ReactNode } from "react";
+
+import { useFlagOnceKnown, useFlagOrDefaultWhereConnected } from "../flags/useFlag";
+
+export const REBUILT_MEETINGS_FLAG = "meetings.rebuilt-pages";
+
+/** For a fixture or a test: which version is drawn, whatever the switch says. */
+export const rebuiltMeetings: { forced: boolean | null } = { forced: null };
+
+export function useRebuiltMeetings(): boolean {
+  const on = useFlagOrDefaultWhereConnected(REBUILT_MEETINGS_FLAG);
+  // Read as it is first drawn where the answer is already here, so a page opened later never starts as today's.
+  const known = useFlagOnceKnown(REBUILT_MEETINGS_FLAG) === true;
+  return rebuiltMeetings.forced ?? (known || on);
+}
+
+export type Page<P> = (props: P) => ReactNode;
+
+export function eitherMeetings<P extends object>(Today: Page<P>, Rebuilt: Page<P>): Page<P> {
+  return function EitherMeetings(props: P) {
+    const Drawn = useRebuiltMeetings() ? Rebuilt : Today;
+    return <Drawn {...props} />;
+  };
+}
