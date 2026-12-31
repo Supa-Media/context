@@ -136,9 +136,10 @@ async function pushRows(
   const expectedHome = mode === "replace" ? "dual" : "object";
   if (!record || record.home !== expectedHome || record.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
-  if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode });
+  const rulesVersion = rules.member.accessVersion;
+  if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode, rulesVersion });
   for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
-    await client.rows.snapshot({ epoch, expectedHome, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode });
+    await client.rows.snapshot({ epoch, expectedHome, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode, rulesVersion });
   }
   // A merge only adds and updates: a row Convex no longer has (trashed, deleted) is removed at the same clock, so a
   // narrowing taken just before the flip lands too, while a row the object wrote itself since (a newer clock) stays.
@@ -152,7 +153,7 @@ async function pushRows(
       if (typeof page.after !== "string") break;
       after = page.after;
     }
-    for (let start = 0; start < stale.length; start += SNAPSHOT_CHUNK) await client.rows.remove(stale.slice(start, start + SNAPSHOT_CHUNK), at);
+    for (let start = 0; start < stale.length; start += SNAPSHOT_CHUNK) await client.rows.remove(stale.slice(start, start + SNAPSHOT_CHUNK), at, rulesVersion);
   }
   await client.rules.put(rules.member, "member");
   await client.rules.put(rules.guest, "guest");

@@ -20,7 +20,7 @@ try {
 }
 const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
 
-function sqlStore() {
+function sqlStore(objectOptions = {}) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -33,15 +33,15 @@ function sqlStore() {
       return { toArray: () => [] };
     },
   };
-  const store = { objects: texObjects(sql), rows: workspaceRows(sql) };
+  const store = { objects: texObjects(sql, objectOptions), rows: workspaceRows(sql) };
   return new R2Store(texBucket({ fetch: (request) => serveWorkspaceStore(store, request) }));
 }
 
 const KEY = "notes/0199a000-0000-7000-8000-000000000001.md";
 
-function setup(home, backfilledAt = null) {
+function setup(home, backfilledAt = null, objectOptions = {}) {
   const bucket = sqlStore();
-  const object = sqlStore();
+  const object = sqlStore(objectOptions);
   let asked = 0;
   const client = { bodies: object, state: async () => (asked++, { home }) };
   const logs = [];
@@ -75,6 +75,17 @@ test("object: reads come from the object, and the bucket keeps a copy written be
   await bucket.put(KEY, "bucket only");
   assert.equal(await (await routed.get(KEY)).text(), "fresh");
   assert.equal(await (await object.get(KEY)).text(), "fresh");
+});
+
+test("a put a beforePut listener rewrites is mirrored to the bucket as it was stored, etag and all", { skip }, async () => {
+  const rewrite = (key, bytes) => (key === KEY && new TextDecoder().decode(bytes) === "before" ? new TextEncoder().encode("after") : undefined);
+  const { bucket, object, routed } = setup("object", 1, { beforePut: rewrite });
+  const written = await routed.put(KEY, "before");
+  assert.equal(await (await object.get(KEY)).text(), "after");
+  const backup = await bucket.get(KEY);
+  assert.equal(await backup.text(), "after");
+  assert.equal(backup.etag, written.etag);
+  assert.equal((await routed.get(KEY)).etag, written.etag);
 });
 
 test("object before backfill: a note missing from the object is read from the bucket and copied in", { skip }, async () => {

@@ -11,26 +11,27 @@
  * Nothing here is stored or logged but counts: link texts and paths stay in the object.
  */
 
-import { canSee, effectiveVisibility, narrowerVisibility } from "../privacy";
+import { canSee, effectiveVisibility } from "../privacy";
 import type { Clearance } from "../clearance";
 import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
-import { moveReplay, recordFromWire, recordToWire, settleNote } from "../../../../mcp/src/moves/linkReplay.js";
+import { moveReplay, readerReaches, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
+import { ruleVisAtRows } from "../../../../mcp/src/moves/ruleHistory.js";
 
-export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean };
+export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean; vis?: string | null; rv?: number | null; visMap?: Record<string, string> | null };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
 type WaitingNote = { key: string; path: string; etag: string; rev: number; record: Wire; text: string };
 type Waiting =
   | { served: false }
   | { served: true; behind: true }
-  | { served: true; behind?: undefined; tip: number; base: number; losses: number; started?: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
+  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; started?: number; rows: unknown[]; rowsOmitted?: boolean; rowsCut?: boolean; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
 type Saved = { served: boolean; saved: boolean; reason?: string; path?: string; blocked?: string[] };
 
 /** The object's link calls, as the store carries them (`apps/mcp/src/store/workspaceRouting.js`). */
 export type LinksInObject = {
-  waiting: (fields: { skip?: string[]; since?: number; of?: string[] }) => Promise<Waiting>;
+  waiting: (fields: { skip?: string[]; since?: number; of?: string[]; withRows?: boolean; lineage?: string[] }) => Promise<Waiting>;
   live: (fields: { at: number; paths: string[]; to?: string[] }) => Promise<{ served: boolean; live: boolean[]; logged?: (boolean | null)[] }>;
   settle: (fields: { base: number; losses: number; notes: unknown[] }) => Promise<{ served: boolean; stale: string[] }>;
   save: (fields: Record<string, unknown>) => Promise<Saved>;
@@ -100,19 +101,50 @@ export async function repairMovedLinks(
     const replay = moveReplay(page.rows as never);
     const sees = (path: string) => canSee(path, clearance.scope, state.rules, state.overrides, clearance.names);
     const visibility = (path: string) => effectiveVisibility(path, state.rules, state.overrides);
-    const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) =>
-      settleNote({
+    // Whether the log carried this note's own place since its links were numbered: only then was it moved while sealed.
+    const movedOwn = (place: string, saved: number) =>
+      replay.back(place, saved) !== place ||
+      (page.rows as MoveRow[]).some((row) => row.seq > saved && (under(place, row.from) || (row.to !== null && under(place, row.to))));
+    const canReach = (place: string, path: string, seen: unknown) =>
+      sees(path) && readerReaches(visibility(place), visibility(path), typeof seen === "string" ? seen : null);
+    const hasRuleVis = Array.isArray(page.ruleVis);
+    const ruleVis = hasRuleVis ? page.ruleVis! : [];
+    const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => (hasRuleVis ? ruleVisAtRows(ruleVis, path, rv) : null);
+    const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
+      const wire = recordFromWire(note.record as never);
+      // The links of an encrypted note are inside its ciphertext: it has none to follow. A move of the note itself
+      // while sealed leaves every link it holds alone if it is decrypted later; a row that reached it only through a
+      // link's target leaves its flag and marks and lets its links be numbered at decryption, carrying a pin to a
+      // target the note's readers may still open and leaving it alone otherwise.
+      if (isEncryptedNote(note.text)) {
+        return {
+          text: null,
+          changed: 0,
+          record: movedOwn(note.path, wire.saved)
+            ? sealedRecord(tip)
+            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), (path, seen) => canReach(note.path, path, seen), {
+              place: note.path,
+              replay,
+              ruleAt: hasRuleVis ? ruleAt : null,
+              rulesVersion: page.rulesVersion ?? null,
+            }),
+          targets: [],
+        };
+      }
+      return settleNote({
         place: note.path,
-        note: recordFromWire(note.record as never),
-        // The links of an encrypted note are inside its ciphertext: it has none to follow.
-        text: isEncryptedNote(note.text) ? "" : note.text,
+        note: wire,
+        text: note.text,
         replay,
         tip,
         live,
         rewrite: sees(note.path),
+        rulesVersion: page.rulesVersion ?? null,
+        ruleAt: hasRuleVis ? ruleAt : null,
         // Never to a name some of the note's own readers could not open (`reachableRenames`).
-        reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
+        reaches: (path: string, seen?: unknown) => !blocked.has(path) && canReach(note.path, path, seen),
       });
+    };
 
     // Which of the notes these links mean stood there at that number: asked once for the page.
     const asked = new Set<string>();

@@ -202,6 +202,7 @@ function liveNoteAt(sql, path) {
  */
 export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null, markdown = null }) {
   const writes = [];
+  const versions = [];
   const deletes = [];
   // An earlier save that stopped between its two writes is finished by whoever saves next (`finalizePending`), so its
   // words land under the wrong name. `"pending":{` stands in the state itself and never in a note's text, whose quotes are escaped.
@@ -256,7 +257,20 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       const text = typeof value === "string" ? value : decoder.decode(value);
       const written = await objects.put(target, text, onlyIf ? { onlyIf } : {});
       if (written === null) return null;
-      writes.push({ key: target, body: text, etag: written.etag, size: written.size });
+      // A `beforePut` rewrite (links settled as a note is decrypted) is what landed; hand those bytes back too. If the
+      // landed bytes cannot be read back, hand nothing back rather than the caller's pre-rewrite text to the backup.
+      let body = text;
+      let readable = true;
+      if (written.replaced === true) {
+        const landed = objects.get(target);
+        if (landed?.body !== undefined) body = decoder.decode(landed.body);
+        else {
+          readable = false;
+          console.log(JSON.stringify({ event: "collab_replaced_readback_missing" }));
+        }
+      }
+      if (readable) writes.push({ key: target, body, etag: written.etag, size: written.size });
+      versions.push({ key: target, etag: written.etag, size: written.size });
       return { etag: written.etag };
     },
     async delete(keys) {
@@ -268,7 +282,7 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       throw new NotHeldHere("a listing, which the bucket answers", "listing");
     },
   };
-  return { store, writes, deletes, leftover: () => leftover };
+  return { store, writes, versions, deletes, leftover: () => leftover };
 }
 
 /** Record the save's new Markdown version on its row, as `ws.write.wrote` does: whether it was. Never fails the save. */
@@ -390,7 +404,7 @@ export async function serveInObject(store, fields, run, { transact = store.trans
       const current = measure(() => liveNoteAt(sql, path));
       if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
       if (measure(() => held.flush(transact)) === "conflict") continue;
-      const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
+      const markdown = engine.versions.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && measure(() => recordVersion(store, fields, markdown));
       return timed({ served: true, result, markdown: markdown === null ? null : { etag: markdown.etag, size: markdown.size }, recorded, sizes: sizesOf(held.landedPuts(), key), ...handedBack() });
     } catch (error) {
