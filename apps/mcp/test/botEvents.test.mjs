@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botEvents, BOT_EVENTS_KEPT_MS, lastActs, OWN_ACTS } from "../src/workspaceStore/botEvents.js";
 import { deliveredKind } from "../src/mail/kinds.js";

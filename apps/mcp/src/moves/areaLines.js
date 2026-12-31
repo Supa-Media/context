@@ -145,7 +145,7 @@ function followedEntry(entry, renames, allow) {
 /**
  * `text` with a bot card's `works_in` entries pointed at where their areas went, or null when none moved (a
  * bug report, Dec 2: after a move_folder of an area, the bots' cards still named the old folder, so orient stopped
- * listing the area as theirs). The list is written as the card writes it (`tools/notes/setArea.js`): one `- ` line per
+ * listing the area as theirs). The list is written as the card writes it (`tools/notes/botSettings.js`): one `- ` line per
  * area, `"<area> · 20%"` with a cap; an inline `[a, b]` is followed too. Each entry follows its own area, the same rule
  * and the same privacy check as the `area:` line.
  *

@@ -1,7 +1,7 @@
 /**
  * How the workspace's area routines ran, asked of the gateway's `POST /@slug/files/area-routines` with the console's
  * own grant, as the data sync is (`../data/useSourceSync.ts`): the session's own workspace, named in the body. The
- * gateway reads the workspace object's `state` (`workspaceStore/areaRoutines.js`) and answers each routine's next and
+ * gateway reads the workspace object's `state` (`workspaceStore/routinesWatch.js`) and answers each routine's next and
  * last run and each bot's week, or `{served: false}`.
  *
  * `"loading"` until the first answer; null where it can't be asked (no workspace or slug, a demo, no gateway

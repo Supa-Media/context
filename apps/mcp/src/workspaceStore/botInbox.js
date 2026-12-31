@@ -418,7 +418,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
       sql.exec("UPDATE ws_bot_asks SET read_at = ? WHERE bot = ? AND note_key = ? AND at <= ?", at, name, key, at);
       for (const row of fresh) events.record({ bot: name, event: "read", noteKey: key, note: row.note, mailKind: mailKindOf(row), at });
     },
-    /** `bot` answered its routines in `area` at `at` (its own mail note there, `areaRoutines.js` `recordMail`). */
+    /** `bot` answered its routines in `area` at `at` (its own mail note there, `botWork.js` `recordMail`). */
     clearRoutines(bot, area, at) {
       if (!Number.isFinite(at)) return;
       const name = mailJoinName(bot);

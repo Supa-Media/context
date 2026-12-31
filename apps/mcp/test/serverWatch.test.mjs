@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { FACTS, machineWorld, sqlite } from "./machineWorld.mjs";
 import { arm, dataObject, NOW, noteId, RULES, skip, world } from "./dataSyncWorld.mjs";
-import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { areaRoutinesWatch } from "../src/workspaceStore/routinesWatch.js";
 import { LOOK_MS, serverWatch } from "../src/workspaceStore/serverWatch.js";
 import { keptForAll } from "../src/workspaceStore/machineRoom.js";
 import { parseSheet } from "../src/sheets/csv.js";
