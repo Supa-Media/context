@@ -13,6 +13,7 @@
  * runs; the same test holds that.
  */
 
+import { convexMeaningRebuild } from "../meaningFns/background";
 import { consoleWorkspaceRouting } from "../rowWatch/consoleRouting";
 import { ConvexError, type Infer } from "convex/values";
 import { internal } from "../../../_generated/api";
@@ -44,7 +45,7 @@ import { recordProjectionOutcome } from "./projectionOutcome";
 import { isNodesOperation, runNodesOperation } from "../nodes/run";
 import { isTreeRead, treeReadAnswer } from "../nodes/treeReads";
 import { TreeUnbound } from "../nodes/treeGate";
-import { attachQueueMove, isMoveOperation, pendingMovesLookup, runMoveOperation } from "../nodes/moveBarrier";
+import { attachQueueMove, isMoveOperation, movesForOperation, runMoveOperation } from "../nodes/moveBarrier";
 import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
@@ -76,6 +77,7 @@ import { toConvexError } from "./operationErrors";
 import { afterMaintenance } from "./maintenanceFollowUps";
 import { consoleTexRouting } from "../texStore";
 import { markedIfNarrowing } from "../rowWatch/objectFirst";
+import { attachCopiedTexts } from "./attachCopiedTexts";
 import { readerAudience } from "./readerAudience";
 import { withActorSaver } from "./actorSaver";
 
@@ -95,6 +97,7 @@ export async function runFileOperationHandler(
   /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
   meter?: EgressMeter,
 ): Promise<OperationResult> {
+  if (args.operation.kind === "projectMeaning" && !convexMeaningRebuild()) return IDLE_MEANING;
   if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
@@ -342,9 +345,7 @@ export async function runFileOperationHandler(
     .runQuery(internal.functions.billing.noteCap, { workspaceId: args.workspaceId })
     .catch(() => null);
   const encryptionLookup = managedEncryptionOption(ctx, args.workspaceId).catch(() => undefined);
-  // Pruning, search projection and signed-in reads need the move overlay. Writes resolve their own moves.
-  const movesLookup = args.operation.kind === "pruneIndex" || args.operation.kind === "projectIndex" || (args.actorUserId && (args.operation.kind === "read" || args.operation.kind === "readMany"))
-    ? pendingMovesLookup(ctx, args.workspaceId) : Promise.resolve([]);
+  const { movesLookup, readMoves } = movesForOperation(ctx, args);
 
   let credential: GatewayCredential | null;
   try {
@@ -440,7 +441,7 @@ export async function runFileOperationHandler(
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
       managedEncryption,
-      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: movesLookup }),
+      idLayout: consoleIdLayoutHooks(ctx, args.workspaceId, { routing, readiness: { notesHome, notesBehind, notesBackfilledAt }, args, moves: readMoves }),
       // Tex's notes, through the gateway (`lib/texStore.ts`).
       ...consoleTexRouting(ctx, args.workspaceId, landingChats.length === 0 ? {} : { ticketOwners: [`person:${args.workspaceId}`, ...landingChats.map((chat) => `chat:${chat}`)] }),
       texChats: landingChats,
@@ -548,14 +549,13 @@ export async function runFileOperationHandler(
   */
   const treeChange = treeChangeOf(args.operation as FileOperation);
   const privacyBefore = treeChange?.narrows === true ? await loadPrivacyState(store).catch(() => null) : null;
-  // A move inside this context adds no note, so it runs in the cap's
-  // relocation window (`store/noteCap.js`). Copying, duplicating, restoring
-  // from the trash and a move in from another context all add one, and stay
-  // capped.
+  // A move inside this context adds no note, so it runs in the cap's relocation window (`store/noteCap.js`). Copying,
+  // duplicating, restoring from the trash and a move in from another context all add one, and stay capped.
   const listing = { store };
   attachQueueMove(ctx, args, listing.store, bucket, projection);
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
+  attachCopiedTexts(ctx, args, listing.store, announcement.factsInObject);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
   const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).

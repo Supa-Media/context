@@ -416,8 +416,8 @@ export function stripLegacySiteShots(text) {
 
 /**
  * A preview's gateway config without its two bindings into the Tex Worker's own objects (`TEX_CHAT` and `TEX_JOB`),
- * which pull requests opened before 2026-12-24 still carry. No code in the gateway reads either: Tex's Worker reaches
- * its chats and jobs itself. A binding names a class, and Cloudflare refuses one whose class is gone, so while a
+ * which pull requests opened before 2026-12-24 still carry. The gateway's one reader (`texStore/handOut.js`)
+ * refuses without it: Tex's Worker reaches its chats and jobs itself. A binding names a class, and Cloudflare refuses one whose class is gone, so while a
  * gateway bound these two a preview's Tex had to keep a Durable Object namespace for each. Without them it can run
  * every class in one (Supa-Media/tex, docs/decisions/testing/preview-environments.md). Only the preview's exact
  * blocks go; staging's and production's stay.

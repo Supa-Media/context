@@ -90,6 +90,23 @@ account nobody checked is a false statement about the company.
 **Tests.** `infra/router/src/structuredData.test.ts` compares every question,
 answer and step with the words on the page.
 
+### Each production deploy tells IndexNow which pages changed (Dev2, 2026-12-30)
+
+**Decision.** `deploy-router.yml` reads the sitemap's pages before the deploy
+and again once it is live, and sends IndexNow the ones that are new or read
+differently (`infra/router/scripts/indexnow.mjs`). Bing, which some assistants
+search with, then hears of a page in minutes. Neither step can fail a deploy,
+and a page missed once (IndexNow refused, or the page did not answer) is not sent
+again; send it by hand with the same script.
+Bing Webmaster Tools' ownership tag is on the homepage while the GitHub Actions
+variable `BING_SITE_VERIFICATION` holds its code; no code change turns it on.
+
+**What a "simplification" would cost.** Production deploys many times a day.
+Sending the whole sitemap each time tells IndexNow that unchanged pages
+changed, which it asks sites not to do and answers with 429.
+
+**Tests.** `infra/router/src/indexNow.test.ts` and `bingVerification.test.ts`.
+
 ### The plain public pages share one design (Dev2, 2026-12-29)
 
 **Decision.** Guides, each guide, `/mcp`, `/shared-ai-memory`, `/claude`,

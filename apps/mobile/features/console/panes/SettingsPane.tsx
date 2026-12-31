@@ -10,6 +10,7 @@ import { ConnectedAppsCard } from "../settings/AccountSections";
 import { DomainSection } from "../settings/panels/DomainPanel";
 import { EmojiPanel } from "../settings/panels/EmojiPanel";
 import { BuiltInFoldersPanel } from "../settings/panels/BuiltInFoldersPanel";
+import { WorkspaceHosting } from "../storage/WorkspaceHosting";
 import { SettingsStorageChoice, SettingsVaultImport } from "../storage/SettingsStorageChoice";
 import { ActivityPanel } from "../settings/panels/ActivityPanel";
 import { SharingSection } from "../settings/panels/SharingSection";
@@ -95,7 +96,11 @@ export function SettingsPane({
     <View>
       {show("storage") ? (
       <SettingsPage title={settingsSectionLabel("storage")}>
-      {storage === null || storage === undefined ? (
+      {current?.kind === "shared" && (current.hosting === "local" || (storage === null && !data.loading)) ? (
+        <WorkspaceHosting key={current.id} workspaceId={current.id} contextName={`@${current.slug}`}
+          owner={!data.demo && current.role === "owner" && data.members?.actions?.iAmOwner !== false && actions?.workspaceId === current.id}
+          local={current.hosting === "local"} />
+      ) : storage === null || storage === undefined ? (
         // `undefined` is the binding still in flight, which is what the
         // spinner is for; `data.loading` is the workspace list and lands
         // first. See `ConsoleData.storage`.
@@ -214,14 +219,14 @@ export function SettingsPane({
           {data.demo ? null : (
             <DownloadRow data={data} testID="storage-download-all" />
           )}
-          <HandoffCard
+          {current?.kind !== "shared" || storage.handoffStatus != null ? <HandoffCard
             storage={storage}
             owner={actions !== undefined}
             onMove={() => (storage.managed === true ? setRebinding(true) : setMoving(true))}
             onStop={actions?.cancelHandoff}
             onChooseExisting={actions?.chooseExistingFiles}
             onSwitchBack={() => setSwitchingBack(true)}
-          />
+          /> : null}
           <LeftBehindNotice
             left={storage.leftBehind}
             onDismiss={actions?.dismissLeftBehind === undefined ? undefined : () => void actions.dismissLeftBehind?.()}

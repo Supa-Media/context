@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { CORNER_CLEAR } from "../../../../app/cornerControl";
 import { CloseButton } from "../../../../design/components/CloseButton";
 import { Icon } from "../../../../design/components/Icon";
 import { Switch } from "../../../../design/components/Switch";
@@ -355,7 +356,7 @@ const makeStyles = (colors: Colors) =>
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
     scroll: { flex: 1 },
-    body: { paddingBottom: space.x6 },
+    body: { paddingBottom: CORNER_CLEAR },
     section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong, paddingHorizontal: space.x4, paddingVertical: space.x2 },
     sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
     sectionTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },

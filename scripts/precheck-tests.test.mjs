@@ -16,13 +16,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fullRun, onBotMachine } from "./bot-machine.mjs";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
 import { BOT_CAPS, BUNDLE_TESTS, CAPS, CONVEX_STRUCTURE_READS, CONVEX_STRUCTURE_TESTS, QUICK_CAPS, bundleSources, bundleTests, capsFor, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway, skipsTypecheck } from "./precheck-tests.mjs";
+import { SDK_CHECK } from "./precheck.mjs";
 import { ownErrors } from "./quick-check.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -175,12 +176,14 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
 });
 
 test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
-  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const rows = ["apps/mcp/test/projectCosts.workerd.test.mjs", "apps/mcp/test/requestRows.workerd.test.mjs"];
   const graph = gatewayGraph(REPO);
-  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
-  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
-  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]).sort(), rows);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
+  // The query that the console runs, which the object never loads.
+  assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>
@@ -349,7 +352,7 @@ test("capsFor: only a bot's machine runs fewer tests, and a reason for a full ru
 
 test("skipsTypecheck: only a bot's machine does, and only for a change that can't reach the app", () => {
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: true }), true);
-  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mobile/app/index.tsx", "apps/convex/http.ts", "apps/mcp/src/forms.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.equal(skipsTypecheck([file], { bot: true }), false, file);
   }
   assert.equal(skipsTypecheck(["apps/mcp/src/mail/send.js"], { bot: false }), false, "a person's precheck always typechecks");
@@ -441,6 +444,7 @@ test("scanTests: a change to the app's source runs every test that scans it, wha
   assert.ok(picked.includes("apps/mobile/__tests__/supa-framework.test.js"));
   assert.ok(picked.length >= 25, `${picked.length} tests scan the app`);
   assert.deepEqual(scanTests(REPO, ["apps/mobile/app/_layout.tsx"]), picked);
+  assert.deepEqual(scanTests(REPO, ["packages/projects/screens/Checks.tsx"]), picked);
   assert.deepEqual(scanTests(REPO, ["apps/mcp/src/index.js", "docs/staging.md", "apps/mobile/package.json", palette]), []);
   const { run } = rankAndCap(picked, [page], 0, picked);
   assert.deepEqual(run, picked);
@@ -510,7 +514,7 @@ test("a change nowhere near the gateway does not run it", () =>
 
 test("the real gateway suite is there, and what it is built from reaches it", () => {
   assert.ok(existsSync(join(REPO, "apps/mcp/test/test.mjs")));
-  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "pnpm-lock.yaml"]) {
+  for (const file of ["apps/mcp/src/privacy/engine.js", "packages/collaboration/src/index.js", "packages/projects/rules/lifecycleEvidence.js", "pnpm-lock.yaml"]) {
     assert.deepEqual(reachesGatewaySuite(REPO, [file]), [file]);
   }
   assert.deepEqual(reachesGatewaySuite(REPO, ["docs/x.md", "apps/mobile/App.tsx"]), []);
@@ -532,6 +536,10 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+test("main runs the SDK checks pnpm check runs", () => {
+  assert.ok(readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8").includes(`run: ${SDK_CHECK}\n`), "ci.yml runs another command");
 });
 
 /** What the quick check runs, stopped `ms` from now. */
@@ -588,4 +596,13 @@ test("no second TypeScript at the root, where it takes over the tsc that the pro
   const { dependencies, devDependencies } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
   const compilers = Object.entries({ ...dependencies, ...devDependencies }).filter(([name, spec]) => name === "typescript" || /^npm:typescript@/.test(spec));
   assert.deepEqual(compilers.map(([name]) => name), ["typescript"]);
+});
+
+test("the app's jest runs an app package's own screen tests", () => {
+  const config = readFileSync(join(REPO, "apps/mobile/jest.config.js"), "utf8");
+  const folders = readdirSync(join(REPO, "packages")).filter((name) => existsSync(join(REPO, "packages", name, "tests"))
+    && readdirSync(join(REPO, "packages", name, "tests"), { recursive: true }).some((file) => String(file).endsWith(".test.ts")));
+  assert.ok(folders.includes("projects"));
+  for (const name of folders) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `jest would never run packages/${name}/tests`);
+  assert.ok(config.includes('"<rootDir>/../../packages/sdk"'), "a change to the SDK would reach no test");
 });

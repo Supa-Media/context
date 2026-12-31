@@ -12,7 +12,7 @@
  *   the workspace cascade deleting the row directly       → "deleting a workspace releases its index" fails
  */
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -95,6 +95,10 @@ const fail = (status: number, message = "nope") => ({
   status,
   body: { success: false, errors: [{ code: 1000, message }] },
 });
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(() => {
   vi.unstubAllGlobals();

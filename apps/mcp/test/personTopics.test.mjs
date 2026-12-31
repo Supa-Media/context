@@ -365,14 +365,14 @@ test("grant_list is personal, authoritative, and explicit about unknown or incom
   const alice = reader("uAlice");
   assert.throws(() => grants.rows(reader("uBob")), { code: "forbidden" });
   assert.throws(() => grants.rows(reader("uAlice", { side: "workspace" })), { code: "forbidden" });
-  assert.deepEqual(grants.rows(alice), { complete: false, grants: [] }, "unknown desktop classification");
+  assert.deepEqual(grants.rows(alice), { complete: false, missingWorkspaces: ["wpA"], grants: [] }, "unknown desktop classification");
   store.person.revoke("g1", 5);
   store.person.revoke("g3", 5);
   assert.deepEqual(grants.rows(alice), { complete: true, grants: [] }, "expired console grants are omitted");
   store.person.put("connections", Array.from({ length: 200 }, (_, i) => connection("app" + i, { machine: false })));
   assert.equal(grants.rows(alice).grants.length, 200);
   store.person.put("connections", [connection("overflow", { machine: false })]);
-  assert.deepEqual(grants.rows(alice), { complete: false, grants: [] });
+  assert.deepEqual(grants.rows(alice), { complete: false, missingWorkspaces: ["wpA"], grants: [] });
   const beforeSwitch = personAccessTopics(aliceObject({ home: ACCESS_HOMES.CONVEX })).topics.grant_list;
   assert.equal(beforeSwitch.served(), false);
   assert.throws(() => beforeSwitch.rows(alice), { code: "not_served" });
@@ -401,4 +401,38 @@ test("grant_list exposes only management fields and updates after revocation eve
   assert.equal(store.person.connectionByRefresh(HASH("f")), null);
   assert.equal(desktop.closed?.code, ACCESS_CLOSE_REAUTH);
   assert.equal(alice.closed, null);
+});
+
+test("an old connection does not disqualify another workspace or leak a partial listing", { skip }, () => {
+  const store = aliceObject();
+  store.person.put("connections", [
+    connection("same", { machine: true }),
+    connection("team", { workspaceId: "wsTeam", machine: false }),
+  ]);
+  const result = personAccessTopics(store, { now: () => NOW }).topics.grant_list.rows(reader("uAlice"));
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.missingWorkspaces, ["wpA"]);
+  assert.deepEqual(result.grants.map(g => g.grantId), ["team"]);
+});
+
+test("the personal object keeps complete workspaces when one list overflows", { skip }, () => {
+  const store = aliceObject();
+  store.person.revoke("g1", 5);
+  store.person.revoke("g3", 5);
+  store.person.put("connections", [
+    ...Array.from({ length: 200 }, (_, i) => connection("app" + i, { machine: false })),
+    connection("small", { workspaceId: "wsTeam", machine: true }),
+  ]);
+  const topic = personAccessTopics(store, { now: () => NOW }).topics.grant_list;
+  const alice = reader("uAlice");
+  const partial = topic.rows(alice);
+  assert.deepEqual(partial.missingWorkspaces, ["wpA"]);
+  assert.equal(partial.complete, false);
+  assert.deepEqual(partial.grants.map(g => g.grantId), ["small"]);
+  store.person.revoke("small", 20);
+  assert.equal(topic.rows(alice).complete, true);
+  assert.equal(topic.rows(alice).grants.length, 200);
+  store.person.put("connections", Array.from({ length: 401 }, (_, i) =>
+    connection("many" + i, { workspaceId: "w" + i, machine: true })));
+  assert.deepEqual(topic.rows(alice), { complete: false, grants: [] });
 });

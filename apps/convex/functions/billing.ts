@@ -43,6 +43,7 @@
  * deletion path here at all.
  */
 
+import { requireCloudHosting } from "./lib/workspaces/localHosting";
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalQuery, query } from "../_generated/server";
@@ -205,7 +206,8 @@ export const setEntitlements = mutation({
   returns: v.object({ selected: entitlementsValidator }),
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    await requireWorkspaceRole(ctx, args.workspaceId, userId, "owner");
+    const { workspace } = await requireWorkspaceRole(ctx, args.workspaceId, userId, "owner");
+    requireCloudHosting(workspace);
 
     const selected: Entitlements = {
       managedStorage: args.managedStorage,

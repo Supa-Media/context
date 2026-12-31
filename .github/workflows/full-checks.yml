@@ -68,6 +68,8 @@ jobs:
     uses: ./.github/workflows/editor-bundle.yml
   web-budget:
     uses: ./.github/workflows/web-budget.yml
+  without-app:
+    uses: ./.github/workflows/without-app.yml
   browser:
     needs: since
     # Still runs when `since` fails; an empty base runs the editor's tests.
@@ -81,7 +83,7 @@ jobs:
   # the last green run, so a red one is quick to place and undo.
   verdict:
     name: Every suite ran and passed
-    needs: [since, guards, ci, mcp, gateway-contracts, workers, email-worker, machine-runner, cli, editor-bundle, web-budget, browser]
+    needs: [since, guards, ci, mcp, gateway-contracts, workers, email-worker, machine-runner, cli, editor-bundle, web-budget, without-app, browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

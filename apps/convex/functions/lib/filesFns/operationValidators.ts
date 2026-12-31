@@ -69,6 +69,7 @@ export const operationResultValidator = v.union(
     kind: v.literal("routineRuns"),
     runs: v.array(v.object({ at: v.number(), outcome: v.string(), text: v.string() })),
   }),
+  v.object({ kind: v.literal("publishedImages"), pictures: v.array(v.object({ leaf: v.string(), bytes: v.bytes() })) }),
   v.object({ kind: v.literal("websiteReleaseWritten"), pages: v.number() }),
   v.object({ kind: v.literal("websiteReleaseDesign"), text: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal("nodesKept"), complete: v.boolean() }),
@@ -338,6 +339,7 @@ export const operationValidator = v.union(
       path: v.string(),
       bytes: v.bytes(),
       contentType: v.string(),
+      picture: v.optional(v.literal(true)),
     })),
   }),
   v.object({ kind: v.literal("clearVault"), countOnly: v.boolean() }),
@@ -364,6 +366,7 @@ export const operationValidator = v.union(
     bytes: v.bytes(),
     contentType: v.string(),
   }),
+  v.object({ kind: v.literal("readPublishedImages"), leaves: v.array(v.string()) }),
   v.object({ kind: v.literal("readImage"), leaf: v.string() }),
   v.object({ kind: v.literal("addBuiltInFolder"), role: v.string() }),
   v.object({ kind: v.literal("emojiRead"), name: v.string(), leaf: v.string() }),
@@ -436,7 +439,7 @@ export const operationValidator = v.union(
     /** Rewrite a single note's first heading to its new name, inside the move (`followHeading.ts`). */
     followHeading: v.optional(v.boolean()),
   }),
-  v.object({ kind: v.literal("copy"), from: v.string(), to: v.string(), intoShared: v.optional(v.boolean()) }),
+  v.object({ kind: v.literal("copy"), from: v.string(), to: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
   /*
     THE THREE HALVES OF A MOVE INTO ANOTHER CONTEXT.
 
@@ -483,7 +486,7 @@ export const operationValidator = v.union(
     from: v.string(),
     survivors: v.array(v.string()),
   }),
-  v.object({ kind: v.literal("duplicate"), path: v.string(), intoShared: v.optional(v.boolean()) }),
+  v.object({ kind: v.literal("duplicate"), path: v.string(), intoShared: v.optional(v.boolean()), workspaceSlug: v.optional(v.string()) }),
   v.object({ kind: v.literal("archive"), path: v.string(), expectedEtag: v.optional(v.string()) }),
   v.object({ kind: v.literal("archiveTidy") }),
   v.object({ kind: v.literal("trash"), path: v.string(), expectedEtag: v.optional(v.string()) }),

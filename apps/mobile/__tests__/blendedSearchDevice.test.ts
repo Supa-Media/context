@@ -7,7 +7,7 @@
  * the console's own context list, and saying so — and online it falls back to
  * the device only when the control plane's request failed.
  *
- * On the real hook with the Convex client mocked, because the rule lives
+ * On the real hook with the gateway mocked, because the rule lives
  * between the debounce, the action and the `await`, where no pure function can
  * reach it. The blend itself is `deviceBlendedSearch.test.ts`.
  *
@@ -21,11 +21,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { DeviceSearchAnswer } from "../features/offline/mirrorSearch";
 
-const mockClient = { action: jest.fn<(...args: unknown[]) => Promise<unknown>>() };
-jest.mock("convex/react", () => ({
-  useConvex: () => mockClient,
-  // Offline, the subscription has nothing — which is the case being tested.
-  useQueries: () => ({ contexts: undefined }),
+const mockGateway = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+jest.mock("../features/console/search/useSearchGateway", () => ({
+  useSearchGateway: () => mockGateway,
 }));
 
 import {
@@ -96,7 +94,7 @@ async function settle(ms = 300) {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockClient.action.mockReset();
+  mockGateway.mockReset();
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -107,7 +105,7 @@ describe("the search page with no connection", () => {
     const local = device("offline");
     const app = mount("review", [], local.value);
     await settle();
-    expect(mockClient.action).not.toHaveBeenCalled();
+    expect(mockGateway).not.toHaveBeenCalled();
     expect(app.view().results.map((row) => row.path)).toEqual(["ws_alice.md", "ws_team.md"]);
     expect(app.view().state).toBe("ready");
     expect(app.view().notice).toBe("Searched the copies on this device.");
@@ -140,20 +138,20 @@ describe("the search page with no connection", () => {
   });
 
   test("online, a failed request falls back to the device and says so", async () => {
-    mockClient.action.mockImplementation(async () => {
+    mockGateway.mockImplementation(async () => {
       throw new Error("network");
     });
     const local = device("online");
     const app = mount("review", [], local.value);
     await settle();
-    expect(mockClient.action).toHaveBeenCalled();
+    expect(mockGateway).toHaveBeenCalled();
     expect(app.view().state).toBe("ready");
     expect(app.view().notice).toMatch(/^Search could not reach your contexts/);
     app.unmount();
   });
 
   test("online, a working request is the answer and the device is not read", async () => {
-    mockClient.action.mockImplementation(async () => ({
+    mockGateway.mockImplementation(async () => ({
       results: [],
       matchCount: 0,
       matchCountIsFloor: false,

@@ -143,6 +143,26 @@ describe("a bot's helpers", () => {
     expect(await start(t, supa)).toMatchObject({ error: expect.stringMatching(/connection already has 100 helpers/) });
   });
 
+  test("hourly cleanup starts only the passes with expired rows", async () => {
+    const { t, supa } = await aBot();
+    const userId = await createUser(t, "case@example.invalid");
+    const sweep = () => t.mutation(internal.functions.botHelpers.purgeExpiredBotHelpers, { checkPasses: true });
+    const jobs = () => t.run(async ctx => (await ctx.db.system.query("_scheduled_functions").collect())
+      .map(row => row.name.split(":").at(-1)).filter(name => name?.startsWith("purge")).sort());
+    await t.run(async ctx => {
+      await ctx.db.insert("renderPasses", { userId, passHash: "live", expiresAt: Date.now() + HOUR });
+    });
+    await sweep();
+    expect(await jobs()).toEqual([]);
+    await t.run(async ctx => {
+      await ctx.db.insert("renderPasses", { userId, passHash: "old", expiresAt: 1 });
+      await ctx.db.insert("phoneLinkInvites", { phone: "test", hashedToken: "old", expiresAt: 1 });
+      await ctx.db.insert("vaultRequests", { userId, workspaceId: supa, hashedToken: "old", kind: "add", expiresAt: 1 });
+    });
+    await sweep();
+    expect(await jobs()).toEqual(["purgeExpired", "purgeExpiredPhoneLinkInvites", "purgeExpiredVaultRequests"]);
+  });
+
   test("a helper's time runs out, and the hourly sweep takes its row", async () => {
     const { t, supa } = await aBot();
     const claimed = await claim(t, (await start(t, supa, { hours: 1 })).ticket);

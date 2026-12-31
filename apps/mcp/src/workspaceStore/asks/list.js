@@ -28,7 +28,7 @@
  */
 
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
-import { isFinished } from "../ownedProjects.js";
+import { isFinished } from "../../lists/finishedStatus.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
 import { askedIn } from "../mailRows/asks.js";

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { readDocument } from "@context/collaboration";
+import { boundedStore } from "../src/apps/budget.js";
 import { fillProjectIdsPage, projectIdForWrite, stampProjectIdAfterSave } from "../src/projects/projectIds.js";
 import { projectIdNumber, projectIdPrefix, projectPlace } from "../src/projects/projectPaths.js";
 import { toolProjectIds } from "../src/projects/actions/number.js";
@@ -329,6 +330,18 @@ test("a pass stops before a 33rd counter call, resumes the visible order and rej
   assert.equal(second.numbered, 3);
   assert.equal(second.left, 0);
   assert.equal(second.first, "SUPA-33");
+});
+
+test("a pass that runs out of the app's operations goes on from there, and calls no project skipped", async () => {
+  // The editing engine's own error hides the limit's code in its cause.
+  for (let writes = 1, stopped = 0; ; writes += 1) {
+    const page = await fillProjectIdsPage(boundedStore(await seededBackfill(), { reads: 512, writes }));
+    assert.equal(page.skipped, 0, `${writes} writes`);
+    if (page.after) stopped += 1;
+    if (page.left > 0) continue;
+    assert.ok(stopped > 0, "no pass stopped part way");
+    break;
+  }
 });
 
 test("the deadline starts before discovery and rejected counter calls stop a pass", async () => {

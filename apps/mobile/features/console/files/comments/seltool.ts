@@ -12,13 +12,18 @@
 
 import { EditorView, ViewPlugin, type PluginValue, type ViewUpdate } from "@codemirror/view";
 import { el } from "./dom";
-import { commentableSelection, commentUi, startComment, startTexComment } from "./extension";
+import { cellAt, cellSelectionBoxes } from "./cellSelection";
+import { cellRange, commentableSelection, commentUi, startComment, startTexComment } from "./extension";
 import { hasMargin } from "./model";
 import { barButtons } from "./selectionBar";
 import { texInNoteHost } from "./tex/contract";
 
 /** How far above the selection's start the bar sits. */
 const LIFT = 46;
+/** The air between a table cell's edge, or a line inside it, and the bar. */
+const CELL_GAP = 4;
+/** A line this near its cell's edge is against it: the bar then clears the cell's outline too. */
+const CELL_PAD = 14;
 
 class SelTool implements PluginValue {
   private readonly node = el("div", "cm-seltool");
@@ -44,8 +49,10 @@ class SelTool implements PluginValue {
   }
 
   update(update: ViewUpdate) {
-    if (update.selectionSet || update.docChanged) this.dismissed = false;
+    const cellChanged = update.startState.field(cellRange) !== update.state.field(cellRange);
+    if (update.selectionSet || update.docChanged || cellChanged) this.dismissed = false;
     if (
+      cellChanged ||
       update.selectionSet ||
       update.docChanged ||
       update.focusChanged ||
@@ -65,7 +72,8 @@ class SelTool implements PluginValue {
   private sync() {
     const view = this.view;
     const state = view.state;
-    const range = this.dismissed || !view.hasFocus || state.field(commentUi).active !== null ? null : commentableSelection(state);
+    const focused = view.hasFocus || state.field(cellRange) !== null;
+    const range = this.dismissed || !focused || state.field(commentUi).active !== null ? null : commentableSelection(state);
     if (range === null || !hasMargin(view.scrollDOM.clientWidth)) {
       this.node.hidden = true;
       return;
@@ -89,12 +97,23 @@ class SelTool implements PluginValue {
   /** Above the selection's start, clamped inside the pane. */
   private measure(from: number): { top: number; left: number } | null {
     const scroller = this.view.scrollDOM;
-    const start = this.view.coordsAtPos(from, 1);
+    const inCell = cellSelectionBoxes(this.view);
+    const start = inCell === null ? this.view.coordsAtPos(from, 1) : inCell[0]!;
     if (!start) return null;
     const box = scroller.getBoundingClientRect();
     const width = this.node.offsetWidth;
     const left = Math.max(0, Math.min(start.left - box.left, scroller.clientWidth - width));
-    const top = Math.max(0, start.top - box.top - LIFT);
+    // Under a table's header the bar would cover the column's name, so there it goes below the words.
+    let edge = start.top - LIFT;
+    const at = inCell === null ? null : cellAt(this.view, from);
+    if (inCell !== null && at !== null) {
+      const cell = at.cell.getBoundingClientRect();
+      const bottom = inCell[inCell.length - 1]!.bottom;
+      edge = at.row === 0
+        ? (cell.bottom - bottom < CELL_PAD ? cell.bottom : bottom) + CELL_GAP
+        : (start.top - cell.top < CELL_PAD ? cell.top : start.top) - CELL_GAP - this.node.offsetHeight;
+    }
+    const top = Math.max(0, edge - box.top);
     return { top: top + scroller.scrollTop, left: left + scroller.scrollLeft };
   }
 

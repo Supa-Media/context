@@ -116,6 +116,34 @@ test("a token that names its person object resolves there, with no control-plane
   assert.equal(shared.role, "editor");
 });
 
+test("the object session marks the desktop shell connection for hosting, and no other client", { skip }, async () => {
+  const { alice, controlPlane } = await twoPeople();
+  // The seeded connection is an ordinary AI client (no `machine` mark).
+  const other = await resolveSession(alice.token, null, controlPlane);
+  assert.equal(other.clientDesktopShell, undefined);
+
+  const token = objectToken("access", "pAlice", SECRET("m"));
+  const refresh = objectToken("refresh", "pAlice", SECRET("M"));
+  await alice.client.connections.put([
+    {
+      grantId: "gMac",
+      clientId: "mcp_desktop",
+      clientName: "Context on Test Mac",
+      workspaceId: "pAlice",
+      scopes: ["context:write", "context:private"],
+      tokenHash: await sha256Hex(token),
+      refreshHash: await sha256Hex(refresh),
+      expiresAt: FUTURE,
+      status: "active",
+      machine: true,
+      at: 2,
+    },
+  ]);
+  const desktop = await resolveSession(token, null, controlPlane);
+  assert.equal(desktop.actorClientId, "mcp_desktop");
+  assert.equal(desktop.clientDesktopShell, true);
+});
+
 test("a tampered token, another person's id on a real secret, and a refresh token are all the same refusal", { skip }, async () => {
   const { alice, bob, controlPlane } = await twoPeople();
   const refusals = [];

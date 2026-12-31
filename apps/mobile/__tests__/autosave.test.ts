@@ -470,7 +470,7 @@ describe("what leaving still asks about", () => {
     expect(needsDecision(conflicted)).toBe(true);
     const guard = guardLeaving(conflicted);
     expect(guard.allowed).toBe(false);
-    expect(guard.prompt).toContain("written by somebody else");
+    expect(guard.prompt).toContain("Somebody else changed");
     expect(guard.prompt).not.toMatch(/Save them/);
   });
 

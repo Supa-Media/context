@@ -10,7 +10,7 @@
  *   UI guide: none (why, 10+ characters)            the change touches UI files but nothing a person sees
  *
  * Only a pull request whose diff (since BASE_SHA) touches UI paths needs the line: the app's screens and
- * components (`.tsx`/`.css` under apps/mobile and apps/desktop) and the design system (apps/mobile/features/design/).
+ * components (`.tsx`/`.css` under apps/mobile, apps/desktop and an app package's screens/) and the design system (apps/mobile/features/design/).
  * Tests, e2e fixtures and stories never count. A "none" on a change to the design system itself is false (its
  * components and tokens are what every screen draws with) and fails. Format only: CI cannot read the mock or the
  * score, so the Mock Verifier's thread is still the gate on those; this makes forgetting impossible.
@@ -50,7 +50,7 @@ const TEST_PATH = /(^|\/)(__tests__|__mocks__|e2e|fixtures?)\/|\.(test|spec|stor
 export function isUiPath(path) {
   if (TEST_PATH.test(path)) return false;
   if (isDesignSystemPath(path)) return true;
-  return /^apps\/(mobile|desktop)\/.*\.(tsx|css)$/.test(path);
+  return /^(apps\/(mobile|desktop)|packages\/[^/]+\/screens)\/.*\.(tsx|css)$/.test(path);
 }
 
 /** The design system itself: shared components and tokens, which every screen draws with. */
@@ -153,6 +153,7 @@ function selfTest() {
     ["none on the design system is false", uiGuideProblem("UI guide: none (refactor only, nothing moves)", design, S).includes("false")],
     ["sections on the design system pass", uiGuideProblem(good, design, S) === ""],
     ["a desktop css file counts", isUiPath("apps/desktop/src/renderer/app.css")],
+    ["an app package's screen counts, and its rules do not", isUiPath("packages/projects/screens/old/RankedList.tsx") && !isUiPath("packages/projects/rules/a.tsx")],
     ["the gateway does not count", !isUiPath("apps/mcp/src/index.tsx")],
     ["the real guide lists its sections", guideSections().length === 0 || (guideSections().includes("3-components") && guideSections().includes("README"))],
   ];

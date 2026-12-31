@@ -133,22 +133,9 @@ export const recordEvent = internalMutation({
  *    the note census to prevent, arriving through the trail instead. The count
  *    is withheld rather than dropped at the call site, so the owner's record
  *    keeps it.
- *  - **Anything another API answers at a higher role.** `listGrants` shows
- *    every grant only to a workspace `owner` -- an editor and a member alike
- *    see their own and nothing else. `grant.created` records `{ scopes, tier }` and
- *    `oauth.authorized` records `{ scope, grantedScope, tier }`, so leaving
- *    them on would let a read-only member read with what reach everybody
- *    else's AI clients connected: the same shape as the `ingestion.*` hole
- *    this gate was written to close, one rung lower.
- *
- *    **The scopes are what this removes, and not the fact of the grant.**
- *    `actorUserId`, `actorEmail`, `actorClientId` and `at` sit outside the
- *    gate, so a member still reads who connected a client, when, and -- by
- *    joining `grant.created` to `grant.revoked` on the client id -- whose was
- *    revoked and whether it was involuntary. Four of the six fields
- *    `listGrants` gates at `owner`. Closing that means gating those columns
- *    too, which is the same shape as the `paths` decision below and belongs
- *    with it.
+ *  - **Personal connections.** A workspace owner can see the people in
+ *    the workspace. Only the person who connected an app may see its
+ *    identity. The separate gate in eventRows also protects older events.
  *  - **An exception flag turns a same-shape detail into a note-level
  *    existence signal.** `visibility.note`'s `{ visibility, exception }` was
  *    harmless while `paths` rode beside it on the same row -- `exception`
@@ -307,7 +294,7 @@ export async function eventRows(
   // exists to answer, and a member losing the row entirely would lose that.
   //
   // What that leaves visible on a withheld row: the action name, the actor
-  // and their email, the client id, and the timestamp.
+  // and their email, and the timestamp. Only the actor sees their own client.
   //
   // **`paths` is gated separately, and by a different question** -- see
   // `readsEveryPath` above for the whole argument. In one line: `details`
@@ -364,18 +351,28 @@ export async function eventRows(
       !everyPath &&
       !(event.actorUserId !== undefined && event.actorUserId === userId);
 
+    // A historical owner may have revoked a colleague's grant. In those
+    // rows the actor and the person who connected the client are different.
+    const ownClient = event.actorUserId === userId &&
+      !(event.action === "grant.revoked" && event.details?.onBehalfOfSelf === false);
+    // Machines and providers also wrote identifiers into details. Keep
+    // attribution and paths subject to their existing independent checks.
+    const connectionDetails = event.action === "grant.created" ||
+      event.action.startsWith("oauth.") || event.action.startsWith("tex_machine.") ||
+      event.action.startsWith("connection.") || event.details?.clientId !== undefined ||
+      event.details?.clientName !== undefined;
     rows.push({
       eventId: event._id,
       actorUserId: event.actorUserId,
       actorEmail: actor?.email,
-      actorClientId: event.actorClientId,
-      ...(event.actorBot === undefined ? {} : { actorBot: event.actorBot }),
+      actorClientId: ownClient ? event.actorClientId : undefined,
+      ...(!ownClient || event.actorBot === undefined ? {} : { actorBot: event.actorBot }),
       action: event.action,
       paths: pathsWithheld ? [] : event.paths,
       pathsWithheld,
       at: event.at,
       details:
-        readsEveryDetail || MEMBER_VISIBLE_DETAIL_ACTIONS.has(event.action)
+        (ownClient || !connectionDetails) && (readsEveryDetail || MEMBER_VISIBLE_DETAIL_ACTIONS.has(event.action))
           ? event.details
           : undefined,
     });

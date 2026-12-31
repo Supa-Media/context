@@ -4,8 +4,8 @@
 //
 // Sabotage: drop `queue?.add?.(...)` from `lifecycleAsks.js` → "an approver's row" fails; drop the `delegateOfPrincipal`
 // branch of `inboxOf` → "a person reaches their delegate" fails; drop the `ws_lifecycle_unknown` insert → "a name with
-// no inbox" fails; drop `NOT (${LIFECYCLE_KEYS})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
-// `!isLifecycleRow(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
+// no inbox" fails; drop `NOT (${appAsks.keptWhere})` from `botInbox.js` `prune` → "survives 14 days" fails; drop
+// `!appAsks.isKept(row) &&` from `answeredIn`, or both the filter and the `NOT` in `close` → "a close does not clear it" fails.
 // Waiting on (SUPA-207, `CONTEXT_LIFECYCLE_WAITING_ON`): drop the `blockedOn` branch of `saved` → "a step waiting on someone
 // leaves its owner" fails; drop `+waiting` from `modeNow` → "turning the flag on re-reads" fails; drop the `unknown.push` for
 // `waiting_on` → "a waiting_on name with no inbox" fails; drop the `waiting` branch of `botCheck.js` `lifecycleLine` → "the line" fails.
@@ -14,7 +14,8 @@
 // "a close is refused" fails; drop the PINNED branch of `botCheck.js` `lifecycleLine` → "the unblock note" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, waitsOn, lifecycleAsksWatch, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
@@ -370,7 +371,7 @@ test("named graph assignments stay executable in the runner without transferring
   const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
   const { save, properties, watch, inbox } = world();
   properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
-  const store = { projectStalls: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  const store = { apps: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
   async function task(bot) {
     const items = watch.describe(bot, inbox.check(bot));
     markHolders(store, bot, items);

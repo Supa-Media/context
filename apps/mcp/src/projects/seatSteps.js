@@ -11,16 +11,15 @@
  */
 import { cellText as raw } from "../sheets/cells.js";
 import { parseSheet } from "../sheets/csv.js";
-import { isLifecyclePath } from "./lifecycleEvidence.js";
 
 export const SEAT_STEP = "subagent approval";
 /** The cell Context keeps about a step's checks: the open one's hashed ticket, the mail name it answers to, and how many have failed. */
-export const RUN_COLUMN = "check_run";
+export { RUN_COLUMN };
 /** After this many fails the seat of the project's lead decides whether to split, change or stop it. */
 export const FAILS_BEFORE_LEAD = 3;
 
 // Only active checks need the verifier digest. Never include it in a public projection.
-import { marker, reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
+import { isLifecyclePath, marker, reviewEvidence, RUN_COLUMN } from "../../../../packages/shared/src/lifecycleGraph.cjs";
 export { reviewEvidence };
 export const graphReview = row => raw(row, "type").toLowerCase() === "review" && /^subagent:.+/i.test(raw(row, "assignee"));
 export function cellOf(row, name) {

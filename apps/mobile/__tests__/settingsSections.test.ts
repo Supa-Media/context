@@ -228,6 +228,7 @@ describe("searching the list", () => {
     const all = settingsSectionsFor("personal");
     expect(matchSettingsSections(all, "gmail").map((s) => s.key)).toContain("integrations");
     expect(matchSettingsSections(all, "bucket").map((s) => s.key)).toContain("storage");
+    expect(matchSettingsSections(all, "local server").map((s) => s.key)).toContain("storage");
     expect(matchSettingsSections(all, "cursor").map((s) => s.key)).toContain("integrations");
   });
 

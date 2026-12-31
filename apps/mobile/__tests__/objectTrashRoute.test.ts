@@ -228,3 +228,42 @@ describe("rename", () => {
     expect(named("moveEntry")).toEqual([]);
   });
 });
+
+describe("opening one folder", () => {
+  const args = { workspaceId: WS as never, path: "" };
+  const page = { kind: "listing", path: "", entries: [], folderDefault: "private", manifestUsable: true, truncated: false };
+
+  test("opens directly on Cloudflare before the live socket connects", async () => {
+    fetchReplies = [{ status: 200, body: page }];
+    expect(await values!.listFiles(args)).toEqual(page);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://mcp.context.lc/files/tree");
+    expect(JSON.parse((fetchMock.mock.calls[0]?.[1] as { body: string }).body)).toEqual({ folder: "" });
+    expect(named("listFiles")).toEqual([]);
+  });
+
+  test("a revoked grant or busy object does not read through Convex", async () => {
+    for (const status of [403, 503]) {
+      fetchReplies = [{ status, body: {} }];
+      await expect(values!.listFiles(args)).rejects.toBeInstanceOf(ConvexError);
+    }
+    expect(named("listFiles")).toEqual([]);
+  });
+
+  test("does not accept another folder's answer or a row below the requested level", async () => {
+    for (const body of [{ ...page, path: "other" }, { ...page, entries: [{
+      name: "secret.md", path: "other/secret.md", kind: "file", exception: false,
+      readOnly: false, visibility: "team", inherited: "team",
+    }] }]) {
+      fetchReplies = [{ status: 200, body }];
+      await expect(values!.listFiles(args)).rejects.toBeInstanceOf(ConvexError);
+    }
+    expect(named("listFiles")).toEqual([]);
+  });
+
+  test("only a legacy workspace or older gateway hands back the listing", async () => {
+    actions[fn("listFiles")] = async () => page;
+    fetchReplies = [{ status: 409, body: { error: "not_object" } }, { status: 400, body: { error: "invalid_request" } }];
+    for (let i = 0; i < 2; i++) expect(await values!.listFiles(args)).toEqual(page);
+    expect(named("listFiles")).toEqual([args, args]);
+  });
+});

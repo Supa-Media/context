@@ -10,6 +10,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
+import { workspaceArchived } from "../archivedWorkspaces";
 import { recordAudit } from "../audit";
 import { requireWorkspaceRole } from "../workspaceAuth";
 import {
@@ -73,16 +74,18 @@ export async function enableHandler(
  */
 export async function autoEnableHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces"> },
+  args: { workspaceId: Id<"workspaces">; rollout?: boolean },
 ): Promise<{ scheduled: boolean }> {
-  const workspace = await ctx.db.get(args.workspaceId);
-  if (workspace === null || !fastSearchEntitled(workspace)) return { scheduled: false };
   const existing = await bindingFor(ctx, args.workspaceId);
   // A row from the retired generation never serves; a finished `off` is no
   // longer anybody's lasting choice.
   const legacy = existing !== null && existing.generation !== FAST_SEARCH_GENERATION;
   const off = existing !== null && existing.optedIn !== true && existing.status === "off";
   if (existing !== null && !legacy && !off) return { scheduled: false };
+  // Settled rows need no workspace or account reads on the 15-minute walk.
+  const workspace = await ctx.db.get(args.workspaceId);
+  if (workspace === null || !fastSearchEntitled(workspace)) return { scheduled: false };
+  if (args.rollout && await workspaceArchived(ctx.db, workspace)) return { scheduled: false };
   await turnOn(ctx, args.workspaceId, existing, undefined);
   return { scheduled: true };
 }

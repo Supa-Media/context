@@ -14,7 +14,7 @@
  *   `cleanPriorities` returning its input                     → "counts per indexing priority…" fails
  */
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
@@ -23,6 +23,10 @@ import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from 
 
 const ADMIN = "staff@example.invalid";
 const deployments: TestConvex[] = [];
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(async () => {
   for (const t of deployments.splice(0)) {

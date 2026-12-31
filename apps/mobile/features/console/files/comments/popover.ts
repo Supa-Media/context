@@ -34,6 +34,7 @@ import {
   sendComment,
 } from "./extension";
 import { askLine, mayResolve } from "./askState";
+import { wordsBox } from "./cellSelection";
 import { returnFocus } from "./focus";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { hasMargin } from "./model";
@@ -64,6 +65,8 @@ class Popover implements PluginValue {
   private signature = "";
   /** What to focus once the card is placed: the input of a new draft or of the card that had focus, else its first key. */
   private pendingFocus: HTMLElement | null = null;
+  /** Where its words start, for the cursor to go back to. */
+  private at = 0;
   private destroyed = false;
   private readonly actions: CardActions;
 
@@ -112,6 +115,7 @@ class Popover implements PluginValue {
       this.remove();
       return;
     }
+    this.at = target.from;
     const model = this.model(target);
     const key = target.kind === "draft" ? `draft:${target.prefill}` : `thread:${target.thread.id}`;
     const signature = JSON.stringify([key, model]);
@@ -196,7 +200,7 @@ class Popover implements PluginValue {
   }
 
   private remove() {
-    returnFocus(this.view, this.card);
+    returnFocus(this.view, this.card, this.at);
     this.card?.remove();
     this.card = null;
     this.input = null;
@@ -215,7 +219,7 @@ class Popover implements PluginValue {
     const box = scroller.getBoundingClientRect();
     const column = marginColumn(view);
     if (column !== null) {
-      const start = view.coordsAtPos(target.from, 1);
+      const start = wordsBox(view, target.from, target.kind === "draft" ? null : target.thread.id);
       if (!start) return null;
       // Level with its words, in the column beside them: nothing it covers is the note.
       return { top: Math.max(0, start.top - box.top + scroller.scrollTop - LIFT), left: column.left, where: "margin" };

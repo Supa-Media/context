@@ -396,4 +396,6 @@ export type MenuOpen = MenuPoint & {
   spellingHint?: boolean;
   /** The fix came from Context's own checker, which can learn and ignore words. */
   spellingLearns?: boolean;
+  /** Words were selected in the table cell that was clicked. Comment is about them: `menuRange`. */
+  cell?: boolean;
 };

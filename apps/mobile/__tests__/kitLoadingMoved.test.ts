@@ -30,7 +30,7 @@ describe("screens moved onto the kit Loading", () => {
   });
 
   it("no screen draws the platform's spinner", () => {
-    const sources = ["app", "features"].flatMap((dir) =>
+    const sources = ["app", "features", "../../packages/projects/screens"].flatMap((dir) =>
       readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
         .filter((file) => /\.tsx?$/.test(file))
         .map((file) => join(dir, file)),

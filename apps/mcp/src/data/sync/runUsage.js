@@ -400,6 +400,11 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     // An answered text is in the replies' timings already; one that wasn't answered is only here.
     if (text.outcome !== "answered") replies.push({ id: `unanswered:${text.at}:${person}`, at: instant(text.at), kind: "one", seconds: "", answered: "0" });
   }
+  // A text in a group chat is texting Tex too (Dev2, 2026-12-31). Not a reply to time: `replies` stays 1:1.
+  for (const text of exported.groupTexts ?? []) {
+    const person = await mac(text?.userId);
+    if (person !== null && Number.isFinite(text.at)) touch(dayOf(text.at), person).texted = "1";
+  }
   // Returning counts the same people Returning users divides by: active (texted or wrote) that day and on another day
   // in the 7 before. A day with only an AI client's call is neither, or the share passes 100% (it read 150% on
   // 2026-11-25: one person whose client called today, and who texted last week, was counted over two active).

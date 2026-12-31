@@ -6,23 +6,27 @@ export function personalId(workspaces?: WorkspaceSummary[]) {
   return own.length === 1 ? own[0]!.workspaceId : null;
 }
 
-// Undefined entries retain owner-wide management and retry controls. Empty
+// Undefined entries retain the retry-capable personal listing. Empty
 // arrays are conclusive only for a complete, current personal snapshot.
 export function personalLists(
   live: WorkspaceSummary[] | undefined,
   checks: WorkspaceSummary[] | undefined,
-  answer: ReturnType<typeof personalGrants.read>,
+  answer: ReturnType<typeof personalGrants.byWorkspace>,
 ) {
   const lists = new Map<string, GrantSummary[]>();
   const id = personalId(live);
-  if (!id || id !== personalId(checks) ||
-      checks?.find(w => w.workspaceId === id)?.connectionRemovalPending !== false) return lists;
-  const grants = answer as GrantSummary[] | undefined;
-  if (!grants) return lists;
+  if (!answer || !id || id !== personalId(checks)) return lists;
+  const own = checks?.find(w => w.workspaceId === id);
+  const pending = own?.removalWorkspaces;
+  // Older servers and a full queue cannot identify the affected workspaces.
+  if (own?.connectionRemovalPending !== false &&
+      (own?.connectionRemovalPending !== true || !pending?.length)) return lists;
+  const grants = answer.grants as GrantSummary[];
   const checked = new Map(memberOf(checks).map(w => [w.workspaceId, w]));
   for (const w of memberOf(live)) {
+    if (pending?.includes(w.workspaceId) || answer.missing.has(w.workspaceId)) continue;
     const proof = checked.get(w.workspaceId);
-    if (proof?.role !== w.role || (w.role === "owner" && proof?.otherGrantHolders !== false)) continue;
+    if (proof?.role !== w.role) continue;
     lists.set(w.workspaceId, grants.filter(g => g.workspaceId === w.workspaceId));
   }
   return lists;

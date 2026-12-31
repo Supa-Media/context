@@ -11,6 +11,7 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { scopeForRole } from "../functions/files";
 import {
+  addMember,
   asUser,
   captureError,
   createUser,
@@ -346,9 +347,7 @@ describe("audit details are allow-listed, not deny-listed", () => {
  * owner and withheld from members rather than dropped at the call site, so
  * nothing is lost from the record itself.
  *
- * **A scope another API will not show.** `listGrants` shows every grant only
- * to a workspace `owner`; an editor and a member alike see their own and
- * nothing else.
+ * **A scope another API will not show.** Each person sees only their own grants.
  * `grant.created` records `{ scopes, tier }` and `oauth.authorized` records
  * `{ scope, grantedScope, tier }`, so a read-only member could read which AI
  * clients everybody else connected, with what reach -- the same shape as the
@@ -402,7 +401,7 @@ describe("the allow-list's own criteria are applied to the allow-list", () => {
       tier: "private",
     });
     expect(row?.action).toBe("grant.created");
-    expect(row?.details, "listGrants shows this to the owner only").toBeUndefined();
+    expect(row?.details, "only a connection holder can see their scope").toBeUndefined();
   });
 
   test("nor what an authorization was granted", async () => {
@@ -615,4 +614,36 @@ describe("a row's paths are the reader's clearance or the reader's own hands", (
       "withheld from the member, never dropped from the record",
     ).toBe(5);
   });
+});
+
+test("an owner sees who acted without learning another person's apps or bots", async () => {
+  const t = setupTest();
+  const owner = await createUser(t, "owner@example.invalid");
+  const member = await createUser(t, "member@example.invalid");
+  const workspaceId = await createWorkspace(t, owner, "atlas");
+  await addMember(t, workspaceId, member, "member", owner);
+  await t.run(async ctx => {
+    const row = { workspaceId, actorUserId: member, actorClientId: "personal-client", actorBot: "Private Helper", at: Date.now(), paths: [] };
+    await ctx.db.insert("auditEvents", { ...row, action: "file.write", paths: ["readme.md"], details: { conflictCheck: true } });
+    await ctx.db.insert("auditEvents", { ...row, action: "oauth.authorized", details: { clientName: "Sam Laptop", grantedScope: "context:read" } });
+    await ctx.db.insert("auditEvents", { ...row, action: "tex_machine.approved", details: { clientId: "personal-client" } });
+    await ctx.db.insert("auditEvents", { ...row, action: "connection.called", details: { provider: "Example App" } });
+    await ctx.db.insert("auditEvents", { ...row, actorUserId: owner, action: "grant.revoked", details: { onBehalfOfSelf: false } });
+  });
+  const rows = await asUser(t, owner).query(api.functions.audit.listEvents, { workspaceId });
+  expect(rows.find(row => row.action === "file.write")).toMatchObject({
+    actorUserId: member, actorEmail: "member@example.invalid", paths: ["readme.md"], details: { conflictCheck: true },
+  });
+  for (const row of rows) {
+    expect(row.actorClientId).toBeUndefined();
+    expect(row.actorBot).toBeUndefined();
+    if (["oauth.authorized", "tex_machine.approved", "connection.called"].includes(row.action)) {
+      expect(row.details).toBeUndefined();
+    }
+  }
+  const own = await asUser(t, member).query(api.functions.audit.listEvents, { workspaceId });
+  expect(own.find(row => row.action === "file.write")).toMatchObject({
+    actorClientId: "personal-client", actorBot: "Private Helper",
+  });
+  expect(own.find(row => row.action === "grant.revoked")?.actorClientId).toBeUndefined();
 });

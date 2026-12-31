@@ -34,9 +34,11 @@ import {
   glyphOf,
   insertInCell,
   paintCell,
+  paintSource,
   placeCaret,
   regionOf,
   selectInCell,
+  writeCell,
 } from "./gridDom";
 import { stopWritingTable, writingTable } from "./writingTable";
 import { isComposing } from "../../../engine/composing";
@@ -92,7 +94,7 @@ export function toggleMarkerInCell(view: EditorView, before: string, after: stri
   const next = ChangeSet.of(plan.changes, text.length).apply(Text.of(text.split("\n"))).toString();
 
   active.textContent = next;
-  dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, next));
+  writeCell(view, active, dialectOf(wrap).planCellEdit(view.state, span, next));
   selectInCell(active, plan.range.from, plan.range.to);
   return true;
 }
@@ -231,7 +233,7 @@ export function makeCellEditable(
     cell.classList.add("cm-lp-grid-source");
     cell.classList.remove("cm-lp-grid-empty");
     if ((cell.textContent ?? "") === source) return;
-    cell.textContent = source;
+    paintSource(cell, source, dialectOf(wrap).cellHighlights?.(view.state, span) ?? []);
     placeCaret(cell, "end");
     revealed = true;
   });
@@ -263,11 +265,33 @@ export function makeCellEditable(
     paintCell(cell, runs ?? [], drawn.grid.align[column] ?? null, glyphOf(drawn.grid, row, column));
   });
 
-  cell.addEventListener("input", () => {
+  /*
+    The browser types a new word into the highlight it follows, though in the
+    note it is after the comment. When the marks no longer say what the note
+    does they are laid again over the text as it stands, the caret where it was.
+  */
+  const remark = (): void => {
+    const shown = cell.textContent ?? "";
+    const span = cellSpanNow(view, wrap, row, column);
+    const highlights = span === null ? [] : (dialectOf(wrap).cellHighlights?.(view.state, span) ?? []);
+    if (span === null || (highlights.length === 0 && cell.querySelector("[data-comment]") === null)) return;
+    if (dialectOf(wrap).cellSource(view.state, span) !== shown.trim()) return;
+    const lead = shown.length - shown.trimStart().length;
+    const placed = highlights.map((one) => ({ ...one, from: one.from + lead, to: one.to + lead }));
+    const marked = [...cell.querySelectorAll("[data-comment]")].map((mark) => mark.textContent).join("\n");
+    if (marked === [...placed].sort((a, b) => a.from - b.from).map((one) => shown.slice(one.from, one.to)).join("\n")) return;
+    const caret = cellSelection(cell);
+    paintSource(cell, shown, placed);
+    if (caret !== null) selectInCell(cell, caret.from, caret.to);
+  };
+
+  cell.addEventListener("input", (event) => {
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+    writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+    if (!(event as InputEvent).isComposing) remark();
   });
+  cell.addEventListener("compositionend", () => remark());
 
   cell.addEventListener("paste", (event) => {
     /*
@@ -292,7 +316,7 @@ export function makeCellEditable(
     }
     const span = cellSpanNow(view, wrap, row, column);
     if (span === null) return;
-    dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+    writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
   });
 
   cell.addEventListener("keydown", (event) => {
@@ -365,7 +389,7 @@ export function makeCellEditable(
       if (shift) {
         insertInCell(cell, dialectOf(wrap).lineBreak);
         const span = cellSpanNow(view, wrap, row, column);
-        if (span !== null) dispatchPlan(view, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
+        if (span !== null) writeCell(view, cell, dialectOf(wrap).planCellEdit(view.state, span, cell.textContent ?? ""));
         return;
       }
       if (row + 1 <= depth() - 1 && moveTo(row + 1, column, "end")) return;

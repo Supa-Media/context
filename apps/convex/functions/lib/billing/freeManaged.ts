@@ -43,6 +43,7 @@ export async function freeManagedRefusal(
   workspaceId: Id<"workspaces">,
   plan: Doc<"workspacePlans"> | null,
 ): Promise<FreeManagedRefusal | null> {
+  if ((await ctx.db.get(workspaceId))?.localServerHash) return "STORAGE_ALREADY_CONNECTED";
   if (!deploymentOffersFreeManaged()) return "FREE_TIER_UNAVAILABLE";
   if (planIsPaying(statusOf(plan))) return "ALREADY_PREMIUM";
   // Moving an existing bucket into managed storage is a verified copy

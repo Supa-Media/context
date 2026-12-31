@@ -3,7 +3,7 @@
 // per-note gateway calls or caller-selected fields.
 import { INDEX_ROWS, INDEX_BYTES } from "../../../../packages/sdk/workspaceIndex.js";
 import { matches } from "./noteMatches.js";
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -18,7 +18,7 @@ function project(row, entry, declaration, index) {
   const properties = data?.properties;
   if (where.op === "workspaceId" ? String(properties?.id).trim() !== entry.id : !matches(properties, where)) {
     index.noted(row.key);
-    throw new ProjectLimit("retry_query");
+    throw new ReadLimit("retry_query");
   }
   // '*' is the same bounded note metadata as a folder listing. Named
   // projections cannot disclose headings, previews or unrelated properties.
@@ -32,27 +32,30 @@ function project(row, entry, declaration, index) {
   };
 }
 
-export function readWorkspaceIndex({ sql, catalog, index, numberedRows, withLifecycles, stale, parsed, read }) {
+/** `lists`: what a declaration needs beyond a property match (`../apps/objectFacts.js`). */
+export function readWorkspaceIndex({ sql, catalog, index, lists, stale, parsed, read }) {
   return function workspaceIndex({ app, indexId, version, label, mode }, sees) {
     const declaration = catalog.find(app, indexId);
     if (!declaration) return { served: true, error: "unknown_index" };
     if (declaration.version !== version) return { served: true, error: "index_version_mismatch" };
-    const sheets = declaration.include.includes("lifecycle");
+    const { numbered, include } = lists;
+    const adds = declaration.include;
+    if ((declaration.where.op === "workspaceId" && !numbered) || adds.some(name => !Object.hasOwn(include, name))) return { served: true, error: "unknown_index" };
     let candidates;
     let health;
     let lifecycleCheck;
     if (declaration.where.op === "workspaceId") {
-      const result = numberedRows({ label, index: mode ?? "serve", sheets }, sees, true);
+      const result = numbered({ label, index: mode ?? "serve", sheets: adds.includes("lifecycle") }, sees, true);
       candidates = result.projects;
       health = result.index;
       lifecycleCheck = result.lifecycleCheck;
     } else {
       const selected = index.selected(declaration.selector);
-      if (selected === null) throw new ProjectLimit("retry_query");
+      if (selected === null) throw new ReadLimit("retry_query");
       candidates = selected.filter(row => sees(row.path));
-      if (sheets) candidates = withLifecycles(candidates, sees).projects;
+      for (const name of adds) candidates = include[name](candidates, sees).projects;
     }
-    if (candidates.length > INDEX_ROWS) throw new ProjectLimit();
+    if (candidates.length > INDEX_ROWS) throw new ReadLimit();
     candidates.sort(ordered(declaration.orderBy));
     const encoder = new TextEncoder();
     let remaining = INDEX_BYTES;
@@ -64,18 +67,18 @@ export function readWorkspaceIndex({ sql, catalog, index, numberedRows, withLife
       const rows = sql.exec(`SELECT o.key, o.size, o.etag, f.etag AS parsed, f.whole, f.place, f.props
         FROM json_each(?) p CROSS JOIN objects o ON o.key = p.value
         LEFT JOIN ws_facts f ON f.key = o.key ORDER BY p.key`, JSON.stringify(batch.map(entry => entry.key))).toArray();
-      if (rows.length !== batch.length) throw new ProjectLimit("incomplete_properties");
+      if (rows.length !== batch.length) throw new ReadLimit("incomplete_properties");
       for (const [i, row] of rows.entries()) {
         const entry = batch[i];
-        if (row.key !== entry.key) throw new ProjectLimit("incomplete_properties");
+        if (row.key !== entry.key) throw new ReadLimit("incomplete_properties");
         row.path = entry.path;
         if (stale(row)) {
           read(row);
           row.props = sql.exec("SELECT props FROM ws_facts WHERE key = ?", row.key).toArray()[0]?.props;
         }
-        if (!parsed(row) || typeof row.props !== "string") throw new ProjectLimit("incomplete_properties");
+        if (!parsed(row) || typeof row.props !== "string") throw new ReadLimit("incomplete_properties");
         const note = project(row, entry, declaration, index);
-        if ((remaining -= encoder.encode(JSON.stringify(note)).length + 1) < 0) throw new ProjectLimit();
+        if ((remaining -= encoder.encode(JSON.stringify(note)).length + 1) < 0) throw new ReadLimit();
         notes.push(note);
       }
     }

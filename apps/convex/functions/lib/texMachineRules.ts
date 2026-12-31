@@ -19,8 +19,6 @@ export const PAIRING_TTL_MS = 10 * 60 * 1000;
 export const PAIRING_CLAIM_GRACE_MS = 10 * 60 * 1000;
 /** Pairing rows are kept this long past expiry, then swept. */
 export const PAIRING_RETENTION_MS = 60 * 60 * 1000;
-/** A machine's `lastSeenAt` is written at most this often. */
-export const LAST_SEEN_WRITE_INTERVAL_MS = 10 * 60 * 1000;
 
 /**
  * A mail-only device (a session's own computer, `pair_device`) ends this long after it was paired, whatever else

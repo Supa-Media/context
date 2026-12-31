@@ -66,6 +66,7 @@ apps/mobile/resume-shots/
 apps/mobile/live-map-shots/
 apps/mobile/e2e/webkit/playwright-report/
 apps/mobile/e2e/webkit/test-results/
+apps/mobile/e2e/without-app/test-results/
 apps/mobile/e2e/webkit/csp-candidate/
 apps/mobile/e2e/webkit/tls/
 apps/mobile/e2e/webkit/test-results-production/

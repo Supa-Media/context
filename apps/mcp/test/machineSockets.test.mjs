@@ -16,7 +16,9 @@ const parsedServer = (frame) => protocol.parseServerFrame(JSON.stringify(frame))
 test("a runner that signs the challenge is welcomed with the owner's rules", async () => {
   const world = machineWorld();
   const machine = await world.add();
+  world.clock.at += 1000;
   const server = await world.connect(machine);
+  assert.equal(world.machines.get(machine.id).seenAt, world.now());
   assert.equal(server.sent[0].type, "challenge");
   const welcome = server.last();
   assert.equal(welcome.type, "welcome");
@@ -32,11 +34,14 @@ test("a runner that signs the challenge is welcomed with the owner's rules", asy
 test("a stolen grant without the machine's key opens nothing", async () => {
   const world = machineWorld();
   const machine = await world.add();
+  const pairedAt = world.machines.get(machine.id).seenAt;
+  world.clock.at += 1000;
   const thief = await keyPair();
   const server = await world.connect(machine, { sign: thief.sign });
   assert.deepEqual(server.last(), { type: "goodbye", reason: "bad_signature" });
   assert.equal(server.closed.code, CLOSE_PROTOCOL);
   assert.equal(world.sockets.online(machine.id), false);
+  assert.equal(world.machines.get(machine.id).seenAt, pairedAt);
 });
 
 test("a signature for another machine, or a pairing signature, never passes as a hello", async () => {

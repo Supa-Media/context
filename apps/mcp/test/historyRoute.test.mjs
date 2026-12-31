@@ -249,7 +249,10 @@ test("the owner's replay has everything, from the file, the audit trail before i
       "1-projects/later.md", "1-projects/rates.md", "1-projects/roadmap.md", "1-projects/shared-later.md", "index.md",
     ]);
     assert.ok(owner.entries.find((entry) => entry.paths[0] === "1-projects/ancient.md").agent, "an audit record is a tool's");
-    assert.ok(owner.reads.every((read) => read.via === "Claude" && Number.isFinite(read.at)));
+    assert.ok(owner.reads.every((read) => read.via === null && Number.isFinite(read.at)));
+    assert.ok(owner.entries.every((entry) => entry.via === null));
+    assert.ok(owner.entries.find((entry) => entry.paths.includes("1-projects/roadmap.md")).agent);
+    assert.ok(!JSON.stringify(owner).includes("Claude"));
     assert.ok(owner.entries.every((entry) => !("note" in entry) && !("vis" in entry)), "no summary, no flag on the wire");
   } finally {
     world.restore();

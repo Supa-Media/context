@@ -46,6 +46,7 @@
  * credential graph follows every registration here into those modules.
  */
 
+import { requireCloudHosting } from "./lib/workspaces/localHosting";
 import { requireEmailProof } from "./lib/emailProof";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { getAuthUserId } from "./lib/signedIn";
@@ -300,13 +301,14 @@ export const applyBinding = internalMutation({
   args: validators.applyBindingArgs,
   returns: validators.applyBindingReturns,
   handler: async (ctx, args) => {
-    await requireWorkspaceRole(
+    const { workspace } = await requireWorkspaceRole(
       ctx,
       args.workspaceId,
       args.actorUserId,
       "owner",
     );
 
+    requireCloudHosting(workspace);
     if (args.cutover !== true) await refuseDuringMove(ctx, args.workspaceId);
 
     const now = Date.now();

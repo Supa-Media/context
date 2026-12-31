@@ -194,12 +194,13 @@ test("a branch that still binds Tex's chat and job objects in its preview is ren
   }
 });
 
-test("no code in the gateway reads the two bindings a preview goes without", () => {
-  // If this fails, the gateway needs them again: see stripTexObjects before binding them on a preview.
+test("only a chat's hand-over, refused without it, reads a binding a preview goes without", () => {
+  // texStore/handOut.js answers 503 to a hand-over where TEX_CHAT is missing (its own test), so a preview's chats stay
+  // in the gateway's store. If another file is listed, the gateway needs them again: see stripTexObjects before binding them on a preview.
   const files = readdirSync(new URL("../../../apps/mcp/src/", import.meta.url), { recursive: true }).filter((file) => /\.(?:m?js|cjs|ts)$/.test(file));
   assert.ok(files.length > 100);
   const readers = files.filter((file) => /\bTEX_(?:CHAT|JOB)\b/.test(read(`apps/mcp/src/${file}`)));
-  assert.deepEqual(readers, []);
+  assert.deepEqual(readers, ["texStore/handOut.js"]);
 });
 
 test("a PHOTON binding in the preview is a problem", () => {

@@ -110,6 +110,8 @@ export interface EditorMenuContext {
   canList?: boolean;
   /** Somebody is signed in to sign a comment with (files/comments/). */
   canComment?: boolean;
+  /** Words are selected in a table's cell, which `hasSelection` (the note's own) does not say. */
+  cellSelected?: boolean;
   /**
    * The checker's suggestions for a misspelled word under the click, from the
    * desktop app's `spelling` member. `null` or absent for a word it accepts,
@@ -219,7 +221,7 @@ export function editorMenuItems(context: EditorMenuContext): MenuItem<EditorMenu
   }
 
   // A comment is about the selected words, so it is offered only over some.
-  if (canEdit && hasSelection && context.canComment === true) {
+  if (canEdit && (hasSelection || context.cellSelected === true) && context.canComment === true) {
     items.push({ id: "comment", label: "Comment", separatorBefore: items.length > 0 });
   }
 

@@ -229,7 +229,7 @@ describe("a phone reaches the settings, not just a menu", () => {
     toHome(host);
     openMore(host, "workspace");
     const row = host.querySelector('[data-testid="settings-section-storage"]');
-    expect((row!.textContent ?? "").replace("Storage", "").trim()).not.toBe("");
+    expect((row!.textContent ?? "").replace("Hosting", "").trim()).not.toBe("");
   });
 });
 
@@ -262,7 +262,7 @@ describe("the list is one press away, and it navigates", () => {
     });
     openMore(host, "workspace");
     const text = host.textContent ?? "";
-    for (const label of ["General", "People & sharing", "Connected apps", "Storage", "Website"]) {
+    for (const label of ["General", "People & sharing", "Connected apps", "Hosting", "Website"]) {
       expect(text).toContain(label);
     }
     expect(host.querySelector('[data-testid="settings-section-premium"]')).toBeNull(); // Context is free (2026-10-20).
@@ -376,8 +376,8 @@ describe("a row says what it is set to", () => {
     const row = host.querySelector('[data-testid="settings-section-storage"]');
     expect(row).not.toBeNull();
     // The words are `previews.ts`'s to pin; this pins that the row carries them.
-    expect(row!.textContent ?? "").toContain("Storage");
-    expect((row!.textContent ?? "").replace("Storage", "").trim()).not.toBe("");
+    expect(row!.textContent ?? "").toContain("Hosting");
+    expect((row!.textContent ?? "").replace("Hosting", "").trim()).not.toBe("");
   });
 
   test("a row with nothing to report says what it is, never an invented value", () => {

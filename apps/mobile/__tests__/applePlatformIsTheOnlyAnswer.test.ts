@@ -243,7 +243,7 @@ describe("only one module decides what an Apple keyboard is", () => {
       `navigator.userAgent` is deliberately NOT on this list. It has readers
       that are not platform detection, and one that is — see below.
     */
-    const offenders = sourceFiles(FEATURES).filter((path) => {
+    const offenders = [...sourceFiles(FEATURES), ...sourceFiles(join(__dirname, "../../../packages/projects/screens"))].filter((path) => {
       if (path.endsWith(join("design", "applePlatform.web.ts"))) return false;
       // Third-party, committed, and held byte-for-byte by its own CI job.
       if (path.endsWith("bundle.generated.ts")) return false;

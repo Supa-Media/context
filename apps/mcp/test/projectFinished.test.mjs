@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { aboutSaved } from "../src/workspaceStore/aboutSaved.js";
+import { aboutSaved } from "../src/workspaceStore/projectSaved.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
 import { lifecycleSteps } from "../src/workspaceStore/lifecycleAsks.js";
 import { projectFinished } from "../src/workspaceStore/projectFinished.js";
@@ -40,7 +40,7 @@ function world(props) {
   const save = (change, by) => {
     w.clock += 1000;
     Object.assign(w.props, change);
-    aboutSaved(store, "notes/n1.md", by);
+    aboutSaved(store, { noteId: "n1", path: PATH }, by);
   };
   save({});
   w.soon = [];

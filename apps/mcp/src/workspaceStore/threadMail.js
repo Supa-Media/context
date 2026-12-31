@@ -4,7 +4,7 @@
  */
 import { mailRowsEnabled } from "./mailRows/switch.js";
 import { MAIL_NOTES_CAP } from "./mailIndex.js";
-import projectMail from "../../../../packages/shared/src/projectMail.cjs";
+import { appMail } from "../apps/bindings/mail.js";
 import { chatOf, isRecord, linesOf, rowsOf, stateAt } from "./mailRows/shapes.js";
 
 export function threadSources(store, judge, storeId) {
@@ -48,7 +48,7 @@ export function threadSources(store, judge, storeId) {
     if (!row || isRecord(row.path) || row.storageKey !== "notes/" + noteId + ".md") return [];
     const body = store.objects.get(row.storageKey, {})?.body;
     if (!body) return [];
-    const folder = projectMail.projectOfMailNote(row.path);
+    const folder = appMail.folderOf(row.path);
     const about = folder && store.rows.byPath(folder + "/about.md");
     const project = about?.noteId && judge.sees(about) ? ref(about.noteId) : undefined;
     const { messages, threads } = rowsOf(linesOf(new TextDecoder().decode(body)), { noteId, chat: chatOf(row.path, noteId) });

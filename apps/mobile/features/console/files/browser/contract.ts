@@ -404,7 +404,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   /** File waiting edits by account. */
   olderEdits?: OlderEditsView;
 
-  /** The last thing that went wrong, or a confirmation of what just happened. */
+  /** The last thing that went wrong, or a confirmation of what just happened, as it was given. `toasts` draws it. */
   notice: string | null;
   /**
    * The selected note, when its read came back as a file that is in storage
@@ -425,29 +425,16 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
    * notice is raised for it. Optional: the demo has no bucket.
    */
   notFound?: string | null;
-  dismissNotice: () => void;
 
   /**
-   * Completed operations that have a way back, newest last.
-   *
-   * Separate from `notice` because they answer different questions. A notice is
-   * a *refusal* or a *failure* — "that name is taken", "that did not work" —
-   * and it sits in the pane until it is dismissed or replaced, which is right
-   * for something the person has to act on. A toast reports something that
-   * already succeeded and offers the inverse of it, which is only useful for a
-   * few seconds and must not become furniture.
-   *
-   * At most one at a time in practice: `run` clears the list before every
-   * operation, so the offer is always the inverse of the last thing that
-   * happened and never of something three moves ago that no longer inverts.
+   * What the quiet line at the foot of the page is saying: a finished operation with its Undo, a refusal, a failure.
+   * It goes after eight seconds. With nothing newer to say, it is the one thing the app could not finish alone, which
+   * stays (`quietLines.ts`).
    */
   toasts: readonly ToastSpec[];
 
   /**
    * Say something transient that no row command produced — a refused paste.
-   *
-   * Separate from `notice`, which is about the console's own state (no storage
-   * connected, a stale listing) and stays until it stops being true.
    *
    * `undo`, when given, is offered beside it for the toast's few seconds —
    * for a write made outside `run` that has an exact inverse, such as a
@@ -557,19 +544,6 @@ export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   contextMoves: readonly ContextMoveProgress[];
   /** Pick a stopped move back up. Everything already carried stays carried. */
   resumeContextMove: (id: string) => void;
-  /**
-   * Record that a move's outcome has been read, so it stops being listed.
-   *
-   * Per account rather than per screen: the row stays listable for a day, so
-   * a dismissal only the device remembered was the same line again on the
-   * next launch — and on the other device, which never asked.
-   *
-   * Takes any id and is refused for anything but a **completed** move, which
-   * is the server's rule to keep (`dismissContextMove`): a failed move's
-   * notice holds the only control that can finish it. Callers still hide the
-   * line locally; that is what "Not now" means on a failure.
-   */
-  dismissContextMove: (id: string) => void;
   duplicate: (path: string) => void;
   /** `told`: the caller has already said who will newly be able to open it (`archiveOpens`). */
   archive: (path: string, how?: ArchiveHow) => void;

@@ -83,7 +83,7 @@ export async function botsTotalHere(env, workspaceId, { owner, bot }) {
   return answer.total ?? null;
 }
 
-/** Counts `usd` on the bot alone, never its person's allowance. `key` names the report: sent twice, it counts once. `use` counts it on the run's projects too (`workspaceStore/projectUse.js`). */
+/** Counts `usd` on the bot alone, never its person's allowance. `key` names the report: sent twice, it counts once. `use` counts it on the run's projects too (`workspaceStore/runUse.js`). */
 export async function countBotSpend(env, workspaceId, { owner, bot, usd, key, use }) {
   if (!(Number.isFinite(usd) && usd >= 0) || typeof key !== "string" || key === "") throw new Error("not a spend");
   const counted = await askHere(env, workspaceId, "add", { owner, bot, microUsd: Math.ceil(usd * 1e6), key, ...(use === undefined ? {} : { use }) });

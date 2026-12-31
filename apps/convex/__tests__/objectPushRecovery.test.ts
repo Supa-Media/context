@@ -45,10 +45,37 @@ describe("one minute check for missing Cloudflare pushes", () => {
     expect(await recover()).toEqual(["workspaceObjectPush:drain"]);
   });
 
+  test("a handful of parked sharing records do not launch a second scan or hide overdue changes", async () => {
+    const { t, workspaceId, recover } = await setup();
+    await t.run(async ctx => {
+      for (let i = 0; i < 10; i++) {
+        await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 });
+      }
+    });
+    expect(await recover()).toEqual([]);
+    await t.run(async ctx => {
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach"], at: 1 });
+      await ctx.db.insert("workspaceObjectMarks", { workspaceId, openedAt: 1, doneAt: 2, token: "close" });
+    });
+    expect(await recover()).toEqual(["accessObjectPush:drain", "workspaceObjectPush:drain"]);
+  });
+
+  test("a full page of parked retries still hands off to find later changes", async () => {
+    const { t, workspaceId, recover } = await setup();
+    await t.run(async ctx => {
+      for (let i = 0; i < 32; i++) {
+        await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: "parked", at: 1 });
+      }
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach"], at: 1 });
+    });
+    expect(await recover()).toEqual(["accessObjectPush:sweep"]);
+    expect(await t.query(internal.functions.accessObjectPush.stale, { before: Date.now() })).toEqual([workspaceId]);
+  });
+
   test("large queues still reach the independent sweeps, even after parked entries", async () => {
     const { t, workspaceId, recover } = await setup();
     await t.run(async ctx => {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 9; i++) {
         await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], sharedRetry: i < 4 ? "parked" : "waiting", at: 1 });
         await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: [], access: true, at: 1 });
       }

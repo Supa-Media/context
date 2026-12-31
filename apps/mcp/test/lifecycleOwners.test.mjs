@@ -1,14 +1,13 @@
-// A lifecycle step's owner must reach an inbox (`src/projects/lifecycleOwners.js`, Hermes t_0leb and t_wwg0,
+// A lifecycle step's owner must reach an inbox (`packages/projects/rules/inbox.js`, Hermes t_0leb and t_wwg0,
 // 2026-12-15/16): a save that gives an open step an owner with no inbox is refused at write, and an ask from a step
 // whose owner still has none (a sheet from before the rule) is sent from the project's area holder, then Hermes.
 // Fake values only.
 //
-// Sabotage: return [] from `changedOwners` → "a new owner with no inbox is refused" fails; drop `areaHolderOf(sheetPath) ??`
-// from `lifecycleAsks.js` `senderOf` → "sent from the area holder" fails; return [] from `unreached` → "reach no inbox"
-// fails; drop the `lifecycleOwnerProblem` call from `tools/notes/write.js` → "the write tool refuses" fails.
+// The rule's own cases are in `packages/projects/tests/inbox.test.mjs`.
+// Sabotage: drop `areaHolderOf(sheetPath) ??` from `lifecycleAsks.js` `senderOf` → "sent from the area holder" fails; return [] from `unreached` → "reach no inbox"
+// fails; drop the `inbox` check from `src/projects/saveHooks.js` → "the write tool refuses" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changedOwners, lifecycleOwnerProblem } from "../src/projects/lifecycleOwners.js";
 import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { askStates, withAskStates } from "../src/workspaceStore/askStates.js";
@@ -32,22 +31,6 @@ const HEAD = "id,step,type,owner,approvers,due,state,by,at,link,approved";
 const sheet = (...lines) => [HEAD, ...lines].join("\n") + "\n";
 const NOBODY = new Set(["ghost bot", "claude project"]);
 const unreached = async (names) => names.filter((name) => NOBODY.has(name.toLowerCase()));
-
-test("only open steps whose owner is new or changed are checked", () => {
-  const before = sheet("brief,Brief,blocking,Ghost Bot,,,active,,,,", "qa,QA,verification,Urkel,,,waiting,,,,");
-  assert.deepEqual(changedOwners(PATH, before, before), [], "a sheet from before the rule still saves as it is");
-  assert.deepEqual(changedOwners(PATH, before, sheet("brief,Brief,blocking,Ghost Bot,,,active,,,,", "qa,QA,verification,Ghost Bot (temp),,,waiting,,,,")).map((each) => [each.id, each.names]), [["qa", ["Ghost Bot"]]]);
-  assert.deepEqual(changedOwners(PATH, null, sheet("old,Old,blocking,Ghost Bot,,,done,,,,")), [], "a closed step is not checked");
-  assert.deepEqual(changedOwners("projects/demo/budget.csv", null, sheet("qa,QA,verification,Ghost Bot,,,waiting,,,,")), [], "other sheets are untouched");
-  assert.deepEqual(changedOwners("projects/_templates/demo/lifecycle.csv", null, sheet("qa,QA,verification,Ghost Bot,,,waiting,,,,")), [], "a template's placeholders are untouched");
-});
-
-test("a new owner with no inbox is refused; one name that reaches someone is enough", async () => {
-  assert.match(await lifecycleOwnerProblem(PATH, null, sheet("qa,QA,verification,Ghost Bot,,,waiting,,,,"), unreached), /nothing was written: step qa \(owner Ghost Bot\) has no inbox/);
-  assert.equal(await lifecycleOwnerProblem(PATH, null, sheet("qa,QA,verification,Ghost Bot; Urkel,,,waiting,,,,"), unreached), null);
-  assert.equal(await lifecycleOwnerProblem(PATH, null, sheet("qa,QA,verification,Urkel,,,waiting,,,,"), unreached), null);
-  assert.equal(await lifecycleOwnerProblem(PATH, null, sheet("qa,QA,verification,Ghost Bot,,,waiting,,,,"), async () => null), null, "where the object can't tell, nothing is refused");
-});
 
 test("the write tool refuses the save and writes nothing; a reachable owner saves", async () => {
   const base = createMemoryStore();
@@ -126,12 +109,4 @@ test("an ask whose owner has no inbox is sent from the project's area holder, th
   assert.equal(sender("urkel", "lifecycle:mystery", "projects/held/lifecycle.csv"), "workhorse", "sent from the area holder");
   save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"), "projects/loose/lifecycle.csv");
   assert.equal(sender("urkel", "lifecycle:mystery", "projects/loose/lifecycle.csv"), "hermes", "a project with no area falls back to Hermes");
-});
-
-test("graph assignees validate named inboxes without treating positions or subagents as people", async () => {
-  const csv = "id,step,type,assignee,state,depends_on,blocked_by,evidence\na,Song,work,builder,active,,,\nb,Review,review,subagent:cto,pending,a,,\nc,Book,decision,@ghost,pending,b,,\nd,Pay,decision,position:cfo,pending,c,,";
-  assert.deepEqual(changedOwners(PATH, null, csv), [{ id: "c", owner: "@ghost", names: ["ghost"] }]);
-  assert.match(await lifecycleOwnerProblem(PATH, null, csv, async names => names), /no inbox/);
-  assert.deepEqual(changedOwners(PATH, csv, csv), []);
-  assert.deepEqual(changedOwners(PATH, null, csv.replace("@ghost,pending", "@ghost,cancelled")), []);
 });

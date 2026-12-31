@@ -9,6 +9,10 @@
  * before.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { readFolderListing } from "@context/sdk/noteDirectory";
+import { ConvexError } from "convex/values";
+import { treeUrl } from "../../../offline/gatewayTree";
+import { postWithGrant } from "../../../offline/folderTransport";
 import { useAction, useConvex, useMutation } from "convex/react";
 import { useWriteNote } from "../useWriteNote";
 import { api } from "@context/convex/_generated/api";
@@ -19,6 +23,7 @@ import { useObjectMoves } from "../useObjectMoves";
 import { NOTE_VISIBILITY_FLAG, visibilityThroughObject } from "../objectNoteVisibility";
 import { useFlag } from "../../../flags/useFlag";
 import { objectServes } from "./objectServes";
+import { visibleNotePaths } from "./visibleNotePaths";
 import { listOneFolder } from "./folderListing";
 import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
@@ -53,12 +58,10 @@ export function useFileActions(deps: FileActionsDeps) {
   }
   const slug = options.slug ?? null;
 
-  /*
-    One folder's listing (`folderListing.ts`): from the workspace's object, through the `listFiles` action, when the
-    object serves the tree; otherwise from the Convex tree (`nodesListing.listFolder`) first, and the action when the
-    query answers `null`. The bucket is never listed for it (decided by the owner, 2026-10-13), and the action's
-    refusal is the answer.
-  */
+  // The same Cloudflare tree as the live socket, including the first load.
+  const mintGrant = useConsoleGrant();
+  const minter = useRef(mintGrant);
+  minter.current = mintGrant;
   // Read through a ref: `listFiles` keeps one identity for the context's whole
   // life, because the root load re-runs (and resets the tree) whenever it changes.
   const convexClient = useConvex();
@@ -66,18 +69,36 @@ export function useFileActions(deps: FileActionsDeps) {
   convex.current = convexClient;
   const listFilesAction = useAction(api.functions.files.listFiles);
   const listFiles = useCallback<typeof listFilesAction>(
-    async (args) =>
-      await listOneFolder(args, {
+    async (args) => {
+      const url = treeUrl(MCP_ENDPOINT);
+      if (url && typeof globalThis.fetch === "function") {
+        const mint = minter.current;
+        const page = await readFolderListing(args.path, async (body) => {
+          const reply = await postWithGrant({
+            url, body: JSON.stringify(body), retainDenial: true,
+            token: async refresh => (await mint({ workspaceId: args.workspaceId }, refresh)).accessToken,
+          });
+          if (reply?.status === 401 || reply?.status === 403) {
+            throw new ConvexError({ code: "FORBIDDEN", message: "You can't open this folder." });
+          }
+          return reply;
+        }).catch((error: unknown) => {
+          if (error instanceof ConvexError) throw error;
+          // An incomplete or stale server answer cannot authorize the device's copy.
+          throw new ConvexError({ code: "SYNCING", message: "This folder is still catching up. Try again in a moment." });
+        });
+        if (page !== null) return page;
+      }
+      return await listOneFolder(args, {
         objectServes,
         fromTree: async (treeArgs) => await convex.current.query(api.functions.nodesListing.listFolder, treeArgs),
         fromAction: listFilesAction,
-      }),
+      });
+    },
     [listFilesAction],
   );
   const readNoteAction = useAction(api.functions.files.readNote);
   const readNotesAction = useReadNotes();
-  const searchContextAction = useAction(api.functions.files.searchContext);
-  const mintGrant = useConsoleGrant();
   /*
     A note is opened by the gateway, read in its workspace's object by the one copy of the editing-history engine
     (`gatewayNoteRead.ts`, Dev2 2026-11-11). The control plane's `readNote` answers only what the gateway hands back
@@ -112,31 +133,33 @@ export function useFileActions(deps: FileActionsDeps) {
       return note !== null && typeof note.text === "string" && note.encrypted !== true ? note.text : null;
     });
   }, [readNote, workspaceId]);
-  /*
-    The bar asks the gateway first, the same search an AI client runs (`search/gatewaySearch.ts`), and the
-    control plane's `searchContext` only when no answer came back from it (the search revamp, 2026-11-04).
-  */
-  const searchContext = useCallback<typeof searchContextAction>(
-    async (args) => {
+  // The workspace search is read-only. The palette handles a failed request
+  // using its device copy, without forwarding the query to another service.
+  const searchContext = useCallback(
+    async (query: string, prefix?: string) => {
       const url = appSearchUrl(MCP_ENDPOINT);
-      if (url !== null && slug !== null) {
-        const answer = await searchThroughGateway({
-          url,
-          token: async (refresh) => (await mintGrant({ workspaceId: args.workspaceId }, refresh)).accessToken,
-          query: args.query,
-          slug,
-          ...(args.prefix === undefined ? {} : { prefix: args.prefix }),
-        });
-        if (answer !== null) return answer as Awaited<ReturnType<typeof searchContextAction>>;
-      }
-      return await searchContextAction(args);
+      if (url === null || slug === null || workspaceId === null) throw new Error("Search unavailable");
+      const answer = await searchThroughGateway({
+        url,
+        token: async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
+        query,
+        slug,
+        ...(prefix === undefined ? {} : { prefix }),
+      });
+      if (answer === null) throw new Error("Search unavailable");
+      return answer;
     },
-    [searchContextAction, mintGrant, slug],
+    [workspaceId, mintGrant, slug],
   );
-  const reportSearchScreen = useMutation(api.functions.searchTimings.reportScreen);
-  const reportSearchOpen = useMutation(api.functions.searchTimings.reportOpen);
-  const reportSearchAgain = useMutation(api.functions.searchTimings.reportAgain);
-  const notePathsAction = useAction(api.functions.files.notePaths);
+  const legacyPaths = useAction(api.functions.files.notePaths);
+  const notePathsAction = useCallback<typeof legacyPaths>(async (args) => {
+    const mint = minter.current;
+    const paths = await visibleNotePaths({
+      url: treeUrl(MCP_ENDPOINT), withSheets: args.withSheets === true,
+      token: async refresh => (await mint({ workspaceId: args.workspaceId }, refresh)).accessToken,
+    });
+    return paths === null ? legacyPaths(args) : { kind: "notePaths" as const, paths };
+  }, [legacyPaths]);
   const exportAccessAction = useAction(api.functions.exportAccess.exportAccess);
   const listOldCopiesAction = useAction(api.functions.oldCopies.listForExport);
   const readOldCopiesAction = useAction(api.functions.oldCopies.readForExport);
@@ -281,7 +304,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
+    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImage, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,

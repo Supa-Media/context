@@ -19,6 +19,7 @@
  */
 
 import { currentEpoch } from "../offline/epoch";
+import { visibilityTierForRole } from "./visibility";
 import type { CacheScope } from "../offline/keys";
 import type { Draft } from "./agentMail/data/compose";
 import type { MailAddress } from "./mailPage/mailAddress";
@@ -68,6 +69,18 @@ function wholeAddress(address: unknown): address is MailAddress {
     VIEWS.includes(view) &&
     [note, thread, page, to, find].every((each) => each === null || typeof each === "string")
   );
+}
+
+/** The note page's return state while the flag is on: null when off, no page, an unknown role or no reader. */
+export function notePageReturn(
+  on: boolean,
+  page: { id: string; role?: string | null } | null | undefined,
+  me: string | undefined,
+): PageReturn | null {
+  const tier = visibilityTierForRole(page?.role);
+  return on && page != null && tier !== "unknown" && me !== undefined && me !== ""
+    ? pageReturnFor(page.id, tier, me)
+    : null;
 }
 
 export function pageReturnFor(workspaceId: string, scope: CacheScope, me: string): PageReturn {

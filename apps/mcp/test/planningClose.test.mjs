@@ -1,4 +1,4 @@
-// The planning step closes itself once the project note has the facts (`src/projects/planningClose.js`, SUPA-357, @supa
+// The planning step closes itself once the project note has the facts (`packages/projects/planningClose.js`, run by `src/projects/planningClose.js`, SUPA-357, @supa
 // projects/planning-step-closes-itself). Through the Worker and a real workspace object, fake values only.
 //
 // Sabotage record, each applied alone and confirmed to fail a case here (2026-12-24): the write without `expected_etag`;
@@ -375,7 +375,8 @@ test("what the row's link already held is kept, and the log carries no word of e
 
 test("only a save of a project's own note or sheet sets it off", async () => {
   let ran = 0;
-  const store = { env: { CONTEXT_PLANNING_CLOSES: "on" }, defer: (work) => { ran += 1; work.catch(() => {}); } };
+  const behind = [];
+  const store = { env: { CONTEXT_PLANNING_CLOSES: "on" }, defer: (work) => { ran += 1; behind.push(work); } };
   const ok = { content: [{ type: "text", text: "ok" }] };
   const run = (call, over = {}, session = {}) => closePlanningAfterTool({ ...store, ...over }, { scope: "private", ...session }, { name: "write_note", result: ok, ...call }, () => assert.fail("saved"));
   await run({ name: "read_note", args: { path: ABOUT } });
@@ -392,6 +393,8 @@ test("only a save of a project's own note or sheet sets it off", async () => {
   await run({ args: { path: ABOUT } });
   await run({ args: { path: SHEET, rows: {} } });
   assert.equal(ran, 2, "the same calls without what ruled them out");
+  // Neither may still be running, and logging, in the next test.
+  assert.deepEqual(await Promise.all(behind), ["error", "error"]);
 });
 
 test("where the host can't run work behind the answer, the close is waited for", async () => {

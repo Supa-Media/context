@@ -134,6 +134,7 @@ beforeEach(() => {
   actions[name("files", "listFiles")] = async () => ROOT;
   actions[name("files", "notePaths")] = async () => ({ kind: "notePaths", paths: [] });
   actions[name("contextMoves", "startContextMove")] = async () => ({ moveId: "mv1" });
+  actions[name("contextMoves", "dismissContextMove")] = async () => ({ dismissed: true });
 });
 
 afterEach(() => {
@@ -208,7 +209,7 @@ describe("starting one", () => {
     expect(calls.some((call) => call.name === name("contextMoves", "startContextMove"))).toBe(
       false,
     );
-    expect(browser.notice).toContain("a context you can write to");
+    expect(browser.notice).toContain("a workspace you can write to");
   });
 
   test("the folders of another context are read from that context, one level at a time", async () => {
@@ -284,7 +285,7 @@ describe("the row it was started on", () => {
     act(() => browser.rename("copy.md", "note.md"));
     await settle();
     expect(rows()).toEqual(["copy.md"]);
-    expect(browser.notice).toBe("note is still being moved away. Try again when it finishes.");
+    expect(browser.notice).toBe("note is still being moved away. Try again in a moment.");
     expect(calls.some((call) => call.name === name("files", "moveEntry"))).toBe(false);
   });
 
@@ -295,6 +296,15 @@ describe("the row it was started on", () => {
     render();
     await settle();
     expect(rows()).toEqual(["note.md"]);
+    // Nothing went, so it is said once, with Try again, and put away for every device.
+    expect(browser.toasts).toMatchObject([{ icon: "bang", message: "Couldn't move note to @work", action: "Try again" }]);
+    const dismissals = () => calls.filter((call) => call.name === name("contextMoves", "dismissContextMove")).map((call) => call.args);
+    expect(dismissals()).toEqual([{ moveId: "mv1" }]);
+    act(() => browser.dismissToast(browser.toasts[0]!.id));
+    render();
+    await settle();
+    expect(browser.toasts).toEqual([]);
+    expect(dismissals()).toHaveLength(1);
     unmount();
 
     mockMoves = undefined;
@@ -419,47 +429,5 @@ describe("watching them", () => {
           JSON.stringify(call.args) === JSON.stringify({ workspaceId: HERE }),
       ),
     ).toBe(true);
-  });
-});
-
-/**
- * THE PRESS THAT HAS TO OUTLIVE THE PROCESS.
- *
- * A finished move stays listable for a day, so the console asks for it again
- * on every launch. Dismissal used to live in `BrowsePane`'s own `useState`,
- * which made that Dismiss button a control that worked until the app was
- * closed — "Moved 1 note to @supa." every morning for a day. The answer has
- * to reach the row, and this is the wire that carries it.
- */
-describe("dismissing a finished one", () => {
-  test("the answer goes to the row rather than staying on the device", async () => {
-    actions[name("contextMoves", "dismissContextMove")] = async () => ({ dismissed: true });
-    mount({ isOwner: true, destinations: [WORK] });
-    await settle();
-
-    act(() => browser.dismissContextMove("mv1"));
-    await settle();
-
-    expect(
-      calls.filter((call) => call.name === name("contextMoves", "dismissContextMove")),
-    ).toEqual([
-      { name: name("contextMoves", "dismissContextMove"), args: { moveId: "mv1" } },
-    ]);
-  });
-
-  test("a write that fails costs the line once more, not an error over it", async () => {
-    actions[name("contextMoves", "dismissContextMove")] = async () => {
-      throw new Error("offline");
-    };
-    mount({ isOwner: true, destinations: [WORK] });
-    await settle();
-
-    act(() => browser.dismissContextMove("mv1"));
-    await settle();
-
-    // An error banner raised over a dismissal is the notice again, wearing a
-    // worse hat. The pane has already hidden the line from its own state;
-    // what a lost write costs is seeing it on the next launch.
-    expect(browser.notice).toBe(null);
   });
 });

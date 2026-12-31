@@ -17,7 +17,7 @@ import { canEditActivity, capabilitiesForRole } from "../../capabilities";
 import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
-import { Empty } from "./Empty";
+import { Empty, NoStorage } from "./Empty";
 import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
@@ -29,8 +29,8 @@ import { searchHref } from "../../nav";
 import { DocumentPage } from "./DocumentPage";
 import { PhoneTopPage } from "./PhoneTopPage";
 import { NoteLoading } from "./NoteLoading";
-import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
-import { useLeadChartRead } from "../../files/folderPage/projects/useLeadChart";
+import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/appHost/useProjectCommentsHost";
+import { useLeadChartRead } from "../../files/folderPage/appHost/useLeadChartRead";
 import { noteNameEdit } from "./nameEdit";
 import { isMarkdown, opensAsDocument } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
@@ -64,8 +64,7 @@ import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
-import { pageReturnFor } from "../../pageReturnMemory";
-import { visibilityTierForRole } from "../../visibility";
+import { notePageReturn } from "../../pageReturnMemory";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 
 /**
@@ -100,6 +99,7 @@ export function BrowseDocument({
   noteEncryption,
   notices,
   layingOut,
+  noStorage,
   onNavigate,
   holding = false,
 }: {
@@ -136,6 +136,8 @@ export function BrowseDocument({
   notices: ReactNode;
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
+  /** This workspace has nowhere to keep notes, and what connects somewhere. */
+  noStorage: { owner: boolean; local?: boolean; onConnect?: () => void } | null;
   /** Where the not-found page's Search goes: the search page, for the name's words. */
   onNavigate?: BrowsePaneProps["onNavigate"];
   /**
@@ -171,15 +173,11 @@ export function BrowseDocument({
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
   const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
-  // Where Notes remembers its scroll across a switch to Mail while the flag is on (SUPA-527); off is today's fresh note.
   const pageReturnOn = useFlagOnceKnown("app.page-return-memory") === true;
-  const pageReturn = useMemo(() => {
-    const tier = visibilityTierForRole(current?.role);
-    const me = data.viewer?.name;
-    return pageReturnOn && current != null && tier !== "unknown" && me !== undefined && me !== ""
-      ? pageReturnFor(current.id, tier, me)
-      : null;
-  }, [pageReturnOn, current, data.viewer?.name]);
+  const pageReturn = useMemo(
+    () => notePageReturn(pageReturnOn, current, data.viewer?.name),
+    [pageReturnOn, current, data.viewer?.name],
+  );
   const hasTex = texChatTarget(data) !== null;
   const botsOnTex = useMemo(() => (data.visitor === undefined ? { tex: hasTex } : undefined), [hasTex, data.visitor]);
   const folderPage = useMemo(
@@ -263,7 +261,7 @@ export function BrowseDocument({
    */
   const contextFoot = atContextRoot
     ? contextFootLine({
-        storage: data.storage,
+        storage: current?.hosting === "local" ? undefined : data.storage,
         fastSearch: data.fastSearch.status,
         listings: files.listings,
         // The phone's whole share of this feature: it has no file tree, so the
@@ -439,12 +437,14 @@ export function BrowseDocument({
         first gap and a quarter of a second of the second. `files.opening` is
         the browser's own answer to "the selection has not arrived yet", and it
         clears on a failed read — so a note that genuinely will not open lands
-        back here, under its notice, instead of on a blank page.
+        back here, over the line that says why, instead of on a blank page.
       */
       (pendingNote == null && files.opening === null) || (holding && compact && landing !== null) ? (
         layingOut !== null ? (
           // The folders "Start fresh" promised, being written, where a note would be.
           <LayingOutPage done={layingOut === "done"} shared={current?.kind === "shared"} />
+        ) : noStorage !== null ? (
+          <NoStorage {...noStorage} />
         ) : !compact ? (
           <Empty />
         ) : landing === null && !onNotes ? null : (
@@ -474,6 +474,8 @@ export function BrowseDocument({
         files={files}
         anchor={anchor}
       />
+    ) : selected.kind === "folder" && noStorage !== null ? (
+      <NoStorage {...noStorage} />
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (

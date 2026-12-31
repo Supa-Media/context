@@ -17,7 +17,7 @@ import { listPushMailboxes, pushMailboxFor } from "./lib/gmailPush/mailboxes";
 import { stalledMailboxes } from "./lib/gmailPush/stalled";
 import { tellTexOfMail } from "./lib/texCheckIn";
 import { wakeMailRoutines } from "./lib/routines/wake";
-import { markPushPending } from "./lib/googlePush/pending";
+import { markPushPending, PUSH_MIN_GAP_MS } from "./lib/googlePush/pending";
 import { TOPIC_SHAPE } from "./lib/googlePush/config";
 import { GooglePushError, watchGmail } from "./lib/googlePush/watch";
 import { timeoutFetch } from "./lib/filesFns/forwardSyncSupport";
@@ -91,7 +91,14 @@ async function landedStatus(
   const mailbox = await pushMailboxFor(ctx, id);
   if (mailbox === null) return { status: "not_flagged", woken: 0 };
   const now = Date.now();
-  await markPushPending(ctx, mailbox.connection, "gmail", now);
+  const marked = await markPushPending(ctx, mailbox.connection, "gmail", now);
+  if (marked === "marked") {
+    // Give the burst its usual settling gap. A repeat, a disabled mailbox
+    // or an outstanding backoff never queues another wake.
+    await ctx.scheduler.runAfter(PUSH_MIN_GAP_MS, internal.functions.mailCopy.startFlagged, {
+      pushed: { connectionId: mailbox.connection._id, markedAt: now },
+    });
+  }
   const status = await tellTexOfMail(ctx, { workspaceId: mailbox.workspaceId });
   const woken = await wakeMailRoutines(ctx, mailbox.connection, now);
   return { status, woken };

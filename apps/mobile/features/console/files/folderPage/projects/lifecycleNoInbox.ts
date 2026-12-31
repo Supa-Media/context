@@ -6,7 +6,7 @@
  */
 
 import { postDataSync } from "../../data/dataSync";
-import type { NoInbox } from "./lifecycle";
+import type { NoInbox } from "@context/sdk/folder";
 
 export const LIFECYCLE_UNKNOWN_PATH = "/files/lifecycle-unknown";
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;

@@ -61,6 +61,8 @@
                      does not reveal a heading's marks)
     castBlock.ts     cast fences folded to "Demo script · N steps", CastWidget
     cellText.ts      one table cell's Markdown as styled runs (cellRuns)
+    cellComments.ts  comments in a cell: its text without their markers, and
+                     edits written back around them
     tableModel.ts    TableGrid, readTable, tableGrids, alignmentsIn, tableLines
     gridDom.ts       STATE: drawnGrids (WeakMap) — painting, finding and
                      focusing drawn cells, focusGridCell

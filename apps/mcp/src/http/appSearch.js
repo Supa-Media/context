@@ -52,20 +52,30 @@ export async function handleAppSearch(request, store, session) {
   const prefix = typeof body.prefix === "string" && body.prefix !== "" ? normalizePath(body.prefix) : "";
   if (prefix === null) return json({ error: "invalid_request", error_description: "invalid prefix" }, 400);
 
+  // Re-run the permission checks for every page. An offset conveys no access.
+  const page = body.pages === true ? { sources: [] } : null;
+  if (body.cursor != null && (!page || typeof body.cursor !== "string" || !/^(0|[1-9][0-9]{0,5})$/.test(body.cursor))) {
+    return json({ error: "invalid_request", error_description: "invalid cursor" }, 400);
+  }
+  const offset = Number(body.cursor ?? 0);
+  const end = offset + 10;
   store.contexts = contextsFor(session);
   // The app's own bar, for the search timing log: a surface of its own, with no searcher id (`search/quality.js`).
   store.searchSurface = "app";
   const privacy = await loadPrivacyState(store);
-  // Fail closed, as a tool call does: the app then asks the control plane as before.
+  // Fail closed, as a tool call does.
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const found = await findNotes(store, session.scope, privacy.rules, privacy.overrides, query, prefix, { only });
+  const found = await findNotes(store, session.scope, privacy.rules, privacy.overrides, query, prefix, { only, page });
   const here = contextNameFor(session);
   return json({
-    hits: found.hits.map((hit) => {
+    ...(page ? { sources: page.sources, cursor: end < found.hits.length ? String(end) : null } : {}),
+    hits: (page ? found.hits.slice(offset, end) : found.hits).map((hit, index) => {
+      const origin = page?.origins?.[offset + index];
       const elsewhere = /^(@[^/]+)\/(.*)$/.exec(hit.key);
       return {
-        workspace: elsewhere ? elsewhere[1] : here,
-        path: elsewhere ? elsewhere[2] : hit.key,
+        workspace: page ? (origin?.name ?? here) : elsewhere ? elsewhere[1] : here,
+        path: page ? (origin?.path ?? hit.key) : elsewhere ? elsewhere[2] : hit.key,
+        ...(page && Number.isFinite(hit.edited) ? { edited: hit.edited } : {}),
         title: typeof hit.title === "string" ? hit.title : "",
         snippet: Array.isArray(hit.snippets) && typeof hit.snippets[0] === "string" ? hit.snippets[0] : "",
         ...(hit.meaningOnly ? { meaningOnly: true } : {}),

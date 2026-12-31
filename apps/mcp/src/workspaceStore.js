@@ -53,7 +53,8 @@ import { grantFacts } from "./workspaceStore/grantFacts.js";
 import { memberRowGrants } from "./workspaceStore/rowNames.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts, orgSaved, seatsFromNotes } from "./workspaceStore/orgChart.js";
+import { orgSaved } from "./workspaceStore/orgChart.js";
+import { orgChartFacts } from "./workspaceStore/orgChartFacts.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -71,7 +72,6 @@ import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeChanges } from "./workspaceStore/treeChanges.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
-import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
 import { botStates } from "./workspaceStore/botStates.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
@@ -100,10 +100,6 @@ import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
-import { personNamed } from "./workspaceStore/personNamed.js";
-import { texAssists } from "./workspaceStore/principals.js";
-import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
-import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
 import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
@@ -111,27 +107,22 @@ import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
-import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { setTexInbox, tellHandedBack, texInboxOn, texWake } from "./workspaceStore/texInbox.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
 import { unopenedApprovals } from "./workspaceStore/unopenedApprovals.js";
-import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
-import { projectLadderHere } from "./workspaceStore/projectLadder.js";
-import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
-import { shareWorkHere } from "./workspaceStore/shareWork.js";
-import { projectFinishedHere } from "./workspaceStore/projectFinished.js";
-import { projectHolders } from "./workspaceStore/projectHolders.js";
+import { objectApps } from "./apps/objectApps.js";
+import { objectBindings } from "./apps/bindings/object.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
 import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
 import seatMail from "../../../packages/shared/src/mail.cjs";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
-import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
+const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** The least time between two runs of a job whose saves mark it "run now" (`dueTimes.js` `gap`). */
 const STALE_GAP_MS = 60_000;
 /** The build calls whose answer says whether an index still has changes waiting. */
@@ -165,6 +156,8 @@ export class WorkspaceStore {
     this.tree = null;
     this.access = null;
     this.texSide = null;
+    // Which apps run in this object; a test hands others.
+    this.objectApps = objectBindings;
     // The rows each call reads and writes, counted (`observability/sqlMeter.js`).
     this.meter = null;
   }
@@ -219,15 +212,14 @@ export class WorkspaceStore {
     let commentTags = null;
     // And a line or comment that asks a bot by a time, for that bot (`workspaceStore/docAsks.js`).
     let docAsks = null;
-    // And a project's `assignee:` line naming a person, for that person's assistant (`workspaceStore/assigneeRoutes.js`).
-    let assigneeRoutes = null;
+    // And whatever the apps registered here do with a save, a move or the alarm (`apps/objectApps.js`).
+    const apps = objectApps(this.objectApps);
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
     let formRows = null;
-    // And the workspace board's mentions, and project stall alerts (`workspaceStore/boardWatch.js`, `projectStalls.js`).
+    // And the workspace board's mentions (`workspaceStore/boardWatch.js`).
     let board = null;
-    let stalls = null;
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     // And when each link was written, so it can be followed through a move (`workspaceStore/moveLogCalls.js`, SUPA-378).
@@ -235,14 +227,14 @@ export class WorkspaceStore {
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
-      project: (key, saved) => store.facts.projectBody(key, saved),
+      project: (key, saved) => store.facts.bodySaved(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
-      // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
+      // The note index reads a changed or deleted key again, marked in this same write (`workspaceStore/noteIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);
         mailRows?.removed(key);
-        this.store?.facts?.projectIndexNoted?.(key);
+        this.store?.facts?.noteIndexNoted?.(key);
         this.store?.grepBuild?.saved([key]);
         orgSaved(sql);
         try {
@@ -254,17 +246,16 @@ export class WorkspaceStore {
       onPut: (key, change) => {
         savers.noted(key, change);
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
-        if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
+        if (change?.changed === true) this.store?.facts?.noteIndexNoted?.(key);
         if (change?.changed === true) this.store?.grepBuild?.saved([key]);
         // First, so who holds a position is already right for everything told of this save (`workspaceStore/orgTables.js`).
         orgSaved(sql);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
-        assigneeRoutes?.noted(key, change);
+        apps.noted(key, change);
         routines?.noted(key, change);
         board?.noted(key, change);
-        stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
         if (this.store && this.store.pageCopies.noted(this.store, key, change)) void this.store.mirrorSoon();
@@ -282,8 +273,12 @@ export class WorkspaceStore {
           // Recording who saved never fails a write.
         }
         this.store?.texSeatWake?.noted(key, change);
-        // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
-        if (change?.changed === true && this.store) aboutSaved(this.store, key, change);
+        // Last, with the place of the note looked up once: the apps, then a bot's card for Agent Mail (`botStates.js`).
+        const noteId = change?.changed === true && this.store ? NOTE_KEY.exec(key)?.[1] : undefined;
+        const path = noteId && rows.byNoteId(noteId)?.path;
+        if (typeof path !== "string") return;
+        apps.saved({ noteId, path }, change);
+        if (path.endsWith("/about.md")) this.store.botStates?.cardSaved(path);
       },
     });
     const rows = workspaceRows(sql);
@@ -300,6 +295,7 @@ export class WorkspaceStore {
       grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
       objects,
       rows,
+      apps,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
       // What its notes say about themselves, read from the text held here (`facts.js`); the org chart reads them too.
       facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE, this.env?.CONTEXT_POSITION_ACTOR_LINKS, this.env?.CONTEXT_MOVE_LOG),
@@ -413,7 +409,7 @@ export class WorkspaceStore {
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
-      kinds: {
+      kinds: apps.kinds({
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
         mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (mirrorSender?.wake() ?? retry.at() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
@@ -428,11 +424,6 @@ export class WorkspaceStore {
         texseatwake: { wake: () => store.texSeatWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         unopened: { wake: () => store.unopenedApprovals?.wake() ?? null },
-        // Projects an offline bot holds, moved up (`workspaceStore/projectLimits.js`).
-        projectlimits: { wake: () => store.projectLimits?.wake() ?? null },
-        // Projects waiting on an overloaded bot, shown to their manager with who is free (`workspaceStore/shareWork.js`).
-        sharework: { wake: () => store.shareWork?.wake() ?? null },
-        stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
@@ -452,7 +443,7 @@ export class WorkspaceStore {
         acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
         // Whether the bots' server takes work, looked at every five minutes (`workspaceStore/serverWatch.js`).
         serverwatch: { wake: () => store.serverWatch?.wake() ?? null },
-      },
+      }, store),
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
@@ -626,76 +617,15 @@ export class WorkspaceStore {
     const areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     const sees = (who, path) => handleSees(store, pings, who, path);
     board = boardWatch(sql, { rows, objects, facts: store.facts, bots: () => routines.bots, inbox: () => routines.inbox, sees, areasRoot: areasRootNow, tell: (message) => void tellBot(message) });
-    stalls = projectStallWatch(sql, {
-      rows,
-      objects,
-      facts: store.facts,
-      bots: () => routines.bots,
-      inbox: () => routines.inbox,
-      sees,
-      tell: (message) => void tellBot(message),
-      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
-      areasRoot: areasRootNow,
-      ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
-      seats: () => seatsFromNotes(sql),
-      raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
-      shared: (bot, sees, roomFor, at) => [...(store.projectFinished?.rowsFor(bot, sees) ?? []), ...(store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [])],
-      arm: () => this.armFor("stalls"),
-    });
-    store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
-    assigneeRoutes = assigneeRoutesWatch(sql, {
-      rows,
-      objects,
-      inbox: () => routines.inbox,
-      isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
-      delegateOf: (handle) => (texAssists({ bots: routines.bots, facts: store.facts, areasRoot: areasRootNow }, handle) ? "tex" : delegateOf(routines.bots, store.facts, areasRootNow, handle)),
-      personOf: (name) => personNamed({ facts: store.facts, rows, areasRoot: areasRootNow }, name),
-      enabled: () => assigneeRoutingOn(this.env),
-      orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
-    });
-    store.assigneeRoutes = assigneeRoutes;
     try {
       retireTranscriptLines(store);
     } catch {
       // Never block workspace startup. The marker rolls back with the change.
       console.log(JSON.stringify({ event: "session_lines_cleanup_failed" }));
     }
-    // Lifecycle steps in the inboxes of whoever they wait on (`workspaceStore/lifecycleAsks.js`), read from each sheet
-    // the gateway hands over; `CONTEXT_LIFECYCLE_INBOX = "off"` turns it off. `CONTEXT_LIFECYCLE_PINNED = "on"` pins them:
-    // no won't-reply close, an unblock note on each, and a blocked step asks only its owner (off by default).
-    // `CONTEXT_LIFECYCLE_WAITING_ON = "on"` honours a step's `waiting_on` column: it leaves its owner's check and shows for
-    // whoever it waits on (off by default).
-    store.lifecycleAsks = lifecycleAsksWatch(sql, {
-      rows,
-      facts: store.facts,
-      inbox: () => routines.inbox,
-      bots: () => routines.bots,
-      areasRoot: areasRootNow,
-      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
-      enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
-      pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
-      waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
-      holderOf: (about) => (store.projectHandoff === true ? stalls.heldBy(about) : null),
-      // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
-      changed: (path) => store.facts.projectStepsNoted?.(path),
-      // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
-      dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
-    });
-    store.projectHandoff = projectHandoffOn(this.env);
-    store.projectHolders = projectHolders(sql, {
-      facts: store.facts,
-      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
-      nameOf: (name) => {
-        const card = routines.bots?.cardOf?.(name) ?? null;
-        return card === null ? null : botFolders.cardMailName(card) ?? null;
-      },
-    });
-    Object.assign(store, projectLadderHere(store));
-    store.projectFinished = projectFinishedHere(store);
-    store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
-    store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
+    apps.start(store, { env: this.env, arm: (kind) => this.armFor(kind), bots: () => routines.bots, inbox: () => routines.inbox, managed: unified, cardOf: runnerCards, sees, tell: (message) => void tellBot(message) });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
     store.mailRows = mailRows;
     // A new message for a person, sent to their phones by their own object (SUPA-376); off without `CONTEXT_PHONE_ALERTS`.
@@ -724,22 +654,17 @@ export class WorkspaceStore {
       mailRows?.treeChanged(change);
       this.mailLive.recheck();
       routines.treeChanged(change);
-      // A move may make routines or stalls read their folders again, which they mark without arming: ask both again.
+      // A move may make routines or an app read their folders again, which they mark without arming: ask each again.
       store.due.touch("routines");
-      store.due.touch("stalls");
+      for (const kind of apps.onMove) store.due.touch(kind);
       store.due.touch("movelog");
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
       this.store?.texSeatWake?.treeChanged(change);
       commentTags.treeChanged(change);
       board.treeChanged(change);
-      stalls.treeChanged(change);
       docAsks.treeChanged(change);
-      assigneeRoutes.treeChanged(change);
-      store.lifecycleAsks.treeChanged(change);
-      store.facts?.projectSheetsChanged?.(change);
-      // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
-      aboutRowsChanged(store, change);
+      apps.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
@@ -929,10 +854,7 @@ export class WorkspaceStore {
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Approvals a person has not opened, told to their Tex (`workspaceStore/unopenedApprovals.js`).
     await runIfDue("unopened", "unopened_approvals_failed", () => store.unopenedApprovals.run());
-    await runIfDue("projectlimits", "project_limits_failed", () => store.projectLimits.run());
-    await runIfDue("sharework", "share_work_failed", () => store.shareWork.run());
-    // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
-    await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
+    await store.apps.run(store, runIfDue);
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());

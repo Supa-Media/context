@@ -89,6 +89,8 @@ export function useLiveConsoleData(
      * subscribed only then (see `useAdvanced`). Absent is closed.
      */
     auditOpen?: boolean;
+    /** Any Settings section can show the Plugins entry. */
+    settingsOpen?: boolean;
     /** Browse subscribes only while the shared welcome needs the account's connections. */
     deferConnections?: boolean;
     sharingOpen?: boolean;
@@ -173,7 +175,7 @@ export function useLiveConsoleData(
 
   const personal = includeConnections ? personalId(liveWorkspaces) : null;
   const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
-  const snapshot = useMemo(() => personal && topic.served ? personalGrants.read(topic.rows) : undefined,
+  const snapshot = useMemo(() => personal && topic.served ? personalGrants.byWorkspace(topic.rows) : undefined,
     [personal, topic.served, topic.rows]);
   const needsChecks = snapshot !== undefined;
   const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {
@@ -183,7 +185,8 @@ export function useLiveConsoleData(
   const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(checks), snapshot);
   const checking = !!personal && (topic.pending || (needsChecks && checks === undefined));
   const skipKey = JSON.stringify([...lists.keys()].sort());
-  const legacy = includeConnections && !checking;
+  // Remembered contexts can draw the offline rail, but cannot request grants.
+  const legacy = includeConnections && liveWorkspaces !== undefined && !checking;
   // Keep function proxies out of the dependencies (see querySpec.ts).
   const queries = useMemo<RequestForQueries>(
     () => perWorkspaceQueries(workspaces, legacy, new Set<string>(JSON.parse(skipKey))),
@@ -306,9 +309,11 @@ export function useLiveConsoleData(
     }),
   );
 
+  // An older server can include other people's connections for an owner.
+  // Filter before building the map, totals, setup prompts or revoke actions.
   const activeGrants: GrantSummary[] = memberOf(workspaces).flatMap((workspace) =>
     (lists.get(workspace.workspaceId) ?? usable<GrantSummary[]>(results[`grants:${workspace.workspaceId}`]) ?? []).filter(
-      (grant) => grant.status === "active",
+      (grant) => grant.status === "active" && grant.isMine === true,
     ),
   );
 
@@ -411,6 +416,7 @@ export function useLiveConsoleData(
     isOwner,
     storage,
     auditOpen: options.auditOpen === true,
+    settingsOpen: options.settingsOpen === true,
     sharingOpen: options.sharingOpen === true,
   });
 

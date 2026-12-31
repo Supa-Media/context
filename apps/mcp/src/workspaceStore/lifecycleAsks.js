@@ -62,9 +62,11 @@ import { propsOf } from "./commentReach.js";
 import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal } from "./principals.js";
 import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
-import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
+import { parseDue } from "./dueWords.js";
+import { ASKS_BY_SHEET } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
+import { shortWords } from "./shortWords.js";
 import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
 
 const { mailJoinName } = areaBots;
@@ -87,8 +89,7 @@ export function lifecycleProjectParked(facts, path) {
 export const STALE_PER_SWEEP = 10;
 /** Steps one sheet is read for at most. */
 const MAX_STEPS = 60;
-import { SCHEMA, addNoteColumns, NOTE_WORDS } from "./lifecycleAskSchema.js";
-export { NOTE_WORDS };
+import { SCHEMA, addNoteColumns } from "./lifecycleAskSchema.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const closed = (step) => step.state === "done" || step.state === "skipped" || step.state === "historical";
 export const isFailedVerification = (step) => step.type === "verification" && step.state === "failed";
@@ -147,15 +148,6 @@ export function lifecycleSteps(text, builder = "builder", position = slug => "po
     if (steps.length >= MAX_STEPS) break;
   }
   return steps.map((step) => step.state === "historical" && !isHistoricalBrief(step, steps) ? { ...step, state: "waiting" } : step);
-}
-
-/** Words from a sheet's cell as one short line: spaces folded, cut at `max` on a word with an ellipsis. */
-export function shortWords(words, max = NOTE_WORDS) {
-  const flat = String(words ?? "").replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const cut = flat.slice(0, max - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}…`;
 }
 
 /**
@@ -661,7 +653,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
      */
     /**
      * Of `names` (owner cells, `;` lists allowed), the plain names that reach no inbox: no bot card and no person with a
-     * delegate bot. The write-time owner check (`projects/lifecycleOwners.js`) refuses a step owned only by these.
+     * delegate bot. The write-time owner check (`packages/projects/rules/inbox.js`) refuses a step owned only by these.
      */
     unreached(names = []) {
       const found = [];

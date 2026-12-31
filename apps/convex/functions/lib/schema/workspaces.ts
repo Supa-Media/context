@@ -59,6 +59,9 @@ export const workspaceTables = {
    * CLAUDE.md, "The workspace model".
    */
   workspaces: defineTable({
+    /** Owner consent expires after five minutes. Only the server digest survives pairing. */
+    localApproval: v.optional(v.object({ userId: v.id("users"), digest: v.string(), expiresAt: v.number() })),
+    localServerHash: v.optional(v.string()),
     /** Normalized, globally unique, also present as a row in `names`. */
     slug: v.string(),
     /**

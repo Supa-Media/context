@@ -25,10 +25,12 @@ export const laterItems = (off: boolean, now: number): MenuItem<LaterItem>[] => 
 /** When a press on one of them means, from the moment of the press; null brings it back. */
 export const untilOf = (pick: Exclude<LaterItem, "custom">, now: number): number | null => laterTimes(now).find((each) => each.id === pick)?.until ?? (pick === "later:back" ? null : now + 60 * 60 * 1000);
 
+/** On a topic's box. */
+export const REMIND = "Set reminder";
 const WHEN = "When should it come back?";
 const YEAR = 365 * 24 * 60 * 60 * 1000;
 
-export function WhenBox({ back, lead = true, clock, onPick, onNotNow }: { /** When it is back as it stands, for one put off already. */ back: string | null; /** Its button is the solid one; a chat has New topic for that. */ lead?: boolean; clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
+export function WhenBox({ back, lead = true, go = "Move to Later", clock, onPick, onNotNow }: { /** When it is back as it stands, for one put off already. */ back: string | null; /** Its button is the solid one; a chat has New topic for that. */ lead?: boolean; /** What its button says. A topic stays in Open, so there it is not moved. */ go?: string; clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const now = clock();
@@ -39,16 +41,26 @@ export function WhenBox({ back, lead = true, clock, onPick, onNotNow }: { /** Wh
   const fits = Number.isFinite(until) && until > now && until < now + YEAR;
   const pick = () => fits && onPick(until);
   return (
-    <>
+    <View style={styles.box} {...escapes(onNotNow)}>
       <Text style={[styles.label, { fontSize: look.sub }]}>{WHEN}</Text>
-      <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onEscape={onNotNow} onSubmit={pick} />
+      <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onSubmit={pick} />
       {value === said ? null : <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>}
       <View style={styles.row}>
-        <Button kind={lead ? "primary" : "quiet"} size={look.compact ? "lg" : "md"} label={back === null ? "Move to Later" : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
+        <Button kind={lead ? "primary" : "quiet"} size={look.compact ? "lg" : "md"} label={back === null ? go : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
-    </>
+    </View>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ label: { color: colors.text, fontWeight: "600" }, says: { color: colors.muted }, row: { flexDirection: "row", alignItems: "center", gap: space.x4 } });
+/** Escape from anywhere in the box closes it alone: the page's own leaves one that was handled (`data/useEscape.ts`). A browser key, which React Native's types don't know. */
+const escapes = (close: () => void) =>
+  ({
+    onKeyDown: (event: { key: string; preventDefault(): void }) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      close();
+    },
+  }) as object;
+
+const makeStyles = (colors: Colors) => StyleSheet.create({ box: { display: "contents" }, label: { color: colors.text, fontWeight: "600" }, says: { color: colors.muted }, row: { flexDirection: "row", alignItems: "center", gap: space.x4 } });

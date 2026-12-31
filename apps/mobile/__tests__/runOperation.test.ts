@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
 import { useRunOperation, LISTING_REFRESH_TIMEOUT_MS } from "../features/console/files/fileBrowser/useRunOperation";
 import { OPERATION_TIMEOUT_MS } from "../features/console/files/fileBrowser/timing";
-import { STALE_LISTING_MESSAGE, TIMED_OUT_MESSAGE } from "../features/console/files/fileBrowser/copy";
+import { timedOut } from "../features/console/files/fileBrowser/copy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,7 +40,7 @@ describe("operation completion is independent from confirmation and shared chrom
     toasts = [];
     refresh = jest.fn<Deps["refresh"]>().mockResolvedValue({ servedFromCache: false, pages: {} });
     setBusy = jest.fn<Deps["setBusy"]>((value) => { busy = typeof value === "function" ? value(busy) : value; });
-    setNotice = jest.fn<Deps["setNotice"]>((value) => { notice = typeof value === "function" ? value(notice) : value; });
+    setNotice = jest.fn<Deps["setNotice"]>((value) => { notice = value; });
     deps = {
       options: { workspaceId: "w1", canEdit: true, tier: "private" },
       workspaceId: "w1" as Deps["workspaceId"],
@@ -71,9 +71,10 @@ describe("operation completion is independent from confirmation and shared chrom
     expect(busy).toBe(false);
     await act(async () => { jest.advanceTimersByTime(LISTING_REFRESH_TIMEOUT_MS); });
     await settle();
-    expect(notice).toBe(STALE_LISTING_MESSAGE);
+    // The change is done, so an old list is not news (Dev2, 2026-12-30).
+    expect(notice).toBeNull();
     confirmation.resolve({ servedFromCache: false, pages: {} }); await settle();
-    expect(notice).toBe(STALE_LISTING_MESSAGE);
+    expect(notice).toBeNull();
     expect(committed).toHaveBeenCalledTimes(1);
   });
 
@@ -95,7 +96,7 @@ describe("operation completion is independent from confirmation and shared chrom
     void run(() => operation.promise, revert, committed).then(value => { answer = value; });
     await act(async () => { jest.advanceTimersByTime(OPERATION_TIMEOUT_MS); }); await settle();
     expect(busy).toBe(false);
-    expect(notice).toBe(TIMED_OUT_MESSAGE);
+    expect(notice).toBe(timedOut());
     expect(answer).toBeUndefined();
     expect(revert).not.toHaveBeenCalled();
     if (success) operation.resolve({ touched: ["a.md"], message: "Done." });
@@ -240,7 +241,7 @@ describe("operation completion is independent from confirmation and shared chrom
     expect(result).toBe(true);
     expect(committed).toHaveBeenCalledTimes(1);
     expect(revert).not.toHaveBeenCalled();
-    expect(notice).toBe(STALE_LISTING_MESSAGE);
+    expect(notice).toBeNull();
     expect(busy).toBe(false);
   });
 

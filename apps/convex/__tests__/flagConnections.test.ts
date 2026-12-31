@@ -369,7 +369,7 @@ describe("what an allowed connection can do", () => {
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
       "app.instant-pages", "app.quiet-note-bar", "app.page-return-memory",
-      "mobile.small-page-fixes",
+      "mobile.small-page-fixes", "projects.rebuilt-pages",
       "files.offline-single-send",
       "notes.linked-create",
     ];

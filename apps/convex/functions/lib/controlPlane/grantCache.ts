@@ -39,6 +39,7 @@ type WorkspaceRow = {
   aliases?: string[];
   role: string;
   kind: "personal" | "shared";
+  hosting?: "local";
   grantedNames?: string[];
   setupOnly?: true;
   chatHome?: string;
@@ -74,6 +75,7 @@ const workspaceValidator = v.object({
   aliases: v.optional(v.array(v.string())),
   role: v.string(),
   kind: v.union(v.literal("personal"), v.literal("shared")),
+  hosting: v.optional(v.literal("local")),
   grantedNames: v.optional(v.array(v.string())),
   setupOnly: v.optional(v.literal(true)),
   chatHome: v.optional(v.string()),

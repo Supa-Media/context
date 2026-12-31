@@ -31,7 +31,7 @@ Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens o
 
 Declare each action's ID, permission and MCP route once. The [Projects declarations](../shared/src/texContract/appActions.cjs) serve both the manifest and the Tex client. A dedicated tool can require `tier: "private"`. An action carried by `write_note` uses `family: "write"` and the existing note write gate. The gateway checks the target workspace's switches, the caller's authority and workspace admission before the app runs.
 
-Keep the [catalog](../../apps/mcp/src/apps/bindings/catalog.js) safe for Convex. Bind schemas there and executable code separately in [server bindings](../../apps/mcp/src/apps/bindings). Missing and undeclared handlers fail registration. Only bundled code can subscribe to a save. The optional `hooks` array accepts `checkSave`, `prepareSave`, `sheetSaved`, `appSaved` and `toolSaved`. These require `notes.write`. Up to eight handlers run per stage in catalog order. A refusal stops validation. Prepared follow-up work runs once per confirmed save, and integrity checks continue when the UI or tools are hidden.
+Keep the [catalog](../../apps/mcp/src/apps/bindings/catalog.js) safe for Convex. Bind schemas there and executable code separately in [server bindings](../../apps/mcp/src/apps/bindings). Missing and undeclared handlers fail registration. Only bundled code can subscribe to a save. The optional `hooks` array accepts `checkSave`, `prepareSave`, `sheetSaved`, `appSaved`, `toolSaved` and `noteCopied`. These require `notes.write`. Up to eight handlers run per stage in catalog order. A refusal stops validation. `noteCopied` sees the text of a note being copied before the copy is stored, a batch at a time, and answers what each copy holds. Prepared follow-up work runs once per confirmed save, and integrity checks continue when the UI or tools are hidden.
 
 A [gateway budget](../../apps/mcp/src/apps/budget.js) limits ordinary action and hook invocations to 64 read requests and 8 mutations through the covered store methods. Nested views share the remaining allowance. Read actions receive zero note mutations. Private maintenance actions get 512 and 128 respectively, with stricter pass limits inside Projects. The workspace object also enforces SQL budgets. These checks support reviewed code and do not sandbox arbitrary plugins.
 
@@ -55,6 +55,22 @@ const binding = catalog.folder("team")
 ```
 
 `catalog.settings` supplies the existing Plugins screen. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
+
+### Draw a screen
+
+Import controls, colours and spacing from `@context/sdk/screens`. An app's screen imports nothing from the host.
+
+```tsx
+import { ListGroup, ListRow, space, useThemedStyles } from "@context/sdk/screens"
+```
+
+The [contract](screens/index.d.ts) lists what is there. The host supplies the code by pointing its bundler at its own controls, so this path works in a screen and throws in plain Node. The console's list is [sdkHost.js](../../apps/mobile/sdkHost.js). Before adding a control, check that a second app needs it too.
+
+### Draw a folder
+
+An app with a job in a folder answers a [contract](folder/app.d.ts) in three parts, and the host calls it instead of importing its files: `FolderAppReads` for the host's own reads, `FolderAppItems` for what other pages say of its items, and `FolderAppViews` for the folder's page. The host draws the page, makes the page's writes and passes what the app may use. The one save an app makes itself is a row's sheet, as the reader, through the `SheetHost` it is lent. The org chart and the people on it are optional, and the page must work without them.
+
+The app reads the page's notes from `@context/sdk/folder` and takes the page's own rows and faces from `@context/sdk/folder/parts`. The host supplies both, as it does the controls. Keep code that only reads clear of `parts`, so reading a folder never loads a screen.
 
 ### Upgrade an installation
 
@@ -420,6 +436,6 @@ as snapshots. Never treat time between events as measured active effort.
 
 ### Interactions
 
-Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Existing clients can use `interactionRequest` directly to build the same requests.
+Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Use `mailLater`, `mailArchive` and `mailBringBack` from `@context/sdk/operations` to put whole topics aside for the reader alone; each has `call(send, { threads })` for the app and `mcp({ note, thread })` for `manage mail_pins`. Pass `shown`, when the last message on screen was sent for each thread in milliseconds, and one with newer mail stays where it is. Existing clients can use `interactionRequest` directly to build the same requests.
 
 `interactionOf(row)` projects a pending mail, comment, project or lifecycle record without creating another task. Keep its ID and original source when responding. An ask needs an answer. A completed answer awaits acceptance. Updates create no obligation. The gateway checks access and determines which actions are available. An inferred expectation describes the request and never grants permission.

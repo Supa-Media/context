@@ -42,6 +42,7 @@ import {
   ACTIVITY_PATH,
   MAX_ENTRIES,
   KINDS,
+  clientOf,
   parseFile as parseActivityFile,
   visibleEntries,
 } from "../../../../packages/shared/src/activity.cjs";
@@ -163,14 +164,16 @@ function shapeEntry(entry) {
     kind: entry.kind,
     paths: entry.paths,
     by: entry.by,
-    via: entry.via,
+    // The index has no authenticated grant owner. A handle cannot prove
+    // ownership, so keep the actor kind without revealing a private app.
+    via: null,
     ...(entry.moves ? { moves: entry.moves } : {}),
-    ...(entry.agent ? { agent: true } : {}),
+    ...(entry.agent || clientOf(entry.via) !== null ? { agent: true } : {}),
   };
 }
 
 function shapeRead(read) {
-  return { at: read.at, path: read.path, tool: read.tool, by: read.by, via: read.via };
+  return { at: read.at, path: read.path, tool: read.tool, by: read.by, via: null };
 }
 
 function within(entry, from, to) {

@@ -11,7 +11,7 @@
  * a page's ask is about come with the ask, as the Asks list worked them out (`mailRows/asks.js`).
  */
 
-import { FINISHED } from "../projectFinished.js";
+import { appAsks } from "../../apps/bindings/asks.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
@@ -90,7 +90,7 @@ function factsOf({ sql, now }, reader, given) {
     overdue: Number.isSafeInteger(row.due_at) && row.due_at < now,
     reopened: (row.reopened_at ?? null) !== null,
     // An approval waits for a yes that no rule can give, whatever the asks policy says of who else may close it.
-    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || row.thread === FINISHED || String(row.thread).startsWith("lifecycle:") || (mail && isApproval(sql, id)),
+    fixed: (row.source !== "mail" && row.source !== "comment") || appAsks.of(row.thread) !== null || (mail && isApproval(sql, id)),
   };
 }
 

@@ -327,3 +327,45 @@ test("a session with only read scope is refused 403 before anything is read", as
 function store_text(store, key) {
   return store.objects.get(key);
 }
+
+/** `store` with a workspace object that hands out numbers after 40, and what it was asked. */
+function counted(store, answer = ({ count }) => ({ served: true, n: 41, ns: Array.from({ length: count }, (_, i) => 41 + i) })) {
+  const asks = [];
+  return Object.assign(store, { actor: { workspaceId: "ws_one", workspaceSlug: "supa" }, asks, objectFacts: async (ask) => (asks.push(ask), answer(ask)) });
+}
+const MENU = "---\nstatus: active\nid: SUPA-12\n---\n# Menu\n";
+
+test("a copied project gets an ID of its own in the same step, and the original keeps its own", async () => {
+  const store = counted(fakeStore({ files: { "projects/menu.md": MENU } }));
+  assert.equal((await copyNote(store, caller("team"), "projects/menu.md", "projects/menu 2.md")).ok, true);
+  assert.equal(store_text(store, "projects/menu 2.md"), MENU.replace("SUPA-12", "SUPA-41"));
+  assert.equal(putsTo(store, "projects/menu 2.md").length, 1, "one write, never the shared ID first");
+  assert.equal(store_text(store, "projects/menu.md"), MENU);
+  assert.deepEqual((await duplicateNote(store, caller("team"), "projects/menu.md")).to, "projects/menu copy.md");
+  assert.doesNotMatch(store_text(store, "projects/menu copy.md"), /SUPA-12/);
+});
+
+test("a copy that brings no project asks the object for nothing", async () => {
+  const store = counted(fakeStore({ files: { "projects/a.md": "# A\n", "secret/ticket.md": "---\nid: ENG-42\n---\n" } }));
+  await copyNote(store, caller("team"), "projects/a.md", "projects/b.md");
+  await copyNote(store, caller("private"), "secret/ticket.md", "secret/ticket 2.md");
+  assert.equal(store_text(store, "secret/ticket 2.md"), "---\nid: ENG-42\n---\n", "another tracker's id is its own");
+  assert.deepEqual(store.asks, []);
+});
+
+test("a copy made while no number can be given keeps no ID, and with Projects off it stays exactly as it was", async () => {
+  const down = counted(fakeStore({ files: { "projects/menu.md": MENU } }), () => { throw new Error("down"); });
+  assert.equal((await copyNote(down, caller("team"), "projects/menu.md", "projects/b.md")).ok, true);
+  assert.equal(store_text(down, "projects/b.md"), MENU.replace("id: SUPA-12\n", ""));
+  const off = counted(fakeStore({ files: { "projects/menu.md": MENU, ".context/plugins/enabled.json": JSON.stringify({ version: 1, enabled: [], disabled: ["context-app-projects"] }) } }));
+  await copyNote(off, caller("team"), "projects/menu.md", "projects/b.md");
+  assert.equal(store_text(off, "projects/b.md"), MENU);
+  assert.deepEqual(off.asks.filter(({ ask }) => ask === "projectIdNext"), []);
+});
+
+test("a refused copy takes no number", async () => {
+  const store = counted(fakeStore({ files: { "projects/menu.md": MENU, "projects/b.md": "b\n", "secret/a.md": MENU } }));
+  await copyNote(store, caller("team"), "projects/menu.md", "projects/b.md");
+  await copyNote(store, caller("team"), "secret/a.md", "projects/c.md");
+  assert.deepEqual(store.asks, []);
+});

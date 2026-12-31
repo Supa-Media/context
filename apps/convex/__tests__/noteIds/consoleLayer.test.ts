@@ -211,7 +211,7 @@ describe("signed-in reads from the authoritative object", () => {
   const workspaceId = "test" as Id<"workspaces">;
   const actorUserId = "viewer" as Id<"users">;
   const key = "notes/01905000-0000-7000-8000-000000000001.md";
-  const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read" } };
+  const fields = { scope: "team" as const, actorUserId, grantedNames: ["staff"], operation: { kind: "read", refreshOnMiss: false } };
   const readiness = { notesHome: "object" as const, notesBackfilledAt: 1 };
   function fixture(answer: unknown, moving = false, behind = false, args = fields) {
     const calls: unknown[] = [];
@@ -226,8 +226,8 @@ describe("signed-in reads from the authoritative object", () => {
     return { calls, queries, ...consoleIdLayoutHooks(ctx, workspaceId, { routing, readiness: active, args, moves: Promise.resolve(moving ? [{}] : []) }) };
   }
 
-  test("object-only notes and hidden rows are answered together without asking the old tree", async () => {
-    const reader = fixture({ rows: [{ path: "a.md", found: true, etag: "v2", key }, { path: "b.md", found: false }] });
+  test.each(["read", "readMany", "search"])("%s uses object-only notes and hidden rows without asking the old tree", async (kind) => {
+    const reader = fixture({ rows: [{ path: "a.md", found: true, etag: "v2", key }, { path: "b.md", found: false }] }, false, false, { ...fields, operation: { kind, refreshOnMiss: false } });
     const [a, b] = await Promise.all([reader.lookupRead(["a.md"]), reader.lookupRead(["b.md"])]);
     expect(a.notes["a.md"]).toMatchObject({ key, etag: "v2" });
     expect(b.notes).toEqual({});
@@ -262,6 +262,13 @@ describe("signed-in reads from the authoritative object", () => {
     await expect(reader.lookupRead(["a.md"])).rejects.toThrow("Workspace is updating");
   });
 
+  test("a single-context search with index repair cannot narrow the shared index to one viewer", async () => {
+    const reader = fixture(null, false, false, { ...fields, operation: { kind: "search", refreshOnMiss: true } });
+    await reader.lookupRead(["a.md"]);
+    expect(reader.calls).toEqual([]);
+    expect(reader.queries).toEqual([{ workspaceId, paths: ["a.md"] }]);
+  });
+
   test("the keyed layout probe needs no query", async () => {
     const reader = fixture(null);
     expect(await reader.lookup([".context/keyed-probe"])).toEqual({ keyed: true, notes: {}, texHomes: {} });
@@ -270,7 +277,7 @@ describe("signed-in reads from the authoritative object", () => {
 
   test("a guest never claims the caller's member identity, and a chat requires its own names", async () => {
     const guest = fixture({ rows: [{ path: "a.md", found: false }] }, false, false, {
-      ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany" },
+      ...fields, grantedNames: ["#reads-as-guest"], operation: { kind: "readMany", refreshOnMiss: false },
     });
     await guest.lookupRead(["a.md"]);
     expect(guest.calls).toEqual([{ paths: ["a.md"], scope: "team", audience: "guest", groups: ["@#reads-as-guest"] }]);
@@ -281,7 +288,7 @@ describe("signed-in reads from the authoritative object", () => {
   });
 });
 
-test("only an internal private search projection uses the object's index keys", async () => {
+test.each(["projectIndex", "projectMeaning"])("only an internal private %s projection uses the object's index keys", async (kind) => {
   const calls: string[][] = [];
   const old: unknown[] = [];
   const ctx = { runQuery: async (_fn: unknown, request: unknown) => {
@@ -298,7 +305,7 @@ test("only an internal private search projection uses the object's index keys", 
   };
   const hooks = (args: { scope: "team" | "private"; actorUserId?: Id<"users">; grantedNames?: string[] }, moving = false) =>
     consoleIdLayoutHooks(ctx, "ws" as Id<"workspaces">, {
-      args: { ...args, operation: { kind: "projectIndex" } },
+      args: { ...args, operation: { kind } },
       readiness: { notesHome: "object", notesBackfilledAt: 1 },
       routing: { home: "object", indexKeys, lookupRows: async () => { throw new Error("unexpected viewer"); } },
       moves: Promise.resolve(moving ? [{}] : []),

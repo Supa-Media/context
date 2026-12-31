@@ -443,7 +443,7 @@ test("a list edit and a Markdown save commit the same rebuildable properties, or
       finally { sql.exec("RELEASE edit"); }
     },
     project(k, saved) {
-      facts.projectBody(k, saved);
+      facts.bodySaved(k, saved);
       if (broken) throw new Error("injected index failure");
     },
   });
@@ -522,7 +522,7 @@ test("a property edit keeps 2,000 links in place and concurrent saves cannot rep
   const sql = durableSql();
   workspaceRows(sql).put([ROWS[0]]);
   const key = "notes/" + ID(1) + ".md";
-  const objects = texObjects(sql, { together: savepoints(sql), project: (k, saved) => facts.projectBody(k, saved) });
+  const objects = texObjects(sql, { together: savepoints(sql), project: (k, saved) => facts.bodySaved(k, saved) });
   const facts = workspaceFacts(sql, objects);
   const changes = () => sql.exec("SELECT total_changes() AS n").toArray()[0].n;
   const links = () => sql.exec("SELECT target FROM ws_links WHERE key = ?", key).toArray().map(r => r.target);
@@ -553,7 +553,7 @@ test("an old facts table gains link stamps lazily and a version from an older wr
   const sql = durableSql();
   const key = "notes/" + ID(1) + ".md";
   workspaceRows(sql).put([ROWS[0]]);
-  const objects = texObjects(sql, { project: (k, saved) => facts.projectBody(k, saved) });
+  const objects = texObjects(sql, { project: (k, saved) => facts.bodySaved(k, saved) });
   let facts = workspaceFacts(sql, objects);
   await objects.put(key, "First [[brief]]");
   sql.exec("ALTER TABLE ws_facts DROP COLUMN links_at");

@@ -13,6 +13,8 @@ import {
   agentDocFor,
   agentDocResponse,
 } from "./agentDocs";
+import { COMPARE_PAGES } from "./compare";
+import { GUIDE_PAGES } from "./guides";
 import { markdownToHtml } from "./markdown";
 
 describe("agent docs", () => {
@@ -80,6 +82,7 @@ describe("agent docs", () => {
     expect(body.startsWith(AGENTS_MARKDOWN)).toBe(true);
     expect(body).toContain(CLAUDE_MARKDOWN);
     expect(body).toContain(GROK_MARKDOWN);
+    for (const { markdown } of [...GUIDE_PAGES, ...COMPARE_PAGES]) expect(body.split(markdown)).toHaveLength(2);
   });
 
   it("names every new path, and folds a trailing slash", () => {

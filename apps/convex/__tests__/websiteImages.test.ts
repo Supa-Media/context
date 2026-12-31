@@ -9,7 +9,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import * as operations from "../functions/lib/filesFns/executeOperation";
 import { api } from "../_generated/api";
+import { memoryStore } from "./storeStub.helpers";
+import { publishedImageBatch } from "../functions/lib/fileOps/publishedImages";
 import { MAX_PUBLISHED_IMAGE_BYTES } from "../functions/lib/websites/images";
 import { fixture, publish, type Fixture } from "./website.helpers";
 
@@ -58,6 +61,51 @@ const EXPECTED = {
 };
 
 describe("a published page's pasted pictures", () => {
+  test("the batch checks each leaf and fills the budget in order within its workspace", async () => {
+    const store = memoryStore();
+    const other = memoryStore();
+    other.seed(IMAGES + "elsewhere.png", PNG);
+    store.seed(IMAGES + "first.png", new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES));
+    store.seed(IMAGES + "second.png", new Uint8Array(MAX_PUBLISHED_IMAGE_BYTES - 1));
+    store.seed(IMAGES + "too-much.jpg", JPG);
+    store.seed(IMAGES + "last.png", new Uint8Array(1));
+    store.seed(IMAGES + "markup.svg", PNG);
+    store.seed(IMAGES + "after.png", PNG);
+    const result = await publishedImageBatch(store, [
+      "elsewhere.png", "../private.png", "markup.svg", "first.png", "first.png",
+      "second.png", "too-much.jpg", "last.png", "after.png",
+    ]);
+    expect(result.map(p => p.leaf)).toEqual(["first.png", "second.png", "last.png"]);
+    expect(result.reduce((total, p) => total + p.bytes.byteLength, 0)).toBe(4 * 1024 * 1024);
+  });
+
+  test("a batch reads at most 24 distinct permitted leaves", async () => {
+    const store = memoryStore();
+    const leaves = Array.from({ length: 25 }, (_, i) => `leaf-${i}.png`);
+    for (const leaf of leaves) store.seed(IMAGES + leaf, PNG);
+    const get = vi.spyOn(store, "get");
+    const result = await publishedImageBatch(store, leaves);
+    expect(result.map(p => p.leaf)).toEqual(leaves.slice(0, 24));
+    expect(get).toHaveBeenCalledTimes(24);
+  });
+
+  test("one scoped store open for the page, even with missing and oversized pictures", async () => {
+    const f = await site();
+    const spy = vi.spyOn(operations, "executeOperation");
+    try {
+      const answer = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/" });
+      expect(answer.kind === "page" && answer.images).toEqual(EXPECTED);
+      const reads = spy.mock.calls.filter(([, , op]) => ["readImage", "readPublishedImages"].includes(op.kind));
+      expect(reads).toHaveLength(1);
+      expect(reads[0]![2]).toEqual({
+        kind: "readPublishedImages",
+        leaves: ["paste-be3b688afc175efb.png", "paste-4444444444444444.png", "paste-9999999999999999.png", "paste-0123456789abcdef.jpg"],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("travel with the page, and only the ones it embeds outside code", async () => {
     const f = await site();
     const resolved = await f.t.action(api.functions.websites.resolvePage, { handle: "atlas", routePath: "/" });

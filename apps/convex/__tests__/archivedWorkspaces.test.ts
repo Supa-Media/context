@@ -10,7 +10,7 @@
  * below fails; make it ignore members and the shared-workspace case fails.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
@@ -26,6 +26,10 @@ beforeEach(() => {
   previousAdmins = process.env[ADMIN_EMAILS_ENV_VAR];
   process.env[ADMIN_EMAILS_ENV_VAR] = ADMIN;
 });
+
+// Exercise explicit legacy rebuilds independently of the production default.
+beforeEach(() => { vi.stubEnv("CONVEX_VECTORIZE_REBUILD", "on"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(async () => {
   for (const t of deployments.splice(0)) {

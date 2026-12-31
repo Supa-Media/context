@@ -6,7 +6,7 @@ import { api } from "@context/convex/_generated/api";
 import { FaceView } from "../../faces/PersonFace";
 import { useMyFace } from "../../faces/useFace";
 import { RowButton, RowButtons, RowDetail, RowProblem, SettingsRow } from "../rows/SettingsRow";
-import { pickSquarePhoto } from "./pickSquarePhoto";
+import { pickSquarePhoto } from "./pickSquarePhotoEntry";
 
 /**
  * The Picture row: the face other people see beside your name.

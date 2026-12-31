@@ -135,7 +135,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   /** What can be done to it, in a menu: from a finger, and beside a thread, where the row has no room for every key. */
   const more = <Button kind="icon" size={pointer ? "sm" : "lg"} label={`What to do with ${title}`} tip="More" hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event) })} style={pointer ? styles.key : { width: look.key, height: look.key }} icon={({ color }) => <Icon name="more" size={look.icon} color={color} />} testID={`${id}-more`} />;
   const endId: "ask-done" | "ask-accept" | "ask-take-back" | "ask-cant" = ends === null || ends === "done" ? "ask-done" : ends === "accept" ? "ask-accept" : ends === "take_back" ? "ask-take-back" : "ask-cant";
-  const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later([ask], untilOf(pick, acts.now())));
+  const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later(ask, untilOf(pick, acts.now())));
   return (
     <View
       ref={holder}
@@ -186,7 +186,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       }} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
-          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later([ask], until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} cant={ends === "cant"} asker={asker} acts={acts} />}
+          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later(ask, until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} cant={ends === "cant"} asker={asker} acts={acts} />}
         </View>
       )}
     </View>

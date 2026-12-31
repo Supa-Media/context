@@ -20,7 +20,7 @@ import type { AskBefore } from "../meetings/joinPreferences";
  * Meetings tab's Today list, `live` the
  * running card with its Open Google Meet button, `phone` the meetings list,
  * `settings` the Settings › Meetings card, `panel-new` the Meetings tab with
- * New meeting at its top and a Resume row under it (the floating + went, Dec 9 2026).
+ * New meeting at its top and a Resume row under it.
  * `at=rail` draws a page with the folded right rail and the next meeting a
  * minute away, so the next-up card points at the calendar icon; `at=rail-now`
  * the same, started three minutes ago ("Starting now").

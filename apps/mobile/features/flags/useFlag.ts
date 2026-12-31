@@ -10,7 +10,7 @@
  */
 
 import { useConvex, useConvexAuth, useQuery, type ConvexReactClient } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@context/convex/_generated/api";
 import { FLAGS, isFlagId } from "@context/shared/src/flags.cjs";
 
@@ -93,13 +93,17 @@ export function useFlagOnceKnown(flagId: string): boolean | undefined {
     }
   };
   const [flags, setFlags] = useState(read);
-  const [late, setLate] = useState(false);
+  const late = useRef(false);
   useEffect(() => {
     if (!connected) return;
-    const hear = () => setFlags(read());
+    const hear = () => setFlags(read() ?? (late.current ? [] : undefined));
     hear();
     const stop = client.watchQuery(api.functions.featureFlags.myFlags, {}).onUpdate(hear);
-    const timer = setTimeout(() => setLate(true), FLAG_WAIT_MS);
+    // An answer already here is kept as it is, so nothing is drawn again for it.
+    const timer = setTimeout(() => {
+      late.current = true;
+      setFlags((was) => was ?? []);
+    }, FLAG_WAIT_MS);
     return () => {
       stop();
       clearTimeout(timer);
@@ -107,7 +111,7 @@ export function useFlagOnceKnown(flagId: string): boolean | undefined {
     // `read` is made from the client alone.
   }, [client, connected]);
   if (!isFlagId(flagId)) return false;
-  return flags === undefined ? (late ? false : undefined) : flags.includes(flagId);
+  return flags?.includes(flagId);
 }
 
 /**

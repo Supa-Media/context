@@ -223,7 +223,6 @@ export function useStaticFileBrowser(tree: DemoContextTree, contextId: string | 
       resolveWith: noop,
       discard: noop,
       notice: null,
-      dismissNotice: noop,
       // Nothing on the landing page mutates anything, so nothing there has an
       // inverse to offer. Empty rather than absent, because it is a required
       // member of the interface — see `browser.ts` on inert methods.
@@ -251,7 +250,6 @@ export function useStaticFileBrowser(tree: DemoContextTree, contextId: string | 
       moveToContext: noop,
       contextMoves: [],
       resumeContextMove: noop,
-      dismissContextMove: noop,
       duplicate: noop,
       download: noop,
       archive: noop,
