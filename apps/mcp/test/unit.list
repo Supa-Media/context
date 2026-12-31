@@ -847,6 +847,8 @@ test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/recordAnswer.test.mjs
+test/seatCheckInObject.test.mjs
 test/seatCheck.test.mjs
 test/askLead.test.mjs
 test/botSignInBound.test.mjs

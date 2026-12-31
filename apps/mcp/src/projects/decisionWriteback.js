@@ -116,7 +116,13 @@ function decisionCells(csv, step) {
   };
 }
 
-/** Project a verified approval into the exact lifecycle revision opened by the proposal. */
+/**
+ * Project a verified approval into the exact lifecycle revision opened by the proposal.
+ *
+ * Kept apart from `approvals/recordAnswer.js` on purpose, though both write one row of a lifecycle: this one posts no
+ * mail, refuses rather than trying again over another version, and keeps the sheet's own spelling byte for byte.
+ * One step for both would weaken those (docs/decisions/app-and-console/seat-checks.md).
+ */
 export async function decisionWriteback({ store, session, proposal, evidence, id }) {
   requireScope(store, session, SCOPE_WRITE);
   if (proposal.workspace !== session.workspaceId || typeof evidence !== "string" || !RECEIPT.test(evidence)) {

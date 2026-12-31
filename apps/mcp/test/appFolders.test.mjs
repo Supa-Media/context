@@ -74,8 +74,7 @@ test("what Projects does inside the object is reached through the lists of apps"
 test("Projects' part of the object is handed the database and never holds the object's own", () => {
   const own = files.filter((name) => name.startsWith("projects/object/"));
   const code = (name) => readFileSync(new URL(name, SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/"[^"\n]*"/g, "");
-  // `lifecycleActivity.js` runs in the gateway, over a notes store.
-  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(name))), ["projects/object/lifecycleActivity.js"]);
+  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(name))), []);
   assert.match(code("workspaceStore/obligations.js"), /\bsql\b/, "the scan sees code");
 });
 
