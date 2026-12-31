@@ -29,6 +29,10 @@ export function noteQuestions(bindings) {
       const [app] = answering("indexedSheet");
       return app === undefined ? null : app.indexedSheet(text);
     },
+    /** What each app hands the workspace's object before a bot reads its queue. An app never fails or holds up the check-in. */
+    async beforeCheckIn(store) {
+      for (const app of answering("beforeCheckIn")) await app.beforeCheckIn(store);
+    },
     /** Each app's sections of the health answer. One that can't be read is left out. */
     async healthSections(store, scope, rules, overrides) {
       const sections = [];
@@ -40,4 +44,4 @@ export function noteQuestions(bindings) {
   };
 }
 
-export const { noteForId, copyProblem, sheetForRows, indexedSheet, healthSections } = noteQuestions(noteBindings);
+export const { noteForId, copyProblem, sheetForRows, indexedSheet, beforeCheckIn, healthSections } = noteQuestions(noteBindings);

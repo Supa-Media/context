@@ -1,5 +1,5 @@
 /**
- * A check-in's lifecycle sweep (`projects/object/lifecycleAsks.js`). The workspace object keeps lifecycle steps in the
+ * A check-in's lifecycle sweep (`object/lifecycleAsks.js`). The workspace object keeps lifecycle steps in the
  * bots' inboxes, but a sheet's bytes live in the files bucket, which it cannot read: every sheet save hands its text
  * over (`ws.form.saved`), and this hands over the rest. Before a bot's check-in reads its queue, the object names the
  * lifecycle sheets this connection may open whose newest save it has not read (never read, as at launch, or a
@@ -15,13 +15,12 @@ import { phase } from "../mcp/phase.js";
 export const SWEEP_BUDGET_MS = 3000;
 
 /**
- * With flag `mcp.check-sweep-behind` (on by default, `store.sweepBehind`): how long a check-in waits for its sweep. The
+ * With flag `mcp.check-sweep-behind` (on by default, `store.sweepBehind`, `orient/checkSweep.js`): how long a check-in waits for its sweep. The
  * reads still on their way then finish behind the response (`store.defer`), so their hand-overs land for the next
  * check-in instead of holding this one. Production, run 51387082716 (2026-12-23): the sweep's one lookup took p50
  * 6.2 s in 21% of orient calls, so each of those check-ins waited the whole 3 s budget.
  */
 export const SWEEP_HOLD_MS = 300;
-export const CHECK_SWEEP_BEHIND_FLAG = "mcp.check-sweep-behind";
 
 /**
  * A sheet's text as stored, with the etag it was read at (the project index keeps its steps only at that version,

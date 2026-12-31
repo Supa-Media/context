@@ -55,6 +55,67 @@ test("Projects reaches into another app's folder only from the offline rehearsal
   });
 });
 
+// Everything Projects' folder still takes from the gateway beyond the app side of it (`apps/`). Projects can't leave whole
+// while it reaches these: each goes when a helper handed in through `apps/` replaces it, or its rule moves into
+// `packages/projects`. This list only shrinks.
+test("what Projects takes from inside the gateway is listed", () => {
+  const inside = (name) => files.includes(name) && !/^(projects|apps)\//.test(name);
+  const taken = imports.filter((one) => one.from.startsWith("projects/") && inside(one.to)).map((one) => one.to);
+  assert.deepEqual([...new Set(taken)].sort(), [
+    "approvals/decisionRoute.js",
+    "approvals/dependencyReplay.js",
+    "encryption.js",
+    "encryption/format.js",
+    "labSandbox/policy.js",
+    "lists/areaKey.js",
+    "lists/finishedStatus.js",
+    "lists/frontNotes.js",
+    "lists/grammar.js",
+    "lists/projectId.js",
+    "lists/properties.js",
+    "lists/setProperty.js",
+    "lists/statuses.js",
+    "live/activityBot.js",
+    "live/presence.js",
+    "mcp/phase.js",
+    "notes/dateStamp.js",
+    "notes/markdownRead.js",
+    "notes/paths.js",
+    "orient/heldWork.js",
+    "privacy/engine.js",
+    "privacy/state.js",
+    "session.js",
+    "sheets/cells.js",
+    "sheets/csv.js",
+    "tools/dispatch.js",
+    "tools/notes/comment.js",
+    "tools/notes/read.js",
+    "tools/notes/seatSubagent.js",
+    "tools/notes/setArea.js",
+    "tools/notes/sheetRows.js",
+    "tools/notes/write.js",
+    "tools/results.js",
+    "tools/session.js",
+    "tree/facts.js",
+    "tree/names.js",
+    "workspaceStore/botMail.js",
+    "workspaceStore/commentReach.js",
+    "workspaceStore/darkRelay.js",
+    "workspaceStore/dueWords.js",
+    "workspaceStore/lineNames.js",
+    "workspaceStore/obligations.js",
+    "workspaceStore/orgChart.js",
+    "workspaceStore/personNamed.js",
+    "workspaceStore/positionRoutines.js",
+    "workspaceStore/principals.js",
+    "workspaceStore/readLimit.js",
+    "workspaceStore/rows.js",
+    "workspaceStore/shortWords.js",
+    "workspaceStore/treeOps.js",
+    "workspaceStore/workWake.js",
+  ]);
+});
+
 // The workspace object holds nothing about projects: what Projects does inside it is `projects/object/`.
 test("the workspace object holds none of Projects' files and reads none", () => {
   assert.ok(files.includes("projects/object/projectObject.js"));
