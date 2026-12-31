@@ -30,6 +30,7 @@ import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
 import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
+import { writeSheet } from "../src/live/sheetWrite.js";
 import { SCOPE_WRITE } from "../src/session.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -456,6 +457,17 @@ test("a locked sheet stays locked, and a sheet changed between the look and the 
   assert.deepEqual([twice.status, twice.body.code], [409, "CONFLICT"]);
   assert.deepEqual(sheetIn(kept), [other, other]);
 }));
+
+test("a sheet whose text is in Tex's own store is handed back, whatever folder its row says", async () => {
+  const said = (name) => (...words) => [name, ...words];
+  const store = {
+    capabilities: { conditionalWrite: true, conditionalCreate: true },
+    get: async () => ({ key: "tex/person:u1/files/0199a000-0000-7000-8000-000000000009.csv", etag: "e1", text: async () => "id\n" }),
+    put: () => assert.fail("nothing is put"),
+  };
+  const answers = { conflict: said("conflict"), written: said("written"), notServed: (_store, why) => ["notServed", why] };
+  assert.deepEqual(await writeSheet(store, { scope: "private" }, [], new Map(), { path: "areas/plan.csv", text: "id\na\n", expectedEtag: "e1" }, answers), ["notServed", "tex"]);
+});
 
 test("a sheet's save is recorded like a note's", { skip }, withBucket(async (kept) => {
   const w = await world();
