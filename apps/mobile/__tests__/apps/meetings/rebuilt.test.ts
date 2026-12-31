@@ -26,9 +26,9 @@ jest.mock("expo-router", () => ({
   usePathname: () => "/",
 }));
 
-import { act, createElement as h, type ReactElement } from "react";
+import { act, createElement as h, useEffect, useRef, type ReactElement } from "react";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, NextMeetingCard, NotSavedNotice, PhoneMeetings, RecorderOnNote, RecordingPill } from "@context/meetings/screens";
+import { AllMeetings, MeetingPage as RebuiltPage, MeetingsTab as RebuiltTab, NextMeetingCard, NotSavedNotice, PhoneMeetings, RecorderOnNote, RecordingPill, StartMeeting, type StartMeetingKeys } from "@context/meetings/screens";
 import { MeetingsTab } from "../../../features/console/aside/MeetingsTab";
 import { MeetingRouteProvider } from "../../../features/console/meetingPage/MeetingRouteContext";
 import { noteHref } from "../../../features/console/nav";
@@ -128,7 +128,25 @@ const PAIRS: readonly Pair[] = [
     inside: (box) => [...box.children],
     drawn: (box) => [...box.children],
   },
+  {
+    screen: named("starting a meeting"),
+    old: named("starting a meeting").draw,
+    rebuilt: (_wide, { name }) => h(Pressed, { name }),
+    // A dialog is drawn beside the page, not in it.
+    inside: (box) => [...document.body.children].filter((each) => each !== box),
+    drawn: (box) => [...document.body.children].filter((each) => each !== box),
+  },
 ];
+/** New meeting, pressed where each of the questions is the one in the way. */
+function Pressed({ name }: { name: string }): ReactElement {
+  const keys = useRef<StartMeetingKeys>(null);
+  useEffect(() => keys.current!.start(), []);
+  const computer = { ready: name === "a computer that is ready", connecting: false, words: null, check: async () => "not-connected" as const, connect: nothing };
+  return h(StartMeeting, {
+    ref: keys, app: meetingsApp, hasPlace: name !== "nowhere to keep it", onClaimName: nothing, computer: name.startsWith("a computer") ? computer : null,
+    consent: (run) => run(), asksToShare: () => name === "how to share a call's sound", browser: null, onMacApp: nothing, onCall: nothing, onShow: nothing,
+  });
+}
 /** The bar without what the host puts at its left. */
 function barless([bar, ...rest]: Element[]): Element[] {
   const own = bar!.cloneNode(true) as Element;
