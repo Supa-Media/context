@@ -17,6 +17,7 @@ import type { LinksInObject, MoveRow } from "./movedLinks";
 import { TRASH, UNSURE, linkCounts, linkState, moveReplay, readFrom, readerReaches, recordFromWire, recordToWire, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 import { linkTargetOf, parseLinks } from "../../../../mcp/src/links.js";
 import { resolveLink } from "@context/shared/src/links";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 
 export type Pair = { from: string; to: string };
 type Rewrite = (text: string) => { text: string; changed: number } | null;
@@ -233,7 +234,10 @@ export function saveNames(links: LinksInObject, pairs: ReturnType<typeof pairsNo
       const changed = new Set<string>();
       const resolveName = (name: string): string | null => {
         const found = new Set([...pairs.renames().values()]);
-        const candidates = [...found].filter((candidate) => candidate.slice(candidate.lastIndexOf("/") + 1).replace(/\.md$/, "") === name);
+        const candidates = [...found].filter((candidate) => {
+          const basename = candidate.slice(candidate.lastIndexOf("/") + 1);
+          return (isNotePath(candidate) ? withoutTextExtension(basename) : basename) === name;
+        });
         return candidates.length === 1 ? candidates[0]! : null;
       };
       for (let index = 0; index < beforeLinks.length; index += 1) {
