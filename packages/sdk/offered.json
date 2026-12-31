@@ -1,5 +1,24 @@
 {
-  "actions": {},
-  "folders": {},
+  "actions": {
+    "projects.create": {
+      "permission": "notes.write"
+    }
+  },
+  "folders": {
+    "projects": {
+      "columns": {
+        "id": {
+          "text": true,
+          "filter": true
+        },
+        "status": {
+          "text": true
+        },
+        "title": {
+          "text": true
+        }
+      }
+    }
+  },
   "indexes": {}
 }

@@ -77,7 +77,7 @@ const STEPS = {
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
   // The heaviest step of a first build too long for one call, without the walk of the notes that answers meanwhile.
   // Twice: with every note's text still to read, then with its facts kept. A column offered as a filter halves a step.
-  "a step of a longer first build": { read: 30_000, written: 20_000, says: /^built in 7 steps, then in [24]$/ },
+  "a step of a longer first build": { read: 16_500, written: 10_000, says: /^built in 7 steps, then in 4$/ },
 };
 
 const WORKER = `
