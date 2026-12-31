@@ -440,11 +440,21 @@ function mergeTo(ctx, body, dest, judge, ops, keepPaths) {
   const visible = (path) => current.sees({ path });
   /** Whether no live row is at `path` or under it. */
   const freeAt = (path) => liveUnder(ctx.sql, path).length === 0;
+  // Every visible child this merge is about to place reserves its folded target before any hidden twin is displaced,
+  // as `placeChildren` pre-protects future visible source folds in the control plane.
+  const plannedVisibleFolds = new Set();
+  for (const child of childrenOf(ctx.sql, body.from)) {
+    if (visible(child.path) || (child.kind === "folder" && hasVisibleInside(ctx.sql, child.path, visible))) {
+      plannedVisibleFolds.add(foldPath(`${dest}/${child.path.slice(body.from.length + 1)}`));
+    }
+  }
   /** The first free numbered name after `path`, or null. */
   const firstFreeNumbered = (path, avoidFolded = null) => {
     for (let n = 2; n <= ARCHIVE_NAMES; n += 1) {
       const candidate = numbered(path, n);
-      if (avoidFolded !== null && avoidFolded.has(foldPath(candidate))) continue;
+      const folded = foldPath(candidate);
+      if (plannedVisibleFolds.has(folded)) continue;
+      if (avoidFolded !== null && avoidFolded.has(folded)) continue;
       if (freeAt(candidate)) return candidate;
     }
     return null;

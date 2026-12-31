@@ -292,3 +292,84 @@ test("a hidden case-folded merge child is displaced aside instead of deferring t
   assert.equal(effectiveVisibility("archive/projects/pack/a.md", rules.rules, rules.overrides), "team");
   assert.equal(effectiveVisibility("archive/projects/pack/A (2).md", rules.rules, rules.overrides), "private");
 });
+
+test("a hidden merge child moves aside to a numbered name clear of visible source children planned in the same merge", async () => {
+  const { store } = objectStore([]);
+  const HIDDEN_TWIN = "0190aaaa-0000-7000-8000-0000000004a1";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src", path: "projects/pack", kind: "folder", at: 1 },
+    { id: "row-src-a", noteId: VISIBLE, path: "projects/pack/Secret0.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+    { id: "row-src-b", noteId: TAKEN, path: "projects/pack/Secret0 (2).md", kind: "file", storageKey: "notes/b.md", etag: "e-b", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+    { id: "row-arch-twin", noteId: HIDDEN_TWIN, path: "archive/projects/pack/secret0.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: VISIBLE, kind: "file", path: "projects/pack/Secret0.md", base: "team", grantees: [] },
+    { token: TAKEN, kind: "file", path: "projects/pack/Secret0 (2).md", base: "team", grantees: [] },
+    { token: HIDDEN_TWIN, kind: "file", path: "archive/projects/pack/secret0.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-src-a"), "archive/projects/pack/Secret0.md");
+  assert.equal(pathOf(store, "row-src-b"), "archive/projects/pack/Secret0 (2).md");
+  assert.equal(pathOf(store, "row-arch-twin"), "archive/projects/pack/secret0 (3).md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/pack/Secret0.md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/Secret0 (2).md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/pack/secret0 (3).md", rules.rules, rules.overrides), "private");
+});
+
+test("a hidden case-folded note twin of the visible archive base name leaves the visible numbered arrival team-visible", async () => {
+  const { store } = objectStore([]);
+  const HIDDEN_TWIN = "0190aaaa-0000-7000-8000-0000000004b1";
+  store.rows.put([
+    { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+    { id: "row-src-a", noteId: VISIBLE, path: "projects/a.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+    { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+    { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+    { id: "row-arch-taken", noteId: TAKEN, path: "archive/projects/a.md", kind: "file", storageKey: "notes/taken.md", etag: "e-t", at: 1 },
+    { id: "row-arch-twin", noteId: HIDDEN_TWIN, path: "archive/projects/A.md", kind: "file", storageKey: "notes/A.md", etag: "e-A", at: 1 },
+  ]);
+  const set = setOf(5, [
+    { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+    { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+    { token: VISIBLE, kind: "file", path: "projects/a.md", base: "team", grantees: [] },
+    { token: TAKEN, kind: "file", path: "archive/projects/a.md", base: "team", grantees: [] },
+    { token: HIDDEN_TWIN, kind: "file", path: "archive/projects/A.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+
+  const answer = await (await callMove(store, {
+    from: "projects/a.md",
+    archive: { root: "archive", roots: ["archive"] },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-src-a"), "archive/projects/a (2).md");
+  assert.equal(pathOf(store, "row-arch-taken"), "archive/projects/a.md");
+  assert.equal(pathOf(store, "row-arch-twin"), "archive/projects/A (2) (2).md");
+  const after = store.access.set();
+  const live = store.access.liveOf();
+  const rules = renderAccess(withChatSeal(after.rows.map((row) => ({ ...toAccessRow(row), path: live(row) ?? row.path }))), "member");
+  assert.equal(effectiveVisibility("archive/projects/a (2).md", rules.rules, rules.overrides), "team");
+  assert.equal(effectiveVisibility("archive/projects/A (2) (2).md", rules.rules, rules.overrides), "private");
+});
