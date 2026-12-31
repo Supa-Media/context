@@ -67,7 +67,33 @@ test("the count of Areas' use is asked of the object, and an object that can't s
   Object.assign(held, { facts: workspaceFacts(held.sql, held.objects) });
   expect(await ask()).toMatchObject({ kind: "areaUse", use: { areas: 0, owned: 0, measured: 0, routines: 0, due: 0, unread: 0 } });
   held.rows.setHome("dual");
-  expect(await ask()).toEqual({ kind: "areaUse", use: null });
+  expect(await ask()).toEqual({ kind: "areaUse", use: null, why: "notHome", keep: null });
+});
+
+test("Areas is recorded as on where it is used or that isn't known, told to the object, and never over a person's choice", { timeout: 60_000 }, async () => {
+  const f = await objectHomeWorkspace();
+  const held = f.stores.get(`workspace:${f.workspaceId}`)!;
+  held.rows.setHome("object");
+  const facts = workspaceFacts(held.sql, held.objects);
+  let use = { served: true, folder: true, areas: 1, owned: 0, measured: 0, routines: 0, due: 0, unread: 0 };
+  Object.assign(held, { facts: { ...facts, areaUse: () => use } });
+  const run = async (keep: "look" | "record") => {
+    const answer = await f.t.action(internal.functions.files.runFileOperation, { workspaceId: f.workspaceId, scope: "private", operation: { kind: "areaUse", keep } });
+    return answer.kind === "areaUse" ? answer.keep : null;
+  };
+  const settings = () => [...f.backend.objects.keys()].filter((key) => key.endsWith("enabled.json")).length;
+  const told = () => (held.sql as unknown as { exec: (query: string) => { toArray: () => { is_off: number }[] } }).exec("SELECT is_off FROM ws_app_switches WHERE app = 'areas'").toArray()[0]?.is_off;
+  expect(await run("record")).toEqual({ used: "no", was: "undecided", recorded: false, told: false });
+  use = { ...use, owned: 1 };
+  expect(await run("look")).toEqual({ used: "yes", was: "undecided", recorded: false, told: false });
+  expect(settings()).toBe(0);
+  expect(await run("record")).toEqual({ used: "yes", was: "undecided", recorded: true, told: true });
+  expect([settings(), told()]).toEqual([1, 0]);
+  expect(await run("record")).toEqual({ used: "yes", was: "on", recorded: false, told: true });
+  await asUser(f.t, f.owner).action(api.functions.contextPlugins.setPluginEnabled, { workspaceId: f.workspaceId, pluginId: "context-app-areas", enabled: false });
+  use = { ...use, owned: 0, unread: 1 };
+  expect(await run("record")).toEqual({ used: "unsure", was: "off", recorded: false, told: true });
+  expect(told()).toBe(1);
 });
 
 describe("the app's note writes in a workspace read from its object", { timeout: 60_000 }, () => {
