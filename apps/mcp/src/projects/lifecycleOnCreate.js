@@ -23,20 +23,25 @@
  * private as a private note in a team folder is. It is copied only from a template the writer may see that is no
  * narrower than the copy will be. Otherwise it is skipped and the answer says why. `fillLifecyclesPage` (`manage` `project_ids` with `lifecycles: true`) is the one-time pass for
  * projects made before.
+ *
+ * Those rules are the Projects app's (`packages/projects/lifecycles.js`). This judges who sees a template and a copy, and
+ * hands the app one store's reads and conditional writes.
  */
 
 import { conditionalNotes } from "../apps/atomic.js";
 import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { projectLifecycles, projectsLeavingOut } from "../../../../packages/projects/lifecycles.js";
 import { LIFECYCLE_FILE, lifecycleCopy, templateCandidates } from "../../../../packages/projects/rules/newLifecycle.js";
-import { archived, lifecycleLine, missingFields, missingFieldsLine, ownerIn, projectFieldsApply, withOwner } from "../../../../packages/projects/rules/newProject.js";
+import { missingFields, missingFieldsLine, projectFieldsApply, withOwner } from "../../../../packages/projects/rules/newProject.js";
 import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES, PASS_CHECKS, PROJECT_PAGE } from "./pass.js";
-import { noteProperties } from "../lists/properties.js";
 import { isEncryptedNote } from "../encryption.js";
 import { canSee, effectiveVisibility, visibilityOf } from "../privacy/engine.js";
 import { persistExactVisibility } from "../privacy/state.js";
 import { activityBot } from "../live/activityBot.js";
 import { DEFAULT_PROJECT_ROOTS, projectIdIn, projectPlace } from "./projectPaths.js";
 import { projectRootsOf } from "./projectIds.js";
+
+const lifecycles = projectLifecycles({ roots: DEFAULT_PROJECT_ROOTS, projectPlace, projectIdIn, sealed: isEncryptedNote });
 
 /** A backfill pass stops starting projects after this long, and says to call again. */
 export const LIFECYCLE_BUDGET_MS = PASS_MS;
@@ -50,18 +55,27 @@ function said(store, event, fields = {}) {
   }
 }
 
+/** Where the lifecycle of the project whose note is `path` goes, or null where it gets none. */
+export const lifecyclePathFor = lifecycles.pathFor;
+
 /**
- * Where the lifecycle of the project whose note is `path` goes, or null: beside a project folder's or sub-project
- * folder's front note, or beside a single-note project as `<name>.lifecycle.csv`; never under `archive/` or a `_` folder.
+ * Who sees a copy at `target`, beside a front note of visibility `tier`: as the front note is, never more widely. Its
+ * folder's tier where that is the note's, else pinned private as the note is (a private note in a team folder), before
+ * its bytes land, as `write.js` does. Null where neither holds.
  */
-export function lifecyclePathFor(path, roots = DEFAULT_PROJECT_ROOTS) {
-  if (typeof path !== "string" || archived(path)) return null;
-  const place = projectPlace(path, roots);
-  if (place === null) return null;
-  // A single-note project's own copy sits beside it as `projects/x.lifecycle.csv`, never on the folder's shared
-  // `projects/lifecycle.csv` (Steve Jobs, t_r6vo, matching the app's `lifecyclePathOf`, context#513).
-  if (place.kind === "note") return `${path.replace(/\.[^./]+$/, "")}.${LIFECYCLE_FILE}`;
-  return `${place.folder}/${LIFECYCLE_FILE}`;
+function audienceOf(store, target, { tier, scope, rules, overrides }) {
+  const inherited = visibilityOf(target, rules);
+  const pin = tier === "private" && inherited === "team" && store.rowAccess !== undefined;
+  if (tier !== undefined && tier !== inherited && !pin) return null;
+  const shown = pin ? "private" : inherited;
+  return {
+    // Only a template the writer may see, and no narrower than the copy, so no template's words reach anyone new.
+    mayCopy: (candidate) => canSee(candidate, scope, rules, overrides) && (shown !== "team" || visibilityOf(candidate, rules) === "team"),
+    async create(text) {
+      if (pin) await persistExactVisibility(store, target, "private");
+      return Boolean(await conditionalNotes(store, projectsApp).create(target, text, shown));
+    },
+  };
 }
 
 /**
@@ -71,57 +85,14 @@ export function lifecyclePathFor(path, roots = DEFAULT_PROJECT_ROOTS) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget = passBudget(Date.now, PASS_MS, 16) } = {}) {
-  const target = lifecyclePathFor(path, roots);
-  if (target === null || typeof store?.put !== "function") return null;
-  try {
-    if (!budget.read()) return { skipped: "budget" };
-    if ((await store.get(target)) !== null) return { skipped: "exists", path: target };
-    // The copy is seen as the front note is, never more widely: its folder's tier where that is the note's, else
-    // pinned private as the note is (a private note in a team folder), before its bytes land, as `write.js` does.
-    const inherited = visibilityOf(target, rules);
-    const pin = tier === "private" && inherited === "team" && store.rowAccess !== undefined;
-    if (tier !== undefined && tier !== inherited && !pin) {
-      said(store, "lifecycle_skipped", { reason: "visibility" });
-      return { skipped: "visibility", path: target };
-    }
-    const shown = pin ? "private" : inherited;
-    let template = null;
-    // Above the copy: a folder's own file is the copy, so its search starts one folder up; a single note's starts beside it.
-    const dir = target.slice(0, target.lastIndexOf("/"));
-    const above = target.endsWith(`/${LIFECYCLE_FILE}`) ? templateCandidates(dir) : [`${dir}/${LIFECYCLE_FILE}`, ...templateCandidates(dir)];
-    for (const candidate of above) {
-      // Only one the writer may see, and no narrower than the copy, so no template's words reach anyone new.
-      if (!canSee(candidate, scope, rules, overrides)) continue;
-      if (shown === "team" && visibilityOf(candidate, rules) !== "team") continue;
-      if (!budget.read()) return { skipped: "budget" };
-      const found = await store.get(candidate);
-      if (found === null) continue;
-      if (!budget.live() || !budget.fits(found.size)) return { skipped: "budget" };
-      const text = await found.text();
-      if (!budget.consume(text)) return { skipped: "budget" };
-      if (isEncryptedNote(text)) continue;
-      const copy = lifecycleCopy(text, { owner, builder });
-      if (copy !== null) {
-        template = copy;
-        break;
-      }
-    }
-    if (template === null) {
-      said(store, "lifecycle_skipped", { reason: "no_template" });
-      return { skipped: "no_template", path: target };
-    }
-    if (!budget.live()) return { skipped: "budget" };
-    if (pin) await persistExactVisibility(store, target, "private");
-    const put = await conditionalNotes(store, projectsApp).create(target, template, shown);
-    if (!put) return { skipped: "exists", path: target };
-    said(store, "lifecycle_written", { by: scope });
-    return { wrote: target };
-  } catch (error) {
-    // A lifecycle is never worth a failed save: the backfill writes it later.
-    said(store, "lifecycle_skipped", { reason: String(error?.code ?? "error").slice(0, 40) });
-    return { skipped: "error", path: target };
-  }
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner, builder, roots, budget = passBudget(Date.now, PASS_MS, 16) } = {}) {
+  if (typeof store?.put !== "function") return null;
+  return lifecycles.writeBeside(path, { owner, builder, roots }, {
+    budget,
+    get: (at) => store.get(at),
+    audience: (target) => audienceOf(store, target, { tier, scope, rules, overrides }),
+    said: (event, fields = { by: scope }) => said(store, event, fields),
+  });
 }
 
 /**
@@ -144,48 +115,18 @@ export async function fillLifecyclesPage(store, { roots, rules = [], overrides, 
   const projects = answer.projects.filter(project => lifecyclePathFor(project.path, roots) !== null);
   const order = await passOrder(store, projects, dryRun ? "previewSheets" : "sheets", after);
   if (order.error) return { served: false, error: order.error };
-  const result = { served: true, total: 0, had: 0, written: 0, skipped: 0, left: 0 };
-  let attempts = 0;
-  let i = order.start;
-  // Probe and create in the same bounded pass. The conditional create still
-  // checks for a concurrent save. A failed probe is never evidence of absence.
-  for (; i < projects.length; i++) {
-    if (i - order.start >= PASS_CHECKS || attempts >= PASS_WRITES || !budget.read()) break;
-    const { path } = projects[i];
-    try {
-      if (await store.get(lifecyclePathFor(path, roots))) {
-        result.had++;
-        continue;
-      }
-      if (dryRun) {
-        result.left++;
-        continue;
-      }
-      if (!budget.read()) break;
-      attempts++;
-      const front = await store.get(path);
-      if (!front) {
-        result.skipped++;
-        continue;
-      }
-      if (!budget.live() || !budget.fits(front.size)) break;
-      const text = await front.text();
-      if (!budget.consume(text)) break;
-      const properties = isEncryptedNote(text) ? null : noteProperties(text);
-      const done = await writeLifecycleBeside(store, path, { scope: "private", rules, overrides, tier: effectiveVisibility(path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots, budget });
-      if (done?.skipped === "budget") break;
-      if (done?.wrote) result.written++;
-      else if (done?.skipped === "exists") result.had++;
-      else result.skipped++;
-    } catch {
-      if (dryRun) return { served: false, error: "unavailable" };
-      result.skipped++;
-    }
-  }
-  result.total = i - order.start;
-  if (i < projects.length) {
+  // Probe and create in the same bounded pass. The conditional create still checks for a concurrent save.
+  const page = await lifecycles.fill({ projects, roots, start: order.start, dryRun, maxChecks: PASS_CHECKS, maxWrites: PASS_WRITES }, {
+    budget,
+    get: (path) => store.get(path),
+    writeBeside: (path, names) =>
+      writeLifecycleBeside(store, path, { ...names, scope: "private", rules, overrides, tier: effectiveVisibility(path, rules, overrides), budget }),
+  });
+  if (page.failed) return { served: false, error: "unavailable" };
+  const result = { served: true, ...page.result };
+  if (page.at < projects.length) {
     if (!result.total) return stopped();
-    result.after = order.cursor(i);
+    result.after = order.cursor(page.at);
   }
   if (dryRun) return result;
   said(store, "lifecycles_backfill", { total: result.total, had: result.had, written: result.written, skipped: result.skipped, left: result.left });
@@ -203,20 +144,17 @@ export async function projectsMissingFields(store, { roots, sees = () => true } 
   if (paths.length === 0) return [];
   const props = await store.objectFacts({ ask: "props", projectList: true, paths }).catch(() => null);
   const byPath = new Map((Array.isArray(props?.props) ? props.props : []).map((entry) => [entry.path, entry]));
-  const found = [];
+  const notes = [];
   for (const path of paths) {
     const entry = byPath.get(path);
-    if (entry === undefined || entry.sealed) continue;
-    let properties = {};
+    if (entry === undefined) continue;
     try {
-      properties = typeof entry.props === "string" ? (JSON.parse(entry.props)?.properties ?? {}) : {};
+      notes.push({ path, sealed: entry.sealed, properties: typeof entry.props === "string" ? (JSON.parse(entry.props)?.properties ?? {}) : {} });
     } catch {
-      continue;
+      // Front matter that can't be read is no evidence that a field is missing.
     }
-    const missing = missingFields(properties);
-    if (missing.length > 0) found.push({ path, missing });
   }
-  return found;
+  return projectsLeavingOut(notes);
 }
 
 /** The name a blank `owner:` gets: the writer's bot where one is writing, else the connection's person; null when unknown. */
@@ -226,48 +164,20 @@ async function writerName(store, path, { as = null, mailbox = null } = {}) {
   return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
 }
 
-/**
- * Whether this save is the one that gave a project its id, and its text with a blank `owner:` filled by the writer.
- * `before` is the note now (null when new), `asked` the text the writer sent, `content` the text after
- * `projectIdForWrite`. A project is new here when the note held no id and the save handed it one (a typed id Context
- * left as written, another tracker's, is no project of this workspace's).
- *
- * @returns {Promise<{content: string, newProject: boolean}>}
- */
-export async function newProjectFields(store, path, { before, asked, content, as = null, mailbox = null }) {
-  const kept = { content, newProject: false };
-  if (typeof content !== "string" || isEncryptedNote(content) || (typeof before === "string" && isEncryptedNote(before))) return kept;
-  if (!projectFieldsApply(path) || (typeof before === "string" && projectIdIn(before) !== null)) return kept;
-  const id = projectIdIn(content);
-  if (id === null || id === projectIdIn(asked)) return kept;
-  try {
-    const owner = ownerIn(noteProperties(content)) === null ? await writerName(store, path, { as, mailbox }) : null;
-    return { content: owner === null ? content : withOwner(content, owner), newProject: true };
-  } catch {
-    return { content, newProject: true };
-  }
+/** A save's text with a new project's blank `owner:` filled by the writer, and whether it is the save that made the project. */
+export function newProjectFields(store, path, { before, asked, content, as = null, mailbox = null }) {
+  return lifecycles.newFields({ path, before, asked, content }, { writerName: () => writerName(store, path, { as, mailbox }) });
 }
 
 /**
- * After a new project's save: its lifecycle written where none is (`writeLifecycleBeside`), and the answer's lines for
- * that and for the fields it leaves out. `access` is the writer's `{scope, rules, overrides}`; `tier` the note's own
- * visibility; `sealed` a chat home's note, which gets no copy.
+ * After a new project's save: its lifecycle, and the lines its answer adds. `access` is the writer's
+ * `{scope, rules, overrides}`; `tier` the note's own visibility; `sealed` a chat home's note, which gets no copy.
  */
-export async function newProjectLines(store, path, { scope, rules, overrides, tier, content, sealed = false }) {
-  const lines = [];
-  try {
-    const properties = noteProperties(content);
-    if (!sealed) {
-      const roots = await projectRootsOf(store).catch(() => DEFAULT_PROJECT_ROOTS);
-      const line = lifecycleLine(await writeLifecycleBeside(store, path, { scope, rules, overrides, tier, owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots }));
-      if (line !== null) lines.push(line);
-    }
-    const missing = missingFieldsLine(missingFields(properties));
-    if (missing !== null) lines.push(missing);
-  } catch {
-    // Lines are advice: the save already stands.
-  }
-  return lines;
+export function newProjectLines(store, path, { scope, rules, overrides, tier, content, sealed }) {
+  return lifecycles.newLines({ path, content, sealed }, {
+    roots: () => projectRootsOf(store).catch(() => DEFAULT_PROJECT_ROOTS),
+    writeBeside: (at, names) => writeLifecycleBeside(store, at, { ...names, scope, rules, overrides, tier }),
+  });
 }
 
 // The rules themselves are the app's own, in `packages/projects/rules`. The gateway's files reach them here.
