@@ -16,6 +16,8 @@ import { installationRecord } from "../src/apps/installations.js";
 import { appStates } from "../src/apps/tellOff.js";
 import { ENABLEMENT_KEY, readEnablement } from "../src/plugins/enablement.js";
 
+import { projectsOnFile } from "./helpers/projectsOn.mjs";
+
 let inSwitched = null;
 let pushAccess = null;
 let skip = false;
@@ -82,8 +84,13 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
     inSwitched({ "projects/lifecycle.csv": TEMPLATE, "areas/plain.md": "# Plain\n", [about("held")]: project("Held back", "id: ALICE-9\nstatus: to do") }, async (w) => {
       const { client, post, turn, list, does, edit, number, stalled } = hands(w);
       await pushAccess(w, { areas: "team", projects: "team", "projects/held": "private" });
-      const settings = { version: 1, enabled: [], disabled: ["context-meetings"], ...(record === null ? {} : { apps: { projects: record } }) };
+      const settings = { version: 1, enabled: record === null ? [] : ["context-app-projects"], disabled: ["context-meetings"], ...(record === null ? {} : { apps: { projects: record } }) };
       await w.raw(JSON.stringify(settings));
+      if (record === null) {
+        // Nobody has chosen, so it is off until the owner turns it on.
+        assert.deepEqual((await list()).answer, { error: "app_disabled" });
+        await turn(true);
+      }
 
       // Used.
       for (const slug of ["orbit", "comet", "moved", "gone"]) await w.write({ path: about(slug), content: project(slug) });
@@ -164,7 +171,7 @@ for (const [name, record] of [["a new install", null], ...RELEASED.map((each) =>
       assert.equal((await w.tool("write", { action: "open_project", args: { slug: "later", title: "Later", priority: "P2", builder: "Forge" } })).isError, false);
       await w.settled();
       assert.equal(idIn(await w.read(about("later"))), "ALICE-12", "the next number, neither one that is held nor the deleted project's");
-    }));
+    }, { undecided: record === null }));
 }
 
 test("a number two old notes hold is named to the owner, and neither note changes", { skip }, () =>
@@ -264,13 +271,13 @@ test("a switch file somebody broke, and a record from a newer release, lose noth
     const { list } = hands(w);
     await w.write({ path: about("orbit"), content: project("Orbit") });
     const before = await w.read(about("orbit"));
-    const newer = JSON.stringify({ version: 1, enabled: [], disabled: [], apps: { projects: { ...RELEASED.at(-1), version: "99.0.0", schemaVersion: 99 } } });
+    const newer = JSON.stringify({ version: 1, enabled: ["context-app-projects"], disabled: [], apps: { projects: { ...RELEASED.at(-1), version: "99.0.0", schemaVersion: 99 } } });
     for (const [file, error] of [["{ not json", "settings_unavailable"], [newer, "app_disabled"]]) {
       await w.raw(file);
       assert.equal((await list()).answer.error, error);
       assert.equal(await w.read(about("orbit")), before);
       assert.equal(new TextDecoder().decode(w.files.kept.get(`/bucket-alice/${ENABLEMENT_KEY}`).body), file, "the file is left for its owner");
     }
-    await w.raw("");
+    await w.raw(projectsOnFile());
     assert.equal((await list()).answer.notes.length, 1);
   }));

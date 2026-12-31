@@ -11,17 +11,6 @@ import type { FileStore } from "../fileOps/store";
 import { consoleWorkspaceClient } from "../workspaceObjects/door";
 import { readerAudience } from "./readerAudience";
 
-/** Lets `contextAppClear` ask the workspace's object what of the app it uses, and tell it the switches (`apps/clearOn.js`). */
-export function attachAppAsks(ctx: ActionCtx, args: { workspaceId: Id<"workspaces">; operation: { kind: string } }, store: FileStore, notesInObject: boolean): void {
-  if (args.operation.kind !== "contextAppClear" || !notesInObject) return;
-  const client = consoleWorkspaceClient(ctx, args.workspaceId, { caller: "file:contextAppClear" });
-  if (client === null) return;
-  // The object answers names of features and no note, so it is asked as the workspace itself.
-  const reader = { scope: "private", groups: [], audience: "member" };
-  const objectFacts = async (request: Record<string, unknown>) => await client.facts({ ...request, ...reader });
-  Object.defineProperty(store, "objectFacts", { value: objectFacts, enumerable: false, configurable: true });
-}
-
 export function attachCopiedTexts(
   ctx: ActionCtx,
   args: {

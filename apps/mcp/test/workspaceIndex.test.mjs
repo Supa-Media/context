@@ -1,3 +1,4 @@
+import { ENABLEMENT_KEY, projectsOnFile } from "./helpers/projectsOn.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleIndex, INDEX_PATH } from "../src/apps/indexes.js";
@@ -96,7 +97,8 @@ test("the gateway rechecks note and sheet grants and refuses partial or denied s
     const client = { facts: async ask => { calls.push(ask); return { served: true, ...answer }; } };
     const store = {
       objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" },
-      get: async name => name === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : null,
+      get: async name => name === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } :
+        name === ENABLEMENT_KEY ? { etag: "on", text: async () => projectsOnFile() } : null,
     };
     const response = await handleIndex(request(key), store, { ...session, grantedGroups: new Set() });
     assert.equal(response.status, status);
