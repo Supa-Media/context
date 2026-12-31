@@ -1,5 +1,5 @@
 /**
- * The questions about projects a workspace object answers (`../../apps/objectFacts.js`): their names, which of them share
+ * The questions about projects a workspace object answers (`apps/mcp/src/apps/objectFacts.js`): their names, which of them share
  * one read allowance, and what each is charged as.
  */
 
@@ -25,10 +25,10 @@ export const projectFacts = Object.freeze({
   ops: projectOps,
   sheetSaved: projectSheetKept,
   start(parts) {
-    const { db, jobs } = parts;
+    const { db, jobs, isSealed } = parts;
     const root = () => jobs().projects ?? "projects";
     // Each lifecycle sheet's steps at the version handed over, for the Projects List.
-    const sheets = projectSheets({ db });
+    const sheets = projectSheets({ db, isSealed });
     return {
       index: projectIndex({ db, sheets, root }),
       sources: { sheets },

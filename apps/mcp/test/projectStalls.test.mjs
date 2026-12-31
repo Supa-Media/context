@@ -11,7 +11,7 @@ import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/projects/rules.js";
 import { parseDue } from "../src/workspaceStore/dueWords.js";
-import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/object/projectStalls.js";
+import { projectStallWatch, STALL_ESCALATE_MS } from "../src/projects/objectRules.js";
 import { projectsOnHere } from "./helpers/projectsOn.mjs";
 import { appsOff } from "../src/workspaceStore/appsOff.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";

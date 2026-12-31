@@ -8,7 +8,7 @@
  *     done or skipped, and when it is a verification step, the verification steps right after it, side by side.
  *   - **Who.** A step waits on its owner while it is open, and on each approver not yet in its `approved` column.
  *   - **Names.** A bot's name reaches its card's mail name. A person (a card at `<areas>/people/<handle>.md`, matched by
- *     handle, `name:` or `aka:`) reaches their inbox and any delegate bot (`people.botOf`, `../../apps/objectPeople.js`), "for" them. A name
+ *     handle, `name:` or `aka:`) reaches their inbox and any delegate bot (`people.botOf`, `apps/mcp/src/apps/objectPeople.js`), "for" them. A name
  *     that reaches nobody is kept as "has no inbox", for orient's health and the project's Status.
  *   - **Rows.** One `doc` row per bot, project and step in the bots' queue (`botInbox.js`), thread key
  *     `lifecycle:<step id>`, due at the step's `due`. The queue never drops one for age or its size cap, and a bot's
@@ -47,15 +47,15 @@
  * when it is set to anything else. A parked step is not closed: it does not count toward done.
  */
 
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
-import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { plainName, sameName, shortWords } from "../../../../../packages/shared/src/plainWords.cjs";
-import { closed, currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, responsibleOwner, unblockNote, waitsOn } from "../../../../../packages/projects/rules/lifecycleSteps.js";
-import { DEFAULT_PROJECT_ROOTS } from "../../../../../packages/projects/rules/projectPlace.js";
-import { isFinished, assigneeOf } from "../../../../../packages/projects/rules/ownedProjects.js";
+import areaBots from "../../shared/src/areaBots.cjs";
+import mailRoles from "../../shared/src/mailRoles.cjs";
+import botFolders from "../../shared/src/botFolders.cjs";
+import { plainName, sameName, shortWords } from "../../shared/src/plainWords.cjs";
+import { closed, currentSteps, isFailedVerification, isLifecycleSheetPath, LIFECYCLE_FILE, lifecycleSteps, namesIn, projectOfLifecycle, RELAY_THREAD, relayLine, responsibleOwner, unblockNote, waitsOn } from "../rules/lifecycleSteps.js";
+import { DEFAULT_PROJECT_ROOTS } from "../rules/projectPlace.js";
+import { isFinished, assigneeOf } from "../rules/ownedProjects.js";
 import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
-import { parseDue } from "../../../../../packages/shared/src/dueWords.cjs";
+import { parseDue } from "../../shared/src/dueWords.cjs";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;

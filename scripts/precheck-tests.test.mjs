@@ -181,7 +181,7 @@ test("a change to anything the workspace object is built from counts the rows it
   const graph = gatewayGraph(REPO);
   const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, rows.length).run;
   // The files behind the 2026-12-25 overload, and one the object reaches only through others.
-  for (const file of ["projects/object/projectLadder.js", "workspaceStore/accessRows.js", "workspaceStore/treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/${file}`]).sort(), rows);
+  for (const file of ["packages/projects/object/projectLadder.js", "apps/mcp/src/workspaceStore/accessRows.js", "apps/mcp/src/workspaceStore/treeHead.js"]) assert.deepEqual(ran([file]).sort(), rows);
   assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => rows.includes(file)));
   // The query that the console runs, which the object never loads.
   assert.ok(selectGateway({ root: REPO, changed: ["packages/projects/queryDirectory.js"], graph }).tests.some(({ file }) => file === rows[0]));

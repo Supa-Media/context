@@ -17,8 +17,8 @@
  * No role or area has a rule of its own.
  */
 
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import { namesIn } from "../../../../../packages/shared/src/plainWords.cjs";
+import areaBots from "../../shared/src/areaBots.cjs";
+import { namesIn } from "../../shared/src/plainWords.cjs";
 import { botNamed } from "./projectHandoff.js";
 
 const { mailJoinName } = areaBots;

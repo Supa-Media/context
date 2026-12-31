@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Guard against new full-table scans in Durable Object SQLite queries (`apps/mcp/src`).
+ * Guard against new full-table scans in Durable Object SQLite queries (`apps/mcp/src`, and each app package's `object/`).
  *
  * Background (SUPA-245): on 2026-12-16, unindexed and unbounded queries drove ~468M-800M row reads an hour on the
  * busiest workspace object. `scripts/check-unbounded-queries.mjs` only sees Convex; the 15-minute row-read alert cron it
  * replaces could say that a workspace object read too many rows, never which statement. This guard reads the plan
  * instead, before merge:
  *
- *   1. Every SQL string literal in `apps/mcp/src` (tests excluded) is collected. `CREATE TABLE`, `CREATE INDEX`,
+ *   1. Every SQL string literal there (tests excluded) is collected. `CREATE TABLE`, `CREATE INDEX`,
  *      `CREATE VIRTUAL TABLE` and `ALTER TABLE ... ADD COLUMN` literals build one in-memory schema with the built-in
  *      `node:sqlite` (no install). `${NAME}` in a template resolves when `NAME` is a plain `const` string in the same
  *      file; a few parameterised table names are expanded from `DDL_PARAMS` below.
@@ -46,6 +46,12 @@ process.emitWarning = emitWarning;
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SRC_REL = "apps/mcp/src";
+/** Every folder whose code runs SQL in an object: the gateway's, and each app package's `object/`, which the gateway runs there (`apps/mcp/src/apps/objectApps.js`). */
+export function sqlFolders(rootDir) {
+  const packages = join(rootDir, "packages");
+  const apps = existsSync(packages) ? readdirSync(packages).sort().map((name) => `packages/${name}/object`) : [];
+  return [SRC_REL, ...apps].filter((rel) => existsSync(join(rootDir, rel)));
+}
 export const BASELINE_REL = "apps/mcp/do-sqlite-scans-baseline.json";
 const ANNOTATION = /\/\/\s*full-scan-ok\s*:\s*\S+/i;
 
@@ -296,10 +302,8 @@ function enclosingFunction(code, pairs, index) {
 }
 
 function sourceFiles(rootDir) {
-  const base = join(rootDir, SRC_REL);
   const out = [];
-  if (!existsSync(base)) return out;
-  (function walkDir(dir) {
+  const walkDir = (dir) => {
     for (const entry of readdirSync(dir).sort()) {
       const path = join(dir, entry);
       if (statSync(path).isDirectory()) {
@@ -308,7 +312,8 @@ function sourceFiles(rootDir) {
         out.push(path);
       }
     }
-  })(base);
+  };
+  for (const rel of sqlFolders(rootDir)) walkDir(join(rootDir, rel));
   return out;
 }
 

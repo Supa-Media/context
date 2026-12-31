@@ -97,7 +97,7 @@ Projects was off, beside a copy older than that, looks like the copy. Nothing is
 settled on a save, on opening the List, or by turning Projects on. The rule is
 `packages/projects/repeats.js`; the workspace object keeps when Projects was
 last turned off, and the last number given out by then
-(`projects/object/projectsOff.js`).
+(`packages/projects/object/projectsOff.js`).
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -112,7 +112,7 @@ membership: a projects-folder note without an id is not on the List until it
 gets one.
 
 **Who hands out numbers: the workspace object.** Its counter is a row in the
-object's own SQLite (`projects/object/projectIdFacts.js`, the `projectIdNext`
+object's own SQLite (`packages/projects/object/projectIdFacts.js`, the `projectIdNext`
 facts ask), raised and read in two statements with no await between them, so
 two agents creating projects at once never share a number: a Durable Object
 runs one request's synchronous code to its end. A counter kept anywhere a read

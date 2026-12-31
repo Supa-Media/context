@@ -1,5 +1,5 @@
 // A project that waits on a person with a mailbox is given to them, and comes back to the bot that passed it
-// (`src/projects/object/projectHandoff.js`, `projectLimits.js`, `assigneeRoutes.js`; Seyi, 2026-12-26). Fake values only.
+// (`packages/projects/object/projectHandoff.js`, `projectLimits.js`, `assigneeRoutes.js`; Seyi, 2026-12-26). Fake values only.
 //
 // Sabotage: return null from `reachedPerson` → "a block on a person" fails; `[passer, …]` dropped from `above` in
 // `projectLimits.js` → "a quiet day" fails; the "answered" line dropped from `standsStill` → "once they answer" fails;
@@ -10,14 +10,14 @@ import { durableSqlite } from "./durableSqlite.mjs";
 import { seedSeats } from "./orgSeats.mjs";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { aboutSaved } from "../src/projects/object/projectSaved.js";
-import { assigneeAnswer } from "../src/projects/object/assigneeRoutes.js";
+import { aboutSaved } from "../src/projects/objectRules.js";
+import { assigneeAnswer } from "../src/projects/objectRules.js";
 import { askOf } from "../src/workspaceStore/mailRows/asks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { handOverLine } from "../src/orient/heldWork.js";
-import { refusedFor } from "../src/projects/object/projectHandoff.js";
-import { projectHolders } from "../src/projects/object/projectHolders.js";
-import { LOOK_MS, projectLimits } from "../src/projects/object/projectLimits.js";
+import { refusedFor } from "../src/projects/objectRules.js";
+import { projectHolders } from "../src/projects/objectRules.js";
+import { LOOK_MS, projectLimits } from "../src/projects/objectRules.js";
 import { AWAY_MS } from "../src/projects/rules.js";
 
 const T0 = Date.parse("2026-12-26T14:00:00Z");

@@ -16,7 +16,7 @@
 //     deadline holds nothing back".
 // 10. `dated` rows left in `young` → "blocked and saved lately".
 import { test } from "node:test";
-import { projectPlaces, projectsNamed } from "../src/projects/object/projectsNamed.js";
+import { projectPlaces, projectsNamed } from "../src/projects/objectRules.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { at as stamp, line, note, workspace } from "./mailRowsFixture.mjs";

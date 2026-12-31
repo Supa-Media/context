@@ -379,7 +379,7 @@ test("the date is read from a page's front matter as written, quoted or not", as
 });
 
 test("visible project priorities refresh lifecycle work without replacing claims or clearing holds", async () => {
-  const { stepMarks } = await import("../src/projects/object/stepMarks.js");
+  const { stepMarks } = await import("../src/projects/objectRules.js");
   const priorities = new Map([["projects/a/about.md", "p2"], ["projects/b.md", "P0"], ["projects/hidden/about.md", "P1"], ["projects/bad/about.md", "P0 words"]]);
   const reads = [];
   const store = { facts: { props({ paths }, sees) {

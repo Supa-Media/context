@@ -1,6 +1,6 @@
 /**
  * How a project's `lifecycle.csv` reads: its steps, which are open now, whom each waits on and what it tells them. Pure:
- * the gateway keeps the asks (`apps/mcp/src/projects/object/lifecycleAsks.js`), and the app's own reading of a sheet
+ * the gateway keeps the asks (`packages/projects/object/lifecycleAsks.js`), and the app's own reading of a sheet
  * (`screens/logic/lifecycle.ts`) agrees with this one.
  */
 import { parseCsvRecords } from "../../shared/src/sheetCsv.cjs";

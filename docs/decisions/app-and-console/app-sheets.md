@@ -69,7 +69,7 @@ rewritten: only `id` and `step` are required, and every column but `state` may g
 (`keeps`): the text before the receipt, and how many checks failed.
 
 Each time a sheet is handed over, its steps as read today are held against the
-index's rows (`apps/mcp/src/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
+index's rows (`packages/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
 or counts what differs and names the columns, never what a cell says. `apps/mcp/test/lifecycleRowsCheck.test.mjs` tries it.
 Two differences are expected: the index reads `waiting on` as `waiting_on`, and of two steps with one ID it keeps the
 first and marks the file. The log counts those as `twice`. A checked save can add none. `drawn` says whether the text the

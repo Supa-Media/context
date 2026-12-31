@@ -1,4 +1,4 @@
-// A check-in's projects come from the projects table (`src/projects/object/projectStalls.js` `fromTable`, SUPA-474), and
+// A check-in's projects come from the projects table (`packages/projects/object/projectStalls.js` `fromTable`, SUPA-474), and
 // are the same as the ones worked out from the notes. Over the real workspace object; fake values only.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):

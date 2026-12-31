@@ -283,7 +283,7 @@ test("a tell that failed is tried at the next read, not ten minutes later", asyn
 });
 
 test("when Projects went off, and the last number by then, stand until it next goes off", { skip }, async () => {
-  const { projectsOff } = await import("../src/projects/object/projectsOff.js");
+  const { projectsOff } = await import("../src/projects/objectRules.js");
   const { atomicCounters } = await import("../src/workspaceStore/atomicCounters.js");
   const { durableSqlite } = await import("./durableSqlite.mjs");
   const { sql } = durableSqlite();

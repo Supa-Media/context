@@ -45,7 +45,8 @@ test("the gateway's tools ask Projects about a note only through the app binding
 });
 
 test("no statement outside Projects names a table Projects keeps", () => {
-  const made = files.filter((name) => name.startsWith("projects/")).flatMap((name) => [...readFileSync(new URL(name, SRC), "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (ws_\w+)/g)].map(([, table]) => table));
+  const PACKAGE = new URL("../../../packages/projects/object/", import.meta.url);
+  const made = readdirSync(PACKAGE).flatMap((name) => [...readFileSync(new URL(name, PACKAGE), "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (ws_\w+)/g)].map(([, table]) => table));
   const tables = [...new Set(made)];
   assert.ok(tables.length >= 16 && tables.includes("ws_lifecycle_asks"), `the scan sees them: ${tables}`);
   const outside = files.filter((name) => !name.startsWith("projects/"));
@@ -72,37 +73,32 @@ test("what Projects takes from inside the gateway is listed", () => {
   assert.deepEqual([...new Set(taken)].sort(), [
     "approvals/decisionRoute.js",
     "approvals/dependencyReplay.js",
-    "encryption/format.js",
     "tools/notes/seatSubagent.js",
   ]);
 });
 
-// The workspace object holds nothing about projects: what Projects does inside it is `projects/object/`.
+// The workspace object holds nothing about projects: what Projects does inside it is `packages/projects/object/`.
 test("the workspace object holds none of Projects' files and reads none", () => {
-  assert.ok(files.includes("projects/object/projectObject.js"));
+  assert.ok(files.includes("projects/projectObject.js"));
   assert.deepEqual(files.filter((name) => /^workspaceStore\/(project[A-Z]|projectsOff|ownedProjects|assigneeRoutes|lifecycle[A-Z]|ownSteps|shareWork)/.test(name)), []);
   assert.deepEqual([...between("workspaceStore/", "projects/"), ...between("workspaceStore.js", "projects/")], []);
 });
 
 test("what Projects does inside the object is reached through the lists of apps", () => {
-  assert.deepEqual([...new Set(imports.filter((one) => one.to.startsWith("projects/object/") && !one.from.startsWith("projects/")).map((one) => one.from))].sort(), [
+  assert.deepEqual([...new Set(imports.filter((one) => /^projects\/project(Asks|Facts|Object)\.js$/.test(one.to)).map((one) => one.from))].sort(), [
     "apps/bindings/asks.js",
     "apps/bindings/facts.js",
     "apps/bindings/object.js",
   ]);
 });
 
-// The object hands an app its database and helpers (`apps/objectDb.js`, `apps/objectHost.js`). A helper that takes the
-// object or its database is never imported: it would write a table every app shares.
+// The object hands an app its database and helpers (`apps/objectDb.js`, `apps/objectHost.js`). An app package imports nothing
+// of the gateway's (`scripts/sdkAppRemoval.test.mjs`), so what is left to hold is that none asks for the object itself.
 test("Projects' part of the object is handed the database and never holds the object's own", () => {
-  const own = files.filter((name) => name.startsWith("projects/object/"));
-  const code = (name) => readFileSync(new URL(name, SRC), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/"[^"\n]*"/g, "");
-  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(name))), []);
-  assert.match(code("workspaceStore/obligations.js"), /\bsql\b/, "the scan sees code");
-});
-
-test("Projects' part of the object imports nothing from it, nor from what hands it its part", () => {
-  const own = imports.filter((one) => one.from.startsWith("projects/object/"));
-  assert.ok(own.length > 20, "the scan sees them");
-  assert.deepEqual(own.filter((one) => /^(workspaceStore|apps\/)/.test(one.to)), []);
+  const PACKAGE = new URL("../../../packages/projects/object/", import.meta.url);
+  const own = readdirSync(PACKAGE);
+  const code = (url) => readFileSync(url, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/"[^"\n]*"/g, "");
+  assert.ok(own.includes("projectObject.js"), "the scan sees them");
+  assert.deepEqual(own.filter((name) => /\b(sql|store)\b/.test(code(new URL(name, PACKAGE)))), []);
+  assert.match(code(new URL("workspaceStore/obligations.js", SRC)), /\bsql\b/, "the scan sees code");
 });

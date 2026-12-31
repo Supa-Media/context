@@ -12,9 +12,9 @@
  * What it keeps: note ids, paths, a holder's name and times. Never a word of the note.
  */
 
-import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
-import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projectPaths.js";
-import { assigneeOf, isFinished } from "../../../../../packages/projects/rules/ownedProjects.js";
+import areaBots from "../../shared/src/areaBots.cjs";
+import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../rules/projectPlace.js";
+import { assigneeOf, isFinished } from "../rules/ownedProjects.js";
 
 const { mailJoinName } = areaBots;
 

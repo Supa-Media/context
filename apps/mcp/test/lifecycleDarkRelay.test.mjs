@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPeople } from "../src/apps/objectPeople.js";
 import { appDb } from "../src/apps/objectDb.js";
-import { lifecycleAsksWatch } from "../src/projects/object/lifecycleAsks.js";
+import { lifecycleAsksWatch } from "../src/projects/objectRules.js";
 import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { DARK_AFTER_MS, MAX_ATTEMPTS } from "../src/workspaceStore/darkRelay.js";
