@@ -407,7 +407,7 @@ export async function runGatewayChecks(check) {
   // -- a refusal arrives with the reason the gateway gave for it -------------
   //
   // For the whole life of this app it did not. `postEntry` read a `message`
-  // field, `apps/mcp/src/meetings/ingest.js` answers `{error,
+  // field, `packages/meetings/server/wire.js` answers `{error,
   // error_description}`, and so every refusal anybody has ever seen — in the
   // console, in the tray, in the queue file — read `gateway answered 400` and
   // nothing else. Eight parked meetings were diagnosed by reading a JSON file

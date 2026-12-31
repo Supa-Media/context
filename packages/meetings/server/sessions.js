@@ -92,7 +92,7 @@ const CLIENT_EVENTS = new Set(CLIENT_EVENT_TYPES);
  * A refusal a meeting client may see.
  *
  * `code` is the key of one of the contract's `ERRORS`, mapped to the wire
- * string at the response boundary in `ingest.js` — one place that spells the
+ * string at the response boundary in `wire.js` — one place that spells the
  * error codes, so a typo is a missing key rather than a code no client knows.
  */
 export class MeetingRefusal extends Error {
@@ -154,7 +154,7 @@ export function canSeeSession(record, tier) {
  *
  * Another workspace's id, an id nobody ever recorded, an id its owner deleted,
  * and an id this connection's tier may not see are the same 404. Spelled once
- * here because `ingest.js` and `updateSession` both have to give it and two
+ * here because `wire.js` and `updateSession` both have to give it and two
  * spellings would be two answers.
  */
 export function sessionNotFound() {
