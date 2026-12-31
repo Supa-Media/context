@@ -21,8 +21,8 @@ const APPS = ["meetings", "projects"];
 // phone and web app (its screens apart, so they load with the page), which also has to declare the packages it lists.
 const REGISTERS = ["apps/mcp/src/apps/bindings/", "apps/mobile/features/console/plugins/bundledApps.ts",
   "apps/mobile/features/console/plugins/bundledScreens.ts", "apps/mobile/package.json",
-  // Tests of Projects inside the console's own pages. They go with the app.
-  "apps/mobile/__tests__/apps/projects/"];
+  // Tests of an app inside the console's own pages. They go with the app.
+  ...APPS.map(app => `apps/mobile/__tests__/apps/${app}/`)];
 // An app's adapter in the gateway: it goes with the app, so it may import it. What it takes from the gateway in turn is
 // listed in apps/mcp/test/appFolders.test.mjs, and that list only shrinks.
 const ADAPTERS = { projects: "apps/mcp/src/projects/" };
@@ -123,9 +123,10 @@ test("an app imports only the SDK and shared helpers, never another app", () => 
 });
 
 test("taking an app out of the checkout takes out all that names it in the console", () => {
-  const consoles = REGISTERS.filter(place => place.startsWith("apps/mobile/")).sort();
   for (const [app, { package: name, folders: gone, registers: plain }] of Object.entries(REMOVALS)) {
     assert.equal(folders.get(name), `packages/${app}`);
+    const others = APPS.filter(other => other !== app).map(other => `apps/mobile/__tests__/apps/${other}/`);
+    const consoles = REGISTERS.filter(place => place.startsWith("apps/mobile/") && !others.includes(place)).sort();
     const taken = [...gone.filter(folder => folder !== `packages/${app}` && folder + "/" !== ADAPTERS[app]).map(folder => folder + "/"), ...Object.keys(plain), "apps/mobile/package.json"];
     assert.deepEqual(taken.sort(), consoles);
     for (const [file, specifier] of Object.entries(plain)) {

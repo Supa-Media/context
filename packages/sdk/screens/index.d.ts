@@ -38,7 +38,7 @@ export const fonts: Readonly<Record<"body" | "reading", string | undefined>>;
 export const pointerType: Readonly<Record<"label" | "meta" | "ui" | "lede" | "body" | "h3" | "h2" | "title", number>>;
 /** The size of a value in a dense table. */
 export const areasType: Readonly<Record<"value", number>>;
-export const layout: Readonly<Record<"minTouchTarget", number>>;
+export const layout: Readonly<Record<"minTouchTarget" | "phoneRowSub", number>>;
 
 export function useColors(): Colors;
 /** Styles built from the colours in force. Pass one module-level function, since the result is kept per function. */
@@ -339,6 +339,8 @@ export function ListRow(props: {
   testID?: string;
 }): ReactElement;
 export function ListGroup(props: { title?: string; aside?: ReactNode; children: ReactNode; testID?: string }): ReactElement;
+/** A group's name over a list or a table that `ListGroup` does not draw. */
+export function GroupHeading(props: { children: ReactNode; aside?: ReactNode; testID?: string }): ReactElement;
 export function RowFact(props: { children: ReactNode; wrap?: boolean; testID?: string }): ReactElement;
 
 export interface Column {
