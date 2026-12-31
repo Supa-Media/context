@@ -152,7 +152,8 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
   const drainKeys = Math.floor(DRAIN_KEYS / (1 + filters.length));
   const columnTypes = declared(apps);
   const names = columnTypes.map(([name]) => name);
-  const readId = apps.find((app) => app.idOf)?.idOf ?? (() => null);
+  const idReader = apps.find((app) => app.idOf)?.idOf ?? null;
+  const readId = idReader ?? (() => null);
   /** A row's upsert: its id and etag, then every declared column, null in a note no app holds. */
   const KEEP = `INSERT INTO ws_project_index (${[...OWN_COLUMNS, ...names].join(", ")}) VALUES (${[...OWN_COLUMNS, ...names].map(() => "?").join(", ")})
     ON CONFLICT(key) DO UPDATE SET ${["id", "etag", ...names].map((name) => `${name} = excluded.${name}`).join(", ")}`;
@@ -172,6 +173,10 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
     for (const app of apps) app.setup?.();
     // The same index the change log keeps (`changeLog.js`), so a key finds its row without walking them all.
     sql.exec("CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)");
+    // Rows written while no app reads ids hold none, at etags that look current. Once one is back, all are read again.
+    if (idReader === null) {
+      if (state("ids") !== "none") setState("ids", "none");
+    } else if (state("ids") === "none") clear();
     ready = true;
   }
 
@@ -463,6 +468,10 @@ export function noteIndex({ sql, objects, read, filters = [], unread = null, app
   /** Drop the index: the next list read starts the backfill again. */
   function forget() {
     schema();
+    clear();
+  }
+
+  function clear() {
     sql.exec("DELETE FROM ws_project_index");
     sql.exec("DELETE FROM ws_project_dirty");
     sql.exec("DELETE FROM ws_project_index_state");

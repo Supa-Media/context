@@ -102,7 +102,8 @@ is `projectIndex.js`.
   `ws_project_index_state`. A rename would rebuild every workspace's index and
   hold back each list until it was done.
 - Two apps can't declare one column, and only one app reads ids, since a row
-  holds one.
+  holds one. If no app reads ids for a while and one comes back, the index is
+  read again from the notes: rows written in between hold no id.
 - `workspaceIndex` is the object's own ask. A declared index that lists by id
   or includes something more needs an app to offer it (`lists`); with none
   offering it, the answer is `unknown_index`.

@@ -74,7 +74,7 @@ test("a position number is found by folder: the query never goes through every n
 test("a second app keeps its own columns in the index beside Projects, and the index works with neither", async () => {
   const { store, put } = await objectOf("ws_fake");
   store.rows.put(["areas", "areas/one", "projects", "projects/first"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
-  await put(40, "areas/one/about.md", "---\nlead: Someone\n---\n");
+  await put(40, "areas/one/about.md", "---\nlead: Someone\nowner: Not a project\n---\n");
   await put(41, "projects/first/about.md", "---\nid: WS-1\nowner: Somebody\n---\n");
   const areas = {
     id: "areas", asks: ["areaLeads"],
@@ -103,6 +103,28 @@ test("a second app keeps its own columns in the index beside Projects, and the i
   assert.deepEqual(none.workspaceIndex({ app: "projects", indexId: "workspace", version: 1 }, () => true), { served: true, error: "unknown_index" }, "a list by id is refused with nobody numbering");
 });
 
+test("an id saved while the app that reads ids was out is found once it is back", async () => {
+  const { store, put } = await objectOf("ws_fake");
+  store.rows.put(["projects", "projects/first", "projects/second"].map((path, i) => ({ id: `g-${i}`, path, kind: "folder", at: 1 })));
+  await put(50, "projects/first/about.md", "---\nid: WS-1\n---\n");
+  await put(51, "projects/second/about.md", "---\nid: WS-2\n---\n");
+  const wake = (...apps) => workspaceFacts(store.sql, store.objects, { apps: objectFacts(apps) });
+  const list = (facts) => facts.projectList({ label: "WS", index: "serve", sheets: false }, () => true);
+  assert.deepEqual(list(wake(projectFacts)).projects.map(({ id }) => id), ["WS-1", "WS-2"]);
+  const keys = store.sql.exec("SELECT key FROM ws_project_index WHERE id IS NOT NULL ORDER BY key").toArray().map((row) => row.key);
+  const settle = { id: "other", asks: ["settle"], start: () => ({ serve: (index) => ({ settle: () => index.settled(500) }) }) };
+  const without = wake(settle);
+  without.noteIndexNoted(keys[0]);
+  assert.equal(without.settle(), true);
+  assert.equal(store.sql.exec("SELECT count(*) AS n FROM ws_project_index WHERE id IS NOT NULL").toArray()[0].n, 1, "read with nobody to say what an id is");
+  const back = list(wake(projectFacts));
+  assert.deepEqual(back.projects.map(({ id }) => id), ["WS-1", "WS-2"]);
+  assert.equal(back.index.answered, "index");
+  const { rowid } = store.sql.exec("SELECT rowid FROM ws_project_index WHERE key = ?", keys[0]).toArray()[0];
+  list(wake(projectFacts));
+  assert.equal(store.sql.exec("SELECT rowid FROM ws_project_index WHERE key = ?", keys[0]).toArray()[0].rowid, rowid, "and read again only once");
+});
+
 test("two apps can't declare one index column, a column every row has, or a second reader of ids", async () => {
   const { store } = await objectOf("ws_fake");
   const app = (id, index) => ({ id, asks: [], start: () => ({ index, serve: () => ({}) }) });
@@ -110,4 +132,6 @@ test("two apps can't declare one index column, a column every row has, or a seco
   assert.throws(wake(app("one", { columns: [["same", "TEXT"]] }), app("two", { columns: [["same", "TEXT"]] })), /Two index columns named same/);
   assert.throws(wake(app("one", { columns: [["etag", "TEXT"]] })), /Two index columns named etag/);
   assert.throws(wake(app("one", { idOf: () => null }), app("two", { idOf: () => null })), /Two apps read a note's id/);
+  const lister = (id) => ({ id, asks: [], start: () => ({ serve: () => ({ lists: { numbered: () => ({ projects: [] }) } }) }) });
+  assert.throws(wake(lister("one"), lister("two")), /Two apps list notes by id/);
 });
