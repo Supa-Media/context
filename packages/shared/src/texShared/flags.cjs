@@ -65,7 +65,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
-  "areas.rebuilt-pages": { label: "Rebuilt Areas pages", description: "Draws the Areas list and chart from the Areas app in place of their old versions. They read and save the same notes either way; off returns to the old ones.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false },
+  "areas.rebuilt-pages": { label: "Rebuilt Areas pages", description: "Draws the Areas list, chart, side panel, routines and metric picker from the Areas app in place of their old versions. They read and save the same notes either way; off returns to the old ones.", added: "2026-12-31", expires: "2027-01-07", defaultOn: false, staff: true },
   "meetings.rebuilt-pages": { label: "Rebuilt Meetings pages", description: "Draws each Meetings page from the Meetings app in place of its old version. Recording and saving are the same code either way; off returns to the old pages.", added: "2026-12-31", expires: "2027-01-07", defaultOn: true },
   "projects.rebuilt-pages": { label: "Rebuilt Projects pages", description: "Draws each Projects page that has been rebuilt inside the Projects app in place of its old version. They look and work the same; off returns to the old version.", added: "2026-12-31", expires: "2027-01-07", defaultOn: true },
   "bots.shared-harness": { guarded: true, label: "Bot harness on shared logins", description: "A bot that only uses its environment's shared logins can test and change its main provider (Claude, Codex, Google) in Setup, behind the off rollback flag. Off returns Setup to today's own-sign-in path.", added: "2026-12-30", expires: "2027-01-06", defaultOn: false },
