@@ -22,7 +22,6 @@ import type { PropertyChanges } from "../useFolderPage";
 import { giveFocusBack } from "../../../../design/components/menuPress";
 import { useFocusBack } from "../tasks/usePanelBox";
 import { OwnerFace, type Face } from "../Glyphs";
-import { DelegateBar, type SeatIO } from "../organization/DelegateBar";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "../cards";
 import { AnyBotPanel } from "./LiveBotPanel";
@@ -72,6 +71,13 @@ import { useThreads } from "./useThreads";
 /** How many rows ask for their bot's status at once. */
 const ROWS_AT_ONCE = 4;
 
+/** Where the delegate bar is drawn: as rows of the directory or its own card. */
+export interface SeatBarPlace {
+  rows: boolean;
+  faceOf: (who: string | null) => Face;
+  compact: boolean;
+}
+
 export interface BotsPageProps {
   directory?: BotDirectory;
   root: string;
@@ -107,8 +113,8 @@ export interface BotsPageProps {
   hooks?: readonly HookRow[];
   /** How its area routines ran, for each bot's health. */
   routineState?: RoutineStateNow;
-  /** The reader's delegate seat (`DelegateBar.tsx`); absent where the gateway can't be asked. */
-  seat?: SeatIO;
+  /** Draws the reader's own delegate seat above the list; absent where the gateway can't be asked. Organization's, handed in (`../AreasPage.tsx`). */
+  seatBar?: (at: SeatBarPlace) => React.ReactNode;
   /** Keeps a picture in the workspace, for a picture sent in a bot's chat; absent where the reader may not write. */
   storePicture?: BotChatScreenProps["storePicture"];
   /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
@@ -125,7 +131,7 @@ export function threadPathsFor(bot: Bot | undefined, conversations: readonly Con
 }
 
 export function BotsPage(props: BotsPageProps) {
-  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture, onTex, complete = false } = props;
+  const { hooks, routineState = null, seatBar, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture, onTex, complete = false } = props;
   const { directory } = props;
   const toolsHere = !directory || directory.mine;
   const memory = directory ? JSON.stringify([workspaceId, directory.folder, me]) : root;
@@ -454,7 +460,7 @@ export function BotsPage(props: BotsPageProps) {
   const targets = directory ? refreshTargets(root, directory.folder, me ?? "", bots, directory.cards) : bots;
   const tools = (
     <>
-      {seat === undefined ? null : <DelegateBar rows={!!directory} io={seat} faceOf={faceOf} compact={compact} />}
+      {seatBar?.({ rows: !!directory, faceOf, compact })}
       {canEdit && create !== undefined && me !== undefined && targets.length > 0 ? (
         <AnyRefreshAll {...(directory && props.source ? { own: { directory, source: props.source, root, compact } } : {})} bots={targets} notes={notes} me={me} create={create} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
       ) : null}
