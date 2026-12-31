@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
 import { CONSOLE_CLIENT_ID } from "../../agentGrant";
@@ -126,6 +127,8 @@ async function moveOrRefuse(
     await ctx.db.patch(workspaceId, {
       localApproval: undefined, localServerHash: undefined, localSince: undefined, localCloudAt: undefined, localReturnedFrom: serverHash, updatedAt: now,
     });
+    // Links and pins the return's own moves left behind waited for this (`functions/linkRepairs.ts`, `claim`).
+    await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
   }
   // The workspace's access version is part of every cached grant fingerprint.
   await refreshSnapshot(ctx, workspaceId);

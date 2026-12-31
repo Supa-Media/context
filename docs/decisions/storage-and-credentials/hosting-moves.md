@@ -115,6 +115,8 @@ workspace object.
 - Each return leaves one full backup on the Mac's disk.
 - If a return stops halfway, the cloud's backup is partly newer than it was. Nobody opens it, and the next try finishes
   it.
+- Links, pins and recents follow what was renamed on the Mac only after the switch back (`claim` in
+  `functions/linkRepairs.ts`): names arrive a round before the rules that may have closed them.
 - If the Mac is lost, its owner cannot yet choose to go back to the cloud's backup.
 - The workspace's managed bucket gets each note the Mac brings back as the object takes it, from the object's own bytes
   (`backUp` in `movingFiles.js`). A bucket that fails is logged and never fails the move; that note's copy catches up at

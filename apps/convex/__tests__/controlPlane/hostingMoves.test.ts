@@ -68,6 +68,9 @@ test("it comes back only from the Mac that holds it", async () => {
   expect(await toCloud()).toMatchObject(moved);
   expect((await row()).localServerHash).toBeUndefined();
   expect(await opens()).toBe(true);
+  // The links and pins its moves left behind are taken up now, not at the next half hour.
+  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  expect(jobs.some(({ name }) => name.includes("repairWorkspace"))).toBe(true);
   expect(await toCloud()).toMatchObject(moved);
   expect(await toCloud({ serverId: otherMac })).toMatchObject({ ok: false });
   // And it can go again.
