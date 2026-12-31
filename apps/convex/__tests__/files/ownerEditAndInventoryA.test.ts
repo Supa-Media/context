@@ -14,6 +14,7 @@ import {
   danglingWorkspaceId,
 } from "./fixtures.helpers";
 import { bodyAtPath } from "./keyedNotes.helpers";
+import { readNoteAs } from "../readNoteAs.helpers";
 
 describe("an owner can edit their context", { timeout: 60_000 }, () => {
   test("migrates only reserved system objects and leaves notes untouched", async () => {
@@ -174,7 +175,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
 
   test("reads a note and gets an etag to save against", async () => {
     const f = await fixture();
-    const file = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+    const file = await readNoteAs(asUser(f.t, f.owner), {
       workspaceId: f.workspaceId,
       path: "1-projects/shared.md",
     });
@@ -238,7 +239,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     await share(f);
     const reader = asUser(f.t, f.reader);
     expect(
-      await reader.action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
+      await readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
     ).toMatchObject({ path: "1-projects/shared.md" });
     const result = await asUser(f.t, f.owner).action(
       api.functions.files.setNoteVisibility,
@@ -251,7 +252,7 @@ describe("an owner can edit their context", { timeout: 60_000 }, () => {
     expect(result.exception).toBe(true);
     // The rule is read where a member's access is decided: the member no longer reads the note.
     await expect(
-      reader.action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
+      readNoteAs(reader, { workspaceId: f.workspaceId, path: "1-projects/shared.md" }),
     ).rejects.toThrow();
   });
 });

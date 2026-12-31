@@ -8,6 +8,7 @@ import {
   errorCode,
 } from "../fixtures.helpers";
 import { fixture, errorShape, danglingWorkspaceId } from "./fixtures.helpers";
+import { readNoteAs, readNotesAs } from "../readNoteAs.helpers";
 
 /* -------------------------------------------------------------------------- */
 /*                              tenant isolation                              */
@@ -49,7 +50,7 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.action(api.functions.files.listManagedPlugins, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNote, { workspaceId, path: "1-projects/shared.md" }),
+        readNoteAs(as, { workspaceId, path: "1-projects/shared.md" }),
       // The offline mirror's two reads. A manifest that answered an empty list
       // for another tenant's context, instead of this refusal, would be an
       // oracle of a different shape: "empty" for a real context and "not
@@ -63,7 +64,7 @@ describe("a stranger cannot reach another workspace's files", () => {
       (workspaceId) =>
         as.mutation(api.functions.files.markActivitySeen, { workspaceId }),
       (workspaceId) =>
-        as.action(api.functions.files.readNotes, {
+        readNotesAs(as, {
           workspaceId,
           paths: ["1-projects/shared.md"],
         }),

@@ -11,6 +11,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asUser } from "./fixtures.helpers";
 import { FORM_BLOCK, RESPONSES, bodyOf, fixture, rewriteForm } from "./keyedFixture.forms.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 const failing = vi.hoisted(() => ({ sheetChanges: 0 }));
 
@@ -38,7 +39,7 @@ describe("a new answers sheet is the owners' alone on every road", { timeout: 60
   test("narrowing fails once: no member ever reads the sheet, and the retry leaves it owners-only", async () => {
     const f = await fixture();
     const read = (who: typeof f.owner) =>
-      asUser(f.t, who).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: SHEET });
+      readNoteAs(asUser(f.t, who), { workspaceId: f.workspaceId, path: SHEET });
 
     failing.sheetChanges = 1;
     await rewriteForm(f, withSheet(FORM_BLOCK)).catch(() => {});
@@ -62,10 +63,10 @@ describe("a new answers sheet is the owners' alone on every road", { timeout: 60
     });
     expect((await bodyOf(f, SHEET))?.startsWith("Id,By,At")).toBe(true);
     await expect(
-      asUser(f.t, f.member).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: SHEET }),
+      readNoteAs(asUser(f.t, f.member), { workspaceId: f.workspaceId, path: SHEET }),
     ).rejects.toThrow();
     await expect(
-      asUser(f.t, f.owner).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: SHEET }),
+      readNoteAs(asUser(f.t, f.owner), { workspaceId: f.workspaceId, path: SHEET }),
     ).resolves.toMatchObject({ path: SHEET });
   });
 });

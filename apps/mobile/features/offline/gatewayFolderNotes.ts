@@ -293,7 +293,7 @@ export async function peekNoteThroughGateway(options: {
   try {
     const note = await readNoteThroughGateway({ url: options.url, token: options.token, path: options.path, peek: true,
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.signal === undefined ? {} : { signal: options.signal }) });
-    return note === null ? null : { text: note.text, encrypted: note.encrypted };
+    return { text: note.text, encrypted: note.encrypted };
   } catch {
     return null;
   }

@@ -101,6 +101,7 @@ jest.mock("convex/react", () => {
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexError } from "convex/values";
+import "./gatewayActions";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";

@@ -157,7 +157,7 @@ export interface ConvexGatewayOptions {
     expectedEtag?: string;
   }) => Promise<{ path: string }>;
   /**
-   * Run `files.readNote`, for adding a resumed part to the note it continues.
+   * Read one note, for adding a resumed part to the note it continues.
    *
    * Optional, and absent means this writer cannot continue a note: it says so
    * through `canContinue`, nothing offers Resume over it, and a part that
@@ -534,4 +534,4 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
 export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 // The Convex calls a meeting's writer takes, in their own file (`noteCalls.ts`).
-export { readNoteThrough, writeNoteThrough, writeNoteWith } from "./noteCalls";
+export { writeNoteThrough, writeNoteWith } from "./noteCalls";

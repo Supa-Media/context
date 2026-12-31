@@ -32,6 +32,7 @@ import { asUser, createWorkspace, drainScheduled, type TestConvex } from "./fixt
 import { fixture, generationOf, isSealed, resetAfterEach, row } from "./managedEncryption.helpers";
 import { keyedFixture, keyOf } from "./keyedFixture.encrypt.helpers";
 import { bytesAtPath, type NoteBucket } from "./files/keyedNotes.helpers";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 const bucketOf = (f: { t: TestConvex; ours: Id<"workspaces">; backend: NoteBucket["backend"] }): NoteBucket => ({
   t: f.t,
@@ -46,7 +47,7 @@ async function makeKey(t: TestConvex, workspaceId: Id<"workspaces">) {
 }
 
 async function read(t: TestConvex, as: Id<"users">, workspaceId: Id<"workspaces">, path: string) {
-  const note = await asUser(t, as).action(api.functions.files.readNote, { workspaceId, path });
+  const note = await readNoteAs(asUser(t, as), { workspaceId, path });
   return note.text;
 }
 

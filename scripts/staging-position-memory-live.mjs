@@ -47,6 +47,9 @@ import {
   typedUpdate,
   userIdOfJwt,
 } from "./staging-position-memory.mjs";
+import { gatewayNoteReader } from "./gateway-read-note.mjs";
+
+const readGatewayNote = gatewayNoteReader("https://mcp-staging.context.lc");
 
 const MCP = "https://mcp-staging.context.lc/mcp";
 const GATEWAY = stagingGateway(MCP);
@@ -122,7 +125,7 @@ const appSave = (who, body) =>
 
 async function readNote(who, path) {
   try {
-    return await who.convex.action(ref("functions/files:readNote"), { workspaceId: who.workspaceId, path });
+    return await readGatewayNote(who.convex, { workspaceId: who.workspaceId, path });
   } catch (error) {
     if (error?.data?.code === "FILE_NOT_FOUND") return null;
     throw error;

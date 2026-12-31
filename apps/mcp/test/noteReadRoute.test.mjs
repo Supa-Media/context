@@ -4,8 +4,8 @@
 // note went blank. The app opened notes through the control plane, which ran its own copy of the editing-history
 // engine against the object while the gateway saved the typing with another; a read caught between two saves gave up,
 // and the app closed the note. These cases send the request the app sends and check the answer is the note, read by
-// the object's one engine, and that what this route does not serve is handed back to the control plane, never
-// refused as missing.
+// the object's one engine. What the object's one call leaves (a sheet opened as text, a Tex note, an old address) is
+// read from the request's own store since 2026-12-31 (SUPA-93): nothing goes back to the control plane.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `canSee` dropped from `handleNoteRead` → "the gateway judges the reader itself…" fails (the object is asked
@@ -33,10 +33,12 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
+import { STORED_READ_BYTES } from "../src/live/storedNoteRead.js";
 import { batchReadsOn } from "../src/http/batchReads.js";
 import { serveCollabReadMany } from "../src/workspaceStore/collabRead.js";
 import { handleNoteReadMany, NOTE_READ_MANY_PATH, READ_MANY_BYTES, READ_MANY_IN_FLIGHT, READ_MANY_PATHS, READ_MANY_PER_MINUTE, readManyInFlight, resetBatchCounts, takeBatch } from "../src/live/noteReadManyRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
+import { workspaceForwarding } from "../src/workspaceStore/forwardingRows.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import * as Y from "yjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -78,6 +80,7 @@ function namespace() {
           sql,
           objects: texObjects(sql),
           rows: workspaceRows(sql),
+          forwarding: workspaceForwarding(sql),
           person: personRows(sql),
           members: workspaceMembers(sql),
           binding: bindingRows(sql),
@@ -162,9 +165,14 @@ async function world({ notesHome = "object", batchReads = null } = {}) {
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000002.md", "# Daniel\n");
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000003.md", "# Secret\n\nNot for members.\n");
   object.store.rows.markBackfilled(1);
+  // The object answers its forwarding ledger once it holds its notes' facts.
+  object.store.facts = {};
+  object.store.forwarding.put({ version: 1, entries: [] });
   object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, notesHome), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   return { ns, env, token, object };
 }
+
+const MISSING = { outcome: "error", code: "FILE_NOT_FOUND", message: "That file does not exist." };
 
 const post = (w, address, body) =>
   worker.fetch(
@@ -222,9 +230,7 @@ test("a peek for a folder page's description reads the words and starts nothing"
 
 // SUPA-182 part 4: the Projects panel reads its pull requests from a sheet, and every app read of a sheet went to the
 // control plane, whose failure the panel showed as "None linked". A peek at a sheet is served here, as stored.
-// Sabotage, confirmed: `sheetPeek` forced false fails here (the peek answers 409); `peek &&` dropped from it fails
-// here too (an open of a sheet is answered).
-test("a peek at a sheet reads its text in the object; an open of one, or a held-back one, is the control plane's", { skip }, async () => {
+test("a sheet reads its text, peeked at or opened; a held-back one answers as a missing one", { skip }, async () => {
   const w = await world();
   const sheetId = "0199a000-0000-7000-8000-000000000004";
   const heldId = "0199a000-0000-7000-8000-000000000005";
@@ -240,9 +246,9 @@ test("a peek at a sheet reads its text in the object; an open of one, or a held-
   assert.equal(peeked.status, 200, JSON.stringify(body));
   assert.equal(body.text, "repo,number,project\nacme/shop,7,SUPA-182\n");
   assert.equal(body.documentId, undefined, "no editing history was started for a look");
-  // Opening a sheet to edit it is still the control plane's.
   const opened = await open(w, "areas/prs.csv");
-  assert.deepEqual([opened.status, await opened.json()], [409, { error: "not_object" }]);
+  const sheet = await opened.json();
+  assert.deepEqual([opened.status, sheet.text, sheet.path, sheet.noteId], [200, "repo,number,project\nacme/shop,7,SUPA-182\n", "areas/prs.csv", sheetId]);
   // A member is held back from a private sheet exactly as from a missing one, and its words are never asked for.
   RULES.notes.push({ path: "areas/held.csv", visibility: "private" });
   try {
@@ -254,7 +260,7 @@ test("a peek at a sheet reads its text in the object; an open of one, or a held-
     const held = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/held.csv", peek: true });
     const missing = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/nobody.csv", peek: true });
     const heldBody = await held.json();
-    assert.deepEqual([held.status, heldBody], [409, { error: "not_object" }]);
+    assert.deepEqual([held.status, heldBody], [404, { error: "not_found" }]);
     assert.deepEqual([missing.status, await missing.json()], [held.status, heldBody], "held back and missing answer alike");
     assert.ok(!w.ns.ops.includes("ws.collab.read"), "the object was asked for a sheet's words this reader may not have");
   } finally {
@@ -269,7 +275,7 @@ test("the bare address (no workspace in it) opens the same note", { skip }, asyn
   assert.equal((await response.json()).text, "# Daniel\n");
 });
 
-test("a note this reader may not see is handed to the control plane exactly as a missing one, and never read", { skip }, async () => {
+test("a note this reader may not see answers exactly as a missing one, and is never read", { skip }, async () => {
   const w = await world();
   // A member, not the owner: the private note is held back from them.
   w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
@@ -279,21 +285,88 @@ test("a note this reader may not see is handed to the control plane exactly as a
   const hiddenBody = await hidden.json();
   const missing = await open(w, "areas/nobody.md");
   const missingBody = await missing.json();
-  assert.deepEqual([hidden.status, hiddenBody], [409, { error: "not_object" }]);
+  assert.deepEqual([hidden.status, hiddenBody], [404, { error: "not_found" }]);
   assert.deepEqual([missing.status, missingBody], [hidden.status, hiddenBody], "held back and missing answer alike");
-  assert.ok(!w.ns.ops.includes("ws.collab.read"), "the object was asked for a note's words this reader may not have");
+  assert.ok(!w.ns.ops.includes("ws.collab.read") && !w.ns.ops.includes("get"), `the note's words were asked for: ${w.ns.ops.join(", ")}`);
 });
 
-test("what this route does not serve goes to the control plane, not refused", { skip }, async () => {
+test("a file that is not there is not found, and what this route does not take is refused", { skip }, async () => {
   const w = await world();
   for (const path of ["areas/photo.png"]) {
     const response = await open(w, path);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], path);
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], path);
   }
   const plumbing = await open(w, ".context/collaboration/v1/heads/x.json");
   assert.equal(plumbing.status, 400);
   const extra = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "todo.md", text: "x" });
   assert.equal(extra.status, 400, "nothing rides along");
+});
+
+/** Alice's world with a sheet beside her notes, and a renamed note's old addresses. */
+async function widerWorld(role = "owner") {
+  const w = await world();
+  const { store } = w.object;
+  const noteId = "0199a000-0000-7000-8000-000000000005";
+  store.rows.put([{ id: "f-5", path: "areas/prs.csv", kind: "file", at: 5, storageKey: `notes/${noteId}.md`, noteId, etag: "e-5" }]);
+  await store.objects.put("notes/0199a000-0000-7000-8000-000000000005.md", "repo,number\nacme/shop,7\n");
+  store.forwarding.put({ version: 2, entries: [{ from: "areas/dan.md", to: "areas/daniel-2.md", kind: "note", at: 1 }, { from: "areas/open.md", to: "areas/secret.md", kind: "note", at: 1 }] });
+  store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role, groups: [], at: 1 }]);
+  await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role, groups: [], at: 1 }]);
+  return w;
+}
+
+test("a batch reads a sheet from the store, and never follows an old address", { skip }, async () => {
+  const w = await widerWorld();
+  resetBatchCounts();
+  const batch = await (await readMany(w, { paths: ["areas/prs.csv", "areas/dan.md"] })).json();
+  assert.deepEqual(batch.results.map((r) => [r.path, r.note?.text ?? r.code]), [["areas/prs.csv", "repo,number\nacme/shop,7\n"], ["areas/dan.md", "FILE_NOT_FOUND"]]);
+});
+
+// Sabotage: `readable(landed)` dropped in `storedNoteRead.js` → the member reads the private note here.
+test("a renamed note's old address opens it where it is now, and only for a reader who may see it there", { skip }, async () => {
+  const w = await widerWorld("member");
+  const moved = await (await open(w, "areas/dan.md")).json();
+  assert.deepEqual([moved.path, moved.text], ["areas/daniel-2.md", "# Daniel\n"]);
+  const held = await open(w, "areas/open.md");
+  assert.deepEqual([held.status, await held.json()], [404, { error: "not_found" }]);
+  // A note this reader may not see is not found, even where its address once moved on.
+  const hidden = await open(w, "areas/secret.md");
+  assert.deepEqual([hidden.status, await hidden.json()], [404, { error: "not_found" }]);
+});
+
+// What lets a person outside `@context-lc` read it: `pinnedReach.ts` sends their own grant to its address.
+test("a person's own grant opens a pinned workspace by its name, for what its rules show a guest and nothing more", { skip }, async () => {
+  const w = await world();
+  const wsid = "wPinned";
+  const at = (n) => `0199a000-0000-7000-8000-00000000001${n}`;
+  // `index.md` is open to All Context users; `team` here means the members, so a guest's rules never say it.
+  const held = (index, staff) => ({ etag: "p.1", accessVersion: 1, folders: [], notes: [{ path: "index.md", visibility: index }, { path: "staff.md", visibility: staff }] });
+  await workspaceClient(w.env, PWID).access.reach.put([
+    { workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 },
+    { workspaceId: wsid, slug: "context-lc", kind: "shared", role: "member", groups: ["#reads-as-guest", "everyone"], pinned: true, at: 1 },
+  ]);
+  const client = workspaceClient(w.env, wsid);
+  await client.setHome("object");
+  await client.setEncryption("none");
+  const { store } = w.ns.get(w.ns.idFromName(`workspace:${wsid}`));
+  store.rows.pinWorkspace(wsid);
+  store.rows.put(["index.md", "staff.md"].map((path, n) => ({ id: `p-${n}`, path, kind: "file", at: n + 1, storageKey: `notes/${at(n)}.md`, noteId: at(n), etag: `p-${n}` })));
+  store.rows.putRules(held("team", "team"));
+  store.rows.putRules(held("@everyone", "private"), "guest");
+  store.facts = {};
+  store.forwarding.put({ version: 1, entries: [] });
+  store.members.setHome("object");
+  await store.objects.put(`notes/${at(0)}.md`, "# Welcome\n");
+  await store.objects.put(`notes/${at(1)}.md`, "# Staff\n");
+  store.rows.markBackfilled(1);
+  store.binding.put({ sealed: await sealBinding({ ...answerFor(wsid), privacy: held("team", "team") }, { secret: SECRET, workspaceId: wsid }), at: Date.now(), epoch: store.binding.get().epoch });
+  const seen = await open(w, "index.md", "/@context-lc");
+  assert.deepEqual([seen.status, (await seen.json()).text], [200, "# Welcome\n"]);
+  for (const path of ["staff.md", "nobody.md"]) {
+    const response = await open(w, path, "/@context-lc");
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], path);
+  }
+  assert.equal((await open(w, "index.md", "/@somebody-else")).status, 403);
 });
 
 /** The handler alone, over a store whose object answers `answer` for the read. */
@@ -354,10 +427,64 @@ test("a read the engine cannot finish is unavailable, never the note's Markdown 
   assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }]);
 });
 
+// The app drops its copy of a missing note, so a busy object must never read as one (review of context#2891).
+// Sabotage: `noteAt(path).catch(() => null)` put back, or `present` swallowing the throw → 404 here.
+test("a lookup that fails is unavailable, never missing, opened or in a batch, and alike for a held-back note", async () => {
+  const busy = async () => { throw new Error("Durable Object is overloaded"); };
+  const rowFails = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    store.oneRead = () => ({ ...view, noteAt: busy, readManyInObject: async () => new Map() });
+    return store;
+  };
+  const probeFails = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    store.oneRead = () => ({ ...view, noteAt: async () => null, existsMetadata: busy });
+    return store;
+  };
+  for (const make of [rowFails, probeFails]) {
+    for (const path of [PLAN, "2-areas/private.md"]) {
+      const response = await handleNoteRead(request({ path }), make(), TEAM);
+      assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }], `${make.name} ${path}`);
+    }
+    for (const batchReads of [false, true]) {
+      resetBatchCounts();
+      const batch = await (await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), { ...make(), batchReads }, TEAM)).json();
+      assert.deepEqual(batch.results.map((r) => r.code), ["STORAGE_UNSAFE", "STORAGE_UNSAFE"], `${make.name} ${batchReads}`);
+    }
+  }
+});
+
+// Sabotage: the `noteAt` line dropped from `present` → the held-back note is 503 and the missing one 404.
+test("storage failing after the row was found tells no held-back note from a missing one", async () => {
+  // As the id layer answers: storage is asked only for a path that has a row.
+  const HELD = "2-areas/private.md";
+  const make = () => {
+    const store = handlerStore(null);
+    const view = store.oneRead(store);
+    const noteAt = async (path) => (path === HELD ? await view.noteAt(path) : null);
+    store.oneRead = () => ({ ...view, noteAt, existsMetadata: async (path) => { if ((await noteAt(path)) !== null) throw new Error("storage is down"); return false; } });
+    return store;
+  };
+  for (const path of [HELD, "2-areas/nobody.md"]) {
+    const response = await handleNoteRead(request({ path }), make(), TEAM);
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], path);
+  }
+});
+
+test("an old address whose ledger cannot be read is unavailable, never missing", async () => {
+  const store = handlerStore(null);
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, noteAt: async () => null, get: async () => { throw new Error("down"); } });
+  const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [503, { error: "unavailable" }]);
+});
+
 // Sabotage (2026-11-17): without the `miss` check in `handleNoteRead`, this throws reading `markdown.text`.
-test("a row gone between the lookup and the object's read is handed to the control plane, not an error", async () => {
+test("a row gone between the lookup and the object's read is not found, not an error", async () => {
   const response = await handleNoteRead(request({ path: PLAN }), handlerStore({ miss: true }), TEAM);
-  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }]);
 });
 
 test("a password-encrypted note is its ciphertext, read-only", async () => {
@@ -369,16 +496,49 @@ test("a password-encrypted note is its ciphertext, read-only", async () => {
   assert.deepEqual([body.text, body.etag, body.readOnly, body.encrypted], [text, "raw", true, true]);
 });
 
-test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {
+test("a workspace whose notes are not in its object yet is read from its own store, its object never asked", async () => {
   for (const home of ["bucket", "dual"]) {
     let asked = false;
     const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }, home);
     const view = store.oneRead(store);
     store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
     const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], home);
+    assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }], home);
     assert.equal(asked, false, home);
   }
+});
+
+// The object's one call leaves a Tex note (`readInObject` answers `null`): its text is behind the store's own routing.
+test("a note of Tex's is read from the store that holds it, opened, peeked at or in a batch", async () => {
+  const text = "# Likes tea\n";
+  const texStore = () => {
+    const store = handlerStore(null);
+    const get = store.get;
+    store.get = async (key) => (key === PLAN ? { key, etag: "tex-1", size: text.length, text: async () => text } : await get(key));
+    store.existsMetadata = async (key) => key === PLAN;
+    const view = store.oneRead(store);
+    store.oneRead = (outer) => ({ ...view, get: outer.get, existsMetadata: outer.existsMetadata, noteIdAt: async () => "x" });
+    return store;
+  };
+  for (const peek of [undefined, true]) {
+    const response = await handleNoteRead(request({ path: PLAN, ...(peek ? { peek } : {}) }), texStore(), TEAM);
+    const body = await response.json();
+    assert.deepEqual([response.status, body.text, body.etag, body.noteId, body.visibility], [200, text, "tex-1", "x", "team"]);
+  }
+  resetBatchCounts();
+  const batch = await (await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), texStore(), TEAM)).json();
+  assert.deepEqual(batch.results.map((r) => [r.path, r.note?.text ?? r.code]), [[PLAN, text], ["2-areas/private.md", "FILE_NOT_FOUND"]]);
+});
+
+test("a file too large to hold is said to be, never read", async () => {
+  const store = handlerStore(null);
+  const get = store.get;
+  store.get = async (key) => (key === PLAN ? { key, etag: "e", size: STORED_READ_BYTES + 1, text: async () => assert.fail("read") } : await get(key));
+  store.existsMetadata = async () => true;
+  const view = store.oneRead(store);
+  store.oneRead = (outer) => ({ ...view, get: outer.get, existsMetadata: outer.existsMetadata });
+  const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
+  assert.deepEqual([response.status, await response.json()], [413, { error: "too_large" }]);
 });
 
 test("a session without read access is refused before anything is looked up", async () => {
@@ -393,7 +553,7 @@ test("the gateway judges the reader itself: a note its rules hold back is never 
   const view = store.oneRead(store);
   store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return { served: true, markdown: { etag: "raw", size: 6, text: "secret" }, collaboration: null }; } });
   const response = await handleNoteRead(request({ path: "2-areas/private.md" }), store, TEAM);
-  assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }]);
+  assert.deepEqual([response.status, await response.json()], [404, { error: "not_found" }]);
   assert.equal(asked, false, "the object was asked for a note this reader may not see");
 });
 
@@ -524,21 +684,21 @@ test("a held-back note in a batch answers as a missing one, and its words are ne
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.deepEqual(body.results, [
     body.results[0],
-    { path: "areas/secret.md", outcome: "not_served" },
-    { path: "areas/nobody.md", outcome: "not_served" },
+    { path: "areas/secret.md", ...MISSING },
+    { path: "areas/nobody.md", ...MISSING },
   ]);
   assert.equal(body.results[0].outcome, "read");
   assert.equal(w.ns.ops.filter((op) => op === "ws.collab.read").length, 1, `only the note this reader may see was read: ${w.ns.ops.join(", ")}`);
   assert.ok(!JSON.stringify(body).includes("Not for members"));
 });
 
-test("a batch hands back what it does not serve, path by path, and refuses what it does not take", { skip }, async () => {
+test("a batch says which files are not there, path by path, and refuses what it does not take", { skip }, async () => {
   const w = await world();
   w.ns.ops.length = 0;
   const response = await readMany(w, { paths: ["areas/photo.png", "areas/notes.pdf"] });
   assert.deepEqual((await response.json()).results, [
-    { path: "areas/photo.png", outcome: "not_served" },
-    { path: "areas/notes.pdf", outcome: "not_served" },
+    { path: "areas/photo.png", ...MISSING },
+    { path: "areas/notes.pdf", ...MISSING },
   ]);
   assert.ok(!w.ns.ops.includes("ws.collab.read"), w.ns.ops.join(", "));
   const tooMany = Array.from({ length: READ_MANY_PATHS + 1 }, (_, i) => `n${i}.md`);
@@ -547,14 +707,14 @@ test("a batch hands back what it does not serve, path by path, and refuses what 
   }
 });
 
-test("a batch a workspace's object cannot answer goes to the control plane whole, its object never asked", async () => {
+test("a batch a workspace's object cannot answer is read from its own store, its object never asked", async () => {
   for (const home of ["bucket", "dual"]) {
     let asked = false;
     const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }, home);
     const view = store.oneRead(store);
     store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
     const response = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, TEAM);
-    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], home);
+    assert.deepEqual([response.status, await response.json()], [200, { results: [{ path: PLAN, ...MISSING }] }], home);
     assert.equal(asked, false, home);
   }
   const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
@@ -577,7 +737,7 @@ test("in a batch, the gateway judges each reader itself: a note its rules hold b
   store.oneRead = () => ({ ...view, readInObject: async (path) => { asked.push(path); return { served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }; } });
   const response = await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), store, TEAM);
   const body = await response.json();
-  assert.deepEqual(body.results.map((r) => [r.path, r.outcome]), [[PLAN, "read"], ["2-areas/private.md", "not_served"]]);
+  assert.deepEqual(body.results.map((r) => [r.path, r.outcome]), [[PLAN, "read"], ["2-areas/private.md", "error"]]);
   assert.deepEqual(asked, [PLAN], "the object was asked for a note this reader may not see");
 });
 
@@ -590,7 +750,7 @@ test("held back, missing, a Tex note and a normal note in one batch: the held-ba
   await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
   resetBatchCounts();
   const mixed = await (await readMany(w, { paths: ["todo.md", "areas/secret.md", "areas/nobody.md", "tex/memory.md"] })).json();
-  assert.deepEqual(mixed.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "not_served"], ["areas/nobody.md", "not_served"], ["tex/memory.md", "not_served"]]);
+  assert.deepEqual(mixed.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "error"], ["areas/nobody.md", "error"], ["tex/memory.md", "error"]]);
   // The same calls to the object for a held-back note as for a missing one, so neither answer nor cost tells them apart.
   const opsFor = async (path) => {
     w.ns.ops.length = 0;
@@ -702,7 +862,7 @@ test("with batched reads on, a held-back note answers and costs as a missing one
     return { body, ops: [...w.ns.ops] };
   };
   const mixed = await opsFor(["todo.md", "areas/secret.md"]);
-  assert.deepEqual(mixed.body.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "not_served"]]);
+  assert.deepEqual(mixed.body.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "error"]]);
   assert.ok(!JSON.stringify(mixed.body).includes("Not for members"));
   const hidden = await opsFor(["todo.md", "areas/secret.md"]);
   const missing = await opsFor(["todo.md", "areas/nobody.md"]);
@@ -745,7 +905,7 @@ test("with batched reads on, the gateway judges each reader itself; an engine er
   store.oneRead = () => ({ ...view, readInObject: async () => assert.fail("path by path"), readManyInObject: async ({ paths }) => { asked.push(...paths); return new Map(paths.map((path) => [path, one])); } });
   resetBatchCounts();
   const body = await (await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), store, TEAM)).json();
-  assert.deepEqual(body.results.map((r) => [r.path, r.outcome, r.code ?? null]), [[PLAN, "error", "STORAGE_UNSAFE"], ["2-areas/private.md", "not_served", null]]);
+  assert.deepEqual(body.results.map((r) => [r.path, r.outcome, r.code ?? null]), [[PLAN, "error", "STORAGE_UNSAFE"], ["2-areas/private.md", "error", "FILE_NOT_FOUND"]]);
   assert.deepEqual(asked, [PLAN], "the object was asked for a note this reader may not see");
   const plain = await (await handleNoteReadMany(manyRequest({ paths: [PLAN], plain: true }), store, TEAM)).json();
   assert.deepEqual([plain.results[0].outcome, plain.results[0].note.text], ["read", "old"]);

@@ -1,6 +1,7 @@
 import type { ReactAction } from "convex/react";
 import type { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import type { ReadNotes } from "../files/useReadNotes";
 import type { MirrorActions } from "../../offline/useMirrorSync";
 import type { BatchRead, ChangesPage, ManifestPage } from "../../offline/mirrorSync";
 
@@ -21,7 +22,7 @@ export function mirrorActionsFor({
   syncTreeChangesAction,
 }: {
   syncManifestAction: ReactAction<typeof api.functions.files.syncManifest>;
-  readNotesAction: ReactAction<typeof api.functions.files.readNotes>;
+  readNotesAction: ReadNotes;
   syncTreeChangesAction?: ReactAction<typeof api.functions.treeChanges.syncTreeChanges>;
 }): MirrorActions {
   return {

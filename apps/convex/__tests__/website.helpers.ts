@@ -24,6 +24,7 @@ import {
 } from "./fixtures.helpers";
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { readNoteAs } from "./readNoteAs.helpers";
 
 export interface Fixture {
   t: TestConvex;
@@ -124,8 +125,7 @@ export async function writeNote(
   text: string,
   as: Id<"users"> = f.owner,
 ): Promise<string> {
-  const current = await asUser(f.t, as)
-    .action(api.functions.files.readNote, { workspaceId: f.workspaceId, path })
+  const current = await readNoteAs(asUser(f.t, as), { workspaceId: f.workspaceId, path })
     .catch(() => null);
   const written = await asUser(f.t, as).action(api.functions.files.writeNote, {
     workspaceId: f.workspaceId,
@@ -156,7 +156,7 @@ export async function readNoteText(
   f: Pick<Fixture, "t" | "owner" | "workspaceId">,
   path: string,
 ): Promise<string> {
-  const file = await asUser(f.t, f.owner).action(api.functions.files.readNote, {
+  const file = await readNoteAs(asUser(f.t, f.owner), {
     workspaceId: f.workspaceId,
     path,
   });
