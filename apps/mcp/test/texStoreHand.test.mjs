@@ -197,11 +197,11 @@ test("a hand-over call that didn't come through the door is no call at all", asy
   await w.notes().ledger.append(CHAT, [say("t3")]);
 });
 
-test("the door hands over the grant's own chat only, for a staff text, and nothing else", async () => {
+test("the door hands over the grant's own chat only, and nothing else", async () => {
   const w = await filled();
-  const session = { actorClientId: TEXTS_GROUP_CLIENT_ID, texChatId: CHAT, texTaggerStaff: true, scope: "context:read context:write", scopes: ["context:read", "context:write"] };
+  const session = { actorClientId: TEXTS_GROUP_CLIENT_ID, texChatId: CHAT, scope: "context:read context:write", scopes: ["context:read", "context:write"] };
   const ask = (as, call = { op: "hand_out", to: TO }) => serveStoreHand(new Request("https://gateway/tex-mcp/store-hand", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify(call)) } }), as, w.env);
-  for (const bad of [{ texTaggerStaff: undefined }, { scope: "context:read", scopes: ["context:read"] }, { texChatId: undefined }, { actorClientId: "someone-else" }]) assert.equal((await ask({ ...session, ...bad })).status, 403);
+  for (const bad of [{ scope: "context:read", scopes: ["context:read"] }, { texChatId: undefined }, { texChatId: "not-a-chat" }, { actorClientId: "someone-else" }]) assert.equal((await ask({ ...session, ...bad })).status, 403);
   for (const op of ["ledger_read", "get", "wipe", "merge_out", undefined]) assert.equal((await ask(session, { op, to: TO })).status, 400);
   assert.equal((await ask(session)).status, 200);
 });
