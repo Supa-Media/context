@@ -18,6 +18,8 @@ import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { appDb } from "../src/apps/objectDb.js";
 import { lifecycleSteps } from "../src/projects/object/lifecycleAsks.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
+import { sheetCatalog } from "../src/apps/sheetCatalog.js";
+import { sheetIndex } from "../src/workspaceStore/sheetIndex.js";
 import { lifecycleCandidatesOf, projectSheets, drawnSheet } from "../src/projects/object/projectSheets.js";
 import { LIFECYCLE_CHECKS } from "../src/projects/object/projectIdFacts.js";
 import { MARKER_KEY } from "../src/encryption/primitives.js";
@@ -59,6 +61,11 @@ function world() {
   const rows = workspaceRows(sql);
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
+  // The same promises with the steps read from the row index (`projectSheetsFromRows.test.mjs`).
+  if (process.env.LIFECYCLE_ROWS === "on") {
+    store.sheets = sheetIndex(sql, { catalog: sheetCatalog });
+    facts.projectSheetRows((noteIds, withRows) => store.sheets.whole("projects", "lifecycle", noteIds, withRows));
+  }
   // The object's part of Projects, with nothing running in it but the index above.
   const part = { app: { facts, rows, sheetsBehind: () => [], sheetRead: () => ({ served: true }), sheetRows: () => ({ rows: [], behind: true }), lifecycleAsks: { stale: () => [], unreached: () => [], unknown: () => [], saved: () => ({ watched: false }), treeChanged() {} } } };
   store.apps = { of: () => part };
@@ -83,9 +90,9 @@ const SHEET = (state) => `id,step,type,owner,approvers,done when,prompt,state,by
 const TEMPLATE = "id,step,type,owner\nbrief,Write the brief,blocking,project owner\n";
 
 let rowN = 0;
-async function sheetRow(ws, path, etag, at = 500) {
+async function sheetRow(ws, path, etag, at = 500, size = 400) {
   rowN += 1;
-  await ws.rows.put([{ id: `s${rowN}`, noteId: ID(900 + rowN), path, kind: "file", etag, created: at, at }]);
+  await ws.rows.put([{ id: `s${rowN}`, noteId: ID(900 + rowN), path, kind: "file", etag, size, created: at, at }]);
 }
 const handOver = (ws, path, etag, text) => ws.form.saved({ path, etag, text });
 
@@ -142,6 +149,7 @@ test("what is kept is the sheet's own words, never done-when, prompt or template
 
 test("a sheet kept in the older shape is left out and named stale until it is handed over again", { skip }, async () => {
   const { ws, sql } = await seeded();
+  if (process.env.LIFECYCLE_ROWS === "on") sql.exec("DELETE FROM ws_sheet_files");
   sql.exec("UPDATE ws_project_sheets SET steps = ? WHERE path = 'projects/kitchen/lifecycle.csv'", JSON.stringify([{ id: "brief", step: "Write the brief", state: "active" }]));
   assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);
   const sheets = projectSheets({ db: appDb(sql) });
@@ -183,7 +191,7 @@ test("a sweep reads nothing until a sheet's row changes, and waits where only a 
 test("a sheet too long to keep, a blank one and a sealed one are not named stale for ever", { skip }, async () => {
   const { ws, sql } = await seeded();
   const sheets = projectSheets({ db: appDb(sql) });
-  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600, 60_020);
   await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", `id,step,note\na,A,${"x".repeat(60_000)}\n`);
   assert.deepEqual(sheets.stale(), []);
   assert.equal(byPath(await list(ws, "serve")).get("projects/kitchen/about.md"), undefined);

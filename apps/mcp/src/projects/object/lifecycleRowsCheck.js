@@ -7,6 +7,7 @@
  */
 import { reviewEvidence } from "../../../../../packages/shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "../../../../../packages/shared/src/sheetCsv.cjs";
+import { drawnRows, drawnSheet } from "./projectSheets.js";
 
 /** What today's tables keep of a cell that may hold a check's receipt (`drawnSheet`). */
 const TODAY = { evidence: reviewEvidence, check_run: (value) => /\bfails (\d{1,4})\b/.exec(value)?.[1] ?? "" };
@@ -47,9 +48,16 @@ export function compareRows(text, rows, columnNames) {
   return { steps: steps.length, twice, missing, extra: rows.length - found.size, moved, columns: [...columns].sort() };
 }
 
-/** `state` is how the index read the file (`sheetFlags`). One it keeps no rows of, being locked or too large, is only named. */
-export function logRowsCheck(noteId, text, rows, columnNames, state = "ok") {
-  const found = state === "ok" || state === "columns" ? compareRows(text, rows, columnNames) : null;
-  const same = found !== null && !found.moved && found.twice + found.missing + found.extra + found.columns.length === 0;
-  console.log(JSON.stringify({ event: "lifecycle_rows_check", noteId, state, same, ...found }));
+/**
+ * Whether the text the List would get from the rows is today's, to the letter. Not asked of a file with a row left out or
+ * without rows, which today's own copy goes on answering for.
+ */
+const drawnAlike = (text, rows, whole) => (whole && rows.length > 0 ? { drawn: drawnRows(rows) === drawnSheet(text) } : {});
+
+/** `state` is how the index read the file (`sheetFlags`). One it keeps no rows of, being locked or too large, is only named.
+ * `sized`: the file's row says how long it is; one that doesn't is answered from today's copy (`projectSheets.js`). */
+export function logRowsCheck(noteId, text, rows, columnNames, { state = "ok", bad = [] } = {}, sized = true) {
+  const found = state === "ok" || state === "columns" ? { ...compareRows(text, rows, columnNames), ...drawnAlike(text, rows, state === "ok" && bad.length === 0) } : null;
+  const same = found !== null && found.drawn !== false && !found.moved && found.twice + found.missing + found.extra + found.columns.length === 0;
+  console.log(JSON.stringify({ event: "lifecycle_rows_check", noteId, state, same, ...found, ...(sized ? {} : { sized }) }));
 }

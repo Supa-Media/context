@@ -34,6 +34,8 @@ export function appHost(id, store, given) {
     noteText: noteTextIn(objects),
     /** The rows of a CSV file this app declared, across every folder, and the files with rows left out (`sheetIndex.js`). */
     sheetRows: (sheet, asked, sees) => store.sheets.rows(id, sheet, asked, sees),
+    /** Of its files by ID, those kept whole, with their version: for files whose place and readers the app judged itself. */
+    sheetsWhole: (sheet, noteIds, withRows) => store.sheets.whole(id, sheet, noteIds, withRows),
     sheetFlags: (sheet, sees) => store.sheets.flagged(id, sheet, sees),
     sheetColumns: (sheet) => sheetCatalog.all.find((each) => each.key === `${id}/${sheet}`)?.sheet.columns.map((column) => column.name) ?? [],
     // Until a check-in asks for every app's files itself, an app with a sweep of its own passes them on.

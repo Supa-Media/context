@@ -21,10 +21,10 @@ function besideRows(app, { path, text, etag = null, sealed }) {
   try {
     // Kept at this very version, or there is nothing to hold it against: an older save arriving late, the app off.
     if (typeof text !== "string" || app.sheetRead({ path, text, etag, sealed: sealed === true }).kept !== true) return;
-    const noteId = app.rows.byPath(path)?.noteId;
+    const { noteId, size } = app.rows.byPath(path) ?? {};
     if (typeof noteId !== "string") return;
     const answer = app.sheetRows("lifecycle", { files: [noteId] }, () => true);
-    logRowsCheck(noteId, text, answer.rows, app.sheetColumns("lifecycle"), app.sheetFlags("lifecycle", (each) => each === path)[0]?.state);
+    logRowsCheck(noteId, text, answer.rows, app.sheetColumns("lifecycle"), app.sheetFlags("lifecycle", (each) => each === path)[0], typeof size === "number");
   } catch (error) {
     console.log(JSON.stringify({ event: "lifecycle_rows_check_failed", error: String(error?.name ?? "Error") }));
   }

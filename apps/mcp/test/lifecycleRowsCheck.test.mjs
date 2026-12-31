@@ -28,7 +28,7 @@ async function world(t) {
   w.store.members.setMeta("identity", { kind: "personal", slug: "nora" });
   // Projects starts off, so this workspace turned it on.
   await w.call("ws.facts", { ask: "appsOff", off: [], on: ["projects"] });
-  const file = (etag, at) => w.store.rows.put([{ id: "row-21", noteId: "0199a000-0000-7000-8000-000000000021", path: SHEET, kind: "file", storageKey: "files/0199a000-0000-7000-8000-000000000021.csv", etag, at }]);
+  const file = (etag, at) => w.store.rows.put([{ id: "row-21", noteId: "0199a000-0000-7000-8000-000000000021", path: SHEET, kind: "file", storageKey: "files/0199a000-0000-7000-8000-000000000021.csv", etag, size: 300, at }]);
   const checks = () => logs.filter((line) => line.includes("lifecycle_rows_check")).map((line) => JSON.parse(line));
   return { ...w, file, logs, checks };
 }
@@ -48,7 +48,7 @@ test("a sheet the row index has not read is named to the sweep, read once, and h
   await w.call("ws.form.saved", { path: SHEET, text: NEW, etag: "e2" });
   await w.settle();
   assert.equal(w.checks().length, 2);
-  assert.deepEqual(w.checks().at(-1), { event: "lifecycle_rows_check", noteId: "0199a000-0000-7000-8000-000000000021", state: "ok", same: true, steps: 2, twice: 0, missing: 0, extra: 0, moved: false, columns: [] });
+  assert.deepEqual(w.checks().at(-1), { event: "lifecycle_rows_check", noteId: "0199a000-0000-7000-8000-000000000021", state: "ok", same: true, steps: 2, twice: 0, missing: 0, extra: 0, moved: false, columns: [], drawn: true });
   // Only the rows are behind, as they are the day the file is first declared: today's own tables have it.
   w.store.sql.exec("DELETE FROM ws_sheet_files");
   w.store.sheets.switched(["projects"]);

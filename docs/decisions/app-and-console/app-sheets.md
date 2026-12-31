@@ -66,11 +66,27 @@ rewritten: only `id` and `step` are required, and every column but `state` may g
 `evidence` and `check_run` may hold a check's receipt, which is never kept in the object, so the rows get a part of each
 (`keeps`): the text before the receipt, and how many checks failed.
 
-Projects still answers from its own tables. Each time a sheet is handed over, its steps as read today are held against the
+Each time a sheet is handed over, its steps as read today are held against the
 index's rows (`apps/mcp/src/projects/object/lifecycleRowsCheck.js`), and the log event `lifecycle_rows_check` says `same`,
 or counts what differs and names the columns, never what a cell says. `apps/mcp/test/lifecycleRowsCheck.test.mjs` tries it.
 Two differences are expected: the index reads `waiting on` as `waiting_on`, and of two steps with one ID it keeps the
-first and marks the file. The log counts those as `twice`. A checked save can add none.
+first and marks the file. The log counts those as `twice`. A checked save can add none. `drawn` says whether the text the
+List would get from the rows is today's to the letter, and `sized: false` names a file whose row doesn't say how long it is.
+
+**The switch** (`CONTEXT_LIFECYCLE_ROWS`, off unless `on`). On, a sheet's steps are written out from its rows
+(`projectSheets.js` `drawnRows`); off, they come from Projects' own copy, `ws_project_sheets`. Both are kept at every save, so
+turning it on or off changes only which is read. A sheet with a row left out, a blank or locked one, and one past 48,000
+bytes are answered from Projects' copy either way, so nobody loses sight of a step the index leaves out.
+
+| Reads lifecycle steps | Under the switch |
+|---|---|
+| The Projects List, the projects page's diagnosis | Yes |
+| The projects table's next step, waiting on and progress, and so check-ins, area pages, work lists and stall alerts where they read it | Yes, as each row is read again |
+| Steps in inboxes, names with no inbox, step requests, a check-in's soonest due step (`lifecycleAsks.js`, `ownSteps.js`) | No: tables of their own, filled from the text at each save |
+
+So no table can go yet: `ws_project_sheets` still answers for the sheets above, and the `ws_lifecycle_*` ones are untouched.
+A list of 192 projects with 61 three-step sheets reads 5,137 rows from the index and 4,908 from Projects' copy: a row a step
+in place of one a sheet (`projectCosts.workerd.test.mjs`).
 
 A save is checked only in a projects folder (`apps/mcp/src/projects/sheetFolders.js`). The index keeps every file of the
 name, as Projects' own table does, because a note with a project ID is a project wherever it sits.

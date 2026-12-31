@@ -63,10 +63,15 @@ const STEPS = {
   "the index, built again": { read: 17_500, written: 5_500, says: /^192 projects/ },
   // Three projects past their next dated step: their owner's bot is told of each.
   "three stall alerts sent": { read: 7_500, written: 120, says: /^3 told/ },
+  // The same limits hold with the steps read from the row index: `LIFECYCLE_ROWS=on` runs all of this so. It reads a row
+  // a step where today's copy reads one a sheet.
+  "the index, every lifecycle read": { read: 6_400, written: 10, says: /^192 projects with 61 sheets/ },
+  "the projects page, every lifecycle read": { read: 3_700, written: 0, says: /^174 projects/ },
   "off: the index": { read: 50, written: 0, says: /^app_disabled/ },
   // The first call after the switch also tells the object, which keeps it, keeps when that was and the last
   // number given out by then (three rows, `projectsOff.js`), and asks its alarm again. Once only.
-  "off: open a project": { read: 120, written: 12, says: /turned off/ },
+  // It also looks at each lifecycle the row index holds, so one edited while Projects is off is read as new after.
+  "off: open a project": { read: 330, written: 12, says: /turned off/ },
   // Turned off, an edit still keeps the project's ID and its lifecycle's history.
   "off: edit a project": { read: 660, written: 90, says: /^written/ },
   "off: the stall alerts": { read: 20, written: 0, says: /^3 told/ },
@@ -130,6 +135,11 @@ export class WorkspaceStore extends BenchStore {
     }
     if (path === "/test/stalls") return (await this.ready().apps.of("projects").app.projectStalls.run(), await settled(this.behind), Response.json(this.uncounted.exec("SELECT count(owner_bot) AS n FROM ws_project_stalls WHERE cleared_at IS NULL").one().n + " told"));
     if (path === "/test/fill") return Response.json(this.fill());
+    if (path === "/test/sheets") {
+      const store = this.ready(), text = await request.text();
+      for (const { path, etag } of store.sql.exec("SELECT path, etag FROM ws_rows WHERE gone = 0 AND path LIKE '%/lifecycle.csv'").toArray()) store.sheets.saved({ path, text, etag }), store.facts.projectSheetSaved({ path, text, etag });
+      return Response.json({});
+    }
     if (path === "/test/sql") return Response.json(this.ready().sql.exec(await request.text()).toArray());
     const answer = await super.fetch(request);
     await settled(this.behind);
@@ -248,6 +258,9 @@ async function calls(real) {
     // What "forget" in projectIndex.js does, as an upgrade that starts the index over would.
     "the index, built again": { before: async () => { for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) await inside("/test/sql", "DELETE FROM " + table); }, run: index },
     "three stall alerts sent": { before: () => void (ahead += 4 * DAY), run: () => inside("/test/stalls") },
+    // A check-in's sweep has handed over every sheet by then, so the object tells each project's steps itself.
+    "the index, every lifecycle read": { before: async () => (await inside("/test/sheets", sheet("done", "active")), await index()), run: async () => (await index()).replace("projects", "projects with " + (await inside("/test/sql", "SELECT count(*) AS n FROM ws_project_sheets"))[0].n + " sheets") },
+    "the projects page, every lifecycle read": { run: () => page("controller") },
     "off: the index": { before: () => env[WORLD_BUCKETS](TEAM).put(".context/plugins/enabled.json", JSON.stringify({ version: 1, enabled: [], disabled: ["context-app-projects", "context-projects"] })), run: index },
     "off: open a project": { run: () => open("off") },
     "off: edit a project": fresh(front(6), (etag) => save(front(6), project(6, "done"), etag)),
@@ -308,7 +321,7 @@ test("each thing the Projects app does reads and writes a bounded number of rows
       script: bundle.outputFiles[0].text,
       compatibilityDate: "2026-08-01",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", ...on },
+      bindings: { GATEWAY_SECRET: "a".repeat(32), CONTROL_PLANE_URL: "https://control.example.invalid", CONTROL_PLANE_SECRET: "c".repeat(40), SEARCH_SUBREQUEST_BUDGET: "600", CONTEXT_PROJECT_INDEX: "serve", ...(process.env.LIFECYCLE_ROWS === "on" ? { CONTEXT_LIFECYCLE_ROWS: "on" } : {}), ...on },
       durableObjects: { WORKSPACE_STORE: { className: "WorkspaceStore", useSQLite: true } },
       handleRuntimeStdio: (stdout, stderr) => (stdout.resume(), stderr.resume()),
     }),

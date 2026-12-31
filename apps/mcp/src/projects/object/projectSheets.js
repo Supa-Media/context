@@ -22,6 +22,10 @@
  * reads that sheet itself as it does today. So there is no window between a sheet's save and its mark: the row is the
  * mark.
  *
+ * **From the rows** (SUPA-542): with `CONTEXT_LIFECYCLE_ROWS = "on"` a sheet's text is written out from its rows in the
+ * row index (`drawnRows`), to the letter what `drawnSheet` keeps. A sheet with a row left out there, a blank or sealed one,
+ * or one past `KEPT_CHARS` is still answered from here, which is kept as before, so either way of it can be turned on.
+ *
  * **Which sheet governs.** As the app finds it (`apps/mobile/.../projects/lifecycle.ts` `lifecycleCandidates`,
  * `useNearestLifecycle.ts`): the project's own copy, then the `lifecycle.csv` of each folder above it, the first that
  * is there, a blank one included; under `archive/` or a `_` folder only its own. It is resolved from the rows on every read, so a nearer
@@ -98,9 +102,20 @@ export function drawnSheet(text) {
   return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;
 }
 
+/** `drawnSheet` of a sheet, from its rows: each has every column of the app's that the file has. */
+export function drawnRows(rows) {
+  const has = rows[0]?.values ?? {};
+  const columns = DRAWN.filter((name) => Object.hasOwn(has, name));
+  const failures = Object.hasOwn(has, "check_run");
+  const lines = rows.map(({ values }) => [...columns.map((name) => cellOf(values[name])), ...(failures ? [values.check_run || "0"] : [])].join(","));
+  return `${[[...columns, ...(failures ? ["check_failures"] : [])].join(","), ...lines].join("\n")}\n`;
+}
+
 /** @param {{db: object, now?: () => number}} options */
 export function projectSheets({ db, now = Date.now }) {
   let made = false;
+  /** `(noteIds, withRows) => Map`: the sheets the row index keeps whole (`sheetIndex.js` `whole`), or null while it is off. */
+  let rowIndex = null;
   /** Where the next sweep's look starts (`stale`): in memory, so a restart only starts it over. */
   let sweptTo = "";
   /**
@@ -120,7 +135,22 @@ export function projectSheets({ db, now = Date.now }) {
   }
 
   /** The live row at `path` that wins it: `{etag}`, or null. */
-  const rowAt = (path) => all(db.exec("SELECT etag FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
+  const rowAt = (path) => all(db.exec("SELECT etag, note_id, size FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", path))[0] ?? null;
+
+  /** Of live rows of sheets, by path, the ones the row index answers for: `{etag, text?}`, the text with `withText`. */
+  function indexed(rows, withText = false) {
+    const out = new Map();
+    const small = rowIndex === null ? [] : rows.filter((row) => typeof row.note_id === "string" && typeof row.etag === "string" && typeof row.size === "number" && row.size <= KEPT_CHARS);
+    if (small.length === 0) return out;
+    const whole = rowIndex(small.map((row) => row.note_id), withText);
+    for (const { path, note_id: noteId, etag } of small) {
+      const kept = whole.get(noteId);
+      if (kept?.etag !== etag || kept.rows?.length === 0) continue;
+      const text = withText ? drawnRows(kept.rows) : "";
+      if (text.length <= KEPT_CHARS) out.set(path, { etag, ...(withText ? { text } : {}) });
+    }
+    return out;
+  }
 
   /**
    * A sheet's save handed over: kept when its etag is the row's now (or, from a hand-over that names none, at the row's
@@ -173,6 +203,8 @@ export function projectSheets({ db, now = Date.now }) {
       const row = rowAt(path);
       if (row === null) continue;
       if (!sees(path)) return null;
+      const answered = indexed([{ ...row, path }], true).get(path);
+      if (answered !== undefined) return { path, own: at === 0, ...answered };
       const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
       if (kept === undefined || kept.etag !== row.etag) return null;
       // A blank sheet still governs, as it does where the app reads it.
@@ -197,6 +229,8 @@ export function projectSheets({ db, now = Date.now }) {
     schema();
     const row = rowAt(path);
     if (row === null) return { etag: "", text: null };
+    const answered = indexed([{ ...row, path }], true).get(path);
+    if (answered !== undefined) return answered;
     const kept = all(db.exec("SELECT etag, blank, sealed, steps FROM ws_project_sheets WHERE path = ?", path))[0];
     if (kept === undefined || kept.etag !== row.etag) return { etag: null, text: null };
     return readOwn(kept);
@@ -207,11 +241,15 @@ export function projectSheets({ db, now = Date.now }) {
   function ownPage(paths) {
     if (!paths.length) return new Map();
     schema();
+    const answered = rowIndex === null ? new Map() : indexed(liveRows(paths), true);
+    const rest = paths.filter((path) => !answered.has(path));
+    if (!rest.length) return answered;
     const found = all(db.exec(
       "SELECT path, etag, blank, sealed, steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))",
-      JSON.stringify(paths),
+      JSON.stringify(rest),
     ));
-    return new Map(found.map(row => [row.path, readOwn(row)]));
+    for (const row of found) answered.set(row.path, readOwn(row));
+    return answered;
   }
 
   function readOwn(kept) {
@@ -224,20 +262,21 @@ export function projectSheets({ db, now = Date.now }) {
     }
   }
 
+  /** The live rows of sheets at `paths`, the newest winning each. */
+  const liveRows = (paths) => [...new Map(all(db.exec("SELECT r.path, r.etag, r.note_id, r.size FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' ORDER BY r.at", JSON.stringify(paths))).map((row) => [row.path, row])).values()];
+
   /** Of the sheets at `paths`, each one's etag now, and whether that save is kept here: a Map by path, none where no sheet is. */
   function versions(paths) {
     schema();
-    const found = new Map();
-    for (const row of all(
-      db.exec(
-        "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, substr(s.steps, 1, 32) AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
-        JSON.stringify(paths),
-      ),
-    )) {
-      const told = row.kept === row.etag && (Number(row.blank) === 1 || Number(row.sealed) === 1 || String(row.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`));
-      found.set(row.path, { etag: row.etag, told, ...(row.bytes > 512 * 1024 ? { oversized: true } : {}) });
-    }
-    return found;
+    const rows = liveRows(paths);
+    const answered = indexed(rows);
+    const rest = rows.filter((row) => !answered.has(row.path)).map((row) => row.path);
+    const kept = new Map(rest.length === 0 ? [] : all(db.exec("SELECT path, etag, blank, sealed, substr(steps, 1, 32) AS steps FROM ws_project_sheets WHERE path IN (SELECT value FROM json_each(?))", JSON.stringify(rest))).map((row) => [row.path, row]));
+    return new Map(rows.map(({ path, etag, size }) => {
+      const held = kept.get(path);
+      const told = answered.has(path) || (held !== undefined && held.etag === etag && (Number(held.blank) === 1 || Number(held.sealed) === 1 || String(held.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`)));
+      return [path, { etag, told, ...(size > 512 * 1024 ? { oversized: true } : {}) }];
+    }));
   }
 
   /**
@@ -302,5 +341,5 @@ export function projectSheets({ db, now = Date.now }) {
     treeChanged({ paths: null });
   }
 
-  return { saved, lifecycleOf, own, ownPage, versions, stale, treeChanged, forget };
+  return { saved, readRows: (from) => void (rowIndex = from), lifecycleOf, own, ownPage, versions, stale, treeChanged, forget };
 }
