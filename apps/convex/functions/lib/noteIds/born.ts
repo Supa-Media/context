@@ -13,6 +13,7 @@
 
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
+import { gatewayReachable } from "../workspaceObjects/door";
 import { copyRowOf } from "./state";
 
 /** Mark `workspaceId` keyed with nothing left to flip, when it qualifies; whether it did. */
@@ -49,5 +50,19 @@ export async function keyIfBornEmpty(ctx: MutationCtx, workspaceId: Id<"workspac
     keyedRecheckAt: now,
     flipped: 0,
   });
+  return true;
+}
+
+/** Records a workspace's object as its home at its first storage; whether there is one to open. */
+export async function bornOnObject(ctx: MutationCtx, workspaceId: Id<"workspaces">, now: number): Promise<boolean> {
+  const workspace = await ctx.db.get(workspaceId);
+  // One hosted on somebody's computer has no object of ours, and a deployment with no gateway has none at all.
+  if (workspace === null || workspace.localServerHash !== undefined || !gatewayReachable()) return false;
+  const record = await ctx.db
+    .query("workspaceObjectHomes")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .unique();
+  // One already recorded keeps its record: storage connected again does not move notes.
+  if (record === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: now, backfilledAt: now });
   return true;
 }

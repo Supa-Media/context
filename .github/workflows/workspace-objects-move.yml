@@ -1,11 +1,11 @@
-# Where every workspace stands on its move onto its workspace object, and a way
-# to start the move now instead of at the next hourly sweep (owner, 2026-11-20;
-# `apps/convex/functions/workspaceObjectsMove.ts`).
+# Where every workspace stands on its workspace object, and a way to open now
+# one whose own tries gave up, instead of at the next hourly sweep
+# (`apps/convex/functions/workspaceObjectsMove.ts`).
 #
 # `census` reads only: counts by storage kind, by each switch's home, how many
 # are wholly on their object, and the last run's word for the rest. `sweep`
-# starts a run for each managed workspace not yet moved, exactly as the hourly
-# cron does. Counts and closed words only: this log is public.
+# starts a run for each that is not. Counts and closed words only: this log is
+# public.
 name: Workspace objects move
 
 on:
@@ -19,7 +19,7 @@ on:
           - production
         default: staging
       run:
-        description: "census: count only. sweep: start moving every managed workspace not yet on its object."
+        description: "census: count only. sweep: start a run for every workspace not wholly open in its object."
         type: choice
         options:
           - census

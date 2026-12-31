@@ -485,11 +485,7 @@ crons.interval(
   {},
 );
 
-/**
- * Move every managed workspace onto its workspace object (`functions/workspaceObjectsMove.ts`; owner, 2026-11-20):
- * each one not wholly there and not tried within the hour gets a run that arms, copies, compares and switches it.
- * A bucket of the workspace's own is never moved.
- */
+/** Open in its object any new workspace whose own tries gave up (`functions/workspaceObjectsMove.ts`). */
 crons.interval("move workspaces onto their objects", { hours: 1 }, internal.functions.workspaceObjectsMove.sweep, {});
 
 export default omitPreviewCrons() ? cronJobs() : crons;

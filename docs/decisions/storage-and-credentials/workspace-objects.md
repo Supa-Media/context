@@ -55,57 +55,54 @@ rules and the text in one place that answers both in one call.
 - **A backup copy**: every save is also written behind to the workspace's
   managed bucket in the customer-data account. Nothing on a request ever reads
   it; it is what a lost object is rebuilt from, and the export's check.
-- **The switch**: each workspace has a `home` of `bucket`, `dual` or
-  `object` (`store/workspaceRouting.js`). Reads move one workspace at a time,
-  after a backfill and a parity check with zero differences, and go back in
-  one step. Old bucket keys and Convex node tables stay three days as the
-  rollback, then go.
+- **The home**: each workspace records a `home` (`store/workspaceRouting.js`),
+  and it is `object` from its first storage (below). `bucket` and `dual` are
+  what the older workspaces moved through; none is on either now.
 - **Bring your own bucket is retired for new connections.** Nobody new can
   connect one. A workspace already on one stays supported and moves onto its
   object like any other (below, "A bucket of the workspace's own").
 - **Self-hosting** runs the same objects on `workerd` (`wrangler dev` or a
   workerd deployment), so cloning and deploying without us still works.
 
-## Every workspace is moved on its own
+## Born on its object
 
-Decided by the owner, 2026-11-20: "please move everything to a durable
-object, unless they are bringing their own storage". Until then a workspace
-moved only when someone ran the workflows for it, so every workspace made
-after the first move stayed on the control plane and its bucket (a workspace
-with no `workspaceObjectHomes` record reads as `bucket`).
+Decided by the owner, 2026-11-20 ("please move everything to a durable
+object") and 2026-12-30 ("take an axe to convex except for auth ... we dont
+even need to fall back to convex"). By 2026-12-31 all 112 workspaces with
+storage were wholly on their objects, so the copy, the compare, the switches
+and the staff page that moved them were deleted. A new workspace no longer
+starts on Convex's rows and a bucket and moves off them minutes later.
 
-- **A new workspace is born on its object**: binding its managed bucket
-  (`managedProvisioningFns/complete.ts`, and a move back onto managed storage)
-  schedules `workspaceObjectsMove.advance` at once, which arms it before its
-  first folders are written, then copies, compares and switches it.
-- **Every other managed workspace** is picked up by the hourly sweep
-  (`workspaceObjectsMove.sweep`) until notes, access (members and invites, and
-  a personal workspace's person) and texting are all on the object.
-- **Each step is the workflows' own** (`workspaceObjects.setHome`, `backfill`,
-  `parity`; `accessObjects.setAccess`, `backfill`, `parity`;
-  `textingObjects.push`), so `object` still needs a fresh, clean parity check.
-  A step that cannot prove the copy stops with a closed word on the record
-  (`moveNote`) and the workspace stays where it was, tried again an hour later.
-  A lease (`moveLeaseUntil`) keeps two runs off one workspace.
-- **A bucket of the workspace's own moves too** (below); a workspace with no
-  storage waits for its bucket.
+- **The home is recorded with the first binding**, in its transaction
+  (`lib/noteIds/born.ts` `bornOnObject`, from `storage.applyBinding`), so no
+  note, row or read ever belongs anywhere else. A deployment with no gateway,
+  and a workspace hosted on somebody's computer, have no object to be born on.
+- **`workspaceObjectsMove.advance` opens it**, scheduled by that transaction:
+  Tex's rows from before there was storage, the first rules with the access
+  they are drawn from, whether there is a data key, then `object`; then who may
+  reach it (`accessObjects.ts`) and a personal workspace's texting. It asks the
+  object where it is first, and never pushes Convex's rules or rows over one
+  that is already the home.
+- **Until then a read is refused and asked again**, for about a second. A run
+  that fails tries again by itself, and the hourly sweep takes one that gave up.
+- **The first folders wait for it** (`lib/scaffold/inObject.ts`) and are laid in
+  the object, their access with them. Convex holds no row of them.
+- **A listing of who may reach it that left somebody out** never becomes what
+  decides: Convex goes on deciding until a whole one is read.
+- **A workspace still on its bucket or its rows** (a deployment kept by
+  somebody else, from before this) is left as it is, and logged
+  (`workspace_before_objects`). The release before this one moves it.
 - The "Workspace objects move" workflow prints the census (counts only) and
   can start the sweep at once.
 
-*Simplification cost:* going back to moving by hand leaves every new
-workspace on the slow path forever; forcing the switch without the parity
-check lets a cut-short copy answer as if whole. Tests:
+*Simplification cost:* recording the home after the binding opens a window in
+which a new note lands in Convex and the bucket, which nothing copies any more.
+Pushing without asking the object first puts old rules over newer ones. Tests:
 `apps/convex/__tests__/workspaceObjectsMove.test.ts`.
 
-### Recovery checks during migration (SUPA-93)
+### Layout and backup checks (SUPA-93)
 
-The hourly move sweep checks the existing home record before reading a binding
-or any members. A lease, retry delay or fully moved home can settle that
-decision alone. A personal workspace still needs both its person access and
-texting on Cloudflare to take the shortcut. The census and actual move steps
-still use the full facts and the same comparisons.
-
-Signup still lays out folders immediately. Verification that finds an empty
+Signup lays out folders immediately. Verification that finds an empty
 or unrecognised layout schedules a check of that workspace after one hour.
 A daily scan in pages of 50 catches missed checks and reaches older bindings.
 Recovery can therefore take a day after an interrupted check. A stale tree,
@@ -114,37 +111,24 @@ workspace has no notes. None of these authorises creating folders.
 
 The backup retry uses the existing plan index to skip attempts younger than
 ten minutes. Its pending count is for that scan. The operator count includes
-recent attempts too. Tests cover recovery in `workspaceObjectsMove.test.ts`,
-`relayMissingLayouts.test.ts` and `managedProvisioning/backupPending.test.ts`.
+recent attempts too. Tests: `relayMissingLayouts.test.ts` and
+`managedProvisioning/backupPending.test.ts`.
 
-## A bucket of the workspace's own moves onto its object too
+## A bucket of the workspace's own
 
-Decided by the owner, 2026-11-22, choosing "Full object, their bucket as copy"
-over an object that holds only the rows and search indexes, and over leaving
-them on the search database: "we're still gonna support this, but we're just
-not supporting it for future people... it shouldn't be slower in searching
-and indexing notes". Until then the sweep skipped a workspace on a bucket of
-its own, so it alone was still searched through the per-context search
-database, the one reason that path was kept.
+Decided by the owner, 2026-11-22, choosing "Full object, their bucket as copy":
+"we're still gonna support this, but we're just not supporting it for future
+people". Such a workspace is on its object like any other.
 
-- **It moves like a managed workspace**: armed, copied, compared, switched,
-  through the same steps and guards (`lib/workspaceObjects/moveStep.ts`).
-- **The owner's bucket stays whole.** In `object` every save and delete is
-  still made in the workspace's bucket, written behind the response
-  (`store/workspaceRouting.js`), whichever bucket the binding names; for this
-  workspace that is the owner's. Older saved versions stay read from it. It is
-  never emptied: Context still never deletes what a save did not.
+- **The owner's bucket stays whole.** Every save and delete is still made in
+  the workspace's bucket, written behind the response
+  (`store/workspaceRouting.js`), whichever bucket the binding names. Older saved
+  versions stay read from it. Context still never deletes what a save did not.
 - **Nothing written into it from outside is picked up**, as for any bucket
-  since 2026-10-15, so the object needs no sync back from it.
+  since 2026-10-15.
 - **Why not an object of rows and indexes only:** the word index and its
   snippets hold the note text anyway, so it would keep nothing more of the
-  owner's content out of the object, and it would add a third home and keep
-  every note read on the slow bucket path.
-
-*Simplification cost:* skipping these workspaces again keeps a second search
-path (the search database) alive for a handful of workspaces, and their search
-slower and scored differently from everyone else's. Tests:
-`apps/convex/__tests__/workspaceObjectsMove.test.ts`.
+  owner's content out of the object, and keep every note read on the slow path.
 
 ## Where the objects run: the gateway's account
 
@@ -301,7 +285,7 @@ text and history costs about $0.20 a month in its object.
 Note reads go back to five serial network calls, a turn's reads back through
 the six-connection queue, and no read-many. Tests: the workspace object's
 suite (`apps/mcp/test/workspaceStore*.test.mjs`), today's privacy suite run
-against the object unchanged, and the parity checker.
+against the object unchanged.
 
 ## A store over an object-home workspace never writes the bucket alone (2026-11-02)
 

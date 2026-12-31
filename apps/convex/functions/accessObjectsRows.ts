@@ -27,12 +27,6 @@ export const accessValidator = v.union(v.literal("convex"), v.literal("dual"), v
 export const scopeValidator = v.union(v.literal("workspace"), v.literal("person"));
 export type AccessHome = "convex" | "dual" | "object";
 
-/** Workspaces per page of a run. */
-const WORKSPACES_PER_PAGE = 25;
-
-const tableParityValidator = v.object({ table: v.string(), convex: v.number(), object: v.number(), match: v.boolean() });
-export const accessParityValidator = v.object({ at: v.number(), tables: v.array(tableParityValidator) });
-
 async function recordOf(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<Doc<"workspaceObjectHomes"> | null> {
   return await db
     .query("workspaceObjectHomes")
@@ -51,30 +45,6 @@ export const accessOf = internalQuery({
   args: { workspaceId: v.id("workspaces"), scope: scopeValidator },
   returns: accessValidator,
   handler: async (ctx, { workspaceId, scope }) => await accessHomeOf(ctx.db, workspaceId, scope),
-});
-
-/** One scope's switch, last copy and last parity check for `workspaceId`; no record is `convex`. */
-export const accessRecordFor = internalQuery({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator },
-  returns: v.object({ home: accessValidator, backfilledAt: v.optional(v.number()), parity: v.optional(accessParityValidator) }),
-  handler: async (ctx, { workspaceId, scope }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    const fields = FIELDS[scope];
-    const home = (record?.[fields.home] ?? "convex") as AccessHome;
-    const backfilledAt = record?.[fields.backfilledAt];
-    const parity = record?.[fields.parity];
-    return { home, ...(backfilledAt === undefined ? {} : { backfilledAt }), ...(parity === undefined ? {} : { parity }) };
-  },
-});
-
-/** One page of every workspace, in id order. */
-export const workspacesPage = internalQuery({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  returns: v.object({ ids: v.array(v.id("workspaces")), cursor: v.string(), done: v.boolean() }),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: WORKSPACES_PER_PAGE });
-    return { ids: page.page.map((workspace) => workspace._id), cursor: page.continueCursor, done: page.isDone };
-  },
 });
 
 /** Re-read the disputed copies under the same ownership rule as objectHolding.
@@ -168,32 +138,3 @@ export const recordAccess = internalMutation({
   },
 });
 
-/** When one scope's tables were last copied whole. */
-export const recordAccessCopy = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, at: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, at }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    if (record !== null) await ctx.db.patch(record._id, { [FIELDS[scope].backfilledAt]: at });
-    return null;
-  },
-});
-
-/** One scope's last parity check. */
-export const recordAccessParity = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator, refreshShared: v.optional(v.boolean()) },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, parity, refreshShared }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    if (record === null) return null;
-    await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
-    // Only the derived list can be rebuilt. Never copy over the person's
-    // connections. The normal serialized push reads the latest source rows.
-    if (refreshShared && scope === "person" && record.personAccess === "object" &&
-        parity.tables.some((row) => row.table === "sharedToMe" && !row.match)) {
-      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: Date.now() });
-      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
-    }
-    return null;
-  },
-});

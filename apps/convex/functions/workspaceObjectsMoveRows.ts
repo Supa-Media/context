@@ -1,6 +1,6 @@
 /**
- * The control plane's side of moving every workspace onto its workspace object (`workspaceObjectsMove.ts`): the facts
- * one step is chosen from, the lease that keeps two runs off one workspace, and the census of where every workspace
+ * The control plane's side of opening a new workspace in its workspace object (`workspaceObjectsMove.ts`): the facts
+ * a run starts from, the lease that keeps two runs off one workspace, and the census of where every workspace
  * stands. Counts and closed words only, never a key, a path, a handle or a body: the census prints in a public log.
  */
 
@@ -9,10 +9,32 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { bindingIsManaged } from "./lib/billing/plan";
-import { isMoved, nextMoveStep, type MoveFacts, type Storage } from "./lib/workspaceObjects/moveStep";
 
-/** How long one run holds a workspace before another may take it: past the longest step and its waits. */
-export const MOVE_LEASE_MS = 20 * 60 * 1000;
+type Storage = "none" | "own" | "managed";
+
+interface MoveFacts {
+  /** Gone workspaces are not opened. */
+  exists: boolean;
+  storage: Storage;
+  personal: boolean;
+  /** Whether a personal workspace has its one owner, whose person scope its object holds. */
+  hasPerson: boolean;
+  notes: "bucket" | "dual" | "object";
+  access: "convex" | "dual" | "object";
+  personAccess: "convex" | "dual" | "object";
+  texting: "convex" | "object";
+}
+
+/** What is left to open, or `null` for a workspace wholly in its object. */
+function unopened(facts: MoveFacts): "notes" | "access" | "texting" | null {
+  if (facts.notes !== "object") return "notes";
+  const person = facts.personal && facts.hasPerson;
+  if (facts.access !== "object" || (person && facts.personAccess !== "object")) return "access";
+  return person && facts.texting !== "object" ? "texting" : null;
+}
+
+/** How long one run holds a workspace before another may take it. */
+export const MOVE_LEASE_MS = 2 * 60 * 1000;
 /** How long after a step that did not finish (a difference, an unreachable object) the sweep tries it again. */
 export const MOVE_RETRY_MS = 60 * 60 * 1000;
 /** The most workspaces a census or a sweep reads: far past production's, and inside one query's reads. */
@@ -93,17 +115,6 @@ export const claimMove = internalMutation({
   },
 });
 
-/** Holds the lease on for the run that carries on (after a wait, or with a long copy's cursor). */
-export const renewMove = internalMutation({
-  args: { workspaceId: v.id("workspaces"), until: v.number() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, until }) => {
-    const record = await recordOf(ctx.db, workspaceId);
-    if (record !== null) await ctx.db.patch(record._id, { moveLeaseUntil: until });
-    return null;
-  },
-});
-
 /** Hands the lease back with how the run ended: `note` is a closed word (`done`, `parity_differs`, …). */
 export const releaseMove = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number(), note: v.string() },
@@ -126,8 +137,8 @@ export async function moveCandidates(db: DatabaseReader, now: number): Promise<I
     // that person's access and texting are already on the object.
     if (record?.home === "object" && record.access === "object" &&
         (workspace.kind !== "personal" || (record.personAccess === "object" && record.texting === "object"))) continue;
-    const step = nextMoveStep(await factsOf(db, workspace, workspace._id, record)).step;
-    if (step !== "skip" && step !== "done") ids.push(workspace._id);
+    const facts = await factsOf(db, workspace, workspace._id, record);
+    if (facts.storage !== "none" && facts.notes === "object" && unopened(facts) !== null) ids.push(workspace._id);
   }
   return ids;
 }
@@ -189,10 +200,10 @@ export const census = internalQuery({
         counts.personAccess[facts.personAccess] += 1;
         counts.texting[facts.texting] += 1;
       }
-      if (isMoved(facts)) counts.moved += 1;
+      const step = unopened(facts);
+      if (step === null) counts.moved += 1;
       else {
         counts.notMoved += 1;
-        const step = nextMoveStep(facts).step;
         counts.next[step] = (counts.next[step] ?? 0) + 1;
         const note = facts.record?.moveNote ?? "never_tried";
         counts.lastNote[note] = (counts.lastNote[note] ?? 0) + 1;

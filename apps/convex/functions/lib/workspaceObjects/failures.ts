@@ -1,26 +1,20 @@
 /**
- * Why a workspace-objects backfill or parity step failed, said safely, and
- * the retry for passing storage failures. These logs are public (a GitHub
- * Actions job prints them), and a storage error's message can quote a key,
- * which is somebody's note name: only closed words, codes and code locations
- * leave here.
+ * Why a step against a workspace object failed, said safely: a storage error's message can quote a key, which is
+ * somebody's note name, so only closed words, codes and code locations leave here.
  */
 
-import type { BodyStore } from "./bodies";
 
-export function failureOf(error: unknown): { error: string; code?: string; reason: string; at?: string; shape?: string } {
+export function failureOf(error: unknown): { error: string; code?: string; reason: string; at?: string } {
   const name = error instanceof Error ? error.name : "unknown";
   const data = (error as { data?: unknown } | null)?.data;
   const code = (data !== null && typeof data === "object" ? (data as { code?: unknown }).code : undefined) ?? (error as { code?: unknown } | null)?.code;
   const reason = reasonOf(error);
   const at = whereOf(error);
-  const shape = (error as { keyShape?: unknown } | null)?.keyShape;
   return {
     error: name,
     ...(typeof code === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(code) ? { code } : {}),
     reason,
     ...(at ? { at } : {}),
-    ...(typeof shape === "string" && /^[a-z0-9_<>=/-]{1,64}$/.test(shape) ? { shape } : {}),
   };
 }
 
@@ -39,7 +33,7 @@ export function whereOf(error: unknown): string | undefined {
 
 /**
  * A closed, key-free word for why a step failed. A storage error's message can
- * quote a key (somebody's note name) and this log is public, so the message is
+ * quote a key (somebody's note name), so the message is
  * matched against known shapes and only the fixed word, operation and status
  * are kept; anything unknown is `other`.
  */
@@ -71,30 +65,6 @@ export function reasonOf(error: unknown): string {
   return "other";
 }
 
-/** Failures worth asking again: the bucket busy or briefly unreachable, never a refusal. */
-export const passing = (error: unknown): boolean => /^storage_[a-z]+_(429|5\d\d)$|^network$|^timeout$/.test(reasonOf(error));
-
-/** `store` whose reads and listings are asked up to three times over a passing failure. Writes are not. */
-export function withRetries(store: BodyStore, wait: (ms: number) => Promise<void>): BodyStore {
-  const again = async <T>(work: () => Promise<T>): Promise<T> => {
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        return await work();
-      } catch (error) {
-        if (attempt >= 2 || !passing(error)) throw error;
-        await wait(1000 * 3 ** attempt);
-      }
-    }
-  };
-  return {
-    get: (key) => again(() => store.get(key)),
-    ...(typeof store.head === "function" ? { head: (key: string) => again(() => store.head!(key)) } : {}),
-    list: (options) => again(() => store.list(options)),
-    put: (key, value, options) => store.put(key, value, options),
-    delete: (key, options) => store.delete(key, options),
-  };
-}
-
 /**
  * The words of an unrecognised error message that come from a fixed list, in
  * the order they appear: enough to tell a bad header from a bad body or URL,
@@ -107,7 +77,7 @@ const MESSAGE_WORDS = new Set([
   "undefined", "url", "used", "utf", "value",
 ]);
 
-export function messageWords(message: string): string[] {
+function messageWords(message: string): string[] {
   const seen: string[] = [];
   for (const word of message.toLowerCase().split(/[^a-z]+/)) {
     if (MESSAGE_WORDS.has(word) && !seen.includes(word)) seen.push(word);
