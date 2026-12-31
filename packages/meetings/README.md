@@ -34,6 +34,7 @@ library are available on all three; nothing else is.
 | `detect.js` | Whether the person is in a meeting right now, from platform-agnostic signals. |
 | `enhance.js` | Building the enhancement request. Model-agnostic; sends nothing. |
 | `index.js` | The public surface. |
+| `../saving/` | How a meeting is kept on a device and what is still owed before its note is safe (TypeScript, for the app only). It sends and stores nothing itself. |
 
 Everything else — capturing audio, running a transcription engine, talking to a
 model, holding the bucket credential, the tray icon, the watch face — belongs to

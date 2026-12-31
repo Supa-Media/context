@@ -604,5 +604,6 @@ test("the app's jest runs an app package's own screen tests", () => {
     && readdirSync(join(REPO, "packages", name, "tests"), { recursive: true }).some((file) => String(file).endsWith(".test.ts")));
   assert.ok(folders.includes("projects"));
   for (const name of folders) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `jest would never run packages/${name}/tests`);
-  assert.ok(config.includes('"<rootDir>/../../packages/sdk"'), "a change to the SDK would reach no test");
+  // Rules only the app's tests hold. For a file outside its roots jest names no test, and no error either.
+  for (const name of ["sdk", "meetings", "shared"]) assert.ok(config.includes(`"<rootDir>/../../packages/${name}"`), `a change to packages/${name} would reach no test`);
 });
