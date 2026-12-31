@@ -14,7 +14,8 @@ const MAX = 48;
 export type EmojiPictures = Readonly<Record<string, string>>;
 
 export function emojiPictures(value: unknown): EmojiPictures {
-  const kept: Record<string, string> = {};
+  // Nothing inherited: a page may name a picture `constructor`.
+  const kept: Record<string, string> = Object.create(null);
   if (typeof value !== "object" || value === null || Array.isArray(value)) return kept;
   for (const [name, url] of Object.entries(value).slice(0, MAX)) {
     if (NAME.test(name) && typeof url === "string" && PICTURE.test(url)) kept[name] = url;

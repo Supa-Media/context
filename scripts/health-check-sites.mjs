@@ -16,10 +16,12 @@
  *
  * For each site in `SITES`, at `<handle>.ctxlc.site`:
  *
- *   1. The document: a 200 HTML shell with the app's root and its script, and
+ *   1. The document: a 200, either the finished page with something to read
+ *      in it (`infra/router/src/finishedPage.ts`; a page anyone may open) or
+ *      the HTML shell with the app's root and its script, and
  *      no enforced style policy that would refuse the `<style>` a designed
  *      page draws its look with (`DesignedSite.web.tsx`).
- *   2. The app's script, from the site's own host: a site whose bundle does
+ *   2. The app's script, where the document is the shell, from the site's own host: a site whose bundle does
  *      not load is a blank page however healthy its answers are.
  *   3. The home page's answer (`/_site/page?path=/`, exactly what the app
  *      asks): a page, not "unavailable"; with words or a layout to draw, so
@@ -118,8 +120,12 @@ export function checkSiteDocument({ status, headers, body }) {
   const problems = [];
   const type = headers.get("content-type") ?? "";
   if (!type.includes("text/html")) problems.push(`document: content type is ${JSON.stringify(type)}, not HTML`);
-  if (!body.includes('id="root"')) problems.push("document: no app root (`id=\"root\"`), so nothing can draw");
-  if (scriptOf(body) === null) problems.push("document: names no app script under /_expo/");
+  if (isFinished(body)) {
+    if (!hasSomethingToRead(body)) problems.push("document: the finished page is empty, so it draws blank");
+  } else {
+    if (!body.includes('id="root"')) problems.push("document: no app root (`id=\"root\"`), so nothing can draw");
+    if (scriptOf(body) === null) problems.push("document: names no app script under /_expo/");
+  }
   // A nonce or a hash makes a browser ignore 'unsafe-inline', so either one
   // refuses the design's <style> element as surely as leaving it out.
   const sources = styleElementSources(headers.get("content-security-policy"));
@@ -134,6 +140,18 @@ export function checkSiteDocument({ status, headers, body }) {
     }
   }
   return problems;
+}
+
+/** Whether the document is the page itself, which the router drew, and not the app's shell. */
+function isFinished(body) {
+  return body.includes('<meta name="site-revision"');
+}
+
+/** Words or a picture in the page's `<main>`, or in its whole body where the site's design has none. */
+function hasSomethingToRead(body) {
+  const drawn = /<main\b[^>]*>([\s\S]*)<\/main>/.exec(body)?.[1] ?? body.slice(body.indexOf("<body"));
+  const seen = drawn.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<!--[\s\S]*?-->/g, "");
+  return /<(?:img|svg|picture)\b/.test(seen) || nonEmpty(seen.replace(/<[^>]*>/g, ""));
 }
 
 /** The app script the shell loads, or null. */
@@ -300,6 +318,16 @@ async function selfTest() {
   };
 
   await expect("a healthy site is green", healthyRoutes(), null);
+  for (const [name, inside, pattern] of [
+    ["a finished page is green", "<main><h1>Hello</h1></main>", null],
+    ["a finished page with no <main> is green", "<div><p>Hello</p></div>", null],
+    ["a finished page with nothing in it is red", "<header>Good</header><main><div></div></main>", /finished page is empty/],
+  ]) {
+    const routes = healthyRoutes();
+    const body = `<!doctype html><html><head><meta name="site-revision" content="1"><style>h1{color:red}</style></head><body>${inside}<script>1</script></body></html>`;
+    routes["https://good.ctxlc.site/"] = { type: "text/html", body };
+    await expect(name, routes, pattern);
+  }
   {
     const routes = healthyRoutes();
     routes["https://good.ctxlc.site/_site/page?path=%2Fabout"] = { body: { ...STYLED_PAGE, design: undefined } };

@@ -180,7 +180,7 @@ export async function siteRevision(convexOrigin: string, handle: string): Promis
 /** The site's revision and, for a page kept here a while, whether its live note still publishes it. */
 async function standing(ask: SitePageAsk, convexOrigin: string): Promise<{ revision: string | null; stands: boolean }> {
   if (!(await wantsCheck(ask))) return { revision: await siteRevision(convexOrigin, ask.handle), stands: false };
-  const { page, revision, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, "page");
+  const { page, revision, stands } = await askPublishedCleanSite(ask.handle, ask.routePath, convexOrigin, true);
   return page === "published" || revision !== null ? { revision, stands } : { revision: await siteRevision(convexOrigin, ask.handle), stands: false };
 }
 

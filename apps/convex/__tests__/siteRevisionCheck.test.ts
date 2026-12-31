@@ -38,16 +38,10 @@ test("the live note is asked only for a published page, and only when the router
   const f = await site();
   expect(await ask(f, { routePath: "/" })).not.toHaveProperty("stands");
   expect(await ask(f, { check: true })).not.toHaveProperty("stands");
-  // A document the app draws anyway waits for nothing.
-  expect(await ask(f, { routePath: "/", check: "finished" })).toMatchObject({ page: "published" });
   expect(note.asked).not.toHaveBeenCalled();
 
   expect(await ask(f, { routePath: "/", check: true })).toMatchObject({ page: "published", stands: true });
   expect(note.asked.mock.calls.map((call) => call[2])).toEqual(["website/index.md"]);
-
-  await writeNote(f, "website/look.css.md", "---\ntitle: Look\n---\n\n```css\nh1 { color: red }\n```\n");
-  await pressPublish(f);
-  expect(await ask(f, { routePath: "/", check: "finished" })).toMatchObject({ designed: true, stands: true });
 });
 
 test("a members-only page and one that is not there are asked nothing, and answer the same", async () => {

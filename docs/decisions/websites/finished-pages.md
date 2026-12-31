@@ -7,9 +7,16 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
 - **Drawn at the edge, not stored at Publish.** The router draws the HTML from the same `/site/page` answer the app
   draws from, and with the same code (`packages/shared/src/siteDesign/pageHtml.ts`), so the two cannot look different.
   HTML files written at Publish would be a second copy of a page's words that every restriction has to find and delete.
-- **Only a page anyone can see, with the site's own design.** Members-only pages, forms, parts chosen by the address
-  (`data-context-if`, `data-context-param`), short links and pages with the default look still open in the app. So does
-  every page on context.lc of a site with a members-only part: people are signed in there and may be shown more.
+- **Only a page anyone can see.** Members-only pages, forms, parts chosen by the address (`data-context-if`,
+  `data-context-param`) and short links still open in the app. So does every page on context.lc of a site with a
+  members-only part: people are signed in there and may be shown more.
+- **The default look is drawn twice, and a test holds the two together.** A site with no design of its own is drawn in
+  the app by React Native components the router cannot run, so `packages/shared/src/siteDesign/defaultPage.ts` draws the
+  same page as HTML. On the day it was made the two matched to the pixel at phone, tablet and desktop width, in Light and
+  Dark. `apps/mobile/__tests__/defaultSitePage.test.ts` draws one page both ways and compares every run of text:
+  words, faces, sizes, colours, padding and margins. It does not see gaps, heights or how a picture is fitted, so look at
+  both for those. When the HTML changes, `HTML_FORMAT` in `finishedPage.ts` is raised so kept pages are drawn again. One thing differs: "Report" is always the email link, where the app opens its dialog for somebody
+  signed in.
 - **A copy is kept a day and served only while recently checked.** A page is served from a copy that was made or checked
   in the last five minutes. After that the router first asks `/site/page` with `check: true`, which makes every decision
   again, reads the live note, and draws nothing. So a page taken back with no signal is gone within five minutes, as
@@ -20,7 +27,6 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   five minutes. The router now asks for it with the revision, and `/site/revision` says `stands` when the note's tree row,
   rules and front matter flags, all from the workspace's object, still publish the page. It is only ever a yes: anything
   else, a slow answer included, is asked again through `/site/page`, which also records a restriction nobody reported.
-  A document asks it only on a site with a design of its own, so a page with the default look waits for nothing.
 - **The page's note is read in one call too.** The ordinary read asks about eight things in turn, about 2 s of a first
   visit after a Publish. `siteNoteNow` asks the workspace's object for the words, the rules and the site's folder at once,
   and the page is judged from those words by the same code. When it says nothing, the ordinary read answers. The call
@@ -32,8 +38,8 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
   response with `Vary: *` can be stored, by workers already installed either. Any page an old worker had stored would
   otherwise open in place of the app. An `email_off` comment, not `no-transform`, stops Cloudflare rewriting addresses
   inside the page: `no-transform` would also stop it compressing the page.
-- **A page the app draws waits for nothing new.** `/site/revision` says from the site's rows whether its own design draws
-  the page. A page that turns out to have a form is remembered as the app's for that revision.
+- **A page the app draws is remembered as the app's.** A page that turns out to have a form is not worked out again while
+  the site's revision stands.
 - **When in doubt, the app.** A page that isn't ready in six seconds, or can't be drawn, gets the app as before.
 - **Visits to these pages no longer reach the app's analytics.** The router counts them, per site and page
   ([site-visits](../observability/site-visits.md)). Where somebody first came from is still noted on
@@ -42,4 +48,4 @@ of text. The router now sends the page itself (`infra/router/src/finishedPage.ts
 The first visit to a page after Publish, in each Cloudflare location, still waits for `/site/page`. An open page has the
 pages it links to made ready, so the next click does not.
 
-`finishedPage.test.ts`, `sitePages.test.ts`, `sitePage.test.ts` and `appShellWorker.test.ts` fail if this is reversed.
+`finishedPage.test.ts`, `defaultSitePage.test.ts`, `sitePages.test.ts`, `sitePage.test.ts` and `appShellWorker.test.ts` fail if this is reversed.
