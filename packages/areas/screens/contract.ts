@@ -6,6 +6,7 @@ import type { StatusTone } from "@context/sdk/screens";
 import type { FileKind } from "../rules/files.js";
 import type { AreaNode } from "../rules/seat.js";
 import type { Choice } from "./Pick";
+import type { Draft } from "./routineDraft";
 
 export type { AreaNode };
 export type Seat = AreaNode["seat"];
@@ -152,4 +153,49 @@ export interface AreaPanelProps {
   onPeek: (folder: string) => void;
   /** Opens an area's own page, or a note. */
   onOpen: (path: string) => void;
+}
+
+// ---- An area's routines: jobs Context sends its bot on a schedule ----
+
+export interface RoutineLine {
+  readonly path: string;
+  readonly title: string;
+  /** "Weekdays at 10 am · next Mon 10 am", then whose work it is when it says; "Paused" first where it is. */
+  readonly when: string;
+  /** Why it won't run; null when it will. */
+  readonly problem: string | null;
+  /** How its last run went: `"asking"` until that is known, null where it can't be. */
+  readonly last: { readonly tone: StatusTone; readonly words: string; readonly detail: string } | "asking" | null;
+  /** The whole row, for a screen reader. */
+  readonly label: string;
+  /** Sends it to the bot now, out of turn: null once sent, or why not. Null where there is nothing to send. */
+  readonly run: (() => Promise<string | null>) | null;
+}
+
+/** What the editor asks of the host: how a draft reads, and saving it. */
+export interface RoutineWrites {
+  /** "Weekdays at 9 am and 1 pm, New York time."; "" when it can't be said. */
+  readonly words: (draft: Draft) => string;
+  /** What a failed save says. */
+  readonly errorWords: (error: unknown, otherwise: string) => string;
+}
+
+export interface AreaRoutinesProps extends RoutineWrites {
+  /** A phone. */
+  compact: boolean;
+  routines: readonly RoutineLine[];
+  /** The bot's week here, or that no bot holds the area: `"asking"` until known, null for nothing to say. */
+  week: { readonly words: string; readonly warn: boolean } | "asking" | null;
+  /** What an area with none says. */
+  none: string;
+  /** Turns on pulse checks: what that adds, and doing it. Null where they run already, or for somebody who may not. */
+  pulse: { readonly adds: string; readonly turnOn: () => Promise<string | null> } | null;
+  /** A routine as its note is now. */
+  draftOf: (path: string) => Draft | null;
+  /** Writes a new routine and opens it: null once written, or why not. Null for somebody who may not. */
+  create: ((draft: Draft) => Promise<string | null>) | null;
+  /** Writes one change: where the routine is after it, or why not. Null for somebody who may not. */
+  change: ((path: string, before: Draft, after: Draft) => Promise<{ readonly path: string } | { readonly problem: string }>) | null;
+  /** Opens a routine's note, whose text is the job. */
+  open: (path: string) => void;
 }
