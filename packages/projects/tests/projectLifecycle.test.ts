@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "@jest/globals";
 import { approveStep, blockingLine, blockStep, currentSteps, lifecycleAt, lifecycleCandidates, lifecyclePathOf, parseLifecycle, rowStep, skipStep, startLifecycle, stepsDone, unblockStep } from "../screens/logic/lifecycle";
-import { linkedFile, myApproval, shortAt } from "../screens/old/LifecycleStatus";
+import { linkedFile, myApproval, shortAt } from "../screens/logic/stepWords";
 
 const HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link";
 const csv = (...rows: string[]) => [HEAD, ...rows].join("\n");

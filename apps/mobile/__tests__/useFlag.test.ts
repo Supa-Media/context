@@ -70,6 +70,10 @@ test("once known: undefined until the first answer, off where there is no client
   seen.length = 0;
   act(() => root.render(createElement(Once, { key: "again" })));
   expect(new Set(seen)).toEqual(new Set([true]));
+  // And nothing is drawn again when the wait runs out: a Board asks once per card.
+  const drawn = seen.length;
+  act(() => void jest.advanceTimersByTime(FLAG_WAIT_MS));
+  expect(seen).toHaveLength(drawn);
   mockConnected = undefined;
   seen.length = 0;
   act(() => root.render(createElement(Once, { key: "alone" })));
