@@ -11,6 +11,17 @@ const patch=(f,replacements)=>{
  writeFileSync(path,src);
 };
 patch("useDemoConsoleData.ts",[['contexts: DEMO_CONTEXTS,','contexts: DEMO_CONTEXTS.filter(c=>c.id==="ada"),']]);
+// The app's gateway endpoint stays the same-origin dev slot in a slot build, so
+// the .dev-tools scripts and fixtures reach the local workerd gateway rather
+// than a real deployment. No ordinary export is ever patched.
+{
+ const path="apps/mobile/features/console/placeholderData.ts";
+ let src=readFileSync(path,"utf8");
+ const from='process.env.EXPO_PUBLIC_MCP_URL ?? "https://mcp.context.lc/mcp"';
+ if(src.split(from).length!==2)throw Error("Cannot mount fixture in "+path);
+ src=src.replace(from,()=>`process.env.EXPO_PUBLIC_MCP_URL ?? ((globalThis as any).location?.origin?.startsWith("http://127.0.0.1:4910") ? (globalThis as any).location.origin + "/mcp" : "https://mcp.context.lc/mcp")`);
+ writeFileSync(path,src);
+}
 patch("files/useDemoFileBrowser.ts",[
  ['return useStaticFileBrowser(demoTreeFor(contextId), contextId);',`
   const tree=useMemo(()=>{

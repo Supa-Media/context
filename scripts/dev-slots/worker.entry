@@ -1,41 +1,339 @@
+// The PR supplies the real workspace object and gateway handlers. This file is
+// test tooling for a dev slot only: it seeds one synthetic workspace, mounts the
+// PR head's own WorkspaceStore and HTTP handlers offline in workerd, and keeps
+// the original three-note /boot and /notes routes for existing consumers.
+import gatewayWorker from "./apps/mcp/src/index.js";
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
-import { workspaceClient } from "./apps/mcp/src/workspaceStore/api.js";
+import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
+import { callTexStore } from "./apps/mcp/src/texStore/wire.js";
+import { judgedAccessRows, renderedRules } from "./apps/mcp/src/workspaceStore/accessRows.js";
+import { ACCESS_HOMES, objectToken } from "./apps/mcp/src/workspaceStore/access.js";
+import { sealBinding } from "./apps/mcp/src/workspaceStore/bindingSeal.js";
+import { createControlPlane, sha256Hex } from "./apps/mcp/src/controlPlane/index.js";
+import { resolveSession } from "./apps/mcp/src/session.js";
+import { storeForSession } from "./apps/mcp/src/sessionStore.js";
+import { writeDayPart } from "./apps/mcp/src/communications/gmail/render.js";
+import { forwardPath } from "./apps/mcp/src/forwarding.js";
+
 export { WorkspaceStore };
-const names = ["index.md", "roadmap.md", "qa.md"];
-const rows = names.map((path,i)=>({id:"n"+i,noteId:"0199a000-0000-7000-8000-"+String(i+1).padStart(12,"0"),path,kind:"file",at:10}));
-const key = row => "notes/"+row.noteId+".md";
-export default {
-  async fetch(req, env) {
-    const ws = workspaceClient(env,env.SLOT);
-    const url = new URL(req.url);
-    if(url.pathname==="/boot" && req.method==="POST"){
-      // Opening the real workspace upgrades SQLite via the PR's normal storage path.
-      const state=await ws.state();
-      if(state.rows===0){
-        await ws.rows.put(rows);
-        await ws.setHome("object");
-      }
-      for(const [i,row] of rows.entries()){
-        if(!await ws.bodies.get(key(row))) await ws.bodies.put(key(row),[
-          "# "+env.SLOT+"\n\nDevelopment workspace. Use test data only.",
-          "# Roadmap\n\n- [ ] Review the next change",
-          "# QA\n\n- [ ] Check on mobile"
-        ][i]);
-      }
-      return Response.json(await ws.state());
+
+const BASE = [
+  { id: "n0", noteId: "0199a000-0000-7000-8000-000000000001", path: "index.md", text: (slot) => "# " + slot + "\n\nDevelopment workspace. Use test data only." },
+  { id: "n1", noteId: "0199a000-0000-7000-8000-000000000002", path: "roadmap.md", text: () => "# Roadmap\n\n- [ ] Review the next change" },
+  { id: "n2", noteId: "0199a000-0000-7000-8000-000000000003", path: "qa.md", text: () => "# QA\n\n- [ ] Check on mobile" },
+];
+const BASE_NAMES = BASE.map((row) => row.path);
+const keyOf = (row) => "notes/" + row.noteId + ".md";
+
+// One made-up persona in one synthetic personal workspace, per slot. No real
+// account, credential or outside service is involved.
+const WORKSPACE_ID = "wDevslot";
+const USER_ID = "uAda";
+const SLUG = "ada";
+const PERSONA = { userId: USER_ID, handle: "ada", name: "Ada (synthetic)" };
+const VIEWER = "owner";
+const FOLDER = "notes";
+const TOKEN = objectToken("access", WORKSPACE_ID, "a".repeat(43));
+const REFRESH = TOKEN + "r";
+const clientId = "context_console";
+const ACCESS_SET = { version: 1, rows: [], pending: [], accounts: false, sealsChats: false, moving: 0 };
+const JUDGED_ACCESS = judgedAccessRows(ACCESS_SET, () => null, 0, { apart: [], shared: [], gone: [] });
+const MEMBER_RULES = renderedRules(JUDGED_ACCESS, "member");
+const GUEST_RULES = renderedRules(JUDGED_ACCESS, "guest");
+const RULES = { ...MEMBER_RULES, etag: "m.1", accessVersion: 1 };
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+function answerFor() {
+  return {
+    binding: {
+      workspaceId: WORKSPACE_ID,
+      provider: "r2",
+      endpoint: "https://s3.example-fileops.test",
+      bucket: "bucket-" + WORKSPACE_ID,
+      accessKeyId: "key-" + WORKSPACE_ID,
+      secretAccessKey: "secret-" + WORKSPACE_ID,
+      capabilities: { conditionalWrite: true, conditionalCreate: true },
+      notesHome: "object",
+      notesBackfilledAt: 1,
+      status: "active",
+    },
+    searchIndex: null,
+    meaningIndex: null,
+    encryptionKey: null,
+    rotation: null,
+    noteCap: null,
+    managedEncryption: null,
+    privacy: RULES,
+    idLayout: "keys",
+    features: {},
+    keyed: true,
+  };
+}
+
+async function rowsOf(ws) {
+  const answer = await ws.rows.list({ after: null, limit: 2000 });
+  return Array.isArray(answer?.rows) ? answer.rows : [];
+}
+
+async function ensureSyntheticWorkspace(env, ws) {
+  const now = Date.now();
+  // Base notes stay under their original ids and paths.
+  const held = await rowsOf(ws);
+  const byId = new Map(held.map((row) => [row.id, row]));
+  const updates = [];
+  for (const [index, note] of BASE.entries()) {
+    const key = keyOf(note);
+    let head = null;
+    try { head = await ws.bodies.head(key); } catch {}
+    if (!head) {
+      await ws.bodies.put(key, note.text(env.SLOT));
+      try { head = await ws.bodies.head(key); } catch {}
     }
-    if(url.pathname==="/notes" && req.method==="GET"){
-      const notes={};
-      for(const row of rows) notes[row.path]=await (await ws.bodies.get(key(row))).text();
-      return Response.json(notes);
+    const old = byId.get(note.id);
+    if (!old || old.path !== note.path || old.kind !== "file" || old.storageKey !== key || old.etag !== (head?.etag ?? old.etag)) {
+      updates.push({ id: note.id, noteId: note.noteId, path: note.path, kind: "file", storageKey: key, etag: head?.etag ?? ("e" + index), size: head?.size ?? undefined, at: now });
     }
-    if(url.pathname==="/notes" && req.method==="PUT"){
-      const {path,text}=await req.json();
-      const row=rows.find(r=>r.path===path);
-      if(!row||typeof text!=="string"||text.length>16384) return new Response("Bad note",{status:400});
-      await ws.bodies.put(key(row),text);
-      return Response.json({ok:true});
-    }
-    return new Response("Unknown operation",{status:404});
   }
+  if (!byId.has("d-notes")) updates.push({ id: "d-notes", path: FOLDER, kind: "folder", at: now });
+  if (updates.length > 0) await ws.rows.put(updates);
+  await ws.setHome("object");
+  await ws.setEncryption("none");
+  await ws.markBackfilled(now);
+  // Keep the rules and the access set they were rendered from together, so
+  // the object's own move/access readiness (judgingSet parity) is green.
+  try {
+    const stub = workspaceStub(env, WORKSPACE_ID);
+    const applied = await (await callTexStore(stub, "ws.apply", {}, new TextEncoder().encode(JSON.stringify({
+      workspaceId: WORKSPACE_ID, rows: [], removed: [], at: now,
+      rules: { member: { ...MEMBER_RULES, etag: "m.1", accessVersion: 1 }, guest: { ...GUEST_RULES, etag: "m.1", accessVersion: 1 } },
+      access: ACCESS_SET,
+    })))).json();
+    if (applied?.access?.kept !== true) await ws.rules.put(RULES, "member");
+  } catch {
+    await ws.rules.put(RULES, "member");
+  }
+
+  // Access lives in the same object for a personal workspace (person object and
+  // workspace object share its name). The console client is allowed to save.
+  const access = ws.access;
+  try {
+    const state = await ws.state();
+    if (!state?.access?.person) await access.pin(USER_ID);
+  } catch {}
+  await access.setHome(ACCESS_HOMES.OBJECT);
+  await access.reach.put([{ workspaceId: WORKSPACE_ID, slug: SLUG, kind: "personal", role: VIEWER, groups: [], at: 1 }]);
+  await access.connections.put([{
+    grantId: "gDevslotConsole", clientId, clientName: "Context", workspaceId: WORKSPACE_ID,
+    scopes: ["context:read", "context:write", "context:private"],
+    tokenHash: await sha256Hex(TOKEN), refreshHash: await sha256Hex(REFRESH),
+    expiresAt: Date.now() + 365 * 24 * 3600 * 1000, status: "active", at: 1,
+  }]);
+  await ws.members.put([{ userId: USER_ID, personalWorkspaceId: WORKSPACE_ID, role: VIEWER, groups: [], at: 1 }], { workspace: { slug: SLUG, kind: "personal" } });
+  await ws.members.setHome("object");
+
+  // Keep a fresh sealed binding in the object so the gateway's own object-first
+  // path serves requests without asking the control plane.
+  let opened = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    opened = await ws.open(USER_ID);
+    if (opened?.member === true && opened?.home === "object" && opened?.accessHome === "object" && Number.isInteger(opened?.epoch)) break;
+  }
+  const sealed = await sealBinding(answerFor(), { secret: env.GATEWAY_SECRET, workspaceId: WORKSPACE_ID });
+  await ws.binding.put({ sealed, at: Date.now(), epoch: opened?.epoch ?? 0 });
+  return await ws.state();
+}
+
+async function ensureBaseRows(env, ws, state) {
+  if ((state?.rows ?? 0) === 0) {
+    const rows = BASE.map((row, i) => ({ id: row.id, noteId: row.noteId, path: row.path, kind: "file", at: 10 }));
+    await ws.rows.put(rows);
+    await ws.setHome("object");
+    for (const note of BASE) await ws.bodies.put(keyOf(note), note.text(env.SLOT));
+  } else {
+    for (const note of BASE) {
+      const key = keyOf(note);
+      const existing = await ws.bodies.get(key);
+      if (!existing) await ws.bodies.put(key, note.text(env.SLOT));
+    }
+  }
+}
+
+async function boot(env, ws) {
+  const before = await ws.state();
+  await ensureBaseRows(env, ws, before);
+  const state = await ensureSyntheticWorkspace(env, ws);
+  return { ...state, synthetic: true, workspaceId: WORKSPACE_ID, slug: SLUG, folder: FOLDER, baseNotes: BASE_NAMES };
+}
+
+async function readBaseNotes(env, ws) {
+  const notes = {};
+  for (const note of BASE) {
+    const object = await ws.bodies.get(keyOf(note));
+    notes[note.path] = object ? await object.text() : "";
+  }
+  return notes;
+}
+
+async function saveBaseNote(ws, path, text) {
+  const note = BASE.find((row) => row.path === path);
+  if (!note) return null;
+  await ws.bodies.put(keyOf(note), text);
+  let head = null;
+  try { head = await ws.bodies.head(keyOf(note)); } catch {}
+  await ws.rows.put([{ id: note.id, noteId: note.noteId, path: note.path, kind: "file", storageKey: keyOf(note), etag: head?.etag ?? "e" + BASE.indexOf(note), at: Date.now() }]);
+  return true;
+}
+
+async function listWorkspace(ws) {
+  const rows = (await rowsOf(ws)).filter((row) => row.gone !== 1);
+  const notes = [];
+  for (const row of rows) {
+    if (row.kind !== "file" || typeof row.storageKey !== "string") continue;
+    const object = await ws.bodies.get(row.storageKey).catch(() => null);
+    if (!object) continue;
+    notes.push({ path: row.path, noteId: row.noteId, etag: row.etag ?? object.etag, text: await object.text() });
+  }
+  return { rows: rows.map((row) => ({ id: row.id, noteId: row.noteId, path: row.path, kind: row.kind, etag: row.etag ?? null })), notes };
+}
+
+function gatewayCtx() {
+  const pending = [];
+  return { ctx: { waitUntil(promise) { pending.push(Promise.resolve(promise).catch(() => {})); }, passThroughOnException() {} }, pending };
+}
+
+async function callGateway(env, path, body, { method = "POST", token = TOKEN, slug = true, awaitPending = false } = {}) {
+  const { ctx, pending } = gatewayCtx();
+  const url = slug ? "http://dev.invalid/@" + SLUG + path : "http://dev.invalid" + path;
+  const request = new Request(url, {
+    method,
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const response = await gatewayWorker.fetch(request, env, ctx);
+  if (awaitPending) await Promise.allSettled(pending);
+  return response;
+}
+
+async function readNoteWithFollow(env, payload) {
+  const asked = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : { path: payload };
+  const path = typeof asked.path === "string" ? asked.path : "";
+  if (path === "") return json({ error: "invalid_path" }, 400);
+  const first = await callGateway(env, "/files/read", asked);
+  if (first.status === 200) return first;
+  let body = null;
+  try { body = await first.clone().json(); } catch {}
+  if (!(first.status === 409 && body?.error === "not_object")) return first;
+  // Follow a moved note's old address using the PR head's forwarding engine and
+  // the object ledger the offline control-plane stub keeps.
+  let entries = [];
+  try {
+    const controlPlane = createControlPlane(env);
+    const answer = await controlPlane.readTreeFacts(TOKEN, WORKSPACE_ID, { ask: "forwarding" });
+    if (answer?.served === true && Array.isArray(answer.forwarding)) entries = answer.forwarding;
+  } catch {}
+  const target = forwardPath({ version: 1, entries }, path);
+  if (typeof target === "string" && target !== path) {
+    const moved = await callGateway(env, "/files/read", { ...asked, path: target });
+    if (moved.status === 200) return moved;
+  }
+  return first;
+}
+
+async function sessionStore(env) {
+  const controlPlane = createControlPlane(env);
+  const session = await resolveSession(TOKEN, SLUG, controlPlane, { kind: "header" });
+  if (session === null) throw new Error("synthetic session did not resolve");
+  return { controlPlane, session, store: await storeForSession(session, env, controlPlane) };
+}
+
+async function absentOnly(env, body) {
+  const { path, text } = body ?? {};
+  if (typeof path !== "string" || path === "" || path.length > 1024 || !path.endsWith(".md") || typeof text !== "string") return json({ ok: false, error: "invalid_request" }, 400);
+  const capability = body?.capability === true;
+  const { store } = await sessionStore(env);
+  // The capability under test is an input to the PR head's real writer; no
+  // production guard is edited. Where the writer checks conditionalCreate,
+  // a store without it throws noConditionalCreate visibly and writes nothing.
+  try {
+    store.capabilities = { ...(store.capabilities ?? { conditionalWrite: true, conditionalCreate: true }), conditionalCreate: capability };
+  } catch {}
+  // The control plane normally supplies the folder's tier when a writer
+  // saves without one; this synthetic object is all-private, so pass it here
+  // rather than pretending the adoption happened.
+  const put = store.put.bind(store);
+  store.put = (notePath, body, options = {}) => put(notePath, body, { ...options, ...(options?.tier === undefined ? { tier: "private" } : {}) });
+  try {
+    const written = await writeDayPart(store, { path, text });
+    return json({ ok: true, wrote: written.wrote, path, capability, synthetic: true });
+  } catch (error) {
+    const code = error && typeof error === "object" ? error.code : undefined;
+    const name = error && typeof error === "object" ? error.name : undefined;
+    const message = error && typeof error === "object" ? String(error.message ?? "") : String(error);
+    const refused = code === "no_conditional_create" || name === "NoConditionalCreate";
+    return json({
+      ok: false, refused, wrote: false, path, capability, synthetic: true,
+      error: refused ? "no_conditional_create" : "write_failed",
+      ...(refused ? { code, refusal: { name, code, message, marker: "refused:no_conditional_create" } } : { message }),
+    }, refused ? 409 : 500);
+  }
+}
+
+async function followLedger(env) {
+  // For tests and the action bridge: the offline stub's forwarding entries.
+  try {
+    const controlPlane = createControlPlane(env);
+    const answer = await controlPlane.readTreeFacts(TOKEN, WORKSPACE_ID, { ask: "forwarding" });
+    return { entries: answer?.served === true && Array.isArray(answer.forwarding) ? answer.forwarding : [] };
+  } catch {
+    return { entries: [] };
+  }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const ws = () => workspaceClient(env, WORKSPACE_ID);
+    try {
+      if (path === "/boot" && request.method === "POST") {
+        return json(await boot(env, ws()));
+      }
+      if (path === "/notes" && request.method === "GET") {
+        return json(await readBaseNotes(env, ws()));
+      }
+      if (path === "/notes" && request.method === "PUT") {
+        const { path: notePath, text } = await request.json();
+        if (!BASE_NAMES.includes(notePath) || typeof text !== "string" || text.length > 16384) return new Response("Bad note", { status: 400 });
+        await saveBaseNote(ws(), notePath, text);
+        return json({ ok: true });
+      }
+      if (path === "/__harness/info" && request.method === "GET") {
+        return json({
+          synthetic: true, workspaceId: WORKSPACE_ID, slug: SLUG, persona: PERSONA, folder: FOLDER,
+          baseNotes: BASE_NAMES, token: TOKEN, capabilities: { conditionalWrite: true, conditionalCreate: true },
+        });
+      }
+      if (path === "/__harness/list" && request.method === "GET") {
+        return json({ ...(await listWorkspace(ws())), synthetic: true });
+      }
+      if (path === "/__harness/read" && request.method === "POST") {
+        return await readNoteWithFollow(env, await request.json());
+      }
+      if (path === "/__harness/absent-only" && request.method === "POST") {
+        return await absentOnly(env, await request.json());
+      }
+      if (path === "/__harness/forwarding" && request.method === "GET") {
+        return json(await followLedger(env));
+      }
+      // Every other route is the PR head's own gateway. Wait for deferred move
+      // bookkeeping so the forwarding ledger is in place before a move's answer.
+      const { ctx: wrapped, pending } = gatewayCtx();
+      const response = await gatewayWorker.fetch(request, env, wrapped);
+      if (/\/files\/(move|restore|trash)$/.test(path)) await Promise.allSettled(pending);
+      return response;
+    } catch (error) {
+      return json({ error: "dev_slot_error", message: String(error?.message ?? error).slice(0, 300) }, 500);
+    }
+  },
 };
