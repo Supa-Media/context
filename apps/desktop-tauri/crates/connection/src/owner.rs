@@ -30,6 +30,12 @@ impl Owner {
         }
     }
 
+    /// A non-identifying partition for local account data. Legacy grants
+    /// that lack an account remain isolated to their own registration.
+    pub fn local_partition(&self) -> &str {
+        self.account.as_deref().unwrap_or(&self.connection)
+    }
+
     /// Whether both are certainly one person. A doubt is a no.
     pub fn is(&self, other: &Self) -> bool {
         self.connection == other.connection

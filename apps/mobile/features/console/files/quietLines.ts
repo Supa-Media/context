@@ -28,7 +28,7 @@ export function withoutStop(text: string): string {
 /** The refusal or answer as a line. Missing storage is said by the page itself (`NoStorage`), except over an open note. */
 export function noticeLine(notice: Notice | null, noteOpen = false): ToastSpec | null {
   if (notice === null) return null;
-  if (isNoBucketNotice(notice.text)) return noteOpen ? { id: notice.id, icon: "bang", message: "No storage connected" } : null;
+  if (isNoBucketNotice(notice.text)) return noteOpen ? { id: notice.id, icon: "bang", message: "Check workspace hosting" } : null;
   const icon = notice.kind === "done" ? undefined : notice.text.startsWith("You're offline") ? "offline" as const : "bang" as const;
   return { id: notice.id, message: withoutStop(notice.text), ...(icon === undefined ? {} : { icon }) };
 }

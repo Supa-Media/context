@@ -83,7 +83,7 @@ export function Sharing({ request, ws }) {
         request("execute", { id, command: { op: "list" } }),
       ]);
       setData({
-        workspaces: workspaces.filter((w) => w.readers.length),
+        workspaces: workspaces.filter((w) => w.readers.length && (!ws.slug || w.id === id)),
         items,
       });
       setTeam(null);

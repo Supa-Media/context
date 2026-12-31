@@ -135,7 +135,7 @@ export function contextFootLine({
   now?: number;
 }): string {
   const binding =
-    storage === undefined ? undefined : (storagePillLabel(storage) ?? "no bucket connected");
+    storage === undefined ? undefined : (storagePillLabel(storage) ?? "Choose hosting");
   const unseen =
     activity === undefined || activity.unseen <= 0
       ? undefined

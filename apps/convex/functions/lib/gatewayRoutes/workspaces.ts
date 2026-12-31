@@ -85,12 +85,13 @@ type Covered = {
 async function clear(
   ctx: ActionCtx,
   body: Record<string, unknown>,
-): Promise<{ entry: Covered; actorUserId: Id<"users">; clientId: string; readsPrivate: boolean } | null> {
+): Promise<{ entry: Covered; actorUserId: Id<"users">; clientId: string; tokenHash: string; readsPrivate: boolean } | null> {
   const accessToken = stringField(body, "accessToken");
   const expected = stringField(body, "expectedWorkspaceId");
   if (accessToken === null || expected === null) return null;
+  const tokenHash = await hashToken(accessToken);
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
-    hashedAccessToken: await hashToken(accessToken),
+    hashedAccessToken: tokenHash,
   });
   if (session === null) return null;
   const entry = session.workspaces.find((workspace) => workspace.workspaceId === expected);
@@ -99,6 +100,7 @@ async function clear(
   if (!scopes.has(SCOPE_WRITE)) return null;
   return {
     entry,
+    tokenHash,
     actorUserId: session.actorUserId,
     clientId: session.clientId,
     // The grant's tier, clamped by the role, as the gateway reads it.
@@ -156,9 +158,33 @@ export async function gatewayWorkspacesCreateHandler(ctx: ActionCtx, body: Recor
 /**
  * `/gateway/workspaces/layout` — a starting layout (`template`, owner-only as
  * `applyStructure` is) or one built-in folder (`role`, owner or editor as the
- * app's "Add a folder" is). Exactly one of the two.
+ * app's "Add a folder" is). A local host is selected separately, before any layout is written.
  */
 export async function gatewayWorkspacesLayoutHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  if (body.hosting !== undefined) {
+    const { hosting, approval, serverId } = body;
+    if ((hosting !== "approve" && hosting !== "local") || body.job !== undefined || body.role !== undefined ||
+        body.template !== undefined || typeof approval !== "string" || !/^[a-f0-9]{64}$/.test(approval) ||
+        (hosting === "local" && (typeof serverId !== "string" ||
+          !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(serverId)))) {
+      return json({ layout: null });
+    }
+    const cleared = await clear(ctx, body);
+    if (!cleared || cleared.entry.role !== "owner") return json({ layout: null });
+    try {
+      const result = await ctx.runMutation(internal.functions.gatewayWorkspaces.applyLayout, {
+        workspaceId: cleared.entry.workspaceId as Id<"workspaces">,
+        actorUserId: cleared.actorUserId,
+        template: {
+          hosting, tokenHash: cleared.tokenHash, approvalHash: await hashToken(approval),
+          ...(typeof serverId === "string" && hosting === "local" ? { serverHash: await hashToken(serverId) } : {}),
+        },
+      });
+      return json({ layout: result && "workspaceId" in result ? { ok: true, ...result } : null });
+    } catch (error) {
+      return json({ layout: refusal(error) });
+    }
+  }
   if (body.job !== undefined) return await giveJobHandler(ctx, body);
   const template = body.template;
   const role = stringField(body, "role");
@@ -196,6 +222,7 @@ export async function gatewayWorkspacesLayoutHandler(ctx: ActionCtx, body: Recor
       workspaceId,
       ...layoutStructure(template as Parameters<typeof layoutStructure>[0]),
     });
+    if (!applied || !("queued" in applied)) return json({ layout: null });
     return json({ layout: { ok: true, queued: applied.queued, folders: applied.folders } });
   } catch (error) {
     return json({ layout: refusal(error) });

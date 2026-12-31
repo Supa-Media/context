@@ -14,6 +14,8 @@ use std::{
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 use workspace_host::{Consent, Host};
+mod hosting;
+pub use hosting::host_workspace;
 mod wire;
 
 #[derive(Deserialize, Serialize)]
@@ -75,7 +77,7 @@ async fn choices(tokens: &dyn TokenSource) -> Result<(Owner, Audience), u16> {
 #[serde(deny_unknown_fields)]
 pub struct Selection {
     pub id: String,
-    workspace: String,
+    pub workspace: String,
     reader: String,
     roots: HashSet<String>,
     #[serde(default)]

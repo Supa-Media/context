@@ -1,99 +1,34 @@
+import { useEffect, useRef } from "react";
 import { FormError } from "../../design/components/Input";
-import { StorageChoice } from "../../console/storage/StorageChoice";
-import type { ConnectFormValues } from "../../console/storage/connect";
-import { FlowButton, FlowFoot, FlowLead } from "../../flow/Flow";
-import { ConnectProgress } from "../../onboarding/steps/ConnectProgress";
+import { Loading } from "../../design/components/Loading";
+import { FlowButton, FlowFoot, FlowNote } from "../../flow/Flow";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
-import { ManagedSettling } from "../../onboarding/steps/ManagedSettling";
-import type { ConnectState } from "../../onboarding/verify";
 import type { ManagedOffer } from "../../onboarding/useManagedOffer";
 import { WORKSPACE_AFTER_PAY } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
-/**
- * Step 2 — the workspace's bucket.
- *
- * The connect form is the console's, reused rather than rebuilt, for the reason
- * `../../onboarding/steps/StorageStep` gives: the SSRF host rules, the
- * addressing question, and the copy about what happens to the secret would all
- * rot in a second copy.
- *
- * ## The one thing this says that the onboarding version does not
- *
- * **A storage binding belongs to a `workspaceId`, never a `userId`.** This
- * bucket is not the creator's own and is not shared with it: a workspace has
- * its own binding, its own credential envelope, and its own audit trail. People
- * arrive at this screen expecting to point the workspace at the bucket they
- * already connected, and it is worth one sentence to say that a separate bucket
- * is the design rather than an oversight — the whole point is that revoking a
- * workspace's credential leaves the creator's own untouched, and vice versa.
- *
- * ## Storage we run leaves the flow
- *
- * The managed card is drawn here exactly as it is in first run — a workspace
- * is the billable unit, so there was never a reason for this step to be the
- * one place it could not be chosen. What differs is where paying lands:
- * `useCreateWorkspace` starts the checkout with `origin: "settings"`, so
- * Stripe returns to the workspace's own Premium section rather than to a flow
- * that lives in component state. `WORKSPACE_AFTER_PAY` is that sentence, on
- * the confirmation screen, before the press.
- */
 export function WorkspaceStorageStep({ controller }: { controller: CreateWorkspaceController }) {
-  return (
-    <WorkspaceStorageStepBody
-      connectState={controller.connectState}
-      slug={controller.created?.slug ?? "the workspace"}
-      connect={controller.connect}
-      managed={controller.managed}
-      onSkip={controller.skipStorage}
-      onContinuePast={controller.continuePastStorage}
-    />
-  );
+  if (!controller.created) return null;
+  return <WorkspaceStorageStepBody slug={controller.created.slug} managed={controller.managed} onSkip={controller.skipStorage} />;
 }
 
-/**
- * The step with its data already resolved — what the suite drives, exactly as
- * `StorageStepBody` is.
- */
-export function WorkspaceStorageStepBody({
-  connectState,
-  slug,
-  connect,
-  managed,
-  onSkip,
-  onContinuePast,
-}: {
-  connectState: ConnectState;
-  /** The claimed handle, or a stand-in before the claim has come back. */
+export function WorkspaceStorageStepBody({ slug, managed, onSkip }: {
   slug: string;
-  connect: (values: ConnectFormValues) => Promise<{ status: string }>;
-  /** Absent where this deployment cannot provide managed storage. */
-  managed: ManagedOffer | null;
+  managed: ManagedOffer;
   onSkip: () => void;
-  onContinuePast: () => void;
 }) {
-  const busy = connectState.kind === "binding" || connectState.kind === "verifying";
+  // The user has already chosen Cloud. Only a paid checkout requires another decision.
+  const started = useRef(false);
+  const start = managed.ours?.onChoose;
+  const provisioning = managed.status?.managedProvisioning;
+  const waiting = managed.mode === "settling" || managed.startingFree || provisioning === "running" || managed.status?.storageIsManaged;
+  useEffect(() => {
+    if (!start || started.current || waiting || managed.failure || managed.provisionFailure) return;
+    started.current = true;
+    start();
+  }, [start, waiting, managed.failure, managed.provisionFailure]);
 
-  if (managed?.mode === "settling") {
-    return (
-      <ManagedSettling
-        state={{
-          paid: managed.paid,
-          free: managed.startedFree || !managed.selling,
-          stagingFreeStorage: managed.status?.stagingFreeStorage,
-          storageReady: connectState.kind === "connected",
-          slow: managed.slow,
-          failure: managed.provisionFailure,
-        }}
-        contextName={`@${slug}`}
-        onUseOwnStorage={managed.back}
-        onRetry={managed.retry}
-      />
-    );
-  }
-
-  // The confirm screen is a payment step: dormant while nothing is sold.
-  if (managed !== null && managed.mode === "confirm" && managed.status !== null && managed.selling) {
+  if (managed.mode === "confirm" && managed.status && managed.selling) {
     return (
       <ManagedConfirm
         status={managed.status}
@@ -108,30 +43,30 @@ export function WorkspaceStorageStepBody({
     );
   }
 
+  const failure = managed.provisionFailure;
+  const retry = failure ? (failure.canRetry ? managed.retry : undefined) : start;
+  if (!failure && !managed.failure && (waiting || start || managed.answered === false)) {
+    return (
+      <>
+        <Loading words="Setting up Context Cloud" />
+        {managed.slow ? <FlowNote>Still working. This can take up to 2 minutes.</FlowNote> : null}
+      </>
+    );
+  }
+
+  const paid = !failure && !start && managed.available && managed.selling && !managed.paid;
   return (
     <>
-      {connectState.kind === "connected" ? null : (
-        <FlowLead>
-          <StorageChoice
-            connect={connect}
-            ours={managed?.ours ?? undefined}
-            managed={
-              managed === null || !managed.selling || managed.paid || !managed.available
-                ? undefined
-                : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
-            }
-            ownTitle="Another bucket"
-          />
-        </FlowLead>
+      {paid ? <FlowNote>Context Cloud for @{slug} costs {managed.price}.</FlowNote> : (
+        <FormError
+          headline="Couldn’t set up Context Cloud"
+          next={managed.failure ?? (retry ? "Your workspace is saved. Try again." : "You can finish setup in workspace settings.")}
+        />
       )}
-      <ConnectProgress state={connectState} />
-      {managed?.failure ? <FormError headline="Storage setup did not finish" next={managed.failure} /> : null}
-
       <FlowFoot>
-        {connectState.kind === "failed" || connectState.kind === "timeout" ? (
-          <FlowButton label="Carry on" accessibilityLabel="Continue without a verified bucket" onPress={onContinuePast} testID="workspace-storage-continue" />
-        ) : null}
-        {connectState.kind === "connected" ? null : <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="workspace-storage-skip" />}
+        {paid ? <FlowButton kind="primary" label="Review plan" onPress={managed.choose} testID="choose-managed" />
+          : retry ? <FlowButton kind="primary" label="Try again" onPress={retry} testID="workspace-cloud-retry" /> : null}
+        <FlowButton label="Later" onPress={onSkip} testID="workspace-storage-skip" />
       </FlowFoot>
     </>
   );

@@ -330,7 +330,7 @@ describe("the console offers it as a notice, not as a modal", () => {
   test("and it is not offered at all where there is no bucket to tidy", async () => {
     /*
       The one condition the notice has and the settings row does not. An owner
-      with no binding is looking at "No storage connected" where the note
+      with no binding is looking at "Where should this workspace live?" where the note
       would be; an offer to reorganize the hidden files of a
       bucket that does not exist is noise at the worst moment. It narrows the
       *interruption*, never who may run this — the same owner still finds it
@@ -341,7 +341,7 @@ describe("the console offers it as a notice, not as a modal", () => {
     expect(host.querySelector('[data-testid="browse-storage-migration"]')).toBeNull();
     // The positive control: the page that says why is drawn. Without it this
     // passes on a pane that rendered nothing at all.
-    expect(host.textContent ?? "").toContain("No storage connected");
+    expect(host.textContent ?? "").toContain("Where should this workspace live?");
   });
 
   test("and an editor is offered nothing at all", async () => {

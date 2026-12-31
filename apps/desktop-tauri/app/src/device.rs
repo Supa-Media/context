@@ -1,5 +1,6 @@
 //! Mac-only, separate from the cloud window and its bridge. No HTTP server.
 use crate::{dialogs, shell::Shell};
+use context_connection::TokenSource;
 use context_device_link::{Selection, Shares};
 use context_engine::device::Device;
 use serde_json::{json, Value};
@@ -13,7 +14,31 @@ use tauri::{
 const LABEL: &str = "device-workspaces";
 const URL: &str = "tauri://localhost/";
 
+struct WindowAccount(Mutex<Option<context_connection::Owner>>);
+
+/// Drop the old account's rendered content as well as its native permissions.
+/// Reload uses the same draft guard as a manual reload.
+pub fn account_changed(shell: &Arc<Shell>) {
+    let Some(state) = shell.app.try_state::<WindowAccount>() else {
+        return;
+    };
+    let current = shell.connection.owner();
+    let changed = {
+        let mut previous = state.inner().0.lock().unwrap();
+        let changed = previous.as_ref().map(|o| o.local_partition())
+            != current.as_ref().map(|o| o.local_partition());
+        *previous = current;
+        changed
+    };
+    if changed {
+        finish(shell, Finish::Reload);
+    }
+}
+
 pub fn install(shell: &Shell) -> tauri::Result<()> {
+    shell
+        .app
+        .manage(WindowAccount(Mutex::new(shell.connection.owner())));
     shell.app.manage(Shares::default());
     shell.app.manage(Mutex::new(Device::new(
         shell.data_dir.join("device-workspaces"),
@@ -38,8 +63,20 @@ pub fn show(shell: &Arc<Shell>) {
     }
 }
 
+pub async fn host(shell: &Shell, payload: Value) -> Result<(), u16> {
+    let device = shell.app.state::<Mutex<Device>>();
+    context_device_link::host_workspace(shell.connection.as_ref(), device.inner(), payload).await
+}
+
 pub fn try_show(shell: &Arc<Shell>) -> tauri::Result<()> {
+    open(shell, false)
+}
+
+pub fn open(shell: &Arc<Shell>, hosting: bool) -> tauri::Result<()> {
     if let Some(window) = shell.app.get_webview_window(LABEL) {
+        if hosting {
+            window.eval("window.dispatchEvent(new Event('workspace-hosted'))")?;
+        }
         window.unminimize()?;
         window.show()?;
         return window.set_focus();
@@ -105,13 +142,16 @@ pub async fn device_request(
             if !active.is_focused().unwrap_or(false) {
                 return Err(403);
             }
-            let db = shell
-                .app
-                .state::<Mutex<Device>>()
-                .lock()
-                .map_err(|_| 503u16)?
-                .writer(&selection.id)
-                .map_err(|_| 400u16)?;
+            let state = shell.app.state::<Mutex<Device>>();
+            let mut device = state.lock().map_err(|_| 503u16)?;
+            let owner = shell.connection.owner().ok_or(401u16)?;
+            device
+                .account(Some(owner.local_partition()))
+                .map_err(|_| 403u16)?;
+            let db = device
+                .share_writer(&selection.id, &selection.workspace)
+                .map_err(|_| 403u16)?;
+            drop(device);
             return shares.start(shell.connection.clone(), db, selection);
         }
         _ => {}
@@ -140,6 +180,10 @@ pub async fn device_request(
     tauri::async_runtime::spawn_blocking(move || {
         let state = shell.app.state::<Mutex<Device>>();
         let mut device = state.lock().map_err(|_| 503u16)?;
+        let owner = shell.connection.owner();
+        device
+            .account(owner.as_ref().map(|o| o.local_partition()))
+            .map_err(|_| 403u16)?;
         let reply = match op.as_str() {
             "catalog" => device.catalog(),
             "create" | "import" => device

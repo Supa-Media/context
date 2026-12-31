@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ScreenScroll } from "../app/Screen";
 import { Button } from "../design/components/Button";
 import { IllustratedChoice } from "../design/components/IllustratedChoice.web";
-import { FormError } from "../design/components/Input";
 import { PageTitle } from "../design/components/PageTitle";
 import { useColors } from "../design/theme";
 import { fonts, leading, pointerType as t, space } from "../design/tokens";
@@ -12,8 +11,8 @@ import type { LocationProps } from "./locationProps";
 import { locationInk } from "./workspaceInk";
 
 const places = [
-  { id: "cloud", name: "Cloud", detail: "Access your notes on any device and invite others to work with you." },
-  { id: "mac", name: "This Mac", detail: "Store notes on this Mac. Read and edit them offline." },
+  { id: "cloud", name: "Context Cloud", detail: "Access your notes on any device and invite others to work with you." },
+  { id: "mac", name: "Local Server", detail: "Store notes on this Mac. Read and edit them offline." },
 ] as const;
 
 const question = "Where should your notes live?";
@@ -30,49 +29,27 @@ const css = `
 .ws-location-foot aside { flex:1 1 18rem; font-size:${t.lede}px; line-height:1.45 }
 `;
 
-export function WorkspaceLocation({ onCloud, openLocal, onLeave, deviceSharing }: LocationProps) {
-  const [local, setLocal] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [failed, setFailed] = useState(false);
+export function WorkspaceLocation({ value, onChange, onContinue, onLeave, deviceSharing }: LocationProps) {
+  const local = value === "mac";
   const c = useColors();
   const ink = useMemo(locationInk, []);
   const availability = deviceSharing
-    ? "Others can access shared notes only while this Mac is awake, online, and running Context. You can always work offline."
+    ? "Others can access shared notes only while this Mac is awake, online, and running Context with the local window open. You can always work offline."
     : offlineOnly;
-
-  async function proceed() {
-    if (opening) return;
-    if (!local) return onCloud();
-    setOpening(true);
-    setFailed(false);
-    try {
-      // No cloud draft crosses the window boundary.
-      await openLocal();
-    } catch {
-      setOpening(false);
-      setFailed(true);
-      return;
-    }
-    onLeave();
-  }
 
   return (
     <ScreenScroll style={{ backgroundColor: c.noteSheet }} contentContainerStyle={{ flexGrow: 1 }}>
       <style>{css}</style>
       <div className="ws-location-grain" aria-hidden />
-      <FlowTop back={{ label: "Back", onPress: onLeave, disabled: opening }} />
+      <FlowTop back={{ label: "Back", onPress: onLeave }} />
       <section className="ws-location" style={{ fontFamily: fonts.body, color: c.text }}>
         <PageTitle style={{ fontSize: t.display, lineHeight: leading(t.display, 1.12) }}>{question}</PageTitle>
         <IllustratedChoice
           label="Workspace location"
           options={places}
-          value={local ? "mac" : "cloud"}
+          value={value}
           testID="workspace-location"
-          disabled={opening}
-          onChange={(id) => {
-            setLocal(id === "mac");
-            setFailed(false);
-          }}
+          onChange={onChange}
           illustration={(id, selected, filterId) => {
             const canvas = selected ? homeColors.blue : c.noteSheet;
             return (
@@ -99,16 +76,14 @@ export function WorkspaceLocation({ onCloud, openLocal, onLeave, deviceSharing }
             );
           }}
         />
-        {failed ? <FormError headline="Couldn’t open local workspaces" next="Try again or restart Context." /> : null}
         <div className="ws-location-foot">
           <aside aria-live="polite" style={{ color: c.muted }}>{local ? availability : null}</aside>
           <Button
             kind="primary"
             size="lg"
-            label={opening ? "Opening…" : local ? "Open local workspaces" : "Continue"}
-            disabled={opening}
-            onPress={() => void proceed()}
-            testID={local ? "workspace-local-open" : "workspace-location-continue"}
+            label="Continue"
+            onPress={onContinue}
+            testID="workspace-location-continue"
           />
         </div>
       </section>

@@ -42,7 +42,7 @@ describe("which steps a run has", () => {
   test("a photo is only offered where there is a bucket to hold it", () => {
     expect(imageStepOffersPhoto({ storage: "connected" })).toBe(true);
     expect(imageStepOffersPhoto({ storage: "skipped" })).toBe(false);
-    expect(imageStepOffersPhoto({ storage: "unverified" })).toBe(false);
+    expect(imageStepOffersPhoto({ storage: "local" })).toBe(false);
   });
 
   test("a connected bucket gets all six", () => {
@@ -56,28 +56,16 @@ describe("which steps a run has", () => {
     ]);
   });
 
-  /**
-   * The one place this flow deliberately diverges from onboarding's. Onboarding
-   * drops every remaining step when storage fails, because the step it would
-   * show tells an AI client to write into a bucket we could not reach.
-   * Inviting somebody writes nothing to any bucket — an invitation is a
-   * control-plane row — and a workspace nobody knows about is the failure this
-   * flow exists to prevent.
-   */
-  test.each(["skipped", "unverified"] as const)(
-    "%s storage keeps the people step and drops only the layout",
-    (storage) => {
-      const steps = workspaceStepsFor({ storage });
-      expect(steps).toEqual(["name", "storage", "image", "people", "done"]);
-      expect(steps).toContain("people");
-      // An emoji needs no bucket, so the image step survives too.
-      expect(steps).toContain("image");
-      expect(steps).not.toContain("layout");
-    },
-  );
+  test("Local Server opens the workspace directly after hosting the claimed name", () => {
+    expect(workspaceStepsFor({ storage: "local" })).toEqual(["name", "storage"]);
+  });
+
+  test("deferring Cloud setup keeps invitations but skips folders", () => {
+    expect(workspaceStepsFor({ storage: "skipped" })).toEqual(["name", "storage", "image", "people", "done"]);
+  });
 
   test("the hand-offs land on steps the run actually contains", () => {
-    for (const storage of ["connected", "skipped", "unverified"] as const) {
+    for (const storage of ["connected", "skipped"] as const) {
       const steps = workspaceStepsFor({ storage });
       expect(steps).toContain(afterWorkspaceStorage(storage));
     }
@@ -109,7 +97,7 @@ describe("Back, only where it can really go back", () => {
     const connected = { storage: "connected" } as const;
     for (const step of ["name", "storage", "layout", "done"] as const) expect(workspaceStepBefore(step, connected, false)).toBeNull();
     expect(workspaceStepBefore("image", connected, true)).toBeNull();
-    expect(workspaceStepBefore("image", { storage: "unverified" }, false)).toBeNull();
+    expect(workspaceStepBefore("image", { storage: "local" }, false)).toBeNull();
   });
 
   test("to the choice that was skipped, and to the picture from the people", () => {
@@ -124,16 +112,8 @@ describe("the storage caveat on the people step", () => {
     expect(peopleCaveat({ storage: "connected" })).toBeNull();
   });
 
-  test.each(["skipped", "unverified"] as const)("%s warns, and differently", (storage) => {
-    const caveat = peopleCaveat({ storage });
-    expect(caveat).not.toBeNull();
-    expect(caveat).toContain("whoever joins");
-  });
-
-  test("the two failures do not read the same, because the next move differs", () => {
-    expect(peopleCaveat({ storage: "skipped" })).not.toBe(
-      peopleCaveat({ storage: "unverified" }),
-    );
+  test("deferring Cloud setup warns about invitations", () => {
+    expect(peopleCaveat({ storage: "skipped" })).toContain("whoever joins");
   });
 });
 

@@ -60,14 +60,14 @@ export function StorageChip({
 
   const pill = (
     <Pill tone="warn">
-      no bucket connected
+      {selectedContext(data)?.hosting === "local" ? "Local Server" : "Choose hosting"}
     </Pill>
   );
 
   if (onOpenSettings === undefined) return pill;
   return (
     <PressRow
-      accessibilityLabel="Open storage settings"
+      accessibilityLabel="Open hosting settings"
       onPress={onOpenSettings}
       radius={radii.pill}
       style={styles.storagePress}

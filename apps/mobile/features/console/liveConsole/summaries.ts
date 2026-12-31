@@ -31,6 +31,7 @@ export interface WorkspaceSummary {
    * The layout a setup flow last recorded — `para` or `custom`, absent where
    * neither flow got that far. `listMyWorkspaces` has always returned it.
    */
+  hosting?: "local";
   structureTemplate?: string;
   /**
    * The mark this workspace draws, when its owner chose one. A photo is its

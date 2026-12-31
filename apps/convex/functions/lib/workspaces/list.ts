@@ -69,6 +69,7 @@ export async function listMyWorkspacesHandler(
       ...aliasesField(workspace),
       displayName: workspace.displayName,
       kind: workspace.kind,
+      ...(workspace.localServerHash ? { hosting: "local" as const } : {}),
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
       ...(connectionChecks && membership.role === "owner" ? {
