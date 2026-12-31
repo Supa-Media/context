@@ -111,7 +111,7 @@ test("what a computer can't do is said, and nothing is asked of it", async () =>
   const before = w.mac.asked.length;
   for (const [tool, args] of [
     ["write", { action: "comment", path: PLAN, args: { action: "mute", thread: "abcd" } }],
-    ["write", { action: "comment", path: PLAN, args: { action: "add", quote: "spring", text: "hi", mention: ["seyi"] } }],
+    ["write", { action: "comment", path: PLAN, args: { action: "add", quote: "spring", text: "hi", mention: ["alex"] } }],
     ["write", { action: "remember", args: { fact: "x" } }],
     ["write", { action: "save", args: { path: PLAN, content: "x", visibility: "team" } }],
     ["fetch", { id: PLAN, args: { versions: true } }],
