@@ -12,13 +12,12 @@ import { harness, settle } from "./meetingsController/fixtures";
 /** A browser that is full, by the characters it holds, as a real one counts them. */
 const LIMIT = 5_000_000;
 const real = Storage.prototype.setItem;
-let writes: jest.SpiedFunction<typeof real>;
 const used = () => Object.keys(localStorage).reduce((sum, key) => sum + key.length + localStorage.getItem(key)!.length, 0);
 
 beforeEach(() => {
   localStorage.clear();
   setCurrentAccount("alice");
-  writes = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+  jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
     const before = this.getItem(key);
     if (used() - (before === null ? 0 : key.length + before.length) + key.length + value.length > LIMIT) throw new DOMException("full", "QuotaExceededError");
     real.call(this, key, value);
