@@ -108,8 +108,9 @@ export function useFolderListing({
     compact && data.visitor === undefined && current?.role !== undefined,
   );
   // Every note and folder in this workspace, for Home, a folder page's counts and New folder's picker: a phone only.
-  const macPaths = useMacNotePaths(files, compact && files.onAMac === true);
-  const homeSource = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths);
+  const { paths: macPaths, retry: retryNotes } = useMacNotePaths(files, compact && files.onAMac === true);
+  const listed = useHomeSource(compact ? cloudIdOf(current) ?? undefined : null, current?.role, files.listings, macPaths);
+  const homeSource = useMemo(() => (retryNotes === undefined ? listed : { ...listed, retry: retryNotes }), [listed, retryNotes]);
   // Where a folder page and a folder list read and write notes: this device's copy. The homepage brings its own.
   const local = data.folderLists;
   const device = useFolderLists(local === undefined ? cloudIdOf(current) : undefined, current?.role);

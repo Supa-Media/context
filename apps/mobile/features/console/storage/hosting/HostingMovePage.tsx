@@ -40,8 +40,8 @@ function Review({ handle, plan, move }: { handle: string; plan: HostingMovePlan;
     <SettingsPage title={`Move ${handle} to ${PLACE[plan.to]}?`} back={{ to: "Hosting", onPress: move.close }}>
       <SettingsGroup title="What moves" testID="hosting-review">
         <SettingsRow icon="note" title={plan.notes + plan.files === 0 ? "Nothing in it yet" : whatMoves(plan)} value={planSize(plan)} wrap />
+        {blocked ? <RowProblem testID="hosting-blocked">{plan.blocked}</RowProblem> : null}
       </SettingsGroup>
-      {blocked ? <RowProblem testID="hosting-blocked">{plan.blocked}</RowProblem> : null}
       <SettingsGroup title="What changes">
         {changes(plan).map((row) => <SettingsRow key={row.title} {...row} wrap />)}
       </SettingsGroup>

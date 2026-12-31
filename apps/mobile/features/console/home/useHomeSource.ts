@@ -24,6 +24,8 @@ export interface HomeSource {
   topFolders?: ReadonlySet<string>;
   /** Its notes carry no time of their own, as on a Mac: they are listed by name instead of by day. */
   undated?: boolean;
+  /** Set when the Mac that holds the notes did not say what they are: asks it again. */
+  retry?: () => void;
   /** The top level's Sort setting (`listingOrder.ts`). */
   sort?: import("@context/shared/src/listingSort.cjs").ListingSort | null;
 }

@@ -1,6 +1,6 @@
 import { isPastMeeting } from "../../meetings/pastMeetings";
-import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { Button } from "../../design/components/Button";
@@ -24,9 +24,9 @@ import { howLongAgo, underDay } from "./when";
 import { BusyPart } from "../../observability/timing/busy";
 
 /** The days behind this week and this month, in the mock's words; a month keeps its own name. */
+const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
 /** How many of a list with no days are drawn at once. */
 const MORE = 50;
-const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -93,6 +93,14 @@ export function PhoneNotes({
   const insets = useSafeAreaInsets();
   const sort = useNotesSort();
   const [shown, setShown] = useState(MORE);
+  const allNotes = useRef<View>(null);
+  const showMore = () => setShown(shown + MORE);
+  // The keyboard goes to the first note that came, since the last press takes the button away (UI guide, section 11).
+  useEffect(() => {
+    if (shown === MORE || Platform.OS !== "web") return;
+    const rows = (allNotes.current as unknown as HTMLElement | null)?.querySelectorAll<HTMLElement>('[data-testid="phone-note-row"]');
+    rows?.[shown - MORE]?.focus();
+  }, [shown]);
   // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
   const under = insets.top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
@@ -198,13 +206,13 @@ export function PhoneNotes({
         </>
       )}
       {(named === null ? list.groups : []).map((group, at) => (
-        <View key={group.label}>
+        <View key={group.label} ref={group.label === ALL_NOTES ? allNotes : undefined}>
           <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
           {at === 0 && today ? recordingRow : null}
           {(group.label === ALL_NOTES ? group.notes.slice(0, shown) : group.notes).map(row(underDay))}
           {group.label !== ALL_NOTES || group.notes.length <= shown ? null : (
             <View style={styles.more}>
-              <Button kind="quiet" size="lg" label="Show more" onPress={() => setShown(shown + MORE)} testID="phone-notes-more" />
+              <Button kind="quiet" size="lg" label="Show more" onPress={showMore} testID="phone-notes-show-more" />
             </View>
           )}
         </View>
@@ -213,6 +221,11 @@ export function PhoneNotes({
         <Text style={styles.none} testID="phone-notes-empty">
           Nothing here yet. The plus starts a note.
         </Text>
+      ) : source.retry !== undefined ? (
+        <View style={styles.more} testID="phone-notes-unanswered">
+          <Text style={styles.unanswered}>The Mac didn’t answer, so its notes can’t be listed.</Text>
+          <Button kind="quiet" size="lg" label="Try again" onPress={source.retry} testID="phone-notes-retry" />
+        </View>
       ) : (
         <View style={styles.waiting} testID="phone-notes-loading">
           <BusyPart id="phone-notes-loading" />
@@ -231,7 +244,8 @@ const makeStyles = (colors: Colors) =>
     meetings: { flexDirection: "row", alignItems: "center", paddingRight: space.x4 },
     history: { flex: 1, minWidth: 0 },
     place: { paddingHorizontal: space.x4, paddingBottom: space.x3, color: colors.muted },
-    more: { alignItems: "flex-start", paddingHorizontal: space.x4, paddingTop: space.x3 },
+    more: { alignItems: "flex-start", paddingHorizontal: space.x4, paddingTop: space.x3, gap: space.x3 },
+    unanswered: { color: colors.muted },
     none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x4, paddingTop: space.x5, gap: space.x5 },
     /** The same ring the tick is drawn in, empty. */

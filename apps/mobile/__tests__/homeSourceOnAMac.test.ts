@@ -51,18 +51,18 @@ test("the paths are asked again when a listing changes, and a failed question is
   jest.useFakeTimers();
   const answers: (readonly string[] | null)[] = [null, ["a.md"], ["b.md"]];
   const readNotePaths = jest.fn(async () => answers.shift() ?? null);
-  let found: readonly string[] | undefined;
+  let found: ReturnType<typeof useMacNotePaths> = {};
   const Probe = (props: Parameters<typeof useMacNotePaths>[0]) => ((found = useMacNotePaths(props, true)), null);
   const draw = async (more: object = {}) => {
     await act(async () => root.render(createElement(Probe, { contextId: "ws", listings: { ...listings }, readNotePaths, ...more } as never)));
     await act(async () => { await jest.advanceTimersByTimeAsync(500); });
     return found;
   };
-  expect(await draw()).toBeUndefined();
-  expect(await draw()).toEqual(["a.md"]);
-  expect(await draw()).toEqual(["b.md"]);
-  expect(await draw({ macAsleep: { mac: null, seen: true } })).toEqual(["b.md"]);
+  expect(await draw()).toEqual({ retry: expect.any(Function) });
+  expect(await draw()).toEqual({ paths: ["a.md"] });
+  expect(await draw()).toEqual({ paths: ["b.md"] });
+  expect(await draw({ macAsleep: { mac: null, seen: true } })).toEqual({ paths: ["b.md"] });
   expect(readNotePaths).toHaveBeenCalledTimes(3);
-  expect(await draw({ contextId: "another" })).toBeUndefined();
+  expect(await draw({ contextId: "another" })).toEqual({ retry: expect.any(Function) });
   jest.useRealTimers();
 });
